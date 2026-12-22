@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
@@ -237,11 +238,11 @@ func (c *Compiler) validateEnvSecretsMap(envStrings map[string]string, sectionNa
 		return fmt.Errorf("strict mode: secrets detected in '%s' section will be leaked to the agent container. Found: %s. Use engine-specific secret configuration instead. See: https://github.github.com/gh-aw/reference/engines/", sectionName, strings.Join(secretRefs, ", "))
 	}
 
-	c.warnEnvSecrets(sectionName, secretRefs)
+	warnEnvSecrets(&c.report, sectionName, secretRefs)
 	return nil
 }
 
-func (c *Compiler) warnEnvSecrets(sectionName string, secretRefs []string) {
+func warnEnvSecrets(report *diagnostics.Reporter, sectionName string, secretRefs []string) {
 	var warningMsg string
 	if sectionName == "engine.env" {
 		// engine.env secrets are excluded from the agent sandbox via awf --exclude-env
@@ -251,5 +252,5 @@ func (c *Compiler) warnEnvSecrets(sectionName string, secretRefs []string) {
 	} else {
 		warningMsg = fmt.Sprintf("secrets detected in '%s' section will be leaked to the agent container. Found: %s. Consider using engine-specific secret configuration instead.", sectionName, strings.Join(secretRefs, ", "))
 	}
-	c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+	report.Warning(console.FormatWarningMessage(warningMsg))
 }

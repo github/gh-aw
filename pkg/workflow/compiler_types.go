@@ -8,8 +8,8 @@ import (
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
@@ -21,23 +21,8 @@ type FileCreationTracker interface {
 	TrackCreated(filePath string)
 }
 
-// CompilerDiagnostic is a warning or error produced during compilation.
-type CompilerDiagnostic struct {
-	Path     string                     `json:"path,omitempty"`
-	Level    string                     `json:"level"`
-	Message  string                     `json:"message"`
-	Severity scanfindings.SeverityLevel `json:"severity,omitempty"`
-}
-
-// EngineReleaseMetadataWarning describes an engine release whose cooldown
-// could not be verified from public release metadata.
-type EngineReleaseMetadataWarning struct {
-	Workflow    string `json:"workflow"`
-	Engine      string `json:"engine"`
-	Version     string `json:"version"`
-	MetadataURL string `json:"metadata_url"`
-	Reason      string `json:"reason"`
-}
+type CompilerDiagnostic = diagnostics.CompilerDiagnostic
+type EngineReleaseMetadataWarning = diagnostics.EngineReleaseMetadataWarning
 
 // Compiler owns the reusable settings, base registrations and reporting services.
 type Compiler struct {
@@ -51,9 +36,9 @@ type Compiler struct {
 // destination stay shared, but no operation points back to the host.
 type compilerInputs struct {
 	buildSettings
-	diagnosticSink
+	report         diagnostics.Reporter
 	repositoryPins repositoryPins
-	*batchState
+
 	stringInput   bool
 	engineBinding // Base registrations on the host; private indexes on a build.
 	compilerBuild
@@ -83,32 +68,32 @@ type compilerInputs struct {
 	actionsRepo            string                             // Override the external actions repository (default: github/gh-aw-actions)
 	actionCache            *actioncache.ActionCache           // Shared cache for action pin resolutions across all workflows
 	actionResolver         *actioncache.ActionResolver        // Shared resolver for action pins across all workflows
-	actionPinWarnings      map[string]bool                    // Shared cache of already-warned action pin failures (key: "repo@version")
-	importCache            *parser.ImportCache                // Shared cache for imported workflow files
-	workflowIdentifier     string                             // Identifier for the current workflow being compiled (for schedule scattering)
-	repositorySlug         string                             // Repository slug (owner/repo) used as seed for scattering
-	repositorySlugLocked   bool                               // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
-	gitRoot                string                             // Git repository root directory (if set, used for action cache path)
-	repoConfig             *RepoConfig                        // Cached repository-level aw.json config
-	repoConfigErr          error                              // Cached repo config load error
-	repoConfigLoaded       bool                               // True once repo config has been loaded (success or failure)
-	skipHeader             bool                               // If true, skip ASCII art header in generated YAML (for Wasm/editor mode)
-	noLogo                 bool                               // If true, omit only the ASCII logo from generated headers
-	splitSet               bool                               // Explicit mode overrides the existing lock
-	inlinePrompt           bool                               // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
-	priorManifests         map[string]*lockmanifest.Manifest  // Pre-cached manifests keyed by lock file path; takes precedence over git HEAD / filesystem reads
-	requireDocker          bool                               // If true, fail validation when Docker is not available instead of silently skipping
-	requireSelfHosted      bool                               // If true, validate that every generated job selects a self-hosted runner
-	ghesCompatFromCLI      bool                               // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
-	ghesCompatConfigured   bool                               // True once GHES compatibility has been resolved from CLI/config
-	ownerTypeCache         *ownerTypeCache                    // Shared across compilers in a batch
-	permissionWarningShown map[string]string                  // Tracks markdown paths and last warning fingerprint (frontmatter hash when available, otherwise formatted warning text)
-	allowedDomainsCache    map[string]allowedDomain           // Cached allowed-domains per markdown path with the frontmatter hash that produced it
-	engineReleaseCache     *engineReleaseCache
-	engineReleaseClient    *http.Client
-	engineReleaseNow       func() time.Time
-	workflowReads          workflowReadRecorder // Direct observations, or the last completed operation on the host.
-	worker                 *deferredWorkflowOutput
+
+	importCache          *parser.ImportCache               // Shared cache for imported workflow files
+	workflowIdentifier   string                            // Identifier for the current workflow being compiled (for schedule scattering)
+	repositorySlug       string                            // Repository slug (owner/repo) used as seed for scattering
+	repositorySlugLocked bool                              // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
+	gitRoot              string                            // Git repository root directory (if set, used for action cache path)
+	repoConfig           *RepoConfig                       // Cached repository-level aw.json config
+	repoConfigErr        error                             // Cached repo config load error
+	repoConfigLoaded     bool                              // True once repo config has been loaded (success or failure)
+	skipHeader           bool                              // If true, skip ASCII art header in generated YAML (for Wasm/editor mode)
+	noLogo               bool                              // If true, omit only the ASCII logo from generated headers
+	splitSet             bool                              // Explicit mode overrides the existing lock
+	inlinePrompt         bool                              // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
+	priorManifests       map[string]*lockmanifest.Manifest // Pre-cached manifests keyed by lock file path; takes precedence over git HEAD / filesystem reads
+	requireDocker        bool                              // If true, fail validation when Docker is not available instead of silently skipping
+	requireSelfHosted    bool                              // If true, validate that every generated job selects a self-hosted runner
+	ghesCompatFromCLI    bool                              // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
+	ghesCompatConfigured bool                              // True once GHES compatibility has been resolved from CLI/config
+	ownerTypeCache       *ownerTypeCache                   // Shared across compilers in a batch
+
+	allowedDomainsCache map[string]allowedDomain // Cached allowed-domains per markdown path with the frontmatter hash that produced it
+	engineReleaseCache  *engineReleaseCache
+	engineReleaseClient *http.Client
+	engineReleaseNow    func() time.Time
+	workflowReads       workflowReadRecorder // Direct observations, or the last completed operation on the host.
+	worker              *deferredWorkflowOutput
 }
 
 // File and string entry points snapshot the receiving host's defaults. A

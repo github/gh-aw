@@ -905,7 +905,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
 
-During resolution, validation and compilation, use `emitCountedWarning` for ordinary warnings. It counts each occurrence once even if writing the message fails. Use `emitDiagnostic` for uncounted notices and `emitCheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
+During resolution, validation and compilation, pass the current `*diagnostics.Reporter` to helpers that only report messages. `Warning` counts each occurrence once even if writing the message fails. Use `Notice` for uncounted notices and return the error from `CheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
 
 ## Thread Safety
 
