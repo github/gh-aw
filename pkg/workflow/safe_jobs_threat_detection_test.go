@@ -296,7 +296,7 @@ func TestSafeJobsThreatDetectionCondition(t *testing.T) {
 						t.Errorf("Expected condition %q, got %q", wantCondition, job.If)
 					}
 					const detectionEnv = "GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}"
-					for _, step := range job.Steps {
+					for _, step := range job.stepFragments() {
 						if !strings.Contains(step, "echo '") {
 							continue
 						}

@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
-
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // GenerateCheckoutAppTokenSteps generates GitHub App token minting steps for all
@@ -171,10 +171,10 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 //
 // Returns an empty slice when there are no non-default cross-repo checkouts to record.
 func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string) string) []string {
-	return cm.checkoutManifestStep(getActionPin, nil, tokenPosition{})
+	return cm.checkoutManifestStep(getActionPin, nil, jobsteps.TokenPosition{})
 }
 
-func (cm *CheckoutManager) checkoutManifestStep(getActionPin func(string) string, fields *tokenFields, start tokenPosition) []string {
+func (cm *CheckoutManager) checkoutManifestStep(getActionPin func(string) string, fields *tokenFields, start jobsteps.TokenPosition) []string {
 	entries, dynamicIndexes := cm.checkoutManifestEntries()
 	if len(entries) == 0 && len(dynamicIndexes) == 0 {
 		return nil
@@ -190,8 +190,8 @@ func (cm *CheckoutManager) checkoutManifestStep(getActionPin func(string) string
 	sb.WriteString("          GH_TOKEN: ")
 	const fallback = "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
 	if fields != nil {
-		start.offset += sb.Len()
-		*fields = append(*fields, tokenField{start, fallback, combineTokenExpressions(mintedToken, fallback)})
+		start.Offset += sb.Len()
+		*fields = append(*fields, jobsteps.TokenField{TokenPosition: start, Fallback: fallback, Minted: combineTokenExpressions(mintedToken, fallback)})
 	}
 	sb.WriteString(fallback + "\n")
 	writeYAMLEnv(&sb, "          ", "GH_AW_CHECKOUT_MANIFEST_COUNT", strconv.Itoa(len(entries)))

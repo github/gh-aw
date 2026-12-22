@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -64,6 +65,6 @@ func (c *compilerInputs) buildCustomGradersJob(input *GraderJobInput) *Job {
 		If:             "always() && needs.conclusion.result == 'success'",
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 10,
-		Steps:          steps,
+		steps:          jobsteps.New(steps),
 	}
 }

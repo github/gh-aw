@@ -78,7 +78,7 @@ func TestConclusionSafeJobOutcomeAllowlist(t *testing.T) {
 					Env  map[string]string `yaml:"env"`
 				} `yaml:"steps"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.Steps, "")), &compiled))
+			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.stepFragments(), "")), &compiled))
 			var collectionEnv map[string]string
 			for _, step := range compiled.Steps {
 				if step.Name == "Generate usage activity summary and unified session" {

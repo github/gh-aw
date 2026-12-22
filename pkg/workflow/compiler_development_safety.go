@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
@@ -177,7 +178,7 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 		Name: job.Name, DisplayName: job.DisplayName, Needs: needs, Outputs: outputs,
 		If: "${{ !always() }}", RunsOn: runsOn,
 		Permissions: tokenperms.NewEmpty(),
-		Steps:       []string{"      - name: Custom job disabled in dry-run\n        run: echo 'Custom job disabled in dry-run'\n"},
+		steps:       jobsteps.New([]string{"      - name: Custom job disabled in dry-run\n        run: echo 'Custom job disabled in dry-run'\n"}),
 	}
 }
 

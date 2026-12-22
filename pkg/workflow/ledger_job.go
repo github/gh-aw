@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -64,7 +65,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 		Permissions: permissions,
 		Concurrency: concurrency,
 		Needs:       needs,
-		Steps:       steps,
+		steps:       jobsteps.New(steps),
 		setup:       setup.requirements,
 	}, nil
 }

@@ -464,7 +464,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 	require.NoError(t, err)
 	require.NotNil(t, pushJob)
-	pushYAML := strings.Join(pushJob.Steps, "\n")
+	pushYAML := strings.Join(pushJob.stepFragments(), "\n")
 	assert.Contains(t, pushYAML, "VALIDATION_SCRIPT_B64:")
 	assert.Contains(t, pushYAML, "GH_AW_MEMORY_SOURCE_JOB_RESULT: ${{ needs.agent.result }}")
 	assert.Contains(t, pushYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")

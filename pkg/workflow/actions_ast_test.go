@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,7 +15,7 @@ func TestActionsASTDerivesAndLowers(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
 		Name: "setup", RunsOn: "runs-on: ubuntu-latest",
-		Steps: []string{"      - name: Existing step\n        run: echo unchanged # keep comment\n"},
+		steps: jobsteps.New([]string{"      - name: Existing step\n        run: echo unchanged # keep comment\n"}),
 		Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{
 			StepOptions: actions.StepOptions{ID: "produce", Outputs: []actions.OutputDecl{{Name: "value"}}},
 			Run:         "echo 'value=ready' >> \"$GITHUB_OUTPUT\"",
@@ -49,23 +50,21 @@ func TestActionsASTOrderedStepSlots(t *testing.T) {
 	jm := NewJobManager()
 	job := &Job{
 		Name: "build", RunsOn: "runs-on: ubuntu-latest",
-		Steps: []string{"      - name: Legacy\n", "        run: echo one # keep\n", "      - run: echo two\n"},
-		stepSlots: []jobStepSlot{
-			{name: "start"},
-			{name: "middle", before: 2},
-		},
+		steps: jobsteps.New([]string{"      - name: Legacy\n", "        run: echo one # keep\n", "      - run: echo two\n"}, []jobsteps.Slot{
+			{Name: "start", Steps: []actions.Step{actions.RunStep{Run: "echo first"}}},
+			{Name: "middle", Before: 2, Steps: []actions.Step{actions.RunStep{Run: "echo a"}, actions.RunStep{Run: "echo b"}}},
+		}...),
+
 		Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
 	}
-	job.stepSlot("middle").steps = []actions.Step{actions.RunStep{Run: "echo a"}, actions.RunStep{Run: "echo b"}}
-	job.stepSlot("start").steps = []actions.Step{actions.RunStep{Run: "echo first"}}
 	require.NoError(t, jm.AddJob(job))
 	require.NoError(t, jm.resolveActions())
 	got, _ := jm.GetJob("build")
 	require.Equal(t, "      - run: echo first\n      - name: Legacy\n        run: echo one # keep\n"+
-		"      - run: echo a\n      - run: echo b\n      - run: echo two\n      - run: echo last\n", strings.Join(got.Steps, ""))
+		"      - run: echo a\n      - run: echo b\n      - run: echo two\n      - run: echo last\n", strings.Join(got.stepFragments(), ""))
 	require.NoError(t, jm.resolveActions())
 	again, _ := jm.GetJob("build")
-	require.Equal(t, got.Steps, again.Steps)
+	require.Equal(t, got.stepFragments(), again.stepFragments())
 }
 
 func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
@@ -75,19 +74,18 @@ func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
 		middle string
 	}{
 		{name: "empty"},
-		{name: "populated", steps: []actions.Step{actions.RunStep{Run: "echo middle"}}, middle: "      - run: echo middle\n"},
+		{Name: "populated", Steps: []actions.Step{actions.RunStep{Run: "echo middle"}}, middle: "      - run: echo middle\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			jm := NewJobManager()
 			require.NoError(t, jm.AddJob(&Job{
 				Name: "build", RunsOn: "runs-on: ubuntu-latest",
-				Steps:     []string{"      - run: &script echo ready\n", "      - run: *script\n"},
-				stepSlots: []jobStepSlot{{name: "middle", before: 1, steps: tc.steps}},
-				Actions:   &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
+				steps:   jobsteps.New([]string{"      - run: &script echo ready\n", "      - run: *script\n"}, jobsteps.Slot{Name: "middle", Before: 1, Steps: tc.steps}),
+				Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
 			}))
 			require.NoError(t, jm.resolveActions())
 			job, _ := jm.GetJob("build")
-			require.Equal(t, "      - run: &script echo ready\n"+tc.middle+"      - run: *script\n      - run: echo last\n", strings.Join(job.Steps, ""))
+			require.Equal(t, "      - run: &script echo ready\n"+tc.middle+"      - run: *script\n      - run: echo last\n", strings.Join(job.stepFragments(), ""))
 		})
 	}
 }
@@ -96,8 +94,7 @@ func TestActionsASTRejectsSlotInsideLegacyStep(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
 		Name: "build", RunsOn: "runs-on: ubuntu-latest",
-		Steps:     []string{"      - name: Legacy\n", "        run: echo one\n      - run: echo two\n"},
-		stepSlots: []jobStepSlot{{name: "middle", before: 1, steps: []actions.Step{actions.RunStep{Run: "echo middle"}}}},
+		steps: jobsteps.New([]string{"      - name: Legacy\n", "        run: echo one\n      - run: echo two\n"}, jobsteps.Slot{Name: "middle", Before: 1, Steps: []actions.Step{actions.RunStep{Run: "echo middle"}}}),
 	}))
 	require.ErrorContains(t, jm.resolveActions(), `invalid legacy steps after the last slot`)
 }
@@ -111,11 +108,10 @@ func TestActionsASTStepSlotRejectsForwardReference(t *testing.T) {
 		ID: "producer", Outputs: []actions.OutputDecl{{Name: "value"}},
 	}}
 	require.NoError(t, jm.AddJob(&Job{
-		Name: "build", RunsOn: "runs-on: ubuntu-latest", Steps: []string{"      - run: echo legacy\n"},
-		stepSlots: []jobStepSlot{
-			{name: "before", steps: []actions.Step{consumer}},
-			{name: "after", before: 1, steps: []actions.Step{producer}},
-		},
+		Name: "build", RunsOn: "runs-on: ubuntu-latest", steps: jobsteps.New([]string{"      - run: echo legacy\n"}, []jobsteps.Slot{
+			{Name: "before", Steps: []actions.Step{consumer}},
+			{Name: "after", Before: 1, Steps: []actions.Step{producer}},
+		}...),
 	}))
 	require.ErrorContains(t, jm.resolveActions(), "before it runs")
 }
@@ -200,7 +196,7 @@ func TestActionsASTFailureIsAtomic(t *testing.T) {
 	require.ErrorContains(t, jm.resolveActions(), "nonempty uses")
 	current, _ := jm.GetJob("build")
 	assert.Same(t, original, current)
-	assert.Empty(t, current.Steps)
+	assert.Empty(t, current.stepFragments())
 	assert.NotNil(t, current.Actions)
 }
 
@@ -208,7 +204,7 @@ func TestActionsASTPreservesLegacyYAML(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
 		Name: "build", RunsOn: "runs-on: ubuntu-latest",
-		Steps:   []string{"      - run: echo test # comment\n"},
+		steps:   jobsteps.New([]string{"      - run: echo test # comment\n"}),
 		Outputs: map[string]string{"value": "${{ steps.build.outputs.value }}"},
 	}))
 	before := renderActionsASTJobs(jm)

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -420,7 +421,7 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		Steps:       prepared.steps,
+		steps:       jobsteps.New(prepared.steps),
 		setup:       prepared.setup,
 	}, nil
 }

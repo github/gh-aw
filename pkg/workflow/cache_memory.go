@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -600,7 +601,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 		Permissions: perms,
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Env:         jobEnv,
-		Steps:       steps,
+		steps:       jobsteps.New(steps),
 		setup:       setup.requirements,
 	}
 	if !c.ghesArtifactCompat && !c.dryRunEffects().ReadOnlyCacheMode {

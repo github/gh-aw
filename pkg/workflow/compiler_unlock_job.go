@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -100,14 +101,14 @@ func (c *compilation) buildUnlockJob(engines engineBinding, data *WorkflowData, 
 	}
 
 	job := &Job{
-		Name:           "unlock",
-		Needs:          needs,
-		If:             RenderCondition(jobCondition),
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    permissions,
-		Steps:          steps,
-		setup:          setup.requirements,
-		stepSlots:      setup.preStepSlots(),
+		Name:        "unlock",
+		Needs:       needs,
+		If:          RenderCondition(jobCondition),
+		RunsOn:      c.formatFrameworkJobRunsOn(data),
+		Permissions: permissions,
+		steps:       jobsteps.New(steps, setup.preStepSlots()...),
+		setup:       setup.requirements,
+
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}
 

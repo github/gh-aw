@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -104,11 +105,11 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		Steps:          steps,
+		steps:          jobsteps.New(steps, prepared.stepSlots...),
 		setup:          prepared.setup,
-		stepSlots:      prepared.stepSlots,
-		Needs:          []string{mainJobName, string(constants.SafeOutputsJobName)},
-		Env:            jobEnv,
+
+		Needs: []string{mainJobName, string(constants.SafeOutputsJobName)},
+		Env:   jobEnv,
 	}
 	publishCodeCoverageLog.Print("Built upload_code_coverage job")
 	return job, nil

@@ -282,7 +282,7 @@ func (c *compilation) buildCallWorkflowJobs(in outputJobInputs, data *WorkflowDa
 			return nil, err
 		}
 		// Reusable calls render no steps; dry-run placeholders have one inert step.
-		callJob.stepSlots = preStepsAt(len(callJob.Steps))
+		callJob.steps.Reserve(preStepsAt(callJob.steps.Len())...)
 		authorizationJob, err := c.buildCallWorkflowLaunchAuthorization(in, data, workflowName, callJob)
 		if err != nil {
 			return nil, err

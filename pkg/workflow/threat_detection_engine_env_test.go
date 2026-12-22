@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -46,7 +47,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 		if !strings.Contains(job.If, "!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'") {
 			t.Fatal("missing verdict must allow conclusion even after publishing a comment")
 		}
-		if !strings.Contains(strings.Join(job.Steps, ""), "if: always() && !(needs.add_comment.outputs.comment_id)") {
+		if !strings.Contains(strings.Join(job.stepFragments(), ""), "if: always() && !(needs.add_comment.outputs.comment_id)") {
 			t.Fatal("status-comment update must still suppress duplicate comments")
 		}
 	}
@@ -474,7 +475,7 @@ func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 
 			var setupNodeStep GitHubActionStep
 			for _, step := range steps {
-				if extractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
+				if jobsteps.ExtractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
 					setupNodeStep = step
 					break
 				}

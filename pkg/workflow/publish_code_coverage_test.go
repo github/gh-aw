@@ -49,7 +49,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 	}
 
 	var stepsStrSb strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStrSb.WriteString(step)
 	}
 	stepsStr := stepsStrSb.String()
@@ -138,7 +138,7 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 	}
 
 	var stepsStr strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStr.WriteString(step)
 	}
 	if !strings.Contains(stepsStr.String(), "wait-for-processing-timeout: 0") {
@@ -165,7 +165,7 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 	}
 
 	var stepsStr strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStr.WriteString(step)
 	}
 	if !strings.Contains(stepsStr.String(), "token: ${{ secrets.SAFE_OUTPUTS_TOKEN }}") {
@@ -198,7 +198,7 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 	}
 
 	var stepsStr strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStr.WriteString(step)
 	}
 	out := stepsStr.String()

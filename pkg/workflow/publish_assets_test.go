@@ -50,7 +50,7 @@ func TestUploadAssetsJobUsesFileInput(t *testing.T) {
 
 	// Convert steps to string to check for expected patterns
 	var stepsStrSb strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStrSb.WriteString(step)
 	}
 	stepsStr := stepsStrSb.String()

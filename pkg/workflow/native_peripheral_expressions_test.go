@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,9 +73,9 @@ func TestNativePeripheralStepTokenConsumption(t *testing.T) {
 	assert.Contains(t, ids, "mint-token")
 	assert.NotContains(t, ids, "fake")
 	value := "    token: ${{ format('}}', steps['mint-token']['outputs']['token']) }}\n"
-	assert.Equal(t, 0, jobStepOutputConsumptionIndex(value, "mint-token"))
-	assert.Equal(t, -1, jobStepOutputConsumptionIndex("    token: ${{ 'steps.mint-token.outputs.token' }}\n", "mint-token"))
-	assert.Equal(t, 0, jobStepOutputConsumptionIndex("    token: ${{ format(\n'}}', steps['mint-token'].outputs.token) }}\n", "mint-token"))
+	assert.Equal(t, 0, jobsteps.ConsumptionIndex(value, "mint-token"))
+	assert.Equal(t, -1, jobsteps.ConsumptionIndex("    token: ${{ 'steps.mint-token.outputs.token' }}\n", "mint-token"))
+	assert.Equal(t, 0, jobsteps.ConsumptionIndex("    token: ${{ format(\n'}}', steps['mint-token'].outputs.token) }}\n", "mint-token"))
 }
 
 func TestNativePeripheralExpressionRewrites(t *testing.T) {

@@ -35,7 +35,7 @@ func TestActivationGitHubToken(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		assert.Contains(t, stepsStr, "github-token: ${{ secrets.MY_GITHUB_TOKEN }}", "Reaction step should use custom token")
 		assert.NotContains(t, stepsStr, "github-token: ${{ secrets.GITHUB_TOKEN }}", "Reaction step should not use default GITHUB_TOKEN")
 	})
@@ -52,7 +52,7 @@ func TestActivationGitHubToken(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		assert.Contains(t, stepsStr, "github-token: ${{ secrets.GITHUB_TOKEN }}", "Reaction step should use default GITHUB_TOKEN")
 	})
 
@@ -71,7 +71,7 @@ func TestActivationGitHubToken(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		assert.Contains(t, stepsStr, "github-token: ${{ secrets.MY_GITHUB_TOKEN }}", "Add-comment step should use custom token")
 	})
 
@@ -89,7 +89,7 @@ func TestActivationGitHubToken(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		// When using default token, no explicit github-token should be added to the add-comment step
 		commentIdx := strings.Index(stepsStr, "id: add-comment")
 		require.Greater(t, commentIdx, -1, "add-comment step should exist")
@@ -125,7 +125,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		// Token mint step should appear before the reaction step
 		mintIdx := strings.Index(stepsStr, "id: activation-app-token")
 		reactIdx := strings.Index(stepsStr, "id: react")
@@ -160,7 +160,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		// Token mint step should appear before the add-comment step
 		mintIdx := strings.Index(stepsStr, "id: activation-app-token")
 		commentIdx := strings.Index(stepsStr, "id: add-comment")
@@ -191,7 +191,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		mintIdx := strings.Index(stepsStr, "id: activation-app-token")
 		require.Greater(t, mintIdx, -1, "Token mint step should be present")
 
@@ -226,7 +226,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		// Both credentials use secrets.* so ignore-if-missing should guard on
 		// step-local env aliases instead of secrets.* directly.
 		assert.NotContains(t, stepsStr, "if: ${{ secrets.")
@@ -257,7 +257,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		// The token should be minted exactly once
 		mintCount := strings.Count(stepsStr, "id: activation-app-token")
 		assert.Equal(t, 1, mintCount, "Token mint step should appear exactly once")
@@ -290,7 +290,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		require.NoError(t, err, "buildActivationJob should succeed")
 		require.NotNil(t, job)
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 		// The token must be minted so the hash check step can reference it
 		mintCount := strings.Count(stepsStr, "id: activation-app-token")
 		assert.Equal(t, 1, mintCount, "Token mint step should appear exactly once even without reaction/comment")

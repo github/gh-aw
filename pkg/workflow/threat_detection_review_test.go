@@ -61,8 +61,8 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		require.NoError(t, compiler.jobManager.AddJob(job))
 		compiler.jobManager.ensureOTLPOIDCJobPermissions()
 		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
-		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
-		require.NotContains(t, strings.Join(job.Steps, ""), "Install Gemini CLI")
+		require.Contains(t, strings.Join(job.stepFragments(), ""), "custom-scan")
+		require.NotContains(t, strings.Join(job.stepFragments(), ""), "Install Gemini CLI")
 	}
 }
 
@@ -79,7 +79,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")
-	content := strings.Join(job.Steps, "")
+	content := strings.Join(job.stepFragments(), "")
 	require.Contains(t, content, "custom-scan")
 	for _, forbidden := range []string{"Engine prerequisite", "SETUP_SECRET", "Install AWF binary", "Prepare Codex config", "stage_threat_detection_runtime.cjs"} {
 		require.NotContains(t, content, forbidden)

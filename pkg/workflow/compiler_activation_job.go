@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
@@ -97,11 +98,11 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
-		Steps:                      ctx.steps,
+		steps:                      jobsteps.New(ctx.steps, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot),
 		setup:                      ctx.setup,
-		stepSlots:                  []jobStepSlot{ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot},
-		Outputs:                    ctx.outputs,
-		Needs:                      ctx.activationNeeds,
+
+		Outputs: ctx.outputs,
+		Needs:   ctx.activationNeeds,
 	}, bindings, nil
 }
 

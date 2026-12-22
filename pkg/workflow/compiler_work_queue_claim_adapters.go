@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -74,11 +75,10 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 	steps = append(steps, authorizationSteps...)
 	steps = append(steps, rendered...)
 	job.setup = prepared.setup
-	job.stepSlots = prepared.stepSlots
-	job.Steps = c.finishWorkQueuePreparedAdapterSteps(in.order, data, name, steps)
+	job.steps = jobsteps.New(c.finishWorkQueuePreparedAdapterSteps(in.order, data, name, steps), prepared.stepSlots...)
 	job.hasSecretMaskingSteps = hasSecretMaskingSteps(data)
 	if data.SafeOutputs.AuthorizationRequirements[name] != nil {
-		job.Steps = append(job.Steps, c.buildAuthorizationEvidenceUploadStep(data, job.Name)...)
+		job.steps.Append(c.buildAuthorizationEvidenceUploadStep(data, job.Name)...)
 	}
 	return job, nil
 }

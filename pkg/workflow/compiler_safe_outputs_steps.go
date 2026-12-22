@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -52,7 +53,7 @@ func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) 
 			rootRepo = fmt.Sprintf("%q", c.trialLogicalRepoSlug)
 		}
 	}
-	job.Steps = append(job.Steps, checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo)...)
+	job.steps.Append(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo)...)
 	consolidatedSafeOutputsStepsLog.Printf("Built shared PR checkout steps with condition: %s", condition.Render())
 }
 
@@ -115,10 +116,10 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// the default workflow-repository checkout. The suppressed default checkout entry
 	// itself mints no token (SetSkipDefaultCheckout above).
 	if checkoutMgr.HasAppAuth() {
-		job.Steps = append(job.Steps, checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs")...)
+		job.steps.Append(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs")...)
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		job.Steps = append(job.Steps, checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data))...)
+		job.steps.Append(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data))...)
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -126,13 +127,15 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
 	if !data.Checkout.SkipDefault {
-		job.appendOwnedCheckoutSteps(checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin))
+		job.steps.AppendCheckout(checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin))
 	}
 
 	// Additional (cross-repo / subdirectory) checkouts (identical to the agent job).
-	job.appendOwnedCheckoutSteps(checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin))
-	manifest := checkoutMgr.checkoutManifestStep(c.getActionPin, &job.tokenFields, tokenPosition{fragment: len(job.Steps)})
-	job.Steps = append(job.Steps, manifest...)
+	job.steps.AppendCheckout(checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin))
+	var fields tokenFields
+	manifest := checkoutMgr.checkoutManifestStep(c.getActionPin, &fields, jobsteps.TokenPosition{Fragment: job.steps.Len()})
+	job.steps.AddTokenFields(fields...)
+	job.steps.Append(manifest...)
 }
 
 // buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager

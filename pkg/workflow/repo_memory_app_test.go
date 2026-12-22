@@ -231,7 +231,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 				activation := strings.Join(c.buildActivationDailyAICGuardrailStep(data), "")
 				job, err := c.buildPushRepoMemoryJob(data, false)
 				require.NoError(t, err)
-				push := strings.Join(job.Steps, "")
+				push := strings.Join(job.stepFragments(), "")
 				readID := repoMemoryAppTokenStepID(memory, PermissionRead)
 				writeID := repoMemoryAppTokenStepID(memory, PermissionWrite)
 				for _, steps := range []string{activation, push} {
@@ -597,7 +597,7 @@ func TestRepoMemoryGitHubAppStepIDsDoNotCollide(t *testing.T) {
 	var parsed struct {
 		Steps []struct{ ID string }
 	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.Steps, "")), &parsed))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.stepFragments(), "")), &parsed))
 	require.NotEmpty(t, parsed.Steps)
 	seen := map[string]bool{}
 	for _, step := range parsed.Steps {

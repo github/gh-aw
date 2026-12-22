@@ -8,7 +8,7 @@ import (
 )
 
 // stepNameLinePrefix matches the canonical YAML line emitted by this compiler for
-// step starts in job.Steps (6-space indent + "- name: ").
+// step starts in the job (6-space indent + "- name: ").
 const stepNameLinePrefix = "      - name: "
 
 // buildPreambleTokenSteps builds GitHub App token minting steps that must be inserted before
@@ -75,7 +75,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
 func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, job *Job, agentArtifactPrefix string) {
-	steps := job.Steps
+	var steps []string
 	hasMasks := false
 	isStaged := c.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
@@ -83,10 +83,10 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		claimArtifacts := isWorkQueueWorker(data)
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
-			fields := c.generateTrackedSecretRedactionStep(order, &redaction, strings.Join(steps, ""), data, nil)
+			fields := c.writeTrackedSecretRedactionStep(order, &redaction, job.steps.Secrets(), data, nil)
 			for _, field := range fields {
-				field.fragment = len(steps)
-				job.tokenFields = append(job.tokenFields, field)
+				field.Fragment = job.steps.Len()
+				job.steps.AddTokenFields(field)
 			}
 			steps = append(steps, redaction.String())
 			hasMasks = hasSecretMaskingSteps(data)
@@ -105,5 +105,6 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	job.Steps, job.hasSecretMaskingSteps = steps, hasMasks
+	job.steps.Append(steps...)
+	job.hasSecretMaskingSteps = hasMasks
 }

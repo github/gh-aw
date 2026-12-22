@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -268,7 +269,7 @@ func TestConfigureCustomJobSteps_NoStepsFields(t *testing.T) {
 	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
 
 	require.NoError(t, err)
-	assert.Empty(t, job.Steps, "no steps fields means no steps added")
+	assert.Empty(t, job.stepFragments(), "no steps fields means no steps added")
 }
 
 func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
@@ -284,10 +285,10 @@ func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
 	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
+	assert.NotEmpty(t, job.stepFragments())
 	// GHES host step should be present
 	assert.True(t, func() bool {
-		for _, s := range job.Steps {
+		for _, s := range job.stepFragments() {
 			if strings.Contains(s, "GH_HOST") {
 				return true
 			}
@@ -309,7 +310,7 @@ func TestConfigureCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
 	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
+	assert.NotEmpty(t, job.stepFragments())
 }
 
 func TestConfigureCustomJobSteps_WithPreStepsOnly(t *testing.T) {
@@ -325,7 +326,7 @@ func TestConfigureCustomJobSteps_WithPreStepsOnly(t *testing.T) {
 	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
+	assert.NotEmpty(t, job.stepFragments())
 }
 
 func TestConfigureCustomJobSteps_AllThreeStepTypes(t *testing.T) {
@@ -341,8 +342,8 @@ func TestConfigureCustomJobSteps_AllThreeStepTypes(t *testing.T) {
 	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
-	all := strings.Join(job.Steps, "\n")
+	assert.NotEmpty(t, job.stepFragments())
+	all := strings.Join(job.stepFragments(), "\n")
 	// setup step name, pre step name, and regular step name should all appear
 	assert.Contains(t, all, "echo setup")
 	assert.Contains(t, all, "echo pre")
@@ -1014,9 +1015,9 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			job := Job{Steps: tt.steps}
-			require.NoError(t, job.insertLegacySteps(0, tt.setupSteps))
-			result := job.Steps
+			job := Job{steps: jobsteps.New(tt.steps)}
+			require.NoError(t, job.steps.Insert(job.Name, 0, tt.setupSteps))
+			result := job.stepFragments()
 			if len(tt.setupSteps) == 0 {
 				assert.Equal(t, tt.steps, result)
 				return
@@ -1033,26 +1034,26 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 
 func TestInsertStepsAtSlot(t *testing.T) {
 	steps := []string{"- name: Generate\n", "  run: &cmd echo prompt\n", "- name: 'Renamed'\n  run: *cmd\n"}
-	slot := jobStepSlot{name: activationContentSlot, before: 2}
-	for _, slots := range [][]jobStepSlot{nil, {slot, slot}, {{name: slot.name, before: 1}}, {{name: slot.name, before: -1}}, {{name: slot.name, before: 4}}} {
-		job := Job{Steps: slices.Clone(steps), stepSlots: slots}
-		require.ErrorContains(t, job.insertStepsAtSlot(slot.name, []string{"- run: echo user\n"}), slot.name)
-		require.Equal(t, steps, job.Steps)
+	slot := jobsteps.Slot{Name: activationContentSlot, Before: 2}
+	for _, slots := range [][]jobsteps.Slot{nil, {slot, slot}, {{Name: slot.Name, Before: 1}}, {{Name: slot.Name, Before: -1}}, {{Name: slot.Name, Before: 4}}} {
+		job := Job{steps: jobsteps.New(slices.Clone(steps), slots...)}
+		require.ErrorContains(t, job.steps.Fill(job.Name, slot.Name, []string{"- run: echo user\n"}), slot.Name)
+		require.Equal(t, steps, job.stepFragments())
 	}
-	job := Job{Steps: steps, stepSlots: []jobStepSlot{slot}}
-	require.NoError(t, job.insertLegacySteps(0, []string{"- run: echo earlier\n"}))
-	require.NoError(t, job.insertStepsAtSlot(slot.name, []string{"- run: echo user\n"}))
-	require.Equal(t, "- run: echo user\n", job.Steps[3])
+	job := Job{steps: jobsteps.New(steps, slot)}
+	require.NoError(t, job.steps.Insert(job.Name, 0, []string{"- run: echo earlier\n"}))
+	require.NoError(t, job.steps.Fill(job.Name, slot.Name, []string{"- run: echo user\n"}))
+	require.Equal(t, "- run: echo user\n", job.stepFragments()[3])
 }
 
 func TestInsertStepsAtSlotEnd(t *testing.T) {
-	job := Job{Steps: []string{"- run: echo existing"}, stepSlots: []jobStepSlot{{name: "end", before: 1}}}
+	job := Job{steps: jobsteps.New([]string{"- run: echo existing"}, jobsteps.Slot{Name: "end", Before: 1})}
 	user := []string{"- run: echo user\n"}
-	require.ErrorContains(t, job.insertStepsAtSlot("end", user), "line boundary")
-	require.Equal(t, []string{"- run: echo existing"}, job.Steps)
-	job.Steps[0] += "\n"
-	require.NoError(t, job.insertStepsAtSlot("end", user))
-	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.Steps, ""))
+	require.ErrorContains(t, job.steps.Fill(job.Name, "end", user), "line boundary")
+	require.Equal(t, []string{"- run: echo existing"}, job.stepFragments())
+	job.steps = jobsteps.New([]string{"- run: echo existing\n"}, jobsteps.Slot{Name: "end", Before: 1})
+	require.NoError(t, job.steps.Fill(job.Name, "end", user))
+	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.stepFragments(), ""))
 }
 
 func TestActivationContentOrder(t *testing.T) {

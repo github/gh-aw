@@ -27,7 +27,7 @@ func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
 	require.NotNil(t, evalsJob)
 	for name, steps := range map[string][]string{
 		"repo memory": c.buildPushRepoMemorySetupAndCheckoutSteps(data, "").steps,
-		"evals":       evalsJob.Steps,
+		"evals":       evalsJob.stepFragments(),
 		"experiments": c.buildPushExperimentsStateSteps(data).steps,
 	} {
 		t.Run(name, func(t *testing.T) {

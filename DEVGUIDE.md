@@ -1124,6 +1124,12 @@ preparation, before queue controls and checkout. Fill it once handlers are
 known. Test the parsed step order with and without artifact staging. Adding
 a setup step should never require rebuilding setup to count YAML fragments.
 
+Keep generated steps in `jobsteps.List`. Append complete steps or reserve a
+named slot and fill it later. For example, when adding a telemetry sign-in
+step that exchanges a GitHub OIDC token, set `telemetryOIDC` in the same
+setup result. The job then gets `id-token: write` even if the step is renamed.
+Do not search the rendered job to decide which permissions to grant.
+
 Carry the actions-folder checkout and telemetry identity requirement with
 the generated setup steps. Use `job.addSetup` when the job already exists.
 For a job built in parts, return `preparedJobSteps` and install both fields
