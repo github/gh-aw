@@ -33,6 +33,5 @@ func TestStepYAML(t *testing.T) {
 		check(pass, "step sample.go duplicate 61e8ffc590edb2be", "job removed.go old 1234")
 		return nil, nil
 	}
-	analysistest.Run(t, analysistest.TestData(), &analyzer, workflow)
-	analysistest.Run(t, analysistest.TestData(), &analyzer, workflow+"/apptoken")
+	analysistest.Run(t, analysistest.TestData(), &analyzer, workflow, workflow+"/apptoken", workflow+"/lint")
 }

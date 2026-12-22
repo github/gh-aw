@@ -1,4 +1,4 @@
-package workflow
+package workflow // want "remove 1 stale.*job removed.go"
 
 import "github.com/github/gh-aw/pkg/workflow/jobsteps"
 

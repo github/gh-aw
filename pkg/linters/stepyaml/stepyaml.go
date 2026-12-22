@@ -75,7 +75,7 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 				}
 				pass.Reportf(pos, "use actions.ActionStep, actions.RunStep or typed job fields instead of YAML: %s", key)
 			}
-			inspect(pass.TypesInfo, decl, name+":"+fn, ignored, report)
+			inspect(pass.TypesInfo, decl, path.Join(dir, name)+":"+fn, ignored, report)
 		}
 	}
 	for key, count := range left {
@@ -126,7 +126,7 @@ func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
 					switch fn.FullName() {
 					case "strings.HasPrefix", "strings.TrimPrefix", "strings.Contains", "strings.Cut":
 						ignored[x.Args[1]] = true
-					case "fmt.Errorf":
+					case "fmt.Errorf", "errors.New":
 						ignored[x.Args[0]] = true
 					}
 				}
@@ -195,7 +195,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					report(x.Pos(), "renderStepFromMap", x.Name)
 				}
 			case workflow + "/actions.AuthoredStep":
-				if owner != "compiler_yaml_step_conversion.go:renderStepFromMap" {
+				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" {
 					report(x.Pos(), "AuthoredStep", x.Name)
 				}
 			case workflow + "/jobsteps.LegacyText":
@@ -213,7 +213,11 @@ func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, s
 	if value == nil || value.Kind() != constant.String {
 		return false
 	}
-	for line := range strings.SplitSeq(constant.StringVal(value), "\n") {
+	text := constant.StringVal(value)
+	if strings.Contains(text, "Example:\n") {
+		return true
+	}
+	for line := range strings.SplitSeq(text, "\n") {
 		if kind := yamlKind(line); kind != "" {
 			report(expr.Pos(), kind, line)
 		}
