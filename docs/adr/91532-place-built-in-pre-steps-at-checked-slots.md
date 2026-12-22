@@ -1,22 +1,22 @@
 # ADR-91532: Place Built-in Pre-Steps at Checked Setup Slots
 
 **Date**: 2026-12-22\
-**Status**: Draft\
-**Deciders**: PR author (drafted by Design Decision Gate; to confirm)\
+**Status**: Accepted\
+**Deciders**: @rabeckett (PR author)\
 **Related**: PR #91532, issue #91526, ADR-91515, ADR-91463, ADR-91514
 
 ## Context
 
 Built-in jobs (pre-activation, activation, agent, detection, safe outputs, evals, unlock, upload assets, and upload code coverage) emit framework setup steps followed by masks, downloads, and other generated work. Author `pre-steps` were previously inserted by locating the boundary in the generated YAML text (an `id: setup` line, and an `id: admission` line when admission is enabled).
 
-Issue #91526 identifies the risk: regrouping generated text can move author pre-steps ahead of a download or other work. Activation pre-steps must also run after admission when admission is enabled. Imported `pre-activation` and `pre_activation` hooks can be spelled differently, so their encounter order across the two aliases must be preserved.
+Regrouping identical text can move author pre-steps past a download. Activation pre-steps must also wait for admission when enabled. Imported `pre-activation` and `pre_activation` hooks must run before local ones regardless of spelling.
 
-Custom jobs and jobs without framework setup keep their existing hook placement. This is a non-goal for this decision.
+Custom jobs and jobs without framework setup keep their existing hook placement.
 
 ## Decision
 
-- Built-in jobs with framework setup record a named `builtinPreStepsSlot` (a `jobStepSlot`) immediately after the setup group, through `setupResult.preStepSlots()`. Masks and downloads are emitted after this slot.
-- On activation, the slot is placed after the admission step, so pre-steps run only after admission succeeds.
+- The affected builders mark the end of setup before masks and downloads. Reusing the checked slot insertion path keeps later slots and checkout origins aligned.
+- Activation marks the slot after the optional admission check.
 - `applyBuiltinJobPreSteps` inserts pre-steps at the recorded slot. For jobs where `requiresPreStepsSlot` is true, a missing slot is a compiler error. The compiler does not fall back to a text search.
 - Jobs without framework setup keep the earliest-boundary insertion, which no longer takes an admission flag.
 - Imported and local `pre-activation` / `pre_activation` pre-steps are merged in encounter order by `mergePreActivationAliasHooks`, without merging their regular steps, outputs, or protected fields.
@@ -36,6 +36,6 @@ Custom jobs and jobs without framework setup keep their existing hook placement.
 
 ### Negative
 
-- Every new built-in job builder that emits framework setup must record a slot through `preStepsSlot`/`preStepSlots()`. A missing slot fails compilation, which adds a requirement for contributors.
-- `requiresPreStepsSlot` must be maintained as built-in jobs are added. The signature change to `insertPreStepsAtEarliestBoundary` and the new `coverageNeedsSetup` helper expand the internal surface.
-- The schema, `DEVGUIDE.md`, and `steps-jobs.md` wording must stay aligned with the ordering behavior.
+- Contributors migrating another job must update both its builder and `requiresPreStepsSlot`. For conditional setup, both must use the same eligibility rule.
+
+Drafted by Design Decision Gate and reviewed by the PR author.
