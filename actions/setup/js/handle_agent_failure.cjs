@@ -436,7 +436,8 @@ function readUnifiedFailureEvents() {
       if (process.env.GH_AW_UNIFIED_SESSION || !missing) throw error;
       // The conclusion job reports failures before the usage artifact step writes the
       // session file, so collect the downloaded agent artifacts in memory instead.
-      events = collectUnifiedSession({ rootDir: root, warn: () => {}, routingObservation: true, expectedAgentRuntimeInvocationId: process.env.GH_AW_AWF_RUNTIME_INVOCATION_ID }).events;
+      const executionIdentity = { runId: process.env.GITHUB_RUN_ID, runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) };
+      events = collectUnifiedSession({ rootDir: root, executionIdentity, warn: () => {}, routingObservation: true, expectedAgentRuntimeInvocationId: process.env.GH_AW_AWF_RUNTIME_INVOCATION_ID }).events;
     }
     validateSessionFileHeader(events);
     return events;

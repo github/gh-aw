@@ -258,13 +258,20 @@ it.each(["records", "unavailable", "excused", "threat", "no request"])("keeps fa
   const expected = { failures: 3, excused: mode === "excused" ? 2 : 1, models: ["alpha.model-2", "alpha.model"] };
   expect(events.filter(e => e.type === "routing.observation").map(e => e.data)).toEqual([{ outcome: "failure" }]);
   expect(events.filter(e => e.data.failureStreak).map(e => e.data.failureStreak)).toEqual([expected]);
-  if (mode === "records") expect(fetch).not.toHaveBeenCalled();
   if (mode === "unavailable") {
+    const offline = collectUnifiedSession({ ...options, routingObservation: false });
+    expect(offline.events.find(e => e.data.failureStreak)?.data.failureStreak).toEqual(expected);
+    stage("aw_info.json", { run_id: "123", run_attempt: 1 });
+    stage("evals/execution.json", { ...read("evals/execution.json"), run_attempt: "2" });
+    const rerun = collectUnifiedSession({ ...options, executionIdentity: { runId: "123", runAttempt: 2 } });
+    expect(rerun.events.find(e => e.data.failureStreak)?.data.failureStreak).toEqual(expected);
+    expect(collectUnifiedSession(options).events.some(e => e.data.failureStreak)).toBe(false);
     expect(read("evals_status.json").status).toBe("not_evaluated");
     expect(events.some(e => e.type === "eval.result")).toBe(false);
-  } else {
-    expect(rows()).toMatchObject([{ id: "routing_environment", answer: mode === "records" ? "NO" : "YES" }]);
+    return;
   }
+  if (mode === "records") expect(fetch).not.toHaveBeenCalled();
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: mode === "records" ? "NO" : "YES" }]);
   vi.stubEnv("GITHUB_RUN_ATTEMPT", "2");
   expect(collectUnifiedSession(options).events.some(e => e.data.failureStreak)).toBe(false);
 });

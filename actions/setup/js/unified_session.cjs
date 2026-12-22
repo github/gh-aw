@@ -386,13 +386,14 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
  *   warnings: SessionEvent[],
  *   routingEstimates: SessionEvent[],
  *   routingObservations: SessionEvent[],
+ *   routingObservation: boolean,
  *   masks: Set<string>,
  *   engine?: string,
  *   canonicalCopilot?: boolean
  * }} options
  * @returns {{events: import("./types/unified_session").UnifiedSession, maskedValues: string[]}}
  */
-function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot }) {
+function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, routingObservation, masks, engine, canonicalCopilot }) {
   const persistedWarnings = sources.flatMap(source => source.events.filter(event => event.type === "session.collection_warning"));
   const coverageWarnings = [...warnings];
   for (const event of persistedWarnings) {
@@ -417,7 +418,7 @@ function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingOb
   const execution = events.find(event => event.type === "execution.result" && event.provenance.component === "execution" && event.provenance.phase === "evals");
   const streak = routingFailureStreak(execution?.data.failureStreak);
   if (execution && streak) {
-    if (routingObservations[0]?.data.outcome !== "failure") delete execution.data.failureStreak;
+    if (routingObservation && routingObservations[0]?.data.outcome !== "failure") delete execution.data.failureStreak;
     else if (streak.excused > 0 && hasConfirmedThreat(events) && routingJudgeAnswers(events).get("routing_environment")?.answer === "YES") {
       execution.data.failureStreak = { ...streak, excused: streak.excused - 1 };
     }
@@ -1554,7 +1555,7 @@ function collectUnifiedSession({
     const events = collectStructuralDiffEvents(structuralDiffs.directory, [...masks], reason => report(path.join(rootDir, STRUCTURAL_DIFF_FILE), `structural_diff_${reason}`, undefined), structuralDiffs.crossRunFingerprints === true);
     sources.push({ component: STRUCTURAL_DIFF_COMPONENT, phase: "conclusion", path: STRUCTURAL_DIFF_FILE, events });
   }
-  return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot });
+  return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, routingObservation, masks, engine, canonicalCopilot });
 }
 
 /**
