@@ -72,17 +72,39 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 			ensureBuiltinSetupContentsRead(job)
 		}
 
+		if len(preSteps) > 0 {
+			if requiresPreStepsSlot(targetJobName, data) {
+				if err := job.insertStepsAtSlot(builtinPreStepsSlot, preSteps); err != nil {
+					return err
+				}
+			} else {
+				job.insertPreStepsAtEarliestBoundary(preSteps)
+			}
+		}
 		if len(regularSteps) > 0 {
 			if err := job.insertStepsAtSlot(activationContentSlot, regularSteps); err != nil {
 				return err
 			}
 		}
-		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.compileState.features.admission)
 		job.insertLegacySteps(0, setupSteps)
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
 	}
 
 	return nil
+}
+
+// Eligibility must not depend on finding a slot: a missing mark is a compiler error.
+func requiresPreStepsSlot(name string, data *WorkflowData) bool {
+	switch constants.JobName(name) {
+	case constants.PreActivationJobName, constants.ActivationJobName, constants.AgentJobName,
+		constants.DetectionJobName, constants.SafeOutputsJobName, constants.EvalsJobName,
+		constants.PushEvalsStateJobName, constants.UnlockJobName, constants.UploadAssetsJobName:
+		return true
+	case constants.UploadCodeCoverageJobName:
+		return coverageNeedsSetup(data)
+	default:
+		return false
+	}
 }
 
 func validateCompilerOwnedJobCustomization(jobName string, data *WorkflowData) error {

@@ -26,18 +26,13 @@ const maintenanceLedgerCompactionPlanDir = "${{ runner.temp }}/gh-aw/ledger-comp
 // workflows, deduplicated by ledger name (ledgers are stored on shared ledgers/<name>
 // branches). When workflows declare the same ledger with different compaction policies, the
 // first workflow in WorkflowID order wins and a warning is emitted.
-func collectMaintenanceCompactionLedgers(workflowDataList []*WorkflowData) []LedgerConfig {
-	sorted := make([]*WorkflowData, 0, len(workflowDataList))
-	for _, workflowData := range workflowDataList {
-		if workflowData != nil && workflowData.EffectiveTools().Memory.Ledger != nil {
-			sorted = append(sorted, workflowData)
-		}
-	}
-	slices.SortStableFunc(sorted, func(a, b *WorkflowData) int { return strings.Compare(a.WorkflowID, b.WorkflowID) })
+func collectMaintenanceCompactionLedgers(workflowDataList []maintenanceInput) []LedgerConfig {
+	sorted := slices.Clone(workflowDataList)
+	slices.SortStableFunc(sorted, func(a, b maintenanceInput) int { return strings.Compare(a.WorkflowID, b.WorkflowID) })
 	byName := make(map[string]LedgerConfig)
 	owners := make(map[string]string)
 	for _, workflowData := range sorted {
-		for _, ledger := range workflowData.EffectiveTools().Memory.Ledger.CompactionEnabledLedgers() {
+		for _, ledger := range workflowData.Ledgers {
 			key := ledger.Name
 			existing, ok := byName[key]
 			if !ok {

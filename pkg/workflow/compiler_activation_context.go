@@ -24,6 +24,7 @@ type activationJobBuildContext struct {
 	steps                  []string
 	setup                  setupRequirements
 	runInfoSlot            jobStepSlot
+	preStepsSlot           jobStepSlot
 	contentSlot            jobStepSlot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
@@ -168,6 +169,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 	if err := c.addActivationAdmissionStep(ctx); err != nil {
 		return err
 	}
+	ctx.preStepsSlot = jobStepSlot{name: builtinPreStepsSlot, before: len(ctx.steps)}
 	c.addActivationWorkflowCallResolutionSteps(ctx)
 	return nil
 }

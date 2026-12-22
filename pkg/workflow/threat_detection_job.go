@@ -299,6 +299,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		Permissions:              perms,
 		Steps:                    steps,
 		setup:                    setup.requirements,
+		stepSlots:                setup.preStepSlots(),
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}

@@ -106,6 +106,7 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 		TimeoutMinutes: 10,
 		Steps:          steps,
 		setup:          prepared.setup,
+		stepSlots:      prepared.stepSlots,
 		Needs:          []string{mainJobName, string(constants.SafeOutputsJobName)},
 		Env:            jobEnv,
 	}
@@ -122,7 +123,7 @@ func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *
 	var setup setupResult
 	var steps []string
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil
-	if authorizationRequired || usesTokenBrokerCodeCoverage(data) {
+	if coverageNeedsSetup(data) {
 		setup = c.buildSafeOutputsSetupSteps(engines, data)
 		steps = appendSafeOutputsMasks(setup.steps, data)
 	}
@@ -180,7 +181,11 @@ func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *
 	if authorizationRequired {
 		steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "upload_code_coverage")...)
 	}
-	return preparedJobSteps{steps: steps, setup: setup.requirements}, nil
+	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}, nil
+}
+
+func coverageNeedsSetup(data *WorkflowData) bool {
+	return data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil || usesTokenBrokerCodeCoverage(data)
 }
 
 func buildVerifyCodeCoverageReportStep(path string) []string {
