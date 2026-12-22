@@ -10,9 +10,10 @@ import (
 
 // Requirements holds the resolved workflow policies that affect built-in tools.
 type Requirements struct {
-	Sandbox     bool
-	Steering    bool
-	GitCommands bool
+	Sandbox         bool
+	Steering        bool
+	GitCommands     bool
+	OmitSandboxEdit bool
 }
 
 // ApplyDefaults updates validated effective settings in place, once per workflow.
@@ -27,7 +28,7 @@ func ApplyDefaults(t *model.ToolsConfig, req Requirements) {
 	if req.Steering {
 		t.GitHub.EnsureIssueRead()
 	}
-	if (req.Sandbox || req.GitCommands) && t.Edit == nil && !t.IsDisabled("edit") {
+	if (req.Sandbox && !req.OmitSandboxEdit || req.GitCommands) && t.Edit == nil && !t.IsDisabled("edit") {
 		t.Edit = &model.EditToolConfig{ExplicitTrue: req.Sandbox}
 	}
 	applyBashDefaults(t, req.Sandbox, req.GitCommands)

@@ -21,6 +21,8 @@ Some tools are available by default. All tools declared in imported components a
 
 Allows file editing in the GitHub Actions workspace.
 
+In [Copilot SDK mode](/gh-aw/reference/engines/copilot/#copilot-sdk-support), a sandboxed workflow with unrestricted shell access omits edit tools by default if it has no way to publish or retain files and no `post-steps`. For example, a reviewer that only posts comments can still use the shell for scratch files. Set `edit: true` to enable edit tools or `edit: false` to disable them. Settings from imports count too.
+
 ```yaml wrap
 tools:
   edit:

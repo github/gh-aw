@@ -15,6 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func applyToolsDefaults(t *ToolsConfig, outputs *SafeOutputsConfig, sandbox bool) {
+	applyWorkflowToolDefaults(&WorkflowData{Tools: t, SafeOutputs: outputs}, sandbox)
+}
+
 // Unit and integration fixtures exercise defaults from YAML-shaped inputs.
 func (c *Compiler) applyDefaultTools(input map[string]any, outputs *SafeOutputsConfig, sandbox *SandboxConfig, network *NetworkPermissions) map[string]any {
 	tools := NewTools(input)

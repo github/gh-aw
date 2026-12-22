@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -357,6 +358,55 @@ tools:
 	}
 	if defaultAllowed != nil && optInAllowed != nil && (!slices.Equal(optInAllowed, defaultAllowed) || !slices.Equal(optInBlocked, defaultBlocked)) {
 		t.Errorf("URL opt-in changed AWF rules: allowed = %v, blocked = %v; default allowed = %v, blocked = %v", optInAllowed, optInBlocked, defaultAllowed, defaultBlocked)
+	}
+}
+
+func TestCopilotSDKEditDefaults(t *testing.T) {
+	for _, tt := range []struct {
+		name, settings, imported string
+		wantEdit                 bool
+	}{
+		{"comments", "safe-outputs: {add-comment: {}}", "", false},
+		{"review", "safe-outputs: {submit-pull-request-review: {}}", "", false},
+		{"pull request", "safe-outputs: {create-pull-request: {}}", "", true},
+		{"push", "safe-outputs: {push-to-pull-request-branch: {}}", "", true},
+		{"asset", "safe-outputs: {upload-asset: {}}", "", true},
+		{"artifact", "safe-outputs: {upload-artifact: {}}", "", true},
+		{"cache", "tools: {cache-memory: true}", "", true},
+		{"repo", "tools: {repo-memory: true}", "", true},
+		{"drive", "tools: {drive-memory: true}", "", true},
+		{"post step", "post-steps:\n  - run: cat report.txt", "", true},
+		{"no shell", "tools: {bash: false}", "", true},
+		{"restricted shell", "tools: {bash: [cat]}", "", true},
+		{"enabled", "tools: {edit: true}", "", true},
+		{"disabled", "tools: {edit: false, cache-memory: true}", "", false},
+		{"import enabled", "", "edit: true", true},
+		{"import disabled", "tools: {cache-memory: true}", "edit: false", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			settings := tt.settings
+			if tt.imported != "" {
+				shared := "---\ntools:\n  " + tt.imported + "\n---\n"
+				if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte(shared), 0600); err != nil {
+					t.Fatal(err)
+				}
+				settings += "\nimports: [./shared.md]"
+			}
+			source := "---\non: workflow_dispatch\nengine: {id: copilot, copilot-sdk: true}\nsandbox: {agent: awf}\n" + settings + "\n---\n# Review\n"
+			data, err := NewCompiler(WithSkipValidation(true)).ParseWorkflowString(source, filepath.Join(dir, "review.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := NewMainEngineRun(data)
+			config := buildCopilotSDKToolConfig(run, NewCopilotEngine().computeCopilotToolArguments(run))
+			if config.Capabilities.Edit != tt.wantEdit || slices.Contains(config.Permissions.AllowedTools, "write") != tt.wantEdit {
+				t.Errorf("want edit and write %t, got %+v", tt.wantEdit, config)
+			}
+			if config.Capabilities.Bash != (tt.name != "no shell") {
+				t.Errorf("unexpected shell capability: %+v", config)
+			}
+		})
 	}
 }
 

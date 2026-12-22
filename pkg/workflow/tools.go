@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
@@ -58,7 +59,7 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	if err := data.Tools.ParseError(); err != nil {
 		return err
 	}
-	applyToolsDefaults(data.Tools, data.SafeOutputs, isSandboxEnabled(&data.Sandbox, &data.Network))
+	applyWorkflowToolDefaults(data, isSandboxEnabled(&data.Sandbox, &data.Network))
 
 	applyDefaultPermissions(data)
 	return nil
@@ -402,10 +403,25 @@ func replaceIssueNumberReferences(yamlContent string) string {
 	return strings.ReplaceAll(yamlContent, "github.event.issue.number", "inputs.issue_number")
 }
 
-func applyToolsDefaults(t *ToolsConfig, outputs *SafeOutputsConfig, sandbox bool) {
-	toolconfig.ApplyDefaults(t, toolconfig.Requirements{
-		Sandbox:     sandbox,
-		Steering:    safeoutputs.SteeringEnabled(outputs),
-		GitCommands: safeoutputs.NeedsGitCommands(outputs),
+func applyWorkflowToolDefaults(data *WorkflowData, sandbox bool) {
+	toolconfig.ApplyDefaults(data.Tools, toolconfig.Requirements{
+		Sandbox:         sandbox,
+		Steering:        safeoutputs.SteeringEnabled(data.SafeOutputs),
+		GitCommands:     safeoutputs.NeedsGitCommands(data.SafeOutputs),
+		OmitSandboxEdit: canOmitCopilotSDKEdit(data),
 	})
+}
+
+func canOmitCopilotSDKEdit(data *WorkflowData) bool {
+	if data.Engine == nil || data.Engine.ID != "copilot" || !data.Engine.CopilotSDK {
+		return false
+	}
+	// A restricted shell may not be able to write scratch files.
+	tools := data.Tools
+	if tools.BashRefused() || tools.Bash.Restricted() || tools.Memory != (memory.Config{}) || len(data.PostSteps) > 0 || isWorkQueueParticipant(data) {
+		return false
+	}
+	// Git outputs independently require edit, even outside the sandbox.
+	out := data.SafeOutputs
+	return out == nil || (out.UploadAssets == nil && out.UploadArtifact == nil && out.UploadCodeCoverage == nil && len(collectSafeJobArtifactPaths(out.Jobs)) == 0)
 }
