@@ -94,7 +94,7 @@ func TestCompiler_PinContext_ActionPinMappings(t *testing.T) {
 		mappings := map[string]string{
 			"actions/checkout@v4": "acme-corp/checkout@v4",
 		}
-		ctx := actionPinServices{repositoryPins: repositoryPins{actions: mappings}}.pinContext(&WorkflowData{})
+		ctx := actionPinServices{actionReferences: actionReferences{actions: mappings}}.pinContext(&WorkflowData{})
 
 		require.NotNil(t, ctx)
 		assert.Equal(t, mappings, ctx.Mappings, "ActionPinMappings should be forwarded to PinContext.Mappings")

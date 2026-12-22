@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 var compilerYamlStepGenerationLog = logger.New("workflow:compiler_yaml_step_generation")
@@ -83,11 +84,15 @@ func scriptModeActionsSourcePath() string {
 //
 // Returns the YAML for the step as a single string (for inclusion in a []string steps slice).
 func (c *compilerInputs) generateRestoreActionsSetupStep() string {
+	return restoreActionsSetupStep(c.getActionPin("actions/checkout"))
+}
+
+func restoreActionsSetupStep(checkout string) string {
 	compilerYamlStepGenerationLog.Print("Generating restore actions setup step")
 	var step strings.Builder
 	step.WriteString("      - name: Restore actions folder\n")
 	step.WriteString("        if: always()\n")
-	step.WriteString("        uses: " + c.getActionPin("actions/checkout") + "\n")
+	step.WriteString("        uses: " + checkout + "\n")
 	step.WriteString("        with:\n")
 	step.WriteString("          repository: github/gh-aw\n")
 	step.WriteString("          sparse-checkout: |\n")
@@ -125,7 +130,7 @@ type setupRequirements struct {
 type preparedJobSteps struct {
 	steps     []string
 	setup     setupRequirements
-	stepSlots []jobStepSlot
+	stepSlots []jobsteps.Slot
 }
 
 type setupResult struct {
@@ -136,18 +141,22 @@ type setupResult struct {
 const builtinPreStepsSlot = "builtin-pre-steps"
 
 // These builders emit setup as the first group, before masks or downloads.
-func (setup setupResult) preStepSlots() []jobStepSlot {
+func (setup setupResult) preStepSlots() []jobsteps.Slot {
 	if len(setup.steps) == 0 {
 		return nil
 	}
-	return []jobStepSlot{{name: builtinPreStepsSlot, before: len(setup.steps)}}
+	return preStepsAt(len(setup.steps))
+}
+
+func preStepsAt(before int) []jobsteps.Slot {
+	return []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: before}}
 }
 
 func (job *Job) addSetup(setup setupResult) {
 	if len(setup.steps) == 0 {
 		return
 	}
-	job.Steps = append(job.Steps, setup.steps...)
+	job.steps.Append(setup.steps...)
 	job.setup = setup.requirements
 }
 

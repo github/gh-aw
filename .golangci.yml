@@ -81,6 +81,28 @@ linters:
           deny:
             - pkg: github.com/github/gh-aw/pkg/workflow$
               desc: "Pass inputs from the compiler; put compiler compatibility tests in pkg/workflow"
+        workflow-jobsteps:
+          files:
+            - "**/pkg/workflow/jobsteps/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/parser$
+              desc: "Keep workflow parsing in the compiler and pass complete steps"
+            - pkg: github.com/github/gh-aw/pkg/workflow/feature/
+              desc: "Pass generated steps and their positions, not feature settings"
+        workflow-maintenance:
+          files:
+            - "**/pkg/workflow/maintenance/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/workflow/model$
+              desc: "Pass maintenance inputs, not the assembled workflow"
+        workflow-actionrefs:
+          files:
+            - "**/pkg/workflow/actionrefs/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/workflow/agentrun
+              desc: "Pass action pin settings, not an engine run"
+            - pkg: github.com/github/gh-aw/pkg/workflow/feature/
+              desc: "Resolve feature overrides before selecting an action reference"
         workflow-features:
           files:
             - "**/pkg/workflow/feature/**/*.go"

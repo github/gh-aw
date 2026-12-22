@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -67,20 +68,22 @@ type Job struct {
 	TimeoutMinutesExpression   string
 	Concurrency                string            // Job-level concurrency configuration
 	Environment                string            // Job environment configuration
+	Defaults                   string            // Job-level run defaults
 	Strategy                   string            // Job strategy configuration (matrix strategy)
 	Container                  string            // Job container configuration
 	Services                   string            // Job services configuration
+	Snapshot                   string            // Job snapshot configuration
+	CancelTimeoutMinutes       string            // Job cancellation timeout
 	Env                        map[string]string // Job-level environment variables
 	ContinueOnError            *bool             // continue-on-error flag for the job (nil means unset)
-	Steps                      []string
+	steps                      jobsteps.List
 	setup                      setupRequirements
+	storage                    storageRequirements
+	hasSecretMaskingSteps      bool
 	Needs                      []string          // Job dependencies (needs clause)
 	Outputs                    map[string]string // YAML-ready scalar snippets, emitted verbatim by WriteJobsYAML
 	actionsCondition           bool
 	experimentsBrokerReporter  bool
-	stepSlots                  []jobStepSlot
-	checkoutStepStarts         []stepFragmentPosition
-	checkoutOrigins            []int // Source line of each owned step; zero for other steps.
 	// Actions contributes trailing typed steps, and typed conditions,
 	// environment values, and output bindings. It is lowered after all job
 	// augmentation so output references can derive dependencies centrally.
@@ -91,88 +94,6 @@ type Job struct {
 	With           map[string]any    // Input parameters for reusable workflow
 	Secrets        map[string]string // Secrets for reusable workflow (explicit mappings)
 	SecretsInherit bool              // When true, emits "secrets: inherit" (passes all caller secrets)
-}
-
-// Slots are declared in emission order at boundaries in Steps, which can
-// contain several fragments per step. Unplaced Actions.Steps still come last.
-type jobStepSlot struct {
-	name       string
-	before     int
-	envStart   int // Byte offset within the following step for late env entries.
-	steps      []actions.Step
-	fieldOrder []string
-}
-
-func (job *Job) stepSlot(name string) *jobStepSlot {
-	for i := range job.stepSlots {
-		if job.stepSlots[i].name == name {
-			return &job.stepSlots[i]
-		}
-	}
-	return nil
-}
-
-func (job *Job) insertStepsAtSlot(name string, steps []string) error {
-	var target *jobStepSlot
-	for i := range job.stepSlots {
-		if job.stepSlots[i].name != name {
-			continue
-		}
-		if target != nil {
-			return fmt.Errorf("job %q has duplicate step slot %q", job.Name, name)
-		}
-		target = &job.stepSlots[i]
-	}
-	if target == nil {
-		return fmt.Errorf("job %q is missing step slot %q", job.Name, name)
-	}
-	at := target.before
-	if at < 0 || at > len(job.Steps) {
-		return fmt.Errorf("job %q has invalid step slot %q at fragment %d", job.Name, name, at)
-	}
-	prefix := strings.Join(job.Steps[:at], "")
-	if prefix != "" && !strings.HasSuffix(prefix, "\n") {
-		return fmt.Errorf("job %q step slot %q is not at a line boundary", job.Name, name)
-	}
-	if at > 0 && at < len(job.Steps) {
-		// Parse together so aliases can refer to anchors across the boundary.
-		sequence, err := parseLegacyStepSequence(job.Steps)
-		if err != nil {
-			return fmt.Errorf("checking job %q step slot %q: %w", job.Name, name, err)
-		}
-		line := countCheckoutSourceLineBreaks(prefix) + 1
-		valid := false
-		if sequence != nil {
-			for _, entry := range sequence.Entries {
-				if entry.GetToken().Position.Line == line {
-					valid = true
-					break
-				}
-			}
-		}
-		if !valid {
-			return fmt.Errorf("job %q step slot %q is not between complete steps", job.Name, name)
-		}
-	}
-	job.insertLegacySteps(at, steps)
-	return nil
-}
-
-func (job *Job) insertLegacySteps(at int, steps []string) {
-	if len(steps) == 0 {
-		return
-	}
-	job.Steps = slices.Insert(job.Steps, at, steps...)
-	for i := range job.stepSlots {
-		if job.stepSlots[i].before >= at {
-			job.stepSlots[i].before += len(steps)
-		}
-	}
-	for i, start := range job.checkoutStepStarts {
-		if at <= start.fragment {
-			job.checkoutStepStarts[i].fragment += len(steps)
-		}
-	}
 }
 
 func (job *Job) ensurePermissions() *Permissions {
@@ -216,6 +137,9 @@ func (jm *JobManager) AddJob(job *Job) error {
 		return fmt.Errorf("job '%s' already exists", job.Name)
 	}
 
+	if err := job.steps.IndexMints(); err != nil {
+		return fmt.Errorf("cannot wire create-token in job %q: %w", job.Name, err)
+	}
 	jobLog.Printf("Adding job: %s", job.Name)
 	jm.jobs[job.Name] = job
 	jm.jobOrder = append(jm.jobOrder, job.Name)
@@ -245,29 +169,6 @@ func (jm *JobManager) GetAllJobs() map[string]*Job {
 	result := make(map[string]*Job)
 	maps.Copy(result, jm.jobs)
 	return result
-}
-
-// extractStepName extracts the step name from a YAML step string
-// Returns empty string if no name is found
-func extractStepName(stepYAML string) string {
-	// Look for "name: " in the step YAML
-	// Format is typically "      - name: Step Name" with various indentation
-	lines := strings.SplitSeq(stepYAML, "\n")
-	for line := range lines {
-		trimmed := strings.TrimSpace(line)
-		// Remove leading dash if present
-		trimmed = strings.TrimPrefix(trimmed, "-")
-		trimmed = strings.TrimSpace(trimmed)
-
-		if after, ok := strings.CutPrefix(trimmed, "name:"); ok {
-			// Extract the name value after "name:"
-			name := strings.TrimSpace(after)
-			// Remove quotes if present
-			name = strings.Trim(name, "\"'")
-			return name
-		}
-	}
-	return ""
 }
 
 // detectCycles uses DFS to detect cycles in the job dependency graph
@@ -334,7 +235,7 @@ func (jm *JobManager) writeJobsYAML(b *strings.Builder) checkoutPositions {
 
 	var positions checkoutPositions
 	for name, job := range jm.ordered {
-		origins := job.checkoutOrigins
+		origins := job.steps.CheckoutOrigins()
 		if strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" &&
 			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
 			var jobYAML strings.Builder
@@ -345,7 +246,7 @@ func (jm *JobManager) writeJobsYAML(b *strings.Builder) checkoutPositions {
 		} else {
 			jm.renderJobTo(b, job)
 		}
-		if len(job.checkoutStepStarts) > 0 {
+		if job.steps.HasCheckouts() {
 			if positions == nil {
 				positions = make(checkoutPositions)
 			}
@@ -359,7 +260,7 @@ func (jm *JobManager) writeJobsYAML(b *strings.Builder) checkoutPositions {
 //
 //nolint:largefunc // The renderer preserves the generated workflow field order.
 func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
-	jobLog.Printf("Rendering job: %s (steps=%d, needs=%d, reusable=%t)", job.Name, len(job.Steps), len(job.Needs), job.Uses != "")
+	jobLog.Printf("Rendering job: %s (steps=%d, needs=%d, reusable=%t)", job.Name, job.steps.Len(), len(job.Needs), job.Uses != "")
 
 	fmt.Fprintf(b, "  %s:\n", job.Name) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 
@@ -450,6 +351,9 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 	if job.Services != "" {
 		fmt.Fprintf(b, "    %s\n", job.Services) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
+	if job.Defaults != "" {
+		fmt.Fprintf(b, "    %s\n", strings.TrimRight(job.Defaults, "\n")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
 
 	// Add permissions section
 	if job.PermissionsComment != "" {
@@ -478,6 +382,12 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 		fmt.Fprintf(b, "    timeout-minutes: %s\n", job.TimeoutMinutesExpression) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	} else if job.TimeoutMinutes > 0 {
 		fmt.Fprintf(b, "    timeout-minutes: %d\n", job.TimeoutMinutes) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
+	if job.CancelTimeoutMinutes != "" {
+		fmt.Fprintf(b, "    %s\n", job.CancelTimeoutMinutes) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
+	if job.Snapshot != "" {
+		fmt.Fprintf(b, "    %s\n", job.Snapshot) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 
 	// Add continue-on-error only when explicitly set
@@ -550,12 +460,9 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 		}
 	} else {
 		// Add steps section (only for non-reusable workflow jobs)
-		if len(job.Steps) > 0 {
+		if job.steps.Len() > 0 {
 			b.WriteString("    steps:\n")
-			for _, step := range job.Steps {
-				// Each step is already formatted with proper indentation
-				b.WriteString(step)
-			}
+			_ = job.steps.WriteYAML(b) // strings.Builder writes cannot fail.
 		}
 	}
 

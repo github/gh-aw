@@ -181,7 +181,7 @@ func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 	return computeConclusionJobPermissions(&appData)
 }
 
-func (c *compilerInputs) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []string {
+func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []string {
 	if !isWorkQueueEnabled(data) {
 		return nil
 	}
@@ -195,7 +195,7 @@ func (c *compilerInputs) buildConclusionWorkQueueSummaryStep(data *WorkflowData)
 		Name:            "Summarize work queue activity",
 		If:              conclusionActivationRanCondition,
 		ContinueOnError: true,
-		Uses:            getCachedActionPinWithPins("actions/github-script", data, c.pinServices()),
+		Uses:            c.getCachedActionPin("actions/github-script"),
 		Token:           workQueueDefaultToken,
 		Step:            "summary",
 		Options:         "{ snapshot: '" + conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json' }",

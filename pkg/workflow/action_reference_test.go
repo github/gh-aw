@@ -197,6 +197,17 @@ func TestResolveActionReference(t *testing.T) {
 	}
 }
 
+func TestGeneratedActionReferenceKeepsSourceLabel(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	const ref = "github/gh-aw-actions/create-issue@" + sha
+	data := &WorkflowData{}
+	data.WorkflowPolicy.Features = map[string]any{"action-tag": sha}
+	data.Document.ActionPinSourceVersions = map[string]string{ref: "v1.2.3"}
+	c := newJobBuilderCompiler()
+	c.gitRoot = t.TempDir()
+	assert.Equal(t, ref+" # v1.2.3", c.resolveActionReference("./actions/create-issue", data))
+}
+
 func TestCompilerActionTag(t *testing.T) {
 	tests := []struct {
 		name              string

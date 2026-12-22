@@ -43,17 +43,17 @@ func TestAuthorizationCoverageSetupPreservesStagedReport(t *testing.T) {
 			})
 			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: config, Observability: setupTestOIDC()}
-			job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(".github/workflows/report.md"), data, "agent")
+			job, err := compiler.assembleUploadCodeCoverageJob(compiler.outputInputs(".github/workflows/report.md"), data, "agent")
 			require.NoError(t, err)
 			requireSetupParity(t, job)
-			steps := authorizationExecutorSteps(t, job.Steps)
+			steps := authorizationExecutorSteps(t, job.stepFragments())
 			download := authorizationExecutorStepIndex(t, steps, "id", "download_upload_code_coverage_staging")
 			verify := authorizationExecutorStepIndex(t, steps, "name", "Verify code coverage report")
 			upload := authorizationExecutorStepIndex(t, steps, "id", "upload_code_coverage")
 			require.Less(t, download, verify)
 			if mode == "unprotected" {
 				require.Equal(t, verify+1, upload)
-				require.NotContains(t, strings.Join(job.Steps, ""), "authorize_upload_code_coverage")
+				require.NotContains(t, strings.Join(job.stepFragments(), ""), "authorize_upload_code_coverage")
 				return
 			}
 			require.Equal(t, `"report"`, job.Env["GH_AW_WORKFLOW_ID"])
@@ -103,7 +103,7 @@ func TestAuthorizationReusableLaunchDependenciesAndEvidence(t *testing.T) {
 		require.True(t, exists)
 		requireSetupParity(t, job)
 		require.Equal(t, []string{"safe_outputs", "activation", "agent"}, job.Needs)
-		steps := authorizationExecutorSteps(t, job.Steps)
+		steps := authorizationExecutorSteps(t, job.stepFragments())
 		download := authorizationExecutorStepIndex(t, steps, "id", "download-agent-output")
 		require.Contains(t, steps[download]["with"].(map[string]any)["pattern"], "${{ needs.agent.outputs.artifact_prefix }}agent")
 		gate := authorizationExecutorStepIndex(t, steps, "id", "authorize_call_workflow")

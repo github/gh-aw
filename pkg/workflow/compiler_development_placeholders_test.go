@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/goccy/go-yaml"
 	"github.com/rhysd/actionlint"
@@ -30,7 +31,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 			consumer := &Job{
 				Name: "consumer", RunsOn: "runs-on: ubuntu-latest", Needs: []string{"prepare"},
 				If:    "needs.prepare.outputs.ready == 'true'",
-				Steps: []string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"},
+				steps: jobsteps.New([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}),
 				Env: map[string]string{
 					"BRACKET_OUTPUT": "${{ needs['prepare']['outputs']['bracket-value'] }}",
 				},

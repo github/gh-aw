@@ -307,7 +307,7 @@ func TestConsolidatedSafeOutputsJobIntegration(t *testing.T) {
 			}
 
 			// Convert steps to string for verification
-			stepsContent := strings.Join(job.Steps, "")
+			stepsContent := strings.Join(job.stepFragments(), "")
 
 			// For consolidated job, GH_AW_WORKFLOW_ID should be at job level, not in steps
 			// Check job.Env for this variable
@@ -390,7 +390,7 @@ func TestConsolidatedSafeOutputsJobWithCustomEnv(t *testing.T) {
 	}
 
 	// Convert steps to string for verification
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Verify custom environment variables are present
 	expectedEnvVars := map[string]string{

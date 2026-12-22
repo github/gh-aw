@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/ghaccess"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // compiler_activation_context contains activation job build context initialization and engine-resolution helpers.
@@ -23,9 +24,9 @@ type activationJobBuildContext struct {
 	lockFilename           string
 	steps                  []string
 	setup                  setupRequirements
-	runInfoSlot            jobStepSlot
-	preStepsSlot           jobStepSlot
-	contentSlot            jobStepSlot
+	runInfoSlot            jobsteps.Slot
+	preStepsSlot           jobsteps.Slot
+	contentSlot            jobsteps.Slot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool
@@ -169,7 +170,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 	if err := c.addActivationAdmissionStep(ctx); err != nil {
 		return err
 	}
-	ctx.preStepsSlot = jobStepSlot{name: builtinPreStepsSlot, before: len(ctx.steps)}
+	ctx.preStepsSlot = jobsteps.Slot{Name: builtinPreStepsSlot, Before: len(ctx.steps)}
 	c.addActivationWorkflowCallResolutionSteps(ctx)
 	return nil
 }
@@ -243,7 +244,7 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 	}
 	var awInfoYAML strings.Builder
 	envStart := c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps), envStart: envStart}
+	ctx.runInfoSlot = jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps), EnvStart: envStart}
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"

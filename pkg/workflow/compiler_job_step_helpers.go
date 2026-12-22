@@ -3,13 +3,10 @@ package workflow
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 )
-
-var exactSetupStepIDPattern = regexp.MustCompile(`(?m)^\s*id:\s*setup\s*$`)
 
 // validateRestrictedBuiltinSetupSteps rejects jobs.<name>.setup-steps for the
 // activation and pre-activation jobs. setup-steps run before any
@@ -62,68 +59,6 @@ func validateRestrictedBuiltinSteps(jobName string, targetJobName string, hasSte
 		"jobs.%s.steps is not allowed: steps are only supported for the activation job",
 		jobName,
 	)
-}
-
-func (job *Job) insertPreStepsAtEarliestBoundary(preSteps []string) {
-	if len(preSteps) == 0 {
-		return
-	}
-
-	steps := job.Steps
-	firstCheckoutIdx := -1
-	firstTokenMintIdx := -1
-	lastSetupIdx := -1
-	for i, step := range steps {
-		if firstCheckoutIdx == -1 && strings.Contains(step, "uses: actions/checkout@") {
-			firstCheckoutIdx = jobStepStartIndex(steps, i)
-		}
-		if firstTokenMintIdx == -1 && strings.Contains(step, "uses: actions/create-github-app-token@") {
-			firstTokenMintIdx = jobStepStartIndex(steps, i)
-		}
-		if exactSetupStepIDPattern.MatchString(step) {
-			lastSetupIdx = i
-		}
-	}
-
-	insertIdx := len(steps)
-	if lastSetupIdx >= 0 {
-		for i, step := range steps {
-			if i > lastSetupIdx && strings.HasPrefix(strings.TrimLeft(step, " "), "- ") {
-				insertIdx = i
-				break
-			}
-		}
-		if insertIdx == len(steps) {
-			compilerJobsLog.Print("No step boundary found after setup step; appending pre-steps at end")
-		}
-	} else if firstTokenMintIdx >= 0 {
-		insertIdx = firstTokenMintIdx
-		if firstCheckoutIdx >= 0 {
-			if firstCheckoutIdx < insertIdx {
-				insertIdx = firstCheckoutIdx
-			}
-		}
-	} else if firstCheckoutIdx >= 0 {
-		insertIdx = firstCheckoutIdx
-	}
-	if insertIdx > len(steps) {
-		insertIdx = len(steps)
-	}
-
-	job.insertLegacySteps(insertIdx, preSteps)
-}
-
-func jobStepStartIndex(steps []string, index int) int {
-	start := index
-	for i, step := range steps {
-		if i > index {
-			break
-		}
-		if strings.HasPrefix(strings.TrimLeft(step, " "), "- ") {
-			start = i
-		}
-	}
-	return start
 }
 
 func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, configMap map[string]any, data *WorkflowData) ([]string, error) {

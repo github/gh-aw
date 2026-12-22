@@ -418,7 +418,7 @@ func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	for _, name := range []string{"Generate usage activity summary and unified session", "Report admission conclusion", "Upload usage artifact"} {
 		assert.Equal(t, 1, strings.Count(steps, "name: "+name+"\n"))
 	}
@@ -437,7 +437,7 @@ func TestAdmissionConclusionUploadOrdering(t *testing.T) {
 		job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)
 		require.NotNil(t, job)
-		steps := strings.Join(job.Steps, "")
+		steps := strings.Join(job.stepFragments(), "")
 		previous := -1
 		for _, name := range []string{
 			"Generate usage activity summary and unified session",

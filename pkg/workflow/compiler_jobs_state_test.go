@@ -159,7 +159,7 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 	assert.Contains(t, job.Needs, string(constants.ActivationJobName), "job should depend on activation job")
 
 	// Branch name should use sanitized workflow ID
-	stepsYAML := strings.Join(job.Steps, "\n")
+	stepsYAML := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, stepsYAML, "experiments/myworkflow", "steps should reference sanitized branch name")
 	assert.Contains(t, stepsYAML, "pattern: myworkflow-experiment", "experiment download should tolerate missing artifacts with pattern matching")
 	assert.Contains(t, stepsYAML, "merge-multiple: true", "experiment download should preserve direct extraction into the state directory")
@@ -186,7 +186,7 @@ func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsYAML := strings.Join(job.Steps, "\n")
+	stepsYAML := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, stepsYAML, "actions/download-artifact@a9bc5e6ef2cb54c177f32aa5726adaa15e7e2d59 # v3.1.0")
 	assert.Contains(t, stepsYAML, "name: myworkflow-experiment")
 	assert.NotContains(t, stepsYAML, "pattern: myworkflow-experiment")
@@ -298,7 +298,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.Contains(t, job.Needs, string(constants.EvalsJobName), "job should depend on evals job")
 	assert.Contains(t, job.Needs, string(constants.ActivationJobName), "job should depend on activation job")
 
-	stepsYAML := strings.Join(job.Steps, "\n")
+	stepsYAML := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, stepsYAML, "evals/myworkflow", "steps should reference sanitized evals branch name")
 	assert.Contains(t, stepsYAML, "pattern: evals", "evals download should tolerate missing artifacts with pattern matching")
 	assert.Contains(t, stepsYAML, "merge-multiple: true", "evals download should preserve direct extraction into the state directory")
@@ -336,7 +336,7 @@ func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsYAML := strings.Join(job.Steps, "\n")
+	stepsYAML := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, stepsYAML, "actions/download-artifact@a9bc5e6ef2cb54c177f32aa5726adaa15e7e2d59 # v3.1.0")
 	assert.Contains(t, stepsYAML, "name: evals")
 	assert.NotContains(t, stepsYAML, "pattern: evals")

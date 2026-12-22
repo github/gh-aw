@@ -209,7 +209,7 @@ func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, input engineInput, p
 		}
 		return fmt.Sprintf("%s@%s", runtime.ActionRepo, runtime.ActionVersion)
 	}
-	if ref := getActionPinForDataWithPins(runtime.ActionRepo, input, pins); ref != "" {
+	if ref := getCachedActionPinWithPins(runtime.ActionRepo, input, pins); ref != "" {
 		return ref
 	}
 	if runtime.ActionVersion != "" {

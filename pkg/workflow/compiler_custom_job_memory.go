@@ -178,7 +178,7 @@ func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []s
 
 // generateRepoMemoryRestoreLines produces read-only repo-memory clone steps for a
 // custom job by reusing the existing generateRepoMemorySteps builder and converting
-// its output to the []string line format expected by job.Steps.
+// its output to the line fragments used by the job builder.
 func (c *compilation) generateRepoMemoryRestoreLines(data *WorkflowData, jobName string) []string {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return nil
@@ -210,7 +210,7 @@ func (c *compilation) generateCommentMemoryRestoreLines(data *WorkflowData, jobN
 	lines = append(lines, c.buildCommentMemoryAppTokenMintStep(data, jobName, stepID)...)
 	lines = append(lines, "      # restore-memory: comment-memory (read-only restore)\n")
 	lines = append(lines, "      - name: Prepare comment memory files\n")
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	lines = append(lines, "        with:\n")
 	lines = append(lines, fmt.Sprintf("          github-token: %s\n", commentMemoryGitHubToken(data, stepID)))
 	lines = append(lines, "          script: |\n")

@@ -4,14 +4,11 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
-
-var secretLog = logger.New("workflow:secret_extraction")
 
 type SecretExpression struct {
 	VarName  string
@@ -33,29 +30,7 @@ func ExtractSecretsFromValue(value string) map[string]string {
 }
 
 func ExtractDynamicSecretReferencesFromValue(value string) []string {
-	spans, err := actionslanguageservice.ExtractExpressions(value)
-	if err != nil {
-		secretLog.Printf("Cannot scan complete expression value: %v", err)
-	}
-	references := make(map[string]struct{})
-	for _, span := range spans {
-		expression, err := actionslanguageservice.ParseSyntax(span.Content)
-		if err != nil || expression == nil {
-			continue
-		}
-		actionslanguageservice.Walk(expression, func(node *actionslanguageservice.Expression) bool {
-			if node.Kind != "index" || node.Child(1).Kind == "literal" || node.Child(1).Kind == "star" {
-				return true
-			}
-			path, ok := actionslanguageservice.Reference(node.Child(0))
-			if !ok || len(path) != 1 || !strings.EqualFold(path[0], "secrets") {
-				return true
-			}
-			references["${{ "+span.Content[node.Start:node.End]+" }}"] = struct{}{}
-			return true
-		})
-	}
-	return sliceutil.SortedKeys(references)
+	return jobsteps.ExtractDynamicSecretReferencesFromValue(value)
 }
 
 func ExtractSecretsFromMap(values map[string]string) map[string]string {

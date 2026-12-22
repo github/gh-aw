@@ -1,21 +1,21 @@
 ---
 title: gh-aw OpenTelemetry Observability Specification
 description: Formal W3C-style specification for observability contract for GitHub Agentic Workflows using OpenTelemetry traces, metrics, logs, and OTLP export.
-version: 0.13.1
+version: 0.14.0
 status: Working Draft
 date: 2026-12-21
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 editors:
   - GitHub gh-aw Team
 ---
 
 # gh-aw OpenTelemetry Observability Specification
 
-**Version**: 0.13.1
+**Version**: 0.14.0
 **Status**: Working Draft  
-**Publication Date**: December 21, 2026
+**Publication Date**: December 22, 2026
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
-**Previous Version**: 0.13.0
+**Previous Version**: 0.13.1
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -28,13 +28,13 @@ This specification defines the compatibility-first OpenTelemetry observability c
 
 This document is a **Working Draft** maintained by the GitHub `gh-aw` Team. It may be changed, replaced, or made obsolete by subsequent versions.
 
-Version 0.13.1 clarifies gateway resource-attribute inheritance and explicit overrides. Version 0.13.0 clarifies compact unified session-log correlation: valid records MUST carry the workflow trace ID and MUST omit the span ID because buffered events may predate the conclusion setup span. Earlier version 0.12.0 introduced the GenAI default-mode change. Endpoint, serialization, span, metrics, mirror, and privacy contracts remain unchanged except where this version explicitly states otherwise.
+Version 0.14.0 adds the Azure workload-identity token-refresh and authorization-recovery contract in §5.9. It preserves the existing non-fatal telemetry behavior and security guarantees for OIDC assertions, validated HTTPS destinations, redirect handling, credential isolation, masking, and unauthenticated-fallback prevention. Version 0.13.1 clarified gateway resource-attribute inheritance and explicit overrides. Version 0.13.0 clarified compact unified session-log correlation; version 0.12.0 introduced the GenAI default-mode change.
 
 Sections explicitly marked **Informative** are non-normative. All other sections are normative unless stated otherwise.
 
-Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.13.1 specification as one authoritative contract.
+Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.14.0 specification as one authoritative contract.
 
-Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.13.1 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
+Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.14.0 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
 
 ## Table of Contents
 
@@ -328,15 +328,38 @@ the bounded model are described below.
   unauthenticated export or reuse a GitHub assertion. Under `if-missing: warn`,
   disable the affected export, warn without secrets, and continue the job.
   Under `ignore`, disable it silently; under `error`, report setup failure.
-  Delivery failures after setup, including an expired token, drop the affected
-  export without failing the functional job. Tokens are not refreshed or
-  exchanged again on authorization failure.
+  After successful setup, delivery failures MUST remain non-fatal to the
+  functional job. For an Azure workload-identity token minted by gh-aw, the
+  exporter MUST proactively refresh the token when its recorded expiry is
+  within five minutes, using a new GitHub OIDC assertion solely for a repeated
+  provider exchange. Concurrent refresh requests MUST be single-flight per
+  process, and a failed refresh MUST be subject to a 30-second cooldown.
+  After an HTTP 401, the exporter MUST perform at most one forced refresh and
+  retry the affected export once, without repeating a retry backoff already
+  applied. Refresh metadata MUST be applied only when
+  the current bearer token matches the recorded hash of the gh-aw-minted token;
+  only the matching `Authorization` value is replaced, and other headers and
+  user-supplied `Authorization` headers MUST remain untouched. Refresh network
+  requests MUST be asynchronous, time-bounded, and limited to 64 KiB responses.
+  If refresh or
+  retry recovery fails, the exporter MUST retain the current token, emit at
+  most one warning without secrets, drop the affected export, and continue the
+  functional job. It MUST NOT fall back to unauthenticated export, reuse a
+  GitHub assertion as a bearer token, or perform unbounded retries. Processes
+  without the GitHub OIDC request environment cannot refresh; exports that
+  fail after token expiry remain subject to the same non-fatal drop behavior.
 - Neither GitHub assertions nor provider tokens may appear in diagnostics,
   telemetry payloads, local mirrors, or artifacts. Mask tokens before any
   potentially observable use; do not include provider response bodies in errors.
 
 The bounded TLA+ model in `specs/otel/WorkloadIdentity.tla` describes these
 security and failure properties for both providers, including negative controls.
+Its `TokenLifetime` invariant bounds Azure refresh to one proactive and one
+forced refresh, limits refresh to gh-aw-minted Azure tokens in processes with
+the GitHub OIDC request environment, and requires exports that still carry an
+expired or rejected token to be dropped; the `ControlRefresh*` mutations and the
+`WitnessRefresh`, `WitnessForcedRefresh` and `WitnessRefreshFailed` probes cover
+it.
 It models control decisions, not DNS, TLS, a proxy implementation, or the
 behavior of child SDKs. Runtime tests and inspection are required in addition
 to model checking.
@@ -1332,6 +1355,7 @@ Level 1 and Level 2 compatibility validation MUST cover the following behaviors:
 | GenAI default | Without `gen_ai_compat` (unset, `gen_ai_v1`, `gen_ai_latest_experimental` or other values), compatibility-only names are absent and the agent span follows §9.5. |
 | Privacy defaults | Raw prompts, model responses, system instructions, source content, tool arguments, and tool results are not captured by default. |
 | Non-fatal export | Telemetry export and mirror failures do not replace the workflow's functional result after valid setup. |
+| Azure workload-identity recovery | Azure tokens refresh within the five-minute expiry skew; refresh is single-flight; failed refreshes observe the 30-second cooldown; one forced refresh/retry is permitted after HTTP 401; managed-token hash matching leaves user `Authorization` headers unchanged; masking and fail-open behavior are preserved. |
 
 ### 17.1.A Required Coverage Map (current tests)
 
@@ -1352,6 +1376,7 @@ current repository.
 | GenAI compatibility | `actions/setup/js/otel_contract.test.cjs`: `it("preserves customer-facing raw OTLP JSONL and GenAI compatibility attributes", ...)` |
 | Privacy defaults | `pkg/workflow/otel_observability_formal_test.go`: `TestFormal_SecretRefResourceAttributeRejected`; `actions/setup/js/send_otlp_span.test.cjs`: `it("redacts span attribute values whose keys match sensitive patterns", ...)`, `it("redacts sensitive keys in span event attributes", ...)` |
 | Non-fatal export | `actions/setup/js/send_otlp_span.test.cjs`: `it("warns (does not throw) when server returns non-2xx status on all retries", ...)`, `it("warns (does not throw) when fetch rejects on all retries", ...)`, `it("does not throw when appendFileSync fails", ...)` |
+| Azure workload-identity recovery | `actions/setup/js/exchange_otlp_azure_workload_identity.test.cjs`, `actions/setup/js/otlp_azure_token_refresh.test.cjs`, and `actions/setup/js/send_otlp_span.test.cjs`: proactive refresh within the five-minute skew, single-flight refresh, 30-second failed-refresh cooldown, one forced refresh/retry after HTTP 401, managed-token hash matching, preservation of user authorization headers, masking, and fail-open telemetry behavior. |
 | Resource and instrumentation invariants | `pkg/workflow/feature/observability/otel_observability_formal_test.go`: `TestFormal_CustomAttributesResourceAttributesIndependent`, `TestFormal_MergePrecedenceBaseWinsOverOverride`, `TestFormal_MergeOfEmptyMapsYieldsNil`; `actions/setup/js/otlp_metrics.test.cjs`: `keeps metric resource attributes to stable low-cardinality identity`, `rejects unbounded custom metric attributes without throwing`, `caps unique custom metric series per process`. |
 | Built-in metrics | `actions/setup/js/otlp_metrics.test.cjs`: `builds the duration, error, token, tool-call, and safe-output metrics`, `counts cancelled conclusions as job errors`, `records metric endpoint failures locally and exports the failure counter to healthy endpoints`; `actions/setup/js/send_otlp_span.test.cjs`: `emits built-in metrics only when GH_AW_OTEL_METRICS is enabled`. |
 
@@ -1475,6 +1500,19 @@ which has no release tag, and semantic-conventions v1.45.0.
 ## 19. Change Log
 
 ### Unreleased
+
+- **Changed (Normative)**: Azure workload-identity exports refresh gh-aw-minted
+  tokens within five minutes of expiry, with single-flight refresh, a 30-second
+  failed-refresh cooldown, and at most one forced refresh/retry after HTTP 401
+  (§5.9).
+- **Preserved**: Refresh applies only to tokens whose hash matches the
+  gh-aw-minted token; user-supplied `Authorization` headers, OIDC assertion
+  isolation, validated HTTPS destinations, redirect restrictions, masking,
+  unauthenticated-fallback prevention, and fail-open telemetry behavior remain
+  required (§5.9, §15.1, §16.1).
+- **Changed**: The `specs/otel/WorkloadIdentity.tla` model now permits the
+  bounded Azure refresh instead of treating any repeated exchange as a
+  violation, and adds refresh controls and witnesses (§5.9).
 
 - **Corrected**: OTLP endpoint and header exclusion from AWF sandboxes depends on the effective AWF version supporting `--exclude-env` (v0.25.3+); older pins may inherit those variables. Copilot CLI direct export remains conditional on CLI telemetry and endpoint availability and is not guaranteed (§14.3).
 - **Breaking**: GenAI mode is the default (§6.7). Built-in agent spans are `invoke_agent <gen_ai.agent.name>` (`INTERNAL`, sibling of the conclusion span), `gen_ai.usage.input_tokens` includes cache tokens, scope `schemaUrl` is set, and compatibility-only names and metrics are no longer emitted unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`. `gen_ai_v1` and `gen_ai_latest_experimental` remain accepted; `gen_ai_latest_experimental` was previously ignored, so workflows that set only that value also change. Supersedes the version 0.8.0 default-change schedule, including its precondition that semantic-conventions-genai publish a release (§18.1 still pins a commit). §2.3 records this as the only exception to the additive rule, and sections now name GenAI mode and compatibility mode instead of "with/without the opt-in".

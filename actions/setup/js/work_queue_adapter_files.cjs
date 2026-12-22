@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+// @safe-outputs-exempt SEC-005 — target-repo is the trusted compiled adapter repository (or the workflow repository), never agent-supplied; every effect passes x.assertAuthorized (per-Claim profile allowlist) before it runs.
 
 // Claim adapters that deliver files: git_tree (code and parentless memory
 // snapshots), upload_asset, sarif and code_coverage.
