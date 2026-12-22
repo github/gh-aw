@@ -917,7 +917,7 @@ The team follows a **weekly or bi-weekly minor release cadence**, similar to VS 
 
 With `gh`, `git`, `jq`, `curl` and either `sha256sum` or `shasum` installed, configure a Git commit identity for new clones, export your developer token as `GH_TOKEN`, and run `make upgrade-downstream-repos`. The token must have access to all five repositories and permission to push branches, modify workflow files, create pull requests and enable auto-merge. Each repository must allow GitHub auto-merge.
 
-The target selects the most recently published `github/gh-aw` prerelease and runs `install-gh-aw.sh` to download and verify that exact tag in a temporary home directory. It uses that same binary to upgrade `githubnext/gh-aw-test`, `githubnext-m/gh-aw-wizard`, `githubnext/gh-aw-workshop`, `githubnext/repotown` and `githubnext/cracktro`. It leaves your installed extension untouched, skips PRs when there are no changes, and requests GitHub-native auto-merge without bypassing branch rules. If an upgrade fails, the rollout stops; PRs already opened remain in place.
+The target selects the most recently published `github/gh-aw` prerelease and runs `install-gh-aw.sh` to download and verify that exact tag in a temporary home directory. It uses that same binary to upgrade `githubnext/gh-aw-test`, `githubnext/gh-aw-wizard`, `githubnext/gh-aw-workshop`, `githubnext/repotown` and `githubnext/cracktro`. It leaves your installed extension untouched, skips PRs when there are no changes, and requests GitHub-native auto-merge without bypassing branch rules. If an upgrade fails, the rollout stops; PRs already opened remain in place.
 
 ### Release credential changes
 
