@@ -506,6 +506,10 @@ func (c *Compiler) validateEngineToolRequirements(mainConfig *EngineConfig, agen
 	if err := c.validateBashCommandAllowlistSupport(parsedTools, agenticEngine); err != nil {
 		return err
 	}
+	if agenticEngine.GetID() == string(constants.CopilotEngine) &&
+		(mainConfig == nil || !mainConfig.CopilotSDK) && parsedTools.Bash.Restricted() {
+		c.warnCopilotCLIBashWildcardPatterns(parsedTools.Bash.AllowedCommands)
+	}
 	c.validateWebSearchSupport(parsedTools, agenticEngine)
 	c.validateBareModeSupport(mainConfig, agenticEngine)
 	return nil
