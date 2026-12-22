@@ -48,10 +48,10 @@ func isActionFailureExpiryEnforced(workflowDir string, repoConfig *RepoConfig) b
 var actionFailureIssueExpiryLineRegex = regexp.MustCompile(`(?m)^(\s*GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS:\s*")[1-9]\d*(")\s*$`)
 
 // Disable markers when no maintenance workflow will enforce them.
-func disableDefaultActionFailureExpiryMarkers(workflowDataList []*WorkflowData, workflowDir string) {
+func disableDefaultActionFailureExpiryMarkers(workflowDataList []maintenanceInput, workflowDir string) {
 	var lockFiles []string
 	for _, workflowData := range workflowDataList {
-		if workflowData == nil || workflowData.WorkflowID == "" {
+		if workflowData.WorkflowID == "" {
 			continue
 		}
 		lockFiles = append(lockFiles, filepath.Join(workflowDir, workflowData.WorkflowID+".lock.yml"))

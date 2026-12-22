@@ -40,7 +40,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		NoLogo:            opts.NoLogo,
 	})
 	if skipped {
-		disableDefaultActionFailureExpiryMarkers(opts.WorkflowDataList, opts.WorkflowDir)
+		disableDefaultActionFailureExpiryMarkers(workflows, opts.WorkflowDir)
 	}
 	return err
 }

@@ -511,6 +511,7 @@ func scanWorkflowsForExpires(workflowDataList []maintenanceInput, repoConfig *Re
 			if expiry.hours > 0 {
 				hasExpires = true
 				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_%s.expires=%dh", workflowData.DisplayName, expiry.kind, expiry.hours))
+				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for %s", workflowData.DisplayName, expiry.hours, strings.ReplaceAll(expiry.kind, "_", " "))
 				if minExpires == 0 || expiry.hours < minExpires {
 					minExpires = expiry.hours
 				}
@@ -519,6 +520,7 @@ func scanWorkflowsForExpires(workflowDataList []maintenanceInput, repoConfig *Re
 		if workflowData.ReportNoOp {
 			hasExpires = true
 			setTriggerReason(fmt.Sprintf("workflow %q enables no-op issue reporting (default expiration %dh)", workflowData.DisplayName, defaultNoOpIssueExpirationHours))
+			maintenanceLog.Printf("Workflow %s has no-op report-as-issue enabled, using %d-hour no-op issue expiration", workflowData.DisplayName, defaultNoOpIssueExpirationHours)
 			if minExpires == 0 || defaultNoOpIssueExpirationHours < minExpires {
 				minExpires = defaultNoOpIssueExpirationHours
 			}

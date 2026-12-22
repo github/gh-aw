@@ -56,9 +56,8 @@ type sideRepoAuth struct {
 	githubApp *GitHubAppConfig
 }
 
-// collectSideRepoTargets scans all compiled workflow data and returns the unique
-// SideRepoTarget entries inferred from checkout blocks with current: true.
-// Only checkouts with a static (non-expression) repository string are included.
+// collectSideRepoTargets deduplicates the static current repositories already
+// selected by summarizeMaintenance.
 // When the same repository appears multiple times, a non-empty GitHubToken or a
 // non-nil GitHubApp is preferred over an empty auth so that the generated workflow
 // uses the custom token rather than falling back to GH_AW_GITHUB_TOKEN.
