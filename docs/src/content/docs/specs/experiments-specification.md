@@ -435,8 +435,9 @@ append one run record to `state.runs` before persisting. Each record **MUST** co
   or `{}` when none are. Invocation counters and metric observations **MUST** be derived from this
   field when it is present, and from `assignments` only for older records that lack it.
 
-**R-STORE-008**: When no experiments are assigned (e.g., all experiments are outside their
-date window), implementations **MUST NOT** append a run record or rewrite `state.json`.
+**R-STORE-008**: When no experiments are assigned (e.g., every experiment has fewer than two
+variants), implementations **MUST NOT** append a run record or rewrite `state.json`. Experiments
+outside their date window are still assigned their control variant, so R-STORE-007 applies to them.
 
 ### 7.3 `repo` Storage Mode
 
@@ -1446,6 +1447,7 @@ This appendix itemizes corrective follow-ups referenced in the abstract.
 ### Version 1.2.3 (Draft) — 2026-12-22
 
 - **Clarified**: Run records carry `active_assignments`, and counters and metric observations exclude date-gated assignments (R-STORE-007, Appendix B).
+- **Clarified**: A run whose experiments are all outside their date window is still recorded, because each is assigned its control variant (R-STORE-008).
 
 ### Version 1.2.2 (Draft) — 2026-11-28
 
