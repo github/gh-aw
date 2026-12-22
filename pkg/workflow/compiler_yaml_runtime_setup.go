@@ -283,7 +283,7 @@ func (c *compilation) generateActivationArtifactAndCommentMemorySteps(engines en
 	}
 
 	yaml.WriteString("      - name: Prepare comment memory files\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	if systemPromptMode(data) != "" {
 		yaml.WriteString("        env:\n")
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
@@ -349,7 +349,7 @@ func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) 
 	lines = append(lines, "      - name: Write comment-memory configuration\n")
 	lines = append(lines, "        env:\n")
 	lines = append(lines, fmt.Sprintf("          GH_AW_EARLY_COMMENT_MEMORY_CONFIG: %q\n", configJSON))
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	lines = append(lines, "        with:\n")
 	lines = append(lines, "          script: |\n")
 	lines = append(lines, "            const { renderFiles } = require('${{ runner.temp }}/gh-aw/actions/create_files.cjs');\n")

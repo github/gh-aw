@@ -39,7 +39,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 		"          persist-credentials: false\n",
 		"      - name: Reconcile and push ledger changes\n",
 		"        id: push_ledger_changes\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		"          GH_TOKEN: ${{ github.token }}\n",
 		fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath),

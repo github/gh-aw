@@ -152,7 +152,7 @@ func (c *compilation) generateExperimentRepoSteps(data *WorkflowData) []string {
 	steps = append(steps,
 		"      - name: Restore experiment state from git\n",
 		"        id: restore-experiment-state\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_DIR: %s\n", experimentsCacheDir),
@@ -177,7 +177,7 @@ func (c *compilation) generatePickExperimentStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Pick experiment variants\n",
 		"        id: pick-experiment\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_EXPERIMENT_SPEC: '%s'\n", strings.ReplaceAll(specJSON, "'", "''")),
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
@@ -480,7 +480,7 @@ func (c *compilation) buildPushExperimentsStateScriptStep(data *WorkflowData) st
 	pushStep.WriteString("      - name: Push experiment state to git\n")
 	pushStep.WriteString("        id: push_experiments_state\n")
 	pushStep.WriteString("        if: always()\n")
-	pushStep.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	pushStep.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	pushStep.WriteString("        env:\n")
 	pushStep.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	pushStep.WriteString("          GITHUB_RUN_ID: ${{ github.run_id }}\n")

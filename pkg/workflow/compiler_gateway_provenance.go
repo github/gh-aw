@@ -32,7 +32,7 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
-		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script")+"\n",
 		"        env:\n",
 		"          GH_AW_GATEWAY_APP_ID: ${{ secrets.GH_AW_GATEWAY_APP_ID || vars.GH_AW_GATEWAY_APP_ID }}\n",
 		"          GH_AW_GATEWAY_APP_BOT_ID: ${{ secrets.GH_AW_GATEWAY_APP_BOT_ID || vars.GH_AW_GATEWAY_APP_BOT_ID }}\n",

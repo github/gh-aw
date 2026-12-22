@@ -49,7 +49,7 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 			for _, allow := range []bool{false, true} {
 				t.Run(string(mode)+"/"+format+"/"+map[bool]string{false: "default", true: "opt-in"}[allow], func(t *testing.T) {
 					data := workflowDataWithAgenticWorkflows()
-					pins := actionPinServices{actionMode: mode}
+					pins := actionPinServices{actionReferences: actionReferences{actionMode: mode}}
 					data.Tools.AgenticWorkflows.AllowWriteTools = allow
 					renderer := buildMCPRendererFactory(data, format, false, false, mcpRenderInputs{pins: pins})(true)
 					var output strings.Builder

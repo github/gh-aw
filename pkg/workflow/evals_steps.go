@@ -31,7 +31,7 @@ func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInpu
 			judgeGate = RenderCondition(pr)
 		}
 	}
-	scriptPin := c.getCachedActionPin("actions/github-script", data)
+	scriptPin := c.getCachedActionPin("actions/github-script")
 	if hasWorkflowEvals {
 		steps = append(steps, buildPrepareEvalsFilesStep(workflowGate)...)
 	}
@@ -165,7 +165,7 @@ func (c *compilation) buildRedactEvalsSecretsStep(data *WorkflowData, model stri
 		"      - name: Redact secrets in evals results\n",
 		"        id: redact_evals_results\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 	}
 	refs := collectEvalsSecretReferences(data, model)
 	if len(refs) > 0 {
@@ -195,7 +195,7 @@ func (c *compilation) buildRenderEvalsSummaryStep(data *WorkflowData) []string {
 		"      - name: Render evals results to step summary\n",
 		"        if: always() && steps.redact_evals_results.outcome == 'success'\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
@@ -212,7 +212,7 @@ func (c *compilation) buildUploadEvalsArtifactStep(data *WorkflowData) []string 
 		"        id: parse_evals_token_usage\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",

@@ -329,7 +329,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 		}
 	}
 	writeSubagentModelDeclarations(yaml, data, engineID, true, c.actionCache)
-	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
@@ -447,7 +447,7 @@ func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
 	yaml.WriteString("        if: " + condition + "\n")
-	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 
 	// Add environment variables for JSONL validation
 	yaml.WriteString("        env:\n")

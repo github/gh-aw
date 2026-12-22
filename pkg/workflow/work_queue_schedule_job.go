@@ -65,7 +65,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	steps = append(steps, workQueueStep{
 		Name:  "Submit scheduled work",
 		ID:    "work_queue_schedule",
-		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: workQueueDefaultToken,
 		Env:   append(env, workQueueStagedEnv(c.trialMode, data)...),
 		Step:  "schedule",

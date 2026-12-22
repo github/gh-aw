@@ -74,7 +74,7 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 }
 
 func evalsDecisionSteps(c *jobBuilder, data *WorkflowData) []string {
-	return buildEvalsDecisionSteps(c.getCachedActionPin("actions/github-script", data), c.buildEvalsDecisionData(data), "")
+	return buildEvalsDecisionSteps(c.getCachedActionPin("actions/github-script"), c.buildEvalsDecisionData(data), "")
 }
 
 func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {

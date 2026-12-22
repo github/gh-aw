@@ -381,7 +381,7 @@ func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, 
 	if prCond := adaptiveRoutingPullRequestPrepareCondition(data); prCond != nil {
 		yaml.WriteString("        if: " + RenderCondition(prCond) + "\n")
 	}
-	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
 	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.Engine.ID))
 	if isModelRoutingDynamic(data) {
@@ -481,7 +481,7 @@ func (c *compilation) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData)
 	step.WriteString("      - name: Verify pull request routing lockfile\n")
 	step.WriteString("        id: " + verifyRoutingTrustStepID + "\n")
 	step.WriteString("        if: github.event_name == 'pull_request'\n")
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	if isModelRoutingRuntimeGuarded(data) {
@@ -548,7 +548,7 @@ func (c *compilation) buildPushRoutingHistoryScriptStep(data *WorkflowData, step
 	if stepCondition != "" {
 		step.WriteString("        if: " + stepCondition + "\n")
 	}
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	writeAdaptiveRoutingCoreEnv(&step, data, engineID)
