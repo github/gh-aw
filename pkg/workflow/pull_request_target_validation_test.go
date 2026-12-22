@@ -419,8 +419,8 @@ Test workflow content.`,
 				}
 			}
 
-			if compiler.BatchReport().WarningCount != tt.BatchReport().WarningCount {
-				t.Errorf("Expected %d warnings but got %d", tt.BatchReport().WarningCount, compiler.BatchReport().WarningCount)
+			if compiler.BatchReport().WarningCount != tt.warningCount {
+				t.Errorf("Expected %d warnings but got %d", tt.warningCount, compiler.BatchReport().WarningCount)
 			}
 		})
 	}

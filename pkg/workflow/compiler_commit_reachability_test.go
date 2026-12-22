@@ -162,7 +162,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 	require.True(t, strings.HasPrefix(diagnostics.String(), "prepared a.md\n"), diagnostics.String())
 	require.Contains(t, diagnostics.String(), "[impostor-commit]")
 	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
-	require.Equal(t, first.BatchReport().WarningCount+1, parent.BatchReport().WarningCount)
+	require.Equal(t, first.contribution.WarningCount+1, parent.BatchReport().WarningCount)
 	_, err := parent.MergeBatchState(second)
 	require.NoError(t, err)
 	require.Equal(t, []string{reachCmp, reachRefs, laterCompare}, stub.calls)
