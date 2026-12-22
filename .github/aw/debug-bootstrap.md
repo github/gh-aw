@@ -184,6 +184,7 @@ own evidence checklists, not an independent execution policy.
 | [debug-compilation.md](debug-compilation.md) | Compile-only diagnostics, scanners, lock effects, and result contract. |
 | [debug-live-testing.md](debug-live-testing.md) | Branch preparation and bounded, authorized live testing; not loaded for ordinary diagnosis. |
 | [debug-workflow-health.md](debug-workflow-health.md) | Revision-aware verification of pushed fixes using existing runs. |
+| [debug-work-queue.md](debug-work-queue.md) | Work queue health, backlog, and failing-Claim diagnosis from the ledger. |
 | [debugging-workflows skill](../skills/debugging-workflows/SKILL.md) | Legacy skill router to the canonical evidence reference. |
 | [debug-workflow-evidence.md](debug-workflow-evidence.md) | Canonical evidence and CLI reference under the shared strategy. |
 | [debug-playbook.md](debug-playbook.md) | Finding-code lookup and targeted evidence retrieval. |

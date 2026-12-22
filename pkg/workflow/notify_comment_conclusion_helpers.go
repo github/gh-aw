@@ -222,6 +222,7 @@ func (c *compilation) buildAgentFailureCoreVars(in outputJobInputs, data *Workfl
 	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(in.markdownPath))...)
 	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_AGENT_CONCLUSION: ${{ needs.%s.result }}\n", mainJobName))
+	envVars = append(envVars, buildUsageRuntimeInvocationEnv(mainJobName))
 	envVars = append(envVars, "          GH_AW_ACTIVATION_RESULT: ${{ needs.activation.result }}\n")
 	envVars = append(envVars, buildDynamicCheckoutFailureEnv(data, mainJobName)...)
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID))

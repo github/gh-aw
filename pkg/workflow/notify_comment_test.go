@@ -541,6 +541,7 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(coreVars, ""), expected)
+	assert.Contains(t, strings.Join(coreVars, ""), "GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}")
 }
 
 func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {

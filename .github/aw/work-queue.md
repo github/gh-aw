@@ -112,7 +112,7 @@ Empty dispatcher intents fail the controls step; only `blocked` receipts fail it
 
 ## Load details only when needed
 
-- Commands, diagnostics, receipts:
+- Health/debugging: [playbook](debug-work-queue.md). Commands, receipts:
   [queue reference](../../docs/src/content/docs/reference/work-queue.md).
   `gh aw work-queue --repo OWNER/REPO stats --json`; `inspect --work-id ID`;
   `release --dispatch-id ID`; `cancel-work --work-id ID`.

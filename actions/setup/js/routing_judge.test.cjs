@@ -73,7 +73,7 @@ beforeEach(() => {
   stage("aw-prompts/prompt.txt", "<system>framework instructions</system>\nSummarize Alpha.Model-2 and Alpha.Model.");
   stage("agent_output.json", passingOutput);
   stage("agent/awf-routing-outcome.json", { wire_model: "ALPHA.MODEL-2" });
-  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded", "UNTRUSTED DIAGNOSTIC"], errorTypes: [], errorCodes: [] } });
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["model_policy_violation", "UNTRUSTED DIAGNOSTIC"], errorTypes: [], errorCodes: [] } });
   stage("agent-stdio.log", `line that should be dropped\n${"x".repeat(16000)}\n${"line\n".repeat(98)}stopped Alpha.Model-2\n`);
   const history = [
     ...Array.from({ length: 20 }, (_, i) => ({ number: i + 10, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null, quality: "SECRET PRIOR QUALITY" })),
@@ -192,7 +192,7 @@ it("masks other known models on passing runs using the local catalog instead of 
   });
 });
 
-it("directs the environment judge to treat cap and time limits symmetrically as model limitations unless logs show an external blocker", async () => {
+it("distinguishes the agent's own limits from external failures and unavoidable denials", async () => {
   getRef.mockRejectedValueOnce({ status: 404 });
 
   await main();
@@ -202,11 +202,92 @@ it("directs the environment judge to treat cap and time limits symmetrically as 
   expect(instructions).not.toContain("recently finished within");
   expect(instructions).not.toContain("two distinct models");
   expect(instructions).toContain("a hung or unreachable external service");
-  expect(instructions).toContain("call, turn, invocation, credit, or time limit as a limitation of this model (NO) unless the logs show an external blocker");
-  expect(input()).toMatchObject({ recent_runs: [], error_categories: ["invocation_cap_exceeded"], this_run_model: "Model A" });
+  expect(instructions).toContain("Answer NO if the agent stopped to stay within its own call, turn, credit or time budget.");
+  expect(instructions).toContain("A test suite, build or command that fails or times out for reasons the agent did not cause is outside its control (YES).");
+  expect(instructions).toContain("unless every way to do a required step was denied.");
+  expect(input()).toMatchObject({ recent_runs: [], error_categories: ["model_policy_violation"], this_run_model: "Model A" });
 });
 
-it("omits derived engine_outage from judge input on confirmed harness timeout runs with no genuine outage signal", async () => {
+it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_credits_exceeded", "permission_denied_limit_exceeded"])("projects %s through evals and history without a judge model", async category => {
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: [category], errorTypes: [], errorCodes: [] } });
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", runid: "123", run_attempt: "1" }]);
+  expect(rows()[0]).not.toHaveProperty("model");
+  expect(cost()).toBe(0);
+  const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
+  const result = events.find(event => event.type === "eval.result");
+  expect(result.data).not.toHaveProperty("model");
+  expect(require("./routing_evidence.cjs").sessionEvidence(events, { warn: core.warning }).environment).toBe("NO");
+});
+
+it("recognizes a truncated final answer beyond the displayed tail", async () => {
+  stage("agent-errors.jsonl", "{invalid");
+  stage(
+    "agent-session.jsonl",
+    [
+      { type: "assistant.usage", data: { apiCallId: "a", model: "m", outputTokens: 300, finishReason: "length", numToolCalls: 0 } },
+      { type: "assistant.message", data: { apiCallId: "a", content: "partial" } },
+      ...Array(256).fill({ type: "session.info", data: { message: "x".repeat(1024) } }),
+    ]
+      .map(event => JSON.stringify(event))
+      .join("\n")
+  );
+  await main();
+  expect(fs.readFileSync).not.toHaveBeenCalledWith("/tmp/gh-aw/agent-session.jsonl", "utf8");
+  expect(fetch).not.toHaveBeenCalled();
+  expect(rows()[0]).toMatchObject({ answer: "NO" });
+});
+
+it("preserves earlier workflow eval accounting when records settle the routing grade", async () => {
+  const evidence = writeEvalsExecutionEvidence("started");
+  recordUsage(usage, model, "github-copilot", "evals");
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded"], errorTypes: [], errorCodes: [] } });
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(read("evals/execution.json")).toEqual(evidence);
+  expect(cost()).toBeCloseTo((100 * 0.000002 + 3 * 0.000004) / 0.01, 12);
+});
+
+it("does not infer zero CLI attempts from a lone MCP counter", async () => {
+  stage("agent_output.json", {
+    collectorFailureCause: "missing_terminal_safe_output",
+    items: [{ type: "report_incomplete", details: "Failure classification: missing_terminal_safe_output\nSafe-output MCP calls observed: 0" }],
+    errors: [],
+  });
+  await main();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [0, false, 0],
+  [1, false, 1],
+  [0, true, 1],
+])("checks attempted submissions (calls: %i, session attempt: %s)", async (calls, attempted, requests) => {
+  if (attempted) stage("agent-session.jsonl", { type: "tool.execution_start", data: { mcpServerName: "safeoutputs", toolName: "create_issue" } });
+  stage("agent_output.json", {
+    collectorFailureCause: "missing_terminal_safe_output",
+    items: [{ type: "report_incomplete", details: `Failure classification: missing_terminal_safe_output\nSafe-output CLI calls observed: 0\nSafe-output MCP calls observed: ${calls}` }],
+    errors: [],
+  });
+  await main();
+  expect(fetch).toHaveBeenCalledTimes(requests);
+  expect(rows()[0].model).toBe(requests ? systemOneModel : undefined);
+});
+
+it.each([0, 1])("distinguishes a missing minimum from failed submissions (%i calls)", async calls => {
+  stage("agent_output.json", {
+    collectorFailureCause: "request_rejection",
+    items: [{ type: "report_incomplete", reason: "invalid_safe_outputs", details: `Failure classification: request_rejection\nSafe-output CLI calls observed: ${calls}\nSafe-output MCP calls observed: 0` }],
+    errors: ["Too few items of type 'create_issue'. Minimum required: 1, found: 0."],
+  });
+  await main();
+  expect(fetch).toHaveBeenCalledTimes(calls);
+  expect(rows()[0].answer).toBe("NO");
+  expect(rows()[0].model).toBe(calls ? systemOneModel : undefined);
+});
+
+it("settles a confirmed harness timeout despite a derived engine_outage", async () => {
   stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorTypes: [], errorCodes: [], exitCode: 1 } });
   stage("agent/harness_retry.json", {
     attempts: 1,
@@ -221,10 +302,8 @@ it("omits derived engine_outage from judge input on confirmed harness timeout ru
 
   await main();
 
-  const env = input();
-  expect(env).not.toHaveProperty("collector_failure_cause");
-  expect(env.error_categories).toEqual(["agent_time_limit_exceeded", "agentic_engine_timeout"]);
-  expect(JSON.parse(env.incomplete_reports)).toEqual([{ type: "report_incomplete", reason: "engine_driver_failure", details: "Driver exit code: 1" }]);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(rows()[0]).toMatchObject({ answer: "NO" });
 });
 
 it.each([
@@ -289,7 +368,7 @@ it("checks attributed proxy upstream 5xx errors across upstream-errors, proxy-ev
   // Agent-writable fallback file alone must NOT keep derived engine_outage.
   stage("agent/upstream-errors-fallback.jsonl", JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "agent-1", status: 503 }) + "\n");
   await main();
-  expect(input()).not.toHaveProperty("collector_failure_cause");
+  expect(rows()[0]).not.toHaveProperty("model");
 
   // proxy-events.jsonl-only 503 on an attributed agent request MUST keep engine_outage.
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
@@ -301,7 +380,7 @@ it("checks attributed proxy upstream 5xx errors across upstream-errors, proxy-ev
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
   stage(`${proxyDir}/upstream-errors.jsonl`, JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "clf-1", status: 503 }) + "\n");
   await main();
-  expect(input()).not.toHaveProperty("collector_failure_cause");
+  expect(rows()[0]).not.toHaveProperty("model");
 
   // Dedicated upstream-errors.jsonl 503 on an attributed agent request MUST keep engine_outage.
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
@@ -348,9 +427,8 @@ it("treats protected AWF host-confirmed timed_out runs like harness soft timeout
   stage("sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", hostOutcome());
   vi.stubEnv("GH_AW_AWF_RUNTIME_INVOCATION_ID", "inv-judge-1");
   await main();
-  expect(input()).not.toHaveProperty("collector_failure_cause");
-  expect(JSON.parse(input().incomplete_reports)[0].details).toBe("Driver exit code: 124");
-  expect(input().error_categories).toEqual(["agent_time_limit_exceeded", "agentic_engine_timeout"]);
+  expect(rows()[0]).not.toHaveProperty("model");
+  expect(rows()[0].answer).toBe("NO");
 
   // Stale or cleared invocation ID ignores leftover host-outcome.json.
   for (const staleId of ["", "inv-other"]) {
@@ -397,7 +475,7 @@ it("asks only the environment question on a failed job and bills one request", a
     instructions: expect.stringContaining("Summarize Model B and Model A."),
     agent_job_result: "failure",
     this_run_model: "Model B",
-    error_categories: ["invocation_cap_exceeded"],
+    error_categories: ["model_policy_violation"],
     log_tail: expect.stringMatching(/stopped Model B$/),
   });
   expect(environment.log_tail.length).toBeLessThanOrEqual(16000);

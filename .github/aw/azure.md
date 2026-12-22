@@ -78,7 +78,7 @@ Stop and report if no route fits. Load [route details](#route-details) before ch
 | Run Codex on Azure | `engine.auth` Azure Entra OIDC | Keyless | n/a | [Auth: Codex Azure Entra OIDC](https://github.github.com/gh-aw/reference/auth/#codex-azure-entra-oidc) |
 | Ground on a Foundry IQ knowledge base | `azure-foundry-iq` connector | Keyless via a local `azure-oidc` declaration; shipped default is a stored token | No | [declaration](../workflows/connectors/azure-foundry-iq.md), [keyless connectors](#keyless-connectors-azure-oidc) |
 | Web search with citations | Foundry Toolbox `web_search` via `mcp-servers:` (below) | Keyless | No | [Foundry Toolbox](#foundry-toolbox-or-another-entra-protected-mcp-server) |
-| Web search via Web IQ directly | `azure-web-iq` connector | Keyless via a local `azure-oidc` declaration, using the client bound to the Web IQ AppID | No | [declaration](../workflows/connectors/azure-web-iq.md), [keyless connectors](#keyless-connectors-azure-oidc) |
+| Web search via Web IQ directly | `azure-web-iq` connector | Keyless via the shipped `search-federated` server, using the client bound to the Web IQ AppID | No | [declaration](../workflows/connectors/azure-web-iq.md), [keyless connectors](#keyless-connectors-azure-oidc) |
 | Foundry Toolbox, or any Entra-protected remote MCP server | `mcp-servers:` `type: http` with `auth.provider: azure` | Keyless | Only if the server exposes write tools; avoid | [below](#foundry-toolbox-or-another-entra-protected-mcp-server) |
 | Query Azure Monitor / Log Analytics | `azure-monitor` connector | Keyless: select `get-activity-count-federated` | No | [declaration](../workflows/connectors/azure-monitor.md) |
 | Query Azure Databricks (SQL, Genie) or run an approved job | `azure-databricks` connector | Keyless reader and separate keyless writer; both shipped | Job runs through safe outputs only | [declaration](../workflows/connectors/azure-databricks.md) |
@@ -125,9 +125,10 @@ servers), `phase: safe-output` or `phase: inference`. A trusted runner broker ex
 for an app-only Entra token for `azure-scope`, renews it before expiry and serves it outside the agent. No stored
 token fallback.
 
-`azure-monitor` ships a federated tool credential (`get-activity-count-federated`), `azure-databricks` is
-federated only, and `azure-ai-gateway` ships federated inference profiles. For `azure-foundry-iq`, `azure-web-iq`,
-`azure-devops` REST credentials and the `teams` Graph reader, copy the declaration to a reviewed local path.
+`azure-monitor` ships a federated tool credential (`get-activity-count-federated`), `azure-foundry-iq` and
+`azure-web-iq` ship federated MCP servers (`knowledge-base-federated`, `search-federated`), `azure-databricks` is
+federated only, and `azure-ai-gateway` ships federated inference profiles. For `azure-devops` REST credentials
+and the `teams` Graph reader, copy the declaration to a reviewed local path.
 Replace only the credential's `secret`/`token` field:
 
 ```yaml
@@ -145,8 +146,8 @@ credentials:
 
 | Connector | `azure-scope` | Notes |
 |---|---|---|
-| `azure-foundry-iq` | `https://search.azure.com/.default` | Knowledge base must allow application access; delegated source authorization is not added |
-| `azure-web-iq` | `https://api.microsoft.ai/.default` | Use the client ID bound to the approved Web IQ AppID; never another app |
+| `azure-foundry-iq` | `https://search.azure.com/.default` | Shipped; select `knowledge-base-federated`. Knowledge base must allow application access; delegated source authorization is not added |
+| `azure-web-iq` | `https://api.microsoft.ai/.default` | Shipped; select `search-federated`. Use the client ID bound to the approved Web IQ AppID; never another app |
 | `azure-monitor` | `https://api.loganalytics.io/.default` | Shipped; select the `-federated` tool |
 | `azure-databricks` | `2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default` | Shipped; the opaque GUID is the Azure Databricks first-party resource. Separate reader and writer clients |
 | `azure-devops` (REST) | `https://app.vssps.visualstudio.com/.default` | The writer keeps `phase: safe-output` |
