@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
@@ -445,38 +446,58 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("model-routing.adaptive requires the conclusion job, which publishes the run's unified session")
 	}
-	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	agentRan := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)), BuildStringLiteral("skipped"))
 	jobCond := BuildAnd(BuildFunctionCall("always"), agentRan)
 	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 		jobCond = BuildAnd(jobCond, prCond)
 	}
-	prepared := c.buildPushRoutingHistorySteps(data)
-	return jobs.AddJob(&Job{
+	setup := c.prepareStateSetup(data, pushRoutingHistoryJobName)
+	var cleanup string
+	if c.GetActionMode().IsScript() {
+		cleanup = c.generateScriptModeCleanupStepWithJobResult(data)
+	} else if setup.hasRef {
+		cleanup = generateRecordJobResultStep()
+	}
+	history := routingHistoryInput{
+		verifyPR: shouldVerifyPullRequestRoutingTrust(data), guarded: isModelRoutingRuntimeGuarded(data),
+		artifact: artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
+		env:      c.routingHistoryEnv(data),
+	}
+	return jobs.AddJob(buildPushRoutingHistoryJob(c.references().generated, setup, cleanup, history, c.formatFrameworkJobRunsOn(data), RenderCondition(jobCond)))
+}
+
+type routingHistoryInput struct {
+	verifyPR, guarded bool
+	artifact, env     string
+}
+
+func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput, runsOn, condition string) *Job {
+	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
+	return &Job{
 		Name:           pushRoutingHistoryJobName,
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         runsOn,
 		Needs:          []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)},
-		If:             RenderCondition(jobCond),
+		If:             condition,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(prepared.steps),
-		setup:          prepared.setup,
-	})
+		steps:          jobsteps.New(buildPushRoutingHistorySteps(refs, setup, cleanup, history)),
+		setup:          setup.requirements,
+	}
 }
 
 func shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
 	return adaptiveRoutingActive(data) && onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request")
 }
 
-func (c *compilation) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) string {
+func buildVerifyPullRequestRoutingTrustStep(refs actionrefs.References, guarded bool) string {
 	var step strings.Builder
 	step.WriteString("      - name: Verify pull request routing lockfile\n")
 	step.WriteString("        id: " + verifyRoutingTrustStepID + "\n")
 	step.WriteString("        if: github.event_name == 'pull_request'\n")
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
+	step.WriteString("        uses: " + refs.Pin("actions/github-script") + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
-	if isModelRoutingRuntimeGuarded(data) {
+	if guarded {
 		step.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
 	}
 	step.WriteString("        with:\n")
@@ -488,61 +509,41 @@ func (c *compilation) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData)
 	return step.String()
 }
 
-func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) preparedJobSteps {
-	var setup setupResult
-	var steps []string
-	setupRef := c.resolveActionReference("./actions/setup", data)
-	if setupRef != "" || c.GetActionMode().IsScript() {
-		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		checkout := c.generateCheckoutActionsFolder(data)
-		setup = c.generateSetupStepForJob(checkout, pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")
-		steps = append(steps, setup.steps...)
-	}
-	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
+func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput) []string {
+	steps := setup.steps
+	verifyPR := history.verifyPR
 	verifiedCond := ""
 	if verifyPR {
-		steps = append(steps, c.buildVerifyPullRequestRoutingTrustStep(data))
+		steps = append(steps, buildVerifyPullRequestRoutingTrustStep(refs, history.guarded))
 		verifiedCond = "github.event_name != 'pull_request' || steps." + verifyRoutingTrustStepID + ".outputs.verified == 'true'"
 	}
 	downloadCondition := ""
 	switch {
-	case isModelRoutingRuntimeGuarded(data) && verifyPR:
+	case history.guarded && verifyPR:
 		downloadCondition = "(" + modelRoutingActiveDownstream + ") && (" + verifiedCond + ")"
-	case isModelRoutingRuntimeGuarded(data):
+	case history.guarded:
 		downloadCondition = modelRoutingActiveDownstream
 	case verifyPR:
 		downloadCondition = verifiedCond
 	}
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName:    artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
+		ArtifactName:    history.artifact,
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download usage artifact",
 		IfCondition:     downloadCondition,
 		ContinueOnError: new(false),
-	}, c.getActionPin)...)
-	steps = append(steps, c.buildPushRoutingHistoryScriptStep(data, verifiedCond))
-	if c.GetActionMode().IsDev() {
-		steps = append(steps, c.generateRestoreActionsSetupStep())
+	}, refs.StrictPin)...)
+	steps = append(steps, buildPushRoutingHistoryScriptStep(refs, history.env, verifiedCond))
+	steps = setup.finish(refs, steps)
+	if cleanup != "" {
+		steps = append(steps, cleanup)
 	}
-	if c.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStepWithJobResult(data))
-	} else if setupRef != "" {
-		steps = append(steps, generateRecordJobResultStep())
-	}
-	return preparedJobSteps{steps: steps, setup: setup.requirements}
+	return steps
 }
 
-func (c *compilation) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {
+func (c *compilation) routingHistoryEnv(data *WorkflowData) string {
 	engineID := strings.ToLower(data.Engine.ID)
 	var step strings.Builder
-	step.WriteString("      - name: Record the run in the routing history\n")
-	step.WriteString("        id: push_routing_history\n")
-	if stepCondition != "" {
-		step.WriteString("        if: " + stepCondition + "\n")
-	}
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
-	step.WriteString("        env:\n")
-	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	writeAdaptiveRoutingCoreEnv(&step, data, engineID)
 	// A level chosen at run time keeps its own records; otherwise levels share them.
 	if isModelRoutingDynamic(data) {
@@ -558,6 +559,20 @@ func (c *compilation) buildPushRoutingHistoryScriptStep(data *WorkflowData, step
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
 	writeSubagentModelDeclarations(&step, data, engineID, false, c.actionCache)
+	return step.String()
+}
+
+func buildPushRoutingHistoryScriptStep(refs actionrefs.References, env, stepCondition string) string {
+	var step strings.Builder
+	step.WriteString("      - name: Record the run in the routing history\n")
+	step.WriteString("        id: push_routing_history\n")
+	if stepCondition != "" {
+		step.WriteString("        if: " + stepCondition + "\n")
+	}
+	step.WriteString("        uses: " + refs.Pin("actions/github-script") + "\n")
+	step.WriteString("        env:\n")
+	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
+	step.WriteString(env)
 	step.WriteString("        with:\n")
 	step.WriteString("          script: |\n")
 	step.WriteString(generateGitHubScriptSetup(false))

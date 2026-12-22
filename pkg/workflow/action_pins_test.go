@@ -1683,6 +1683,30 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 	}
 }
 
+func TestPushRepoMemoryWithoutCompiler(t *testing.T) {
+	cache := actioncache.NewActionCache(t.TempDir())
+	refs := repoMemoryRefs{References: actionrefs.New(actionpins.PinContext{
+		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
+	}, cache)}
+	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
+	store := RepoMemoryEntry{ID: "usage", GitHubAppRead: app, GitHubAppWrite: app}
+	ledger := prepareDailyAICLedger(refs, store, "example", nil, usageArtifacts{prefix: "usage-", evals: true})
+	job, tokens := buildPushRepoMemoryJob(refs, []RepoMemoryEntry{{ID: "other"}, store},
+		stateJobSetup{hasRef: true}, stateJobPlacement{environment: "production"}, memoryUpstream{prefix: "agent-"}, ledger)
+	require.Equal(t, "production", job.Environment)
+	require.Len(t, tokens, 2)
+	for _, level := range []PermissionLevel{PermissionRead, PermissionWrite} {
+		require.True(t, tokens[appTokenStepKey{jobName: pushRepoMemoryJobName, id: repoMemoryAppTokenStepID(store, level), clientID: app.AppID, privateKey: app.PrivateKey}])
+	}
+	steps := strings.Join(job.stepFragments(), "")
+	for _, marker := range []string{"agent-repo-memory-usage", "Reset untrusted daily AIC", "Hydrate daily AIC", "Append daily AIC", "Push repo-memory changes (other)", "Push repo-memory changes (usage)", "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER:"} {
+		_, rest, found := strings.Cut(steps, marker)
+		require.True(t, found, "missing or out of order: %s", marker)
+		steps = rest
+	}
+	require.Equal(t, 1, strings.Count(strings.Join(job.stepFragments(), ""), "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER:"))
+}
+
 func TestUnlockJobWithoutCompiler(t *testing.T) {
 	cache := actioncache.NewActionCache(t.TempDir())
 	sha := strings.Repeat("a", 40)
@@ -1734,7 +1758,7 @@ func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 				}},
 			},
 		}
-		step := strings.Join(c.buildPushRepoMemoryDownloadSteps(data, false), "\n")
+		step := strings.Join(buildPushRepoMemoryDownloadSteps(c.standaloneSteps().references().generated, data.EffectiveTools().Memory.Repo.Memories, "", false), "\n")
 		if !strings.Contains(step, "actions/download-artifact@a9bc5e6ef2cb54c177f32aa5726adaa15e7e2d59 # v3.1.0") {
 			t.Fatalf("expected GHES download-artifact pin in repo-memory step, got:\n%s", step)
 		}

@@ -207,7 +207,7 @@ func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Model = "${{ secrets.EVAL_MODEL }}"
 	data.Evals.Questions[0].Question = "Does it use ${{ secrets.EVAL_PROMPT }}?"
-	redaction := strings.Join(newJobBuilderCompiler().buildRedactEvalsSecretsStep(data, data.Evals.Model), "")
+	redaction := strings.Join(buildRedactEvalsSecretsStep(newJobBuilderCompiler().references().generated, collectEvalsSecretReferences(data, data.Evals.Model)), "")
 	assert.Contains(t, redaction, "SECRET_EVAL_MODEL: ${{ secrets.EVAL_MODEL }}")
 	assert.Contains(t, redaction, "SECRET_EVAL_PROMPT: ${{ secrets.EVAL_PROMPT }}")
 }
@@ -254,7 +254,7 @@ func TestEvalsDecisionsCompiledJob(t *testing.T) {
 }
 
 func TestDailyAICEvalsAccountingTransport(t *testing.T) {
-	steps := strings.Join(newJobBuilderCompiler().buildUploadEvalsArtifactStep(&WorkflowData{}), "")
+	steps := strings.Join(buildUploadEvalsArtifactStep(newJobBuilderCompiler().references().generated, ""), "")
 	for _, expected := range []string{
 		"name: Parse evals token usage", "if: always()", "/tmp/gh-aw/evals_token_usage.jsonl",
 		evalsExecutionEvidencePath, evalsResultsPath, evalsStatusPath,
@@ -272,4 +272,8 @@ func TestDailyAICEvalsAccountingTransport(t *testing.T) {
 	assert.Contains(t, string(script), "safe_copy /tmp/gh-aw/evals/evals_token_usage.jsonl /tmp/gh-aw/usage/evals/token_usage.jsonl")
 	assert.Contains(t, string(script), "safe_copy /tmp/gh-aw/evals/execution.json /tmp/gh-aw/usage/evals/execution.json")
 	assert.Contains(t, string(script), "safe_copy /tmp/gh-aw/evals/evals_status.json /tmp/gh-aw/usage/evals/evals_status.json")
+}
+
+func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
+	return buildEvalsJobSteps(c.references().generated, c.evalsEvidence(data, input), input)
 }
