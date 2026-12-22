@@ -544,7 +544,7 @@ type checkoutActionOptions struct {
 
 func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, getActionPin func(string) string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "      - name: %s\n", opts.name)
+	fmt.Fprintf(&sb, "      - name: %s\n", authorYAMLString(opts.name))
 	sb.WriteString(opts.replay.fields(opts.prGate))
 	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/checkout"))
 	sb.WriteString("        with:\n")

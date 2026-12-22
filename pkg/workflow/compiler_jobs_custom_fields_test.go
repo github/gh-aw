@@ -20,7 +20,7 @@ import (
 // ========================================
 
 func TestAuthoredJobValuesRoundTrip(t *testing.T) {
-	for _, value := range []string{"1.10", "a #2", "a: b", "yes", "${{ vars.NAME }}"} {
+	for _, value := range []string{"1.10", "a #2", "a: b", "yes", "${{ vars.NAME }}", "libs/b: c"} {
 		t.Run(value, func(t *testing.T) {
 			source := fmt.Sprintf(`---
 on:
@@ -62,28 +62,36 @@ Review the content.
 `, value)
 			lock := compileAndReadLock(t, filepath.Join(t.TempDir(), "values.md"), source)
 			var compiled struct {
-				Jobs map[string]map[string]any `yaml:"jobs"`
+				Jobs map[string]struct {
+					Runner      any            `yaml:"runs-on"`
+					Environment any            `yaml:"environment"`
+					Concurrency any            `yaml:"concurrency"`
+					Env         map[string]any `yaml:"env"`
+					With        map[string]any `yaml:"with"`
+					Steps       []struct {
+						With map[string]any `yaml:"with"`
+					} `yaml:"steps"`
+				} `yaml:"jobs"`
 			}
 			require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
 			jobs := compiled.Jobs
-			for _, field := range []string{"runs-on", "environment", "concurrency"} {
-				require.Equal(t, value, jobs["prepare"][field], field)
-			}
-			require.Contains(t, jobs["prepare"]["env"], "VALUE")
-			require.Equal(t, value, jobs["prepare"]["env"].(map[string]any)["VALUE"])
-			require.Equal(t, value, jobs["activation"]["environment"])
-			require.Equal(t, value, jobs["publish"]["runs-on"])
-			inputs := jobs["report"]["with"].(map[string]any)
+			require.Equal(t, value, jobs["prepare"].Runner)
+			require.Equal(t, value, jobs["prepare"].Environment)
+			require.Equal(t, value, jobs["prepare"].Concurrency)
+			require.Equal(t, value, jobs["prepare"].Env["VALUE"])
+			require.Equal(t, value, jobs["activation"].Environment)
+			require.Equal(t, value, jobs["publish"].Runner)
+			inputs := jobs["report"].With
 			require.Equal(t, value, inputs["text"])
 			require.EqualValues(t, 42, inputs["count"])
 			require.Equal(t, true, inputs["enabled"])
 
-			var paths, keys []any
+			var paths []any
+			var keys []string
 			for _, name := range []string{"agent", "update_cache_memory"} {
-				for _, step := range jobs[name]["steps"].([]any) {
-					with, _ := step.(map[string]any)["with"].(map[string]any)
-					paths = append(paths, with["path"])
-					if key, ok := with["key"].(string); ok && strings.HasPrefix(key, "memory-") {
+				for _, step := range jobs[name].Steps {
+					paths = append(paths, step.With["path"])
+					if key, ok := step.With["key"].(string); ok && strings.HasPrefix(key, "memory-") {
 						keys = append(keys, key)
 						require.True(t, strings.HasSuffix(key, "-"+value+"-${{ github.run_id }}"), key)
 					}
