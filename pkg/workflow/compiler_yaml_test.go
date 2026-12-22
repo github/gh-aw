@@ -2206,8 +2206,7 @@ func TestWriteStepsSection(t *testing.T) {
 	}
 }
 
-// TestAddCustomStepsAsIsTrimsStructuralTrailingSpaces verifies that addCustomStepsAsIs
-// trims trailing whitespace from structural YAML lines but preserves block-scalar payload.
+// Check shell content after decoding: the writer can quote multiline strings.
 func TestAddCustomStepsAsIsTrimsStructuralTrailingSpaces(t *testing.T) {
 	compiler := NewCompiler()
 
@@ -2229,7 +2228,6 @@ func TestAddCustomStepsAsIsTrimsStructuralTrailingSpaces(t *testing.T) {
 			// two trailing spaces. Trimming would change `\  ` → `\`, flipping the shell
 			// backslash-newline continuation semantics — so payload must be kept verbatim.
 			customSteps: "steps:\n- name: Script\n  run: |\n    echo trailing   \n    echo bs\\  \n",
-			wantLines:   []string{"echo trailing   ", "echo bs\\  "},
 		},
 	}
 
@@ -2240,6 +2238,13 @@ func TestAddCustomStepsAsIsTrimsStructuralTrailingSpaces(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := b.String()
+			var written stepList
+			if err := yaml.Unmarshal([]byte(got), &written); err != nil {
+				t.Fatal(err)
+			}
+			if len(written) != 1 || written[0]["run"] != testSteps(t, tt.customSteps)[0]["run"] {
+				t.Fatalf("writer changed script content: %q", got)
+			}
 
 			for _, want := range tt.wantLines {
 				if !strings.Contains(got, want) {

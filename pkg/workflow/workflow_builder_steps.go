@@ -3,8 +3,29 @@ package workflow
 import (
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/goccy/go-yaml"
 )
+
+// CollectImportedMarkdownSteps returns the raw steps for source-level codemods.
+func CollectImportedMarkdownSteps(frontmatters []parser.ImportedFrontmatter, sectionName string) ([]any, error) {
+	var collected []any
+	for _, imp := range frontmatters {
+		raw, exists := imp.Frontmatter[sectionName]
+		if !exists || raw == nil {
+			continue
+		}
+		steps, ok := raw.([]any)
+		if !ok {
+			if imp.Path != "" {
+				return nil, fmt.Errorf("imported %s YAML is not recognized in %q, expected a valid list of GitHub Actions steps", sectionName, imp.Path)
+			}
+			return nil, fmt.Errorf("imported %s YAML is not recognized, expected a valid list of GitHub Actions steps", sectionName)
+		}
+		collected = append(collected, steps...)
+	}
+	return collected, nil
+}
 
 func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw any) (stepList, error) {
 	steps, ok := raw.([]any)

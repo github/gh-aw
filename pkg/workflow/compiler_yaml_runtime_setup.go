@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/goccy/go-yaml"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/goccy/go-yaml"
 )
 
 // generateRuntimeAndWorkspaceSetupSteps emits runtime setup steps, the gh-aw temp directory
@@ -21,7 +21,7 @@ import (
 // Memory restore steps (comment-memory, cache-memory, repo-memory) intentionally run before
 // custom steps so that deterministic steps: code can read prior state without requiring an LLM
 // turn.
-// It deduplicates runtime setup steps locally without mutating data.CustomSteps,
+// It deduplicates runtime setup steps locally without mutating data.Steps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
 func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {

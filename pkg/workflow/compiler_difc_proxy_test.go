@@ -880,7 +880,7 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 			name: "uses version comments are preserved and unquoted",
 			customSteps: "steps:\n" +
 				"- name: Upload artifacts\n" +
-				"  uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7\n" +
+				"  uses: \"actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7\"\n" +
 				"  with:\n" +
 				"    name: output\n" +
 				"    path: /tmp/output\n",
