@@ -276,7 +276,7 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	}
 	compiler = host.standaloneSteps()
 	workflow = map[string]any{"jobs": map[string]any{"agent": map[string]any{"steps": []any{generated}}}}
-	if err := compiler.validateAppTokenPermissions(workflow, true, false, appTokens); err == nil || !strings.Contains(err.Error(), "repositories input") {
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, NewJobManager().appTokenOrigins()); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("a lookalike in a later build must not inherit a wildcard exemption, got %v", err)
 	}
 }
