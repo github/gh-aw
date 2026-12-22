@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
@@ -42,7 +43,9 @@ func (access driveAccessByJob) checkAction(name, uses string, writable bool) {
 func (access driveAccessByJob) checkSteps(name string, steps []any) {
 	for _, raw := range steps {
 		step, _ := raw.(map[string]any)
-		access.check(name, step)
+		for child := range (aw.ExecutionStep{Fields: step}).WithParallel() {
+			access.check(name, child.Fields)
+		}
 	}
 }
 

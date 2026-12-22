@@ -31,7 +31,7 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 11. Preserve typed runtime installation metadata when inserting setup steps. Detect credential-leaking actions across all five pre-agent sections using typed execution steps, including parallel children, and propagate pin-resolution errors.
 12. Retain the shared action-version selection for compiler-added and unversioned actions, including nested parallel children. Explicit authored versions and pin mappings keep their existing semantics and top-level pin failures keep their diagnostic prefix.
 13. Place job hooks through the compiler's checked step slots, including the agent setup and routing slots. Apply strict secret and shell checks to authored agent hooks and imported step sections before rewriting, recursively checking parallel children on supported execution surfaces. Unsupported parallel hooks still fail at source.
-14. Keep storage permissions derived from the steps included in each job. Runtime and workspace setup returns the generated drive restore access alongside the effective custom steps and propagates custom-step emission errors without continuing compilation.
+14. Keep storage permissions derived from the steps included in each job. Runtime and workspace setup returns the generated drive restore access alongside the effective custom steps and propagates custom-step emission errors without continuing compilation. Detect authored drive actions recursively in parallel groups so nested writers retain explicitly declared custom-job permissions or receive the existing missing-permission warning; authored actions do not request generated grants.
 
 ## Alternatives Considered
 
