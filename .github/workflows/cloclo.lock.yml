@@ -173,12 +173,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.pre_activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.pre_activation.outputs.setup-parent-span-id || needs.pre_activation.outputs.setup-span-id }}
-          safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -186,6 +180,12 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.pre_activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.pre_activation.outputs.setup-parent-span-id || needs.pre_activation.outputs.setup-span-id }}
+          safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
       - name: Check workflow admission
         id: admission
         if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
@@ -205,6 +205,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
       - name: Generate agentic run info
         id: generate_aw_info
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_INFO_ENGINE_NAME: "Codex"
@@ -228,7 +229,6 @@ jobs:
           GH_AW_INFO_CACHE_MEMORY: "true"
           GH_AW_INFO_FRONTMATTER_EMOJI: "📊"
           GH_AW_COMPILED_STRICT: "true"
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('path');
@@ -239,7 +239,7 @@ jobs:
             await main(core, context);
       - name: Restore daily AIC scan observations
         id: restore-daily-aic-cache-fallback
-        if: ${{ env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
+        if: env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_HAS_SLASH_COMMAND: "true"
@@ -255,7 +255,7 @@ jobs:
             await main();
       - name: Check daily workflow token guardrail
         id: daily-ai-credits-workflow-guardrail
-        if: ${{ env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
+        if: env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_WORKFLOW_NAME: "/cloclo"
@@ -303,16 +303,16 @@ jobs:
             await main();
       - name: Validate COPILOT_GITHUB_TOKEN secret
         id: validate-secret
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_multi_secret.sh" COPILOT_GITHUB_TOKEN Codex https://github.github.com/gh-aw/reference/engines/#github-copilot-default
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_multi_secret.sh" COPILOT_GITHUB_TOKEN Codex https://github.github.com/gh-aw/reference/engines/#github-copilot-default
       - name: Check for OAuth tokens
         id: check-oauth-tokens
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/check_oauth_tokens.sh"
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/check_oauth_tokens.sh"
       - name: Checkout base repository snapshot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -330,7 +330,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_WORKFLOW_NAME: "/cloclo"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md
           GH_AW_WORKFLOW_ID: "cloclo"
           GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}
           GH_AW_SAFE_OUTPUT_MESSAGES: "{\"footer\":\"\\u003e 🎤 *Magnifique! Performance by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}\",\"runStarted\":\"🎵 Comme d'habitude! [{workflow_name}]({run_url}) takes the stage on this {event_type}...\",\"runSuccess\":\"🎤 Bravo! [{workflow_name}]({run_url}) has delivered a stunning performance! Standing ovation! 🌟\",\"runFailure\":\"🎵 Intermission... [{workflow_name}]({run_url}) {status}. Check the [run logs]({run_url}) for details.\"}"
@@ -349,7 +349,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_WORKFLOW_FILE: "cloclo.lock.yml"
-          GH_AW_CONTEXT_WORKFLOW_REF: "${{ github.workflow_ref }}"
+          GH_AW_CONTEXT_WORKFLOW_REF: ${{ github.workflow_ref }}
         with:
           script: |
             const path = require('path');
@@ -403,17 +403,10 @@ jobs:
             const { main } = require(path.join(actionsDir, 'remove_trigger_label.cjs'));
             await main();
       - name: Log runtime features
-        if: ${{ contains(toJSON(vars), '"GH_AW_RUNTIME_FEATURES":') }}
+        if: contains(toJSON(vars), '"GH_AW_RUNTIME_FEATURES":')
         run: bash "${RUNNER_TEMP}/gh-aw/actions/log_runtime_features_summary.sh"
       - name: Create prompt with built-in context
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          github-token: no-authentication
-          script: |
-            const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
-            setupPromptGlobals(core, context);
-            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
-            await main(core);
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_EXPR_0FB38B2A: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').issue_status || (github.event_name == 'issues' && github.event.action == 'status_changed' && github.event.issue != null && github.event.issue.status != null) }}
@@ -483,21 +476,21 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
-      - name: Interpolate variables and render templates
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: no-authentication
           script: |
             const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
             setupPromptGlobals(core, context);
-            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"github.actor":"GH_AW_GITHUB_ACTOR","github.event.discussion.number":"GH_AW_GITHUB_EVENT_DISCUSSION_NUMBER","github.event.inputs.issue_number":"GH_AW_GITHUB_EVENT_INPUTS_ISSUE_NUMBER","github.event.issue.number":"GH_AW_GITHUB_EVENT_ISSUE_NUMBER","github.event.issue.state":"GH_AW_GITHUB_EVENT_ISSUE_STATE","github.event.pull_request.base.sha":"GH_AW_GITHUB_EVENT_PULL_REQUEST_BASE_SHA","github.event.pull_request.head.sha":"GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA","github.event.pull_request.number":"GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER","github.event.pull_request.state":"GH_AW_GITHUB_EVENT_PULL_REQUEST_STATE","github.repository":"GH_AW_GITHUB_REPOSITORY","github.workspace":"GH_AW_GITHUB_WORKSPACE","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.pre_activation.outputs.matched_command":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_MATCHED_COMMAND","steps.sanitized.outputs.text":"GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT"} });
+            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
+            await main(core);
+      - name: Interpolate variables and render templates
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ALLOWED_EXTENSIONS: ""
           GH_AW_CACHE_DESCRIPTION: ""
-          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory/
-          GH_AW_ENGINE_ID: codex
+          GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory/"
+          GH_AW_ENGINE_ID: "codex"
           GH_AW_EXPR_0FB38B2A: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').issue_status || (github.event_name == 'issues' && github.event.action == 'status_changed' && github.event.issue != null && github.event.issue.status != null) }}
           GH_AW_EXPR_76DF9333: ${{ github.event.pull_request.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'pull_request' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
           GH_AW_EXPR_77C1A4D2: ${{ github.event.comment.id || fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').comment_id }}
@@ -531,18 +524,69 @@ jobs:
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
           GH_AW_PROMPT_ENV: "[\"GH_AW_ALLOWED_EXTENSIONS\",\"GH_AW_CACHE_DESCRIPTION\",\"GH_AW_CACHE_DIR\",\"GH_AW_ENGINE_ID\",\"GH_AW_EXPR_0FB38B2A\",\"GH_AW_EXPR_76DF9333\",\"GH_AW_EXPR_77C1A4D2\",\"GH_AW_EXPR_7C248226\",\"GH_AW_EXPR_C19C384F\",\"GH_AW_GITHUB_ACTOR\",\"GH_AW_GITHUB_EVENT_DISCUSSION_NUMBER\",\"GH_AW_GITHUB_EVENT_INPUTS_ISSUE_NUMBER\",\"GH_AW_GITHUB_EVENT_ISSUE_NUMBER\",\"GH_AW_GITHUB_EVENT_ISSUE_STATE\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_BASE_SHA\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_STATE\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_GITHUB_WORKSPACE\",\"GH_AW_INCLUDE_PR_CONTEXT\",\"GH_AW_MCP_CLI_SERVERS_LIST\",\"GH_AW_NEEDS_ACTIVATION_OUTPUTS_STEERING_ISSUE_NUMBER\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_MATCHED_COMMAND\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\"]"
-          GH_AW_SKILL_DIR: .codex/skills
-          GH_AW_SKILL_EXT: /SKILL.md
+          GH_AW_SKILL_DIR: ".codex/skills"
+          GH_AW_SKILL_EXT: "/SKILL.md"
           GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT: ${{ steps.sanitized.outputs.text }}
-          GH_AW_SUB_AGENT_DIR: .codex/agents
-          GH_AW_SUB_AGENT_EXT: .md
+          GH_AW_SUB_AGENT_DIR: ".codex/agents"
+          GH_AW_SUB_AGENT_EXT: ".md"
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
+        with:
+          github-token: no-authentication
+          script: |
+            const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
+            setupPromptGlobals(core, context);
+            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
+            await main({ authorExpressions: {"github.actor":"GH_AW_GITHUB_ACTOR","github.event.discussion.number":"GH_AW_GITHUB_EVENT_DISCUSSION_NUMBER","github.event.inputs.issue_number":"GH_AW_GITHUB_EVENT_INPUTS_ISSUE_NUMBER","github.event.issue.number":"GH_AW_GITHUB_EVENT_ISSUE_NUMBER","github.event.issue.state":"GH_AW_GITHUB_EVENT_ISSUE_STATE","github.event.pull_request.base.sha":"GH_AW_GITHUB_EVENT_PULL_REQUEST_BASE_SHA","github.event.pull_request.head.sha":"GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA","github.event.pull_request.number":"GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER","github.event.pull_request.state":"GH_AW_GITHUB_EVENT_PULL_REQUEST_STATE","github.repository":"GH_AW_GITHUB_REPOSITORY","github.workspace":"GH_AW_GITHUB_WORKSPACE","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.pre_activation.outputs.matched_command":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_MATCHED_COMMAND","steps.sanitized.outputs.text":"GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT"} });
       - name: Substitute placeholders
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
+          GH_AW_ALLOWED_EXTENSIONS: ""
+          GH_AW_CACHE_DESCRIPTION: ""
+          GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory/"
+          GH_AW_EXPR_0FB38B2A: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').issue_status || (github.event_name == 'issues' && github.event.action == 'status_changed' && github.event.issue != null && github.event.issue.status != null) }}
+          GH_AW_EXPR_76DF9333: ${{ github.event.pull_request.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'pull_request' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
+          GH_AW_EXPR_77C1A4D2: ${{ github.event.comment.id || fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').comment_id }}
+          GH_AW_EXPR_7C248226: ${{ github.event.issue.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'issue' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
+          GH_AW_EXPR_C19C384F: ${{ github.event.discussion.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'discussion' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
+          GH_AW_GITHUB_ACTOR: ${{ github.actor }}
+          GH_AW_GITHUB_EVENT_DISCUSSION_NUMBER: ${{ github.event.discussion.number }}
+          GH_AW_GITHUB_EVENT_INPUTS_ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
+          GH_AW_GITHUB_EVENT_ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GH_AW_GITHUB_EVENT_ISSUE_STATE: ${{ github.event.issue.state }}
+          GH_AW_GITHUB_EVENT_PULL_REQUEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          GH_AW_GITHUB_EVENT_PULL_REQUEST_STATE: ${{ github.event.pull_request.state }}
+          GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
+          GH_AW_GITHUB_WORKSPACE: ${{ github.workspace }}
+          GH_AW_INCLUDE_PR_CONTEXT: ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request != null) || github.event_name == 'pull_request_review_comment' || github.event_name == 'pull_request_review' }}
+          GH_AW_MCP_CLI_SERVERS_LIST: |-
+            - `agenticworkflows` — run `agenticworkflows --help` to see available tools
+            - `github` — run `github --help` to see available tools
+            - `safeoutputs` — run `safeoutputs --help` to see available tools
+            - `serena` — run `serena --help` to see available tools
+          GH_AW_NEEDS_ACTIVATION_OUTPUTS_STEERING_ISSUE_NUMBER: ${{ (steps.create-steering-issue.outputs.issue_number) }}
+          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
+          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_MATCHED_COMMAND: ${{ needs.pre_activation.outputs.matched_command }}
+          GH_AW_OTEL_METRICS: ""
+          GH_AW_OTLP_ALL_HEADERS: ""
+          GH_AW_OTLP_ENDPOINTS: ""
+          GH_AW_OTLP_LOGS_ENABLED: ""
+          GH_AW_OTLP_LOGS_MAX_BYTES: ""
+          GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
+          GH_AW_PROMPT_ENV: "[\"GH_AW_ALLOWED_EXTENSIONS\",\"GH_AW_CACHE_DESCRIPTION\",\"GH_AW_CACHE_DIR\",\"GH_AW_EXPR_0FB38B2A\",\"GH_AW_EXPR_76DF9333\",\"GH_AW_EXPR_77C1A4D2\",\"GH_AW_EXPR_7C248226\",\"GH_AW_EXPR_C19C384F\",\"GH_AW_GITHUB_ACTOR\",\"GH_AW_GITHUB_EVENT_DISCUSSION_NUMBER\",\"GH_AW_GITHUB_EVENT_INPUTS_ISSUE_NUMBER\",\"GH_AW_GITHUB_EVENT_ISSUE_NUMBER\",\"GH_AW_GITHUB_EVENT_ISSUE_STATE\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_BASE_SHA\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_STATE\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_GITHUB_WORKSPACE\",\"GH_AW_INCLUDE_PR_CONTEXT\",\"GH_AW_MCP_CLI_SERVERS_LIST\",\"GH_AW_NEEDS_ACTIVATION_OUTPUTS_STEERING_ISSUE_NUMBER\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_MATCHED_COMMAND\",\"GH_AW_PROMPT\",\"GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT\"]"
+          GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT: ${{ steps.sanitized.outputs.text }}
+          OTEL_EXPORTER_OTLP_ENDPOINT: ""
+          OTEL_EXPORTER_OTLP_HEADERS: ""
+          OTEL_EXPORTER_OTLP_PROTOCOL: ""
+          OTEL_RESOURCE_ATTRIBUTES: ""
+          OTEL_SERVICE_NAME: ""
         with:
           github-token: no-authentication
           script: |
@@ -583,53 +627,22 @@ jobs:
                 GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT: process.env.GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT
               }
             });
+      - name: Validate prompt placeholders
         env:
-          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
-          GH_AW_ALLOWED_EXTENSIONS: ""
-          GH_AW_CACHE_DESCRIPTION: ""
-          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory/
-          GH_AW_EXPR_0FB38B2A: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').issue_status || (github.event_name == 'issues' && github.event.action == 'status_changed' && github.event.issue != null && github.event.issue.status != null) }}
-          GH_AW_EXPR_76DF9333: ${{ github.event.pull_request.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'pull_request' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
-          GH_AW_EXPR_77C1A4D2: ${{ github.event.comment.id || fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').comment_id }}
-          GH_AW_EXPR_7C248226: ${{ github.event.issue.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'issue' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
-          GH_AW_EXPR_C19C384F: ${{ github.event.discussion.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'discussion' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
-          GH_AW_GITHUB_ACTOR: ${{ github.actor }}
-          GH_AW_GITHUB_EVENT_DISCUSSION_NUMBER: ${{ github.event.discussion.number }}
-          GH_AW_GITHUB_EVENT_INPUTS_ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
-          GH_AW_GITHUB_EVENT_ISSUE_NUMBER: ${{ github.event.issue.number }}
-          GH_AW_GITHUB_EVENT_ISSUE_STATE: ${{ github.event.issue.state }}
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-          GH_AW_GITHUB_EVENT_PULL_REQUEST_STATE: ${{ github.event.pull_request.state }}
-          GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
-          GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
-          GH_AW_GITHUB_WORKSPACE: ${{ github.workspace }}
-          GH_AW_INCLUDE_PR_CONTEXT: ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request != null) || github.event_name == 'pull_request_review_comment' || github.event_name == 'pull_request_review' }}
-          GH_AW_MCP_CLI_SERVERS_LIST: |-
-            - `agenticworkflows` — run `agenticworkflows --help` to see available tools
-            - `github` — run `github --help` to see available tools
-            - `safeoutputs` — run `safeoutputs --help` to see available tools
-            - `serena` — run `serena --help` to see available tools
-          GH_AW_NEEDS_ACTIVATION_OUTPUTS_STEERING_ISSUE_NUMBER: ${{ (steps.create-steering-issue.outputs.issue_number) }}
-          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
-          GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_MATCHED_COMMAND: ${{ needs.pre_activation.outputs.matched_command }}
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ALL_HEADERS: ""
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ALLOWED_EXTENSIONS\",\"GH_AW_CACHE_DESCRIPTION\",\"GH_AW_CACHE_DIR\",\"GH_AW_EXPR_0FB38B2A\",\"GH_AW_EXPR_76DF9333\",\"GH_AW_EXPR_77C1A4D2\",\"GH_AW_EXPR_7C248226\",\"GH_AW_EXPR_C19C384F\",\"GH_AW_GITHUB_ACTOR\",\"GH_AW_GITHUB_EVENT_DISCUSSION_NUMBER\",\"GH_AW_GITHUB_EVENT_INPUTS_ISSUE_NUMBER\",\"GH_AW_GITHUB_EVENT_ISSUE_NUMBER\",\"GH_AW_GITHUB_EVENT_ISSUE_STATE\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_BASE_SHA\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_HEAD_SHA\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_NUMBER\",\"GH_AW_GITHUB_EVENT_PULL_REQUEST_STATE\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_GITHUB_WORKSPACE\",\"GH_AW_INCLUDE_PR_CONTEXT\",\"GH_AW_MCP_CLI_SERVERS_LIST\",\"GH_AW_NEEDS_ACTIVATION_OUTPUTS_STEERING_ISSUE_NUMBER\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_MATCHED_COMMAND\",\"GH_AW_PROMPT\",\"GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT\"]"
-          GH_AW_STEPS_SANITIZED_OUTPUTS_TEXT: ${{ steps.sanitized.outputs.text }}
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
-      - name: Validate prompt placeholders
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
+      - name: Print prompt
         env:
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ALL_HEADERS: ""
@@ -642,21 +655,8 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
-      - name: Print prompt
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/print_prompt_summary.sh"
-        env:
-          GH_AW_OTEL_METRICS: ""
-          GH_AW_OTLP_ALL_HEADERS: ""
-          GH_AW_OTLP_ENDPOINTS: ""
-          GH_AW_OTLP_LOGS_ENABLED: ""
-          GH_AW_OTLP_LOGS_MAX_BYTES: ""
-          GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          OTEL_EXPORTER_OTLP_ENDPOINT: ""
-          OTEL_EXPORTER_OTLP_HEADERS: ""
-          OTEL_EXPORTER_OTLP_PROTOCOL: ""
-          OTEL_RESOURCE_ATTRIBUTES: ""
-          OTEL_SERVICE_NAME: ""
       - name: Inventory installed skills
         if: (success() || failure()) && steps.setup.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -785,11 +785,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -797,6 +792,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Set runtime paths
         id: set-runtime-paths
         env:
@@ -855,9 +855,9 @@ jobs:
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"
         env:
           GH_TOKEN: ${{ github.token }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"
       - name: Download activation artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -876,8 +876,8 @@ jobs:
             memory-none-nopolicy-cloclo-memory-${{ github.workflow }}-
       - name: Setup cache-memory git repository
         env:
-          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
-          GH_AW_MIN_INTEGRITY: none
+          GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory"
+          GH_AW_MIN_INTEGRITY: "none"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/setup_cache_memory_git.sh"
       - name: Configure Git credentials
         env:
@@ -907,28 +907,28 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Install Codex CLI
-        run: npm install -g @openai/codex@0.177.4
         env:
           NPM_CONFIG_IGNORE_SCRIPTS: 'true'
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
+        run: npm install -g @openai/codex@0.177.4
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.0 --rootless
       - name: Install Playwright CLI
-        run: npm install -g @playwright/cli@0.1.26
+        timeout-minutes: 10
         env:
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
-        timeout-minutes: 10
+        run: npm install -g @playwright/cli@0.1.26
       - name: Install Playwright browsers
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_playwright_browsers.sh" chromium
+        timeout-minutes: 10
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/gh-aw/playwright-browsers
-        timeout-minutes: 10
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_playwright_browsers.sh" chromium
       - name: Install Playwright CLI skills
-        run: playwright-cli install --skills
+        timeout-minutes: 10
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/gh-aw/playwright-browsers
-        timeout-minutes: 10
+        run: playwright-cli install --skills
       - name: Determine automatic lockdown mode for GitHub MCP Server
         id: determine-automatic-lockdown
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -968,27 +968,27 @@ jobs:
       - name: Expose Go to Serena container
         run: "set -euo pipefail\nunset GOROOT\ngo_root=\"$(GOTOOLCHAIN=local go env GOROOT)\"\ncase \"$go_root\" in\n  \"${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}\"/go/*) ;;\n  *)\n    echo \"Serena Go runtime is outside its read-only runner tool-cache mount; check actions/setup-go and RUNNER_TOOL_CACHE.\" >&2\n    exit 1\n    ;;\nesac\nif [ ! -x \"$go_root/bin/go\" ]; then\n  echo \"Serena Go runtime has no executable bin/go in the mounted toolchain.\" >&2\n  exit 1\nfi\nexport GOROOT=\"$go_root\"\ngopls_bin=\"$RUNNER_TOOL_CACHE/gopls/0.22.0/bin\"\nif ! CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=\"$gopls_bin\" \"$go_root/bin/go\" install golang.org/x/tools/gopls@v0.22.0; then\n  echo \"Serena Go preflight failed: could not install gopls v0.22.0 with the selected Go toolchain.\" >&2\n  exit 1\nfi\nif ! \"$gopls_bin/gopls\" version; then\n  echo \"Serena Go preflight failed: installed gopls cannot start.\" >&2\n  exit 1\nfi\nprintf 'GOROOT=%s\\n' \"$go_root\" >> \"$GITHUB_ENV\"\nprintf 'GH_AW_SERENA_GO_PATH=%s/bin:%s:%s\\n' \"$go_root\" \"$gopls_bin\" \"$PATH\" >> \"$GITHUB_ENV\"\n\"$go_root/bin/go\" version\n"
       - name: Check Serena Go semantic analysis
-        run: "set -euo pipefail\nif ! docker run --rm --init \\\n  --network host \\\n  --mount \"type=bind,source=$GITHUB_WORKSPACE,target=$GITHUB_WORKSPACE\" \\\n  --mount \"type=bind,source=$RUNNER_TOOL_CACHE,target=$RUNNER_TOOL_CACHE,readonly\" \\\n  --env \"PATH=$GH_AW_SERENA_GO_PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\" \\\n  --entrypoint /usr/bin/timeout \\\n  ghcr.io/oraios/serena:1.7.0@sha256:6c9459e4246a39c9deaa4f23fb05a526ac6e237b24c8e84a927a098fa1ab6730 \\\n  240 /workspaces/serena/.venv/bin/serena project health-check \"$GITHUB_WORKSPACE\"; then\n  echo \"Serena Go preflight failed: Go language-server semantic health check failed or timed out. Check the gopls and Serena diagnostics above; the agent will not start.\" >&2\n  exit 1\nfi\necho \"Serena Go preflight passed: gopls started and semantic symbol analysis succeeded.\"\n"
         timeout-minutes: 5
+        run: "set -euo pipefail\nif ! docker run --rm --init \\\n  --network host \\\n  --mount \"type=bind,source=$GITHUB_WORKSPACE,target=$GITHUB_WORKSPACE\" \\\n  --mount \"type=bind,source=$RUNNER_TOOL_CACHE,target=$RUNNER_TOOL_CACHE,readonly\" \\\n  --env \"PATH=$GH_AW_SERENA_GO_PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\" \\\n  --entrypoint /usr/bin/timeout \\\n  ghcr.io/oraios/serena:1.7.0@sha256:6c9459e4246a39c9deaa4f23fb05a526ac6e237b24c8e84a927a098fa1ab6730 \\\n  240 /workspaces/serena/.venv/bin/serena project health-check \"$GITHUB_WORKSPACE\"; then\n  echo \"Serena Go preflight failed: Go language-server semantic health check failed or timed out. Check the gopls and Serena diagnostics above; the agent will not start.\" >&2\n  exit 1\nfi\necho \"Serena Go preflight passed: gopls started and semantic symbol analysis succeeded.\"\n"
 
       - name: Download container images
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6 ghcr.io/oraios/serena:1.7.0@sha256:6c9459e4246a39c9deaa4f23fb05a526ac6e237b24c8e84a927a098fa1ab6730 ghcr.io/github/gh-aw-firewall/agent:0.30.0@sha256:98c7209068632c0dcca36a6838f268b31ccb4af5fcbc533f3ea3338f83c9e351 ghcr.io/github/gh-aw-firewall/api-proxy:0.30.0@sha256:e2ecbe1343aec4c9af1d161b826ff78a739998562627a3d498581c68d30065b8 ghcr.io/github/gh-aw-firewall/router:0.30.0@sha256:156d220d2ba215fc9205f5304668de6568f71861a694c7c666bc521889afff17 ghcr.io/github/gh-aw-firewall/squid:0.30.0@sha256:7b6ae340e1d7f40ef954f3eba49a84ec3dec7418bc4a82729799e14c5be4fb6a
       - name: Configure Codex
+        env:
+          CODEX_HOME: "/tmp/gh-aw/mcp-config"
+          GH_AW_CODEX_CONFIG_JSON: '{"defaults":{"features":{"code_mode":false,"code_mode_only":false,"plugins":false,"shell_tool":true},"history":{"persistence":"none"},"mcp_servers":{"agenticworkflows":{"startup_timeout_sec":120,"tool_timeout_sec":60},"github":{"http_headers":{"User-Agent":"cloclo"},"startup_timeout_sec":120,"tool_timeout_sec":60},"safeoutputs":{"startup_timeout_sec":120,"tool_timeout_sec":60},"serena":{"startup_timeout_sec":120,"tool_timeout_sec":60}},"model_catalog_json":"/tmp/gh-aw/mcp-config/models.json","model_provider":"openai-proxy","model_providers":{"openai-proxy":{"base_url":"http://172.30.0.30:10002","env_key":"CODEX_API_KEY","name":"OpenAI AWF proxy","requires_openai_auth":false,"supports_websockets":false,"wire_api":"responses"}},"otel":{"metrics_exporter":"none"},"shell_environment_policy":{"ignore_default_excludes":false,"include_only":["ALL_PROXY","CURL_CA_BUNDLE","GITHUB_WORKSPACE","GIT_AUTHOR_EMAIL","GIT_AUTHOR_NAME","GIT_COMMITTER_EMAIL","GIT_COMMITTER_NAME","HOME","HTTPS_PROXY","HTTP_PROXY","LANG","LC_ALL","LC_CTYPE","LOGNAME","NODE_EXTRA_CA_CERTS","NO_PROXY","PATH","PLAYWRIGHT_BROWSERS_PATH","REQUESTS_CA_BUNDLE","RUNNER_TEMP","RUNNER_TOOL_CACHE","SHELL","SSL_CERT_DIR","SSL_CERT_FILE","TEMP","TMP","TMPDIR","USER","all_proxy","http_proxy","https_proxy","no_proxy"],"inherit":"all"}},"overrides":{},"disablePlugins":true}'
         run: |
           set -o pipefail
           codex debug models --bundled | "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools
           "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --bootstrap
-        env:
-          CODEX_HOME: /tmp/gh-aw/mcp-config
-          GH_AW_CODEX_CONFIG_JSON: '{"defaults":{"features":{"code_mode":false,"code_mode_only":false,"plugins":false,"shell_tool":true},"history":{"persistence":"none"},"mcp_servers":{"agenticworkflows":{"startup_timeout_sec":120,"tool_timeout_sec":60},"github":{"http_headers":{"User-Agent":"cloclo"},"startup_timeout_sec":120,"tool_timeout_sec":60},"safeoutputs":{"startup_timeout_sec":120,"tool_timeout_sec":60},"serena":{"startup_timeout_sec":120,"tool_timeout_sec":60}},"model_catalog_json":"/tmp/gh-aw/mcp-config/models.json","model_provider":"openai-proxy","model_providers":{"openai-proxy":{"base_url":"http://172.30.0.30:10002","env_key":"CODEX_API_KEY","name":"OpenAI AWF proxy","requires_openai_auth":false,"supports_websockets":false,"wire_api":"responses"}},"otel":{"metrics_exporter":"none"},"shell_environment_policy":{"ignore_default_excludes":false,"include_only":["ALL_PROXY","CURL_CA_BUNDLE","GITHUB_WORKSPACE","GIT_AUTHOR_EMAIL","GIT_AUTHOR_NAME","GIT_COMMITTER_EMAIL","GIT_COMMITTER_NAME","HOME","HTTPS_PROXY","HTTP_PROXY","LANG","LC_ALL","LC_CTYPE","LOGNAME","NODE_EXTRA_CA_CERTS","NO_PROXY","PATH","PLAYWRIGHT_BROWSERS_PATH","REQUESTS_CA_BUNDLE","RUNNER_TEMP","RUNNER_TOOL_CACHE","SHELL","SSL_CERT_DIR","SSL_CERT_FILE","TEMP","TMP","TMPDIR","USER","all_proxy","http_proxy","https_proxy","no_proxy"],"inherit":"all"}},"overrides":{},"disablePlugins":true}'
       - name: Build and install gh-aw CLI from source
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh extension remove aw || true
           make build
           gh extension install .
           gh aw version
-        env:
-          GH_TOKEN: ${{ github.token }}
       - name: Copy gh-aw binary for MCP Server
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/copy_gh_aw_binary_for_mcp.sh"
@@ -1000,7 +1000,7 @@ jobs:
       - name: Generate Safe Outputs Config
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
+          GH_AW_FILE_ROOT: ${{ runner.temp }}/gh-aw
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
           GH_AW_SAFE_OUTPUTS_CONFIG: "{\"add_comment\":{\"max\":1,\"target\":\"${{ inputs.issue_number || 'triggering' }}\"},\"create_pull_request\":{\"draft\":true,\"excluded_files\":[\".github/workflows/*.lock.yml\"],\"expires\":48,\"labels\":[\"automation\",\"cloclo\"],\"max\":1,\"max_artifacts\":0,\"max_patch_files\":100,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"AGENTS.md\"],\"protected_files_path_exclude\":[\".changeset/*.md\"],\"protected_files_policy\":\"fallback-to-issue\",\"title_prefix\":\"[cloclo] \"},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
         with:
@@ -1012,6 +1012,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'create_files.cjs'));
             await main();
       - name: Generate Safe Outputs Tools
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_TOOLS_META_JSON: |
             {
@@ -1202,7 +1203,6 @@ jobs:
               }
             }
           GH_AW_EXPR_2F02427A: ${{ inputs.issue_number || 'triggering' }}
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('path');
@@ -1214,7 +1214,7 @@ jobs:
       - name: Start MCP Gateway
         id: start-mcp-gateway
         env:
-          CODEX_HOME: /tmp/gh-aw/mcp-config
+          CODEX_HOME: "/tmp/gh-aw/mcp-config"
           DEBUG: ${{ env.DEBUG || runner.debug == '1' && '*' || '' }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
           GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
@@ -1403,12 +1403,12 @@ jobs:
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_MCP_CLI_MOUNT_SERVERS: '["agenticworkflows","github","safeoutputs","serena"]'
           MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}
           MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}
           MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('path');
@@ -1422,7 +1422,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_CHECKOUT_STATE_0_KEY: "root"
-          GH_AW_CHECKOUT_STATE_0_REPOSITORY: "${{ github.repository }}"
+          GH_AW_CHECKOUT_STATE_0_REPOSITORY: ${{ github.repository }}
           GH_AW_CHECKOUT_STATE_0_PATH: ""
           GH_AW_CHECKOUT_STATE_0_DYNAMIC: ""
           GH_AW_CHECKOUT_STATE_COUNT: "1"
@@ -1442,9 +1442,9 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/audit_pre_agent_workspace.sh"
       - name: Prepare model-routing conversation
         env:
-          GH_AW_ROUTING_PROMPT: /tmp/gh-aw/aw-prompts/user.txt
-          GH_AW_ROUTING_PROMPT_FALLBACK: /tmp/gh-aw/aw-prompts/prompt.txt
-          GH_AW_ROUTING_CONVERSATION_FILE: /tmp/gh-aw/routing-conversation.json
+          GH_AW_ROUTING_PROMPT: "/tmp/gh-aw/aw-prompts/user.txt"
+          GH_AW_ROUTING_PROMPT_FALLBACK: "/tmp/gh-aw/aw-prompts/prompt.txt"
+          GH_AW_ROUTING_CONVERSATION_FILE: "/tmp/gh-aw/routing-conversation.json"
         run: node -e "const fs=require('node:fs'); const path=require('node:path'); const readPrompt=file=>{try{return fs.readFileSync(file,'utf8');}catch(error){if(error.code==='ENOENT')return '';throw error;}}; let prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT); if (!prompt.trim()) prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT_FALLBACK); if (!prompt.trim()) throw new Error('Rendered workflow prompt is empty; cannot route this task'); const destination=process.env.GH_AW_ROUTING_CONVERSATION_FILE; fs.mkdirSync(path.dirname(destination),{recursive:true,mode:0o700}); fs.writeFileSync(destination,JSON.stringify([{role:'user',parts:[{text:prompt}]}]),{mode:0o600});"
       - name: Log GitHub rate limits at agent start
         continue-on-error: true
@@ -1461,6 +1461,34 @@ jobs:
       - name: Execute Codex CLI
         id: agentic_execution
         timeout-minutes: 22
+        env:
+          AWF_REFLECT_ENABLED: "1"
+          CODEX_HOME: "/tmp/gh-aw/mcp-config"
+          COPILOT_DUMMY_BYOK: "dummy-byok-key-for-offline-mode"
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
+          GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_LLM_PROVIDER: "github"
+          GH_AW_LLM_PROVIDER_EXPLICIT: "1"
+          GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
+          GH_AW_MAX_TURNS: "100"
+          GH_AW_MCP_CONFIG: ${{ runner.temp }}/gh-aw/mcp-config/config.toml
+          GH_AW_MODEL_ROUTING: "1"
+          GH_AW_PHASE: "agent"
+          GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"
+          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
+          GH_AW_TIMEOUT_MINUTES: "20"
+          GH_AW_VERSION: "dev"
+          GITHUB_AW: "true"
+          GITHUB_STEP_SUMMARY: "/tmp/gh-aw/agent-step-summary.md"
+          GIT_AUTHOR_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_AUTHOR_NAME: "github-actions[bot]"
+          GIT_COMMITTER_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_COMMITTER_NAME: "github-actions[bot]"
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/gh-aw/playwright-browsers
+          RUNNER_TEMP: ${{ runner.temp }}
+          RUST_LOG: ${{ runner.debug == 1 && 'trace,hyper_util=info,mio=info,reqwest=info,os_info=info,codex_otel=warn,codex_core=debug,codex_exec=debug' || 'warn' }}
+          TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
         run: |
           set -o pipefail
           gh_aw_exit_code=0
@@ -1519,34 +1547,6 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" -- \
             awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env CODEX_API_KEY --exclude-env COPILOT_GITHUB_TOKEN --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env GH_AW_RUNTIME_TMP_DIR --exclude-env GH_AW_RUNTIME_TMP_ID --exclude-env GITHUB_MCP_SERVER_TOKEN --exclude-env MCP_GATEWAY_AGENT_ID --exclude-env OPENAI_API_KEY --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --exclude-env OTEL_EXPORTER_OTLP_LOGS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_LOGS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_METRICS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_METRICS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_TRACES_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_TRACES_HEADERS --exclude-env TMPDIR --mount /tmp/gh-aw:/tmp/gh-aw:rw --log-level info --skip-pull \
             -- /bin/bash -c 'set +o histexpand; export CODEX_API_KEY="$COPILOT_DUMMY_BYOK" && export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" ${RUNNER_TEMP}/gh-aw/actions/codex_harness.cjs codex exec -c web_search="disabled" --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check  --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt'
-        env:
-          AWF_REFLECT_ENABLED: 1
-          CODEX_HOME: /tmp/gh-aw/mcp-config
-          COPILOT_DUMMY_BYOK: dummy-byok-key-for-offline-mode
-          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-          GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
-          GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
-          GH_AW_LLM_PROVIDER: github
-          GH_AW_LLM_PROVIDER_EXPLICIT: 1
-          GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
-          GH_AW_MAX_TURNS: 100
-          GH_AW_MCP_CONFIG: ${{ runner.temp }}/gh-aw/mcp-config/config.toml
-          GH_AW_MODEL_ROUTING: 1
-          GH_AW_PHASE: agent
-          GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
-          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-          GH_AW_TIMEOUT_MINUTES: 20
-          GH_AW_VERSION: dev
-          GITHUB_AW: true
-          GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
-          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/gh-aw/playwright-browsers
-          RUNNER_TEMP: ${{ runner.temp }}
-          RUST_LOG: ${{ runner.debug == 1 && 'trace,hyper_util=info,mio=info,reqwest=info,os_info=info,codex_otel=warn,codex_core=debug,codex_exec=debug' || 'warn' }}
-          TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
       - name: Log GitHub rate limits at agent end
         if: always()
         continue-on-error: true
@@ -1561,14 +1561,14 @@ jobs:
             const { fetchAndLogRateLimit } = require(path.join(actionsDir, 'github_rate_limit_logger.cjs'));
             await fetchAndLogRateLimit(github, 'agent_end', true);
       - name: Detect agent errors
-        if: always()
         id: detect-agent-errors
+        if: always()
         continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_AGENTIC_EXECUTION_OUTCOME: ${{ steps.agentic_execution.outcome }}
-          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: 20
-          GH_AW_ENGINE_INTERNAL_LOGS_DIR: /tmp/gh-aw/mcp-config/logs
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: "20"
+          GH_AW_ENGINE_INTERNAL_LOGS_DIR: "/tmp/gh-aw/mcp-config/logs"
         with:
           script: |
             const path = require('path');
@@ -1596,6 +1596,12 @@ jobs:
         id: redact_secrets
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_SECRET_NAMES: 'COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          SECRET_COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
+          SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
+          SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           script: |
             const path = require('path');
@@ -1604,12 +1610,6 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'redact_secrets.cjs'));
             await main();
-        env:
-          GH_AW_SECRET_NAMES: 'COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
-          SECRET_COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-          SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
-          SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
-          SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Validate recovery envelopes for staging uploads
         id: validate_recovery_envelopes
         if: always() && steps.redact_secrets.outcome == 'success'
@@ -1658,7 +1658,7 @@ jobs:
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_AGENT_OUTPUT: /tmp/gh-aw/agent-stdio.log
+          GH_AW_AGENT_OUTPUT: "/tmp/gh-aw/agent-stdio.log"
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
         with:
           script: |
@@ -1669,8 +1669,8 @@ jobs:
             const { main } = require(path.join(actionsDir, 'parse_codex_log.cjs'));
             await main();
       - name: Parse MCP Gateway logs for step summary
-        if: always()
         id: parse-mcp-gateway
+        if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -1684,16 +1684,16 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          AWF_LOGS_DIR: /tmp/gh-aw/sandbox/firewall/logs
+          AWF_LOGS_DIR: "/tmp/gh-aw/sandbox/firewall/logs"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/print_firewall_logs.sh" --rootless
       - name: Parse token usage for step summary
-        if: always()
         id: parse-token-usage
+        if: always()
         continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_MODEL_ROUTING_ENABLED: "true"
           GH_AW_ENGINE_ID: "codex"
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('path');
@@ -1739,13 +1739,13 @@ jobs:
       - name: Commit cache-memory changes
         if: always()
         env:
-          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
+          GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/commit_cache_memory_git.sh"
       - name: Check cache-memory git integrity
         if: always()
         continue-on-error: true
         env:
-          GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
+          GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/check_cache_memory_git_integrity.sh"
       - name: Validate recovery envelopes for cache memory (default)
         id: validate_recovery_cache_default
@@ -1764,8 +1764,8 @@ jobs:
             const { main } = require(path.join(actionsDir, 'validate_recovery_envelopes.cjs'));
             main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
       - name: Upload cache-memory data as artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && steps.validate_recovery_cache_default.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cache-memory
           include-hidden-files: true
@@ -1774,11 +1774,11 @@ jobs:
       - name: Emit OTLP job conclusion before artifacts
         if: always() && env.GH_AW_OTEL_METRICS == 'true'
         continue-on-error: true
-        run: node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"
         env:
           INPUT_JOB_NAME: ${{ github.job }}
           GH_AW_JOB_RESULT: ${{ job.status }}
           GH_AW_OTEL_CONCLUSION_PREUPLOAD: 'true'
+        run: node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"
       - name: Validate recovery envelopes for final agent uploads
         id: validate_final_recovery_envelopes
         if: always() && steps.redact_secrets.outcome == 'success'
@@ -1924,11 +1924,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -1936,6 +1931,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -2016,7 +2016,7 @@ jobs:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_NOOP_MAX: "2"
           GH_AW_WORKFLOW_NAME: "/cloclo"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md
           GH_AW_ENGINE_ID: "codex"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
           GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
@@ -2046,7 +2046,7 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_WORKFLOW_NAME: "/cloclo"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
@@ -2070,7 +2070,7 @@ jobs:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_MISSING_TOOL_CREATE_ISSUE: "true"
           GH_AW_WORKFLOW_NAME: "/cloclo"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md
           GH_AW_ENGINE_ID: "codex"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
           GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
@@ -2091,7 +2091,7 @@ jobs:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE: "true"
           GH_AW_WORKFLOW_NAME: "/cloclo"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md
           GH_AW_ENGINE_ID: "codex"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
           GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
@@ -2112,7 +2112,7 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_WORKFLOW_NAME: "/cloclo"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_AGENT_CONCLUSION: ${{ needs.agent.result }}
           GH_AW_ACTIVATION_RESULT: ${{ needs.activation.result }}
@@ -2188,7 +2188,7 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_WORKFLOW_NAME: "/cloclo"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/cloclo.md
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_REPORT_FAILED_JOBS: "true"
         with:
@@ -2255,7 +2255,7 @@ jobs:
           GH_AW_FAILURE_ISSUE_NUMBER: ${{ steps.handle_agent_failure.outputs.failure_issue_number }}
           GH_AW_CREATED_PR_NUMBER: ${{ needs.safe_outputs.outputs.created_pr_number }}
           GH_AW_CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}
-          GH_AW_SAFE_OUTPUTS_DIR: /tmp/gh-aw
+          GH_AW_SAFE_OUTPUTS_DIR: "/tmp/gh-aw"
           GH_AW_NEEDS: ${{ toJSON(needs) }}
         with:
           github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
@@ -2288,7 +2288,7 @@ jobs:
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
           GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}
-          GH_AW_UAS_FILE_NAME: uas.jsonl
+          GH_AW_UAS_FILE_NAME: "uas.jsonl"
           GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}
           GH_AW_DAILY_AI_CREDITS_GUARDRAIL_STATUS: ${{ needs.activation.outputs.daily_ai_credits_guardrail_status }}
           GH_AW_DAILY_AI_CREDITS_EXCEEDED: ${{ needs.activation.outputs.daily_ai_credits_exceeded }}
@@ -2448,11 +2448,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -2460,6 +2455,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Download activation artifact
         id: download-detection-activation
         continue-on-error: true
@@ -2492,9 +2492,9 @@ jobs:
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
       - name: Validate agent checkout state
+        id: detection_checkout_state
         if: always() && needs.agent.outputs.has_patch == 'true'
         continue-on-error: true
-        id: detection_checkout_state
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}
@@ -2507,22 +2507,22 @@ jobs:
             core.setOutput('state', state);
             core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);
       - name: Checkout repository (gh-aw default)
-        continue-on-error: true
         if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '')
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].repository }}
-          ref: "${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha }}"
+          ref: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha }}
           path: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].path }}
       - name: Restore recorded checkout refs (0)
-        continue-on-error: true
         if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '')
+        continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_CHECKOUT_SNAPSHOT: "${{ toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').root) }}"
+          GH_AW_CHECKOUT_SNAPSHOT: ${{ toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').root) }}
           GH_AW_CHECKOUT_DEPTH: "1"
-          GH_AW_CHECKOUT_TOKEN: "${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
+          GH_AW_CHECKOUT_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
         with:
           script: |
             const path = require('path');
@@ -2593,10 +2593,10 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Install Codex CLI
-        run: npm install -g @openai/codex@0.177.4
         env:
           NPM_CONFIG_IGNORE_SCRIPTS: 'true'
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
+        run: npm install -g @openai/codex@0.177.4
       - name: Prepare Codex config for threat-detect
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         run: |
@@ -2634,30 +2634,30 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         env:
-          AWF_REFLECT_ENABLED: 1
-          CODEX_HOME: /tmp/gh-aw/mcp-config
-          COPILOT_DUMMY_BYOK: dummy-byok-key-for-offline-mode
+          AWF_REFLECT_ENABLED: "1"
+          CODEX_HOME: "/tmp/gh-aw/mcp-config"
+          COPILOT_DUMMY_BYOK: "dummy-byok-key-for-offline-mode"
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
-          GH_AW_HARNESS_MAX_RETRIES: 0
-          GH_AW_LLM_PROVIDER: github
-          GH_AW_LLM_PROVIDER_EXPLICIT: 1
+          GH_AW_HARNESS_MAX_RETRIES: "0"
+          GH_AW_LLM_PROVIDER: "github"
+          GH_AW_LLM_PROVIDER_EXPLICIT: "1"
           GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_DETECTION_MAX_AI_CREDITS || '400' }}
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
           GH_AW_MCP_CONFIG: ${{ runner.temp }}/gh-aw/mcp-config/config.toml
           GH_AW_MODEL_DETECTION_CODEX: ${{ vars.GH_AW_MODEL_DETECTION_CODEX || vars.GH_AW_DEFAULT_MODEL_CODEX || 'detection' }}
           GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_MODEL_DETECTION_CODEX || vars.GH_AW_DEFAULT_MODEL_CODEX || '' }}
-          GH_AW_PHASE: detection
-          GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
-          GH_AW_TIMEOUT_MINUTES: 10
-          GH_AW_VERSION: dev
-          GITHUB_AW: true
-          GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
-          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
+          GH_AW_PHASE: "detection"
+          GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"
+          GH_AW_TIMEOUT_MINUTES: "10"
+          GH_AW_VERSION: "dev"
+          GITHUB_AW: "true"
+          GITHUB_STEP_SUMMARY: "/tmp/gh-aw/agent-step-summary.md"
+          GIT_AUTHOR_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_AUTHOR_NAME: "github-actions[bot]"
+          GIT_COMMITTER_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_COMMITTER_NAME: "github-actions[bot]"
           RUNNER_TEMP: ${{ runner.temp }}
           RUST_LOG: ${{ runner.debug == 1 && 'trace,hyper_util=info,mio=info,reqwest=info,os_info=info,codex_otel=warn,codex_core=debug,codex_exec=debug' || 'warn' }}
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
@@ -2762,10 +2762,10 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_TOKEN_USAGE_SUMMARY_TITLE: Threat Detection Token Usage
-          GH_AW_PHASE: detection
-          GH_AW_AGENT_USAGE_PATH: /tmp/gh-aw/threat-detection/detection_usage.json
-          GH_AW_AGENT_USAGE_JSONL_PATH: /tmp/gh-aw/threat-detection/detection_usage.jsonl
+          GH_AW_TOKEN_USAGE_SUMMARY_TITLE: "Threat Detection Token Usage"
+          GH_AW_PHASE: "detection"
+          GH_AW_AGENT_USAGE_PATH: "/tmp/gh-aw/threat-detection/detection_usage.json"
+          GH_AW_AGENT_USAGE_JSONL_PATH: "/tmp/gh-aw/threat-detection/detection_usage.jsonl"
           GH_AW_WRITE_EMPTY_USAGE: "true"
         with:
           script: |
@@ -2868,11 +2868,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -2880,6 +2875,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -2913,9 +2913,9 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_DECISIONS_BASE_URL: https://api.githubcopilot.com/v1
+          GH_AW_DECISIONS_BASE_URL: "https://api.githubcopilot.com/v1"
           GH_AW_DECISIONS_API_KEY: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-          GH_AW_DECISIONS_PROVIDER: github-copilot
+          GH_AW_DECISIONS_PROVIDER: "github-copilot"
           GH_AW_EVALS_QUESTIONS: '[{"id":"output-produced","question":"Did the agent create a pull request or post a comment?"},{"id":"summary-comment-added","question":"Does the agent output confirm that a summary comment was added to the original conversation thread?"}]'
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
         with:
@@ -2933,7 +2933,7 @@ jobs:
         env:
           GH_AW_EVALS_QUESTIONS: '[{"id":"output-produced","question":"Did the agent create a pull request or post a comment?"},{"id":"summary-comment-added","question":"Does the agent output confirm that a summary comment was added to the original conversation thread?"}]'
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
-          GH_AW_EVALS_PHASE: parse
+          GH_AW_EVALS_PHASE: "parse"
           GH_AW_EVALS_EXECUTION_OUTCOME: ${{ steps.evals_decisions_execution.outcome }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         with:
@@ -3049,9 +3049,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -3059,6 +3056,9 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
       - name: Check command position
         id: check_command_position
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -3113,11 +3113,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -3125,6 +3120,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -3137,8 +3137,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
       - name: Download evals artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: evals
           merge-multiple: true
@@ -3151,10 +3151,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
-          GH_AW_STATE_DIR: /tmp/gh-aw/evals-state
-          GH_AW_STATE_BRANCH: evals/cloclo
-          GH_AW_STATE_FILES: evals.jsonl
-          GH_AW_STATE_LABEL: evals results
+          GH_AW_STATE_DIR: "/tmp/gh-aw/evals-state"
+          GH_AW_STATE_BRANCH: "evals/cloclo"
+          GH_AW_STATE_FILES: "evals.jsonl"
+          GH_AW_STATE_LABEL: "evals results"
         with:
           script: |
             const path = require('path');
@@ -3250,11 +3250,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -3262,6 +3257,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
       - name: Download agent output artifact
@@ -3389,11 +3389,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "/cloclo"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/cloclo.lock.yml@${{ github.ref }}
@@ -3401,10 +3396,15 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Download cache-memory artifact (default)
         id: download_cache_default
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cache-memory
           path: /tmp/gh-aw/cache-memory

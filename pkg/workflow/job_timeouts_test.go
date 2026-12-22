@@ -537,7 +537,7 @@ func TestCompileWorkflow_AWFStepTimeoutHeadroomOrdering(t *testing.T) {
 		frontmatter       string
 		wantJobTimeout    any
 		wantStepTimeout   any
-		wantEnvTimeout    any
+		wantEnvTimeout    string
 		wantAWFAgentTO    string
 		wantDetectionStep any
 		wantDetectionJob  any
@@ -552,7 +552,7 @@ safe-outputs:
 `,
 			wantJobTimeout:    uint64(60),
 			wantStepTimeout:   uint64(22),
-			wantEnvTimeout:    uint64(20),
+			wantEnvTimeout:    "20",
 			wantAWFAgentTO:    `\"agentTimeout\":20`,
 			wantDetectionJob:  uint64(10),
 			wantDetectionStep: uint64(10),
@@ -564,7 +564,7 @@ timeout-minutes: 60
 `,
 			wantJobTimeout:  uint64(72),
 			wantStepTimeout: uint64(62),
-			wantEnvTimeout:  uint64(60),
+			wantEnvTimeout:  "60",
 			wantAWFAgentTO:  `\"agentTimeout\":60`,
 		},
 		{
@@ -574,7 +574,7 @@ timeout-minutes: 120
 `,
 			wantJobTimeout:  uint64(132),
 			wantStepTimeout: uint64(122),
-			wantEnvTimeout:  uint64(120),
+			wantEnvTimeout:  "120",
 			wantAWFAgentTO:  `\"agentTimeout\":120`,
 		},
 		{
@@ -584,7 +584,7 @@ timeout-minutes: 25
 `,
 			wantJobTimeout:  uint64(60),
 			wantStepTimeout: uint64(27),
-			wantEnvTimeout:  uint64(25),
+			wantEnvTimeout:  "25",
 			wantAWFAgentTO:  `\"agentTimeout\":25`,
 		},
 		{
@@ -594,7 +594,7 @@ timeout-minutes: 30
 `,
 			wantJobTimeout:  uint64(60),
 			wantStepTimeout: uint64(32),
-			wantEnvTimeout:  uint64(30),
+			wantEnvTimeout:  "30",
 			wantAWFAgentTO:  `\"agentTimeout\":30`,
 		},
 		{
@@ -608,7 +608,7 @@ jobs:
 `,
 			wantJobTimeout:  uint64(60),
 			wantStepTimeout: uint64(60),
-			wantEnvTimeout:  uint64(60),
+			wantEnvTimeout:  "60",
 			wantAWFAgentTO:  `\"agentTimeout\":60`,
 		},
 		{
@@ -623,7 +623,7 @@ sandbox:
 `,
 			wantJobTimeout:  uint64(60),
 			wantStepTimeout: uint64(60),
-			wantEnvTimeout:  uint64(60),
+			wantEnvTimeout:  "60",
 		},
 		{
 			name: "expression timeout compiles unchanged without headroom",

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -345,7 +346,7 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	assert.Contains(t, yaml, strings.Join([]string{
 		"            await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'activation_admission.cjs')).main(core, github, context, exec, io, getOctokit);",
 	}, "\n"))
-	assert.Contains(t, yaml, admissionDailyAICFallbackIfExpr)
+	assert.Contains(t, yaml, conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr))
 	emitted := lockJobs(t, yaml)
 	_, exists := emitted["admission"]
 	require.False(t, exists)

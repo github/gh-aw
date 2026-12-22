@@ -5,6 +5,7 @@ package workflow
 import (
 	"context"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -195,7 +196,7 @@ func TestDryRunPlaceholderStaticRunner(t *testing.T) {
 func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 	for _, policy := range []string{"flag", "env", "repo"} {
 		t.Run(policy, func(t *testing.T) {
-			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
+			t.Setenv(compilerenv.RequireSelfHostedRunners, strconv.FormatBool(policy == "env"))
 			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: true}))
 
 			c.repoConfigLoaded = true
@@ -203,7 +204,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			case "flag":
 				c.requireSelfHosted = true
 			case "env":
-				t.Setenv(compilerenv.RequireSelfHostedRunners, "true")
+				t.Setenv(compilerenv.RequireSelfHostedRunners, "")
 			case "repo":
 				c.repoConfig = &RepoConfig{RequireSelfHostedRunners: true}
 			}
@@ -266,7 +267,7 @@ Analyze the repository using ${{ needs.prepare.outputs.value }}.
 `
 	for _, policy := range []string{"flag", "env", "repo"} {
 		t.Run(policy, func(t *testing.T) {
-			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
+			t.Setenv(compilerenv.RequireSelfHostedRunners, strconv.FormatBool(policy == "env"))
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 			c.dryRun = true
 			c.repoConfigLoaded = true
@@ -275,7 +276,7 @@ Analyze the repository using ${{ needs.prepare.outputs.value }}.
 			case "flag":
 				c.requireSelfHosted = true
 			case "env":
-				t.Setenv(compilerenv.RequireSelfHostedRunners, "true")
+				t.Setenv(compilerenv.RequireSelfHostedRunners, "")
 			case "repo":
 				c.repoConfig = &RepoConfig{RequireSelfHostedRunners: true}
 			}

@@ -8,7 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 )
 
-func (c *Compiler) resolvePlugins(
+func (c *resolver) resolvePlugins(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

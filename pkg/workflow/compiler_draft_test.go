@@ -182,6 +182,12 @@ This is a test workflow for draft filtering.
 			}
 
 			lockContent := string(content)
+			if strings.Contains(tt.name, ": ") {
+				ref := "${{ github.repository }}/.github/workflows/" + filepath.Base(lockFile) + "@${{ github.ref }}"
+				if !strings.Contains(lockContent, `GH_AW_CURRENT_WORKFLOW_REF: "`+ref+`"`) {
+					t.Errorf("expected a quoted workflow reference for %q", ref)
+				}
+			}
 
 			if tt.shouldHaveIf {
 				// Check that the expected if condition is present (normalize for multiline comparison)

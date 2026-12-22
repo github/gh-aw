@@ -274,5 +274,5 @@ jobs:
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return workflowyaml.DocumentPermissionComments(finalYAML, "")
+	return workflowyaml.FormatWorkflow(finalYAML, "")
 }

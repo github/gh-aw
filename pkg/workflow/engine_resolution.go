@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
@@ -43,7 +42,7 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	resolver := c.engineResolver(cleanPath, cache)
+	resolver := c.inspectionResolver(cleanPath, cache)
 	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), dir, nil)
 	if err != nil {
 		return nil, err
@@ -53,23 +52,16 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 
 // Inspection follows the active request even if the host has moved on. It
 // writes to the same destination without scheduling worker effects.
-func (c *compilerInputs) inspectionResolver(path string, cache *parser.ImportCache) *Compiler {
-	r := c.sourceResolver(fileInputs{path: path, ctx: cache.Context()})
-	r.worker, r.report.ActionPinWarnings, r.report.Defer = nil, nil, nil
+func (c *resolver) inspectionResolver(path string, cache *parser.ImportCache) *resolver {
+	r := c.newResolver(fileInputs{path: path, ctx: cache.Context()}, cache)
 	r.forceStaged = false
-	return r
-}
-
-func (c *compilerInputs) engineResolver(path string, cache *parser.ImportCache) *Compiler {
-	r := c.inspectionResolver(path, cache)
-	r.report.Batch = diagnostics.NewBatch()
-	r.report.FeatureUsage = c.report.FeatureUsage
+	r.configuredModelValidator = nil
 	return r
 }
 
 // Apply a workflow-wide routing opt-out after the engine and imported defaults
 // have been resolved, before either compilation or config inspection uses them.
-func (c *Compiler) resolveWorkflowEngine(source *parser.FrontmatterResult, path string, content []byte, dir string, connectorConfigs map[string]*WorkflowConnector) (*engineSetupResult, error) {
+func (c *resolver) resolveWorkflowEngine(source *parser.FrontmatterResult, path string, content []byte, dir string, connectorConfigs map[string]*WorkflowConnector) (*engineSetupResult, error) {
 	local := modelpolicy.IsRouterDisabled(source.Frontmatter[modelpolicy.ModelRoutingFieldName])
 	if local && parser.LegacyModelRoutingWarning(source.Frontmatter) != "" {
 		return nil, NewValidationError("model-routing", "false", "both top-level and nested routing are configured", "Keep top-level model-routing: false and remove engine.model-routing to opt out.")

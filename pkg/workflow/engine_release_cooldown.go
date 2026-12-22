@@ -194,7 +194,7 @@ func (c *compilerInputs) engineReleaseMetadata(target engineReleaseTarget, strin
 	key := target.endpoint + "@" + target.version
 	ctx := c.requestContext()
 	// A canceled caller may reuse its Compiler before the fetch unwinds.
-	lookup := &Compiler{compilerInputs: compilerInputs{ctx: ctx, engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}}
+	lookup := &Compiler{compilerInputs: compilerInputs{resolver: resolver{ctx: ctx, compilerServices: compilerServices{engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}}}}
 	for ctx.Err() == nil {
 		pending := cache.inflight.DoChan(key, func() (any, error) {
 			return cache.load(lookup, target, key)

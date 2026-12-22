@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -31,11 +32,11 @@ func TestSmokeTokenTelemetryCheckIsEngineAware(t *testing.T) {
 				}
 			}
 			unsupported := `contains(fromJSON('["kiro","cursor"]'), needs.activation.outputs.engine_id)`
-			if strings.Count(check, "!"+unsupported) != 3 {
+			if strings.Count(check, "!"+unsupported) != 2 {
 				t.Error("proxy assertions must run only for supported engines; unsupported engines must receive a notice")
 			}
 			download := extractWorkflowStepByName(t, check, "Download agent artifact")
-			if !strings.Contains(download, "!"+unsupported) {
+			if !strings.Contains(download, "if: "+strconv.Quote("!"+unsupported)) {
 				t.Error("unsupported engines must not download an unused agent artifact")
 			}
 			notice := extractWorkflowStepByName(t, check, "Report engines without proxy token telemetry")

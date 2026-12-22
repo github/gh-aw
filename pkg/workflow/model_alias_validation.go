@@ -104,7 +104,7 @@ func ValidateKnownParams(params map[string]string) error {
 //
 // Returns a non-nil error (causing compilation to abort) for hard violations.
 // Warnings are printed to stderr via the compiler's warning counter.
-func (c *Compiler) validateModelAliasMap(
+func (c *resolver) validateModelAliasMap(
 	mergedAliasMap map[string][]string,
 	frontmatterModels map[string][]string,
 	engineModel string,
@@ -158,7 +158,7 @@ func (c *Compiler) validateModelAliasMap(
 // validateUserModelAliases runs the key and entry checks (V-MAF-001..006, V-MAF-011) on one
 // user-supplied alias map: the main workflow's models: aliases or one imported workflow's.
 // Keys are checked in sorted order so the first reported error is deterministic.
-func (c *Compiler) validateUserModelAliases(models map[string][]string, markdownPath string) error {
+func (c *resolver) validateUserModelAliases(models map[string][]string, markdownPath string) error {
 	for _, key := range slices.Sorted(maps.Keys(models)) {
 		entries := models[key]
 		// V-MAF-005: alias keys MUST NOT contain "/", "?", or "&".
@@ -231,7 +231,7 @@ func validateModelIdentifierStrings(identifiers []string, context string) []stri
 
 // warnUnrecognizedModelParams emits a compiler warning for each unrecognised
 // parameter key found in the given model identifier strings (V-MAF-011).
-func (c *Compiler) warnUnrecognizedModelParams(identifiers []string, markdownPath string) {
+func (c *resolver) warnUnrecognizedModelParams(identifiers []string, markdownPath string) {
 	for _, id := range identifiers {
 		if id == "" || conditions.ContainsExpression(id) {
 			continue

@@ -555,7 +555,7 @@ func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []
 		doc.prependHeader,
 		doc.adjustTrialMode,
 		doc.rewriteRunnerTemp,
-		doc.documentPermissions,
+		doc.formatWorkflow,
 		doc.normalizeWhitespace,
 	} {
 		if err := pass(); err != nil {
@@ -681,13 +681,18 @@ func (doc *yamlFinalization) rewriteRunnerTemp() error {
 	return nil
 }
 
-func (doc *yamlFinalization) documentPermissions() error {
-	documentedYAML, err := documentPermissionComments(doc.content, doc.frontmatter)
+func (doc *yamlFinalization) formatWorkflow() error {
+	documentedYAML, err := formatWorkflow(doc.content, doc.frontmatter)
 	if err != nil {
+		// As before, permission annotation is best-effort. Do not make step
+		// formatting depend on parsing unrelated triggers or job settings.
 		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", doc.data.DisplayName, err)
-	} else {
-		doc.content = documentedYAML
+		documentedYAML, err = actions.FormatStepSections(doc.content)
+		if err != nil {
+			return err
+		}
 	}
+	doc.content = documentedYAML
 	return nil
 }
 

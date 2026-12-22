@@ -38,7 +38,7 @@ var playwrightBrowserInstallPattern = regexp.MustCompile(`(?im)(?:^|&&|\|\||;)[ 
 
 // validatePlaywrightMode validates that Playwright mode is static and rejects
 // the removed built-in MCP integration.
-func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
+func (c *resolver) validatePlaywrightMode(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}

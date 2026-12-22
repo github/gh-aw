@@ -10,7 +10,7 @@ import (
 var compilerSafeOutputsLog = logger.New("workflow:compiler_safe_outputs")
 
 // mergeSafeJobsFromIncludedConfigs merges safe-jobs from included safe-outputs configurations
-func (c *Compiler) mergeSafeJobsFromIncludedConfigs(topSafeJobs map[string]*SafeJobConfig, includedConfigs []string) (map[string]*SafeJobConfig, error) {
+func (c *resolver) mergeSafeJobsFromIncludedConfigs(topSafeJobs map[string]*SafeJobConfig, includedConfigs []string) (map[string]*SafeJobConfig, error) {
 	compilerSafeOutputsLog.Printf("Merging safe-jobs from included configs: includedCount=%d", len(includedConfigs))
 	result := topSafeJobs
 	if result == nil {

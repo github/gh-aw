@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -209,16 +210,24 @@ func (e *permissionCommentEdits) render() string {
 	return result.String()
 }
 
-// DocumentPermissionComments edits only structural permission lines. In particular,
-// text resembling permissions inside a run/script block must remain untouched.
+// DocumentPermissionComments edits only structural permission lines.
 func DocumentPermissionComments(content, frontmatter string) (string, error) {
+	return formatWorkflow(content, frontmatter, false)
+}
+
+// FormatWorkflow shares one source tree for step layout and permission comments.
+func FormatWorkflow(content, frontmatter string) (string, error) {
+	return formatWorkflow(content, frontmatter, true)
+}
+
+func formatWorkflow(content, frontmatter string, formatSteps bool) (string, error) {
 	sources, err := permissionCommentSources(frontmatter)
 	if err != nil {
 		return "", err
 	}
 	var document yaml.Node
 	if err := yaml.Unmarshal([]byte(content), &document); err != nil {
-		return "", fmt.Errorf("parsing generated permission comments: %w", err)
+		return "", fmt.Errorf("parsing generated workflow: %w", err)
 	}
 	if len(document.Content) == 0 {
 		return content, nil
@@ -230,6 +239,9 @@ func DocumentPermissionComments(content, frontmatter string) (string, error) {
 	jobs := permissionCommentEntry(document.Content[0], "jobs").value                                                      //nolint:uncheckedsliceindex // The empty-document guard above ensures a root exists.
 	if jobs != nil && jobs.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(jobs.Content); i += 2 {
+			if formatSteps {
+				actions.FormatSteps(edits.lines, MappingValue(jobs.Content[i+1], "steps"))
+			}
 			perms := permissionCommentEntry(jobs.Content[i+1], "permissions") //nolint:uncheckedsliceindex // The loop bounds both members of this mapping entry.
 			edits.documentJob(perms, sources[jobs.Content[i].Value])          //nolint:uncheckedsliceindex // The loop bounds both members of this mapping entry.
 		}

@@ -233,12 +233,12 @@ func TestGenerateMaintenanceWorkflow_LabelTriggers_ActionMappings(t *testing.T) 
 	}{
 		{
 			name:     "prefix",
-			expected: "'mirror/actions-github-script@" + sha + "' # " + version,
+			expected: "mirror/actions-github-script@" + sha + " # " + version,
 		},
 		{
 			name:     "exact mapping takes precedence over prefix",
 			mappings: map[string]string{"actions/github-script@" + version: "internal/github-script@" + sha},
-			expected: "'internal/github-script@" + sha + "'",
+			expected: "internal/github-script@" + sha,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

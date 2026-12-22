@@ -94,7 +94,7 @@ jobs:
 	if err != nil {
 		return "", fmt.Errorf("failed to finalize work queue event workflow: %w", err)
 	}
-	return documentPermissionComments(finalized, "")
+	return formatWorkflow(finalized, "")
 }
 
 func writeWorkQueueIssueEventsJob(b *strings.Builder, actionMode ActionMode, setupActionRef, githubScript, policy string, resolver SHAResolver) {

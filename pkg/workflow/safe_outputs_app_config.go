@@ -26,7 +26,7 @@ type GitHubAppConfig = model.GitHubAppConfig
 // mergeAppFromIncludedConfigs merges app configuration from included safe-outputs configurations
 // If the top-level workflow has an app configured, it takes precedence
 // Otherwise, the first app configuration found in included configs is used
-func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig, includedConfigs []string) (*GitHubAppConfig, error) {
+func (c *resolver) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig, includedConfigs []string) (*GitHubAppConfig, error) {
 	safeOutputsAppLog.Printf("Merging app configuration: included_configs=%d", len(includedConfigs))
 	// If top-level workflow already has app configured, use it (no merge needed)
 	if topSafeOutputs != nil && topSafeOutputs.GitHubApp != nil {
