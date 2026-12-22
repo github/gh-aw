@@ -3,7 +3,19 @@ package workflow
 import (
 	"maps"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/actionpins"
 )
+
+// StartBatch prepares the compiler for another batch after all workers finish.
+// Only container mapping notices repeat; other pin warnings last for the session.
+func (c *Compiler) StartBatch() {
+	c.ResetWarningCount()
+	actionpins.ResetContainerMappingNotices(c.GetSharedActionPinWarnings())
+	resolver := c.GetSharedActionResolver()
+	resolver.ResetResolutionMemo()
+	resolver.ResetCommitReachability()
+}
 
 // fileContribution holds what a worker counted while processing one file,
 // even if compilation failed. The parent adds it before replay decides

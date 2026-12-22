@@ -38,6 +38,38 @@ func (s *impostorAPI) call(_ context.Context, path, _ string) (string, error) {
 	}
 }
 
+func TestCompilerStartBatch(t *testing.T) {
+	t.Chdir(t.TempDir())
+	compiler := NewCompiler()
+	cache := compiler.GetSharedActionCache()
+	resolver := compiler.GetSharedActionResolver()
+	compiler.GetSharedActionPinWarnings()["session-warning"] = true
+	api := &impostorAPI{}
+	resolver.SetReachabilityForTesting(api.call)
+	offline := errors.New("temporarily offline")
+	lookups := 0
+	resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) {
+		lookups++
+		return "", offline
+	})
+
+	for batch := 1; batch <= 2; batch++ {
+		compiler.recordLowSeverityWarning("test.md", "warning")
+		compiler.StartBatch()
+		require.Zero(t, compiler.BatchReport().WarningCount)
+		require.True(t, compiler.GetSharedActionPinWarnings()["session-warning"])
+		require.Same(t, cache, compiler.GetSharedActionCache())
+		require.Same(t, resolver, compiler.GetSharedActionResolver())
+		for range 2 {
+			_, err := resolver.ResolveSHA(t.Context(), reachRepo, "v1")
+			require.ErrorIs(t, err, offline)
+			resolver.CommitReachability(t.Context(), reachRepo, reachSHA)
+		}
+		require.Equal(t, batch, lookups)
+		require.Len(t, api.calls, 2*batch)
+	}
+}
+
 func TestCompilerLintCommitVerifierHost(t *testing.T) {
 	originalHost := ghcli.DefaultHost()
 	t.Cleanup(func() { SetDefaultGHHost(originalHost) })
