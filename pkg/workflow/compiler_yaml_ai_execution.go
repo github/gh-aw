@@ -559,7 +559,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 // MCP gateway stop, secret redaction, agent step summary append, and output collection.
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
-func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	data, engine := agent.data, agent.engine
 	// Collect artifact paths for unified upload at the end
 	var artifactPaths []string
@@ -598,7 +598,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 
 	generateModelRoutingConversationStep(yaml, data)
-	c.generatePrepareAdaptiveRoutingStep(yaml, data)
+	result.routingStart = yaml.Len()
+	result.routingEnvStart = c.generatePrepareAdaptiveRoutingStep(yaml, data)
+	result.routingEnd = yaml.Len()
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar
