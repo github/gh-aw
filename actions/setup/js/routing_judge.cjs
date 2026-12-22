@@ -224,16 +224,23 @@ function stripGenericReportReason(text) {
 }
 
 function readSessionTail() {
+  /** @type {Record<string, any>[]} */
   const events = [];
   let malformed = false;
-  for (const event of iterateJsonl(readAgentFile("agent-session.jsonl"), { onError: () => (malformed = true) })) {
-    if (typeof event?.type !== "string" || REASONING_TYPES.has(event.type)) continue;
-    events.push(event);
+  let attempted = false;
+  function* sessionEvents() {
+    for (const event of iterateJsonl(readAgentFile("agent-session.jsonl"), { onError: () => (malformed = true) })) {
+      if (typeof event?.type !== "string" || REASONING_TYPES.has(event.type)) continue;
+      if (event.type === "tool.execution_start" && event.data?.mcpServerName === "safeoutputs") attempted = true;
+      events.push(event);
+      if (events.length > 15) events.shift();
+      yield event;
+    }
   }
+  const truncated = Boolean(detectOutputTokenExhaustion(sessionEvents())) && !malformed;
   if (malformed) core.warning("Skipped malformed agent session records for the routing judge");
   const models = new Set();
-  const truncated = !malformed && Boolean(detectOutputTokenExhaustion(events));
-  const excerpts = events.slice(-15).map(event => {
+  const excerpts = events.map(event => {
     const text = JSON.stringify(event, (key, value) => {
       // Native envelopes and snapshots can carry reasoning alongside visible content.
       if (key === "reasoningText" || key === "reasoningOpaque" || REASONING_TYPES.has(value?.type)) return undefined;
@@ -246,7 +253,7 @@ function readSessionTail() {
       status: JSON.stringify({ exitCode: Number.isInteger(exitCode) ? exitCode : undefined, success: typeof success === "boolean" ? success : undefined }),
     };
   });
-  return { excerpts, models, truncated };
+  return { excerpts, models, truncated, attempted };
 }
 
 /** @param {ReturnType<typeof readSessionTail>["excerpts"]} excerpts @param {(text: string) => string} label */
@@ -300,7 +307,7 @@ function noSubmissionAttempt(items) {
   const details = items[0].details;
   if (typeof details !== "string") return false;
   const calls = details.match(/^Safe-output (?:CLI|MCP) calls observed: .*$/gm);
-  return Boolean(calls?.length && calls.every(line => line.endsWith(": 0")));
+  return Boolean(calls?.length && calls.every(line => /^Safe-output (?:CLI|MCP) calls observed: 0$/.test(line)));
 }
 
 async function buildQuestion() {
@@ -343,13 +350,13 @@ async function buildQuestion() {
   }
 
   const runs = await readRecentRuns();
-  const { excerpts, models, truncated } = readSessionTail();
+  const { excerpts, models, truncated, attempted } = readSessionTail();
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
   const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];
   const confirmedTimeout = harnessClasses.includes("agent_time_limit_exceeded") || hostRuntimeOutcome === "timed_out";
   const failureCause = summary?.failureCause;
-  const noAttempt = failureCause === "missing_terminal_safe_output" && summary?.errors === 0 && noSubmissionAttempt(output?.items);
+  const noAttempt = failureCause === "missing_terminal_safe_output" && summary?.errors === 0 && !attempted && noSubmissionAttempt(output?.items);
   if ((confirmedTimeout || budgetReached(execution.categories, harnessClasses) || truncated || failureCause === "output_token_exhaustion" || noAttempt) && !hasGenuineOutageSignal(execution, harnessClasses)) {
     return { id: ENVIRONMENT_ID, text: ENVIRONMENT, answer: "NO" };
   }

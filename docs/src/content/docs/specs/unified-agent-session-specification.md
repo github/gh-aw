@@ -613,7 +613,9 @@ numbers refer to original JSONL lines, including skipped blank or malformed
 lines; JSON result arrays do not supply file line numbers.
 
 For `routing_quality` or `routing_environment`, the judge records only the
-grading answer in `eval.result` and omits `data.observations`. Readers MUST
+grading answer in `eval.result` and omits `data.observations`. When run records
+settle a failure, the judge step records `routing_environment: NO` without
+`data.model` because it did not call a judge. Readers MUST
 accept older results with this map. Only `data.answer` is graded. Legacy
 observations MUST NOT create additional events, affect counts or guide model
 selection.

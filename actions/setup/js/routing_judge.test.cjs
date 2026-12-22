@@ -214,7 +214,7 @@ it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_c
   expect(fetch).not.toHaveBeenCalled();
   expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", runid: "123", run_attempt: "1" }]);
   expect(rows()[0]).not.toHaveProperty("model");
-  const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root });
+  const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
   const result = events.find(event => event.type === "eval.result");
   expect(result.data).not.toHaveProperty("model");
   expect(require("./routing_evidence.cjs").sessionEvidence(events, { warn: core.warning }).environment).toBe("NO");
@@ -236,15 +236,20 @@ it("recognizes a truncated final answer beyond the displayed tail", async () => 
   expect(rows()[0]).toMatchObject({ answer: "NO" });
 });
 
-it.each([0, 1])("checks attempted submissions, including failed calls (%i)", async calls => {
+it.each([
+  [0, false, 0],
+  [1, false, 1],
+  [0, true, 1],
+])("checks attempted submissions (calls: %i, session attempt: %s)", async (calls, attempted, requests) => {
+  if (attempted) stage("agent-session.jsonl", { type: "tool.execution_start", data: { mcpServerName: "safeoutputs", toolName: "create_issue" } });
   stage("agent_output.json", {
     collectorFailureCause: "missing_terminal_safe_output",
     items: [{ type: "report_incomplete", details: `Failure classification: missing_terminal_safe_output\nSafe-output CLI calls observed: 0\nSafe-output MCP calls observed: ${calls}` }],
     errors: [],
   });
   await main();
-  expect(fetch).toHaveBeenCalledTimes(calls);
-  expect(rows()[0].model).toBe(calls ? systemOneModel : undefined);
+  expect(fetch).toHaveBeenCalledTimes(requests);
+  expect(rows()[0].model).toBe(requests ? systemOneModel : undefined);
 });
 
 it("settles a confirmed harness timeout despite a derived engine_outage", async () => {

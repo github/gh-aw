@@ -1253,7 +1253,7 @@ describe("handle_agent_failure", () => {
 
     try {
       await main();
-      expect(createIssueMock, JSON.stringify(global.core.warning.mock.calls)).toHaveBeenCalledWith(expect.objectContaining({ title: "[aw] unknown: hit AI credits rate limit" }));
+      expect(createIssueMock).toHaveBeenCalledWith(expect.objectContaining({ title: "[aw] unknown: hit AI credits rate limit" }));
     } finally {
       fs.rmSync(path.dirname(agentOutputPath), { recursive: true, force: true });
       delete process.env.GH_AW_AGENT_OUTPUT;
@@ -2187,6 +2187,20 @@ describe("handle_agent_failure", () => {
       { name: "no receipt" },
       { name: "unprotected receipt", role: "serve", receiptPath: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" },
       {
+        name: "collector outage overrides the record grade",
+        agentConclusion: "failure",
+        outcome: "skip",
+        evalEvents: [{ id: "routing_environment", answer: "NO" }],
+      },
+      {
+        name: "confirmed threat overrides an excuse",
+        agentConclusion: "failure",
+        outcome: "failure",
+        threat: true,
+        evalEvents: [{ id: "routing_environment", answer: "YES" }],
+        judgeSentence: "Adaptive routing classified this as a model failure.",
+      },
+      {
         name: "failed agent with environment YES",
         agentConclusion: "failure",
         evalEvents: [{ id: "routing_environment", answer: "YES" }],
@@ -2240,7 +2254,7 @@ describe("handle_agent_failure", () => {
       },
     ])(
       "reports adaptive routing judge views without hold notices ($name)",
-      async ({ role, reuse, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", agentConclusion, evalEvents = [], judgeSentence }) => {
+      async ({ role, reuse, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", agentConclusion, evalEvents = [], judgeSentence, outcome, threat }) => {
         const session = path.join(tmpDir, "aw_session.jsonl");
         /** @type {unknown[]} */
         const events = [{ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } }];
@@ -2251,6 +2265,8 @@ describe("handle_agent_failure", () => {
             provenance: { component: "firewall", phase: "agent", path: receiptPath, index: 0 },
           });
         }
+        if (outcome) events.push({ type: "routing.observation", data: { outcome, ...(outcome === "skip" ? { reason: "infrastructure" } : {}) }, provenance: { component: "collector", phase: "conclusion" } });
+        if (threat) events.push({ type: "detection.result", data: { reason: "threat_detected" }, provenance: { component: "detection", phase: "detection", path: "usage/detection/detection_result.json" } });
         for (const [index, ev] of evalEvents.entries()) {
           events.push({
             type: "eval.result",
@@ -2296,6 +2312,7 @@ describe("handle_agent_failure", () => {
             expect(body).toContain(`> [!NOTE]\n> ${judgeSentence}`);
           } else {
             expect(body).not.toContain("The routing judge thinks this failure");
+            expect(body).not.toContain("Adaptive routing classified");
           }
           expect(body).not.toContain("{adaptive_routing_context}");
         } finally {
