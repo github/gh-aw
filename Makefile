@@ -1524,13 +1524,13 @@ recompile: schemas
 .PHONY: deploy-split-workflow-health
 deploy-split-workflow-health: build
 	@test -n "$(SPLIT_HEALTH_REF)" || { echo 'Set SPLIT_HEALTH_REF to a published central workflow ref.' >&2; exit 1; }
-	./$(BINARY_NAME) deploy --split "github/gh-aw/.github/workflows/split-agentic-workflow-health.md@$(SPLIT_HEALTH_REF)" \
+	./$(BINARY_NAME) deploy "github/gh-aw/.github/workflows/split-agentic-workflow-health.md@$(SPLIT_HEALTH_REF)" \
 		--repo githubnext/gh-aw-test --split-events schedule
 
 .PHONY: deploy-split-reviewers
 deploy-split-reviewers:
 	@$(MAKE) build >&2
-	@./$(BINARY_NAME) deploy --split --json --repo github/agentic-workflows \
+	@./$(BINARY_NAME) deploy --json --repo github/agentic-workflows \
 		$${SPLIT_REVIEWERS_REF:+--split-ref="$$SPLIT_REVIEWERS_REF"} \
 		github/gh-aw/.github/workflows/mattpocock-skills-reviewer.md \
 		github/gh-aw/.github/workflows/design-decision-gate.md \

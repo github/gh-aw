@@ -458,7 +458,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	// Build all jobs and validate dependencies
 	if c.settings.split {
 		if c.settings.ghesArtifactCompat {
-			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); compile with --split=false")
+			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); remove split: true from the workflow frontmatter")
 		}
 		renderData, err = prepareSplitWorkflow(renderData)
 		if err != nil {

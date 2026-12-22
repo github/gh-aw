@@ -84,7 +84,7 @@ func TestSplitRejectsWorkflowCall(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "shared.md")
 		require.NoError(t, os.WriteFile(path, []byte("---\non: "+triggers+"\n---\n# Shared\nReview."), 0600))
 		opts := CompilerOptions{Split: true, Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"}
-		require.ErrorContains(t, NewFileCompiler(opts).CompileWorkflow(path), "--split generates its own on.workflow_call")
+		require.ErrorContains(t, NewFileCompiler(opts).CompileWorkflow(path), "split: true generates its own on.workflow_call")
 		require.NoFileExists(t, filepath.Join(filepath.Dir(path), "shared.lock.yml"))
 		opts.Split = false
 		require.NoError(t, NewFileCompiler(opts).CompileWorkflow(path))

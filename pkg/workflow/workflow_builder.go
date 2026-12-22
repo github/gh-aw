@@ -87,6 +87,7 @@ func (c *resolver) buildInitialWorkflowData(
 		TrackerID:                   parsedFrontmatter.TrackerID,
 		Labels:                      parsedFrontmatter.Labels,
 		Split:                       parsedFrontmatter.Split != nil && *parsedFrontmatter.Split,
+		SplitSet:                    parsedFrontmatter.Split != nil,
 		Resources:                   parsedFrontmatter.Resources,
 		Prompt:                      prompt,
 		Tools:                       tools,

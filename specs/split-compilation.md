@@ -16,14 +16,14 @@ This specification defines split format 1, independently of the lock schema and 
 
 ## 1. Ownership and compilation
 
-`gh aw compile --split NAME` MUST resolve the source Markdown and its transitive
-imports in the central checkout, force `inlined-imports: true` before prompt
-assembly, and emit `.github/workflows/NAME.lock.yml`. Maintainers MUST publish
+Workflows with `split: true` frontmatter MUST resolve the source Markdown and
+its transitive imports in the central checkout, force `inlined-imports: true`
+before prompt assembly, and emit `.github/workflows/NAME.lock.yml`. Maintainers MUST publish
 this reusable workflow before deploying its callers. They SHOULD review source
 and central lock changes in the same PR and enforce split compilation in CI.
 No central event other than `workflow_call` may start the implementation.
-Recompilation MUST preserve an existing callee's split mode unless the caller
-explicitly requests ordinary compilation (`gh aw compile --split=false NAME`).
+Recompilation MUST preserve split mode while `split: true` remains in the
+frontmatter. Setting it to `false` MUST restore ordinary compilation.
 
 The compiler MUST build the ordinary event-aware job graph, including access,
 activation context, sandbox, firewall, prompts, engines, tools, MCP configuration,
@@ -157,9 +157,11 @@ Agent-written `aw_info.json` MUST NOT establish split provenance.
 
 ## 5. Deployment and upgrades
 
-`gh aw deploy --split OWNER/REPO/.github/workflows/NAME.md` MUST resolve
+`gh aw deploy OWNER/REPO/.github/workflows/NAME.md` MUST resolve
 the ref from the source's `@REF`, then `--split-ref`, then the current Git
-branch, failing if none is available. Deployment MUST use the same ref for
+branch, failing if none is available. Split deployment is selected by this
+source form and requires a published lock compiled from frontmatter with
+`split: true`. Deployment MUST use the same ref for
 the caller's `uses:` and the published lock, verify its interface against metadata,
 and render the selected plan per target. Branches, tags, release channels and
 commit SHAs are permitted. Pins MUST NOT be silently replaced. A mutable ref

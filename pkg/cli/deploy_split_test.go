@@ -47,22 +47,24 @@ func TestDeploySplitValidation(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--split-events", "issues", splitDeploySpec}, "requires --split"},
-		{[]string{"--split", "--split-events=", splitDeploySpec}, "at least one event"},
-		{[]string{"--split", "--append", "prompt", splitDeploySpec}, "--append"},
-		{[]string{"--split", splitDeploySpec, splitDeploySpec}, "same caller path"},
-		{[]string{"--split", "./triage.md"}, "owner/repo"},
-		{[]string{"--split", "octo/central/.github/workflows/triage.md@"}, "owner/repo"},
-		{[]string{"--split-ref", "main", splitDeploySpec}, "requires --split"},
-		{[]string{"--split", "--split-ref=", splitDeploySpec}, "requires a branch"},
-		{[]string{"--split", "octo/central/.github/workflows/../triage.md@v1"}, "owner/repo"},
-		{[]string{"--split", "--name", "../triage", splitDeploySpec}, "--name"},
+		{[]string{"--split-events=", splitDeploySpec}, "at least one event"},
+		{[]string{"--append", "prompt", splitDeploySpec}, "--append"},
+		{[]string{splitDeploySpec, splitDeploySpec}, "same caller path"},
+		{[]string{"octo/central/.github/workflows/triage.md@"}, "split workflow source"},
+		{[]string{"--split-ref", "main", "./triage.md"}, "requires a split workflow source"},
+		{[]string{"--split-ref=", splitDeploySpec}, "requires a branch"},
+		{[]string{"octo/central/.github/workflows/../triage.md@v1"}, "split workflow source"},
+		{[]string{"--name", "../triage", splitDeploySpec}, "--name"},
 	} {
 		cmd := NewDeployCommand(func(string) error { return nil })
 		cmd.SetArgs(append(tc.args, "--repo", "octo/app"))
 		cmd.SilenceUsage = true
 		require.ErrorContains(t, cmd.Execute(), tc.want, "%v", tc.args)
 	}
+	cmd := NewDeployCommand(func(string) error { return nil })
+	cmd.SetArgs([]string{"--split", splitDeploySpec, "--repo", "octo/app"})
+	cmd.SilenceUsage = true
+	require.ErrorContains(t, cmd.Execute(), "unknown flag: --split")
 }
 
 func TestDeploySplitDefaultRef(t *testing.T) {
@@ -88,7 +90,6 @@ func TestDeploySplitDefaultRef(t *testing.T) {
 			return callee, nil
 		}
 		cmd := NewDeployCommand(func(string) error { return nil })
-		require.NoError(t, cmd.Flags().Set("split", "true"))
 		if tc.override != "" {
 			require.NoError(t, cmd.Flags().Set("split-ref", tc.override))
 		}
@@ -103,7 +104,6 @@ func TestDeploySplitDefaultRef(t *testing.T) {
 	}
 	runGit(t, ".", "switch", "--detach")
 	cmd := NewDeployCommand(func(string) error { return nil })
-	require.NoError(t, cmd.Flags().Set("split", "true"))
 	_, err := prepareSplitDeployments(cmd, []string{source}, "octo/app")
 	require.ErrorContains(t, err, "specify --split-ref or @ref")
 }
@@ -167,10 +167,10 @@ func TestDeploySplitCompatiblePR(t *testing.T) {
 
 func compileDeploySplitCallee(t *testing.T, triggers string) []byte {
 	t.Helper()
-	source := "---\non:\n" + triggers + "\npermissions:\n  contents: read\n---\n# Triage\n\nTriage issues.\n"
+	source := "---\nsplit: true\non:\n" + triggers + "\npermissions:\n  contents: read\n---\n# Triage\n\nTriage issues.\n"
 	require.NoError(t, os.WriteFile("triage.md", []byte(source), 0o600))
 	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{
-		Split: true, Version: "v1.0.0", ActionMode: workflow.ActionModeRelease,
+		Version: "v1.0.0", ActionMode: workflow.ActionModeRelease,
 		ActionTag: "0123456789012345678901234567890123456789",
 	})
 	require.NoError(t, compiler.CompileWorkflow("triage.md"))
@@ -197,7 +197,7 @@ func TestDeploySplitGatewayCallerName(t *testing.T) {
 	}
 	for _, name := range []string{"triage", "renamed"} {
 		cmd := NewDeployCommand(func(string) error { return nil })
-		require.NoError(t, cmd.ParseFlags([]string{"--split", "--name", name}))
+		require.NoError(t, cmd.ParseFlags([]string{"--name", name}))
 		_, err := prepareSplitDeployments(cmd, []string{splitDeploySpec}, "octo/app")
 		if name == "triage" {
 			require.NoError(t, err)
@@ -260,7 +260,7 @@ func TestDeploySplitBatchCreatesOnePRWithJSON(t *testing.T) {
 	cmd := NewDeployCommand(func(string) error { return nil })
 	var out bytes.Buffer
 	cmd.SetOut(&out)
-	cmd.SetArgs([]string{"--json", "--split", splitDeploySpec, "octo/central/.github/workflows/review.md@v1", "--repo", "octo/app"})
+	cmd.SetArgs([]string{"--json", splitDeploySpec, "octo/central/.github/workflows/review.md@v1", "--repo", "octo/app"})
 	require.NoError(t, cmd.Execute())
 	require.Equal(t, 1, created)
 	require.Equal(t, 1, labeled)
@@ -341,7 +341,7 @@ func TestDeploySplitOrgPublishedCaller(t *testing.T) {
 		return nil
 	}
 	cmd := NewDeployCommand(func(string) error { return nil })
-	cmd.SetArgs([]string{"--split", splitDeploySpec, "--split-events", "issues", "--org", "octo", "--repos", "app-*,central", "--yes"})
+	cmd.SetArgs([]string{splitDeploySpec, "--split-events", "issues", "--org", "octo", "--repos", "app-*,central", "--yes"})
 	require.NoError(t, cmd.Execute())
 	assert.Equal(t, 1, fetches)
 	assert.ElementsMatch(t, []string{"octo/app-one", "octo/app-two"}, targets)

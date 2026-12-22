@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -54,19 +55,12 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 	if err := validateStaticSplitDeployOptions(cmd, specs); err != nil {
 		return nil, err
 	}
-	split, _ := cmd.Flags().GetBool("split")
-	if !split {
-		if cmd.Flags().Changed("split-events") {
-			return nil, errors.New("--split-events requires --split")
-		}
-		if cmd.Flags().Changed("split-ref") {
-			return nil, errors.New("--split-ref requires --split")
-		}
+	if !hasSplitDeploySource(specs) {
 		return nil, nil
 	}
 	for _, flag := range []string{"engine", "append", "dir", "no-stop-after", "stop-after", "cool-down", "disable-security-scanner", "no-security-scanner", "no-gitattributes"} {
 		if cmd.Flags().Changed(flag) {
-			return nil, fmt.Errorf("--%s cannot be used with --split; configure the central workflow instead", flag)
+			return nil, fmt.Errorf("--%s cannot be used with split deployment; configure the central workflow instead", flag)
 		}
 	}
 	events, _ := cmd.Flags().GetStringSlice("split-events")
@@ -90,7 +84,7 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 			if defaultRef == "" {
 				branch, err := getCurrentBranch()
 				if err != nil {
-					return nil, fmt.Errorf("cannot determine the current branch for --split; specify --split-ref or @ref: %w", err)
+					return nil, fmt.Errorf("cannot determine the current branch for the split workflow source; specify --split-ref or @ref: %w", err)
 				}
 				defaultRef = branch
 			}
@@ -116,19 +110,23 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 }
 
 func validateStaticSplitDeployOptions(cmd *cobra.Command, specs []string) error {
-	split, _ := cmd.Flags().GetBool("split")
-	if !split {
+	if !hasSplitDeploySource(specs) {
 		if cmd.Flags().Changed("split-events") {
-			return errors.New("--split-events requires --split")
+			return errors.New("--split-events requires a split workflow source")
 		}
 		if cmd.Flags().Changed("split-ref") {
-			return errors.New("--split-ref requires --split")
+			return errors.New("--split-ref requires a split workflow source")
 		}
 		return nil
 	}
+	if slices.ContainsFunc(specs, func(spec string) bool {
+		return !isSplitDeploySource(spec)
+	}) {
+		return errors.New("split workflow sources cannot be combined with other workflow sources")
+	}
 	for _, flag := range []string{"engine", "append", "dir", "no-stop-after", "stop-after", "cool-down", "disable-security-scanner", "no-security-scanner", "no-gitattributes"} {
 		if cmd.Flags().Changed(flag) {
-			return fmt.Errorf("--%s cannot be used with --split; configure the central workflow instead", flag)
+			return fmt.Errorf("--%s cannot be used with split deployment; configure the central workflow instead", flag)
 		}
 	}
 	events, _ := cmd.Flags().GetStringSlice("split-events")
@@ -150,10 +148,10 @@ func validateStaticSplitDeployOptions(cmd *cobra.Command, specs []string) error 
 		repo, file, ok := strings.Cut(source, "/.github/workflows/")
 		name, md := strings.CutSuffix(file, ".md")
 		if hasRef && (ref == "" || gitutil.ValidateGitRef(ref) != nil || !isSafeGitRefName(ref) || strings.ContainsAny(ref, "@${}")) {
-			return errors.New("--split requires owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
+			return errors.New("split workflow source must be owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
 		}
 		if !ok || !md || !validSplitRepo(repo) || ValidateWorkflowName(name) != nil {
-			return errors.New("--split requires owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
+			return errors.New("split workflow source must be owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
 		}
 		key := strings.ToLower(repo + "/.github/workflows/" + name + ".md")
 		if seen[key] {
@@ -164,13 +162,21 @@ func validateStaticSplitDeployOptions(cmd *cobra.Command, specs []string) error 
 	return nil
 }
 
+func hasSplitDeploySource(specs []string) bool {
+	return slices.ContainsFunc(specs, isSplitDeploySource)
+}
+
+func isSplitDeploySource(spec string) bool {
+	return !strings.HasPrefix(spec, ".") && !strings.HasPrefix(spec, "/") && strings.Contains(spec, "/.github/workflows/")
+}
+
 func parseSplitDeployment(cmd *cobra.Command, spec, target string) (*splitDeployment, error) {
 	source, ref, _ := strings.Cut(spec, "@")
 	repo, file, ok := strings.Cut(source, "/.github/workflows/")
 	name, md := strings.CutSuffix(file, ".md")
 	if !ok || !md || !validSplitRepo(repo) || ValidateWorkflowName(name) != nil ||
 		gitutil.ValidateGitRef(ref) != nil || !isSafeGitRefName(ref) || strings.ContainsAny(ref, "@${}") {
-		return nil, errors.New("--split requires owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
+		return nil, errors.New("split workflow source must be owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
 	}
 	callerName, _ := cmd.Flags().GetString("name")
 	if callerName == "" {
@@ -180,7 +186,7 @@ func parseSplitDeployment(cmd *cobra.Command, spec, target string) (*splitDeploy
 	}
 	slug, host := repoutil.NormalizeRepoForAPI(target)
 	if target != "" && !validSplitRepo(slug) {
-		return nil, errors.New("--split requires a valid [host/]owner/repo target")
+		return nil, errors.New("split deployment requires a valid [host/]owner/repo target")
 	}
 	d := &splitDeployment{repo: repo, path: ".github/workflows/" + callerName + ".lock.yml", host: host}
 	path := ".github/workflows/" + name + ".lock.yml"

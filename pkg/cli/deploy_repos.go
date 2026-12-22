@@ -19,17 +19,15 @@ import (
 var deployRepoHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
 
 func deployToRepos(ctx context.Context, cmd *cobra.Command, targets, workflows []string, opts AddOptions, coolDown time.Duration) error {
-	if split, _ := cmd.Flags().GetBool("split"); split {
-		if err := validateStaticSplitDeployOptions(cmd, workflows); err != nil {
-			return err
-		}
+	if err := validateStaticSplitDeployOptions(cmd, workflows); err != nil {
+		return err
 	}
 	defaultHost := ghcli.RequestHost(ctx)
 	if defaultHost == "" {
 		defaultHost = "github.com"
 	}
 	var sources []string
-	if split, _ := cmd.Flags().GetBool("split"); split {
+	if hasSplitDeploySource(workflows) {
 		for _, spec := range workflows {
 			repo, _, _ := strings.Cut(spec, "/.github/workflows/")
 			sources = append(sources, strings.ToLower(repo))

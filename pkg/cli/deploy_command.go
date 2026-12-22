@@ -35,11 +35,11 @@ By default, the command clones the target repository, updates existing workflows
 
 Repeat --repo or quote an organization pattern such as 'team/service-*'. Each repository gets at most one pull request. Use --json for events including created pull request URLs.
 
-With --split, specify one or more owner/repo/.github/workflows/name.md sources. The published lock and caller uses: reference default to the current Git branch. Set --split-ref for all unqualified sources or append @ref to pin an individual source. Compatible callers need no pull request. Use --split-events to select a subset of events common to all sources.
+Specify owner/repo/.github/workflows/name.md to deploy callers for published split workflows. The published lock and caller uses: reference default to the current Git branch. Set --split-ref for all unqualified sources or append @ref to pin an individual source. Compatible callers need no pull request. Use --split-events to select a subset of events common to all sources.
 
 The --create-pull-request flag and its hidden --pr alias do not control PR creation; one is required with --auto-merge.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/ci-doctor --repo owner/repo
-  ` + string(constants.CLIExtensionPrefix) + ` deploy --split owner/central/.github/workflows/triage.md@v1 --repo owner/app --split-events issues
+  ` + string(constants.CLIExtensionPrefix) + ` deploy owner/central/.github/workflows/triage.md@v1 --repo owner/app --split-events issues
   ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/repo-assist githubnext/agentics/ci-doctor --repo owner/repo --force
   ` + string(constants.CLIExtensionPrefix) + ` deploy ./my-workflow.md --repo owner/repo
   ` + string(constants.CLIExtensionPrefix) + ` deploy ./my-workflow.md --repo owner/repo --create-pull-request --auto-merge
@@ -129,9 +129,8 @@ func validateDeployArgs(cmd *cobra.Command, args []string) error {
 }
 
 func registerDeployFlags(cmd *cobra.Command) {
-	cmd.Flags().Bool("split", false, "Deploy only callers for published reusable workflows")
-	cmd.Flags().String("split-ref", "", "Default source and caller ref for --split (defaults to the current Git branch; explicit @ref takes precedence)")
-	cmd.Flags().StringSlice("split-events", nil, "Comma-separated subset of published events for the caller (requires --split)")
+	cmd.Flags().String("split-ref", "", "Default source and caller ref for a split workflow source (defaults to the current Git branch; explicit @ref takes precedence)")
+	cmd.Flags().StringSlice("split-events", nil, "Comma-separated subset of published events for the split workflow caller")
 	cmd.Flags().StringArrayP("repo", "r", nil, "Target [HOST/]owner/repo or quoted 'owner/repo*' pattern (repeatable). Required unless --org is provided")
 	cmd.Flags().BoolP("json", "j", false, "Report deployment events and created pull request URLs as a JSON array on stdout")
 	cmd.Flags().StringP("name", "n", "", "Specify name for the added workflow (without .md extension)")

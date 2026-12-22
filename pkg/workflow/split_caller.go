@@ -173,7 +173,7 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 		return nil, err
 	}
 	if m == nil || m.SplitRole != "callee" || m.SplitFormatVersion != splitFormatVersion {
-		return nil, errors.New("expected a compatible central lock published with compile --split")
+		return nil, errors.New("expected a compatible central lock published from a workflow with split: true")
 	}
 	var deps SplitDependencies
 	c, err := verifyPublishedSplit(callee, m, &deps)

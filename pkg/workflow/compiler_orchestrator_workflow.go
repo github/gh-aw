@@ -175,6 +175,13 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		}
 	}
 	frontmatter := ctx.frontmatter.Frontmatter
+	parsedFrontmatter, err := ParseFrontmatterConfig(frontmatter)
+	if err != nil {
+		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	if parsedFrontmatter.Split != nil {
+		c.split = *parsedFrontmatter.Split
+	}
 	imports := engineSetup.importsResult.Frontmatters
 	workflowPolicy, err := resolveWorkflowPolicy(frontmatter, imports)
 	if err != nil {
@@ -199,12 +206,13 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
 	}
-	toolsResult, err := c.processToolsAndMarkdown(
+	toolsResult, err := c.processToolsAndMarkdownWithFrontmatter(
 		ctx.frontmatter,
 		ctx.cleanPath,
 		ctx.markdownDir,
 		engineSetup,
 		prompt.InlinedImports,
+		parsedFrontmatter,
 	)
 	if err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)

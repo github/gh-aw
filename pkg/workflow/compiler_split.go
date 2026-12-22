@@ -37,7 +37,7 @@ func prepareSplitWorkflow(data *WorkflowData) (*WorkflowData, error) {
 		return nil, errors.New("split compilation does not support safe-outputs.request-continuation.route: dispatch because the target would run in the consumer repository; use request-continuation: true for an advisory continuation")
 	}
 	if feature := unsupportedSplitFeature(data); feature != "" {
-		return nil, fmt.Errorf("split compilation does not support %s; remove it or compile with --split=false", feature)
+		return nil, fmt.Errorf("split compilation does not support %s; remove it from the workflow", feature)
 	}
 	result := *data
 	// No consumer Markdown exists. The mandatory contract gate replaces the
@@ -228,7 +228,7 @@ const splitProtocol = "github-event/dispatch-by-name/secrets-by-name/no-outputs/
 func splitInterface(events map[string]any, secrets []string) (splitCall, error) {
 	call := splitCall{Inputs: map[string]splitInput{}, Secrets: map[string]splitSecret{}}
 	if _, declared := events["workflow_call"]; declared {
-		return call, errors.New("--split generates its own on.workflow_call entry point; remove the existing workflow_call trigger or compile without --split")
+		return call, errors.New("split: true generates its own on.workflow_call entry point; remove the existing workflow_call trigger")
 	}
 	if len(events) == 0 {
 		return call, errors.New("split compilation needs at least one consumer event")
@@ -374,7 +374,7 @@ const splitGate = `
         run: |
           set -eu
           if [[ "$RECEIVED_SIGNATURE" != "$EXPECTED_SIGNATURE" || "$RECEIVED_FORMAT" != "$EXPECTED_FORMAT" || "|$ALLOWED_EVENTS|" != *"|$GITHUB_EVENT_NAME|"* ]]; then
-            printf '::error::SPLIT_CONTRACT_INCOMPATIBLE caller=%%q callee=%%q expected=%%q/%%q received=%%q/%%q event=%%q; redeploy the caller with gh aw deploy --split\n' "$CALLER" "$CALLEE" "$EXPECTED_FORMAT" "$EXPECTED_SIGNATURE" "$RECEIVED_FORMAT" "$RECEIVED_SIGNATURE" "$GITHUB_EVENT_NAME"
+            printf '::error::SPLIT_CONTRACT_INCOMPATIBLE caller=%%q callee=%%q expected=%%q/%%q received=%%q/%%q event=%%q; redeploy the caller with gh aw deploy\n' "$CALLER" "$CALLEE" "$EXPECTED_FORMAT" "$EXPECTED_SIGNATURE" "$RECEIVED_FORMAT" "$RECEIVED_SIGNATURE" "$GITHUB_EVENT_NAME"
             exit 1
           fi
           printf 'callee=%%s\nsha=%%s\n' "$CALLEE" "$CALLEE_SHA" >> "$GITHUB_OUTPUT"
