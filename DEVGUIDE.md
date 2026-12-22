@@ -1078,6 +1078,14 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+Keep job eligibility separate from step conditions in `evals`. Workflow
+questions alone require agent success. A routing judge alone can also run
+after failure, with pull request eligibility checked on the job. In a shared
+job, pass the success condition to preparation, Decisions and parsing (which
+keeps `always()`), and the pull request condition to the judge. This lets
+eligible failures reach the judge without asking workflow questions. Render
+these conditions with the steps instead of editing finished YAML.
+
 For a value known only after jobs are built, give the generated step its own
 fragment and record a named slot with the environment insertion point.
 Adaptive routing fills that slot after runner timeouts and dependencies are
