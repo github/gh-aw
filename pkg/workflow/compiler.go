@@ -277,6 +277,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	}
 	if mode != "" {
 		c.actionMode = mode
+		c.refs.actionMode = mode
 	}
 
 	if err := c.validateCodexCompatibility(engines, workflowData); err != nil {

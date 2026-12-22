@@ -43,6 +43,20 @@ func TestAgenticWorkflowsWriteToolsSchema(t *testing.T) {
 	}
 }
 
+func TestAgenticWorkflowsActionModeOverride(t *testing.T) {
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	c.actionMode = ActionModeRelease
+	data := workflowDataWithAgenticWorkflows()
+	data.WorkflowPolicy.Features = map[string]any{"action-mode": "dev"}
+	build := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	require.NoError(t, build.validateWorkflowData(build.engineBinding, data, "workflow.md"))
+	renderer := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: build.pinServices()})(true)
+	var output strings.Builder
+	renderer.RenderAgenticWorkflowsMCP(&output)
+	require.Contains(t, output.String(), constants.DevModeGhAwImage)
+}
+
 func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeDev, ActionModeRelease, ActionModeScript, ActionModeAction} {
 		for _, format := range []string{"json", "toml"} {
