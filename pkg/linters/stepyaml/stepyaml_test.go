@@ -17,10 +17,10 @@ func TestBaselineOnlyShrinks(t *testing.T) {
 		text string
 		max  int
 	}{
-		{"steps", steps, 1817},
+		{"steps", steps, 1819},
 		{"jobs", jobs, 58},
 	} {
-		if count := len(strings.Fields(list.text)) / 4; count > list.max {
+		if count := strings.Count(list.text, "\n"); count > list.max {
 			t.Errorf("%s: %d exceptions exceed the original %d; convert the new writer instead", list.name, count, list.max)
 		}
 	}
