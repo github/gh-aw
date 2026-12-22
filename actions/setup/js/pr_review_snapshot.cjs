@@ -38,7 +38,7 @@ function routerSnapshot(runtime) {
   const aw = parseInboundAwContext(runtime.payload?.inputs?.aw_context);
   const marked = [aw?.command_name, aw?.trigger_label].some(marker => typeof marker === "string" && marker.trim());
   const snapshot = aw?.pr_snapshot;
-  if (!marked || aw.item_type !== "pull_request" || !snapshot) return null;
+  if (!marked || aw.item_type !== "pull_request" || !["open", "closed"].includes(snapshot?.state)) return null;
   return { number: Number(aw.item_number), state: snapshot.state, head: { sha: snapshot.head_sha }, base: { sha: snapshot.base_sha } };
 }
 

@@ -70,6 +70,7 @@ describe("review snapshot verification", () => {
     ["a user's direct dispatch", {}, "octocat"],
     ["no command or label marker", { command_name: "" }, "github-actions[bot]"],
     ["another pull request", { item_number: "43" }, "github-actions[bot]"],
+    ["a state other than open or closed", { pr_snapshot: { head_sha: head, base_sha: base, state: "" } }, "github-actions[bot]"],
   ])("fails closed on %s", async (_label, awContext, actor) => {
     expect(await publishDispatched(awContext, actor)).toMatchObject({ success: false, error: expect.stringContaining("needs head and base SHAs") });
     expect(pulls.createReview).not.toHaveBeenCalled();
