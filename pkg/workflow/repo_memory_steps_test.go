@@ -211,7 +211,7 @@ func TestRepoMemoryFilterStepEmptyBothFieldsSkipsFilter(t *testing.T) {
 		ID:                "default",
 		AllowedExtensions: []string{},
 		FileGlob:          []string{},
-	}, "/tmp/gh-aw/repo-memory/default", "repo-memory", "")
+	}, "/tmp/gh-aw/repo-memory/default", "repo-memory", "", getActionPin)
 
 	assert.Empty(t, stepID, "No filter step id should be returned when both fields are empty slices")
 	assert.Empty(t, builder.String(), "No filter step should be emitted when both fields are empty slices")
@@ -442,7 +442,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	var restore strings.Builder
 	newJobBuilderCompiler().generateRepoMemorySteps(&restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Validate repo-memory baseline (default)")
-	generateRepoMemoryBaselineValidationSteps(&restore, data)
+	newJobBuilderCompiler().generateRepoMemoryBaselineValidationSteps(&restore, data)
 	restoreYAML := restore.String()
 	assert.Less(t, strings.Index(restoreYAML, "Clone repo-memory branch (default)"), strings.Index(restoreYAML, "Validate repo-memory baseline (default)"))
 	assert.Contains(t, restoreYAML, "validateRepoMemoryBaseline(core)")

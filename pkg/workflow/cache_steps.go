@@ -12,7 +12,7 @@ import (
 )
 
 // generateCacheSteps generates cache steps for the workflow based on cache configuration
-func generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *WorkflowData, verbose bool, readOnly ...bool) {
+func (c *compilerInputs) generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *WorkflowData, verbose bool, readOnly ...bool) {
 	if data.Cache == "" {
 		return
 	}
@@ -29,15 +29,15 @@ func generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *Wor
 	}
 	for i, cache := range caches {
 		if forceRestoreOnly {
-			writeCacheStepWithAction(builder, cache, i, len(caches), "actions/cache/restore")
+			c.writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache/restore", nil)
 		} else if IsDetectionJobEnabled(data.SafeOutputs) {
 			// Match the runner's trigger-scoped cache-write boundary, including
 			// workflows that mix trusted and low-trust events.
 			trusted := cacheWriteAllowedCondition()
-			writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache", trusted)
-			writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache/restore", &conditions.NotNode{Child: trusted})
+			c.writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache", trusted)
+			c.writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache/restore", &conditions.NotNode{Child: trusted})
 		} else {
-			writeCacheStep(builder, cache, i, len(caches))
+			c.writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache", nil)
 		}
 	}
 }
@@ -81,21 +81,13 @@ func normalizeCacheStepArray(cacheArray []any) []map[string]any {
 	return caches
 }
 
-func writeCacheStep(builder *strings.Builder, cache map[string]any, idx int, total int) {
-	writeCacheStepWithAction(builder, cache, idx, total, "actions/cache")
-}
-
-func writeCacheStepWithAction(builder *strings.Builder, cache map[string]any, idx int, total int, action string) {
-	writeConditionalCacheStep(builder, cache, idx, total, action, nil)
-}
-
-func writeConditionalCacheStep(builder *strings.Builder, cache map[string]any, idx, total int, action string, condition conditions.ConditionNode) {
+func (c *compilerInputs) writeConditionalCacheStep(builder *strings.Builder, cache map[string]any, idx, total int, action string, condition conditions.ConditionNode) {
 	stepName := resolveCacheStepName(cache, idx, total)
 	fmt.Fprintf(builder, "      - name: %s\n", stepName)
 	if condition != nil {
 		builder.WriteString("        if: ${{ " + RenderCondition(condition) + " }}\n")
 	}
-	fmt.Fprintf(builder, "        uses: %s\n", getActionPin(action))
+	fmt.Fprintf(builder, "        uses: %s\n", c.getActionPin(action))
 	builder.WriteString("        with:\n")
 	writeCacheStepValue(builder, "key", cache["key"])
 	writeCachePath(builder, cache["path"])

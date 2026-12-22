@@ -131,6 +131,7 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 	inputs.stringInput = inputs.stringInput || (workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual())
 	inputs.engineBinding = engines
 	inputs.workflowReads = workflowReadRecorder{}
+	inputs.federatedMintPin = ""
 	return &compilation{compilerInputs: inputs, compileState: compileState{
 		sandboxedSteps: sandboxedStepExpansion{count: workflowData.SandboxedAgentStepCount},
 		cache:          &buildCache{}, pins: &pinEvidence{},
