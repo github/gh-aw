@@ -129,6 +129,7 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
+		stepSlots:      preStepsAt(0), // App mint or checkout is always first.
 		Needs:          needs,
 	}
 

@@ -234,6 +234,8 @@ jobs:
       - uses: actions/checkout@v7
 ```
 
+Placement does not determine whether a job accepts hooks. A hook does not create a missing generated job or add steps to a reusable workflow call. When a generated job accepts `pre-steps` but has no framework setup, they run before the first checkout or GitHub App token creation, whichever comes first. If neither occurs, they run at the end.
+
 When imports define the same `jobs.<job-id>.setup-steps` or `jobs.<job-id>.pre-steps`, gh-aw merges that field deterministically: imported steps run first, then main-workflow steps. The two fields stay separate; `setup-steps` are never folded into `pre-steps` or vice versa.
 
 ## Jobs and Steps

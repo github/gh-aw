@@ -140,7 +140,11 @@ func (setup setupResult) preStepSlots() []jobStepSlot {
 	if len(setup.steps) == 0 {
 		return nil
 	}
-	return []jobStepSlot{{name: builtinPreStepsSlot, before: len(setup.steps)}}
+	return preStepsAt(len(setup.steps))
+}
+
+func preStepsAt(before int) []jobStepSlot {
+	return []jobStepSlot{{name: builtinPreStepsSlot, before: before}}
 }
 
 func (job *Job) addSetup(setup setupResult) {

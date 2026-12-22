@@ -404,6 +404,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 		if authorizationRequired {
 			setup := c.buildSafeOutputsSetupSteps(in.engines, data)
+			job.stepSlots = preStepsAt(len(steps) + len(setup.steps))
 			steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
 			job.setup = setup.requirements
 		}
@@ -418,6 +419,9 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			condition = gate
 		}
 		if mintApp {
+			if !authorizationRequired {
+				job.stepSlots = preStepsAt(len(steps))
+			}
 			if jobConfig.GitHubToken != "" {
 				return nil, fmt.Errorf("safe-outputs.jobs.%s: configure only one of github-app or github-token", normalizedJobName)
 			}
@@ -484,6 +488,10 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 						return nil, fmt.Errorf("failed to pin action for step in safe job %s: %w", normalizedJobName, err)
 					}
 
+					if job.stepSlots == nil && (isCheckoutAction(pinnedStep.Uses) || strings.HasPrefix(strings.ToLower(pinnedStep.Uses), "actions/create-github-app-token@")) {
+						job.stepSlots = preStepsAt(len(steps))
+					}
+
 					// Convert back to map for YAML generation
 					stepYAML, err := ConvertStepToYAML(pinnedStep.ToMap())
 					if err != nil {
@@ -505,6 +513,9 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)...)
 		}
 		job.Steps = steps
+		if job.stepSlots == nil {
+			job.stepSlots = preStepsAt(len(steps))
+		}
 
 		if authorizationRequired && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), jobConfig.Staged) {
 			if jobConfig.Permissions["id-token"] == "none" || jobConfig.RawPermissions == "read-all" {
