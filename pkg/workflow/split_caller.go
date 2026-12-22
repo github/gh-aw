@@ -72,8 +72,7 @@ func hasSplitGuard(condition string) bool {
 	if condition == guard+" }}" {
 		return true
 	}
-	if strings.HasPrefix(condition, guard+" && needs.pre_activation.outputs.activated == 'true'") {
-		rest := strings.TrimPrefix(condition, guard+" && needs.pre_activation.outputs.activated == 'true'")
+	if rest, ok := strings.CutPrefix(condition, guard+" && needs.pre_activation.outputs.activated == 'true'"); ok {
 		if rest == " }}" {
 			return true
 		}
