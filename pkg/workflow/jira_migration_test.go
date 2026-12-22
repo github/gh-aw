@@ -208,7 +208,7 @@ func TestJiraMigrationEffectInputBoundaries(t *testing.T) {
 
 func TestJiraMigrationRejectsNonOriginSite(t *testing.T) {
 	t.Parallel()
-	for _, site := range []string{`""`, "https://api.atlassian.com/ex/jira/00000000-0000-4000-8000-000000000001"} {
+	for _, site := range []string{`""`, "https://api.atlassian.com/ex/jira/00000000-0000-4000-8000-000000000001", `'https://approved.atlassian.net\evil.example'`} {
 		t.Run(site, func(t *testing.T) {
 			header := strings.Replace(jiraEmbeddedImport, "site: https://approved.atlassian.net", "site: "+site, 1)
 			_, _, _, err := parseJiraMigrationWorkflow(t, header+"safe-outputs:\n  jira-add-comment:\n")

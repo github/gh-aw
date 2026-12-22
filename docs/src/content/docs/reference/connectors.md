@@ -814,9 +814,9 @@ inputs empty for review instead of adopting specimen defaults.
 Jira and Linear destinations are bound only from exact authored literals or reviewed import inputs:
 
 - **Jira**: `site` comes from an exact HTTPS-origin `JIRA_BASE_URL` literal. `projects`,
-  `issue-types`, and `issues` must already be granted on the import. If `JIRA_USER_EMAIL` or
-  `JIRA_API_TOKEN` is present, `rest-writer-secret` must name one secret containing
-  `base64(email:api-token)`.
+  `issue-types`, and `issues` must already be granted on the import when needed.
+  `rest-writer-secret` must explicitly name one secret containing `base64(email:api-token)`,
+  including when the legacy credentials were implicit.
 - **Linear**: lowercase UUID literals in `team-id`, `project-id`, or `target` become `teams`,
   `projects`, or `issues` grants. Creation without a project becomes `linear-create-issue-in-team`,
   and a single `title` or `body` update flag selects the matching sparse updater. Without
@@ -826,8 +826,9 @@ Otherwise, `gh aw fix` writes nothing and reports a guided error. The error list
 and includes an example import. This also applies to placeholders written by earlier releases. The
 codemod never reads `vars.*` or secrets, never substitutes connector specimen defaults, and never
 drops a legacy destination option. Do not copy `vars.LINEAR_TEAM_ID` into `create-team-secret`;
-that input names a secret for project-scoped trusted creation. `max`, `staged`, and `samples` are
-preserved. Workflows that already import a connector without legacy options are left unchanged.
+that input names a secret for project-scoped trusted creation. `max` and `staged` are preserved.
+Linear samples with legacy fixed destinations require manual review of the connector arguments.
+Workflows that already import a connector without legacy options are left unchanged.
 
 The create operation requires team, project, title, and body. The team-only creator omits the project.
 Updates replace both title and body, while sparse selectors replace one field. Explicit clearing uses

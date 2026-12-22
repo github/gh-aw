@@ -13,14 +13,11 @@ import (
 )
 
 var (
-	connectorSecretName      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	linearLowercaseUUID      = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	jiraProjectKeyPattern    = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
-	jiraIssueKeyPattern      = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[1-9][0-9]*$`)
-	legacyJiraEnvNames       = []string{"JIRA_BASE_URL", "JIRA_PROJECT_KEY", "JIRA_USER_EMAIL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_TOKEN"}
-	legacyJiraCredentialEnvs = []string{"JIRA_USER_EMAIL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_TOKEN"}
-	legacyLinearEnvNames     = []string{"GH_AW_LINEAR_TOKEN", "LINEAR_TEAM_ID", "LINEAR_PROJECT_ID"}
-	legacyLinearOptions      = map[string][]string{
+	connectorSecretName   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	linearLowercaseUUID   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	jiraProjectKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	jiraIssueKeyPattern   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[1-9][0-9]*$`)
+	legacyLinearOptions   = map[string][]string{
 		"linear-create-issue": {"team-id", "project-id"},
 		"linear-add-comment":  {"target"},
 		"linear-update-issue": {"target", "title", "body"},
@@ -55,6 +52,12 @@ func (p *connectorMigrationPlan) block(input, example, format string, args ...an
 // grant binds a single-item allowlist from an exact legacy literal, or accepts an existing reviewed grant.
 // It returns false when neither source establishes the destination.
 func (p *connectorMigrationPlan) grant(inputs map[string]any, key, literal string, source string) bool {
+	if value, exists := inputs[key]; exists && !isConnectorInputPlaceholder(value) {
+		if !hasConnectorGrant(inputs, key) || len(invalidListItems(value, linearLowercaseUUID)) > 0 {
+			p.block(key, "", "the existing %s grant must contain only lowercase UUIDs; review and correct it", key)
+			return true
+		}
+	}
 	if literal != "" {
 		want := []any{literal}
 		if pending, exists := p.inputs[key]; exists && !reflect.DeepEqual(pending, want) {
@@ -158,18 +161,15 @@ func describeLegacyValue(value any) string {
 
 func isConnectorSiteOrigin(value string) bool {
 	parsed, err := url.Parse(value)
-	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil &&
+	return err == nil && strings.HasPrefix(value, "https://") && parsed.Hostname() != "" && parsed.User == nil &&
+		!strings.ContainsAny(parsed.Host, "*\\") &&
 		!strings.ContainsAny(value, "?#") && (parsed.Path == "" || parsed.Path == "/")
 }
 
 func planJiraMigration(f *codemod.Frontmatter, imported bool, inputs map[string]any, selected []string) (*connectorMigrationPlan, bool) {
 	plan := newConnectorMigrationPlan()
 	plan.placeholders = connectorPlaceholders(inputs, "site", "issue-types", "projects", "issues")
-	hasLegacyEnv := slices.ContainsFunc(legacyJiraEnvNames, func(name string) bool {
-		_, _, found := legacyEnvValue(f, name)
-		return found
-	})
-	if imported && !hasLegacyEnv && len(plan.placeholders) == 0 {
+	if imported && len(plan.placeholders) == 0 {
 		return plan, false
 	}
 
@@ -188,20 +188,17 @@ func planJiraMigration(f *codemod.Frontmatter, imported bool, inputs map[string]
 		if !hasConnectorGrant(inputs, "issue-types") {
 			plan.block("issue-types", "[<Approved issue type name>]", "legacy jira-create-issue let the agent choose any issue type; bind the exact approved type names (the connector's Task specimen default is not applied)")
 		}
-	} else if !hasConnectorGrant(inputs, "issues") {
+	}
+	existingWrites := slices.ContainsFunc(selected, func(output string) bool { return output != "jira-create-issue" })
+	if existingWrites && !hasConnectorGrant(inputs, "issues") {
 		plan.block("issues", "[<APPROVED-ISSUE-KEY>]", "legacy %s could target any issue the token can reach; the connector writes only to exact approved issue keys", strings.Join(selected, ", "))
-	} else if invalid := invalidListItems(inputs["issues"], jiraIssueKeyPattern); len(invalid) > 0 {
+	} else if existingWrites && len(invalidListItems(inputs["issues"], jiraIssueKeyPattern)) > 0 {
+		invalid := invalidListItems(inputs["issues"], jiraIssueKeyPattern)
 		plan.block("issues", "", "%v are not exact Jira issue keys (for example APP-123)", invalid)
 	}
 
-	var credentials []string
-	for _, name := range legacyJiraCredentialEnvs {
-		if _, path, found := legacyEnvValue(f, name); found {
-			credentials = append(credentials, path)
-		}
-	}
-	if secret, ok := inputs["rest-writer-secret"].(string); len(credentials) > 0 && (!ok || !connectorSecretName.MatchString(strings.TrimSpace(secret))) {
-		plan.block("rest-writer-secret", "<SECRET_NAME>", "legacy credentials (%s) are separate values; the REST writer needs one Actions secret containing base64(account-email:api-token) without the Basic prefix. Create it, then bind its name explicitly (even JIRA_REST_BASIC_AUTH) to confirm it", strings.Join(credentials, ", "))
+	if secret, ok := inputs["rest-writer-secret"].(string); !ok || !connectorSecretName.MatchString(strings.TrimSpace(secret)) {
+		plan.block("rest-writer-secret", "<SECRET_NAME>", "legacy credentials are separate values; the REST writer needs one Actions secret containing base64(account-email:api-token) without the Basic prefix. Create it, then bind its name explicitly (even JIRA_REST_BASIC_AUTH) to confirm it")
 	}
 	return plan, true
 }
@@ -209,7 +206,11 @@ func planJiraMigration(f *codemod.Frontmatter, imported bool, inputs map[string]
 func planJiraSite(f *codemod.Frontmatter, plan *connectorMigrationPlan, inputs map[string]any) {
 	if site, ok := inputs["site"].(string); ok && strings.TrimSpace(site) != "" {
 		if !isConnectorSiteOrigin(strings.TrimSpace(site)) {
-			plan.block("site", "", "%q is not an exact HTTPS origin without credentials, path, query or fragment", site)
+			plan.block("site", "", "the existing site is not an exact HTTPS origin without credentials, path, query or fragment")
+		} else if value, _, found := legacyEnvValue(f, "JIRA_BASE_URL"); found {
+			if literal, ok := authoredLiteral(value); ok && isConnectorSiteOrigin(literal) && !strings.EqualFold(strings.TrimSuffix(site, "/"), strings.TrimSuffix(literal, "/")) {
+				plan.block("site", "", "the existing site differs from legacy JIRA_BASE_URL; reconcile the approved Jira origins before migration")
+			}
 		}
 		return
 	}
@@ -222,9 +223,9 @@ func planJiraSite(f *codemod.Frontmatter, plan *connectorMigrationPlan, inputs m
 	literal, isLiteral := authoredLiteral(value)
 	switch {
 	case !isLiteral:
-		plan.block("site", example, "legacy %s is %s, which is resolved only at runtime; gh aw fix does not read repository variables or secrets. Confirm the value and bind the exact approved Jira Cloud HTTPS origin. An Atlassian API gateway URL such as https://api.atlassian.com/ex/jira/<cloud-id> is not a site origin", path, describeLegacyValue(value))
+		plan.block("site", example, "legacy %s is resolved only at runtime; gh aw fix does not read repository variables or secrets. Confirm the value and bind the exact approved Jira Cloud HTTPS origin. An Atlassian API gateway URL such as https://api.atlassian.com/ex/jira/<cloud-id> is not a site origin", path)
 	case !isConnectorSiteOrigin(literal):
-		plan.block("site", example, "legacy %s %q is not an exact HTTPS origin; the connector calls Jira REST paths on the site origin, so a gateway, path-prefixed or non-HTTPS URL is not equivalent. Bind the approved site origin after review", path, literal)
+		plan.block("site", example, "legacy %s is not an exact HTTPS origin; the connector calls Jira REST paths on the site origin, so a gateway, path-prefixed or non-HTTPS URL is not equivalent. Bind the approved site origin after review", path)
 	default:
 		plan.inputs["site"] = literal
 	}
@@ -242,7 +243,14 @@ func invalidListItems(value any, pattern *regexp.Regexp) []string {
 
 func planLinearMigration(f *codemod.Frontmatter, imported bool, inputs map[string]any, selected []string) (*connectorMigrationPlan, bool, error) {
 	plan := newConnectorMigrationPlan()
-	plan.placeholders = connectorPlaceholders(inputs, "teams", "projects", "issues", "writer-secret")
+	placeholderKeys := []string{"writer-secret"}
+	if slices.Contains(selected, "linear-create-issue") {
+		placeholderKeys = append(placeholderKeys, "teams", "projects")
+	}
+	if slices.Contains(selected, "linear-add-comment") || slices.Contains(selected, "linear-update-issue") {
+		placeholderKeys = append(placeholderKeys, "issues")
+	}
+	plan.placeholders = connectorPlaceholders(inputs, placeholderKeys...)
 	options := map[string]map[string]any{}
 	hasLegacyOption := false
 	for _, output := range selected {
@@ -255,19 +263,18 @@ func planLinearMigration(f *codemod.Frontmatter, imported bool, inputs map[strin
 			}
 		}
 	}
-	hasLegacyEnv := slices.ContainsFunc(legacyLinearEnvNames, func(name string) bool {
-		_, _, found := legacyEnvValue(f, name)
-		return found
-	})
 	_, hasToken := f.Lookup("safe-outputs", "linear-token")
-	if imported && !hasToken && !hasLegacyOption && !hasLegacyEnv && len(plan.placeholders) == 0 {
+	if imported && !hasToken && !hasLegacyOption && len(plan.placeholders) == 0 {
 		return plan, false, nil
 	}
 
 	if err := planLinearWriterSecret(f, plan, inputs, hasToken); err != nil {
 		return nil, false, err
 	}
-	if slices.Contains(selected, "linear-create-issue") {
+	createOptions := options["linear-create-issue"]
+	_, legacyTeam := createOptions["team-id"]
+	_, legacyProject := createOptions["project-id"]
+	if slices.Contains(selected, "linear-create-issue") && (!imported || legacyTeam || legacyProject || slices.Contains(plan.placeholders, "teams") || slices.Contains(plan.placeholders, "projects")) {
 		planLinearCreate(f, plan, inputs, options["linear-create-issue"])
 	}
 	for _, output := range []string{"linear-add-comment", "linear-update-issue"} {
@@ -283,10 +290,22 @@ func planLinearWriterSecret(f *codemod.Frontmatter, plan *connectorMigrationPlan
 		if _, err := addLegacyLinearTokenInput(f, "linear", plan.inputs); err != nil {
 			return err
 		}
+		if value, path, found := legacyEnvValue(f, "GH_AW_LINEAR_TOKEN"); found {
+			text, ok := value.(string)
+			if !ok || !connectorSecretReference.MatchString(text) || connectorSecretReference.ReplaceAllString(text, "$1") != plan.inputs["writer-secret"] {
+				plan.block("writer-secret", "", "legacy linear-token conflicts with %s; reconcile the secret names before migration", path)
+			}
+		}
 		plan.transferToken = true
 		return nil
 	}
 	if !isConnectorInputPlaceholder(inputs["writer-secret"]) {
+		if value, path, found := legacyEnvValue(f, "GH_AW_LINEAR_TOKEN"); found {
+			text, ok := value.(string)
+			if !ok || !connectorSecretReference.MatchString(text) || connectorSecretReference.ReplaceAllString(text, "$1") != inputs["writer-secret"] {
+				plan.block("writer-secret", "", "the existing writer-secret conflicts with legacy %s; reconcile the secret names before migration", path)
+			}
+		}
 		return nil
 	}
 	if value, path, found := legacyEnvValue(f, "GH_AW_LINEAR_TOKEN"); found {
@@ -305,6 +324,9 @@ func planLinearWriterSecret(f *codemod.Frontmatter, plan *connectorMigrationPlan
 
 func planLinearCreate(f *codemod.Frontmatter, plan *connectorMigrationPlan, inputs, options map[string]any) {
 	const output = "linear-create-issue"
+	if samples, exists := options["samples"]; exists && !isConnectorInputPlaceholder(samples) {
+		plan.block("", "", "safe-outputs.%s.samples require review: add the connector's required destination arguments to each sample and remove the legacy creation options manually", output)
+	}
 	teamValue, teamPath, hasTeam := legacyLinearOption(f, options, output, "team-id", "LINEAR_TEAM_ID")
 	teamLiteral, isTeamLiteral := authoredLiteral(teamValue)
 	if !hasTeam {
@@ -334,9 +356,6 @@ func planLinearCreate(f *codemod.Frontmatter, plan *connectorMigrationPlan, inpu
 		}
 		return
 	}
-	if hasConnectorGrant(inputs, "projects") {
-		return
-	}
 	// Legacy creation without a project is team-only creation.
 	const destination = "linear-create-issue-in-team"
 	if _, exists := f.Lookup("safe-outputs", destination); exists {
@@ -353,8 +372,11 @@ func planLinearIssueTarget(f *codemod.Frontmatter, plan *connectorMigrationPlan,
 		plan.removeOption(options, output, "target")
 		if literal, ok := authoredLiteral(target); ok && linearLowercaseUUID.MatchString(literal) {
 			plan.grant(inputs, "issues", literal, path)
-		} else if !plan.grant(inputs, "issues", "", "") {
+		} else if !plan.grant(inputs, "issues", "", "") || len(normalizeConnectorList(inputs["issues"])) != 1 {
 			plan.block("issues", "[<lowercase issue UUID>]", "legacy %s %s is not a lowercase issue UUID literal; an identifier such as ENG-123 must be resolved to its UUID (issue-references alone do not grant writes). Bind the reviewed issue's lowercase UUID in issues", path, describeLegacyValue(target))
+		}
+		if _, hasSamples := options["samples"]; hasSamples {
+			plan.block("", "", "safe-outputs.%s.samples require review: add the connector's required issue-id to each sample and remove the legacy target manually", output)
 		}
 	} else if !plan.grant(inputs, "issues", "", "") {
 		plan.block("issues", "[<lowercase issue UUID>]", "legacy %s had no fixed target; the connector writes only to exact approved issue UUIDs", output)
@@ -362,12 +384,17 @@ func planLinearIssueTarget(f *codemod.Frontmatter, plan *connectorMigrationPlan,
 	if output != "linear-update-issue" {
 		return
 	}
-	_, title := options["title"]
-	_, body := options["body"]
-	if title {
+	titleValue, hasTitle := options["title"]
+	bodyValue, hasBody := options["body"]
+	title, titleOK := titleValue.(bool)
+	body, bodyOK := bodyValue.(bool)
+	if (hasTitle && !titleOK) || (hasBody && !bodyOK) || ((hasTitle || hasBody) && !title && !body) {
+		plan.block("", "", "safe-outputs.%s title and body must be boolean flags with at least one enabled; review the update policy", output)
+	}
+	if hasTitle {
 		plan.removeOption(options, output, "title")
 	}
-	if body {
+	if hasBody {
 		plan.removeOption(options, output, "body")
 	}
 	destination := ""

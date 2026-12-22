@@ -37,7 +37,7 @@ func TestLegacyConnectorImportsCodemod(t *testing.T) {
 		{"linear team-only creation", "safe-outputs:\n  linear-create-issue:\n    team-id: " + team + "\n    max: 3\n    staged: true\n",
 			[]any{map[string]any{"uses": "connector:linear", "with": map[string]any{"writer-secret": "LINEAR_API_KEY", "teams": []any{team}}}},
 			map[string]any{"linear-create-issue-in-team": map[string]any{"max": uint64(3), "staged": true}}},
-		{"jira", "imports:\n  - uses: connector:jira\n    with: {projects: [APP], issue-types: [Task], issues: [APP-1], rest-writer-secret: JIRA_WRITE}\nsafe-outputs:\n  env:\n    JIRA_BASE_URL: https://acme.atlassian.net\n    JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}\n  jira-create-issue:\n  jira-update-issue: {}\n  jira-add-comment: {staged: true}\n  jira-add-label:\n",
+		{"jira", "imports:\n  - uses: connector:jira\n    with: {site: '', projects: [APP], issue-types: [Task], issues: [APP-1], rest-writer-secret: JIRA_WRITE}\nsafe-outputs:\n  env:\n    JIRA_BASE_URL: https://acme.atlassian.net\n    JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}\n  jira-create-issue:\n  jira-update-issue: {}\n  jira-add-comment: {staged: true}\n  jira-add-label:\n",
 			[]any{map[string]any{"uses": "connector:jira", "with": map[string]any{"projects": []any{"APP"}, "issue-types": []any{"Task"}, "issues": []any{"APP-1"}, "rest-writer-secret": "JIRA_WRITE", "site": "https://acme.atlassian.net"}}},
 			map[string]any{"env": map[string]any{"JIRA_BASE_URL": "https://acme.atlassian.net", "JIRA_API_TOKEN": "${{ secrets.JIRA_API_TOKEN }}"}, "jira-create-issue": nil, "jira-update-issue": map[string]any{}, "jira-add-comment": map[string]any{"staged": true}, "jira-add-label": nil}},
 		{"ado", "safe-outputs:\n  ado-create-work-item:\n  ado-update-work-item:\n  ado-comment-on-work-item: {max: 2} # keep selection\n  ado-assign-work-item:\n  ado-link-work-items:\n",
@@ -46,8 +46,8 @@ func TestLegacyConnectorImportsCodemod(t *testing.T) {
 		{"existing import", "imports:\n  - common.md # keep import\n  - uses: .github/workflows/connectors/linear.md\n    with:\n      issues: [" + issue + "]\nsafe-outputs:\n  linear-add-comment:\n  linear-token: ${{ secrets.LINEAR_CUSTOM }} # rotated quarterly\n",
 			[]any{"common.md", map[string]any{"uses": ".github/workflows/connectors/linear.md", "with": map[string]any{"issues": []any{issue}, "writer-secret": "LINEAR_CUSTOM"}}},
 			map[string]any{"linear-add-comment": nil}},
-		{"remote import", "imports:\n  - uses: github/gh-aw/.github/workflows/connectors/jira.md@abcdef\n    with: {projects: [APP], issue-types: [Bug]}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net/'}\n  jira-create-issue:\n",
-			[]any{map[string]any{"uses": "github/gh-aw/.github/workflows/connectors/jira.md@abcdef", "with": map[string]any{"projects": []any{"APP"}, "site": "https://acme.atlassian.net/", "issue-types": []any{"Bug"}}}},
+		{"remote import", "imports:\n  - uses: github/gh-aw/.github/workflows/connectors/jira.md@abcdef\n    with: {site: '', projects: [APP], issue-types: [Bug], rest-writer-secret: JIRA_WRITE}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net/'}\n  jira-create-issue:\n",
+			[]any{map[string]any{"uses": "github/gh-aw/.github/workflows/connectors/jira.md@abcdef", "with": map[string]any{"projects": []any{"APP"}, "site": "https://acme.atlassian.net/", "issue-types": []any{"Bug"}, "rest-writer-secret": "JIRA_WRITE"}}},
 			map[string]any{"env": map[string]any{"JIRA_BASE_URL": "https://acme.atlassian.net/"}, "jira-create-issue": nil}},
 		{"relative import", "imports:\n  - uses: ./connectors/linear.md\n    with: {teams: [" + team + "]}\nsafe-outputs:\n  linear-update-issue: {target: " + issue + ", title: true, max: 2}\n  linear-token: ${{ secrets.CUSTOM }}\n",
 			[]any{map[string]any{"uses": "./connectors/linear.md", "with": map[string]any{"teams": []any{team}, "issues": []any{issue}, "writer-secret": "CUSTOM"}}},
@@ -297,12 +297,12 @@ func TestLegacyConnectorImportsCodemodGuidedMigrations(t *testing.T) {
 			partial:  "---\nimports:\n  - uses: connector:jira\n    with:\n      issue-types: []\n      site: \"\"\n" + header + jiraOutputs + jiraBody,
 			reviewed: "---\nimports:\n  - uses: connector:jira\n    with:\n      issue-types: [Task]\n      site: https://acme.atlassian.net\n      projects: [APP]\n      rest-writer-secret: JIRA_REST_BASIC_AUTH\n" + header + jiraOutputs + jiraBody,
 			blockers: []string{
-				"site: legacy safe-outputs.env.JIRA_BASE_URL is \"${{ vars.JIRA_BASE_URL }}\", which is resolved only at runtime",
+				"site: legacy safe-outputs.env.JIRA_BASE_URL is resolved only at runtime",
 				"An Atlassian API gateway URL such as https://api.atlassian.com/ex/jira/<cloud-id> is not a site origin",
 				"projects: legacy jira-create-issue let the agent choose any project key",
 				"JIRA_PROJECT_KEY (\"${{ vars.JIRA_PROJECT_KEY }}\") was only prompt context",
 				"issue-types: legacy jira-create-issue let the agent choose any issue type",
-				"rest-writer-secret: legacy credentials (safe-outputs.env.JIRA_USER_EMAIL, safe-outputs.env.JIRA_API_TOKEN) are separate values",
+				"rest-writer-secret: legacy credentials are separate values",
 				"base64(account-email:api-token)",
 				"site: https://<your-site>.atlassian.net",
 			},
@@ -378,11 +378,21 @@ func TestLegacyConnectorImportsCodemodDestinationBlockers(t *testing.T) {
 		{"linear untargeted comment", "safe-outputs:\n  linear-add-comment:\n", "had no fixed target"},
 		{"linear rename collision", "safe-outputs:\n  linear-update-issue: {target: " + team + ", title: true}\n  linear-update-issue-title:\n", "linear-update-issue-title already exists"},
 		{"linear env token", "safe-outputs:\n  env: {GH_AW_LINEAR_TOKEN: literal}\n  linear-add-comment: {target: " + team + "}\n", "is not a single secrets.NAME reference"},
-		{"jira gateway", "imports:\n  - uses: connector:jira\n    with: {issues: [APP-1]}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://api.atlassian.com/ex/jira/abc'}\n  jira-add-comment:\n", "is not an exact HTTPS origin; the connector calls Jira REST paths on the site origin"},
+		{"linear invalid grant", "imports:\n  - uses: connector:linear\n    with: {issues: [ENG-123]}\nsafe-outputs:\n  linear-add-comment: {target: '${{ vars.ISSUE }}'}\n", "grant must contain only lowercase UUIDs"},
+		{"linear multiple targets", "imports:\n  - uses: connector:linear\n    with: {issues: [" + team + ", " + other + "]}\nsafe-outputs:\n  linear-add-comment: {target: ENG-123}\n", "must be resolved to its UUID"},
+		{"linear disabled fields", "safe-outputs:\n  linear-update-issue: {target: " + team + ", title: false, body: false}\n", "at least one enabled"},
+		{"linear nonboolean field", "safe-outputs:\n  linear-update-issue: {target: " + team + ", title: hello}\n", "must be boolean flags"},
+		{"linear conflicting env token", "imports:\n  - uses: connector:linear\n    with: {writer-secret: NEW}\nsafe-outputs:\n  env: {GH_AW_LINEAR_TOKEN: '${{ secrets.OLD }}'}\n  linear-add-comment: {target: " + team + "}\n", "conflicts with legacy safe-outputs.env.GH_AW_LINEAR_TOKEN"},
+		{"linear comment samples", "safe-outputs:\n  linear-add-comment:\n    target: " + team + "\n    samples: [{body: hello}]\n", "samples require review"},
+		{"linear create samples", "safe-outputs:\n  linear-create-issue:\n    team-id: " + team + "\n    samples: [{title: hello}]\n", "samples require review"},
+		{"jira gateway", "imports:\n  - uses: connector:jira\n    with: {site: '', issues: [APP-1]}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://api.atlassian.com/ex/jira/abc'}\n  jira-add-comment:\n", "is not an exact HTTPS origin; the connector calls Jira REST paths on the site origin"},
 		{"jira no site", "safe-outputs:\n  jira-add-label:\n", "no legacy JIRA_BASE_URL literal was authored"},
 		{"jira untargeted", "safe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-update-issue:\n", "issues: legacy jira-update-issue could target any issue"},
 		{"jira project grant", "imports:\n  - uses: connector:jira\n    with: {site: '', projects: [app], issue-types: [Task]}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-create-issue:\n", "[app] are not exact Jira project keys"},
-		{"jira site path", "imports:\n  - uses: connector:jira\n    with: {site: 'https://acme.atlassian.net/jira', issues: [APP-1]}\nsafe-outputs:\n  env: {JIRA_API_TOKEN: x}\n  jira-add-comment:\n", `"https://acme.atlassian.net/jira" is not an exact HTTPS origin`},
+		{"jira site path", "imports:\n  - uses: connector:jira\n    with: {site: 'https://acme.atlassian.net/jira', issues: []}\nsafe-outputs:\n  env: {JIRA_API_TOKEN: x}\n  jira-add-comment:\n", "the existing site is not an exact HTTPS origin"},
+		{"jira conflict", "imports:\n  - uses: connector:jira\n    with: {site: 'https://other.atlassian.net', issues: []}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-add-comment:\n", "differs from legacy JIRA_BASE_URL"},
+		{"jira implicit credential", "safe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-add-comment:\n", "rest-writer-secret: legacy credentials are separate"},
+		{"jira mixed writes", "imports:\n  - uses: connector:jira\n    with: {site: '', projects: [APP], issue-types: [Task], rest-writer-secret: JIRA_WRITE}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-create-issue:\n  jira-add-comment:\n", "issues: legacy"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			content := "---\n" + test.header + "---\nBody\n"
@@ -401,6 +411,8 @@ func TestLegacyConnectorImportsCodemodSkipsReviewedConnectorWorkflows(t *testing
 	for _, header := range []string{
 		"imports:\n  - uses: connector:jira\n    with: {projects: [APP]}\nsafe-outputs:\n  jira-create-issue:\n",
 		"imports:\n  - connector:linear\nsafe-outputs:\n  linear-add-comment:\n",
+		"imports:\n  - uses: connector:linear\n    with: {issues: [33333333-3333-4333-8333-333333333333], teams: []}\nsafe-outputs:\n  env: {LINEAR_TEAM_ID: OTHER}\n  linear-add-comment:\n",
+		"imports:\n  - uses: connector:jira\n    with: {site: 'https://other.atlassian.net'}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-add-comment:\n",
 	} {
 		content := "---\n" + header + "---\nBody\n"
 		parsed, err := parser.ExtractFrontmatterFromContent(content)
@@ -409,6 +421,55 @@ func TestLegacyConnectorImportsCodemodSkipsReviewedConnectorWorkflows(t *testing
 		require.NoError(t, err)
 		assert.False(t, applied)
 		assert.Equal(t, content, result)
+	}
+}
+
+func TestLegacyConnectorReviewFixes(t *testing.T) {
+	t.Parallel()
+	const id = "33333333-3333-4333-8333-333333333333"
+	for _, test := range []struct {
+		name, header, want string
+	}{
+		{"sparse update", "safe-outputs:\n  linear-update-issue: {target: " + id + ", title: false, body: true}\n", "linear-update-issue-body:"},
+		{"team only with project grant", "imports:\n  - uses: connector:linear\n    with: {projects: [" + id + "]}\nsafe-outputs:\n  linear-create-issue: {team-id: " + id + "}\n", "linear-create-issue-in-team:"},
+		{"retained env", "safe-outputs:\n  env: {LINEAR_TEAM_ID: 66666666-6666-4666-8666-666666666666}\n  linear-create-issue: {team-id: " + id + ", project-id: " + id + "}\n", "linear-create-issue:"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			content := "---\n" + test.header + "---\nBody\n"
+			parsed, err := parser.ExtractFrontmatterFromContent(content)
+			require.NoError(t, err)
+			result, applied, err := getLegacyConnectorImportsCodemod().Apply(content, parsed.Frontmatter)
+			require.NoError(t, err)
+			require.True(t, applied)
+			assert.Contains(t, result, test.want)
+			updated, err := parser.ExtractFrontmatterFromContent(result)
+			require.NoError(t, err)
+			repeated, applied, err := getLegacyConnectorImportsCodemod().Apply(result, updated.Frontmatter)
+			require.NoError(t, err)
+			assert.False(t, applied)
+			assert.Equal(t, result, repeated)
+		})
+	}
+}
+
+func TestLegacyJiraSiteOriginSafety(t *testing.T) {
+	t.Parallel()
+	for _, origin := range []string{
+		"HTTPS://acme.atlassian.net",
+		"https://*.atlassian.net",
+		`https://acme.atlassian.net\@other.example`,
+		"https://" + strings.Repeat("x", 5) + ":" + strings.Repeat("y", 8) + "@acme.atlassian.net",
+	} {
+		t.Run(origin, func(t *testing.T) {
+			content := "---\nsafe-outputs:\n  env:\n    JIRA_BASE_URL: '" + origin + "'\n  jira-add-comment:\n---\nBody\n"
+			parsed, err := parser.ExtractFrontmatterFromContent(content)
+			require.NoError(t, err)
+			result, applied, err := getLegacyConnectorImportsCodemod().Apply(content, parsed.Frontmatter)
+			require.ErrorContains(t, err, "is not an exact HTTPS origin")
+			assert.NotContains(t, err.Error(), origin)
+			assert.False(t, applied)
+			assert.Equal(t, content, result)
+		})
 	}
 }
 
@@ -431,7 +492,7 @@ func TestLegacyConnectorImportsCodemodObjectImports(t *testing.T) {
 }
 
 func TestLegacyConnectorImportsCodemodReusesShortName(t *testing.T) {
-	content := "---\nimports:\n  - uses: connector:jira\n    with:\n      issues: [APP-1]\nsafe-outputs:\n  env:\n    JIRA_BASE_URL: https://acme.atlassian.net\n  jira-add-comment:\n---\nBody\n"
+	content := "---\nimports:\n  - uses: connector:jira\n    with:\n      site: ''\n      issues: [APP-1]\n      rest-writer-secret: JIRA_WRITE\nsafe-outputs:\n  env:\n    JIRA_BASE_URL: https://acme.atlassian.net\n  jira-add-comment:\n---\nBody\n"
 	parsed, err := parser.ExtractFrontmatterFromContent(content)
 	require.NoError(t, err)
 	result, applied, err := getLegacyConnectorImportsCodemod().Apply(content, parsed.Frontmatter)
@@ -443,6 +504,6 @@ func TestLegacyConnectorImportsCodemodReusesShortName(t *testing.T) {
 	require.Len(t, imports, 1)
 	entry := imports[0].(map[string]any)
 	assert.Equal(t, "connector:jira", entry["uses"])
-	assert.Equal(t, map[string]any{"issues": []any{"APP-1"}, "site": "https://acme.atlassian.net"}, entry["with"])
+	assert.Equal(t, map[string]any{"issues": []any{"APP-1"}, "site": "https://acme.atlassian.net", "rest-writer-secret": "JIRA_WRITE"}, entry["with"])
 	assert.NotContains(t, result, ".github/workflows/connectors/jira.md")
 }
