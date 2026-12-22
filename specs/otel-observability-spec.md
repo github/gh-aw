@@ -354,6 +354,12 @@ the bounded model are described below.
 
 The bounded TLA+ model in `specs/otel/WorkloadIdentity.tla` describes these
 security and failure properties for both providers, including negative controls.
+Its `TokenLifetime` invariant bounds Azure refresh to one proactive and one
+forced refresh, limits refresh to gh-aw-minted Azure tokens in processes with
+the GitHub OIDC request environment, and requires exports that still carry an
+expired or rejected token to be dropped; the `ControlRefresh*` mutations and the
+`WitnessRefresh`, `WitnessForcedRefresh` and `WitnessRefreshFailed` probes cover
+it.
 It models control decisions, not DNS, TLS, a proxy implementation, or the
 behavior of child SDKs. Runtime tests and inspection are required in addition
 to model checking.
@@ -1504,6 +1510,9 @@ which has no release tag, and semantic-conventions v1.45.0.
   isolation, validated HTTPS destinations, redirect restrictions, masking,
   unauthenticated-fallback prevention, and fail-open telemetry behavior remain
   required (§5.9, §15.1, §16.1).
+- **Changed**: The `specs/otel/WorkloadIdentity.tla` model now permits the
+  bounded Azure refresh instead of treating any repeated exchange as a
+  violation, and adds refresh controls and witnesses (§5.9).
 
 - **Corrected**: OTLP endpoint and header exclusion from AWF sandboxes depends on the effective AWF version supporting `--exclude-env` (v0.25.3+); older pins may inherit those variables. Copilot CLI direct export remains conditional on CLI telemetry and endpoint availability and is not guaranteed (§14.3).
 - **Breaking**: GenAI mode is the default (§6.7). Built-in agent spans are `invoke_agent <gen_ai.agent.name>` (`INTERNAL`, sibling of the conclusion span), `gen_ai.usage.input_tokens` includes cache tokens, scope `schemaUrl` is set, and compatibility-only names and metrics are no longer emitted unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`. `gen_ai_v1` and `gen_ai_latest_experimental` remain accepted; `gen_ai_latest_experimental` was previously ignored, so workflows that set only that value also change. Supersedes the version 0.8.0 default-change schedule, including its precondition that semantic-conventions-genai publish a release (§18.1 still pins a commit). §2.3 records this as the only exception to the additive rule, and sections now name GenAI mode and compatibility mode instead of "with/without the opt-in".
