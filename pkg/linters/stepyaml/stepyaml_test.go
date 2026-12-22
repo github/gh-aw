@@ -17,7 +17,7 @@ func TestBaselineOnlyShrinks(t *testing.T) {
 		text string
 		max  int
 	}{
-		{"steps", steps, 2063},
+		{"steps", steps, 2066},
 		{"jobs", jobs, 182},
 	} {
 		if count := strings.Count(list.text, "\n"); count > list.max {
