@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -54,15 +55,15 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 // writes to the same destination without scheduling worker effects.
 func (c *compilerInputs) inspectionResolver(path string, cache *parser.ImportCache) *Compiler {
 	r := c.sourceResolver(fileInputs{path: path, ctx: cache.Context()})
-	r.worker, r.actionPinWarnings = nil, nil
+	r.worker, r.report.ActionPinWarnings, r.report.Defer = nil, nil, nil
 	r.forceStaged = false
 	return r
 }
 
 func (c *compilerInputs) engineResolver(path string, cache *parser.ImportCache) *Compiler {
 	r := c.inspectionResolver(path, cache)
-	r.batchState = newBatchState()
-	r.featureUsage = c.featureUsage
+	r.report.Batch = diagnostics.NewBatch()
+	r.report.FeatureUsage = c.report.FeatureUsage
 	return r
 }
 

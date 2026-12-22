@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"io"
 	"net/http"
 	"os"
@@ -52,11 +53,11 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 	parent.workflowReads.recordRuntimeImport("old.lock.yml")
 	parent.priorManifests["old.lock.yml"] = &lockmanifest.Manifest{}
 	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
-	parent.engineReleaseWarnings = map[string]bool{"old": true}
+	parent.report.EngineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
 	require.NoError(t, os.MkdirAll(filepath.Join(parent.gitRoot, filepath.Dir(RepoConfigFileName)), 0o755))
 	writeWorkflowFile(t, parent.gitRoot, RepoConfigFileName, `{`)
-	parent.writer = io.Discard
+	parent.report.Writer = io.Discard
 	parent.PrepareWorkerBatch()
 	t.Cleanup(parent.FinishWorkerBatch)
 	require.Error(t, parent.repoConfigErr)
@@ -91,12 +92,12 @@ func compilerFields(t *testing.T) []reflect.StructField {
 func TestCompilerResolverFieldOwnership(t *testing.T) {
 	host := newOwnershipTestCompiler(t)
 	host.worker = &deferredWorkflowOutput{}
-	host.writer = host.worker
+	host.report.Writer = host.worker
 	host.federatedMintPin = "old"
-	host.warningCount = 3
-	host.featureUsage["old"] = 2
-	host.tipsShown["old"] = true
-	host.diagnostics = []CompilerDiagnostic{{Path: "old.md"}}
+	host.report.WarningCount = 3
+	host.report.FeatureUsage["old"] = 2
+	host.report.TipsShown["old"] = true
+	host.report.Diagnostics = []CompilerDiagnostic{{Path: "old.md"}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	file := fileInputs{path: "new.md", identifier: "new", repositorySlug: "new/repo", ctx: ctx}
@@ -125,19 +126,25 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 				require.Equal(t, host.repositoryPins, r.repositoryPins)
 			case "engineReleaseNow":
 				require.Equal(t, a.Pointer(), b.Pointer())
-			case "diagnosticSink":
-				require.Same(t, host.worker, r.destination())
+			case "report":
+				require.Same(t, host.worker, r.report.Destination())
+				require.Nil(t, r.report.PermissionWarningShown)
+				if r == parse {
+					require.Equal(t, reflect.ValueOf(host.report.ActionPinWarnings).Pointer(), reflect.ValueOf(r.report.ActionPinWarnings).Pointer())
+				} else {
+					require.Nil(t, r.report.ActionPinWarnings)
+				}
 			case "forceStaged":
 				require.Equal(t, r == parse, r.forceStaged)
-			case "worker", "actionPinWarnings", "configuredModelValidator":
+			case "worker", "configuredModelValidator":
 				if r == parse {
 					require.Equal(t, a.Pointer(), b.Pointer(), name)
 				} else {
 					require.True(t, b.IsZero(), "inspection inherited %s", name)
 				}
-			case "fileTracker", "importRequestBound", "federatedMintPin", "priorManifests", "permissionWarningShown", "allowedDomainsCache":
+			case "fileTracker", "importRequestBound", "federatedMintPin", "priorManifests", "allowedDomainsCache":
 				require.True(t, b.IsZero(), "inherited host state %s", name)
-			case "ctx", "markdownPath", "workflowIdentifier", "repositorySlug", "workflowReads", "batchState":
+			case "ctx", "markdownPath", "workflowIdentifier", "repositorySlug", "workflowReads":
 				// Check these together for each caller below.
 			default:
 				t.Errorf("classify Compiler.%s for parsing and inspection", name)
@@ -150,26 +157,26 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 	require.Equal(t, workflowReadRecorder{paths: map[string]struct{}{file.path: {}}}, parse.workflowReads)
 	require.Zero(t, engine.workflowReads)
 	require.Zero(t, target.workflowReads)
-	require.Zero(t, parse.warningCount)
-	require.Empty(t, parse.diagnostics)
-	require.Empty(t, parse.featureUsage)
-	require.True(t, parse.tipsShown["old"])
-	require.Zero(t, engine.warningCount)
-	require.Empty(t, engine.diagnostics)
-	require.Empty(t, engine.tipsShown)
-	require.Same(t, host.batchState, target.batchState)
-	engine.featureUsage["old"]++
-	parse.warningCount++
-	parse.diagnostics = append(parse.diagnostics, CompilerDiagnostic{Path: file.path})
-	parse.featureUsage["old"]++
-	parse.tipsShown["new"] = true
-	require.Equal(t, 3, host.warningCount)
-	require.Equal(t, 3, host.featureUsage["old"])
-	require.True(t, host.tipsShown["new"])
+	require.Zero(t, parse.report.WarningCount)
+	require.Empty(t, parse.report.Diagnostics)
+	require.Empty(t, parse.report.FeatureUsage)
+	require.True(t, parse.report.TipsShown["old"])
+	require.Zero(t, engine.report.WarningCount)
+	require.Empty(t, engine.report.Diagnostics)
+	require.Empty(t, engine.report.TipsShown)
+	require.Same(t, host.report.Batch, target.report.Batch)
+	engine.report.FeatureUsage["old"]++
+	parse.report.WarningCount++
+	parse.report.Diagnostics = append(parse.report.Diagnostics, CompilerDiagnostic{Path: file.path})
+	parse.report.FeatureUsage["old"]++
+	parse.report.TipsShown["new"] = true
+	require.Equal(t, 3, host.report.WarningCount)
+	require.Equal(t, 3, host.report.FeatureUsage["old"])
+	require.True(t, host.report.TipsShown["new"])
 	host.acceptResolution(parse)
-	require.Equal(t, 4, host.warningCount)
-	require.Equal(t, 4, host.featureUsage["old"])
-	require.Equal(t, []CompilerDiagnostic{{Path: "old.md"}, {Path: file.path}}, host.diagnostics)
+	require.Equal(t, 4, host.report.WarningCount)
+	require.Equal(t, 4, host.report.FeatureUsage["old"])
+	require.Equal(t, []CompilerDiagnostic{{Path: "old.md"}, {Path: file.path}}, host.report.Diagnostics)
 	require.False(t, host.importRequestBound)
 	require.Same(t, host.ctx, host.importCache.Context())
 }
@@ -183,8 +190,12 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		name := field.Name
 		a, b := src.FieldByIndex(field.Index), dst.FieldByIndex(field.Index)
 		switch name {
-		case "diagnosticSink":
-			require.Same(t, worker.worker, worker.destination())
+		case "report":
+			require.Same(t, worker.worker, worker.report.Destination())
+			require.NotNil(t, worker.report.Defer)
+			require.Equal(t, diagnostics.NewBatch(), worker.report.Batch)
+			require.NotEqual(t, reflect.ValueOf(parent.report.ActionPinWarnings).Pointer(), reflect.ValueOf(worker.report.ActionPinWarnings).Pointer())
+			require.NotEqual(t, reflect.ValueOf(parent.report.PermissionWarningShown).Pointer(), reflect.ValueOf(worker.report.PermissionWarningShown).Pointer())
 		case "ctx":
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
 			resolver := parent.GetSharedActionResolver()
@@ -211,15 +222,12 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "engineBinding":
 			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
 			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
-		case "importCache", "priorManifests", "actionPinWarnings",
-			"permissionWarningShown", "allowedDomainsCache", "worker":
+		case "importCache", "priorManifests", "allowedDomainsCache", "worker":
 			require.False(t, b.IsNil(), "missing private state %s", name)
 			require.NotEqual(t, a.Pointer(), b.Pointer(), "shared mutable state %s", name)
 		case "repositoryPins":
 			require.Equal(t, parent.repositoryPins, worker.repositoryPins)
-		case "batchState":
-			require.Equal(t, newBatchState(), worker.batchState)
-			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
+
 		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "importRequestBound", "federatedMintPin":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
@@ -246,7 +254,7 @@ func TestCompilerRemoteImportCancellation(t *testing.T) {
 	c.SetContext(ctx)
 	cancel()
 	const spec = "owner/repo/shared.md@main"
-	err := scanImportedMarkdownFiles(c.diagnosticSink, []string{spec}, c.gitRoot, c.getSharedImportCache())
+	err := scanImportedMarkdownFiles(diagnosticSink(c.report.Sink), []string{spec}, c.gitRoot, c.getSharedImportCache())
 	require.ErrorIs(t, err, context.Canceled)
 
 	source := filepath.Join(c.gitRoot, "remote.md")
@@ -330,7 +338,7 @@ Save the report to /tmp/report.txt.
 		c.recordLowSeverityWarning(path, "after")
 		c.emitTipOnce(path, "shared tip")
 		c.addScheduleWarning(path)
-		c.featureUsage["example"]++
+		c.report.FeatureUsage["example"]++
 		c.IncrementExperimentalWarningCount()
 		data := &WorkflowData{}
 		pins := c.pinServices()

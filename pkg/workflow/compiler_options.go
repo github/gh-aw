@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"io"
 	"maps"
 
@@ -142,9 +143,9 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 				trialLogicalRepoSlug: o.TrialLogicalRepoSlug,
 				split:                o.Split,
 			},
-			engineBinding:  engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
-			diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
-			ctx:            context.Background(), gitRoot: findGitRoot(),
+			engineBinding: engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
+			report:        diagnostics.Reporter{Sink: diagnostics.Sink{Writer: o.DiagnosticSink}},
+			ctx:           context.Background(), gitRoot: findGitRoot(),
 			compilerBuild: build, defaultGHHost: defaultHost,
 			ownerTypeCache: &ownerTypeCache{entries: make(map[string]string)},
 			verbose:        o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
@@ -165,9 +166,9 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 
 // Hosts and workers own their bookkeeping, even when they share lookup services.
 func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
-	c.batchState = newBatchState()
-	c.actionPinWarnings = make(map[string]bool)
-	c.permissionWarningShown = make(map[string]string)
+	c.report.Batch = diagnostics.NewBatch()
+	c.report.ActionPinWarnings = make(map[string]bool)
+	c.report.PermissionWarningShown = make(map[string]string)
 	c.allowedDomainsCache = make(map[string]allowedDomain)
 	c.priorManifests = make(map[string]*lockmanifest.Manifest, len(prior))
 	maps.Copy(c.priorManifests, prior)

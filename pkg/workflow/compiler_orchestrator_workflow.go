@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -65,8 +66,8 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 
 	r := c.sourceResolver(file)
 	r.configuredModelValidator = c.configuredModelValidator
-	r.batchState = newBatchState()
-	r.tipsShown = c.tipsShown
+	r.report.Batch = diagnostics.NewBatch()
+	r.report.TipsShown = c.report.TipsShown
 	if r.worker != nil && file.path != "" {
 		r.workflowReads.recordPath(file.path)
 	}
@@ -81,7 +82,7 @@ func (c *compilerInputs) sourceResolver(file fileInputs) *Compiler {
 	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
 	r.workflowReads = workflowReadRecorder{}
 	r.federatedMintPin = ""
-	r.priorManifests, r.permissionWarningShown, r.allowedDomainsCache = nil, nil, nil
+	r.priorManifests, r.report.PermissionWarningShown, r.allowedDomainsCache = nil, nil, nil
 	return r
 }
 
@@ -89,8 +90,8 @@ func (c *compilerInputs) sourceResolver(file fileInputs) *Compiler {
 func (c *Compiler) acceptResolution(r *Compiler) {
 	c.importRequestBound = false
 	c.importCache.SetContext(c.ctx)
-	c.addFileContribution(r.fileContribution)
-	c.diagnostics = append(c.diagnostics, r.diagnostics...)
+	c.report.AddFileContribution(r.report.FileContribution)
+	c.report.Diagnostics = append(c.report.Diagnostics, r.report.Diagnostics...)
 	c.workflowReads = r.workflowReads
 	c.collectWorkflowReads()
 }

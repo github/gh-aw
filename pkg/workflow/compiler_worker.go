@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 
 	"errors"
 	"fmt"
@@ -36,7 +37,7 @@ func (c *Compiler) CloneForWorker() *Compiler {
 		compilerInputs: compilerInputs{
 			buildSettings: c.buildSettings,
 			engineBinding: c.newEngineBinding(),
-			worker:        out, diagnosticSink: diagnosticSink{writer: out},
+			worker:        out, report: diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
 			compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost,
 			stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
 			engineOverride: c.engineOverride, customOutput: c.customOutput,
@@ -89,11 +90,15 @@ func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
 	})
 }
 
+func (out *deferredWorkflowOutput) deferReport(effect func(*diagnostics.Reporter) error) {
+	out.beforeLint = append(out.beforeLint, func(parent *Compiler) error { return effect(&parent.report) })
+}
+
 // Write copies one formatted diagnostic before the formatter reuses its buffer.
 func (out *deferredWorkflowOutput) Write(p []byte) (int, error) {
 	text := string(p)
 	out.enqueue(func(parent *Compiler) {
-		if _, err := fmt.Fprint(parent.destination(), text); err != nil {
+		if _, err := fmt.Fprint(parent.report.Destination(), text); err != nil {
 			workflowLog.Printf("Failed to replay compiler diagnostic: %v", err)
 		}
 	})
@@ -132,8 +137,8 @@ func (c *compilerInputs) recordDiagnostic(d CompilerDiagnostic) {
 		})
 		return
 	}
-	report := c.reporting()
-	report.diagnostics = append(report.diagnostics, d)
+	report := c.report.Totals()
+	report.Diagnostics = append(report.Diagnostics, d)
 }
 
 // WorkerOutcome retains one attempted file's effects independently of its
@@ -142,7 +147,7 @@ type WorkerOutcome struct {
 	ReadOtherWorkflow bool
 	reads             workflowReadRecorder
 	output            *deferredWorkflowOutput
-	fileContribution
+	contribution      diagnostics.FileContribution
 }
 
 // The import cache reports includes (even from nested inspections) directly
@@ -177,7 +182,7 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 		ReadOtherWorkflow: reads.readOtherWorkflow(),
 		reads:             reads,
 		output:            c.worker,
-		fileContribution:  c.fileContribution,
+		contribution:      c.report.FileContribution,
 	}
 }
 
@@ -191,7 +196,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	if out == nil || c.worker != nil {
 		return false, errors.New("worker outcomes must be merged on the parent compiler")
 	}
-	c.addFileContribution(result.fileContribution)
+	c.report.AddFileContribution(result.contribution)
 	c.actionResolver.MergeActionUsage(&out.actionUsage)
 	for _, replay := range out.beforeLint {
 		if err := replay(c); err != nil {

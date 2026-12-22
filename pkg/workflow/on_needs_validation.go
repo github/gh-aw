@@ -55,7 +55,7 @@ func (c *compilerInputs) validatePromptNeedsAvailableBeforeActivation(data *Work
 	allowed := c.activationDependencySetForPromptNeeds(data)
 	runtimeMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(c.markdownPath, data)
 	promptMarkdown := data.Prompt.MarkdownContent + "\n" + data.Prompt.ImportedMarkdown + "\n" + runtimeMarkdown
-	extractor := newExpressionExtractor(c.diagnosticSink)
+	extractor := newExpressionExtractor(diagnosticSink(c.report.Sink))
 	mappings, err := extractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(promptMarkdown))
 	if err != nil {
 		return err

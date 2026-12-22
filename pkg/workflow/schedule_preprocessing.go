@@ -556,6 +556,6 @@ func (c *Compiler) emitScheduleWarning(warning string) {
 
 // addScheduleWarning adds a warning to the compiler's schedule warnings list
 func (c *Compiler) addScheduleWarning(warning string) {
-	report := c.reporting()
-	report.scheduleWarnings = append(report.scheduleWarnings, warning)
+	report := c.report.Totals()
+	report.ScheduleWarnings = append(report.ScheduleWarnings, warning)
 }

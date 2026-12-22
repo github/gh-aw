@@ -99,7 +99,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	}
 
 	// Warn when github-app.permissions is set in contexts that don't support it
-	warnGitHubAppPermissionsUnsupportedContexts(c.diagnosticSink, workflowData)
+	warnGitHubAppPermissionsUnsupportedContexts(diagnosticSink(c.report.Sink), workflowData)
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")
@@ -191,7 +191,7 @@ Ensure proper audience validation and trust policies are configured.`
 	}
 	if (!c.quiet || c.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
 		if c.batchMode {
-			c.copilotTipNeeded = true
+			c.report.CopilotTipNeeded = true
 		} else {
 			tipMsg := `Tip: set permissions.copilot-requests: write to use GitHub Actions token-based inference with the Copilot engine instead of a personal access token (COPILOT_GITHUB_TOKEN). This option requires that your organization has centralized Copilot billing enabled and may not be available in all organizations. To suppress this tip when using a PAT, set permissions.copilot-requests: none — see https://github.github.com/gh-aw/reference/billing/ for details.`
 			c.emitTipOnce(markdownPath, tipMsg)
@@ -215,10 +215,10 @@ func (c *compilerInputs) emitPermissionWarning(path, fingerprint, message string
 	if fingerprint == "" {
 		fingerprint = message
 	}
-	if c.permissionWarningShown[path] == fingerprint {
+	if c.report.PermissionWarningShown[path] == fingerprint {
 		return
 	}
-	c.permissionWarningShown[path] = fingerprint
+	c.report.PermissionWarningShown[path] = fingerprint
 	if c.worker != nil {
 		c.worker.enqueue(func(parent *Compiler) {
 			parent.emitPermissionWarning(path, fingerprint, message)

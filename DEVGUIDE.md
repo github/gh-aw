@@ -1078,6 +1078,13 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+Pass `*diagnostics.Reporter` from `pkg/workflow/diagnostics` to helpers that
+only report messages. For example, `report.Warning(console.FormatWarningMessage(message))`
+prints and counts a warning. Use `Notice` for uncounted output, `TipOnce` for
+a repeated suggestion, and return the error from `CheckedWarning` when a failed
+write must stop compilation. Use the current operation's reporter so worker
+output is published in file order and discarded attempts stay silent.
+
 Keep job eligibility separate from step conditions in `evals`. Workflow
 questions alone require agent success. A routing judge alone can also run
 after failure, with pull request eligibility checked on the job. In a shared

@@ -25,7 +25,7 @@ func TestGetRepositoryFeaturesLogOnce(t *testing.T) {
 	parent.CloneForWorker().reportRepositoryFeatures(key, repo, features, true)
 	for range 2 {
 		worker := parent.CloneForWorker()
-		_, err := getRepositoryFeaturesOnHost(worker.diagnosticSink, repo, "github.com", true)
+		_, err := getRepositoryFeaturesOnHost(diagnosticSink(worker.report.Sink), repo, "github.com", true)
 		require.NoError(t, err)
 		_, err = parent.MergeBatchState(worker.WorkerOutcome())
 		require.NoError(t, err)

@@ -243,7 +243,7 @@ func TestCompileCheckoutPathIsPrivateOnFailureAndRetry(t *testing.T) {
 			entry := &CheckoutConfig{Repository: "owner/side-repo"}
 			data.Checkout.Entries = []*CheckoutConfig{entry}
 			var diagnostics strings.Builder
-			c.writer = &diagnostics
+			c.report.Writer = &diagnostics
 			for _, fail := range []bool{true, false} {
 				c.requireSelfHosted = fail
 				diagnostics.Reset()

@@ -88,7 +88,7 @@ func (c *compilerInputs) reportCompilerLintDiagnostic(sourcePath string, diagnos
 	if diagnostic.Severity == workflowlint.Error {
 		return errors.New(message)
 	}
-	err := c.writeCheckedDiagnostic("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message))
+	err := c.report.WriteChecked("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message))
 	c.IncrementWarningCount()
 	return err
 }

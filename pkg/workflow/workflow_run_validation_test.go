@@ -111,7 +111,7 @@ func TestWorkflowRunBranchValidation(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.warningCount, compiler.BatchReport().WarningCount)
+			assert.Equal(t, tt.BatchReport().WarningCount, compiler.BatchReport().WarningCount)
 		})
 	}
 }
