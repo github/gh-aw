@@ -80,6 +80,7 @@ func (c *compilerInputs) sourceResolver(file fileInputs) *Compiler {
 	r.ctx, r.markdownPath = file.ctx, file.path
 	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
 	r.workflowReads = workflowReadRecorder{}
+	r.federatedMintPin = ""
 	r.priorManifests, r.permissionWarningShown, r.allowedDomainsCache = nil, nil, nil
 	return r
 }

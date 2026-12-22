@@ -89,7 +89,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 
 	if plan.Cache {
 		var cacheMemorySteps strings.Builder
-		generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
+		c.generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
 		if cacheMemorySteps.Len() > 0 {
 			steps = append(steps, cacheMemorySteps.String())
 		}
@@ -141,7 +141,7 @@ func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *s
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
-func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -150,7 +150,7 @@ func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data
 	tools.Memory = memory.Config{Cache: tools.Memory.Cache}.DryRun()
 	preActivationData := &WorkflowData{Tools: &tools, SafeOutputs: data.SafeOutputs}
 
-	generateCacheMemorySteps(builder, preActivationData)
+	c.generateCacheMemorySteps(builder, preActivationData)
 }
 
 func (c *compilerInputs) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {

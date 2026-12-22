@@ -34,7 +34,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	)
 	steps = append(steps,
 		"      - name: Checkout repository\n",
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
+		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
 		"        with:\n",
 		"          persist-credentials: false\n",
 		"      - name: Reconcile and push ledger changes\n",
