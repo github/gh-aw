@@ -46,11 +46,10 @@ func TestCompilerStartBatch(t *testing.T) {
 	compiler.GetSharedActionPinWarnings()["session-warning"] = true
 	api := &impostorAPI{}
 	resolver.SetReachabilityForTesting(api.call)
-	offline := errors.New("temporarily offline")
 	lookups := 0
 	resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) {
 		lookups++
-		return "", offline
+		return reachSHA, nil
 	})
 
 	for batch := 1; batch <= 2; batch++ {
@@ -61,8 +60,10 @@ func TestCompilerStartBatch(t *testing.T) {
 		require.Same(t, cache, compiler.GetSharedActionCache())
 		require.Same(t, resolver, compiler.GetSharedActionResolver())
 		for range 2 {
-			_, err := resolver.ResolveSHA(t.Context(), reachRepo, "v1")
-			require.ErrorIs(t, err, offline)
+			// Remove the floating alias as a cache save can, leaving only the batch memo.
+			cache.Delete("owner/action", "v1")
+			_, err := resolver.ResolveSHA(t.Context(), "owner/action", "v1")
+			require.NoError(t, err)
 			resolver.CommitReachability(t.Context(), reachRepo, reachSHA)
 		}
 		require.Equal(t, batch, lookups)
