@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -190,7 +191,8 @@ func TestExtractAgentJobStepIDs(t *testing.T) {
 				PostSteps:     tt.postSteps,
 			}
 
-			ids := extractAgentJobStepIDs(workflowData)
+			ids, err := extractAgentJobStepIDs(workflowData)
+			require.NoError(t, err)
 
 			for _, expectedID := range tt.expectedIDs {
 				assert.Contains(t, ids, expectedID, "expected step ID %q to be collected", expectedID)
@@ -199,6 +201,39 @@ func TestExtractAgentJobStepIDs(t *testing.T) {
 				assert.NotContains(t, ids, notExpectedID, "step ID %q should not be collected", notExpectedID)
 			}
 		})
+	}
+}
+
+func TestAgentHookChecks(t *testing.T) {
+	for _, hook := range []string{"setup-steps", "pre-steps"} {
+		for _, source := range []string{"local", "imported"} {
+			t.Run(hook+"/"+source, func(t *testing.T) {
+				dir := t.TempDir()
+				path := filepath.Join(dir, "workflow.md")
+				compile := func(settings, command, prompt string) error {
+					t.Helper()
+					jobs := "jobs:\n  agent:\n    " + hook + ":\n      - id: prepare\n        run: " + command + "\n"
+					if source == "imported" {
+						require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+jobs+"---\n"), 0600))
+						jobs = "imports:\n  - shared.md\n"
+					}
+					content := "---\non: push\npermissions:\n  contents: read\nengine: copilot\n" + settings + jobs + "---\n" + prompt + "\n"
+					require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+					return NewCompiler().CompileWorkflow(path)
+				}
+
+				err := compile("", "echo ready", "Read ${{ steps.prepare.outputs.value }}")
+				require.ErrorContains(t, err, "jobs.agent."+hook)
+				require.ErrorContains(t, err, "prompt-creation time")
+				err = compile("runs-on: arc-scale-set\nrunner:\n  topology: arc-dind\n", "sudo apt-get install gcc", "Build.")
+				require.ErrorContains(t, err, "jobs.agent."+hook)
+				require.ErrorContains(t, err, "root-requiring operations")
+				output := testutil.CaptureStderr(t, func() {
+					require.NoError(t, compile("tools:\n  playwright:\n", "npx playwright install chromium", "Browse."))
+				})
+				assert.Contains(t, output, "use `tools.playwright.browsers` instead")
+			})
+		}
 	}
 }
 
