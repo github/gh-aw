@@ -282,7 +282,7 @@ func TestSafeOutputAuthorizationStagingAndExecutorOIDC(t *testing.T) {
 	})
 	require.NotContains(t, safeoutputs.ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
 	compiler := newJobBuilderCompiler()
-	job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(""), &WorkflowData{SafeOutputs: config}, "agent")
+	job, err := compiler.assembleUploadCodeCoverageJob(compiler.outputInputs(""), &WorkflowData{SafeOutputs: config}, "agent")
 	require.NoError(t, err)
 	require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 	steps := strings.Join(job.stepFragments(), "")

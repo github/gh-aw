@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 )
 
 type appTokenStepKey struct {
@@ -61,6 +62,21 @@ func (origins *appTokenOrigins) merge(other appTokenOrigins) {
 		return
 	}
 	maps.Copy(*origins, other)
+}
+
+type jobActionRefs struct {
+	actionrefs.References
+	federatedPin func() string // Must match the build's pin used by wireCreateTokenJobs.
+}
+
+func (c *compilation) jobRefs() jobActionRefs {
+	return jobActionRefs{References: c.references().generated, federatedPin: c.federatedAppTokenPin}
+}
+
+func (refs jobActionRefs) mint(origins *appTokenOrigins, job string, app *GitHubAppConfig, perms *Permissions, opts appTokenMintOptions) []string {
+	steps := renderAppTokenMint(app, perms, opts, refs.federatedPin)
+	origins.record(job, app, opts.id)
+	return steps
 }
 
 func (c *compilation) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {

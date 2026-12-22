@@ -63,7 +63,7 @@ func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
 		if authorized {
 			data.SafeOutputs.AuthorizationRequirements = map[string]*SafeOutputAuthorization{"upload_code_coverage": {}}
 		}
-		job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+		job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 		require.NoError(t, err)
 		require.NoError(t, c.jobManager.AddJob(job))
 		require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
@@ -129,9 +129,8 @@ func TestBuiltinPreStepsUploads(t *testing.T) {
 			GitHubApp: app, CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{},
 			UploadCodeCoverage: &UploadCodeCoverageConfig{},
 		}}
-		scan, err := c.buildCodeScanningUploadJob(data)
-		require.NoError(t, err)
-		coverage, err := c.buildUploadCodeCoverageJob(c.outputInputs(""), data, "agent")
+		scan := c.assembleCodeScanningUploadJob(data)
+		coverage, err := c.assembleUploadCodeCoverageJob(c.outputInputs(""), data, "agent")
 		require.NoError(t, err)
 		for _, job := range []*Job{scan, coverage} {
 			require.NoError(t, c.jobManager.AddJob(job))

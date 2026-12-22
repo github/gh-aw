@@ -20,7 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"github.com/github/gh-aw/pkg/workflow/permissions"
+
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -1917,35 +1917,24 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildSafeOutputJob(compiler.markdownPath, workflowData, SafeOutputJobConfig{
-		JobName:     "add_comment",
-		StepName:    "Add Comment",
-		StepID:      "add_comment",
-		MainJobName: string(constants.AgentJobName),
-		Script:      "console.log('test')",
-		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{
-			PermissionIssues: PermissionWrite,
-		}),
-		PreSteps: []string{
-			"      - name: Pre setup\n",
-			"        run: echo \"pre\"\n",
-		},
-	})
-
+	workflowData.SafeOutputs.UploadAssets = &UploadAssetsConfig{}
+	job, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.markdownPath), workflowData, string(constants.AgentJobName), false)
 	require.NoError(t, err, "Should successfully build safe output job")
 	require.NotNil(t, job, "Job should not be nil")
 
 	stepsContent := strings.Join(job.stepFragments(), "")
-	preIdx := strings.Index(stepsContent, "Pre setup")
+	preIdx := strings.Index(stepsContent, "List downloaded asset files")
 	tokenIdx := strings.Index(stepsContent, "Generate GitHub App token")
-	scriptIdx := strings.Index(stepsContent, "Add Comment")
+	scriptIdx := strings.Index(stepsContent, "Push assets")
 
 	require.NotEqual(t, -1, preIdx, "Pre-step should be present")
 	require.NotEqual(t, -1, tokenIdx, "GitHub App token step should be present")
 	require.NotEqual(t, -1, scriptIdx, "Main safe-output step should be present")
 
 	assert.Less(t, preIdx, tokenIdx, "Pre-steps should run before GitHub App token minting")
-	assert.Less(t, tokenIdx, scriptIdx, "GitHub App token minting should still happen before the main safe-output step")
+	gitIdx := strings.Index(stepsContent, "Configure Git credentials")
+	assert.Less(t, tokenIdx, gitIdx)
+	assert.Less(t, gitIdx, scriptIdx)
 }
 
 // TestGitHubAppTokenStepWithOTLPHeaders ensures the app token step insertion point
@@ -2418,8 +2407,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 					"SARIF upload step must NOT appear in safe_outputs job")
 
 				// 2. Verify the dedicated upload job is built correctly
-				uploadJob, buildErr := compiler.buildCodeScanningUploadJob(workflowData)
-				require.NoError(t, buildErr, "upload_code_scanning_sarif job should build without error")
+				uploadJob := compiler.assembleCodeScanningUploadJob(workflowData)
 				require.NotNil(t, uploadJob, "upload_code_scanning_sarif job should be created")
 
 				assert.Equal(t, string(constants.UploadCodeScanningJobName), uploadJob.Name,
@@ -2654,8 +2642,7 @@ func TestCreateCodeScanningAlertUploadJobWorkflowCallDependsOnActivation(t *test
 		},
 	}
 
-	uploadJob, err := compiler.buildCodeScanningUploadJob(workflowData)
-	require.NoError(t, err)
+	uploadJob := compiler.assembleCodeScanningUploadJob(workflowData)
 	require.NotNil(t, uploadJob)
 	assert.Equal(t, []string{
 		string(constants.ActivationJobName),

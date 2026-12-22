@@ -107,25 +107,42 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 	if err != nil {
 		return err
 	}
+	checkout := c.generateCheckoutActionsFolder(data)
+	setupRef := c.resolveActionReference("./actions/setup", data)
+	setup := c.generateSetupStepForJob(checkout, commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")
+	var environment string
+	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
+		environment = activation.Environment
+	}
+
+	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: environment}
+	// Every other job must have settled, including jobs that run after conclusion.
+	needs := sliceutil.SortedKeys(jobs.GetAllJobs())
+	job, origins, err := buildCommandFailureStatusJob(c.jobRefs(), setup, placement, data, condition, needs)
+	if err != nil {
+		return err
+	}
+	c.compileState.wildcardAppTokenSteps.merge(origins)
+	return jobs.AddJob(job)
+}
+
+func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placement stateJobPlacement, data *WorkflowData, condition string, needs []string) (*Job, appTokenOrigins, error) {
+	var origins appTokenOrigins
 	perms := commandFailureStatusPermissions(data)
 	jobPerms := permissions.New()
 	jobPerms.Set(PermissionContents, PermissionRead)
 	if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 		jobPerms.Merge(perms)
 	}
-	checkout := c.generateCheckoutActionsFolder(data)
-	setupRef := c.resolveActionReference("./actions/setup", data)
-	setup := c.generateSetupStepForJob(checkout, commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")
 	steps := setup.steps
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
-		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
-			commandFailureStatusJob, app, perms, "", "",
-			"Generate GitHub App token for failure status comment", "activation-app-token",
-		)...)
+		steps = append(steps, refs.mint(&origins, commandFailureStatusJob, app, perms, appTokenMintOptions{
+			name: "Generate GitHub App token for failure status comment", id: "activation-app-token",
+		})...)
 	}
 	steps = append(steps,
 		"      - name: Post command failure status comment\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
+		fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")),
 	)
 	env := &activationJobBuildContext{data: data}
 	addActivationSafeOutputMessagesEnv(env)
@@ -133,11 +150,11 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 	if cmds.Label.Enabled() && (cmds.Label.Decentralized || cmds.Slash.Centralized) {
 		labels, err := json.Marshal(cmds.Label.Names)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		events, err := json.Marshal(FilterLabelCommandEvents(cmds.Label.Events))
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		env.steps = append(env.steps,
 			formatYAMLEnv("          ", "GH_AW_FAILURE_STATUS_LABELS", string(labels)),
@@ -153,25 +170,20 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 	}
 	steps = append(steps,
 		"        with:\n",
-		fmt.Sprintf("          github-token: %s\n", c.resolveActivationToken(data)),
+		fmt.Sprintf("          github-token: %s\n", resolveActivationToken(data)),
 		"          script: |\n",
 		generateCommandFailureStatusScript(),
 	)
-	var environment string
-	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
-		environment = activation.Environment
-	}
-	// Every other job must have settled, including jobs that run after conclusion.
-	return jobs.AddJob(&Job{
+	return &Job{
 		Name:             commandFailureStatusJob,
 		DisplayName:      "Command failure status",
-		RunsOn:           c.formatFrameworkJobRunsOn(data),
+		RunsOn:           placement.runsOn,
 		If:               "${{ " + condition + " }}",
 		actionsCondition: true,
 		Permissions:      jobPerms,
-		Environment:      environment,
-		Needs:            sliceutil.SortedKeys(jobs.GetAllJobs()),
+		Environment:      placement.environment,
+		Needs:            needs,
 		steps:            jobsteps.New(steps),
 		setup:            setup.requirements,
-	})
+	}, origins, nil
 }

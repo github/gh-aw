@@ -43,7 +43,7 @@ func TestAuthorizationCoverageSetupPreservesStagedReport(t *testing.T) {
 			})
 			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: config, Observability: setupTestOIDC()}
-			job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(".github/workflows/report.md"), data, "agent")
+			job, err := compiler.assembleUploadCodeCoverageJob(compiler.outputInputs(".github/workflows/report.md"), data, "agent")
 			require.NoError(t, err)
 			requireSetupParity(t, job)
 			steps := authorizationExecutorSteps(t, job.stepFragments())

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -125,10 +126,14 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 	if err != nil {
 		return err
 	}
-	prefix := artifactPrefixExprForDownstreamJob(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	checkout := c.generateCheckoutActionsFolder(data)
 	setup := c.generateSetupStepForJob(checkout, structuralDiffsJobName, &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")
+	return jobs.AddJob(buildStructuralDiffJob(c.references().generated, setup, data, languages, c.workflowEnvForJobs(data).names))
+}
+
+func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data *WorkflowData, languages string, envNames []string) *Job {
+	prefix := artifactPrefixExprForDownstreamJob(data)
 	steps := setup.steps
 	for _, step := range buildLSPAnalysisSetupSteps(data) {
 		for i, line := range step {
@@ -146,7 +151,7 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		DownloadPath: "${{ runner.temp }}/gh-aw-lsp-input",
 		StepName:     "Download structural diff snapshots",
 		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
-	}, c.getActionPin)...)
+	}, refs.StrictPin)...)
 	crossRunFlag := ""
 	if data.StructuralDiffCrossRunFingerprints() {
 		crossRunFlag = " --cross-run-fingerprints"
@@ -169,7 +174,7 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		"            \"$(command -v node)\" \""+SetupActionDestinationShell+"/lsp_structural_analysis.cjs\""+crossRunFlag+"\n",
 		"      - name: Upload structural diff evidence\n",
 		"        id: upload_structural_evidence\n",
-		"        uses: "+c.getActionPin("actions/upload-artifact")+"\n",
+		"        uses: "+refs.StrictPin("actions/upload-artifact")+"\n",
 		"        with:\n",
 		"          name: "+prefix+structuralDiffsArtifactName+"\n",
 		"          path: ${{ runner.temp }}/gh-aw-lsp-result/structural-diffs.json\n",
@@ -177,11 +182,11 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 	)
 	env := make(map[string]string)
 	// Workflow-wide variables may contain secrets or alter shell/tool startup.
-	for _, name := range c.workflowEnvForJobs(data).names {
+	for _, name := range envNames {
 		env[name] = "''"
 	}
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-	return jobs.AddJob(&Job{
+	return &Job{
 		Name:            structuralDiffsJobName,
 		RunsOn:          "runs-on: ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},
@@ -193,5 +198,5 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		ContinueOnError: new(true),
 		steps:           jobsteps.New(steps),
 		setup:           setup.requirements,
-	})
+	}
 }

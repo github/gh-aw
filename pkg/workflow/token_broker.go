@@ -144,10 +144,14 @@ func tokenBrokerSelfHostedWarning(jobs []string) string {
 
 // The broker derives installation authority from backend policy, never caller permissions.
 func (c *compilation) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string) []string {
+	return renderGitHubBrokerTokenStep(c.getCachedActionPin("actions/github-script"), stepID)
+}
+
+func renderGitHubBrokerTokenStep(pin, stepID string) []string {
 	return []string{
 		"      - name: Request brokered GitHub App credential\n",
 		"        id: " + stepID + "\n",
-		"        uses: " + c.getCachedActionPin("actions/github-script") + "\n",
+		"        uses: " + pin + "\n",
 		"        env:\n",
 		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
 		"        with:\n",
