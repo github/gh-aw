@@ -83,11 +83,15 @@ func scriptModeActionsSourcePath() string {
 //
 // Returns the YAML for the step as a single string (for inclusion in a []string steps slice).
 func (c *compilerInputs) generateRestoreActionsSetupStep() string {
+	return restoreActionsSetupStep(c.getActionPin("actions/checkout"))
+}
+
+func restoreActionsSetupStep(checkout string) string {
 	compilerYamlStepGenerationLog.Print("Generating restore actions setup step")
 	var step strings.Builder
 	step.WriteString("      - name: Restore actions folder\n")
 	step.WriteString("        if: always()\n")
-	step.WriteString("        uses: " + c.getActionPin("actions/checkout") + "\n")
+	step.WriteString("        uses: " + checkout + "\n")
 	step.WriteString("        with:\n")
 	step.WriteString("          repository: github/gh-aw\n")
 	step.WriteString("          sparse-checkout: |\n")

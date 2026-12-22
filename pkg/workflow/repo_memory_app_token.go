@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"strings"
 
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -62,6 +63,12 @@ func repoMemoryAppToken(memory RepoMemoryEntry, level PermissionLevel) string {
 }
 
 func (c *compilation) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []string {
+	steps, tokens := repoMemoryMint(memory, level, jobName, c.federatedAppTokenPin, conditions...)
+	c.compileState.wildcardAppTokenSteps.merge(tokens)
+	return steps
+}
+
+func repoMemoryMint(memory RepoMemoryEntry, level PermissionLevel, jobName string, federatedPin func() string, conditions ...string) ([]string, appTokenOrigins) {
 	app := *repoMemoryGitHubApp(memory, level)
 	// Repo-memory never inherits additional app permissions.
 	app.Permissions = nil
@@ -88,9 +95,17 @@ func (c *compilation) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, le
 		conditions = append(conditions, repoMemoryAppTargetCondition(memory, level))
 	}
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: level})
-	mint := c.buildGitHubAppTokenMintStepForJob(jobName, &app, permissions, repository, memory.TargetRepo,
-		"Generate repo-memory GitHub App token ("+memory.ID+")", repoMemoryAppTokenStepID(memory, level), conditions...)
-	return append(steps, mint...)
+	opts := appTokenMintOptions{
+		name: "Generate repo-memory GitHub App token (" + memory.ID + ")", id: repoMemoryAppTokenStepID(memory, level),
+		fallbackRepoExpr: repository, ownerSourceRepository: memory.TargetRepo, conditions: conditions,
+	}
+	var tokens appTokenOrigins
+	tokens.record(jobName, &app, opts.id)
+	return append(steps, renderAppTokenMint(&app, permissions, opts, federatedPin)...), tokens
+}
+
+func pushMemoryMint(refs actionrefs.References, memory RepoMemoryEntry, level PermissionLevel, conditions ...string) ([]string, appTokenOrigins) {
+	return repoMemoryMint(memory, level, pushRepoMemoryJobName, func() string { return refs.StrictPin(appTokenAction) }, conditions...)
 }
 
 func buildRepoMemoryAppTargetStep(memory RepoMemoryEntry, level PermissionLevel, conditions []string) []string {

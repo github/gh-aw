@@ -604,8 +604,8 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 func TestDriveMemoryUpdateCheckoutStepIDsAreUnique(t *testing.T) {
 	compiler := NewCompiler()
 	steps := strings.Join([]string{
-		compiler.buildDriveMemoryUpdateCheckoutStep(DriveMemoryEntry{ID: "a-b"}, ".gh-aw-drive-memory-a-b"),
-		compiler.buildDriveMemoryUpdateCheckoutStep(DriveMemoryEntry{ID: "a_b"}, ".gh-aw-drive-memory-a_b"),
+		buildDriveMemoryUpdateCheckoutStep(compiler.standaloneSteps().references().generated, DriveMemoryEntry{ID: "a-b"}, ".gh-aw-drive-memory-a-b"),
+		buildDriveMemoryUpdateCheckoutStep(compiler.standaloneSteps().references().generated, DriveMemoryEntry{ID: "a_b"}, ".gh-aw-drive-memory-a_b"),
 	}, "\n")
 
 	assert.Contains(t, steps, "id: checkout_drive_612d62")

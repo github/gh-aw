@@ -1303,6 +1303,11 @@ Prepare setup and runner settings at the compiler boundary. Pass the builder
 only those results and the build's [action references](pkg/workflow/actionrefs)
 for generated steps. Keep engine runs and features out of `actionrefs`.
 
+For a job that saves state, see [buildPushRepoMemoryJob](pkg/workflow/repo_memory_push_job.go).
+The caller resolves dependencies and prepares the daily usage ledger separately.
+The builder inserts the ledger steps between downloads and pushes, then returns
+the job and its generated App token origins for validation.
+
 Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
 Subpackages, including their tests, must not import `pkg/workflow` itself.
 Put compiler compatibility tests in `pkg/workflow` instead. Features and their
