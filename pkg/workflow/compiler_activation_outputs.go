@@ -156,6 +156,8 @@ func (c *compilerInputs) configureActivationNeedsAndCondition(ctx *activationJob
 	}
 }
 
+const activationContentSlot = "activation-content"
+
 // addActivationArtifactUploadStep appends the activation artifact upload step for downstream jobs.
 func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation artifact upload step")
@@ -166,13 +168,20 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 	}
 	c.addActivationInfoArtifactUploadStep(ctx)
 	activationArtifactName := artifactPrefixExprForActivationJob(ctx.data) + constants.ActivationArtifactName.String()
-	ctx.steps = append(ctx.steps, generateStageAmbientFoldersStep(ctx.data)...)
+	ambient := generateStageAmbientFoldersStep(ctx.data)
+	if len(ambient) > 0 {
+		ctx.contentSlot = jobStepSlot{name: activationContentSlot, before: len(ctx.steps)}
+		ctx.steps = append(ctx.steps, ambient...)
+	}
 	ctx.steps = append(ctx.steps,
 		"      - name: Stage prompt files for artifact upload\n",
 		"        run: |\n",
 		"          mkdir -p /tmp/gh-aw/aw-prompts\n",
 		"          cp -a \"${RUNNER_TEMP}/gh-aw/aw-prompts/.\" /tmp/gh-aw/aw-prompts/\n",
 	)
+	if len(ambient) == 0 {
+		ctx.contentSlot = jobStepSlot{name: activationContentSlot, before: len(ctx.steps)}
+	}
 	ctx.steps = append(ctx.steps, "      - name: "+constants.ActivationUploadArtifactStepName+"\n")
 	ctx.steps = append(ctx.steps, "        if: success() || failure()\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")))

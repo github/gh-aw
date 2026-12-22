@@ -60,11 +60,11 @@ func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker
 		"      - name: Redact secrets in logs\n",
 		"      - name: Redact secrets in logs\n        id: redact_secrets\n",
 		1))
-	generateRecoveryEnvelopeValidationStep(yaml, "validate_recovery_envelopes", data, c.getActionPin)
+	generateRecoveryEnvelopeValidationStep(yaml, "validate_recovery_envelopes", "staging uploads", data, c.getActionPin)
 }
 
-func generateRecoveryEnvelopeValidationStep(yaml *strings.Builder, id string, data *WorkflowData, pinAction func(string) string, additionalRoots ...string) {
-	yaml.WriteString("      - name: Validate recovery envelopes before upload\n")
+func generateRecoveryEnvelopeValidationStep(yaml *strings.Builder, id, target string, data *WorkflowData, pinAction func(string) string, additionalRoots ...string) {
+	yaml.WriteString("      - name: Validate recovery envelopes for " + target + "\n")
 	yaml.WriteString("        id: " + id + "\n")
 	yaml.WriteString("        if: always() && " + secretMaskingSuccessCondition(data) + "\n")
 	yaml.WriteString("        uses: " + pinAction("actions/github-script") + "\n")

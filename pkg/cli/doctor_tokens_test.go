@@ -342,6 +342,66 @@ func TestDoctorTokensDiscoverImportedSecretMasking(t *testing.T) {
 	})
 }
 
+func TestDoctorTokensDiscoverImportedPlugins(t *testing.T) {
+	t.Parallel()
+
+	const plugin = `  - plugin: org/imp1-obj@v1.0.0
+    github-token: ${{ secrets.PLUGIN_CRED || secrets.GITHUB_TOKEN }}
+`
+	const imports = "imports: [shared.md]\n"
+	for _, tc := range []struct{ name, main, shared string }{
+		{"main only", "plugins:\n" + plugin, ""},
+		{"import only", imports, "plugins:\n" + plugin},
+		{"both", imports + "plugins:\n" + plugin, "plugins:\n" + plugin},
+		{"ignore unrelated Markdown metadata", imports, "plugins:\n  - github-token: ${{ secrets.UNRELATED_TOKEN }}\n" + plugin},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			file := filepath.Join(root, "main.md")
+			require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\n"+tc.main+"---\nPrompt\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(root, "shared.md"), []byte("---\n"+tc.shared+"---\nShared\n"), 0600))
+
+			checks, err := discoverDoctorTokenValidationsFromFiles(root, []string{file}, parser.NewImportCache(root))
+			require.NoError(t, err)
+			require.Len(t, checks, 1)
+			assert.Equal(t, []string{"PLUGIN_CRED"}, checks[0].Secrets, checks[0].Message)
+		})
+	}
+
+	t.Run("App fields retain name filtering in imports", func(t *testing.T) {
+		t.Parallel()
+		const app = `plugins:
+  - plugin: org/example@v1
+    github-app:
+      client-id: ${{ secrets.APP_ID_TOKEN }}
+      private-key: ${{ secrets.APP_KEY_PAT }}
+      owner: ${{ secrets.APP_OWNER }}
+`
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(filepath.Join(root, "shared.md"), []byte("---\n"+app+"---\nShared\n"), 0600))
+		for _, declaration := range []string{app, imports} {
+			require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\n"+declaration+"---\nPrompt\n"), 0600))
+			names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+			require.NoError(t, err)
+			assert.Equal(t, []string{"APP_ID_TOKEN", "APP_KEY_PAT"}, names)
+		}
+	})
+
+	t.Run("malformed declaration identifies the import", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\n"+imports+"---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "shared.md"), []byte("---\nplugins:\n  - plugin: org/example@v1\n    github-token: ${{ inputs.bad }}\n---\nShared\n"), 0600))
+
+		_, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.ErrorContains(t, err, "shared.md")
+		require.ErrorContains(t, err, "plugins[0].github-token")
+	})
+}
+
 func TestDoctorTokensDiscoverImportedCheckout(t *testing.T) {
 	t.Parallel()
 

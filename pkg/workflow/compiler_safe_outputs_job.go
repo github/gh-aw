@@ -10,6 +10,8 @@ import (
 
 var consolidatedSafeOutputsJobLog = logger.New("workflow:compiler_safe_outputs_job")
 
+const safeOutputsTokenSlot = "safe-outputs-tokens"
+
 // assembleConsolidatedSafeOutputsJob builds a single job containing all safe output operations
 // as separate steps within that job. This reduces the number of jobs in the workflow
 // while maintaining observability through distinct step names, IDs, and outputs.
@@ -120,9 +122,6 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
 	job.Steps = append(job.Steps, c.buildSafeOutputsSetupSteps(engines, data)...)
 	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
-	if !isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
-		c.appendSharedPRCheckoutSteps(job, data)
-	}
 	if c.workQueueProjectsIssues(data) {
 		job.Steps = append(job.Steps, c.workQueueProjectorTokenSteps(data, "safe_outputs")...)
 	}
@@ -130,9 +129,11 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	if err != nil {
 		return err
 	}
+	// Controls can consume the token before checkout. Handler selection later
+	// determines whether this job and its tokens are needed at all.
+	job.stepSlots = append(job.stepSlots, jobStepSlot{name: safeOutputsTokenSlot, before: len(job.Steps)})
 	job.Steps = append(job.Steps, controls...)
-	if isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
-		consolidatedSafeOutputsJobLog.Print("Adding shared checkout step for PR operations after claim reconciliation")
+	if usesPatchesAndCheckouts(data.SafeOutputs) {
 		c.appendSharedPRCheckoutSteps(job, data)
 	}
 
@@ -287,7 +288,9 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		job.insertLegacySteps(c.preambleTokenStepBoundary(opts.in.engines, job.Steps, data, agentArtifactPrefix), preambleTokenSteps)
+		if err := job.insertStepsAtSlot(safeOutputsTokenSlot, preambleTokenSteps); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	job.Steps = c.appendFinalSafeOutputSteps(opts.in.order, data, job.Steps, agentArtifactPrefix)

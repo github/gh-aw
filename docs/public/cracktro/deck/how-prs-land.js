@@ -5,7 +5,6 @@ window.CracktroDeck.slide({
     // How PRs land: measured time-to-merge and lines-changed distributions of merged gh-aw PRs, split by origin
     resetIndex();
     const NS = "http://www.w3.org/2000/svg";
-    const nf = new Intl.NumberFormat("en-US");
     // origins: workflow PRs, Copilot from a workflow-written issue, from a human-written issue, with no linked issue, other
     const ORIG = [
       ["workflow PRs", "#e2c5ff"],
@@ -58,7 +57,7 @@ window.CracktroDeck.slide({
       svg.setAttribute("class", "land-svg");
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
       svg.setAttribute("role", "img");
-      svg.setAttribute("aria-label", `${c.title} for ${nf.format(18137)} merged gh-aw pull requests, stacked by origin`);
+      svg.setAttribute("aria-label", `${c.title} for ${window.CracktroMeasurements.format({ value: 18137 })} merged gh-aw pull requests, stacked by origin`);
       const slot = (W - CX) / c.bins.length,
         bw = slot * 0.62;
       let g = [];

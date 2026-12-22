@@ -20,6 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -205,17 +206,6 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 			}
 		})
 	}
-	t.Run("preamble offset includes the conditional staging block", func(t *testing.T) {
-		compiler := newJobBuilderCompiler()
-		before := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
-		after := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
-			Scripts: map[string]*SafeScriptConfig{"provider.upload-attachment": stagedFileScript},
-		}}
-		state := &safeOutputsHandlerOutputsAndActionState{}
-		compiler.appendUploadArtifactStagingDownloadStep(after, "", state)
-		assert.Equal(t, len(state.steps),
-			compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, after, "")-compiler.calculatePreambleInsertIndex(compiler.engineBinding, nil, before, ""))
-	})
 	t.Run("no staged-file consumer emits no download", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
 		state := &safeOutputsHandlerOutputsAndActionState{}
@@ -2896,6 +2886,70 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 	})
 }
 
+func TestSafeOutputsTokenOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name                                string
+		mode                                ActionMode
+		push, broker, staging, masks, queue bool
+	}{
+		{name: "create PR", mode: ActionModeRelease},
+		{name: "create PR with staging", mode: ActionModeDev, staging: true, masks: true},
+		{name: "brokered push with staging", mode: ActionModeRelease, push: true, broker: true, staging: true},
+		{name: "push without controls", mode: ActionModeScript, push: true, queue: true, masks: true},
+		{name: "brokered PR without controls", mode: ActionModeAction, broker: true, queue: true, staging: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compiler := newJobBuilderCompiler()
+			compiler.actionMode = tc.mode
+			outputs := &SafeOutputsConfig{TokenBroker: tc.broker}
+			data := &WorkflowData{DisplayName: "Test Workflow", SafeOutputs: outputs}
+			if !tc.broker {
+				outputs.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"}
+			}
+			if tc.push {
+				outputs.PushToPullRequestBranch = &PushToPullRequestBranchConfig{}
+			} else {
+				outputs.CreatePullRequests = &CreatePullRequestsConfig{}
+			}
+			if tc.queue {
+				data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
+			}
+			if tc.staging {
+				outputs.UploadArtifact = &UploadArtifactConfig{}
+			}
+			if tc.masks {
+				data.Env.YAML = `"env":
+  OTEL_EXPORTER_OTLP_HEADERS: "Authorization=******"
+  GH_AW_OTLP_ATTRIBUTES: "{\"service.name\":\"test\"}"`
+			}
+			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
+			require.NoError(t, err)
+			require.NotNil(t, job)
+			steps := parseGeneratedSteps(t, strings.Join(job.Steps, ""))
+			index := func(field, value string) int {
+				return authorizationExecutorStepIndex(t, steps, field, value)
+			}
+			download := index("id", "setup-agent-output-env")
+			patch := index("name", "Download patch artifact")
+			mint := index("id", "safe-outputs-app-token")
+			checkout := index("name", "Checkout repository (gh-aw default)")
+			assert.Less(t, download, patch)
+			assert.Less(t, patch, mint)
+			assert.Less(t, mint, checkout)
+			if tc.masks {
+				assert.Less(t, index("name", "Mask OTLP telemetry headers"), download)
+				assert.Less(t, index("name", "Mask OTLP custom attribute values"), download)
+			}
+			if tc.staging {
+				assert.Less(t, checkout, index("name", "Download upload-artifact staging"))
+			}
+			for _, step := range steps {
+				assert.NotEqual(t, "work_queue_controls", step["id"])
+			}
+		})
+	}
+}
+
 func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
@@ -2906,17 +2960,18 @@ func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 		},
 		Tools: &ToolsConfig{WorkQueue: workQueueWorkerPolicySlice()},
 	}
+	data.Tools.WorkQueue.Config.Issues = &workqueue.IssuesSettings{Label: "work"}
+	data.SafeOutputs.UploadArtifact = &UploadArtifactConfig{}
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	steps := strings.Join(job.Steps, "")
-	mint := strings.Index(steps, "id: safe-outputs-app-token")
-	controls := strings.Index(steps, "id: work_queue_controls")
-	checkout := strings.Index(steps, "name: Checkout repository")
-	finish := strings.Index(steps, "id: work_queue_finish")
-	require.NotEqual(t, -1, mint)
-	require.NotEqual(t, -1, controls)
-	require.NotEqual(t, -1, checkout)
+	steps := parseGeneratedSteps(t, strings.Join(job.Steps, ""))
+	projector := authorizationExecutorStepIndex(t, steps, "id", "work-queue-projector-token")
+	mint := authorizationExecutorStepIndex(t, steps, "id", "safe-outputs-app-token")
+	controls := authorizationExecutorStepIndex(t, steps, "id", "work_queue_controls")
+	checkout := authorizationExecutorStepIndex(t, steps, "name", "Checkout repository (gh-aw default)")
+	finish := authorizationExecutorStepIndex(t, steps, "id", "work_queue_finish")
+	assert.Less(t, projector, mint)
 	assert.Less(t, mint, controls)
 	assert.Less(t, controls, checkout)
 	assert.Less(t, checkout, finish)

@@ -41,7 +41,8 @@ func connectorAzurePrivateDirEnv(index int) string {
 func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string, teardown bool) []string {
 	var steps []string
 	var peers []string
-	if !teardown {
+	brokers := c.routesForJob(data, phase).brokers
+	if !teardown && len(brokers) > 0 {
 		readers, writers, agentIdentity := c.connectorAzureTierIdentities(data)
 		if agentIdentity {
 			peers = writers
@@ -50,73 +51,56 @@ func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string
 			}
 		}
 	}
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
-		plan := config.Agent
-		if phase == "safe-output" {
-			plan = config.SafeOutputs
-		}
-		if plan == nil {
+	for _, route := range brokers {
+		alias, name, secret := route.alias, route.name, route.secret
+		if teardown {
+			directory := connectorAzureDirectory(secret)
+			steps = append(steps, fmt.Sprintf("      - name: Stop connector Azure OIDC broker %s/%s\n", alias, name),
+				"        id: "+connectorAppStepID(secret)+"_stop\n",
+				"        if: ${{ always() && "+directory+" != '' }}\n",
+				"        env:\n", formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_DIRECTORY", "${{ "+directory+" }}"),
+				"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" stop\n")
 			continue
 		}
-		for _, name := range sliceutil.SortedKeys(config.AzureOIDC) {
-			secret := connectorAppSecret(alias, name)
-			if !slices.Contains(plan.Secrets(), secret) {
-				continue
+		timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
+		if phase == "safe-output" {
+			timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
+			if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
+				timeout = override
 			}
-			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
-			if !enabled {
-				continue
-			}
-			if teardown {
-				directory := connectorAzureDirectory(secret)
-				steps = append(steps, fmt.Sprintf("      - name: Stop connector Azure OIDC broker %s/%s\n", alias, name),
-					"        id: "+connectorAppStepID(secret)+"_stop\n",
-					"        if: ${{ always() && "+directory+" != '' }}\n",
-					"        env:\n", formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_DIRECTORY", "${{ "+directory+" }}"),
-					"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" stop\n")
-				continue
-			}
-			timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
-			if phase == "safe-output" {
-				timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
-				if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
-					timeout = override
-				}
-			}
-			azure := config.AzureOIDC[name]
-			steps = append(steps, fmt.Sprintf("      - name: Start connector Azure OIDC broker %s/%s\n", alias, name),
-				"        id: "+connectorAppStepID(secret)+"\n", condition, "        env:\n",
-				formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_TIMEOUT_MINUTES", timeout),
-				formatYAMLEnv("          ", "GH_AW_AZURE_TENANT_ID", azure.TenantID),
-				formatYAMLEnv("          ", "GH_AW_AZURE_CLIENT_ID", azure.ClientID),
-				formatYAMLEnv("          ", "GH_AW_AZURE_SCOPE", azure.Scope))
-			if azure.Cloud != "" {
-				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_CLOUD", azure.Cloud))
-			}
-			if azure.Audience != "" {
-				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AUDIENCE", azure.Audience))
-			}
-			// Step-level values for both settings on every route, so a plain route
-			// never inherits an Agent ID from workflow, job or runner environment.
-			agentRequired := "false"
-			if azure.AgentID != "" {
-				// Literal marker so an agent ID that resolves empty at runtime fails
-				// closed instead of falling back to the blueprint client.
-				agentRequired = "true"
-			}
-			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID", azure.AgentID),
-				formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID_REQUIRED", agentRequired))
-			if len(peers) > 0 {
-				// The compiler only compares expressions; the broker compares the
-				// resolved values so two vars holding the same ID still fail closed.
-				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_PEER_IDS", strings.Join(peers, ",")))
-			}
-			if condition != "" {
-				steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", staged))
-			}
-			steps = append(steps, "        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" start\n")
 		}
+		azure := data.Connectors.Resolved[alias].AzureOIDC[name]
+		steps = append(steps, fmt.Sprintf("      - name: Start connector Azure OIDC broker %s/%s\n", alias, name),
+			"        id: "+connectorAppStepID(secret)+"\n", route.condition, "        env:\n",
+			formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_TIMEOUT_MINUTES", timeout),
+			formatYAMLEnv("          ", "GH_AW_AZURE_TENANT_ID", azure.TenantID),
+			formatYAMLEnv("          ", "GH_AW_AZURE_CLIENT_ID", azure.ClientID),
+			formatYAMLEnv("          ", "GH_AW_AZURE_SCOPE", azure.Scope))
+		if azure.Cloud != "" {
+			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_CLOUD", azure.Cloud))
+		}
+		if azure.Audience != "" {
+			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AUDIENCE", azure.Audience))
+		}
+		// Step-level values for both settings on every route, so a plain route
+		// never inherits an Agent ID from workflow, job or runner environment.
+		agentRequired := "false"
+		if azure.AgentID != "" {
+			// Literal marker so an agent ID that resolves empty at runtime fails
+			// closed instead of falling back to the blueprint client.
+			agentRequired = "true"
+		}
+		steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID", azure.AgentID),
+			formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID_REQUIRED", agentRequired))
+		if len(peers) > 0 {
+			// The compiler only compares expressions; the broker compares the
+			// resolved values so two vars holding the same ID still fail closed.
+			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_PEER_IDS", strings.Join(peers, ",")))
+		}
+		if route.condition != "" {
+			steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", route.staged))
+		}
+		steps = append(steps, "        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" start\n")
 	}
 	return steps
 }
@@ -252,22 +236,12 @@ func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers,
 		if config.Inference != nil && config.Inference.Auth != nil {
 			add(readerSet, config.Inference.Auth.AzureClientID)
 		}
-		if config.Agent != nil {
-			for _, secret := range config.Agent.Secrets() {
-				if azure := config.AzureRoute(secret); azure != nil {
-					addRoute(readerSet, azure)
-				}
-			}
-		}
-		if config.SafeOutputs != nil {
-			for _, secret := range config.SafeOutputs.Secrets() {
-				if azure := config.AzureRoute(secret); azure != nil {
-					if _, _, live := c.connectorCredentialMintCondition(data, config, secret, "safe-output"); live {
-						addRoute(writerSet, azure)
-					}
-				}
-			}
-		}
+	}
+	for _, route := range c.routesForJob(data, "agent").brokers {
+		addRoute(readerSet, data.Connectors.Resolved[route.alias].AzureOIDC[route.name])
+	}
+	for _, route := range c.routesForJob(data, "safe-output").brokers {
+		addRoute(writerSet, data.Connectors.Resolved[route.alias].AzureOIDC[route.name])
 	}
 	for _, key := range sliceutil.SortedKeys(readerSet) {
 		readers = append(readers, readerSet[key])
@@ -296,7 +270,7 @@ func (c *compilation) validateConnectorAzureBrokerRunners(jobs *JobManager, data
 		{"agent", string(constants.AgentJobName)},
 		{"safe-output", string(constants.SafeOutputsJobName)},
 	} {
-		if len(c.connectorAzureBrokerSteps(data, phase.name, false)) == 0 {
+		if len(c.routesForJob(data, phase.name).brokers) == 0 {
 			continue
 		}
 		job, ok := jobs.GetJob(phase.job)

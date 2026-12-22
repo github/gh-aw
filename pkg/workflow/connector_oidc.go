@@ -3,13 +3,10 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 type ConnectorToken struct {
@@ -45,64 +42,29 @@ func validateConnectorOIDC(alias string, registration ConnectorRegistration) err
 	return nil
 }
 
-func connectorMintCondition(c *compilation, data *WorkflowData, phase string) (string, bool) {
-	if phase != "safe-output" {
-		return "", true
-	}
-	if c.dryRun || c.trialMode || c.forceStaged || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged) {
-		return "", false
-	}
-	if templatableBoolEnvVarValue(data.SafeOutputs.Staged) != nil {
-		return "        if: ${{ env.GH_AW_CONNECTOR_STAGED != 'true' }}\n", true
-	}
-	return "", true
-}
-
-func (c *compilation) connectorOIDCSteps(data *WorkflowData, phase string) []string {
-	_, mint := connectorMintCondition(c, data, phase)
-	if !mint {
-		return nil
-	}
+func (c *compilation) connectorOIDCSteps(data *WorkflowData, routes []connectorRoute) []string {
 	var steps []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
-		plan := config.Agent
-		if phase == "safe-output" {
-			plan = config.SafeOutputs
+	for _, route := range routes {
+		oidc := data.Connectors.Resolved[route.alias].OIDCTokens[route.name]
+		steps = append(steps,
+			fmt.Sprintf("      - name: Mint connector GitHub OIDC token %s/%s\n", route.alias, route.name),
+			"        id: "+connectorAppStepID(route.secret)+"\n")
+		if route.condition != "" {
+			steps = append(steps, route.condition)
 		}
-		if plan == nil {
-			continue
+		steps = append(steps,
+			"        uses: "+c.getActionPin("actions/github-script")+"\n",
+			"        env:\n",
+			formatYAMLEnv("          ", "GH_AW_CONNECTOR_OIDC_AUDIENCE", oidc.Audience))
+		if route.condition != "" {
+			steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", route.staged))
 		}
-		for _, name := range sliceutil.SortedKeys(config.OIDCTokens) {
-			oidc := config.OIDCTokens[name]
-			secret := connectorAppSecret(alias, name)
-			if oidc.Phase != phase || !slices.Contains(plan.Secrets(), secret) {
-				continue
-			}
-			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
-			if !enabled {
-				continue
-			}
-			steps = append(steps,
-				fmt.Sprintf("      - name: Mint connector GitHub OIDC token %s/%s\n", alias, name),
-				"        id: "+connectorAppStepID(secret)+"\n")
-			if condition != "" {
-				steps = append(steps, condition)
-			}
-			steps = append(steps,
-				"        uses: "+c.getActionPin("actions/github-script")+"\n",
-				"        env:\n",
-				formatYAMLEnv("          ", "GH_AW_CONNECTOR_OIDC_AUDIENCE", oidc.Audience))
-			if condition != "" {
-				steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", staged))
-			}
-			steps = append(steps,
-				"        with:\n",
-				"          script: |\n",
-				"            const token = await core.getIDToken(process.env.GH_AW_CONNECTOR_OIDC_AUDIENCE);\n",
-				"            core.setSecret(token);\n",
-				"            core.setOutput('token', token);\n")
-		}
+		steps = append(steps,
+			"        with:\n",
+			"          script: |\n",
+			"            const token = await core.getIDToken(process.env.GH_AW_CONNECTOR_OIDC_AUDIENCE);\n",
+			"            core.setSecret(token);\n",
+			"            core.setOutput('token', token);\n")
 	}
 	return steps
 }
@@ -122,8 +84,9 @@ func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *
 		job.Steps = append(job.Steps, publish...)
 		job.Steps = append(job.Steps, cleanup...)
 		job.Steps = append(job.Steps, upload...)
+		routes := c.routesForJob(data, phase)
 		if (phase != "agent" || !usesConnectorInferenceOIDC(data)) &&
-			len(c.connectorOIDCSteps(data, phase))+len(cleanup) == 0 {
+			len(routes.oidc)+len(routes.brokers) == 0 {
 			continue
 		}
 		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)

@@ -152,8 +152,9 @@ func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData
 			continue
 		}
 		if threatDetectionEnabled {
-			recoveryStepID := "validate_recovery_drive_" + SanitizeWorkflowIDForCacheKey(drive.ID)
-			generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, data, pinAction, "${{ github.workspace }}/"+driveMemoryMountPathFor(drive.ID))
+			driveID := SanitizeWorkflowIDForCacheKey(drive.ID)
+			recoveryStepID := "validate_recovery_drive_" + driveID
+			generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, "drive memory ("+driveID+")", data, pinAction, "${{ github.workspace }}/"+driveMemoryMountPathFor(drive.ID))
 			fmt.Fprintf(builder, "      - name: Upload drive-memory data as artifact (%s)\n", drive.ID)
 			if driveHasValidationStep(drive) {
 				fmt.Fprintf(builder, "        if: always() && %s && steps.%s.outcome == 'success' && steps.%s.outcome == 'success'\n", secretRedactionSuccessCondition(data), recoveryStepID, driveMemoryValidationStepID(drive.ID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

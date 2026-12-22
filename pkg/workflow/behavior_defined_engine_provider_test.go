@@ -49,7 +49,7 @@ func TestBehaviorDefinedEngine_CopilotClientKey(t *testing.T) {
 					if model == "copilot/gpt-5" && !disabled {
 						assert.Equal(t, constants.CopilotBYOKDummyAPIKey, env[constants.CopilotBYOKDummyAPIKeyEnvVar])
 						assert.Contains(t, command, "-- /bin/bash -c 'set +o histexpand; "+keyExport)
-						step := strings.Join(engine.buildBehaviorDefinedExecutionStep(def.Behaviors.Execution, NewMainEngineRun(data), command, env, backend), "\n")
+						step := strings.Join(engine.buildBehaviorDefinedExecutionStep(def.Behaviors.Execution, NewMainEngineRun(data), command, env, backend).steps(nil)[0], "\n")
 						assert.Contains(t, step, "COPILOT_DUMMY_BYOK: "+constants.CopilotBYOKDummyAPIKey)
 						assert.NotContains(t, step, "OPENAI_API_KEY:")
 					} else {

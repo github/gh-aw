@@ -9,10 +9,10 @@ import (
 )
 
 func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	firewallEnabled := runFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
@@ -21,13 +21,10 @@ func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, p
 	engineCommand := fmt.Sprintf("%s %s %s", nodeRuntimeResolutionCommand,
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
 	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
-	step := []string{
-		"      - name: Execute experimental Agy CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
-	}
-	return []GitHubActionStep{
-		GitHubActionStep(FormatStepWithCommandAndEnv(step, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))),
+	return engineExecution{
+		header:  executionHeader(workflowData, "Execute experimental Agy CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
 	}
 }
 

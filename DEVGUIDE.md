@@ -1048,6 +1048,23 @@ The bundled detector supplies its own model, authentication, and generated
 override rules as the main launch. The main settings step writes
 `.gemini/settings.json` separately; never copy its environment into detection.
 
+For main execution, return an `engineExecution` from `prepareExecution`.
+Put Gemini's settings step in `setup` and keep the launch header, command
+and filtered environment separate. The main job adds start evidence and
+launch-only bindings before rendering that command. Append cleanup steps
+such as durable Copilot session capture afterwards. A failed settings step
+must leave the agent marked as not started, even if its script mentions
+`id: agentic_execution`. Public `GetExecutionSteps` uses `steps(nil)` to
+render without main-job additions.
+
+Use `executionHeader` for the launch name, tool comment and step timeout.
+For example, a 20-minute AWF budget can give the step 22 minutes for
+cleanup. Test that shared rule in `TestAWFStepAndJobTimeoutHeadroom`.
+Pass the engine's bindings and approved names to `filteredExecutionEnv`
+so gateway and CLI proxy bindings are added only after filtering.
+Provider arguments stay in the engine: test Claude's extra CLI arguments
+in `TestClaudeEngineArgsInjection`.
+
 **Key Files**:
 - `agentic_engine.go` - Base engine interface
 - `<engine>_engine.go` - Engine-specific implementation
@@ -1056,8 +1073,34 @@ override rules as the main launch. The main settings step writes
 
 #### 3. Compiler Architecture
 
+Pass GitHub App step options to the token generator instead of editing rendered
+YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
+coverage can choose its own ID without renaming a repository in the inputs.
+Review authentication tolerates failure of both owner resolution and issuance.
+Queue projection uses a fixed owner and tolerates issuance failure only.
+The conclusion job's `always()` and missing-key checks gate issuance, not
+owner resolution. Keep the warning conditional on a failed mint, not a skip.
+
+When steps arrive late, record a named `jobStepSlot` between complete steps
+in the builder. Use `insertStepsAtSlot` to check that the target is unique
+and valid and shift later slots and checkout origins together. For example,
+activation marks the gap before ambient staging or, without ambient folders,
+just before upload. Changing a display name no longer moves author steps.
+
+Safe outputs reserve the token slot after downloads and issue projection
+preparation, before queue controls and checkout. Fill it once handlers are
+known. Test the parsed step order with and without artifact staging. Adding
+a setup step should never require rebuilding setup to count YAML fragments.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
+
+Ordinary checkout and static threat detection share `renderCheckoutAction`,
+not a list of rendered steps. Add ordinary operations such as extra fetches
+in `renderCheckoutStepLines`. Detection uses the validated repository, path
+and recorded commit, then restores recorded refs and clears sparse markers
+in `restoreRefs`. It verifies credentials even after failure. Choose labels
+at the call site; never filter generated YAML by step name.
 
 For inline sub-agents the compiler supplies effective roles, provider and
 alias matches, runtime capabilities and image availability for each run.
@@ -1094,6 +1137,13 @@ graph LR
   `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
   settings. Engine, gateway, and inspection views are derived from those
   settings and the relevant feature slices.
+- **Checkout capture:** Extend the agent's workspace selection rather than
+  rebuilding it in detection. Compilation assigns keys in execution order
+  to top-level `pre-steps`, the emitted default, additional merged checkouts,
+  `steps` and `pre-agent-steps`. Keep repeated paths: a later checkout can
+  be skipped. Runtime capture uses outcomes to record actual occupants,
+  repositories and commits. Detection validates its own credentials and
+  replays those commits, not setup commands or agent credentials.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.
