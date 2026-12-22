@@ -57,6 +57,7 @@ func (c *compilerInputs) inspectionResolver(path string, cache *parser.ImportCac
 	r := c.sourceResolver(fileInputs{path: path, ctx: cache.Context()})
 	r.worker, r.report.ActionPinWarnings, r.report.Defer = nil, nil, nil
 	r.forceStaged = false
+	r.configuredModelValidator = nil
 	return r
 }
 

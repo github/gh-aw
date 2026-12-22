@@ -66,26 +66,36 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 func compilerFields(t *testing.T) []reflect.StructField {
 	t.Helper()
 	host := reflect.TypeFor[Compiler]()
-	inputs, ok := host.FieldByName("compilerInputs")
-	require.True(t, ok)
 	var fields []reflect.StructField
 	for _, field := range reflect.VisibleFields(host) {
-		if field.Name == "buildSettings" {
-			for _, setting := range reflect.VisibleFields(field.Type) {
-				if setting.Name == "bound" || setting.Name == "workflowStrictMode" {
-					continue
-				}
-				setting.Index = append([]int{field.Index[0], field.Index[1]}, setting.Index...)
-				fields = append(fields, setting)
-			}
+		switch field.Name {
+		case "compilerInputs", "compilerServices", "buildSettings", "fixedOptions", "bound", "workflowStrictMode":
 			continue
 		}
-		if field.Name == inputs.Name || len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != inputs.Index[0]) {
-			continue
+		if len(field.Index) > 1 {
+			switch host.FieldByIndex(field.Index[:len(field.Index)-1]).Name {
+			case "engineBinding", "compilerBuild":
+				continue
+			}
 		}
 		fields = append(fields, field)
 	}
 	return fields
+}
+
+func TestWorkerBuildSettingsSnapshot(t *testing.T) {
+	parent := newOwnershipTestCompiler(t)
+	worker := parent.CloneForWorker()
+	settings := worker.bindBuildSettings(&WorkflowData{}, fileInputs{})
+	require.Equal(t, ActionModeScript, settings.actionMode)
+	require.Equal(t, "v1.2.3", settings.version)
+	require.True(t, settings.requireSelfHosted)
+	require.True(t, settings.skipValidation)
+	settings.actionMode = ""
+	settings.requireSelfHosted = false
+	require.Equal(t, ActionModeScript, worker.actionMode)
+	require.True(t, worker.requireSelfHosted)
+	require.Equal(t, parent.buildSettings, worker.buildSettings)
 }
 
 func TestCompilerResolverFieldOwnership(t *testing.T) {

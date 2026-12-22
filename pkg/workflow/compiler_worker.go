@@ -33,31 +33,14 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	out := &deferredWorkflowOutput{}
 	w := &Compiler{
-		configuredModelValidator: c.configuredModelValidator,
 		compilerInputs: compilerInputs{
-			buildSettings: c.buildSettings,
-			engineBinding: c.newEngineBinding(),
-			worker:        out, report: diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
-			compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost,
-			stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
-			engineOverride: c.engineOverride, customOutput: c.customOutput,
-			skipValidation: c.skipValidation, lint: c.lint, noEmit: c.noEmit, readOnly: c.readOnly,
-			verifyAuthorization: c.verifyAuthorization, failFast: c.failFast,
-			allowActionRefs: c.allowActionRefs, approve: c.approve,
-			refreshStopTime: c.refreshStopTime, forceRefreshActionPins: c.forceRefreshActionPins,
-			actionMode: c.actionMode, actionTag: c.actionTag, actionsRepo: c.actionsRepo,
-			skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt, splitSet: c.splitSet,
-			requireDocker: c.requireDocker, requireSelfHosted: c.requireSelfHosted,
-
-			gitRoot: c.gitRoot, repositorySlug: c.repositorySlug, repositorySlugLocked: c.repositorySlugLocked,
-			repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
-			repositoryPins: c.repositoryPins, ghesCompatFromCLI: c.ghesCompatFromCLI,
-			ghesCompatConfigured: c.ghesCompatConfigured,
-
-			actionCache: c.actionCache, actionResolver: c.actionResolver, actionCacheCleared: c.actionCacheCleared,
-			actionAdvisories: c.actionAdvisories, ownerTypeCache: c.ownerTypeCache,
-			engineReleaseCache: c.engineReleaseCache, engineReleaseClient: c.engineReleaseClient,
-			engineReleaseNow: c.engineReleaseNow,
+			buildSettings:    c.buildSettings,
+			compilerServices: c.compilerServices,
+			engineBinding:    c.newEngineBinding(),
+			stringInput:      c.stringInput,
+			repositorySlug:   c.repositorySlug,
+			worker:           out,
+			report:           diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
 		},
 	}
 	w.initLocalState(c.priorManifests)

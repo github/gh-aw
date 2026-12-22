@@ -130,9 +130,26 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	baseCatalog.version = build.version
 	baseCatalog.offline = false
 	c := &Compiler{
-		fileTracker: o.FileTracker, configuredModelValidator: o.ConfiguredModelValidator,
+		fileTracker: o.FileTracker,
 		compilerInputs: compilerInputs{
+			compilerServices: compilerServices{
+				configuredModelValidator: o.ConfiguredModelValidator,
+				ownerTypeCache:           &ownerTypeCache{entries: make(map[string]string)},
+				actionAdvisories:         o.ActionAdvisoryChecker,
+			},
 			buildSettings: buildSettings{
+				fixedOptions: fixedOptions{
+					compilerBuild: build, defaultGHHost: defaultHost, gitRoot: findGitRoot(),
+					verbose: o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
+					engineOverride: o.EngineOverride, repositorySlugLocked: o.RepositorySlugLocked,
+					skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
+					allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
+					requireSelfHosted: o.RequireSelfHostedRunners, approve: o.Approve,
+					refreshStopTime:        o.RefreshStopTime,
+					forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
+					actionTag: o.ActionTag, actionsRepo: o.ActionsRepo, splitSet: o.SplitSet,
+				},
+				actionMode:           o.ActionMode,
 				strictMode:           o.StrictMode,
 				forceStaged:          o.ForceStaged,
 				dryRun:               o.DryRun,
@@ -142,21 +159,11 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 				trialLogicalRepoSlug: o.TrialLogicalRepoSlug,
 				split:                o.Split,
 			},
-			engineBinding: engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
-			report:        diagnostics.Reporter{Sink: diagnostics.Sink{Writer: o.DiagnosticSink}},
-			ctx:           context.Background(), gitRoot: findGitRoot(),
-			compilerBuild: build, defaultGHHost: defaultHost,
-			ownerTypeCache: &ownerTypeCache{entries: make(map[string]string)},
-			verbose:        o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
-			engineOverride: o.EngineOverride, workflowIdentifier: o.WorkflowIdentifier,
-			skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
-			allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
-			requireSelfHosted: o.RequireSelfHostedRunners, approve: o.Approve,
-			refreshStopTime:        o.RefreshStopTime,
-			forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
-			actionMode: o.ActionMode, actionTag: o.ActionTag, actionsRepo: o.ActionsRepo, splitSet: o.SplitSet,
-			repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
-			actionAdvisories: o.ActionAdvisoryChecker,
+			engineBinding:      engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
+			report:             diagnostics.Reporter{Sink: diagnostics.Sink{Writer: o.DiagnosticSink}},
+			ctx:                context.Background(),
+			workflowIdentifier: o.WorkflowIdentifier,
+			repositorySlug:     o.RepositorySlug,
 		},
 	}
 	c.initLocalState(o.PriorManifests)
