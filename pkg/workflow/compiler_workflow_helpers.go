@@ -36,10 +36,13 @@ func (cm *CheckoutManager) agentCheckouts(trial bool, trialRepo string) agentChe
 		if trial {
 			repo = trialRepo
 			// Trial emits its own default inputs, but detection still owns its credentials.
-			selected.trialDefault = &resolvedCheckout{Target: checkout.Target{Repository: repo}}
+			selected.trialDefault = &resolvedCheckout{Target: checkout.Target{Repository: repo}, Token: resolveGitHubToken("")}
 			if override := cm.GetDefaultCheckoutOverride(); override != nil {
-				selected.trialDefault.Token, selected.trialDefault.GitHubApp = override.Token, override.GitHubApp
 				selected.trialDefault.DetectionToken, selected.trialDefault.DetectionApp = override.DetectionToken, override.DetectionApp
+				// Trial skips ordinary checkout options but still fetches additional refs.
+				if len(override.FetchRefs) > 0 {
+					selected.trialDefault.FetchDepth = override.FetchDepth
+				}
 			}
 		} else if override := cm.GetDefaultCheckoutOverride(); override != nil {
 			repo = override.RepositoryName()

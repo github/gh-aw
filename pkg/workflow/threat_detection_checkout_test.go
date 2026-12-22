@@ -82,6 +82,24 @@ func TestDetectionTrialRootMatchesAgent(t *testing.T) {
 	require.Equal(t, "${{ secrets.DETECTOR }}", replay[0].entry.Token)
 }
 
+func TestDetectionTrialAdditionalRefs(t *testing.T) {
+	depth := 0
+	manager := NewCheckoutManager([]*CheckoutConfig{{
+		GitHubToken: "${{ steps.agent.outputs.token }}",
+		FetchDepth:  &depth, Fetch: []string{"refs/heads/base:refs/remotes/origin/base"},
+	}})
+	selected, err := manager.agentCheckouts(true, "org/trial").workspaceCheckouts(detectionCheckoutStepSections{})
+	require.NoError(t, err)
+	replay, err := replayCheckouts(selected, readWorkflowEnv(WorkflowEnv{}))
+	require.NoError(t, err)
+	c := newJobBuilderCompiler()
+	require.Contains(t, c.captureCheckoutStateStep(selected), `GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH: "0"`)
+	steps := strings.Join(c.renderDetectionCheckouts(&WorkflowData{}, replay), "")
+	require.Contains(t, steps, `GH_AW_CHECKOUT_DEPTH: "0"`)
+	require.Contains(t, steps, resolveGitHubToken(""))
+	require.NotContains(t, steps, "steps.agent.outputs.token")
+}
+
 func TestDetectionCheckoutValidationOnlyWhenCapturing(t *testing.T) {
 	data := &WorkflowData{
 		Steps:       "steps:\n  - uses: actions/checkout@v6\n    with:\n      fetch-depth: ${{ inputs.depth }}\n",
