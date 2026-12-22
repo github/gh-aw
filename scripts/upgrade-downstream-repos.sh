@@ -5,6 +5,14 @@ set -euo pipefail
 for tool in gh git jq; do
   command -v "$tool" >/dev/null || { echo "Required command not found: $tool" >&2; exit 1; }
 done
+if command -v sha256sum >/dev/null; then
+  checksum=(sha256sum)
+elif command -v shasum >/dev/null; then
+  checksum=(shasum -a 256)
+else
+  echo 'sha256sum or shasum is required to verify the release binary.' >&2
+  exit 1
+fi
 
 case "$(uname -s)" in
   Linux) os=linux ;;
@@ -45,20 +53,33 @@ export "GIT_CONFIG_KEY_$git_config_count=credential.https://github.com.helper" "
 export "GIT_CONFIG_KEY_$git_config_count=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$git_config_count=!gh auth git-credential"
 export GIT_CONFIG_COUNT=$((git_config_count + 1))
 
-tag=$(gh api --paginate --slurp "repos/$upstream/releases?per_page=100" |
-  jq -er '[.[][] | select(.draft == false and .published_at != null)] | max_by(.published_at) | .tag_name') || {
+asset="$os-$arch"
+release=$(gh api --paginate --slurp "repos/$upstream/releases?per_page=100" |
+  jq -er --arg asset "$asset" '
+    [.[][] | select(.draft == false and .published_at != null)] | max_by(.published_at) |
+    [.tag_name, (.assets // [] | map(select(.name == $asset)) | .[0].digest)] | @tsv
+  ') || {
   echo "Could not resolve the newest published $upstream release." >&2
   exit 1
 }
+IFS=$'\t' read -r tag digest <<<"$release"
 if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$ ]]; then
-  echo "Unexpected $upstream release tag." >&2
+  echo "No valid published $upstream release tag found." >&2
+  exit 1
+fi
+if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "No valid SHA-256 digest for $upstream $tag asset $asset." >&2
   exit 1
 fi
 
-echo "Downloading $upstream $tag ($os-$arch)"
+echo "Downloading $upstream $tag ($asset)"
 binary="$work_dir/gh-aw"
-gh release download "$tag" --repo "$upstream" --pattern "$os-$arch" --output "$binary"
-gh attestation verify "$binary" --repo "$upstream" --signer-workflow "$upstream/.github/workflows/release.lock.yml"
+gh release download "$tag" --repo "$upstream" --pattern "$asset" --output "$binary"
+actual=$("${checksum[@]}" <"$binary")
+if [[ "sha256:${actual%% *}" != "$digest" ]]; then
+  echo "SHA-256 mismatch for $upstream $tag asset $asset; refusing to run it." >&2
+  exit 1
+fi
 chmod +x "$binary"
 
 # Remote upgrade places its working clones under the current Git root.

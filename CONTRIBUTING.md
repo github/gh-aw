@@ -915,9 +915,9 @@ The team follows a **weekly or bi-weekly minor release cadence**, similar to VS 
 
 ### Upgrade downstream repositories
 
-On Linux, macOS or FreeBSD with `gh`, `git` and `jq` installed and a Git commit identity configured for new clones, export your developer token as `GH_TOKEN` and run `make upgrade-downstream-repos`. The token must have access to all five repositories and permission to push branches, modify workflow files, create pull requests and enable auto-merge. Each repository must allow GitHub auto-merge.
+On Linux, macOS or FreeBSD with `gh`, `git`, `jq` and `sha256sum` or `shasum` installed, configure a Git commit identity for new clones, export your developer token as `GH_TOKEN`, and run `make upgrade-downstream-repos`. The token must have access to all five repositories and permission to push branches, modify workflow files, create pull requests and enable auto-merge. Each repository must allow GitHub auto-merge.
 
-The target selects the most recently published `github/gh-aw` release, including prereleases but not drafts, and verifies the downloaded binary's release workflow attestation before running it. It uses that same binary to upgrade `githubnext/gh-aw-test`, `githubnext-m/gh-aw-wizard`, `githubnext/gh-aw-workshop`, `githubnext/repotown` and `githubnext/cracktro`. It leaves your installed extension untouched, skips PRs when there are no changes, and requests GitHub-native auto-merge without bypassing branch rules. If an upgrade fails, the rollout stops; PRs already opened remain in place.
+The target selects the most recently published `github/gh-aw` release, including prereleases but not drafts, and checks the downloaded binary against the asset's SHA-256 digest from the GitHub Releases API. It uses that same binary to upgrade `githubnext/gh-aw-test`, `githubnext-m/gh-aw-wizard`, `githubnext/gh-aw-workshop`, `githubnext/repotown` and `githubnext/cracktro`. It leaves your installed extension untouched, skips PRs when there are no changes, and requests GitHub-native auto-merge without bypassing branch rules. If an upgrade fails, the rollout stops; PRs already opened remain in place.
 
 ### Release credential changes
 
