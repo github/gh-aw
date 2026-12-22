@@ -413,7 +413,6 @@ type safeJobSteps struct {
 func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowData, entry safeJobEntry, threatDetectionEnabled bool) (safeJobSteps, error) {
 	normalizedJobName, jobConfig := entry.normalizedName, entry.config
 	var prepared safeJobSteps
-	// Set runs-on, defaulting to ubuntu-latest when omitted.
 	if jobConfig.RunsOnError != nil {
 		return safeJobSteps{}, fmt.Errorf("invalid runs-on for safe-job '%s': %w", normalizedJobName, jobConfig.RunsOnError)
 	}

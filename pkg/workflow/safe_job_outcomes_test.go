@@ -14,7 +14,7 @@ import (
 
 func TestSafeJobOutcomeOutputsPropagation(t *testing.T) {
 
-	c := withTestJobs(host)
+	c := newJobBuilderCompiler()
 	outputs := map[string]string{
 		"status": "${{ steps.publish.outputs.status }}",
 		"url":    "${{ steps.publish.outputs.url }}",

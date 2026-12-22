@@ -277,7 +277,7 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 
-			c := withTestJobs(host)
+			c := newJobBuilderCompiler()
 			safeJobs := parseSafeJobsConfig(map[string]any{
 				"notify": map[string]any{"runs-on": runsOn},
 			})
@@ -553,7 +553,7 @@ safe-outputs:
 
 func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
 
-	c := withTestJobs(host)
+	c := newJobBuilderCompiler()
 
 	safeJobs := parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
@@ -611,7 +611,7 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 
-			c := withTestJobs(host)
+			c := newJobBuilderCompiler()
 			safeJobs := parseSafeJobsConfig(map[string]any{
 				"deploy": map[string]any{
 					"runs-on": tt.runsOn,
@@ -636,7 +636,7 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 
 func TestBuildSafeJobsRejectsEmptyRunsOnObject(t *testing.T) {
 
-	c := withTestJobs(host)
+	c := newJobBuilderCompiler()
 	safeJobs := parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
 			"runs-on": map[string]any{},
@@ -687,7 +687,7 @@ safe-outputs:
 
 func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
 
-	c := withTestJobs(host)
+	c := newJobBuilderCompiler()
 
 	safeJobs := parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
