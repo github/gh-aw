@@ -272,6 +272,12 @@ describe("pick_experiment", () => {
       expect(Object.values(reloaded.interactionCounts).reduce((sum, entry) => sum + entry.count, 0)).toBe(513);
     });
 
+    it("rejects a non-string variant on a gated assignment", () => {
+      const file = path.join(tmpDir, "state.jsonl");
+      fs.writeFileSync(file, '{"run_id":"1","timestamp":"2026-01-01T00:00:00.000Z","assignments":{"style":1,"planning":"shallow"},"active_assignments":{"planning":"shallow"}}\n', "utf8");
+      expect(loadState(file)).toEqual({ counts: {}, runs: [] });
+    });
+
     it("keeps gated assignments out of counts across run-history trimming", () => {
       const file = path.join(tmpDir, "state.jsonl");
       const baseMs = Date.UTC(2026, 0, 1);

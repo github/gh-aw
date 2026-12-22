@@ -355,15 +355,15 @@ function loadState(stateFile) {
           mergeBaselineInteractionCounts(state.interactionCounts, entry.baseline_interaction_counts);
         }
         const activeAssignments = countedAssignments(entry);
+        if ([...Object.values(entry.assignments), ...Object.values(activeAssignments)].some(variant => typeof variant !== "string")) {
+          throw new Error("Invalid assignment variant");
+        }
         addRunInteractionCounts(state.interactionCounts, entry.timestamp, activeAssignments);
         state.runs.push(entry);
         if (state.runs.length > MAX_RUN_HISTORY) {
           state.runs = state.runs.slice(-MAX_RUN_HISTORY);
         }
         for (const [name, variant] of Object.entries(activeAssignments)) {
-          if (typeof variant !== "string") {
-            throw new Error("Invalid assignment variant");
-          }
           if (!state.counts[name]) {
             state.counts[name] = {};
           }
