@@ -135,10 +135,10 @@ func geminiInstallRun(run *EngineRun) *EngineRun {
 }
 
 func (e *GeminiEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
-	return e.getInstallationSteps(workflowData, actionPinServices{})
+	return e.getInstallationSteps(workflowData, actionPinServices{}).actions()
 }
 
-func (e *GeminiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func (e *GeminiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	geminiLog.Printf("Generating installation steps for Gemini engine: workflow=%s", workflowData.Name())
 
 	// Skip installation if custom command is specified
@@ -158,7 +158,7 @@ func (e *GeminiEngine) getInstallationSteps(workflowData *EngineRun, pins action
 		true,
 		pins,
 	)
-	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
+	return buildNpmEngineInstallStepsWithAWF(npmInstallation(npmSteps, true), workflowData, false, pins)
 }
 
 // GetDeclaredOutputFiles returns the output files that Gemini may produce.

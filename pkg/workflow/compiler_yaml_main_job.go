@@ -47,8 +47,9 @@ type preparedAgent struct {
 }
 
 type agentResult struct {
-	data      *WorkflowData
-	checkouts []detectionCheckout
+	data                                      *WorkflowData
+	checkouts                                 []detectionCheckout
+	routingStart, routingEnd, routingEnvStart int
 }
 
 func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) (*agentResult, error) {
@@ -107,7 +108,7 @@ func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker
 		}
 		yaml.WriteString(c.captureCheckoutStateStep(result.checkouts))
 	}
-	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig)
+	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {
 		return nil, err
 	}

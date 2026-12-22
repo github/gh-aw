@@ -203,6 +203,8 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 
 `EngineConfig` is populated by `ExtractEngineConfig` from the `engine:` frontmatter key. It is stored on `EngineNetworkConfig.Engine` and forwarded to each engine's `GetExecutionSteps` / `GetInstallationSteps` implementations.
 
+When adding an engine, return an `installation` from the internal `getInstallationSteps` method. Mark Node.js setup with `installNode` and the firewall binary with `installAWF` at the point you add them. Leave other steps unmarked. Give Node.js setup its effective `condition` so ARC can use the same gate for the path step. Return `.actions()` from the public `GetInstallationSteps` method. Engines that only implement the public method still use the compatibility adapter.
+
 | Field | Type | YAML key | Description |
 |-------|------|----------|-------------|
 | `ID` | `string` | `engine` | Engine identifier (e.g. `"copilot"`, `"claude"`, `"codex"`) |
