@@ -1266,6 +1266,22 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 - **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
 - **Keep compiler state out of the model**: Do not flatten nested settings or add compile-time scratch fields to `WorkflowData`. Do not add per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
+### Compiler import boundaries
+
+Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
+Subpackages, including their tests, must not import `pkg/workflow` itself.
+Put compiler compatibility tests in `pkg/workflow` instead. Features and their
+tests must not import `pkg/parser` or other features. The compiler passes in
+parsed values and coordinates features. When adding a feature's first external
+test, follow the `linters.exclusions.rules` examples: match only that feature's
+test files and its own exact import, never all tests.
+
+For an additional boundary, add a rule under `linters.settings.depguard.rules`
+with a `files` glob, a denied import (`$` for an exact match), and a `desc`
+explaining the alternative. Check a temporary forbidden import with
+`golangci-lint run --enable-only=depguard ./pkg/workflow/feature/network`,
+then remove it and verify the package passes.
+
 ### File Organization Best Practices
 
 #### ✅ Good Patterns
