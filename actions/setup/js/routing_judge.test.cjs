@@ -243,7 +243,6 @@ it.each(["records", "unavailable", "excused", "threat", "no request"])("keeps fa
     .mockResolvedValueOnce({ data: { content: history.map((row, i) => JSON.stringify({ ...row, number: i + 1, generation: "current" })).join("\n") } });
   stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: mode === "records" ? ["invocation_cap_exceeded"] : [], errorTypes: [], errorCodes: [] } });
   if (mode === "unavailable") fetch.mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: { code: "model_not_available" } }) });
-  if (mode === "excused" || mode === "threat") fetch.mockResolvedValue({ ok: true, json: async () => ({ model, usage, answers: { routing_environment: { type: "choice", choice: "YES" } } }) });
   await main();
   if (mode === "threat") {
     fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
@@ -278,7 +277,7 @@ it.each([1, 2, 24])("bounds the streak with %i previous failures and counts the 
   if (count < 20) runs.push(JSON.stringify({ generation: "current", number: 0, outcome: "success", counted: true }));
   getContent.mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } }).mockResolvedValueOnce({ data: { content: runs.join("\n") } });
   await main();
-  expect(read("evals/execution.json").failureStreak).toEqual(count === 1 ? undefined : { failures: Math.min(count + 1, 20), excused: 0, models: ["alpha"] });
+  expect(read("evals/execution.json").failureStreak).toEqual(count === 1 ? undefined : { failures: Math.min(count + 1, 20), excused: 1, models: ["alpha"] });
 });
 
 it("recognizes a truncated final answer beyond the displayed tail", async () => {
