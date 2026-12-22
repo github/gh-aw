@@ -11,9 +11,84 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// wireCreateTokenJobs runs after step insertion so token references stay local to
-// jobs that actually mint them, and only compiler-owned consumers after the mint are rewritten.
-// Federated mints are recognized by the bundled pin and any pins this build generated.
+type tokenPosition struct {
+	fragment, offset int
+}
+
+type tokenMint struct {
+	tokenPosition
+	reserved     bool
+	federatedRef string
+}
+
+type tokenField struct {
+	tokenPosition
+	fallback, minted string
+}
+
+type tokenFields []tokenField
+
+func (fields *tokenFields) add(offset int, fallback, minted string) {
+	if fields != nil {
+		*fields = append(*fields, tokenField{tokenPosition{offset: offset}, fallback, minted})
+	}
+}
+
+const mintedToken = "${{ steps.create-token.outputs.token }}"
+
+// Legacy producers supply both multi-step blocks and individual lines. Decode
+// only candidate action steps as they enter the job, never the assembled job.
+func acceptedTokenMints(steps []string, at int) ([]tokenMint, error) {
+	if !slices.ContainsFunc(steps, func(s string) bool {
+		return strings.Contains(s, "actions/create-github-app-token@")
+	}) {
+		return nil, nil
+	}
+	var mints []tokenMint
+	var step strings.Builder
+	var start tokenPosition
+	accept := func() error {
+		if !strings.Contains(step.String(), "actions/create-github-app-token@") {
+			return nil
+		}
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(step.String()), &doc); err != nil {
+			return err
+		}
+		if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.SequenceNode {
+			return nil
+		}
+		for _, node := range doc.Content[0].Content {
+			mint := tokenMint{tokenPosition: start, reserved: isCreateTokenMintStep(node)}
+			if uses := artifactMappingValue(node, "uses"); uses != nil && isFederatedAppTokenMint(node) {
+				mint.federatedRef = uses.Value
+			}
+			if mint.reserved || mint.federatedRef != "" {
+				mints = append(mints, mint)
+			}
+		}
+		return nil
+	}
+	for i, fragment := range steps {
+		offset := 0
+		for line := range strings.SplitAfterSeq(fragment, "\n") {
+			if strings.HasPrefix(line, "      - ") {
+				if err := accept(); err != nil {
+					return nil, err
+				}
+				step.Reset()
+				start = tokenPosition{at + i, offset}
+			}
+			step.WriteString(line)
+			offset += len(line)
+		}
+	}
+	err := accept()
+	return mints, err
+}
+
+// Only accepted mints survive dry-run replacement. Resolve producer-owned
+// fields once late hooks and typed contributions have their final positions.
 func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins ...string) error {
 	if privateKeyAppTokenPinErr != nil {
 		return privateKeyAppTokenPinErr
@@ -24,25 +99,9 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins 
 		federatedRefs = append(federatedRefs, ref)
 	}
 	for _, job := range jm.ordered {
-		content := strings.Join(job.Steps, "")
-		if !strings.Contains(content, "create-token") && !slices.ContainsFunc(federatedRefs, func(ref string) bool { return strings.Contains(content, ref) }) {
-			continue
-		}
-		var document yaml.Node
-		if err := yaml.Unmarshal([]byte(content), &document); err != nil {
-			return fmt.Errorf("cannot wire create-token in job %q: %w", job.Name, err)
-		}
-		if len(document.Content) != 1 {
-			continue
-		}
-		root := document.Content[0] //nolint:uncheckedsliceindex // Exactly one document is required above.
-		if root.Kind != yaml.SequenceNode {
-			continue
-		}
-		lines := strings.SplitAfter(content, "\n")
-		minted := false
-		for _, step := range root.Content {
-			if isFederatedAppTokenMint(step, federatedRefs) {
+		first := tokenPosition{fragment: len(job.Steps)}
+		for _, mint := range job.tokenMints {
+			if mint.federatedRef != "" && slices.Contains(federatedRefs, mint.federatedRef) {
 				if err := validateFederatedAppTokenMint(job, data); err != nil {
 					return err
 				}
@@ -54,15 +113,11 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins 
 				}
 				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 			}
-			if isCreateTokenMintStep(step) {
-				minted = true
-				continue
-			}
-			if minted {
-				wireCreateTokenEnv(job.Name, step, lines, data)
+			if mint.reserved && mint.before(first) {
+				first = mint.tokenPosition
 			}
 		}
-		if !minted {
+		if first.fragment == len(job.Steps) {
 			continue
 		}
 		if shouldGrantCreateTokenOIDC(job, data) {
@@ -70,25 +125,30 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins 
 				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 			}
 		}
-		// Keep the original fragment boundaries used by job validation.
-		line := 0
-		for i, fragment := range job.Steps {
-			count := strings.Count(fragment, "\n")
-			if !strings.HasSuffix(fragment, "\n") && fragment != "" {
-				count++
+		// Fill from the end so earlier offsets remain valid.
+		for _, field := range slices.Backward(job.tokenFields) {
+			if !first.before(field.tokenPosition) {
+				continue
 			}
-			job.Steps[i] = strings.Join(lines[line:line+count], "")
-			line += count
+			if field.fragment < 0 || field.fragment >= len(job.Steps) {
+				return fmt.Errorf("invalid token fragment in job %q", job.Name)
+			}
+			block := job.Steps[field.fragment]
+			if field.offset < 0 || field.offset > len(block) || !strings.HasPrefix(block[field.offset:], field.fallback) {
+				return fmt.Errorf("invalid default token field in job %q", job.Name)
+			}
+			job.Steps[field.fragment] = block[:field.offset] + field.minted + block[field.offset+len(field.fallback):]
 		}
+		job.tokenFields = nil
 	}
 	return nil
 }
 
-func isFederatedAppTokenMint(step *yaml.Node, federatedRefs []string) bool {
-	uses := artifactMappingValue(step, "uses")
-	if uses == nil || !slices.Contains(federatedRefs, uses.Value) {
-		return false
-	}
+func (p tokenPosition) before(other tokenPosition) bool {
+	return p.fragment < other.fragment || p.fragment == other.fragment && p.offset < other.offset
+}
+
+func isFederatedAppTokenMint(step *yaml.Node) bool {
 	with := artifactMappingValue(step, "with")
 	return with != nil && artifactMappingValue(with, "client-id") != nil &&
 		artifactMappingValue(with, "private-key") == nil && artifactMappingValue(with, "skip-token-revoke") != nil
@@ -165,57 +225,12 @@ func allowsAppTokenOIDC(job *Job, data *WorkflowData, checkSafeOutputs bool) boo
 	return true
 }
 
-func wireCreateTokenEnv(jobName string, step *yaml.Node, lines []string, data *WorkflowData) {
-	if isCreateTokenCheckoutManifestStep(step) {
-		// The manifest's fallback is compiler-owned, not a handler or job binding.
-		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, nil)
-		return
-	}
-	id := artifactMappingValue(step, "id")
-	if id == nil {
-		return
-	}
-	switch jobName {
-	case "activation", "agent", "safe_outputs", "conclusion":
-	default:
-		return
-	}
-	switch id.Value {
-	case "start-mcp-gateway", "build-checkout-manifest":
-		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, data)
-	case "redact_secrets":
-		addCreateTokenToSecretRedaction(artifactMappingValue(step, "env"), lines)
-	}
-}
-
-func isCreateTokenCheckoutManifestStep(step *yaml.Node) bool {
-	name := artifactMappingValue(step, "name")
-	uses := artifactMappingValue(step, "uses")
-	return name != nil && name.Value == "Build checkout manifest for safe-outputs handlers" &&
-		uses != nil && strings.HasPrefix(uses.Value, "actions/github-script@")
-}
-
-func wireCreateTokenConsumerEnv(jobName string, env *yaml.Node, lines []string, data *WorkflowData) {
-	if env == nil || env.Kind != yaml.MappingNode || env.Style&yaml.FlowStyle != 0 {
-		return
-	}
-	for i := 0; i+1 < len(env.Content); i += 2 {
-		key, value := env.Content[i], env.Content[i+1] //nolint:uncheckedsliceindex // The mapping value index is checked by the loop condition.
-		switch key.Value {
-		case "GH_TOKEN", "GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "GITHUB_MCP_SERVER_TOKEN":
-		default:
-			continue
+func (fields *tokenFields) gateway(offset int, key, value string, data *WorkflowData) {
+	switch key {
+	case "GH_TOKEN", "GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "GITHUB_MCP_SERVER_TOKEN":
+		if isDefaultCreateTokenFallback(value) && !isExplicitCreateTokenBinding("agent", data, key, value) {
+			fields.add(offset, value, combineTokenExpressions(mintedToken, value))
 		}
-		if value.Kind != yaml.ScalarNode || key.Line != value.Line || value.Style == yaml.LiteralStyle || value.Style == yaml.FoldedStyle ||
-			!isDefaultCreateTokenFallback(value.Value) || isExplicitCreateTokenBinding(jobName, data, key.Value, value.Value) {
-			continue
-		}
-		line := key.Line - 1
-		if line < 0 || line >= len(lines) {
-			continue
-		}
-		lines[line] = strings.Replace(lines[line], value.Value,
-			combineTokenExpressions("${{ steps.create-token.outputs.token }}", value.Value), 1)
 	}
 }
 
@@ -258,46 +273,6 @@ func safeOutputsHasExplicitGitHubToken(config *SafeOutputsConfig, token string) 
 		}
 	}
 	return false
-}
-
-func addCreateTokenToSecretRedaction(env *yaml.Node, lines []string) {
-	if env == nil || env.Kind != yaml.MappingNode || env.Style&yaml.FlowStyle != 0 {
-		return
-	}
-	names := artifactMappingValue(env, "GH_AW_SECRET_NAMES")
-	if names == nil || names.Kind != yaml.ScalarNode || names.Value == "" ||
-		names.Style == yaml.LiteralStyle || names.Style == yaml.FoldedStyle {
-		return
-	}
-	for i := 0; i+1 < len(env.Content); i += 2 {
-		key, value := env.Content[i], env.Content[i+1] //nolint:uncheckedsliceindex // The mapping value index is checked by the loop condition.
-		secretName, isSecret := strings.CutPrefix(key.Value, "SECRET_")
-		if isSecret && value.Value == "${{ steps.create-token.outputs.token }}" &&
-			createTokenSecretNameInUse(nil, names.Value, secretName) {
-			return
-		}
-	}
-	namesLine := names.Line - 1
-	if namesLine < 0 || namesLine >= len(lines) {
-		return
-	}
-	const baseName = "GH_AW_GITHUB_TOKEN_MINTED"
-	name := baseName
-	for suffix := 1; createTokenSecretNameInUse(env, names.Value, name); suffix++ {
-		name = fmt.Sprintf("%s_%d", baseName, suffix)
-	}
-	lines[namesLine] = strings.Replace(lines[namesLine], names.Value, names.Value+","+name, 1)
-	indent := strings.Repeat(" ", len(lines[namesLine])-len(strings.TrimLeft(lines[namesLine], " \t")))
-	lines[namesLine] = fmt.Sprintf("%s%sSECRET_%s: ${{ steps.create-token.outputs.token }}\n", lines[namesLine], indent, name)
-}
-
-func createTokenSecretNameInUse(env *yaml.Node, names, name string) bool {
-	for registeredName := range strings.SplitSeq(names, ",") {
-		if strings.TrimSpace(registeredName) == name {
-			return true
-		}
-	}
-	return env != nil && artifactMappingValue(env, "SECRET_"+name) != nil
 }
 
 func isDefaultCreateTokenFallback(value string) bool {

@@ -181,6 +181,7 @@ type compileState struct {
 	jobBodyRenderCount      int             // number of times the job body was rendered in this compile
 	pins                    *pinEvidence
 	wildcardAppTokenSteps   appTokenOrigins
+	agentTokenFields        tokenFields
 	compiledPromptMarkdown  []string // compiler-substituted prompt templates for runtime metadata provenance
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates
 	cache                   *buildCache

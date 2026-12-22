@@ -54,7 +54,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 				}
 			}
 			if tc.before != "" {
-				job.insertLegacySteps(0, []string{tc.before})
+				require.NoError(t, job.insertLegacySteps(0, []string{tc.before}))
 			}
 			if tc.windows {
 				require.NoError(t, job.lowerStepSlot(jobStepSlot{

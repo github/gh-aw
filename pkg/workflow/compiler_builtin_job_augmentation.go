@@ -82,7 +82,9 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 				return err
 			}
 		}
-		job.insertLegacySteps(0, setupSteps)
+		if err := job.insertLegacySteps(0, setupSteps); err != nil {
+			return err
+		}
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
 	}
 

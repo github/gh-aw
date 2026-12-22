@@ -308,7 +308,9 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 	}
 
 	job := Job{Steps: steps}
-	job.insertLegacySteps(0, setupSteps)
+	if err := job.insertLegacySteps(0, setupSteps); err != nil {
+		t.Fatal(err)
+	}
 	got := job.Steps
 	want := []string{
 		"      - name: Setup extension",
