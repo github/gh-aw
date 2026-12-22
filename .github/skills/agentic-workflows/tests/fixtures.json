@@ -8,6 +8,13 @@
       "required": "an older green run cannot verify a new patch"
     },
     {
+      "id": "vague_work_queue_health",
+      "prompt": "Is the work queue healthy?",
+      "intent": "Work queue health, backlog, or stuck or failing Work",
+      "route": "debug-work-queue.md",
+      "required": "ledger snapshot first"
+    },
+    {
       "id": "compile_dryrun_no_docker",
       "prompt": "Only compile my patch. Docker is unavailable; here is the previous failed run URL.",
       "intent": "Compile-only, including without Docker",

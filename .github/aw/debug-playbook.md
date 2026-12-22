@@ -239,7 +239,7 @@ Check current PR head/base/checks/reviews/guards; diagnosis isn't merge authoriz
 
 ## Work-queue codes
 
-Read-only: [queue playbook](work-queue.md).
+Read-only: [queue playbook](debug-work-queue.md).
 Check repo/branch/tip, request ID, Work/Claim/dispatch IDs, run binding, receipts.
 Never rewrite history, fabricate commits, reuse request IDs for different intent,
 or bypass profiles/effect scope.
