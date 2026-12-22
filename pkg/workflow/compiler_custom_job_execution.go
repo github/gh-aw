@@ -154,6 +154,9 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 			hasSetupAction = len(memorySetup.steps) > 0
 			job.addSetup(memorySetup)
 			job.Steps = append(job.Steps, memoryRestoreLines...)
+			if restoreMemCfg.DriveMemory {
+				job.storage.drive = PermissionRead
+			}
 		}
 
 		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.

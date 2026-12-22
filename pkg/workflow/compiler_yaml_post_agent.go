@@ -260,7 +260,7 @@ func (c *compilerInputs) generateOTLPMetricsConclusionStep(yaml *strings.Builder
 // step-summary generation via generateSummarySteps, safe-outputs/memory/staging artifact uploads,
 // post-steps, the unified artifact upload, token invalidation, dev-mode actions restore,
 // and step-order validation.
-func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) error { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
+func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
 	generateEnclaveDiagnosticsCollect(yaml, data)
 
@@ -312,7 +312,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// stage them for the post-detection update job.
 	generateDriveMemoryGitCommitSteps(yaml, data)
 	generateDriveMemoryValidation(yaml, data, c.pinServices())
-	generateDriveMemoryPersistence(yaml, data, c.getActionPin)
+	commitsDrive := generateDriveMemoryPersistence(yaml, data, c.getActionPin)
 
 	// Add safe-outputs assets artifact upload (after agent execution)
 	// This creates a separate artifact for assets that will be downloaded by upload_assets job
@@ -377,9 +377,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// Validate step ordering - this is a compiler check to ensure security
 	if err := order.ValidateStepOrdering(); err != nil {
 		// This is a compiler bug if validation fails
-		return fmt.Errorf("step ordering validation failed: %w", err)
+		return false, fmt.Errorf("step ordering validation failed: %w", err)
 	}
-	return nil
+	return commitsDrive, nil
 }
 
 func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowData, name string) {

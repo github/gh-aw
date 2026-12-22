@@ -83,7 +83,7 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) []string {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) ([]string, PermissionLevel) {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
@@ -94,10 +94,12 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 		}
 	}
 
+	var driveAccess PermissionLevel
 	if plan.Drive {
 		var driveMemorySteps strings.Builder
 		c.generatePreActivationDriveMemoryRestoreSteps(&driveMemorySteps, data)
 		if driveMemorySteps.Len() > 0 {
+			driveAccess = PermissionRead
 			steps = append(steps, driveMemorySteps.String())
 		}
 	}
@@ -128,7 +130,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 		}
 	}
 
-	return steps
+	return steps, driveAccess
 }
 
 func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
