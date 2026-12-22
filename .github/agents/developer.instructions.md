@@ -63,7 +63,9 @@ the sections below are detailed reference, not mandatory startup context.
     Actions settings stay in typed compiler subsystems. Keep `SourceDocument`
     immutable. Resolve imports from ordered `Frontmatters` and
     `YAMLWorkflowImports` in the owner, not the parser. Lower hub field-count
-    caps when removing fields. See `DEVGUIDE.md` for ordering and lifecycle.
+    caps when removing fields. Follow the [compiler rules](../../DEVGUIDE.md#1-where-compiler-behavior-belongs):
+    build typed steps, resolve before use, separate file and build state,
+    and pass only the values each helper needs.
 13. **Optional feature slices**: Use standalone packages under
     `pkg/workflow/feature/<name>/`. Never import `pkg/workflow` or `pkg/parser`,
     perform I/O or read another feature's settings. Use `Config` by default (add
@@ -98,7 +100,8 @@ to choose a package. File length is a readability hint, not a splitting rule.
 
 #### 2. Engine Separation Pattern
 
-Each AI engine in its own file; shared helpers in `engine_helpers.go`. Examples: `copilot_engine.go`, `claude_engine.go`, `codex_engine.go`, `custom_engine.go`.
+Prefer a [declarative engine](../skills/custom-engine-implementation/SKILL.md).
+For Go adapters, follow the [engine guide](custom-engine-implementation.agent.md).
 
 #### 3. Test Organization Pattern
 
@@ -111,48 +114,9 @@ Tests alongside implementation:
 
 ## Validation Architecture
 
-Validates workflow configs before compilation. Centralized in `validation.go`, or domain-specific in dedicated files.
-
-Workflow YAML → parser → validation (centralized + domain-specific) → compiler on pass, error report on fail.
-
-### Centralized Validation: `pkg/workflow/validation.go`
-
-- `validateExpressionSizes()` — GitHub Actions expression size limits
-- `validateContainerImages()` — Docker images accessible
-- `validateRuntimePackages()` — runtime package deps
-- `validateGitHubActionsSchema()` — GitHub Actions YAML schema
-- `validateNoDuplicateCacheIDs()` — unique cache IDs
-- `validateSecretReferences()` — secret reference syntax
-- `validateRepositoryFeatures()` — repo capabilities (issues, discussions)
-
-### Domain-Specific Validation
-
-#### Strict Mode: `strict_mode_validation.go`
-
-- `validateStrictMode()` — main orchestrator
-- `validateStrictPermissions()` — refuses write permissions
-- `validateStrictNetwork()` — requires explicit network config
-- `validateStrictMCPNetwork()` — requires network config on custom MCP servers
-- `validateStrictBashTools()` — refuses bash wildcards
-
-#### Package Validation
-
-- **Python/pip**: `pip.go` — PyPI availability
-- **Node.js/npm**: `npm.go` — npm packages used with npx
-
-### Where to Add Validation
-
-```mermaid
-graph TD
-    A[Need Validation?] --> B{Domain-Specific?}
-    B -->|Yes| C{Security-Related?}
-    B -->|No| D[validation.go]
-    C -->|Yes| E[strict_mode_validation.go]
-    C -->|No| F{Package Manager?}
-    F -->|Python| G[pip.go]
-    F -->|Node.js| H[npm.go]
-    F -->|Other| I[Create New Domain File]
-```
+Check source syntax during parsing, resolved settings in their owning
+feature or domain, and generated YAML after rendering. Keep checks
+read-only. See [validation architecture](../skills/developer-internals/SKILL.md#validation-architecture).
 ---
 
 ## Development Standards
@@ -535,7 +499,7 @@ If **two or more** closed PRs exist on the same topic:
 
 | Feature | Implementation File | Test File |
 |---------|-------------------|-----------|
-| Validation | `pkg/workflow/validation.go` | `pkg/workflow/validation_test.go` |
+| Generated YAML schema | `pkg/workflow/schema_validation.go` | `pkg/workflow/schema_validation_test.go` |
 | Built-in safe outputs | `pkg/workflow/safeoutputs/safe_output_handlers.go` | `pkg/workflow/safeoutputs/safe_outputs_handler_registry_test.go` |
 | String Processing | `pkg/workflow/strings.go` | `pkg/workflow/strings_test.go` |
 | Actions Build | `pkg/cli/actions_build_command.go` | `pkg/cli/actions_build_command_test.go` |
@@ -545,19 +509,10 @@ If **two or more** closed PRs exist on the same topic:
 
 **New built-in safe output**: Follow the [safe-output agent](./create-safe-output-type.agent.md) for registration, validation and tests.
 
-**New validation**:
-1. Centralized or domain-specific?
-2. Add function in appropriate file
-3. Call from main orchestrator
-4. Test valid + invalid cases
-5. Document rules
+**New validation**: Follow [Validation Architecture](#validation-architecture).
+Test valid and invalid cases and document the rule.
 
-**New engine**:
-1. Create `<engine>_engine.go` in `pkg/workflow/`
-2. Implement engine interface
-3. Use `engine_helpers.go` for shared logic
-4. Add engine-specific tests
-5. Register in engine factory
+**New engine**: Follow the [engine selection guidance](#2-engine-separation-pattern).
 
 ---
 

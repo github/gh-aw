@@ -135,7 +135,7 @@ function objectInvalid() {
 }
 
 /**
- * @typedef {{retry: boolean, ambiguous: boolean, permanent: boolean, cancelled?: boolean}} GitFailure
+ * @typedef {{retry: boolean, ambiguous: boolean, permanent: boolean, cancelled?: boolean, status?: string}} GitFailure
  * @typedef {{mode: string, kind: string, sha: string, path: string}} TreeEntry
  */
 
@@ -182,7 +182,6 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
   let advertised = new Map();
   let advertisedOnce = false;
   let defaultName = "";
-  let fetched = false;
   let verifiedHead = "";
   let cancelled = false;
 
@@ -219,7 +218,7 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
       const retry = network && status === "128" && !permanent;
       return {
         output: Buffer.alloc(0),
-        failure: { retry, ambiguous: network && (retry || status === "transport"), permanent, cancelled: failed.code === "ECANCELED" },
+        failure: { status, retry, ambiguous: network && (retry || status === "transport"), permanent, cancelled: failed.code === "ECANCELED" },
         error: queueError("git_transport_failed", `queue Git ${args[0]} failed (${status}); check queue credentials and repository access`),
       };
     }
@@ -266,7 +265,6 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     const output = await git(true, null, "ls-remote", "--symref", url, "HEAD", "refs/heads/*");
     advertised = new Map();
     defaultName = "";
-    fetched = false;
     advertisedOnce = true;
     for (const line of output.toString("utf8").trim().split("\n")) {
       const tab = line.indexOf("\t");
@@ -324,22 +322,18 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     }
   }
 
-  /** Fetches and verifies the complete queue history once per advertisement. */
-  async function fetchObjects() {
-    if (fetched) {
-      return;
-    }
-    rejectShallow();
-    // Recheck access through advertisement, then reuse the validated local history.
-    if (verifiedHead !== "" && advertised.get(ref) === verifiedHead) {
-      fetched = true;
-      return;
-    }
-    await git(true, null, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", url, `+${ref}:refs/heads/queue`);
-    rejectShallow();
+  /** @param {string} pinned Empty only for a full historical fetch. */
+  async function fetchObjects(pinned) {
+    if (pinned && pinned === verifiedHead) return;
+    if (!pinned) rejectShallow();
+    verifiedHead = "";
+    // Detached maintenance can recreate files after the temporary store closes.
+    await git(true, null, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", ...(pinned ? ["--depth=1"] : []), url, `+${pinned || ref}:refs/heads/queue`);
+    if (!pinned) rejectShallow();
+    const actual = (await git(false, null, "rev-parse", "--verify", "refs/heads/queue")).toString("utf8").trim();
+    if (pinned && actual !== pinned) throw objectInvalid();
     await git(false, null, "fsck", "--connectivity-only", "--no-dangling", "--no-reflogs", "refs/heads/queue");
-    verifiedHead = (await git(false, null, "rev-parse", "--verify", "refs/heads/queue^{commit}")).toString("utf8").trim();
-    fetched = true;
+    verifiedHead = actual;
   }
 
   /**
@@ -352,7 +346,6 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     if (!PATTERNS.gitRevision.test(oid)) {
       throw queueError("ledger_invalid", "invalid queue Git object identity");
     }
-    await fetchObjects();
     if (cancelled) throw objectReaderFailure();
     let data;
     let failed = false;
@@ -441,10 +434,29 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
   /**
    * The ledger of a commit of the queue history and its tree.
    * @param {string} commit
+   * @param {boolean} [historical]
    * @returns {Promise<{data: Buffer, tree: string}>}
    */
-  async function read(commit) {
+  async function read(commit, historical = false) {
+    if (!PATTERNS.gitRevision.test(commit)) throw objectInvalid();
+    if (historical && (advertisedOnce || verifiedHead)) {
+      // Never mix a full audit with shallow boundaries or old objects from a pool.
+      const audit = createGitStore({ remote, branch, host, token, remoteURL });
+      try {
+        return await audit.read(commit);
+      } finally {
+        audit.close();
+      }
+    }
+    const pinned = advertised.get(ref) ?? "";
+    if (advertisedOnce && pinned !== commit) throw objectInvalid();
+    await fetchObjects(pinned);
     const treeSHA = await commitTree(commit);
+    if (!pinned) {
+      const { failure, error } = await gitWithFailure(false, null, "merge-base", "--is-ancestor", commit, verifiedHead);
+      if (failure.status === "1") throw queueError("ledger_invalid", "requested commit is not in queue history");
+      if (error) throw error;
+    }
     if (treeSHA === "") {
       throw queueError("ledger_invalid", "queue commit has no tree");
     }
@@ -580,7 +592,6 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     advertisedOnce = false;
     advertised.clear();
     defaultName = "";
-    fetched = false;
   }
 
   return { head, read, write, defaultBranch, advertisedRef, deleteRef, close, resetAdvertisement, isCancelled: () => cancelled };
