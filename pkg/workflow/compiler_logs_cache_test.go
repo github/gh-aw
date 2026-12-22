@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEmitCustomStepsDoesNotRestoreSharedLogsCache(t *testing.T) {
@@ -16,7 +17,7 @@ func TestEmitCustomStepsDoesNotRestoreSharedLogsCache(t *testing.T) {
 	}
 	var yaml strings.Builder
 
-	assert.NoError(t, (&Compiler{}).emitCustomSteps(&yaml, data.Steps, false, customStepLayout{data: data}))
+	require.NoError(t, (&Compiler{}).emitCustomSteps(&yaml, data.Steps, false, customStepLayout{data: data}))
 
 	assert.NotContains(t, yaml.String(), "Restore shared agentic logs cache")
 }
