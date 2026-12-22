@@ -1,7 +1,8 @@
 # ADR-91564: Installation Steps Declare What They Install
 
 **Date**: 2026-12-22
-**Status**: Draft
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **PR**: [#91564](https://github.com/github/gh-aw/pull/91564)
 **Issue**: [#91548](https://github.com/github/gh-aw/issues/91548)
 
@@ -28,8 +29,8 @@ Each installation step carries metadata, set at the point where the step is buil
 - Internal `getInstallationSteps` methods return `installation`. The Node.js setup step is tagged `installNode` with its effective `condition`. The AWF binary step is tagged `installAWF`. Other steps stay `installOther`.
 - The public `GetInstallationSteps` method returns `.actions()`, so its signature does not change.
 - Threat detection and the ARC Node.js path step read `kind` and `condition` from the structure. They do not read display names or script text.
-- Engines and imported installers that only implement the public method are converted once in `acceptInstallation`. That function is the only place where text recognition remains.
-- Detection applies its own gate with `acceptConditionalAction`, combining it with any `if:` the step already has.
+- `acceptInstallation` recognizes Node.js and AWF once for engines that implement only the public method and for finished actions passed to the public npm helper.
+- Imported detector setup supplies its gate when building runtimes, the ARC redirect and the harness. `acceptConditionalAction` combines that gate with any existing condition when accepting finished installer actions. Bundled detector setup keeps its existing conditions.
 
 ## Alternatives Considered
 
@@ -49,5 +50,9 @@ Negative:
 
 - Two representations coexist: the typed `installation` internally, and `[]GitHubActionStep` at public and imported boundaries. The compatibility adapter still matches text for finished steps.
 - Each engine must tag its own Node.js and AWF steps. An untagged step is treated as `installOther`, so a missed tag fails silently rather than loudly.
-- The change touches 25 files across engine implementations, compiler YAML generation, and tests.
-- Unverified: lock-file equality for every engine on standard and ARC runners is an acceptance criterion of #91548. This draft does not confirm that it was tested.
+
+## Verification
+
+All 24 compiled lock files matched their pre-change hashes: six built-in engines on standard and ARC/DinD runners, each with and without detection.
+
+Drafted by Design Decision Gate and reviewed by the PR author.
