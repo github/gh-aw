@@ -571,7 +571,11 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// Clean credentials before executing the agentic engine.
 	// This removes git credentials from .git/config and, when known credential-leaking
 	// actions were detected, also removes cloud-provider / registry credentials.
-	credentialsCleanerSteps := c.generateCredentialsCleanerStep(data.KnownActionCredentialEnvVars)
+	steps, err := data.BeforeAgentSteps()
+	if err != nil {
+		return nil, "", err
+	}
+	credentialsCleanerSteps := c.generateCredentialsCleanerStep(DetectKnownCredentialLeakingActions(steps))
 	for _, line := range credentialsCleanerSteps {
 		yaml.WriteString(line)
 	}

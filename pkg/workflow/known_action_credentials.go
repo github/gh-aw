@@ -17,22 +17,14 @@
 //   - actions/checkout (with deploy key) → ~/.ssh/ (SSH private keys from deploy key)
 //     Only triggered when the step has a non-empty 'with.ssh-key' input.
 //
-// # Integration
-//
-// Detection scans all merged workflow steps (custom steps, pre-steps, and
-// pre-agent-steps) and stores the set of required cleanups in WorkflowData.
-// The compiler then injects the cleanup step immediately before the agent
-// execution step, at the same point as the git credentials cleaner.
 
 package workflow
 
 import (
-	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/typeutil"
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 )
 
 var knownActionCredentialsLog = logger.New("workflow:known_action_credentials")
@@ -117,16 +109,13 @@ var knownCredentialLeakingActions = []knownCredentialLeakingAction{
 // map of environment variable names to true for each known credential-leaking action
 // found. The returned map is used to generate the cleanup step env block.
 // Returns nil when no known actions are detected.
-func DetectKnownCredentialLeakingActions(steps []any) map[string]struct {
+func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep) map[string]struct {
 } {
 	detected := map[string]struct {
 	}{}
 
 	for _, step := range steps {
-		stepMap, ok := step.(map[string]any)
-		if !ok {
-			continue
-		}
+		stepMap := step.Fields
 		uses, ok := stepMap["uses"].(string)
 		if !ok || uses == "" {
 			continue
@@ -160,67 +149,4 @@ func DetectKnownCredentialLeakingActions(steps []any) map[string]struct {
 		return nil
 	}
 	return detected
-}
-
-// detectKnownCredentialLeakingActionsFromYAML parses a YAML steps string and delegates
-// to DetectKnownCredentialLeakingActions. The YAML string may use a "steps:" wrapper
-// (as produced by processAndMergeSteps) or be a bare sequence. Returns nil if no
-// known actions are detected or if the YAML cannot be parsed.
-func detectKnownCredentialLeakingActionsFromYAML(stepsYAML string) map[string]struct {
-} {
-	if stepsYAML == "" {
-		return nil
-	}
-
-	// Try wrapped form first: "steps:\n  - ...\n"
-	var wrapped map[string]any
-	if err := yaml.Unmarshal([]byte(stepsYAML), &wrapped); err == nil {
-		if stepsVal, ok := wrapped["steps"]; ok {
-			if steps, ok := stepsVal.([]any); ok {
-				return DetectKnownCredentialLeakingActions(steps)
-			}
-		}
-	}
-
-	// Fall back to bare sequence form
-	var steps []any
-	if err := yaml.Unmarshal([]byte(stepsYAML), &steps); err == nil {
-		return DetectKnownCredentialLeakingActions(steps)
-	}
-
-	return nil
-}
-
-// mergeKnownActionEnvVars merges two env-var maps into a single map.
-// Either argument may be nil.
-func mergeKnownActionEnvVars(a, b map[string]struct {
-}) map[string]struct {
-} {
-	if len(a) == 0 && len(b) == 0 {
-		return nil
-	}
-	merged := make(map[string]struct {
-	}, typeutil.SafeAllocationCapacity(len(a), len(b)))
-	maps.Copy(merged, a)
-	maps.Copy(merged, b)
-	return merged
-}
-
-// DetectKnownCredentialLeakingActionsFromWorkflowData scans all step collections in
-// workflowData (custom steps, pre-steps, pre-agent-steps) and returns the merged set
-// of environment variables required for the known-action credentials cleanup step.
-// Returns nil when no known credential-leaking actions are found.
-func DetectKnownCredentialLeakingActionsFromWorkflowData(workflowData *WorkflowData) map[string]struct {
-} {
-	result := mergeKnownActionEnvVars(
-		detectKnownCredentialLeakingActionsFromYAML(workflowData.Steps),
-		mergeKnownActionEnvVars(
-			detectKnownCredentialLeakingActionsFromYAML(workflowData.PreSteps),
-			detectKnownCredentialLeakingActionsFromYAML(workflowData.PreAgentSteps),
-		),
-	)
-	if len(result) > 0 {
-		knownActionCredentialsLog.Printf("Known credential-leaking actions detected, env vars: %v", result)
-	}
-	return result
 }

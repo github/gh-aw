@@ -79,6 +79,8 @@ pre-agent-steps:
     run: ./scripts/prepare-agent-context.sh
 ```
 
+Before the agent starts, gh-aw removes credential files left by supported Google Cloud, AWS, Azure and Docker login actions and by checkout with a deploy key. This applies to local and imported `jobs.agent.setup-steps`, `jobs.agent.pre-steps`, `pre-steps`, `steps` and `pre-agent-steps`. A login in `post-steps` does not trigger this cleanup. If a post-step needs those credentials, sign in again.
+
 ## Custom Post-Execution Steps (`post-steps:`)
 
 Add custom steps after agentic execution. Run after the AI engine completes regardless of success/failure (unless conditional expressions are used).
