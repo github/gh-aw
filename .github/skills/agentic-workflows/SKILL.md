@@ -134,6 +134,7 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/debug-playbook.md`
 - `.github/aw/debug-scenarios.md`
 - `.github/aw/debug-security-review.md`
+- `.github/aw/debug-work-queue.md`
 - `.github/aw/debug-workflow-evidence.md`
 - `.github/aw/debug-workflow-health.md`
 - `.github/aw/dependabot.md`
