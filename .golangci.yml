@@ -47,6 +47,25 @@ linters:
         - stringscut
     depguard:
       rules:
+        workflow-subpackages:
+          files:
+            - "**/pkg/workflow/*/**/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/workflow$
+              desc: "Pass inputs from the compiler; put compiler compatibility tests in pkg/workflow"
+        workflow-features:
+          files:
+            - "**/pkg/workflow/feature/**/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/parser$
+              desc: "Pass parsed inputs from the compiler and decode them with slicedecode"
+        workflow-feature-peers:
+          files:
+            - "**/pkg/workflow/feature/**/*.go"
+            - "!$test" # External tests import the feature under test.
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/workflow/feature/
+              desc: "Keep cross-feature checks in the compiler and pass the needed values into the feature"
         # golang.org/x/crypto is a direct dependency (used for nacl/box).
         # Keep the unmaintained openpgp import path denied even though it is
         # no longer included in golang.org/x/crypto.
