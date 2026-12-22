@@ -1,13 +1,13 @@
 # ADR-91701: Build Memory and State Jobs From Their Own Inputs
 
 **Date**: 2026-12-22\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #91701, issue #91695, ADR-91690 (build pinned steps without a compiler)
 
 ## Context
 
-The jobs that save cache memory, drive and repo memory, the daily usage ledger, experiment state, evaluations, and routing history were compiler methods. Each one received the whole compiler to read one or two settings and find action versions. Building one of these jobs in a test therefore required a full compiler, as issue #91695 describes for the cache memory update job.
+The builders for cache, drive and repo memory, ledger changes, experiment state, evaluations, saved evaluation state and routing history were compiler methods. Testing one of these jobs required a compiler even when the job needed only a few settings and action versions.
 
 Two further problems follow from this shape:
 
@@ -18,11 +18,11 @@ Forces that constrain the design:
 
 - Compiled jobs, permissions, conditions, and warnings must not change, including trial, dry run, and sample builds (issue #91695 acceptance criteria).
 - The timing of state saves is out of scope, and the agent, safe output, and detection jobs are not changed (issue #91695 non-goals).
-- Not verified in this draft: that generated lock files are byte-identical. The PR body says they should not change.
+- Generated lock files must not change.
 
 ## Decision
 
-Each memory and state job builder takes explicit inputs and returns the job:
+Each memory and state job builder returns the job and takes only the inputs it needs:
 
 - the build's action references (`actionrefs.References`) for its pinned steps
 - a prepared setup (`stateJobSetup`) and, where needed, a cleanup step
@@ -30,7 +30,7 @@ Each memory and state job builder takes explicit inputs and returns the job:
 
 Where a job mints App tokens, the builder also returns their origins (`appTokenOrigins`) with the job, so a later check reads them from the result.
 
-Compiler-bound code is limited to `prepare*` functions (for example `prepareStateSetup` and `prepareStateCheckout`). These read compiler settings and return the inputs above. The builder itself needs no compiler. `DEVGUIDE.md` names `buildPushRepoMemoryJob` as the example for a job that saves state.
+The compiler prepares setup, checkout and dependencies. For repo memory, daily usage ledger preparation returns ordered steps and identifies the store that writes the ledger. The trusted job downloads memory, resets the untrusted ledger, hydrates and updates it, then pushes the stores. Only the selected store receives the writer flag.
 
 ## Alternatives Considered
 
@@ -42,11 +42,13 @@ Compiler-bound code is limited to `prepare*` functions (for example `prepareStat
 ### Positive
 
 - The converted jobs can be built and tested without a compiler. `TestPushRepoMemoryWithoutCompiler` builds the repo memory job from explicit inputs and checks its App token origins and step order.
-- App token origins are returned with the job, so the later check no longer reads compiler state.
+- The caller collects the returned App token origins in the existing validation state. The standalone builders do not mutate compiler state.
 - `DEVGUIDE.md` gives contributors one pattern for new state-saving jobs.
 
 ### Negative
 
 - Each builder has a longer parameter list or its own input struct, and the `prepare*` and `build*` halves must be kept in sync when a setting changes.
 - The main check that compiled output is unchanged is the existing compile and lock-file tests. This PR adds one direct test, for the repo memory job.
-- The agent, safe output, and detection jobs still use the compiler-bound pattern, so contributors will see both patterns until they are converted.
+- The agent, safe output, and detection jobs still use the compiler-bound pattern.
+
+This decision was reviewed by the PR author.
