@@ -29,7 +29,7 @@ func TestMaintenanceFromSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(content), "close_expired") || strings.Contains(string(content), "COPILOT_GITHUB_TOKEN") {
+	if !strings.Contains(string(content), "close-expired-issues:") || !strings.Contains(string(content), `GH_AW_COPILOT_ORG_BILLING: "true"`) {
 		t.Error("expected expiration cleanup without a personal Copilot token check")
 	}
 }
