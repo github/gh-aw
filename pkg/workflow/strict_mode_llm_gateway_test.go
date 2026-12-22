@@ -3,10 +3,9 @@
 package workflow
 
 import (
+	"bytes"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/testutil"
 )
 
 // TestValidateStrictFirewall_LLMGatewaySupport tests the LLM gateway validation in strict mode
@@ -261,7 +260,8 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 // TestValidateStrictFirewall_EcosystemSuggestions verifies literal domains do not prompt broader ecosystem substitutions.
 func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 	t.Run("individual ecosystem domain remains narrow without guidance", func(t *testing.T) {
-		compiler := NewCompiler()
+		var output bytes.Buffer
+		compiler := NewCompiler(WithDiagnosticSink(&output))
 		compiler.strictMode = true
 
 		networkPerms := &NetworkPermissions{
@@ -271,22 +271,20 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		output := testutil.CaptureStderr(t, func() {
-			err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
-			if err != nil {
-				t.Errorf("Expected no error for individual ecosystem domain in strict mode, got: %v", err)
-			}
-		})
+		if err := compiler.validateStrictFirewall("copilot", networkPerms, nil); err != nil {
+			t.Errorf("Expected no error for individual ecosystem domain in strict mode, got: %v", err)
+		}
 		if compiler.BatchReport().WarningCount != 0 {
 			t.Errorf("Expected no warnings for an individual domain, got %d", compiler.BatchReport().WarningCount)
 		}
-		if output != "" {
-			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output)
+		if output.Len() != 0 {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output.String())
 		}
 	})
 
 	t.Run("multiple ecosystem domains remain narrow without guidance", func(t *testing.T) {
-		compiler := NewCompiler()
+		var output bytes.Buffer
+		compiler := NewCompiler(WithDiagnosticSink(&output))
 		compiler.strictMode = true
 
 		networkPerms := &NetworkPermissions{
@@ -296,31 +294,27 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		output := testutil.CaptureStderr(t, func() {
-			err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
-			if err != nil {
-				t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
-			}
-		})
-		if output != "" {
-			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output)
+		if err := compiler.validateStrictFirewall("copilot", networkPerms, nil); err != nil {
+			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
+		}
+		if output.Len() != 0 {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output.String())
 		}
 	})
 
 	t.Run("GitHub literal remains narrow without guidance", func(t *testing.T) {
-		compiler := NewCompiler()
+		var output bytes.Buffer
+		compiler := NewCompiler(WithDiagnosticSink(&output))
 		compiler.strictMode = true
 		networkPerms := &NetworkPermissions{
 			Allowed:  []string{"raw.githubusercontent.com"},
 			Firewall: &FirewallConfig{Enabled: true},
 		}
-		output := testutil.CaptureStderr(t, func() {
-			if err := compiler.validateStrictFirewall("copilot", networkPerms, nil); err != nil {
-				t.Errorf("Expected no error for GitHub literal, got: %v", err)
-			}
-		})
-		if output != "" {
-			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output)
+		if err := compiler.validateStrictFirewall("copilot", networkPerms, nil); err != nil {
+			t.Errorf("Expected no error for GitHub literal, got: %v", err)
+		}
+		if output.Len() != 0 {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output.String())
 		}
 		if domains := GetAllowedDomains(networkPerms); len(domains) != 1 || domains[0] != "raw.githubusercontent.com" {
 			t.Errorf("Expected only the literal domain, got: %v", domains)
