@@ -34,4 +34,5 @@ func TestStepYAML(t *testing.T) {
 		return nil, nil
 	}
 	analysistest.Run(t, analysistest.TestData(), &analyzer, workflow)
+	analysistest.Run(t, analysistest.TestData(), &analyzer, workflow+"/apptoken")
 }

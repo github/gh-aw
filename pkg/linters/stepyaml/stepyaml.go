@@ -9,6 +9,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -30,13 +31,14 @@ var jobs string
 
 var (
 	stepLine    = regexp.MustCompile(`^(?:- +(?:name|id|if|uses|with|run|env|shell|working-directory|continue-on-error|timeout-minutes)|uses|run|shell|working-directory):(?:\s|$)`)
-	jobLine     = regexp.MustCompile(`^(?:name|if|env|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
+	jobLine     = regexp.MustCompile(`^(?:name|if|env|with|secrets|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
 	fieldLine   = regexp.MustCompile(`^(?:name|id|if|with|env|timeout-minutes|continue-on-error):(?:\s|$)`)
 	jobFragment = regexp.MustCompile(`^(?:(?:runs-on|needs|environment|concurrency|timeout-minutes|continue-on-error): +|(?:strategy|services|container):(?:\s|$))`)
 )
 
 func run(pass *analysis.Pass) (any, error) {
-	if pass.Pkg.Path() != workflow {
+	pkg := pass.Pkg.Path()
+	if pkg != workflow && (!strings.HasPrefix(pkg, workflow+"/") || pkg == workflow+"/actions") {
 		return nil, nil
 	}
 	check(pass, steps, jobs)
@@ -46,11 +48,14 @@ func run(pass *analysis.Pass) (any, error) {
 func check(pass *analysis.Pass, stepList, jobList string) {
 	// Consume one matching entry per occurrence, including identical writes.
 	left := make(map[string]int)
+	dir := strings.TrimPrefix(strings.TrimPrefix(pass.Pkg.Path(), workflow), "/")
 	for line := range strings.Lines(stepList + "\n" + jobList) {
-		if key := strings.TrimSpace(line); key != "" {
-			left[key]++
+		parts := strings.Fields(line)
+		if len(parts) == 4 && path.Dir(parts[1]) == path.Clean(dir) {
+			left[strings.TrimSpace(line)]++
 		}
 	}
+	ignored := nonYAMLText(pass)
 	for _, file := range pass.Files {
 		name := filepath.Base(pass.Fset.PositionFor(file.Pos(), false).Filename)
 		if strings.HasSuffix(name, "_test.go") || ast.IsGenerated(file) {
@@ -63,14 +68,14 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 			}
 			report := func(pos token.Pos, kind, text string) {
 				hash := sha256.Sum256([]byte(text))
-				key := fmt.Sprintf("%s %s %s %x", kind, name, fn, hash[:8])
+				key := fmt.Sprintf("%s %s %s %x", kind, path.Join(dir, name), fn, hash[:8])
 				if left[key] > 0 {
 					left[key]--
 					return
 				}
 				pass.Reportf(pos, "use actions.ActionStep, actions.RunStep or typed job fields instead of YAML: %s", key)
 			}
-			inspect(pass.TypesInfo, decl, name+":"+fn, report)
+			inspect(pass.TypesInfo, decl, name+":"+fn, ignored, report)
 		}
 	}
 	for key, count := range left {
@@ -80,15 +85,66 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 	}
 }
 
-func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Pos, string, string)) {
-	ast.Inspect(decl, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.KeyValueExpr:
-			if key, ok := x.Key.(*ast.Ident); ok && key.Name == "Run" {
-				if field, ok := info.Uses[key].(*types.Var); ok && field.IsField() && field.Pkg() != nil && field.Pkg().Path() == workflow+"/actions" {
-					return false
+// Ignore only the payload or pattern, not calls nested inside its arguments.
+func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
+	info := pass.TypesInfo
+	ignored := make(map[ast.Expr]bool)
+	values := make(map[types.Object]ast.Expr)
+	uses := make(map[types.Object]int)
+	for _, obj := range info.Uses {
+		uses[obj]++
+	}
+	for _, file := range pass.Files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				if id, ok := x.Lhs[0].(*ast.Ident); ok && len(x.Lhs) == 1 && x.Tok == token.DEFINE {
+					values[info.Defs[id]] = x.Rhs[0]
+				}
+			case *ast.ValueSpec:
+				if len(x.Names) == 1 && len(x.Values) == 1 {
+					values[info.Defs[x.Names[0]]] = x.Values[0]
+				}
+			case *ast.KeyValueExpr:
+				key, ok := x.Key.(*ast.Ident)
+				if !ok || key.Name != "Run" {
+					break
+				}
+				field, ok := info.Uses[key].(*types.Var)
+				if ok && field.IsField() && field.Pkg() != nil && field.Pkg().Path() == workflow+"/actions" {
+					ignored[x.Value] = true
+					if id, ok := x.Value.(*ast.Ident); ok {
+						uses[info.Uses[id]]--
+					}
+				}
+			case *ast.CallExpr:
+				sel, ok := x.Fun.(*ast.SelectorExpr)
+				if !ok {
+					break
+				}
+				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok {
+					switch fn.FullName() {
+					case "strings.HasPrefix", "strings.TrimPrefix", "strings.Contains", "strings.Cut":
+						ignored[x.Args[1]] = true
+					case "fmt.Errorf":
+						ignored[x.Args[0]] = true
+					}
 				}
 			}
+			return true
+		})
+	}
+	for obj, expr := range values {
+		if count, used := uses[obj]; used && count == 0 {
+			ignored[expr] = true
+		}
+	}
+	return ignored
+}
+
+func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr]bool, report func(token.Pos, string, string)) {
+	ast.Inspect(decl, func(n ast.Node) bool {
+		switch x := n.(type) {
 		case *ast.AssignStmt:
 			for _, lhs := range x.Lhs {
 				if field, ok := lhs.(*ast.SelectorExpr); ok && field.Sel.Name == "Fields" && stepType(info.TypeOf(field.X)) == "RawStep" {
@@ -96,14 +152,23 @@ func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Po
 				}
 			}
 		case *ast.BinaryExpr:
-			if x.Op == token.EQL || x.Op == token.NEQ {
+			if ignored[x] && info.Types[x].Value != nil {
 				return false
 			}
+			if x.Op == token.EQL || x.Op == token.NEQ {
+				ignored[x.X], ignored[x.Y] = true, true
+			}
 			if x.Op == token.ADD {
-				return !checkText(info, x, report)
+				if checkText(info, x, report) {
+					return false
+				}
+				if rhs := info.Types[x.Y].Value; rhs != nil && rhs.Kind() == constant.String && jobLine.MatchString(constant.StringVal(rhs)) {
+					report(x.Y.Pos(), "job", constant.StringVal(rhs))
+					ignored[x.Y] = true
+				}
 			}
 		case *ast.BasicLit:
-			if x.Kind == token.STRING {
+			if x.Kind == token.STRING && !ignored[x] {
 				checkText(info, x, report)
 			}
 		case *ast.CompositeLit:
@@ -115,15 +180,6 @@ func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Po
 			if info.Types[x.Fun].IsType() {
 				if kind := stepType(info.TypeOf(x)); kind != "" {
 					report(x.Pos(), kind, types.ExprString(x))
-				}
-			}
-			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-				fn, ok := info.Uses[sel.Sel].(*types.Func)
-				if ok {
-					switch fn.FullName() {
-					case "strings.HasPrefix", "strings.TrimPrefix", "strings.Contains", "strings.Cut", "fmt.Errorf":
-						return false
-					}
 				}
 			}
 		case *ast.Ident:
@@ -181,6 +237,9 @@ func stepType(t types.Type) string {
 }
 
 func yamlKind(line string) string {
+	if fragment, ok := strings.CutPrefix(line, "%s"); ok && jobLine.MatchString(fragment) {
+		return "job"
+	}
 	text := strings.TrimLeft(line, " ")
 	indent := len(line) - len(text)
 	if indent > 8 {

@@ -1,6 +1,9 @@
 package workflow
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -18,6 +21,18 @@ func ConvertStepToYAML(map[string]any)           {}
 func convertStepToYAML(map[string]any, []string) {}
 
 func fragments(indent string, fields map[string]any) {
+	emit("    secrets: inherit\n    with:\n")                              // want "instead of YAML: job" "instead of YAML: job"
+	emit(indent + "steps:\n")                                              // want "instead of YAML: job"
+	emit(indent + "env:\n")                                                // want "instead of YAML: job"
+	emit(indent + "outputs:\n")                                            // want "instead of YAML: job"
+	emit(fmt.Sprintf("%sneeds: build\n", indent))                          // want "instead of YAML: job"
+	emit(strings.TrimPrefix("- name: Upload logs\n", "\n"))                // want "instead of YAML: step"
+	_ = strings.Contains(fmt.Sprint(actions.AuthoredStep(fields)), "run:") // want "instead of YAML: AuthoredStep"
+	script := "cat <<EOF\n- name: example\nEOF"
+	_ = actions.RunStep{Run: script}
+	mixed := "- name: mixed" // want "instead of YAML: step"
+	_ = actions.RunStep{Run: mixed}
+	emit(mixed)
 	emit(indent + "needs: build\n") // want "instead of YAML: job"
 	emit(indent + "services:\n")    // want "instead of YAML: job"
 	ConvertStepToYAML(fields)       // want "instead of YAML: map-to-step"

@@ -284,6 +284,18 @@ jobs:
         go-version-file: go.mod
         cache: true
 
+    - name: Reject additions to existing step and job YAML exception lists
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        # The first parent of the PR merge commit is the base being tested.
+        git diff --diff-filter=M --numstat HEAD^ HEAD -- pkg/linters/stepyaml/{steps,jobs}.txt |
+          awk '$1 != 0 { print "Remove new YAML exceptions from " $3; exit 1 }'
+
+    - name: Check step YAML when the selector omits custom lint
+      if: github.event_name == 'pull_request' && needs.front-door-decision.result == 'success' && needs.front-door-decision.outputs.suite_ids && !contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lint-go-custom')
+      run: make lint-stepyaml
+
     - name: Report Go cache status
       run: |
         if [ "${{ steps.setup-go.outputs.cache-hit }}" == "true" ]; then
@@ -1778,14 +1790,6 @@ jobs:
         else
           echo "⚠️ Go cache miss" >> $GITHUB_STEP_SUMMARY
         fi
-
-    - name: Reject additions to existing step and job YAML exception lists
-      if: github.event_name == 'pull_request'
-      shell: bash
-      run: |
-        # The first parent of the PR merge commit is the base being tested.
-        git diff --diff-filter=M --numstat HEAD^ HEAD -- pkg/linters/stepyaml/{steps,jobs}.txt |
-          awk '$1 != 0 { print "Remove new YAML exceptions from " $3; exit 1 }'
 
       # Enforce selected production custom analyzers without blocking on unrelated
       # legacy custom analyzer findings in tests or other analyzer families.
