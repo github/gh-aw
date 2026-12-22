@@ -3,12 +3,63 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestStrictAgentStepSources(t *testing.T) {
+	for _, section := range []string{"steps", "pre-steps", "pre-agent-steps", "post-steps", "jobs.agent.setup-steps", "jobs.agent.pre-steps"} {
+		t.Run(section, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "main.md")
+			key, hook := strings.CutPrefix(section, "jobs.agent.")
+			body := key + ":\n  - run: echo ${{ secrets.EXAMPLE }}\n"
+			if hook {
+				body = "jobs:\n  agent:\n    " + key + ":\n      - run: echo ${{ secrets.EXAMPLE }}\n"
+			}
+			header := "---\non: workflow_dispatch\nstrict: true\npermissions:\n  contents: read\n"
+			require.NoError(t, os.WriteFile(path, []byte(header+body+"---\nTest\n"), 0600))
+			_, err := NewCompiler().ParseWorkflowFile(path)
+			require.ErrorContains(t, err, "secrets expressions detected in '"+section+"'")
+
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+body+"---\n"), 0600))
+			require.NoError(t, os.WriteFile(path, []byte(header+"imports: [shared.md]\n---\nTest\n"), 0600))
+			_, err = NewCompiler().ParseWorkflowFile(path)
+			require.ErrorContains(t, err, "shared.md: "+section)
+			require.ErrorContains(t, err, "secrets expressions detected")
+		})
+	}
+}
+
+func TestImportedAgentStepRules(t *testing.T) {
+	for _, tc := range []struct {
+		step map[string]any
+		want string
+	}{
+		{map[string]any{"run": `echo "X=$X" >> "$GITHUB_ENV"`, "env": map[string]any{"X": "${{ secrets.EXAMPLE }}"}}, "secrets expressions"},
+		{map[string]any{"run": "gh issue list"}, "GH_TOKEN"},
+		{map[string]any{"run": "echo ${{ runner.tool_cache }}"}, "runner.tool_cache"},
+	} {
+		imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{{
+			Path: "shared.md", Frontmatter: map[string]any{"jobs": map[string]any{"agent": map[string]any{"pre-steps": []any{tc.step}}}},
+		}}}
+		c := NewCompiler()
+		c.strictMode = true
+		err := c.validateAgentSteps(nil, imports)
+		require.ErrorContains(t, err, tc.want)
+		require.ErrorContains(t, err, "shared.md: jobs.agent.pre-steps")
+		c.strictMode = false
+		require.NoError(t, c.validateAgentSteps(nil, imports))
+		require.Equal(t, 1, c.BatchReport().WarningCount)
+	}
+}
 
 func TestValidateStepsSecrets(t *testing.T) {
 	tests := []struct {
@@ -427,7 +478,7 @@ func TestValidateStepsSecrets(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateStepsSecrets(tt.frontmatter)
+			err := compiler.validateAgentSteps(tt.frontmatter, nil)
 
 			if tt.expectError {
 				require.Error(t, err, "expected an error but got none")
