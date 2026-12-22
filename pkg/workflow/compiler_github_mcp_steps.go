@@ -198,7 +198,7 @@ func quoteYAMLEnvValue(s string) string {
 // Minting happens inside the agent job (not the activation job) because
 // actions/create-github-app-token calls ::add-mask:: on the produced token, and the
 // GitHub Actions runner silently drops masked values when used as job outputs (runner v2.308+).
-func (c *compilation) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []string {
+func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []string {
 	if usesTokenBrokerGitHubTool(data) {
 		return c.buildGitHubBrokerTokenStep(data, "github-mcp-app-token")
 	}
@@ -239,7 +239,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) 
 	}
 
 	// Generate the token minting step using the existing helper from safe_outputs_app.go
-	rawSteps := c.buildGitHubAppTokenMintStepForJob(
+	rawSteps := c.buildGitHubAppTokenMintStepForJob(appTokens,
 		"agent",
 		app,
 		permissions,

@@ -116,7 +116,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
-	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(data, checkouts)
+	var appTokens appTokenOrigins
+	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(&appTokens, data, checkouts)
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
@@ -276,6 +277,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	job := &Job{
+		appTokens:   appTokens,
 		Name:        string(constants.DetectionJobName),
 		Needs:       needs,
 		If:          jobCondition,

@@ -55,6 +55,7 @@ func configureCustomReusableWorkflow(job *Job, jobName string, usesStr string, c
 }
 
 type customJobSteps struct {
+	appTokens appTokenOrigins
 	preparedJobSteps
 	storage storageRequirements
 	cacheID string
@@ -81,6 +82,7 @@ func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 	}
 
 	job.setup = prepared.setup
+	job.appTokens = prepared.appTokens
 	job.storage = prepared.storage
 	job.steps.Append(prepared.steps...)
 }
@@ -158,7 +160,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Memory lines follow immediately after (restore/clone/prepare steps).
 		hasSetupAction := false
 		if hasRestoreMemory {
-			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(restoreMemCfg, jobName, data)
+			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.appTokens, restoreMemCfg, jobName, data)
 			hasSetupAction = len(memorySetup.steps) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {

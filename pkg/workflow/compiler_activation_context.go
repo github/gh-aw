@@ -16,6 +16,7 @@ import (
 // It is created once by newActivationJobBuildContext, then incrementally mutated by
 // helper methods in buildActivationJob, and discarded after the final Job is assembled.
 type activationJobBuildContext struct {
+	appTokens              appTokenOrigins
 	inputs                 jobInputs
 	data                   *WorkflowData
 	preActivationJob       bool

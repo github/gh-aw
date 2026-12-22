@@ -21,11 +21,11 @@ import (
 // the position in the ordered checkout list. Each returned slice element is a
 // complete YAML step string.
 func (cm *CheckoutManager) GenerateCheckoutAppTokenSteps(c *Compiler, permissions *Permissions) []string {
-	return cm.generateCheckoutAppTokenStepsForJob(c.standaloneSteps(), permissions, "agent")
+	return cm.generateCheckoutAppTokenStepsForJob(new(appTokenOrigins), c.standaloneSteps(), permissions, "agent")
 }
 
 // Register token scope exemptions against the job that actually mints the token.
-func (cm *CheckoutManager) generateCheckoutAppTokenStepsForJob(c *compilation, permissions *Permissions, jobName string) []string {
+func (cm *CheckoutManager) generateCheckoutAppTokenStepsForJob(appTokens *appTokenOrigins, c *compilation, permissions *Permissions, jobName string) []string {
 	checkoutManagerLog.Printf("Building app token minting steps for %d checkout entries", len(cm.merged.Ordered))
 	var steps []string
 	for checkoutIndex, entry := range cm.merged.Ordered {
@@ -43,7 +43,7 @@ func (cm *CheckoutManager) generateCheckoutAppTokenStepsForJob(c *compilation, p
 		}
 		// Pass empty fallback so the app token defaults to github.event.repository.name.
 		// Checkout-specific cross-repo scoping is handled via the explicit repository field.
-		steps = append(steps, collapseYAMLLinesIntoSteps(c.buildAppTokenMintForJob(jobName, entry.GitHubApp, permissions, appTokenMintOptions{
+		steps = append(steps, collapseYAMLLinesIntoSteps(c.buildAppTokenMintForJob(appTokens, jobName, entry.GitHubApp, permissions, appTokenMintOptions{
 			ownerSourceRepository: repository, prGate: cm.prGate,
 			name: fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkoutIndex),
 			id:   fmt.Sprintf("checkout-app-token-%d", checkoutIndex),
@@ -56,7 +56,7 @@ func (cm *CheckoutManager) generateCheckoutAppTokenStepsForJob(c *compilation, p
 // for checkout.safe-outputs-github-app entries. These steps are consumed only by the
 // safe_outputs job when choosing the checkout/push token for PR operations.
 func (cm *CheckoutManager) GenerateSafeOutputCheckoutAppTokenSteps(c *Compiler, permissions *Permissions) []string {
-	return cm.generateSafeOutputCheckoutAppTokenSteps(c.standaloneSteps(), permissions)
+	return cm.generateSafeOutputCheckoutAppTokenSteps(new(appTokenOrigins), c.standaloneSteps(), permissions)
 }
 
 func (c *Compiler) standaloneSteps() *compilation {
@@ -65,7 +65,7 @@ func (c *Compiler) standaloneSteps() *compilation {
 	return c.newBuild(c.currentInputs(), c.buildSettings, c.engineBinding)
 }
 
-func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(c *compilation, permissions *Permissions) []string {
+func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(appTokens *appTokenOrigins, c *compilation, permissions *Permissions) []string {
 	checkoutManagerLog.Printf("Building safe_outputs app token minting steps for %d checkout entries", len(cm.merged.Ordered))
 	var steps []string
 	for checkoutIndex, entry := range cm.merged.Ordered {
@@ -93,7 +93,7 @@ func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(c *compilatio
 				tokenPermissions.Set(PermissionWorkflows, PermissionWrite)
 			}
 		}
-		steps = append(steps, collapseYAMLLinesIntoSteps(c.buildAppTokenMintForJob("safe_outputs", app, tokenPermissions, appTokenMintOptions{
+		steps = append(steps, collapseYAMLLinesIntoSteps(c.buildAppTokenMintForJob(appTokens, "safe_outputs", app, tokenPermissions, appTokenMintOptions{
 			ownerSourceRepository: repository, prGate: cm.prGate,
 			name: fmt.Sprintf("Generate safe_outputs GitHub App token for checkout (%d)", checkoutIndex),
 			id:   fmt.Sprintf("checkout-safe-output-app-token-%d", checkoutIndex),

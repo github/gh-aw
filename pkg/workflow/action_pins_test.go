@@ -1709,9 +1709,9 @@ func TestAssetPublicationWithoutCompiler(t *testing.T) {
 	require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
 	parts.script = []string{"      - name: Publish\n"}
 	setup := setupResult{steps: []string{"      - name: Setup\n"}, requirements: setupRequirements{actionsCheckout: true}}
-	job, origins := buildSafeOutputJob(setup, stateJobPlacement{}, config, parts, nil)
+	job := buildSafeOutputJob(setup, stateJobPlacement{}, config, parts, nil)
 	require.True(t, job.setup.actionsCheckout)
-	require.True(t, origins[appTokenStepKey{jobName: "upload_assets", id: "safe-outputs-app-token", clientID: app.AppID, privateKey: app.PrivateKey}])
+	require.True(t, job.appTokens[appTokenStepKey{jobName: "upload_assets", id: "safe-outputs-app-token", clientID: app.AppID, privateKey: app.PrivateKey}])
 	steps := strings.Join(job.stepFragments(), "")
 	for _, marker := range []string{"name: Setup", "Generate GitHub App token", "Configure Git credentials", `GH_AW_GIT_REPOSITORY: "example/trial"`, "name: Publish"} {
 		_, rest, found := strings.Cut(steps, marker)
@@ -1728,12 +1728,12 @@ func TestPushRepoMemoryWithoutCompiler(t *testing.T) {
 	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
 	store := RepoMemoryEntry{ID: "usage", GitHubAppRead: app, GitHubAppWrite: app}
 	ledger := prepareDailyAICLedger(refs, store, "example", nil, usageArtifacts{prefix: "usage-", evals: true})
-	job, tokens := buildPushRepoMemoryJob(refs, []RepoMemoryEntry{{ID: "other"}, store},
+	job := buildPushRepoMemoryJob(refs, []RepoMemoryEntry{{ID: "other"}, store},
 		stateJobSetup{hasRef: true}, stateJobPlacement{environment: "production"}, memoryUpstream{prefix: "agent-"}, ledger)
 	require.Equal(t, "production", job.Environment)
-	require.Len(t, tokens, 2)
+	require.Len(t, job.appTokens, 2)
 	for _, level := range []PermissionLevel{PermissionRead, PermissionWrite} {
-		require.True(t, tokens[appTokenStepKey{jobName: pushRepoMemoryJobName, id: repoMemoryAppTokenStepID(store, level), clientID: app.AppID, privateKey: app.PrivateKey}])
+		require.True(t, job.appTokens[appTokenStepKey{jobName: pushRepoMemoryJobName, id: repoMemoryAppTokenStepID(store, level), clientID: app.AppID, privateKey: app.PrivateKey}])
 	}
 	steps := strings.Join(job.stepFragments(), "")
 	for _, marker := range []string{"agent-repo-memory-usage", "Reset untrusted daily AIC", "Hydrate daily AIC", "Append daily AIC", "Push repo-memory changes (other)", "Push repo-memory changes (usage)", "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER:"} {

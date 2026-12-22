@@ -46,9 +46,7 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 		})
 	}
 	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(data.Environment, "    ")}
-	job, tokens := buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger)
-	c.compileState.wildcardAppTokenSteps.merge(tokens)
-	return job, nil
+	return buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger), nil
 }
 
 type stateJobPlacement struct {
@@ -61,7 +59,7 @@ type memoryUpstream struct {
 	idMap             bool
 }
 
-func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) (*Job, appTokenOrigins) {
+func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) *Job {
 	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...)
 	steps = append(steps, ledger.steps...)
 	tokens := ledger.tokens
@@ -92,6 +90,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 	// head, rebases with a JSONL merge=union policy and retries with exponential backoff.
 
 	return &Job{
+		appTokens:      tokens,
 		Name:           pushRepoMemoryJobName,
 		DisplayName:    "",
 		RunsOn:         placement.runsOn,
@@ -103,7 +102,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		steps:          jobsteps.New(setup.finish(refs.References, steps)),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
-	}, tokens
+	}
 }
 
 type stateJobSetup struct {

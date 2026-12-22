@@ -31,9 +31,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	permissions, concurrency := ledgerPersistencePolicy(data)
 	prepared := ledgerSetup{setupResult: setupResult{steps: steps, requirements: setup.requirements}, tokens: tokens, env: env}
 	policy := ledgerPolicy{permissions: permissions, concurrency: concurrency}
-	job, origins := buildPushLedgerChangesJob(c.references().generated, prepared, ledgerConfig, policy, needs, c.formatFrameworkJobRunsOn(data))
-	c.compileState.wildcardAppTokenSteps.merge(origins)
-	return job, nil
+	return buildPushLedgerChangesJob(c.references().generated, prepared, ledgerConfig, policy, needs, c.formatFrameworkJobRunsOn(data)), nil
 }
 
 type ledgerSetup struct {
@@ -47,7 +45,7 @@ type ledgerPolicy struct {
 	concurrency string
 }
 
-func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, ledgerConfig string, policy ledgerPolicy, needs []string, runsOn string) (*Job, appTokenOrigins) {
+func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, ledgerConfig string, policy ledgerPolicy, needs []string, runsOn string) *Job {
 	steps := append(setup.steps,
 		"      - name: Download validated ledger transactions\n",
 		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/download-artifact")),
@@ -80,6 +78,7 @@ func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, le
 	)
 
 	return &Job{
+		appTokens:   setup.tokens,
 		Name:        pushLedgerChangesJobName,
 		RunsOn:      runsOn,
 		If:          "always() && needs.safe_outputs.result == 'success'",
@@ -88,7 +87,7 @@ func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, le
 		Needs:       needs,
 		steps:       jobsteps.New(steps),
 		setup:       setup.requirements,
-	}, setup.tokens
+	}
 }
 
 func ledgerCommentMemoryCredentialEnv(data *WorkflowData, stepID string) []string {

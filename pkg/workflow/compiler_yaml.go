@@ -502,6 +502,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		data:  renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
 		checkouts:      checkouts,
+		appTokens:      jobs.appTokenOrigins(),
 		inventory:      c.compileState.headerInventory(renderData, *fullMetadata),
 		header:         c.headerInputs(renderData),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
@@ -541,6 +542,7 @@ type yamlFinalization struct {
 	trial          bool
 	pins           *actionpins.PinContext
 	checkouts      checkoutPositions
+	appTokens      appTokenOrigins
 }
 
 func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []string, error) {

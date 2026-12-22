@@ -23,6 +23,7 @@ var compilerActivationJobsLog = logger.New("workflow:compiler_activation_jobs")
 // buildPreActivationJob creates a unified pre-activation job that combines membership checks and stop-time validation.
 // This job exposes a single "activated" output that indicates whether the workflow should proceed.
 func (c *compilation) buildPreActivationJob(engines engineBinding, data *WorkflowData, needsPermissionCheck bool) (*Job, error) {
+	var appTokens appTokenOrigins
 	compilerActivationJobsLog.Printf("Building pre-activation job: needsPermissionCheck=%v, hasStopTime=%v", needsPermissionCheck, data.Triggers.RunGating.HasStopTime())
 
 	// Extract custom steps and outputs from jobs.pre-activation if present.
@@ -39,13 +40,13 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
 	// and any skip-if check is present. Both checks share the same minted token.
 	if hasSkipConditionsSearchGate(data) && data.Triggers.ActivationCredentials.GitHubApp != nil {
-		steps = append(steps, c.buildPreActivationAppTokenMintStep(data.Triggers.ActivationCredentials.GitHubApp)...)
+		steps = append(steps, c.buildPreActivationAppTokenMintStep(&appTokens, data.Triggers.ActivationCredentials.GitHubApp)...)
 	}
 
 	// Resolve the token expression to use for skip-if checks (app token > custom token > default).
 	skipIfToken := c.resolvePreActivationSkipIfToken(data)
 	steps = c.appendSkipConditionsPreActivationSteps(data, steps, skipIfToken)
-	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(data, steps)
+	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(&appTokens, data, steps)
 	steps, onStepIDs, err := c.injectPreActivationOnSteps(data, steps, customSteps)
 	if err != nil {
 		return nil, err
@@ -69,7 +70,9 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
 	access := preActivationAccess{permissions: permissions, drive: driveAccess}
 	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
-	return newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs), nil
+	job := newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs)
+	job.appTokens = appTokens
+	return job, nil
 }
 
 type preActivationAccess struct {
@@ -556,12 +559,12 @@ func extractPreActivationJobOutputs(jobName string, configMap map[string]any) (m
 // buildPreActivationAppTokenMintStep generates a single GitHub App token mint step for use
 // by all skip-if checks in the pre-activation job. The step ID is "pre-activation-app-token".
 // Auth configuration comes from the top-level on.github-app field.
-func (c *compilation) buildPreActivationAppTokenMintStep(app *GitHubAppConfig) []string {
+func (c *compilation) buildPreActivationAppTokenMintStep(appTokens *appTokenOrigins, app *GitHubAppConfig) []string {
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionIssues:       PermissionRead,
 		PermissionPullRequests: PermissionRead,
 	})
-	return c.buildGitHubAppTokenMintStepForJob(
+	return c.buildGitHubAppTokenMintStepForJob(appTokens,
 		"pre_activation",
 		app,
 		permissions,
