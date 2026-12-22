@@ -38,6 +38,33 @@ linters:
     - gocritic       # Disabled due to disabled-checks not working properly in golangci-lint v2
     - revive         # Disabled due to exclude-rules not working properly in golangci-lint v2
     - recvcheck      # Value MarshalJSON and pointer mutation methods are both required
+  exclusions:
+    rules:
+      # External tests import their own feature. Match both sides so peer imports still fail.
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/checkout/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/checkout'"
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/enclaves/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/enclaves'"
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/memory/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/memory'"
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/network/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/network'"
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/observability/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/observability'"
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/sandbox/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/sandbox'"
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/skills/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/skills'"
+      - linters: [depguard]
+        path: '^pkg/workflow/feature/triggeraccess/[^/]+_test\.go$'
+        text: "import 'github.com/github/gh-aw/pkg/workflow/feature/triggeraccess'"
   settings:
     modernize:
       disable:
@@ -60,11 +87,6 @@ linters:
           deny:
             - pkg: github.com/github/gh-aw/pkg/parser$
               desc: "Pass parsed inputs from the compiler and decode them with slicedecode"
-        workflow-feature-peers:
-          files:
-            - "**/pkg/workflow/feature/**/*.go"
-            - "!$test" # External tests import the feature under test.
-          deny:
             - pkg: github.com/github/gh-aw/pkg/workflow/feature/
               desc: "Keep cross-feature checks in the compiler and pass the needed values into the feature"
         # golang.org/x/crypto is a direct dependency (used for nacl/box).

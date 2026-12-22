@@ -1261,10 +1261,11 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 
 Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
 Subpackages, including their tests, must not import `pkg/workflow` itself.
-Put compiler compatibility tests in `pkg/workflow` instead. Features must not
-import `pkg/parser`, and feature implementation files must not import other
-features. The compiler passes in parsed values and coordinates features.
-External tests can import the feature they exercise.
+Put compiler compatibility tests in `pkg/workflow` instead. Features and their
+tests must not import `pkg/parser` or other features. The compiler passes in
+parsed values and coordinates features. When adding a feature's first external
+test, follow the `linters.exclusions.rules` examples: match only that feature's
+test files and its own exact import, never all tests.
 
 For an additional boundary, add a rule under `linters.settings.depguard.rules`
 with a `files` glob, a denied import (`$` for an exact match), and a `desc`
