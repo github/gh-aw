@@ -41,7 +41,7 @@ func TestMaintenanceWorkflowSteeringGeneration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			directory := t.TempDir()
 			data := &WorkflowData{DisplayName: "test", WorkflowID: "test", SafeOutputs: tt.safeOutputs}
-			hasExpires, _, _ := scanWorkflowsForExpires([]*WorkflowData{data}, tt.config)
+			hasExpires, _, _ := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{data}), tt.config)
 			require.False(t, hasExpires, "steering must trigger generation without expiring outputs")
 			require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 				WorkflowDataList: []*WorkflowData{nil, data},
