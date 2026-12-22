@@ -1015,7 +1015,7 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			job := Job{Steps: tt.steps}
-			job.insertLegacySteps(0, tt.setupSteps)
+			require.NoError(t, job.insertLegacySteps(0, tt.setupSteps))
 			result := job.Steps
 			if len(tt.setupSteps) == 0 {
 				assert.Equal(t, tt.steps, result)
@@ -1040,7 +1040,7 @@ func TestInsertStepsAtSlot(t *testing.T) {
 		require.Equal(t, steps, job.Steps)
 	}
 	job := Job{Steps: steps, stepSlots: []jobStepSlot{slot}}
-	job.insertLegacySteps(0, []string{"- run: echo earlier\n"})
+	require.NoError(t, job.insertLegacySteps(0, []string{"- run: echo earlier\n"}))
 	require.NoError(t, job.insertStepsAtSlot(slot.name, []string{"- run: echo user\n"}))
 	require.Equal(t, "- run: echo user\n", job.Steps[3])
 }

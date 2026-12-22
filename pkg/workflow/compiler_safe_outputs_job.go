@@ -291,7 +291,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 		}
 	}
 
-	job.Steps, job.hasSecretMaskingSteps = c.appendFinalSafeOutputSteps(opts.in.order, data, job.Steps, agentArtifactPrefix)
+	c.appendFinalSafeOutputSteps(opts.in.order, data, job, agentArtifactPrefix)
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
 	needs := buildSafeOutputsJobNeeds(opts.in.jobs, data, mainJobName, threatDetectionEnabled)

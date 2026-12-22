@@ -702,7 +702,8 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		redactionSources += data.Env.YAML
 	}
-	c.generateTrackedSecretRedactionStep(order, yaml, redactionSources, data, agent.durablePlan)
+	fields := c.generateTrackedSecretRedactionStep(order, yaml, redactionSources, data, agent.durablePlan)
+	c.compileState.agentTokenFields = append(c.compileState.agentTokenFields, fields...)
 	c.generateStructuralSnapshotUpload(order, yaml, data)
 	c.generateDurableArtifactUpload(order, yaml, data, agent.durablePlan)
 

@@ -1092,6 +1092,15 @@ Adaptive routing fills that slot after runner timeouts and dependencies are
 final. Never replace a placeholder across the job: authored scripts can
 contain the same text.
 
+For the default GitHub token, record the exact field position and both
+values in `tokenFields` while emitting the generated step. For example,
+the checkout manifest requests a fallback for `GH_TOKEN`, not for the
+author's per-repository credentials. Never infer a recipient from a step
+name or ID. Job insertion moves these positions with the accepted mints.
+After dry-run replacement and hook placement, only a preceding official
+`create-token` in that job selects the minted value. Workload federation
+has separate pin, sandbox and permission checks.
+
 Pass GitHub App step options to the token generator instead of editing rendered
 YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
 coverage can choose its own ID without renaming a repository in the inputs.

@@ -419,7 +419,10 @@ func (c *compilerInputs) buildMainJobPermissions(data *WorkflowData, needsChecko
 		permissions.Set(PermissionActions, PermissionRead)
 	}
 
-	agentAllScripts := collectAgentJobScripts(data)
+	agentAllScripts, err := collectAgentJobScripts(data)
+	if err != nil {
+		return nil, err
+	}
 	if len(agentAllScripts) == 0 {
 		return permissions, nil
 	}
@@ -452,19 +455,16 @@ func (c *compilerInputs) buildMainJobPermissions(data *WorkflowData, needsChecko
 	return permissions, nil
 }
 
-// collectAgentJobScripts gathers the shell `run` scripts from all step sections that are
-// injected into the agent job. Only top-level frontmatter sections and the agent job's
-// setup-steps / pre-steps sub-sections are included; other jobs.agent.* sections are
-// ignored because applyBuiltinJobPreSteps does not inject them.
-func collectAgentJobScripts(data *WorkflowData) []string {
-	agentJobName := string(constants.AgentJobName)
-	scripts := extractRunScriptsFromSectionYAML(data.PreSteps, "pre-steps")
-	scripts = append(scripts, extractRunScriptsFromSectionYAML(data.Steps, "steps")...)
-	scripts = append(scripts, extractRunScriptsFromSectionYAML(data.PreAgentSteps, "pre-agent-steps")...)
-	scripts = append(scripts, extractRunScriptsFromSectionYAML(data.PostSteps, "post-steps")...)
-	if data.Jobs != nil {
-		scripts = append(scripts, extractRunScriptsFromJobSection(data.Jobs, agentJobName, "setup-steps")...)
-		scripts = append(scripts, extractRunScriptsFromJobSection(data.Jobs, agentJobName, "pre-steps")...)
+func collectAgentJobScripts(data *WorkflowData) ([]string, error) {
+	steps, err := data.AgentJobSteps()
+	if err != nil {
+		return nil, err
 	}
-	return scripts
+	var scripts []string
+	for _, step := range steps {
+		if run, _ := step.Fields["run"].(string); run != "" {
+			scripts = append(scripts, run)
+		}
+	}
+	return scripts, nil
 }
