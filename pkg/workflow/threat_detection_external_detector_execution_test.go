@@ -42,17 +42,37 @@ func TestPiDetectorLockedInstallPreservesVersionSelection(t *testing.T) {
 		}
 	}
 	c := newJobBuilderCompiler()
-	for _, version := range []string{"", pin, "1.9.0"} {
+	for _, test := range []struct {
+		name       string
+		version    string
+		command    string
+		extensions []string
+		wantLocked bool
+	}{
+		{name: "default", wantLocked: true},
+		{name: "pinned default", version: pin, wantLocked: true},
+		{name: "alternate version", version: "1.9.0"},
+		{name: "command override", command: "custom-pi"},
+		{name: "configured extensions", extensions: []string{"example-extension"}},
+	} {
 		data := &WorkflowData{
-			Engine:      &EngineConfig{ID: "pi", Version: version},
+			Engine:      &EngineConfig{ID: "pi", Version: test.version, Command: test.command, Extensions: test.extensions},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
 		steps := strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), "")
-		if version == "" || version == pin {
+		if test.wantLocked {
 			require.Contains(t, steps, fmt.Sprintf(`install_pi_detection.sh" %x %x`, sha256.Sum256(setup.PiDetectionManifest), sha256.Sum256(setup.PiDetectionLock)))
 			require.NotContains(t, steps, "npm install")
+			require.Contains(t, steps, "id: "+detectionPiInstallStepID)
+			require.Contains(t, steps, "setup-node@")
+			require.Less(t, strings.Index(steps, "setup-node@"), strings.Index(steps, "install_pi_detection.sh"))
+
+			execution := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+			require.Contains(t, execution, "steps."+detectionPiInstallStepID+".outcome == 'success'")
+			require.Contains(t, execution, `GH_AW_PI_PACKAGE_ROOT="`+piDetectionProjectDir+`/node_modules/`+piNpmPackageName+`"`)
+			require.Contains(t, execution, `PATH="`+piDetectionProjectDir+`/node_modules/.bin:$PATH"`)
 		} else {
-			require.Contains(t, steps, piNpmPackageName+"@"+version)
+			require.Contains(t, steps, piNpmPackageName+"@"+test.version)
 			require.NotContains(t, steps, "install_pi_detection.sh")
 		}
 	}

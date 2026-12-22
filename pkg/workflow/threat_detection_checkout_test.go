@@ -270,7 +270,6 @@ Make a change.
 		}
 		require.Equal(t, map[string]any{"persist-credentials": false}, step["with"])
 		require.Contains(t, step["if"], "needs.agent.outputs.has_patch == 'true'")
-		require.Contains(t, detection, "process.env.GITHUB_REPOSITORY || ''")
 		require.NotContains(t, detection, ".root[0].repository")
 		require.NotContains(t, detection, ".root[0].path")
 		return

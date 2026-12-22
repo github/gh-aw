@@ -379,7 +379,7 @@ Replace `vendor/model` with the provider's model ID. `model-catalog: false` pass
 
 Pi detection runs a fresh SDK session with the detector's prompt and reporting tool. Main-agent prompts, sessions, skills, and custom drivers are not reused. Omit the detection engine override to inherit Pi automatically.
 
-With the default Pi version and no configured extensions, detection installs the SDK from an integrity-verified dependency lock shipped with the setup action. An explicitly different Pi version or configured extensions still uses the engine's installation steps.
+With the default Pi version and no configured command override or extensions, detection installs the SDK from an integrity-verified dependency lock shipped with the setup action. An explicitly different Pi version, command override, or configured extensions still uses the engine's installation steps.
 
 ### Verdicts and compatibility
 

@@ -309,8 +309,11 @@ describe("git simulator memory isolation", () => {
     expect(execFileSync("git", ["--git-dir", privateGitDir, "--work-tree", memoryDir, "diff", "--cached", "--name-only"], { encoding: "utf8" }).trim().split("\n").sort()).toEqual(["git-sim-state.json", "git-sim-strategies.md"]);
     expect(source).toContain("overwrite: true");
     expect(source).toContain('memoryPhase === "push" && memorySourceJobResult !== "success"');
-    const compiler = fs.readFileSync(path.join(process.cwd(), "../../../pkg/workflow/compiler_yaml_post_agent.go"), "utf8");
-    expect(compiler.indexOf("generateRepoMemoryArtifactUpload(yaml")).toBeLessThan(compiler.indexOf("c.generatePostSteps(yaml"));
+    const workflowLock = fs.readFileSync(path.join(process.cwd(), "../../../.github/workflows/daily-safeoutputs-git-simulator.lock.yml"), "utf8");
+    const memoryUpload = workflowLock.indexOf("- name: Upload repo-memory artifact (default)");
+    const postStep = workflowLock.indexOf("name: Replace staged memory with reconstructed producer evidence");
+    expect(memoryUpload).toBeGreaterThanOrEqual(0);
+    expect(postStep).toBeGreaterThan(memoryUpload);
   });
 
   it("restores a cold-start snapshot and prevents duplicate appends", () => {

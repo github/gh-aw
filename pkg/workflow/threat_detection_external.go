@@ -415,12 +415,13 @@ func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, 
 		detector = detector.WithInstallNode(version)
 	}
 	var steps installation
-	if _, pi := engine.(*PiEngine); pi && usesLockedPiDetector(detector) {
+	lockedPi := usesLockedPiDetector(data, detector)
+	if lockedPi {
 		steps = steps.appendActions(lockedPiDetectorInstallStep(detector))
 	} else {
 		steps = getEngineInstallationStepsWithPins(engine, detector, pins)
 	}
-	return detectorInstallation(steps, engineRequiresNodeHarness(engine), data, pins)
+	return detectorInstallation(steps, engineRequiresNodeHarness(engine) || lockedPi, data, pins)
 }
 
 func detectorInstallation(steps installation, needsNode bool, data *WorkflowData, pins actionPinServices) installation {
@@ -596,6 +597,12 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 
 	// The bundled harness still needs npm-installed engine CLIs inside the AWF chroot.
 	npmPathSetup := GetNpmBinPathSetup()
+	lockedPi := usesLockedPiDetector(data, threatDetectionData)
+	if lockedPi {
+		piPackageRoot := piDetectionProjectDir + "/node_modules/" + piNpmPackageName
+		npmPathSetup += fmt.Sprintf(` && export GH_AW_PI_PACKAGE_ROOT="%s" PATH="%s/node_modules/.bin:$PATH"`,
+			piPackageRoot, piDetectionProjectDir)
+	}
 	if _, python := data.EnginePrerequisites[engineID].Runtimes["python"]; importedHarness && python {
 		// Prefer the interpreter selected by setup-python. A system python3
 		// earlier on PATH may use a different minor-version user site or ABI.
@@ -722,6 +729,9 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	if c.hasExternalDetectorAWFInstallStep(data) {
 		// Never run a missing or unverified AWF binary after a failed installation.
 		executionCondition += " && steps." + detectionAWFInstallStepID + ".outcome == 'success'"
+	}
+	if lockedPi {
+		executionCondition += " && steps." + detectionPiInstallStepID + ".outcome == 'success'"
 	}
 	steps := []string{
 		"      - name: " + constants.ThreatDetectionExecutionStepName + "\n",

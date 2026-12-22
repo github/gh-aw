@@ -8,15 +8,26 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func usesLockedPiDetector(detector *EngineRun) bool {
+const (
+	piDetectionProjectDir    = constants.GhAwRootDirShell + "/engine-cli/pi-detection"
+	detectionPiInstallStepID = "detection_pi_install"
+)
+
+func usesLockedPiDetector(source *WorkflowData, detector *EngineRun) bool {
+	if source == nil || detector == nil {
+		return false
+	}
 	config := detector.EngineConfig()
-	return config != nil && config.Command == "" && len(config.Extensions) == 0 &&
+	authoredConfig := resolveExternalDetectorEngineConfig(source, string(constants.PiEngine))
+	return config != nil && config.ID == string(constants.PiEngine) && authoredConfig != nil &&
+		config.Command == "" && authoredConfig.Command == "" && len(authoredConfig.Extensions) == 0 &&
 		(config.Version == "" || config.Version == string(constants.DefaultPiVersion))
 }
 
 func lockedPiDetectorInstallStep(detector *EngineRun) GitHubActionStep {
 	return GitHubActionStep{
 		"      - name: Install locked Pi detector SDK",
+		"        id: " + detectionPiInstallStepID,
 		"        shell: bash",
 		"        env:",
 		fmt.Sprintf("          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", resolveEngineCooldownDays(detector)),
