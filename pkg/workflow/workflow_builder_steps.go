@@ -67,14 +67,24 @@ func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 // The readers and proxy share the decoded map shape, including nested env fields.
 func agentStepFields(step *WorkflowStep) map[string]any {
 	fields := step.ToMap()
-	if len(step.Env) > 0 {
-		env := make(map[string]any, len(step.Env))
-		for k, v := range step.Env {
-			env[k] = v
-		}
-		fields["env"] = env
-	}
+	normalizeAgentStepFields(fields)
 	return fields
+}
+
+func normalizeAgentStepFields(fields map[string]any) {
+	if env, ok := fields["env"].(map[string]string); ok {
+		normalized := make(map[string]any, len(env))
+		for key, value := range env {
+			normalized[key] = value
+		}
+		fields["env"] = normalized
+	}
+	children, _ := fields["parallel"].([]any)
+	for _, raw := range children {
+		if child, ok := raw.(map[string]any); ok {
+			normalizeAgentStepFields(child)
+		}
+	}
 }
 
 // The main file's section used to lose its final line break before decoding.
@@ -159,6 +169,15 @@ func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, tar
 		first = last
 	} else {
 		first = append(first, last...)
+	}
+	if name == "steps" {
+		merged := make([]any, len(first))
+		for i, step := range first {
+			merged[i] = step
+		}
+		if err := validateAgentCheckoutCompletion(merged); err != nil {
+			return err
+		}
 	}
 	*target = first
 	return nil

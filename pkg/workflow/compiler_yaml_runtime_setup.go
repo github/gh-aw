@@ -76,7 +76,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	c.generateRepoMemoryStepsForAgent(yaml, data)
 
 	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
-		return nil, false, "", err
+		return nil, false, driveAccess, err
 	}
 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
@@ -214,12 +214,25 @@ func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, customSteps step
 	if len(customSteps) == 0 {
 		return nil
 	}
+	if hasDIFCGuardsConfigured(layout.data) && hasOpaqueStepEnvironment(customSteps) {
+		return errors.New("whole-expression step env is not supported with integrity guards; use an environment mapping so GH_TOKEN can be routed through the integrity proxy")
+	}
 	if !customStepsContainCheckout {
 		layout.runtimeSteps = nil
 	} else if restore := restoreAmbientFoldersSteps(layout.data); len(restore) > 0 {
 		layout.postLast = append(layout.postLast, restore)
 	}
 	layout.proxy = hasDIFCProxyNeeded(layout.data, customSteps)
+	if layout.proxy {
+		for i, step := range customSteps {
+			if err := validateSequentialStep(step); err != nil {
+				return fmt.Errorf("steps[%d] with integrity proxy routing: %w", i, err)
+			}
+		}
+		if hasOpaqueStepEnvironment(customSteps) {
+			return errors.New("step env must be a mapping to receive integrity proxy routing variables")
+		}
+	}
 	return c.writeCustomSteps(yaml, customSteps, layout)
 }
 

@@ -422,6 +422,73 @@ func TestAuthoredDriveAccessWithoutMemory(t *testing.T) {
 	}
 }
 
+func TestCompileParallelDrivePermissions(t *testing.T) {
+	for _, section := range []string{"post-steps", "custom job"} {
+		levels := []string{"read"}
+		if section == "custom job" {
+			levels = append(levels, "write")
+		}
+		for _, action := range []struct{ name, uses, inputs string }{
+			{"commit", "commit", ""},
+			{"writable checkout", "checkout", "\n            with:\n              write: true"},
+			{"expression checkout", "checkout", "\n            with:\n              write: ${{ inputs.write }}"},
+		} {
+			for _, declared := range levels {
+				t.Run(section+"/"+action.name+"/"+declared, func(t *testing.T) {
+					steps := `  - parallel:
+      - parallel:
+          - uses: actions/gh-drives-preview/` + action.uses + `@c9163b96f9720dc55e0de19b37028ae22dcfa42a` + action.inputs + "\n"
+					job := "agent"
+					sectionYAML := "post-steps:\n" + steps
+					if section == "custom job" {
+						job = "writer"
+						sectionYAML = `jobs:
+  writer:
+    runs-on: ubuntu-latest
+    restore-memory: true
+    permissions:
+      contents: read
+      id-token: write
+      drives: ` + declared + `
+    steps:
+` + "    " + strings.ReplaceAll(strings.TrimSuffix(steps, "\n"), "\n", "\n    ") + "\n"
+					}
+					source := `---
+on:
+  workflow_dispatch:
+    inputs:
+      write:
+        type: boolean
+        default: true
+strict: false
+permissions:
+  contents: read
+  id-token: write
+  drives: read
+tools:
+  drive-memory:
+    restore-only: true
+` + sectionYAML + "---\nRead memory.\n"
+					var diagnostics strings.Builder
+					compiler := NewCompiler(WithDiagnosticSink(&diagnostics), WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+					path := filepath.Join(t.TempDir(), "drive.md")
+					data, err := compiler.ParseWorkflowString(source, path)
+					require.NoError(t, err)
+					lock, err := compiler.CompileToYAML(data, path)
+					require.NoError(t, err)
+					assert.Contains(t, extractJobSection(lock, job), "drives: "+declared)
+					warning := `Job "` + job + `" uses a drive action directly. Declare the missing permissions: drives: write.`
+					if declared == "read" {
+						assert.Contains(t, diagnostics.String(), warning)
+					} else {
+						assert.NotContains(t, diagnostics.String(), warning)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestAuthoredDriveMaskingHook(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mask.md")
