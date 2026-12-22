@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
@@ -24,8 +25,9 @@ func setupTestOIDC() observability.Resolved {
 
 func requireSetupParity(t *testing.T, job *Job) {
 	t.Helper()
-	require.Equal(t, jobStepsMintOTLPOIDCToken(job), job.setup.telemetryOIDC, job.Name)
-	require.Equal(t, strings.Contains(strings.Join(job.Steps, ""), "name: Checkout actions folder"), job.setup.actionsCheckout, job.Name)
+	steps := strings.Join(job.Steps, "")
+	require.Equal(t, strings.Contains(steps, "id: "+otlpOIDCMintStepID+"\n") || strings.Contains(steps, "id: "+otlpWIFExchangeStepID+"\n"), job.setup.telemetryOIDC, job.Name)
+	require.Equal(t, strings.Contains(steps, "name: Checkout actions folder"), job.setup.actionsCheckout, job.Name)
 }
 
 func TestSetupRequirementsAcrossJobs(t *testing.T) {
@@ -111,12 +113,13 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 		map[string]any{"id": otlpWIFExchangeStepID, "run": "echo hook"},
 	}}}
 	require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
-	c.jobManager.ensureOTLPOIDCJobPermissions(data)
-	// The legacy scan also matches authored IDs. Preserve its grant until policy is settled.
+	require.Contains(t, strings.Join(mixed.Steps, ""), otlpWIFExchangeStepID)
+	c.jobManager.ensureOTLPOIDCJobPermissions()
+	require.Contains(t, generated.Permissions.RenderToYAML(), "id-token: write")
 	for _, job := range []*Job{authored, mixed} {
-		require.True(t, jobStepsMintOTLPOIDCToken(job), job.Name)
 		require.False(t, job.setup.telemetryOIDC)
-		require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
+		_, granted := job.Permissions.Get(PermissionIdToken)
+		require.False(t, granted, job.Name)
 	}
 	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	app := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
@@ -126,6 +129,26 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	federated := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
 	require.Contains(t, strings.Join(federated.steps, ""), "create-github-app-token")
 	require.False(t, federated.requirements.telemetryOIDC, "App federation grants its own token independently of direct telemetry")
+}
+
+func TestOTLPGrantBeforeTypedStepLowering(t *testing.T) {
+	for _, shorthand := range []string{"none", "read-all", "write-all"} {
+		t.Run(shorthand, func(t *testing.T) {
+			jobs := NewJobManager()
+			job := &Job{
+				Name: "typed", Permissions: &Permissions{Shorthand: shorthand},
+				setup:   setupRequirements{telemetryOIDC: true},
+				Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo telemetry"}}},
+			}
+			require.NoError(t, jobs.AddJob(job))
+			jobs.ensureOTLPOIDCJobPermissions()
+			level, _ := job.Permissions.Get(PermissionIdToken)
+			require.Equal(t, PermissionWrite, level)
+			if shorthand == "write-all" {
+				require.Equal(t, shorthand, job.Permissions.Shorthand)
+			}
+		})
+	}
 }
 
 func TestSetupRequirementsDevAgentPermissions(t *testing.T) {

@@ -93,6 +93,10 @@ observability:
 	}
 }
 
+func hasOTLPGitHubOIDCAuth(data *WorkflowData) bool {
+	return resolvedObservability(data).HasGitHubOIDCAuth()
+}
+
 func TestHasOTLPGitHubOIDCAuth(t *testing.T) {
 	assert.True(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
 		Observability: observability.Resolved{

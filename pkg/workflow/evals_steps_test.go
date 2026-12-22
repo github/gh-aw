@@ -217,11 +217,11 @@ func TestEvalsDecisionsPermissions(t *testing.T) {
 	data.Permissions = tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite})
 	compiler := newJobBuilderCompiler()
 	decisionsData := compiler.buildEvalsDecisionData(data)
-	permissions := compiler.buildEvalsJobPermissions(data, decisionsData)
+	permissions := buildEvalsJobPermissions(decisionsData)
 	assert.Contains(t, permissions.RenderToYAML(), "copilot-requests: write")
 	assert.Contains(t, strings.Join(evalsDecisionSteps(compiler, data), ""), "GH_AW_DECISIONS_API_KEY: ${{ github.token }}")
 	data.Evals.Model = "openai/gpt-6-luna"
-	permissions = compiler.buildEvalsJobPermissions(data, compiler.buildEvalsDecisionData(data))
+	permissions = buildEvalsJobPermissions(compiler.buildEvalsDecisionData(data))
 	assert.NotContains(t, permissions.RenderToYAML(), "copilot-requests")
 	assert.Contains(t, permissions.RenderToYAML(), "contents: read")
 	assert.NotContains(t, permissions.RenderToYAML(), "id-token")

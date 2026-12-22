@@ -79,7 +79,7 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		runsOn = normalizeRunsOnSnippet(rendered)
 	}
 
-	permissions := c.buildEvalsJobPermissions(data, decisionsData)
+	permissions := buildEvalsJobPermissions(decisionsData)
 	if decisionsData.APIKey() == tokenBrokerCopilotRequestOutput {
 		steps = append(steps, renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), false)...)
 	}
@@ -130,12 +130,12 @@ func (c *compilation) buildEvalsPreparationSteps(data *WorkflowData) preparedJob
 	return preparedJobSteps{steps: append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...), setup: setup.requirements}
 }
 
-func (c *compilerInputs) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
+func buildEvalsJobPermissions(input DecisionsInput) *Permissions {
 	perms := tokenperms.NewContentsRead()
 	if input.APIKey() == decisionsGitHubToken {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
 	}
-	if input.APIKey() == tokenBrokerCopilotRequestOutput || hasOTLPGitHubOIDCAuth(data) {
+	if input.APIKey() == tokenBrokerCopilotRequestOutput {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
 	return perms
