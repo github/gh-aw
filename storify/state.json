@@ -1,18 +1,22 @@
 {
   "last_run_window": {
-    "start": "2026-12-20T07:52:47Z",
-    "end": "2026-12-21T07:52:47Z",
-    "coverage": "Partial: 332 cached run records created 2026-12-21T01:42:00Z to 07:52:47Z, including in-progress Storify. Count limit left continuation start 2026-12-20T07:55:56Z end 2026-12-21T01:41:52Z before run 50709194478 unfetched; window start and gap before earliest cached record not fully observed."
+    "start": "2026-12-21T07:52:52Z",
+    "end": "2026-12-22T07:52:52Z",
+    "coverage": "Partial: 269 cached records cover 2026-12-22T03:41:08Z through 07:52:52Z, only 4h11m44s of the requested 24h. The count-limited continuation start_date=2026-12-21T07:56:09Z, end_date=2026-12-22T03:41:07Z, before_run_id=50965274185 was not fetched; about 19h48m16s before the cached slice is unobserved. Summary reports 247 executed runs, 210 successful, 37 failed; total AIC is null/partial."
   },
   "key_themes": [
-    "PR #91099 merged after two human-requested review fan-outs; security coverage incomplete and follow-up issues #91109 and #91119 remain open.",
-    "Six post-merge smoke workers succeeded, but Scooby dispatcher and separate post-build boundaries still failed.",
-    "Step Name Alignment again failed downstream token generation.",
-    "Count-limited collection leaves most of the window unobserved."
+    "PR #91601 pull_request fan-out ran seven routed smokes; six passed and one Claude/Anthropic evidence assertion failed. rabeckett merged later; the merge decision context is unknown.",
+    "PR #91674 code-quality run reported infrastructure_error; test prefetch, prior-review query, and security coverage were incomplete. Design Decision Gate reported a missing ADR link; rabeckett merged and closed issue #91662, while final review completeness remains uncertain.",
+    "Scooby Doo Dispatcher repeated preparation and trusted-control failures in four unique runs; run_summary and cached audit disagree about whether detection started.",
+    "Step Name Alignment agent succeeded while safe_outputs and conclusion both failed GitHub App token generation, recurring from prior daily records.",
+    "A separate daily-squid work-queue scan failed its vendored vulnerability/license gate after 41 repository searches; relationship to Scooby failures is unproven.",
+    "Only 4h11m44s of the requested 24h window is represented by cached logs; 19h48m16s is unobserved and total AIC coverage is partial."
   ],
   "carry_forward_questions": [
-    "Did the unreviewed PR #91099 changes receive complete security review and merged-head validation?",
-    "Do smoke successes persist, and were Scooby and post-build failures resolved independently?",
-    "Did Step Name Alignment publication recover?"
+    "Was the failed Claude/Anthropic routing-evidence assertion resolved, and did it inform the merge of PR #91601?",
+    "Was the ADR link and the partial reviewer coverage on PR #91674 resolved or explicitly accepted before merge?",
+    "Do Scooby preparation/control failures and Step Name Alignment token-generation failures recover in later runs?",
+    "Did the daily-squid vulnerability/license gate produce a follow-up or a human decision?",
+    "Can the next prepared cache cover 2026-12-21T07:52:52Z through 2026-12-22T03:41:07Z before run 50965274185?"
   ]
 }
