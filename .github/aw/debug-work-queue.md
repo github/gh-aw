@@ -35,7 +35,8 @@ Use the installed `gh aw`. On `unsupported_protocol`, read the ledger version
 application/vnd.github.raw" | head -1 | jq .version`): `6` means the CLI is
 stale (in a gh-aw checkout, `go build -o "$D/gh-aw" ./cmd/gh-aw`); below `6`
 is an [older ledger](../../docs/src/content/docs/reference/work-queue.md#older-ledgers):
-report it, never reset unasked. Fleet `gh aw health` has no queue section; skip it.
+report it, never reset unasked. `gh aw health` adds a work-queue section when an
+active workflow uses `work-queue`; the ledger here is the same evidence.
 Pool limits live in `.github/workflows/aw.json` `work_queue`.
 
 `replay.projection.{works,claims,dispatches}` are maps keyed by ID (`works`,
@@ -55,7 +56,7 @@ jq -r --argjson now "$(date +%s)" '.projection as $p | ($now*1000) as $ms
    ([$p.claims[] as $c|$p.dispatches[$c.dispatch_id] as $d
      |{pool:($d.pool//"?"),wp:($d.worker_profile//"?"),r:($c.cancellation_reason//$c.state),run:($d.launch.run_id//"")}]
    |group_by(.wp)[]|["worker",.[0].pool,.[0].wp,(group_by(.r)|map("\(.[0].r)=\(length)")|join(",")),
-     "last_failed_run=\(map(select(.r!="completed").run|tonumber? // empty)|max // "")"]|@tsv),
+     "last_failed_run=\(map(select(.r!="completed" and .r!="open").run|tonumber? // empty)|max // "")"]|@tsv),
    ($p.dispatches[]|select(.state!="closed")|["inflight",.pool,.state,.launch.run_id]|@tsv)' "$D/replay.json"
 ```
 
@@ -72,7 +73,7 @@ Counts cover the retained ledger only: checkpoints drop finished history.
 | `overdue` > 0 | Next dispatcher `gc` cancels it `deadline_exceeded` | Report |
 | `attempts` at `max_attempts` − 1 | One more failure cancels it `attempts_exhausted` | Report |
 | `worker_failed` dominant, 0 `completed` | Worker problem, not queue | Step 5 |
-| `worker_terminated` | Run ended with an open Claim: crash, cancel, timeout, or `cas_exhausted` at activation when many workers launch at once | Step 5; recurring `cas_exhausted` → lower pool `concurrency` |
+| `worker_terminated` | Run ended with an open Claim: crash, cancel or timeout | Step 5; first check the run log for a `cas_exhausted` publication error (many workers writing at once) → lower pool `concurrency` |
 | `launch_failed` | Dispatch request rejected (allowlist, disabled workflow) | Step 4 dispatcher log |
 | `run_terminal`, `run_missing` | Maintenance released a finished or missing run | Normal |
 | Backlog near `pending_limit` | Producers soon fail `work_queue_pending_limit` | Report |
@@ -112,8 +113,8 @@ per failing profile, zero-completion profiles first, in parallel:
 
 ```bash
 RUNS="RUN_ID RUN_ID"   # last_failed_run values from step 2
-printf '%s\n' $RUNS | xargs -P 4 -I{} sh -c 'gh aw audit {} --repo "$0" --no-baseline \
-  --output "$1/audit" --json > "$1/audit-{}.json" 2> "$1/audit-{}.err"' "$REPO" "$D"
+printf '%s\n' $RUNS | xargs -P 4 -n 1 sh -c 'gh aw audit "$2" --repo "$0" --no-baseline \
+  --output "$1/audit" --json > "$1/audit-$2.json" 2> "$1/audit-$2.err"' "$REPO" "$D"
 for RUN in $RUNS; do
   A="$D/audit/run-$RUN"; echo "== $RUN"; cat "$A/work-queue.finish.jsonl"
   jq -c '.items[]|{type,message}' "$A/agent_output.json"
@@ -137,7 +138,7 @@ setup steps): read that job's log.
 
 - `gh issue list --repo "$REPO" --state open --search '"[WorkQueue Health]" in:title'`:
   smoke admission/completion alerts from `smoke-work-queue-dispatcher`. An alert
-  is stale when a later smoke run succeeded (`gh run list --workflow
+  is stale when a later smoke run succeeded (`gh run list --repo "$REPO" --workflow
   smoke-work-queue-dispatcher.lock.yml`). Audit the failed `agent` job;
   `verify_smoke_*` failures are consequences.
 - Daily `[work-queues]` report Issues from `daily-work-queues-report`.
