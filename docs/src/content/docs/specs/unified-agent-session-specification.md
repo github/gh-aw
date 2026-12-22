@@ -612,16 +612,11 @@ indices; evals without attempt metadata are selected by run ID. Warning line
 numbers refer to original JSONL lines, including skipped blank or malformed
 lines; JSON result arrays do not supply file line numbers.
 
-An `eval.result` for `routing_quality` or `routing_environment` MAY carry
-`data.observations` only from the `eval` component in the `evals` phase
-with a matching run ID and attempt. The map MUST contain exactly `access`,
-`prereq`, `policy`, `delivery`, `recovered`, `gap`, `progress`, `limit` and
-`noop`. Each value is `YES` (shown), `NO` (not shown in this run's evidence),
-`UNKNOWN` (unreadable or contradictory) or `UNAVAILABLE` (refused).
-Collectors MUST omit incomplete or invalid maps and MUST NOT include
-question text, explanations or trace excerpts. Absence is not a negative
-answer. Only `data.answer` is graded; these [diagnostics](/gh-aw/reference/adaptive-routing/#reading-the-observations)
-MUST NOT create additional events, affect counts or guide model selection.
+For `routing_quality` or `routing_environment`, the judge records only the
+grading answer in `eval.result` and omits `data.observations`. Readers MUST
+accept older results with this map. Only `data.answer` is graded. Legacy
+observations MUST NOT create additional events, affect counts or guide model
+selection.
 
 **T-UAS-060 — Publication boundary.** Both persisted canonical agent events and
 the unified session MUST apply the artifact secret/add-mask policy before JSON
