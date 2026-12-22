@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var compilerGitHubActionsStepsLog = logger.New("workflow:compiler_github_actions_steps")
@@ -39,13 +40,7 @@ func generateCommandFailureStatusScript() string {
 }
 
 func generateGitHubScriptSetup(withCredentialSource bool) string {
-	// Use the setup_globals helper to store GitHub Actions objects in global scope
-	setupCall := "            setupGlobals(core, github, context, exec, io, getOctokit"
-	if withCredentialSource {
-		setupCall += ", process.env.GH_AW_GITHUB_TOKEN_SOURCE"
-	}
-	return "            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n" +
-		setupCall + ");\n"
+	return workflowyaml.GitHubScriptSetup(withCredentialSource)
 }
 
 // generatePlaceholderSubstitutionStep generates a JavaScript-based step that performs

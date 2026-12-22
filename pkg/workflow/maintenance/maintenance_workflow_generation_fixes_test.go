@@ -1,11 +1,15 @@
 //go:build !integration
 
-package workflow
+package maintenance
 
 import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -15,9 +19,9 @@ func TestMaintenanceWorkflowJobMetadata(t *testing.T) {
 	labelTriggers := true
 	generated, err := buildMaintenanceWorkflowYAML(context.Background(), buildMaintenanceWorkflowYAMLOptions{
 		cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",
-		actionMode: ActionModeDev, version: "dev", defaultBranch: "main",
-		hasCacheMemory: true, hasSteering: true, compactionLedgers: []LedgerConfig{{Name: "events"}},
-		maintenanceConfig: &MaintenanceConfig{LabelTriggers: &labelTriggers},
+		actionMode: actionrefs.ActionModeDev, version: "dev", defaultBranch: "main",
+		hasCacheMemory: true, hasSteering: true, compactionLedgers: []memory.LedgerConfig{{Name: "events"}},
+		maintenanceConfig: &repoconfig.MaintenanceConfig{LabelTriggers: &labelTriggers},
 	})
 	require.NoError(t, err)
 
@@ -65,7 +69,7 @@ func TestMaintenanceWorkflowQuotesCompileGitHubToken(t *testing.T) {
 	token := "${{ secrets.MAINTENANCE_TOKEN }}: 'quoted' # comment \\\n  injected: true"
 	generated, err := buildMaintenanceWorkflowYAML(context.Background(), buildMaintenanceWorkflowYAMLOptions{
 		cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",
-		actionMode: ActionModeDev, version: "dev", defaultBranch: "main",
+		actionMode: actionrefs.ActionModeDev, version: "dev", defaultBranch: "main",
 		compileGitHubToken: token,
 	})
 	require.NoError(t, err)
@@ -91,7 +95,7 @@ func TestMaintenanceWorkflowQuotesCompileGitHubToken(t *testing.T) {
 func TestMaintenanceWorkflowOptionalCacheCleanup(t *testing.T) {
 	opts := buildMaintenanceWorkflowYAMLOptions{
 		cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",
-		actionMode: ActionModeRelease, version: "v1.0.0",
+		actionMode: actionrefs.ActionModeRelease, version: "v1.0.0",
 	}
 	generated, err := buildMaintenanceWorkflowYAML(context.Background(), opts)
 	require.NoError(t, err)
@@ -145,7 +149,7 @@ func TestMaintenanceOperationNames(t *testing.T) {
 			dispatchYAML := buildMaintenanceDispatchInputsYAML(tt.hasLedgers, tt.hasCacheMemory)
 			require.Contains(t, dispatchYAML, "options:\n          - '"+strings.Join(dispatchOperations, "'\n          - '")+"'\n")
 
-			workflowCallYAML := buildMaintenanceWorkflowCallYAML("", "", tt.hasLedgers, tt.hasCacheMemory, &MaintenanceConfig{})
+			workflowCallYAML := buildMaintenanceWorkflowCallYAML("", "", tt.hasLedgers, tt.hasCacheMemory, &repoconfig.MaintenanceConfig{})
 			require.Contains(t, workflowCallYAML, "description: 'Optional maintenance operation to run ("+strings.Join(operations, ", ")+")'")
 		})
 	}
@@ -161,8 +165,8 @@ func TestMaintenanceWorkflowDisabledManualJobs(t *testing.T) {
 		t.Run(disabled, func(t *testing.T) {
 			opts := buildMaintenanceWorkflowYAMLOptions{
 				cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",
-				actionMode: ActionModeRelease, version: "v1.0.0", hasCacheMemory: true,
-				maintenanceConfig: &MaintenanceConfig{DisabledJobs: []string{disabled}},
+				actionMode: actionrefs.ActionModeRelease, version: "v1.0.0", hasCacheMemory: true,
+				maintenanceConfig: &repoconfig.MaintenanceConfig{DisabledJobs: []string{disabled}},
 			}
 			generated, err := buildMaintenanceWorkflowYAML(context.Background(), opts)
 			require.NoError(t, err)
@@ -185,8 +189,8 @@ func TestMaintenanceWorkflowDisabledManualJobs(t *testing.T) {
 func TestMaintenanceDisabledOperationIsNotReportedComplete(t *testing.T) {
 	opts := buildMaintenanceWorkflowYAMLOptions{
 		cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",
-		actionMode: ActionModeRelease, version: "v1.0.0",
-		maintenanceConfig: &MaintenanceConfig{DisabledJobs: []string{
+		actionMode: actionrefs.ActionModeRelease, version: "v1.0.0",
+		maintenanceConfig: &repoconfig.MaintenanceConfig{DisabledJobs: []string{
 			"run_operation", "apply_safe_outputs", "validate_workflows",
 		}},
 	}
@@ -203,6 +207,6 @@ func TestMaintenanceSecretValidationUsesLatestNodeAction(t *testing.T) {
 		runsOnValue: "ubuntu-latest",
 	}, "./actions/setup")
 
-	require.Contains(t, generated, "uses: "+getActionPin("actions/setup-node"))
+	require.Contains(t, generated, "uses: "+actionrefs.BundledPin("actions/setup-node"))
 	require.NotContains(t, generated, "39370e3970a6d050c480ffad4ff0ed4d3fdee5af")
 }

@@ -1,53 +1,19 @@
-package workflow
+package maintenance
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
+
+	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func writeMaintenanceConditionalActionsCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
-	writeConditionalActionsCheckoutStep(b, opts.actionMode, opts.resolver)
-}
-
-func writeConditionalActionsCheckoutStep(b *strings.Builder, actionMode ActionMode, resolver SHAResolver) {
-	if actionMode != ActionModeDev && actionMode != ActionModeScript {
-		return
-	}
-	writeMaintenanceActionsFolderCheckoutStep(b, resolver)
-}
-
-func writeMaintenanceActionsFolderCheckoutStep(b *strings.Builder, resolver SHAResolver) {
-	b.WriteString(`      - name: Checkout actions folder
-        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
-        with:
-          sparse-checkout: |
-            actions
-          clean: false
-          persist-credentials: false
-
-`)
-}
-
-func writeMaintenanceRepositoryCheckoutStep(b *strings.Builder, resolver SHAResolver) {
-	b.WriteString(`      - name: Checkout repository
-        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
-        with:
-          persist-credentials: false
-
-`)
-}
-
-func writeMaintenanceSetupScriptsStep(b *strings.Builder, setupActionRef string) {
-	b.WriteString(`      - name: Setup Scripts
-        uses: ` + setupActionRef + `
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-
-`)
+	workflowyaml.WriteConditionalActionsCheckoutStep(b, opts.actionMode, opts.resolver)
 }
 
 func writeMaintenanceAdminPermissionsStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, id string) {
@@ -55,7 +21,7 @@ func writeMaintenanceAdminPermissionsStep(b *strings.Builder, opts buildMaintena
 	if id != "" {
 		b.WriteString("        id: " + id + "\n")
 	}
-	b.WriteString(`        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+	b.WriteString(`        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -67,47 +33,12 @@ func writeMaintenanceAdminPermissionsStep(b *strings.Builder, opts buildMaintena
 `)
 }
 
-// maintenanceActionPinValidator records invalid pins while jobs are built so that
-// resolver fallback behavior cannot hide validation errors at the YAML boundary.
-type maintenanceActionPinValidator struct {
-	resolver SHAResolver
-	err      error
-}
-
-func (v *maintenanceActionPinValidator) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
-	sha, err := v.resolver.ResolveSHA(ctx, repo, version)
-	if err == nil {
-		v.validate(repo, sha)
-	}
-	return sha, err
-}
-
-func (v *maintenanceActionPinValidator) validate(repo, sha string) {
-	if v.err == nil {
-		if validationErr := validateYAMLActionPin(sha); validationErr != nil {
-			v.err = fmt.Errorf("maintenance action %s: %w", repo, validationErr)
-		}
-	}
-}
-
-func validateYAMLActionPin(actionPin string) error {
-	if strings.IndexFunc(actionPin, func(r rune) bool {
-		return (unicode.IsControl(r) && r != '\t') || r == '\u2028' || r == '\u2029'
-	}) >= 0 {
-		return errors.New("invalid action pin: unsupported control character or line separator")
-	}
-	if strings.Contains(actionPin, "${{") {
-		return errors.New("invalid action pin: GitHub Actions expressions are not allowed")
-	}
-	return nil
-}
-
 func quoteYAMLActionPin(actionPin string) (string, error) {
-	if err := validateYAMLActionPin(actionPin); err != nil {
+	if err := actionrefs.ValidateYAMLActionPin(actionPin); err != nil {
 		return "", err
 	}
 	actionRef, version, hasVersion := strings.Cut(actionPin, " # ")
-	quotedActionRef := "'" + escapeYAMLSingleQuoted(actionRef) + "'"
+	quotedActionRef := "'" + strings.ReplaceAll(actionRef, "'", "''") + "'"
 	if hasVersion {
 		return quotedActionRef + " # " + version, nil
 	}
@@ -117,7 +48,7 @@ func quoteYAMLActionPin(actionPin string) (string, error) {
 func writeMaintenanceCloseExpiredJobYAML(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef, jobName, permissionLine, stepName, scriptName string) {
 	b.WriteString(`  ` + jobName + `:
     name: ` + stepName + `
-    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Closing expired resources requires write access to this resource type only.
     permissions:
@@ -125,9 +56,9 @@ func writeMaintenanceCloseExpiredJobYAML(b *strings.Builder, opts buildMaintenan
     steps:
 `)
 	writeMaintenanceConditionalActionsCheckoutStep(b, opts)
-	writeMaintenanceSetupScriptsStep(b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
 	b.WriteString(`      - name: ` + stepName + `
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         with:
           script: |
             const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
@@ -156,9 +87,9 @@ func buildMaintenanceCleanupStaleSteeringIssuesJob(opts buildMaintenanceWorkflow
 	b.WriteString(`
   cleanup-stale-steering-issues:
     name: Cleanup stale steering issues
-    if: ${{ ` + RenderCondition(BuildAnd(
-		buildNotForkCondition(),
-		BuildEventTypeEquals("schedule"),
+    if: ${{ ` + conditions.RenderCondition(conditions.BuildAnd(
+		workflowyaml.NotForkCondition(),
+		conditions.BuildEventTypeEquals("schedule"),
 	)) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Reading workflow runs and closing issues requires these permissions.
@@ -166,14 +97,14 @@ func buildMaintenanceCleanupStaleSteeringIssuesJob(opts buildMaintenanceWorkflow
       actions: read
       issues: write
 `)
-	if opts.actionMode == ActionModeDev || opts.actionMode == ActionModeScript {
+	if opts.actionMode == actionrefs.ActionModeDev || opts.actionMode == actionrefs.ActionModeScript {
 		b.WriteString("      contents: read\n")
 	}
 	b.WriteString("    steps:\n")
 	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	b.WriteString(`      - name: Close stale steering issues
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         with:
           script: |
             const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
@@ -192,7 +123,7 @@ func buildMaintenanceCleanupCacheJob(opts buildMaintenanceWorkflowYAMLOptions, s
 	b.WriteString(`
   cleanup-cache-memory:
     name: Cleanup cache memory
-    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnlyOrOperation("clean_cache_memories")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnlyOrOperation("clean_cache_memories")) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Removing obsolete Actions caches requires actions: write.
     permissions:
@@ -200,9 +131,9 @@ func buildMaintenanceCleanupCacheJob(opts buildMaintenanceWorkflowYAMLOptions, s
     steps:
 `)
 	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	b.WriteString(`      - name: Cleanup outdated cache-memory entries
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         with:
           script: |
             const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
@@ -221,7 +152,7 @@ func buildMaintenanceRunOperationJob(ctx context.Context, opts buildMaintenanceW
 	b.WriteString(`
   run_operation:
     name: Run maintenance operation
-    if: ${{ ` + RenderCondition(buildRunOperationCondition(maintenanceRunOperationExclusions(opts)...)) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildRunOperationCondition(maintenanceRunOperationExclusions(opts)...)) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Updates, upgrades, and workflow enable/disable operations need repository write access.
     permissions:
@@ -232,12 +163,12 @@ func buildMaintenanceRunOperationJob(ctx context.Context, opts buildMaintenanceW
       operation: ${{ steps.record.outputs.operation }}
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b, opts.resolver)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteRepositoryCheckoutStep(&b, opts.resolver)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
 	b.WriteString(`      - name: Run operation
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_AW_OPERATION: ${{ inputs.operation }}
@@ -276,7 +207,7 @@ func buildMaintenanceUpdatePRBranchesJob(opts buildMaintenanceWorkflowYAMLOption
 	b.WriteString(`
   update_pull_request_branches:
     name: Update pull request branches
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("update_pull_request_branches")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("update_pull_request_branches")) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Branch updates may write commits and update pull requests.
     permissions:
@@ -285,10 +216,10 @@ func buildMaintenanceUpdatePRBranchesJob(opts buildMaintenanceWorkflowYAMLOption
     steps:
 `)
 	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(`      - name: Update pull request branches
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -310,7 +241,7 @@ func buildMaintenanceApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLOption
 	b.WriteString(`
   apply_safe_outputs:
     name: Apply safe outputs
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("safe_outputs")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("safe_outputs")) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Replay can create or update any supported safe-output resource.
     permissions:
@@ -323,11 +254,11 @@ func buildMaintenanceApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLOption
       run_url: ${{ steps.record.outputs.run_url }}
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(`      - name: Apply Safe Outputs
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
@@ -358,7 +289,7 @@ func buildMaintenanceCreateLabelsJob(ctx context.Context, opts buildMaintenanceW
 	b.WriteString(`
   create_labels:
     name: Create labels
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("create_labels")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("create_labels")) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Creating repository labels uses the issues API.
     permissions:
@@ -366,12 +297,12 @@ func buildMaintenanceCreateLabelsJob(ctx context.Context, opts buildMaintenanceW
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b, opts.resolver)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteRepositoryCheckoutStep(&b, opts.resolver)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
 	b.WriteString(`      - name: Create missing labels
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(opts.actionMode) + `
         with:
@@ -389,7 +320,7 @@ func writeMaintenanceIssueReportJobPrefix(b *strings.Builder, opts buildMaintena
 	b.WriteString(`
   ` + jobName + `:
     name: ` + strings.ReplaceAll(jobName, "_", " ") + `
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition(operation)) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition(operation)) + ` }}
     runs-on: ` + opts.runsOnValue + `
     timeout-minutes: ` + strconv.Itoa(timeoutMinutes) + `
     # Read workflow logs and create the resulting report issue.
@@ -399,8 +330,8 @@ func writeMaintenanceIssueReportJobPrefix(b *strings.Builder, opts buildMaintena
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(b, opts.resolver)
-	writeMaintenanceSetupScriptsStep(b, setupActionRef)
+	workflowyaml.WriteRepositoryCheckoutStep(b, opts.resolver)
+	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(b, opts, "")
 }
 
@@ -447,9 +378,9 @@ func buildMaintenanceActivityReportCacheAndDownloadSteps(opts buildMaintenanceWo
 }
 
 // buildMaintenanceActivityReportIssueStep returns the "Generate activity report issue" step.
-func buildMaintenanceActivityReportIssueStep(resolver SHAResolver) string {
+func buildMaintenanceActivityReportIssueStep(resolver actionpins.SHAResolver) string {
 	return `      - name: Generate activity report issue
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", resolver) + `
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -535,10 +466,10 @@ func buildMaintenanceForecastRunSteps(opts buildMaintenanceWorkflowYAMLOptions) 
 }
 
 // buildMaintenanceForecastIssueStep returns the "Generate forecast issue" step.
-func buildMaintenanceForecastIssueStep(resolver SHAResolver) string {
+func buildMaintenanceForecastIssueStep(resolver actionpins.SHAResolver) string {
 	return `      - name: Generate forecast issue
         if: ${{ always() }}
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", resolver) + `
         env:
           FORECAST_STEP_OUTCOME: ${{ steps.generate_forecast_report.outcome }}
         with:
@@ -559,7 +490,7 @@ func buildMaintenanceCloseIssuesJob(opts buildMaintenanceWorkflowYAMLOptions, se
 	b.WriteString(`
   close_agentic_workflows_issues:
     name: Close agentic workflows issues
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("close_agentic_workflows_issues")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("close_agentic_workflows_issues")) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Closing no-repro issues requires issues: write.
     permissions:
@@ -567,10 +498,10 @@ func buildMaintenanceCloseIssuesJob(opts buildMaintenanceWorkflowYAMLOptions, se
     steps:
 `)
 	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(`      - name: Close no-repro agentic-workflows issues
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -590,20 +521,20 @@ func buildMaintenanceValidateWorkflowsJob(ctx context.Context, opts buildMainten
 	b.WriteString(`
   validate_workflows:
     name: Validate workflows
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("validate")) + ` }}
-    runs-on: ` + FormatRunsOn(opts.configuredRunsOn, "ubuntu-latest") + `
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("validate")) + ` }}
+    runs-on: ` + workflowyaml.FormatRunsOn(opts.configuredRunsOn, "ubuntu-latest") + `
     # Read workflow sources and file issues for validation findings.
     permissions:
       contents: read
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b, opts.resolver)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteRepositoryCheckoutStep(&b, opts.resolver)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
 	b.WriteString(`      - name: Validate workflows and file issue on findings
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(opts.actionMode) + `
         with:
@@ -618,7 +549,7 @@ func buildMaintenanceValidateWorkflowsJob(ctx context.Context, opts buildMainten
 }
 
 func buildMaintenanceLabelDisableJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) (string, error) {
-	actionPin, err := quoteYAMLActionPin(getCachedActionPinFromResolver("actions/github-script", opts.resolver))
+	actionPin, err := quoteYAMLActionPin(actionrefs.CachedPin("actions/github-script", opts.resolver))
 	if err != nil {
 		return "", fmt.Errorf("label_disable_agentic_workflow: %w", err)
 	}
@@ -626,7 +557,7 @@ func buildMaintenanceLabelDisableJob(opts buildMaintenanceWorkflowYAMLOptions, s
 	b.WriteString(`
   label_disable_agentic_workflow:
     name: Disable agentic workflow by label
-    if: ${{ ` + RenderCondition(buildLabeledDisableCondition()) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildLabeledDisableCondition()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Label requests disable workflow runs and update the requesting issue.
     permissions:
@@ -635,8 +566,8 @@ func buildMaintenanceLabelDisableJob(opts buildMaintenanceWorkflowYAMLOptions, s
       issues: write
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
 	b.WriteString(`      - name: Disable agentic workflow
         if: ${{ steps.check_permissions.outcome == 'success' }}
@@ -653,7 +584,7 @@ func buildMaintenanceLabelDisableJob(opts buildMaintenanceWorkflowYAMLOptions, s
 }
 
 func buildMaintenanceLabelApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) (string, error) {
-	actionPin, err := quoteYAMLActionPin(getCachedActionPinFromResolver("actions/github-script", opts.resolver))
+	actionPin, err := quoteYAMLActionPin(actionrefs.CachedPin("actions/github-script", opts.resolver))
 	if err != nil {
 		return "", fmt.Errorf("label_apply_safe_outputs: %w", err)
 	}
@@ -661,7 +592,7 @@ func buildMaintenanceLabelApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLO
 	b.WriteString(`
   label_apply_safe_outputs:
     name: Apply safe outputs by label
-    if: ${{ ` + RenderCondition(buildLabeledApplySafeOutputsCondition()) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildLabeledApplySafeOutputsCondition()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Applying safe outputs can update each supported repository resource.
     permissions:
@@ -672,8 +603,8 @@ func buildMaintenanceLabelApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLO
       pull-requests: write
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
 	b.WriteString(`      - name: Apply safe outputs from referenced run
         if: ${{ steps.check_permissions.outcome == 'success' }}
@@ -719,11 +650,11 @@ func buildMaintenanceLabelTriggeredJobs(opts buildMaintenanceWorkflowYAMLOptions
 
 func writeMaintenanceCompileWorkflowsTokenStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
 	b.WriteString(`      - name: Check for out-of-sync workflows and create issue or pull request if needed
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
 `)
 	if opts.compileGitHubToken != "" {
 		b.WriteString("        env:\n")
-		writeYAMLEnv(b, "          ", "GH_AW_MAINTENANCE_GITHUB_TOKEN", opts.compileGitHubToken)
+		fmt.Fprintf(b, "          GH_AW_MAINTENANCE_GITHUB_TOKEN: %q\n", opts.compileGitHubToken)
 	}
 	b.WriteString(`        with:
 `)
@@ -744,7 +675,7 @@ func buildMaintenanceCompileWorkflowsJob(ctx context.Context, opts buildMaintena
 	b.WriteString(`
   compile-workflows:
     name: Compile workflows
-    if: ${{ ` + RenderCondition(buildNotForkAndScheduled()) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduled()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     concurrency:
       group: ${{ github.workflow }}-compile-workflows-${{ github.repository }}
@@ -772,7 +703,7 @@ func buildMaintenanceCompileWorkflowsJob(ctx context.Context, opts buildMaintena
           echo "✓ All workflows compiled successfully"
 
 `)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceCompileWorkflowsTokenStep(&b, opts)
 	return b.String()
 }
@@ -788,23 +719,23 @@ func buildMaintenanceSecretValidationJob(opts buildMaintenanceWorkflowYAMLOption
 	b.WriteString(`
   secret-validation:
     name: Validate secrets
-    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Read repository scripts to check configured integration secrets without write access.
     permissions:
       contents: read
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
+	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
 	b.WriteString(`      - name: Setup Node.js
-        uses: ` + getCachedActionPinFromResolver("actions/setup-node", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/setup-node", opts.resolver) + `
         with:
           node-version: '22'
 
 `)
-	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
 	b.WriteString(`      - name: Validate Secrets
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           # GitHub tokens
           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
@@ -837,7 +768,7 @@ func buildMaintenanceSecretValidationJob(opts buildMaintenanceWorkflowYAMLOption
 }
 
 func buildMaintenanceDevOnlyJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.actionMode != ActionModeDev {
+	if opts.actionMode != actionrefs.ActionModeDev {
 		return ""
 	}
 	maintenanceWorkflowYAMLLog.Printf("Adding dev-only jobs: compile-workflows and secret-validation")

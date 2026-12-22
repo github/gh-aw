@@ -1,10 +1,9 @@
 package workflow
 
 import (
-	"fmt"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/repoconfig"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var repoConfigLog = logger.New("workflow:repo_config")
@@ -28,17 +27,9 @@ func LoadCLIRepoConfig(gitRoot string) (*RepoConfig, error) {
 }
 
 func issueLabelEnvYAML(r *RepoConfig) string {
-	if r == nil || r.IssueLabel == "" {
-		return ""
-	}
-	return fmt.Sprintf("\nenv:\n  GH_AW_ISSUE_LABEL: %q\n", r.IssueLabel)
+	return workflowyaml.IssueLabelEnv(r)
 }
 
 func shouldIncludeLockFileLogo(repoConfig *RepoConfig, noLogo ...bool) bool {
-	for _, omitLogo := range noLogo {
-		if omitLogo {
-			return false
-		}
-	}
-	return repoConfig.IsLockFileLogoEnabled()
+	return workflowyaml.IncludeLogo(repoConfig, noLogo...)
 }

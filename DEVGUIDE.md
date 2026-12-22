@@ -1309,6 +1309,11 @@ Prepare setup and runner settings at the compiler boundary. Pass the builder
 only those results and the build's [action references](pkg/workflow/actionrefs)
 for generated steps. Keep engine runs and features out of `actionrefs`.
 
+[Maintenance](pkg/workflow/maintenance) owns the maintenance, side-repository,
+activity report and auto-update generators. Pass it workflow summaries and
+repository settings. Neither the package nor its tests import the compiler
+or the assembled workflow model directly. Keep lock-file edits in the compiler.
+
 Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
 Subpackages, including their tests, must not import `pkg/workflow` itself.
 Put compiler compatibility tests in `pkg/workflow` instead. Features and their

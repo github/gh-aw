@@ -1,11 +1,12 @@
 package workflow
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/goccy/go-yaml"
 )
 
@@ -23,23 +24,7 @@ var runsOnSnippetLog = logger.New("workflow:runs_on_snippet")
 // The schema already forbids newlines and control characters, providing a
 // defence-in-depth against YAML injection.
 func FormatRunsOn(runsOn RunsOnValue, defaultRunsOn string) string {
-	if len(runsOn) == 0 {
-		return defaultRunsOn
-	}
-	if len(runsOn) == 1 {
-		if runsOn[0] == "" {
-			return defaultRunsOn
-		}
-		return runsOn[0]
-	}
-	// Multiple labels: use json.Marshal to produce a properly-escaped YAML
-	// flow sequence.  A JSON array is valid YAML flow sequence notation.
-	encoded, err := json.Marshal([]string(runsOn))
-	if err != nil {
-		// []string marshalling never fails; fall back to the default just in case.
-		return defaultRunsOn
-	}
-	return string(encoded)
+	return workflowyaml.FormatRunsOn(runsOn, defaultRunsOn)
 }
 
 func renderRunsOnSnippet(value any) string { return model.RenderRunsOnSnippet(value) }

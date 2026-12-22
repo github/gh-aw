@@ -1,4 +1,4 @@
-package workflow
+package maintenance
 
 import (
 	"context"
@@ -6,12 +6,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var autoUpdateWorkflowLog = logger.New("workflow:auto_update_workflow")
@@ -26,6 +31,7 @@ const autoUpdateWorkflowIdentifier = "agentic-auto-upgrade"
 
 // GenerateAutoUpdateWorkflowOptions configures an auto-update workflow generation run.
 type GenerateAutoUpdateWorkflowOptions struct {
+	Build workflowyaml.Build
 	// Context is used for action reference resolution in non-dev modes.
 	// When nil, context.Background() is used.
 	Context context.Context
@@ -43,24 +49,24 @@ type GenerateAutoUpdateWorkflowOptions struct {
 	// When empty, "./actions/setup" is used as a fallback.
 	SetupActionRef string
 	// GitHubScriptPin is the pinned reference for actions/github-script.
-	// When empty, getCachedActionPinFromResolver("actions/github-script", opts.Resolver) is used as a fallback.
+	// When empty, actionrefs.CachedPin("actions/github-script", opts.Resolver) is used as a fallback.
 	GitHubScriptPin string
-	// ActionMode controls how CLI install steps and command prefixes are generated.
-	// Defaults to ActionModeDev when empty.
-	ActionMode ActionMode
+	// actionrefs.ActionMode controls how CLI install steps and command prefixes are generated.
+	// Defaults to actionrefs.ActionModeDev when empty.
+	ActionMode actionrefs.ActionMode
 	// Version is the gh-aw version used by generateInstallCLISteps in non-dev modes.
 	Version string
 	// ActionTag optionally overrides the setup-cli version tag in non-dev modes.
 	ActionTag string
 	// Resolver optionally resolves setup-cli action tags to SHA-pinned refs.
-	Resolver SHAResolver
+	Resolver actionpins.SHAResolver
 	// CustomCron is an optional cron expression that overrides the default
 	// fuzzy weekly schedule. When non-empty, it is used as-is in the generated
 	// workflow without scattering. An empty string falls back to FUZZY:WEEKLY.
 	CustomCron string
 	// UpgradeOptions contains supported command-line options passed to gh aw upgrade.
 	UpgradeOptions []string
-	RepoConfig     *RepoConfig
+	RepoConfig     *repoconfig.RepoConfig
 	PinWarnings    map[string]bool
 	NoLogo         bool
 }
@@ -91,7 +97,7 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 
 	actionMode := opts.ActionMode
 	if actionMode == "" {
-		actionMode = DetectActionMode(opts.Version)
+		actionMode = actionrefs.Detect(opts.Version, opts.Build.Release, os.Getenv)
 	}
 
 	var cronSchedule string
@@ -112,18 +118,18 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 	if setupActionRef == "" {
 		setupActionRef = "./actions/setup"
 	}
-	pins := &maintenanceActionPinValidator{resolver: opts.Resolver}
+	pins := &actionrefs.PinValidator{Resolver: opts.Resolver}
 	if opts.Resolver != nil {
 		opts.Resolver = pins
 	}
 	githubScriptPin := opts.GitHubScriptPin
 	if githubScriptPin == "" {
-		githubScriptPin = getCachedActionPinFromResolver("actions/github-script", opts.Resolver)
+		githubScriptPin = actionrefs.CachedPin("actions/github-script", opts.Resolver)
 	}
-	pins.validate("setup", setupActionRef)
-	pins.validate("actions/github-script", githubScriptPin)
-	if pins.err != nil {
-		return pins.err
+	pins.Validate("setup", setupActionRef)
+	pins.Validate("actions/github-script", githubScriptPin)
+	if pins.Err != nil {
+		return pins.Err
 	}
 
 	ctx := ctxutil.OrBackground(opts.Context)
@@ -131,22 +137,22 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 		cronSchedule,
 		setupActionRef,
 		githubScriptPin,
-		getCachedActionPinFromResolver("actions/checkout", opts.Resolver),
+		actionrefs.CachedPin("actions/checkout", opts.Resolver),
 		generateInstallCLISteps(ctx, actionMode, opts.Version, opts.ActionTag, opts.Resolver),
 		getCLICmdPrefix(actionMode),
 		opts.CustomCron != "",
 		opts.UpgradeOptions,
-		shouldIncludeLockFileLogo(opts.RepoConfig, opts.NoLogo),
+		workflowyaml.IncludeLogo(opts.RepoConfig, opts.NoLogo), opts.Build,
 	)
-	if pins.err != nil {
-		return pins.err
+	if pins.Err != nil {
+		return pins.Err
 	}
 	if err != nil {
 		return fmt.Errorf("failed to finalize auto-update workflow YAML: %w", err)
 	}
 	if opts.RepoConfig != nil {
-		content += issueLabelEnvYAML(opts.RepoConfig)
-		content, err = mapPinnedUsesInYAML(content, opts.RepoConfig.ActionPins, opts.RepoConfig.ActionPinPrefixes, opts.PinWarnings, opts.Resolver)
+		content += workflowyaml.IssueLabelEnv(opts.RepoConfig)
+		content, err = actionrefs.MapPinnedUsesInYAML(content, opts.RepoConfig.ActionPins, opts.RepoConfig.ActionPinPrefixes, opts.PinWarnings, opts.Resolver)
 		if err != nil {
 			return err
 		}
@@ -175,24 +181,10 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 //
 // In all other modes (release, action, script) the repo slug is incorporated so
 // that different repositories scatter to distinct time slots. Note: released
-// binaries auto-detect ActionModeAction, not ActionModeRelease, so checking only
-// IsRelease() would cause ActionModeAction builds to silently use the dev seed.
-func buildAutoUpdateSeed(repoSlug string, actionMode ActionMode) string {
-	return buildScatterSeed(autoUpdateWorkflowIdentifier, repoSlug, actionMode)
-}
-
-// buildScatterSeed returns the fuzzy-schedule seed for a generated workflow identifier:
-// a fixed dev prefix in dev mode, otherwise the repository slug when known.
-func buildScatterSeed(identifier, repoSlug string, actionMode ActionMode) string {
-	if actionMode.IsDev() {
-		// Dev mode: use a fixed prefix that does not depend on git remote detection.
-		return "dev/" + identifier
-	}
-	// Release/action/script mode: incorporate repo slug for per-repo scattering.
-	if repoSlug != "" {
-		return repoSlug + "/" + identifier //nolint:manualpathconcat // Repository slugs are not filesystem paths.
-	}
-	return identifier
+// binaries auto-detect actionrefs.ActionModeAction, not actionrefs.ActionModeRelease, so checking only
+// IsRelease() would cause actionrefs.ActionModeAction builds to silently use the dev seed.
+func buildAutoUpdateSeed(repoSlug string, actionMode actionrefs.ActionMode) string {
+	return workflowyaml.ScatterSeed(autoUpdateWorkflowIdentifier, repoSlug, actionMode)
 }
 
 // buildAutoUpdateWorkflowYAML generates the YAML content for agentic-auto-upgrade.yml.
@@ -201,6 +193,7 @@ func buildAutoUpdateWorkflowYAML( //nolint:largefunc // The renderer preserves t
 	isCustomCron bool,
 	upgradeOptions []string,
 	logo bool,
+	build workflowyaml.Build,
 ) (string, error) {
 	var customInstructions string
 	if isCustomCron {
@@ -229,14 +222,14 @@ The weekly schedule is deterministically scattered based on the repository slug.
 		scheduleComment = "Weekly (auto-upgrade)"
 	}
 
-	header := GenerateWorkflowHeader("", "pkg/workflow/auto_update_workflow.go", customInstructions, logo)
+	header := build.Header("", "pkg/workflow/auto_update_workflow.go", customInstructions, logo)
 	upgradeOptionsEnv := ""
 	if len(upgradeOptions) > 0 {
 		encodedOptions, err := json.Marshal(upgradeOptions)
 		if err != nil {
 			return "", fmt.Errorf("failed to encode auto-upgrade options: %w", err)
 		}
-		upgradeOptionsEnv = "\n          GH_AW_UPGRADE_OPTIONS: '" + escapeYAMLSingleQuoted(string(encodedOptions)) + "'"
+		upgradeOptionsEnv = "\n          GH_AW_UPGRADE_OPTIONS: '" + strings.ReplaceAll(string(encodedOptions), "'", "''") + "'"
 	}
 
 	yaml := header + `name: Agentic Auto-Upgrade
@@ -278,9 +271,9 @@ jobs:
             const { mainNotifyIssue } = require('${{ runner.temp }}/gh-aw/actions/run_operation_update_upgrade.cjs');
             await mainNotifyIssue();
 `
-	finalYAML, err := finalizeRunnerTempSafety(yaml)
+	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml)
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return documentPermissionComments(finalYAML, "")
+	return workflowyaml.DocumentPermissionComments(finalYAML, "")
 }

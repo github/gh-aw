@@ -89,6 +89,12 @@ linters:
               desc: "Keep workflow parsing in the compiler and pass complete steps"
             - pkg: github.com/github/gh-aw/pkg/workflow/feature/
               desc: "Pass generated steps and their positions, not feature settings"
+        workflow-maintenance:
+          files:
+            - "**/pkg/workflow/maintenance/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/workflow/model$
+              desc: "Pass maintenance inputs, not the assembled workflow"
         workflow-actionrefs:
           files:
             - "**/pkg/workflow/actionrefs/*.go"

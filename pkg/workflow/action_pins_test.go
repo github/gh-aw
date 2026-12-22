@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"regexp"
@@ -2258,4 +2259,10 @@ func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
 	if !strings.Contains(err.Error(), "action pin mapping") {
 		t.Fatalf("expected mapping error, got: %v", err)
 	}
+}
+
+type unsafeActionPinResolver string
+
+func (r unsafeActionPinResolver) ResolveSHA(context.Context, string, string) (string, error) {
+	return string(r), nil
 }

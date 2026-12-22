@@ -12,14 +12,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/github/gh-aw/pkg/workqueue"
+
+	"github.com/goccy/go-yaml"
 )
 
 var workQueueDispatcherWorkflowLog = logger.New("workflow:work_queue_dispatcher_workflow")
@@ -124,7 +126,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 		}
 		requireSelfHosted = requireSelfHosted || opts.RequireSelfHostedRunners || (opts.RepoConfig != nil && opts.RepoConfig.RequireSelfHostedRunners)
 		resolver := opts.Resolver
-		pins := &maintenanceActionPinValidator{resolver: resolver}
+		pins := &actionrefs.PinValidator{Resolver: resolver}
 		if resolver != nil {
 			resolver = pins
 		}
@@ -146,13 +148,13 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 		for _, dispatcher := range dispatchers {
 			id := workQueueDispatcherWorkflowID(dispatcher.pool)
 			file := id + ".yml"
-			seed := buildScatterSeed(id, opts.RepoSlug, opts.ActionMode)
+			seed := workflowyaml.ScatterSeed(id, opts.RepoSlug, opts.ActionMode)
 			if dispatcher.cron, err = workQueueDispatchCron(dispatcher.frequency, seed); err != nil {
 				return fmt.Errorf("%w: work_queue.pools.%s.frequency %q: %w", ErrWorkQueueDispatcherWorkflow, dispatcher.pool, dispatcher.frequency, err)
 			}
 			content, err := buildWorkQueueDispatcherWorkflowYAML(build, dispatcher)
-			if pins.err != nil {
-				return fmt.Errorf("%w: %w", ErrWorkQueueDispatcherWorkflow, pins.err)
+			if pins.Err != nil {
+				return fmt.Errorf("%w: %w", ErrWorkQueueDispatcherWorkflow, pins.Err)
 			}
 			if err != nil {
 				return fmt.Errorf("%w: %s: %w", ErrWorkQueueDispatcherWorkflow, file, err)
@@ -351,7 +353,7 @@ concurrency:
 ` + buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID) + `jobs:
   dispatch:
     name: Dispatch work queue pool ` + dispatcher.pool + `
-    if: ${{ ` + RenderCondition(buildNotForkCondition()) + ` }}
+    if: ${{ ` + RenderCondition(workflowyaml.NotForkCondition()) + ` }}
     runs-on: ` + build.runsOn + `
     # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues
     # and pull requests, and Issue mirroring rewrites task cards and boards (issues: write).
@@ -362,7 +364,7 @@ concurrency:
       pull-requests: read
     steps:
 `)
-	writeConditionalActionsCheckoutStep(&b, build.actionMode, build.resolver)
+	workflowyaml.WriteConditionalActionsCheckoutStep(&b, build.actionMode, build.resolver)
 	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
 	env := []string{
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",

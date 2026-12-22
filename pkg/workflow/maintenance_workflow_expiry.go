@@ -6,6 +6,8 @@ import (
 	"regexp"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/maintenance"
 )
 
 // DisableDefaultActionFailureExpiryMarkersIfUnenforced disables implicit
@@ -48,7 +50,7 @@ func isActionFailureExpiryEnforced(workflowDir string, repoConfig *RepoConfig) b
 var actionFailureIssueExpiryLineRegex = regexp.MustCompile(`(?m)^(\s*GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS:\s*")[1-9]\d*(")\s*$`)
 
 // Disable markers when no maintenance workflow will enforce them.
-func disableDefaultActionFailureExpiryMarkers(workflowDataList []maintenanceInput, workflowDir string) {
+func disableDefaultActionFailureExpiryMarkers(workflowDataList []maintenance.Input, workflowDir string) {
 	var lockFiles []string
 	for _, workflowData := range workflowDataList {
 		if workflowData.WorkflowID == "" {
@@ -84,3 +86,5 @@ func patchActionFailureExpiryMarkersInFiles(lockFiles []string) {
 		maintenanceLog.Printf("Disabled implicit action-failure expiry marker in %s (no maintenance workflow will enforce it)", lockFile)
 	}
 }
+
+var maintenanceLog = logger.New("workflow:maintenance_workflow")

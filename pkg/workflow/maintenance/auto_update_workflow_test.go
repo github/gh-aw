@@ -1,12 +1,15 @@
 //go:build !integration
 
-package workflow
+package maintenance
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -80,7 +83,7 @@ func TestGenerateAutoUpdateWorkflow_IssueLabel(t *testing.T) {
 	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     true,
-		RepoConfig:  &RepoConfig{IssueLabel: "area:agentic-workflows"},
+		RepoConfig:  &repoconfig.RepoConfig{IssueLabel: "area:agentic-workflows"},
 	}))
 	content, err := os.ReadFile(filepath.Join(dir, AutoUpdateWorkflowFileName))
 	require.NoError(t, err)
@@ -131,18 +134,18 @@ func TestGenerateAutoUpdateWorkflow_DifferentReposDifferentCron(t *testing.T) {
 	dir2 := t.TempDir()
 
 	// Per-repo schedule scattering applies in all non-dev modes.
-	// Use ActionModeAction since that is what released binaries actually detect.
+	// Use actionrefs.ActionModeAction since that is what released binaries actually detect.
 	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir1,
 		Enabled:     true,
 		RepoSlug:    "org1/repo-alpha",
-		ActionMode:  ActionModeAction,
+		ActionMode:  actionrefs.ActionModeAction,
 	}))
 	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir2,
 		Enabled:     true,
 		RepoSlug:    "org2/repo-beta",
-		ActionMode:  ActionModeAction,
+		ActionMode:  actionrefs.ActionModeAction,
 	}))
 
 	data1, err := os.ReadFile(filepath.Join(dir1, AutoUpdateWorkflowFileName))
@@ -200,7 +203,7 @@ func TestGenerateAutoUpdateWorkflow_ReleaseModeUsesGhAwPrefix(t *testing.T) {
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoSlug:    "owner/repo",
-		ActionMode:  ActionModeRelease,
+		ActionMode:  actionrefs.ActionModeRelease,
 		Version:     "v1.2.3",
 	})
 	require.NoError(t, err, "GenerateAutoUpdateWorkflow should succeed in release mode")
@@ -224,13 +227,13 @@ func TestGenerateAutoUpdateWorkflow_DevModeScheduleStable(t *testing.T) {
 		WorkflowDir: dir1,
 		Enabled:     true,
 		RepoSlug:    "github/gh-aw", // simulates --schedule-seed github/gh-aw
-		ActionMode:  ActionModeDev,
+		ActionMode:  actionrefs.ActionModeDev,
 	}))
 	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir2,
 		Enabled:     true,
 		RepoSlug:    "", // simulates sandbox/CI where git remote detection yields empty slug
-		ActionMode:  ActionModeDev,
+		ActionMode:  actionrefs.ActionModeDev,
 	}))
 
 	data1, err := os.ReadFile(filepath.Join(dir1, AutoUpdateWorkflowFileName))
@@ -247,22 +250,22 @@ func TestGenerateAutoUpdateWorkflow_DevModeScheduleStable(t *testing.T) {
 
 func TestBuildAutoUpdateSeed(t *testing.T) {
 	// Release mode: incorporates repo slug for per-repo scattering.
-	assert.Equal(t, "owner/repo/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", ActionModeRelease))
-	assert.Equal(t, "agentic-auto-upgrade", buildAutoUpdateSeed("", ActionModeRelease))
+	assert.Equal(t, "owner/repo/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", actionrefs.ActionModeRelease))
+	assert.Equal(t, "agentic-auto-upgrade", buildAutoUpdateSeed("", actionrefs.ActionModeRelease))
 
 	// Action mode (used by released binaries): also incorporates repo slug for per-repo scattering.
-	assert.Equal(t, "owner/repo/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", ActionModeAction))
-	assert.Equal(t, "agentic-auto-upgrade", buildAutoUpdateSeed("", ActionModeAction))
+	assert.Equal(t, "owner/repo/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", actionrefs.ActionModeAction))
+	assert.Equal(t, "agentic-auto-upgrade", buildAutoUpdateSeed("", actionrefs.ActionModeAction))
 
 	// Script mode: also incorporates repo slug for per-repo scattering.
-	assert.Equal(t, "owner/repo/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", ActionModeScript))
-	assert.Equal(t, "agentic-auto-upgrade", buildAutoUpdateSeed("", ActionModeScript))
+	assert.Equal(t, "owner/repo/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", actionrefs.ActionModeScript))
+	assert.Equal(t, "agentic-auto-upgrade", buildAutoUpdateSeed("", actionrefs.ActionModeScript))
 
 	// Dev mode: always uses the stable "dev/" prefix regardless of repo slug,
 	// so that the schedule does not change depending on whether --schedule-seed
 	// is passed or whether git remote detection succeeds.
-	assert.Equal(t, "dev/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", ActionModeDev))
-	assert.Equal(t, "dev/agentic-auto-upgrade", buildAutoUpdateSeed("", ActionModeDev))
+	assert.Equal(t, "dev/agentic-auto-upgrade", buildAutoUpdateSeed("owner/repo", actionrefs.ActionModeDev))
+	assert.Equal(t, "dev/agentic-auto-upgrade", buildAutoUpdateSeed("", actionrefs.ActionModeDev))
 }
 
 // extractCronLine returns the cron expression from the first `- cron:` line in the YAML.
@@ -305,7 +308,7 @@ func TestGenerateAutoUpdateWorkflow_CustomCronOverridesFuzzy(t *testing.T) {
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoSlug:    "org/repo",
-		ActionMode:  ActionModeAction,
+		ActionMode:  actionrefs.ActionModeAction,
 		CustomCron:  customCron,
 	})
 	require.NoError(t, err)

@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"maps"
 	"slices"
 	"strings"
@@ -71,7 +72,7 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 	if root.Kind != yaml.MappingNode {
 		return errors.New("dry-run workflow triggers require a workflow mapping")
 	}
-	on := artifactMappingValue(root, "on")
+	on := workflowyaml.MappingValue(root, "on")
 	if on == nil {
 		on = &yaml.Node{Kind: yaml.MappingNode}
 		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "on"}, on)
@@ -80,10 +81,10 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 	if err := normalizeDryRunTriggers(on); err != nil {
 		return err
 	}
-	if artifactMappingValue(on, "workflow_dispatch") == nil {
+	if workflowyaml.MappingValue(on, "workflow_dispatch") == nil {
 		dispatch := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: ""}
-		if call := artifactMappingValue(on, "workflow_call"); call != nil {
-			if inputs := artifactMappingValue(call, "inputs"); inputs != nil {
+		if call := workflowyaml.MappingValue(on, "workflow_call"); call != nil {
+			if inputs := workflowyaml.MappingValue(call, "inputs"); inputs != nil {
 				dispatch = &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 					{Kind: yaml.ScalarNode, Value: "inputs"}, inputs,
 				}}
@@ -185,7 +186,7 @@ func rewriteDryRunTelemetryEnvWithPrefix(content string, optOuts map[string]stri
 	lines := strings.SplitAfter(content, "\n")
 	var edits []dryRunEnvEdit
 	var workflowEnvPrefix string
-	if len(optOuts) > 0 && artifactMappingValue(root, "env") == nil {
+	if len(optOuts) > 0 && workflowyaml.MappingValue(root, "env") == nil {
 		rendered, err := MarshalWithFieldOrder(map[string]any{"env": optOuts}, []string{"env"})
 		if err != nil {
 			return "", "", fmt.Errorf("cannot render dry-run telemetry opt-outs: %w", err)
@@ -227,23 +228,23 @@ func rewriteDryRunTelemetryEnvWithPrefix(content string, optOuts map[string]stri
 
 func dryRunEnvOwners(root *yaml.Node) []*yaml.Node {
 	owners := []*yaml.Node{root}
-	if jobs := artifactMappingValue(root, "jobs"); jobs != nil {
+	if jobs := workflowyaml.MappingValue(root, "jobs"); jobs != nil {
 		for i, job := range jobs.Content {
 			if i%2 == 0 {
 				continue
 			}
 			owners = append(owners, job)
-			if container := artifactMappingValue(job, "container"); container != nil {
+			if container := workflowyaml.MappingValue(job, "container"); container != nil {
 				owners = append(owners, container)
 			}
-			if services := artifactMappingValue(job, "services"); services != nil {
+			if services := workflowyaml.MappingValue(job, "services"); services != nil {
 				for i, service := range services.Content {
 					if i%2 != 0 {
 						owners = append(owners, service)
 					}
 				}
 			}
-			if steps := artifactMappingValue(job, "steps"); steps != nil {
+			if steps := workflowyaml.MappingValue(job, "steps"); steps != nil {
 				owners = append(owners, steps.Content...)
 			}
 		}
