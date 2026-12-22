@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"go.yaml.in/yaml/v3"
+	"github.com/goccy/go-yaml/ast"
 )
 
 type tokenPosition struct {
@@ -34,7 +34,7 @@ func (fields *tokenFields) add(offset int, fallback, minted string) {
 
 const mintedToken = "${{ steps.create-token.outputs.token }}"
 
-// Legacy producers supply both multi-step blocks and individual lines. Decode
+// Legacy producers supply both multi-step blocks and individual lines. Inspect
 // only candidate action steps as they enter the job, never the assembled job.
 func acceptedTokenMints(steps []string, at int) ([]tokenMint, error) {
 	if !slices.ContainsFunc(steps, func(s string) bool {
@@ -49,16 +49,20 @@ func acceptedTokenMints(steps []string, at int) ([]tokenMint, error) {
 		if !strings.Contains(step.String(), "actions/create-github-app-token@") {
 			return nil
 		}
-		var doc yaml.Node
-		if err := yaml.Unmarshal([]byte(step.String()), &doc); err != nil {
+		// Inspect syntax only: aliases may refer to earlier steps outside this block.
+		sequence, err := parseLegacyStepSequence([]string{step.String()})
+		if err != nil || sequence == nil {
 			return err
 		}
-		if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.SequenceNode {
-			return nil
-		}
-		for _, node := range doc.Content[0].Content {
-			mint := tokenMint{tokenPosition: start, reserved: isCreateTokenMintStep(node)}
-			if uses := artifactMappingValue(node, "uses"); uses != nil && isFederatedAppTokenMint(node) {
+		for _, node := range sequence.Values {
+			uses, ok := mintField(node, "uses").(*ast.StringNode)
+			if !ok || !strings.HasPrefix(uses.Value, appTokenAction+"@") {
+				continue
+			}
+			id, _ := mintField(node, "id").(*ast.StringNode)
+			mint := tokenMint{tokenPosition: start, reserved: id != nil && id.Value == "create-token"}
+			with := mintField(node, "with")
+			if mintField(with, "client-id") != nil && mintField(with, "private-key") == nil && mintField(with, "skip-token-revoke") != nil {
 				mint.federatedRef = uses.Value
 			}
 			if mint.reserved || mint.federatedRef != "" {
@@ -129,11 +133,11 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins 
 				continue
 			}
 			if field.fragment < 0 || field.fragment >= len(job.Steps) {
-				return fmt.Errorf("invalid token fragment in job %q", job.Name)
+				return fmt.Errorf("compiler bug: job %q has %d fragments, missing token fragment %d at offset %d; please report this issue", job.Name, len(job.Steps), field.fragment, field.offset)
 			}
 			block := job.Steps[field.fragment]
 			if field.offset < 0 || field.offset > len(block) || !strings.HasPrefix(block[field.offset:], field.fallback) {
-				return fmt.Errorf("invalid default token field in job %q", job.Name)
+				return fmt.Errorf("compiler bug: job %q expected default token field %q in fragment %d at offset %d; please report this issue", job.Name, field.fallback, field.fragment, field.offset)
 			}
 			job.Steps[field.fragment] = block[:field.offset] + field.minted + block[field.offset+len(field.fallback):]
 		}
@@ -146,19 +150,18 @@ func (p tokenPosition) before(other tokenPosition) bool {
 	return p.fragment < other.fragment || p.fragment == other.fragment && p.offset < other.offset
 }
 
-func isFederatedAppTokenMint(step *yaml.Node) bool {
-	with := artifactMappingValue(step, "with")
-	return with != nil && artifactMappingValue(with, "client-id") != nil &&
-		artifactMappingValue(with, "private-key") == nil && artifactMappingValue(with, "skip-token-revoke") != nil
-}
-
-func isCreateTokenMintStep(step *yaml.Node) bool {
-	id := artifactMappingValue(step, "id")
-	uses := artifactMappingValue(step, "uses")
-	if id == nil || id.Value != "create-token" || uses == nil {
-		return false
+func mintField(node ast.Node, key string) ast.Node {
+	if mapping, ok := node.(*ast.MappingNode); ok {
+		for _, field := range mapping.Values {
+			if field.Key.GetToken().Value == key {
+				if anchor, ok := field.Value.(*ast.AnchorNode); ok {
+					return anchor.Value
+				}
+				return field.Value
+			}
+		}
 	}
-	return strings.HasPrefix(uses.Value, "actions/create-github-app-token@")
+	return nil
 }
 
 func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {

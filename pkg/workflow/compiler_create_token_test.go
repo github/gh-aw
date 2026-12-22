@@ -22,6 +22,26 @@ func registerTestFallback(t *testing.T, job *Job, fragment int, value string) {
 	job.tokenFields = append(job.tokenFields, tokenField{tokenPosition{fragment, offset}, value, combineTokenExpressions(mintedToken, value)})
 }
 
+func TestCreateTokenCrossStepAlias(t *testing.T) {
+	const inputs = "      - uses: example/setup@v1\n        with: &app_inputs\n          client-id: app\n"
+	const mint = "      - id: 'create-token'\n        uses: actions/create-github-app-token@v3\n        with: *app_inputs\n"
+	for _, late := range []bool{false, true} {
+		jobs := NewJobManager()
+		job := &Job{Name: "custom", Steps: []string{inputs}}
+		if !late {
+			job.Steps = append(job.Steps, mint)
+		}
+		require.NoError(t, jobs.AddJob(job))
+		if late {
+			require.NoError(t, job.insertLegacySteps(1, []string{mint}))
+		}
+		require.NoError(t, jobs.wireCreateTokenJobs(nil))
+		require.NotNil(t, job.Permissions)
+		assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
+		assert.Equal(t, []string{inputs, mint}, job.Steps)
+	}
+}
+
 func TestCreateTokenLateHook(t *testing.T) {
 	const fallback = "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
 	const consumer = "      - run: echo generated\n        env:\n          GH_TOKEN: " + fallback + "\n"
