@@ -194,7 +194,8 @@ import-schema:
       token, renews it before expiry, and never reads reader-secret, so no stored
       token or client secret is needed. The compiled agent job requests
       id-token: write; the compiler excludes the OIDC request variables from the
-      AWF agent container so only the broker socket crosses that boundary.
+      AWF agent container, and the broker socket is mounted only into the
+      trusted connector adapter, so neither is reachable from the agent.
       Select one server, not both; the compiler rejects selecting both. Adding
       this credential changes the imported frontmatter hash, so consumers must
       recompile and review their lock even when retaining search. Managed

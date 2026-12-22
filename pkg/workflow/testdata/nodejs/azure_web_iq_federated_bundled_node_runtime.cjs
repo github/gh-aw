@@ -35,12 +35,14 @@ const input = JSON.parse(fs.readFileSync(0, "utf8"));
       if (request.method === "notifications/initialized") return new Response(null, { status: 202 });
       assert.equal(request.method, "tools/call");
       toolCalls++;
-      assert.deepEqual(request.params, { name: "web", arguments: input.args });
+      assert.deepEqual(request.params, { name: input.tool, arguments: input.args });
       return Response.json({ jsonrpc: "2.0", id: request.id, result: { content: [{ type: "text", text: "untrusted passage" }] } });
     };
-    const call = args => callMCP(input.plan, "search-federated", "web", args, { env, fetchImpl });
-    await assert.rejects(call({ ...input.args, query: "An unapproved query" }), /outside approved resources/);
-    await assert.rejects(callMCP(input.plan, "search", "web", input.args, { env, fetchImpl }));
+    const call = args => callMCP(input.plan, "search-federated", input.tool, args, { env, fetchImpl });
+    for (const invalid of input.invalid) {
+      await assert.rejects(call({ ...input.args, ...invalid }), /outside approved resources/);
+    }
+    await assert.rejects(callMCP(input.plan, "search", input.tool, input.args, { env, fetchImpl }));
     assert.equal(brokerRequests, 0, "invalid or unselected calls must be rejected before broker access");
     assert.equal(httpRequests, 0, "invalid or unselected calls must be rejected before HTTP");
     const result = await call(input.args);

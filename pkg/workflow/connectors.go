@@ -73,17 +73,29 @@ func resolveConnectorSelection(registration ConnectorRegistration, service *conn
 	return selection, nil
 }
 
-// Stored-token servers and their federated aliases reach the same endpoint
-// with different credentials; selecting both would provision two credentials.
-var exclusiveConnectorServers = [][2]string{
-	{"knowledge-base", "knowledge-base-federated"},
-	{"search", "search-federated"},
-}
-
-func validateExclusiveConnectorServers(selection connectors.Selection) error {
-	for _, pair := range exclusiveConnectorServers {
-		if slices.Contains(selection.HTTPMCP, pair[0]) && slices.Contains(selection.HTTPMCP, pair[1]) {
-			return fmt.Errorf("select either %s or %s, not both", pair[0], pair[1])
+// validateExclusiveConnectorServers rejects selecting two remote MCP servers
+// that reach the same URL where exactly one uses an azure-oidc credential: they
+// are alternative credential routes to one endpoint, and selecting both would
+// provision both credentials. Independent servers are unaffected, and the check
+// uses the declaration rather than server names, so renamed imports still match.
+func validateExclusiveConnectorServers(registration ConnectorRegistration, selection connectors.Selection) error {
+	if registration.Spec == nil {
+		return nil
+	}
+	servers := slices.Sorted(slices.Values(selection.HTTPMCP))
+	for i, first := range servers {
+		for _, second := range servers[i+1:] {
+			a, b := registration.Spec.HTTPMCP[first], registration.Spec.HTTPMCP[second]
+			_, aFederated := registration.AzureOIDC[a.Credential]
+			_, bFederated := registration.AzureOIDC[b.Credential]
+			if a.URL != b.URL || aFederated == bFederated {
+				continue
+			}
+			stored, federated := first, second
+			if aFederated {
+				stored, federated = second, first
+			}
+			return fmt.Errorf("select either %s or %s, not both", stored, federated)
 		}
 	}
 	return nil
@@ -161,7 +173,7 @@ func (c *Compiler) resolveWorkflowConnectors(frontmatter map[string]any) (map[st
 		if err != nil {
 			return nil, fmt.Errorf("connectors.%s: %w", alias, err)
 		}
-		if err := validateExclusiveConnectorServers(selection); err != nil {
+		if err := validateExclusiveConnectorServers(registration, selection); err != nil {
 			return nil, fmt.Errorf("connectors.%s.tools: %w", alias, err)
 		}
 		hasRuntimeSelection := len(selection.Triggers)+len(selection.MCP)+len(selection.HTTPMCP)+len(selection.Context)+len(selection.SafeOutputs) != 0
