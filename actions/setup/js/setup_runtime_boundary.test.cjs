@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const setupDirectory = resolve(import.meta.dirname, "..");
 const actionsDirectory = resolve(setupDirectory, "..");
-const existingGoFiles = new Set(["setup/copilot_sdk_assets.go", "setup/session_parsers.go", "setup/session_parsers_test.go", "setup/sh/validate_multi_secret_test.go", "setup/typescript_lsp.go"]);
+const existingGoFiles = new Set(["setup/copilot_sdk_assets.go", "setup/pi_detection_assets.go", "setup/session_parsers.go", "setup/session_parsers_test.go", "setup/sh/validate_multi_secret_test.go", "setup/typescript_lsp.go"]);
 const parserPackages = /^(?:yaml|js-yaml|work_queue_yaml)(?:[/.]|$)/;
 
 function normalizeSeparators(file) {
@@ -78,6 +78,11 @@ describe("Actions runtime metadata boundary", () => {
       }
     }
     expect(violations).toEqual([]);
+    // These separately installed runtimes may bring their own pinned parser.
+    const isolatedParserOwners = new Map([
+      [resolve(setupDirectory, "yaml-lsp/package-lock.json"), "yaml-language-server"],
+      [resolve(setupDirectory, "pi-detection/package-lock.json"), "@earendil-works/pi-coding-agent"],
+    ]);
     for (const file of actionFiles().filter(file => /(?:^|\/)package(?:-lock)?\.json$/.test(normalizeSeparators(file)))) {
       const manifest = JSON.parse(readFileSync(file, "utf8"));
       for (const dependencies of [manifest.dependencies, manifest.devDependencies, manifest.optionalDependencies]) {
@@ -85,11 +90,12 @@ describe("Actions runtime metadata boundary", () => {
         expect(Object.values(dependencies ?? {}).filter(version => typeof version === "string" && /^npm:(?:yaml|js-yaml)(?:@|$)/.test(version))).toEqual([]);
       }
       const parserEntries = Object.keys(manifest.packages ?? {}).filter(name => parserPackages.test(name.replace(/^(?:.*\/)?node_modules\//, "")));
-      if (file === resolve(setupDirectory, "yaml-lsp/package-lock.json")) {
-        // Only the isolated, read-only language server may bring in its own YAML parser.
+      const owner = isolatedParserOwners.get(file);
+      if (owner) {
         expect(parserEntries).toEqual(["node_modules/yaml"]);
-        expect(manifest.packages["node_modules/yaml-language-server"].dependencies.yaml).toBe(manifest.packages["node_modules/yaml"].version);
-        expect(manifest.packages[""].dependencies).toEqual({ "yaml-language-server": manifest.packages["node_modules/yaml-language-server"].version });
+        const ownerPackage = manifest.packages[`node_modules/${owner}`];
+        expect(ownerPackage.dependencies.yaml).toBe(manifest.packages["node_modules/yaml"].version);
+        expect(manifest.packages[""].dependencies).toEqual({ [owner]: ownerPackage.version });
       } else {
         expect(parserEntries).toEqual([]);
       }

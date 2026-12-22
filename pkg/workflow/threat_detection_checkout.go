@@ -90,10 +90,16 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 		entry := *checkout.entry
 		snapshot := state + "." + checkout.key
 		present := replayGate(snapshot + "[0].sha != ''")
-		entry.Ref = "${{ " + snapshot + "[0].sha }}"
+		// With no repository or ref override, actions/checkout uses the event
+		// repository and SHA together, not a mutable branch lookup.
+		if !checkout.eventDefault {
+			entry.Ref = "${{ " + snapshot + "[0].sha }}"
+		}
 		if entry.GitHubApp != nil {
 			repository := "${{ " + snapshot + "[0].repository }}"
-			if entry.Multi {
+			if checkout.eventDefault {
+				repository = "${{ github.repository }}"
+			} else if entry.Multi {
 				repository = ""
 			}
 			opts := appTokenMintOptions{
@@ -153,9 +159,11 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 // Use the shared checkout inputs, then restore captured refs without interpolating
 // the recorded path into a shell command.
 func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string, present replayGate) []string {
-	entry.Repository = "${{ " + snapshot + "[0].repository }}"
-	entry.Path = "${{ " + snapshot + "[0].path }}"
-	entry.Wiki = false // The recorded repository already includes .wiki.
+	if !checkout.eventDefault {
+		entry.Repository = "${{ " + snapshot + "[0].repository }}"
+		entry.Path = "${{ " + snapshot + "[0].path }}"
+		entry.Wiki = false // The recorded repository already includes .wiki.
+	}
 	name := "Checkout repository (gh-aw default)"
 	if checkout.key != "root" {
 		name = fmt.Sprintf("Checkout recorded repository (%d)", checkout.index)
@@ -173,6 +181,10 @@ func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckou
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_SNAPSHOT", "${{ toJSON("+snapshot+") }}")
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_DEPTH", strconv.Itoa(depth))
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_TOKEN", dynamicCheckoutToken(&entry, checkout.index, false, ""))
-	replay = append(replay, fmt.Sprintf("      - name: Restore recorded checkout refs (%d)\n%s        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validate, restoreRefs } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const entries = validate(JSON.stringify({root: JSON.parse(process.env.GH_AW_CHECKOUT_SNAPSHOT)})).root;\n            for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));\n", checkout.index, present.fields(""), c.getActionPin("actions/github-script"), env.String()))
+	restore := "for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));"
+	if checkout.eventDefault {
+		restore = "for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH), process.env.GITHUB_REPOSITORY || '');"
+	}
+	replay = append(replay, fmt.Sprintf("      - name: Restore recorded checkout refs (%d)\n%s        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validate, restoreRefs } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const entries = validate(JSON.stringify({root: JSON.parse(process.env.GH_AW_CHECKOUT_SNAPSHOT)})).root;\n            %s\n", checkout.index, present.fields(""), c.getActionPin("actions/github-script"), env.String(), restore))
 	return replay
 }

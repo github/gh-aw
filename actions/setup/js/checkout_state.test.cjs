@@ -11,7 +11,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each([".", "./", "side"])("replays a nondefault checkout after its branch moves (%s)", relative => {
+it.each([
+  [".", undefined],
+  ["./", undefined],
+  ["side", undefined],
+  [".", "ORG/repo"],
+])("replays captured objects after branches move (%s, event repo %s)", (relative, eventRepository) => {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "detection-checkout-")));
   const agent = path.join(temp, "agent");
   const detection = path.join(temp, "detection");
@@ -67,10 +72,13 @@ it.each([".", "./", "side"])("replays a nondefault checkout after its branch mov
     git(temp, "clone", "-q", "--depth=1", "--branch=main", `file://${source}`, target);
     vi.stubEnv("GH_AW_DETECTION_CHECKOUT_PATHS", JSON.stringify([relative]));
     expect(() => readBundleDiff(bundle, detection)).toThrow(/missing prerequisite/);
-    // actions/checkout receives this captured SHA and the original fetch depth.
-    git(target, "fetch", "-q", "--depth=1", "origin", base);
-    git(target, "checkout", "-q", "--detach", base);
-    expect(() => readBundleDiff(bundle, detection)).toThrow(/missing prerequisite/);
+    const eventHead = git(target, "rev-parse", "HEAD");
+    if (!eventRepository) {
+      // Explicit checkouts receive the captured SHA and original fetch depth.
+      git(target, "fetch", "-q", "--depth=1", "origin", base);
+      git(target, "checkout", "-q", "--detach", base);
+      expect(() => readBundleDiff(bundle, detection)).toThrow(/missing prerequisite/);
+    }
     vi.stubEnv("GITHUB_WORKSPACE", detection);
     const realExec = childProcess.execFileSync;
     const fetches = [];
@@ -79,17 +87,22 @@ it.each([".", "./", "side"])("replays a nondefault checkout after its branch mov
         fetches.push(args);
         expect(options.env.GIT_CONFIG_VALUE_1).toContain(Buffer.from("x-access-token:checkout-secret").toString("base64"));
         // Exercise the real shallow fetch with a local transport, never the network.
-        args = args.map(arg => (arg === "https://github.com/org/repo.git" ? `file://${source}` : arg));
+        expect(args).toContain(`https://github.com/${eventRepository ?? "org/repo"}.git`);
+        args = args.map(arg => (arg === `https://github.com/${eventRepository ?? "org/repo"}.git` ? `file://${source}` : arg));
       }
       return realExec(command, args, options);
     });
-    restoreRefs(state.root[0], "checkout-secret", 1);
+    if (eventRepository) {
+      expect(() => restoreRefs({ ...state.root[0], repository: "other/repo" }, "checkout-secret", 1, eventRepository)).toThrow(/does not match/);
+      expect(() => restoreRefs({ ...state.root[0], path: "side" }, "checkout-secret", 1, eventRepository)).toThrow(/does not match/);
+      expect(fetches).toHaveLength(0);
+    }
+    restoreRefs(state.root[0], "checkout-secret", 1, eventRepository);
     spy.mockRestore();
-    expect(fetches).toHaveLength(1);
-    expect(fetches[0]).toContain(fetchedBase);
-    expect(fetches[0]).not.toContain("main");
+    expect(fetches.map(args => args.at(-1))).toEqual(eventRepository ? [base, fetchedBase] : [fetchedBase]);
     expect(fs.readFileSync(path.join(target, ".git/config"), "utf8")).not.toContain("checkout-secret");
-    expect(git(target, "rev-parse", "refs/remotes/origin/main")).toBe(fetchedBase);
+    expect(git(target, "rev-parse", "HEAD")).toBe(eventRepository ? eventHead : base);
+    expect(git(target, "rev-parse", "refs/remotes/origin/main")).toBe(eventRepository ? eventHead : fetchedBase);
     // More than 100 object stores is valid when the configured checkout cap allows it.
     vi.stubEnv("GH_AW_DETECTION_CHECKOUT_PATHS", JSON.stringify(Array(101).fill(relative)));
     // Inspection must use only the object store, never repository configuration.

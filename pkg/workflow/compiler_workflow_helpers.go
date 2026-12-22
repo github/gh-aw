@@ -24,13 +24,14 @@ type agentCheckouts struct {
 	merged         checkout.Merged
 	trialDefault   *resolvedCheckout
 	defaultEmitted bool
+	defaultRef     string
 	rootHasGoMod   bool
 }
 
 // Generated agent checkouts use cone mode, which keeps root files. Only
 // the last static checkout at the root determines which repository supplies them.
 func (cm *CheckoutManager) agentCheckouts(trial bool, trialRepo string) agentCheckouts {
-	selected := agentCheckouts{merged: cm.merged, defaultEmitted: !cm.skipDefaultCheckout}
+	selected := agentCheckouts{merged: cm.merged, defaultEmitted: !cm.skipDefaultCheckout, defaultRef: cm.defaultRefOverride}
 	if selected.defaultEmitted {
 		repo, ref := "", cm.defaultRefOverride
 		if trial {

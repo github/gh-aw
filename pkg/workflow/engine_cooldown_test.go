@@ -206,7 +206,8 @@ func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 	assert.Equal(t, days, *detectionConfig.Cooldown)
 
 	steps := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
-	assert.Contains(t, steps, "@earendil-works/pi-coding-agent")
+	assert.Contains(t, steps, "install_pi_detection.sh")
+	assert.Contains(t, steps, "NPM_CONFIG_MIN_RELEASE_AGE: '7'")
 	assert.NotContains(t, steps, "install_copilot_cli.sh")
 }
 

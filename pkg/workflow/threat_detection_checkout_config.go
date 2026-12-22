@@ -16,6 +16,7 @@ type detectionCheckout struct {
 	entry          *resolvedCheckout
 	stepID         string
 	sparseConeMode *bool // nil preserves the authored action's default
+	eventDefault   bool
 }
 
 // Describe the checkouts in agent execution order. Authored checkout actions are
@@ -45,7 +46,9 @@ func (selected agentCheckouts) workspaceCheckouts(sections detectionCheckoutStep
 		if selected.trialDefault != nil {
 			entry = selected.trialDefault
 		}
-		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry})
+		eventDefault := selected.trialDefault == nil && selected.defaultRef == "" &&
+			entry.Ref == "" && entry.Repository == "" && entry.Path == "" && !entry.Wiki && !entry.Multi
+		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry, eventDefault: eventDefault})
 	}
 	for index, entry := range merged.Ordered {
 		if !entry.IsDefault() {

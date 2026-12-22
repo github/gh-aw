@@ -3,16 +3,60 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPiDetectorLockedInstallPreservesVersionSelection(t *testing.T) {
+	var manifest struct {
+		Dependencies map[string]string
+	}
+	require.NoError(t, json.Unmarshal(setup.PiDetectionManifest, &manifest))
+	var lock struct {
+		Packages map[string]struct {
+			Version   string
+			Resolved  string
+			Integrity string
+			Link      bool
+		}
+	}
+	require.NoError(t, json.Unmarshal(setup.PiDetectionLock, &lock))
+	pin := string(constants.DefaultPiVersion)
+	require.Equal(t, pin, manifest.Dependencies[piNpmPackageName])
+	require.Equal(t, pin, lock.Packages["node_modules/"+piNpmPackageName].Version)
+	for name, pkg := range lock.Packages {
+		if name != "" {
+			require.False(t, pkg.Link, name)
+			require.Regexp(t, `^https://registry\.npmjs\.org/(?:@[\w.-]+/)?[\w.-]+/-/[\w.+-]+\.tgz$`, pkg.Resolved, name)
+			require.Regexp(t, `^sha512-[A-Za-z0-9+/]{86}==$`, pkg.Integrity, name)
+		}
+	}
+	c := newJobBuilderCompiler()
+	for _, version := range []string{"", pin, "1.9.0"} {
+		data := &WorkflowData{
+			Engine:      &EngineConfig{ID: "pi", Version: version},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		steps := strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), "")
+		if version == "" || version == pin {
+			require.Contains(t, steps, fmt.Sprintf(`install_pi_detection.sh" %x %x`, sha256.Sum256(setup.PiDetectionManifest), sha256.Sum256(setup.PiDetectionLock)))
+			require.NotContains(t, steps, "npm install")
+		} else {
+			require.Contains(t, steps, piNpmPackageName+"@"+version)
+			require.NotContains(t, steps, "install_pi_detection.sh")
+		}
+	}
+}
 
 func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
 	data := &WorkflowData{

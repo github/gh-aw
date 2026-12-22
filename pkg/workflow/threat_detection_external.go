@@ -414,7 +414,12 @@ func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, 
 	if version := data.Runtimes.Main["node"].Version; version != "" {
 		detector = detector.WithInstallNode(version)
 	}
-	steps := getEngineInstallationStepsWithPins(engine, detector, pins)
+	var steps installation
+	if _, pi := engine.(*PiEngine); pi && usesLockedPiDetector(detector) {
+		steps = steps.appendActions(lockedPiDetectorInstallStep(detector))
+	} else {
+		steps = getEngineInstallationStepsWithPins(engine, detector, pins)
+	}
 	return detectorInstallation(steps, engineRequiresNodeHarness(engine), data, pins)
 }
 

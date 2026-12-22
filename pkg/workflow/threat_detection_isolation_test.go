@@ -626,8 +626,8 @@ Test workflow`
 	if strings.Contains(detectionSection, "install_copilot_cli.sh") {
 		t.Error("Pi detector must not install Copilot")
 	}
-	if !strings.Contains(detectionSection, "@earendil-works/pi-coding-agent") {
-		t.Error("Pi detector must install the shared Pi runtime")
+	if !strings.Contains(detectionSection, "install_pi_detection.sh") || strings.Contains(detectionSection, "npm install") {
+		t.Error("Pi detector must provision its runtime from the verified lock, not an ad hoc npm install")
 	}
 	if !strings.Contains(detectionSection, "stage_threat_detection_runtime.cjs\" pi") {
 		t.Error("Pi detector must stage the Pi adapter")
@@ -681,7 +681,7 @@ Test workflow`
 	if strings.Contains(detectionSection, "install_copilot_cli.sh") {
 		t.Error("Bundled Pi detection must not install Copilot")
 	}
-	if !strings.Contains(detectionSection, "@earendil-works/pi-coding-agent") {
+	if !strings.Contains(detectionSection, "install_pi_detection.sh") {
 		t.Error("Bundled Pi detection must install Pi")
 	}
 	if !strings.Contains(detectionSection, "COPILOT_GITHUB_TOKEN:") {
