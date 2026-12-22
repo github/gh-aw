@@ -30,7 +30,7 @@ var jobs string
 
 var (
 	stepLine  = regexp.MustCompile(`^(?:- +(?:name|id|if|uses|with|run|env|shell|working-directory|continue-on-error|timeout-minutes)|uses|run|shell|working-directory):(?:\s|$)`)
-	jobLine   = regexp.MustCompile(`^(?:runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
+	jobLine   = regexp.MustCompile(`^(?:name|if|env|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
 	fieldLine = regexp.MustCompile(`^(?:name|id|if|with|env|timeout-minutes|continue-on-error):(?:\s|$)`)
 )
 
@@ -105,9 +105,12 @@ func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Po
 				}
 			}
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-				switch sel.Sel.Name {
-				case "HasPrefix", "TrimPrefix", "Contains", "Cut", "Errorf":
-					return false
+				fn, ok := info.Uses[sel.Sel].(*types.Func)
+				if ok {
+					switch fn.FullName() {
+					case "strings.HasPrefix", "strings.TrimPrefix", "strings.Contains", "strings.Cut", "fmt.Errorf":
+						return false
+					}
 				}
 			}
 		case *ast.Ident:
@@ -116,6 +119,10 @@ func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Po
 				break
 			}
 			switch obj.FullName() {
+			case "(*" + workflow + ".compilation).renderStepFromMap":
+				if owner != "redact_secrets.go:generateCustomSecretMaskingStep" {
+					report(x.Pos(), "renderStepFromMap", x.Name)
+				}
 			case workflow + "/actions.AuthoredStep":
 				if owner != "compiler_yaml_step_conversion.go:renderStepFromMap" {
 					report(x.Pos(), "AuthoredStep", x.Name)
@@ -164,10 +171,10 @@ func yamlKind(line string) string {
 	if stepLine.MatchString(text) || (indent == 8 && fieldLine.MatchString(text)) {
 		return "step"
 	}
-	if indent == 4 && (jobLine.MatchString(text) || fieldLine.MatchString(text)) {
+	if indent == 4 && jobLine.MatchString(text) {
 		return "job"
 	}
-	if indent == 0 && (strings.HasPrefix(text, "runs-on: ") || strings.HasPrefix(text, "environment: ") || strings.HasPrefix(text, "concurrency: ")) {
+	if indent == 0 && (strings.HasPrefix(text, "runs-on: ") || strings.HasPrefix(text, "environment: ") || strings.HasPrefix(text, "concurrency: ") || strings.HasPrefix(text, "timeout-minutes: ")) {
 		return "job"
 	}
 	return ""
