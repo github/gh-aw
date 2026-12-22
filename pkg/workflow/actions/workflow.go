@@ -93,7 +93,10 @@ type RawStep struct {
 
 // IndexedStep contributes only an ID to the compiler's reference graph.
 // It is not an executable step.
-type IndexedStep struct{ ID any }
+type IndexedStep struct {
+	ID    any
+	HasID bool
+}
 
 func (IndexedStep) actionsStep() {}
 
@@ -113,7 +116,7 @@ func options(step Step) (StepOptions, error) {
 		raw, exists := value.Fields["id"]
 		return indexedOptions(raw, exists)
 	case IndexedStep:
-		return indexedOptions(value.ID, value.ID != nil)
+		return indexedOptions(value.ID, value.HasID)
 	default:
 		return StepOptions{}, errInvalidStep
 	}

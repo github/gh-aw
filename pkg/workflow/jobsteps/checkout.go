@@ -27,15 +27,11 @@ func WriteCheckout(out *strings.Builder, steps []string, origins *[]CheckoutStar
 	}
 }
 
-func (job *List) CheckoutOrigins() []int {
-	var origins []int
-	for i, s := range job.steps {
+func (job *List) HasCheckouts() bool {
+	for _, s := range job.steps {
 		if s.checkout {
-			if origins == nil {
-				origins = make([]int, job.Len())
-			}
-			origins[i] = i + 1
+			return true
 		}
 	}
-	return origins
+	return false
 }

@@ -75,7 +75,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			require.NoError(t, err)
 			exempt, err := artipackedCheckoutLintPaths(graph, positions)
 			require.NoError(t, err)
-			require.Len(t, exempt, tc.exemptions, "checkout origin positions before rendering: %v; after rendering: %v", job.steps.CheckoutOrigins(), positions[job.Name])
+			require.Len(t, exempt, tc.exemptions, "rendered checkout origins: %v", positions[job.Name])
 			runner, err := workflowlint.New(workflowlint.ArtipackedRule())
 			require.NoError(t, err)
 			diagnostics, err := runner.Run(context.Background(), workflowlint.Input{Workflow: graph})

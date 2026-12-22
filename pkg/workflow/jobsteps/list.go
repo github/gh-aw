@@ -82,7 +82,7 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 
 func (job *List) Position(name string) int {
 	for _, slot := range job.slots {
-		if slot.Name == name {
+		if slot.Name == name && slot.err == nil {
 			return slot.Before
 		}
 	}

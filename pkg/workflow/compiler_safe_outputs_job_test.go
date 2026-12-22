@@ -53,7 +53,7 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.Contains(t, first["conclusion"].If, "needs.prepare.result")
 	require.NotContains(t, first["conclusion"].If, "needs.publish.result")
 	require.Equal(t, []string{"agent", "detection", "publish"}, first["notify"].Needs)
-	require.NotEmpty(t, first["safe_outputs"].steps.CheckoutOrigins())
+	require.True(t, first["safe_outputs"].steps.HasCheckouts())
 
 	require.ErrorContains(t, c.assembleOutputJobs(in, data, "agent", activationResult{}), "job 'detection' already exists")
 	in.jobs = NewJobManager()
@@ -66,7 +66,7 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.NotContains(t, strings.Join(second["detection"].stepFragments(), ""), "Download activation artifact")
 	require.NotContains(t, second["safe_outputs"].Needs, "pre_activation")
 	require.NotContains(t, second["conclusion"].If, "needs.prepare.result")
-	require.Empty(t, second["safe_outputs"].steps.CheckoutOrigins())
+	require.False(t, second["safe_outputs"].steps.HasCheckouts())
 	require.Contains(t, first["detection"].Needs, "activation")
 
 }

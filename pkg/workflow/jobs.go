@@ -236,8 +236,11 @@ func (jm *JobManager) writeJobsYAML(b *strings.Builder) (checkoutPositions, erro
 
 	var positions checkoutPositions
 	for name, job := range jm.ordered {
-		origins := job.steps.CheckoutOrigins()
-		hasCheckouts := origins != nil
+		var origins []int
+		hasCheckouts := job.steps.HasCheckouts()
+		if hasCheckouts {
+			origins = make([]int, job.steps.Len())
+		}
 		if strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" &&
 			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
 			var jobYAML strings.Builder

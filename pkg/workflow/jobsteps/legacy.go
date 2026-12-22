@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
 )
@@ -40,6 +39,11 @@ type field struct {
 
 func (s *legacyStep) yaml() string {
 	var out strings.Builder
+	size := 0
+	for _, f := range s.fields {
+		size += len(f.prefix) + len(f.value) + len(f.suffix)
+	}
+	out.Grow(size)
 	for _, f := range s.fields {
 		out.WriteString(f.prefix)
 		out.WriteString(f.value)
@@ -101,11 +105,12 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		}
 		slot.Before = position
 	}
-	var decoded []map[string]any
-	if len(nodes) > 0 && len(ast.Filter(ast.AliasType, &sequence)) == 0 {
-		if err := yaml.NodeToValue(&sequence, &decoded); err != nil {
-			return List{err: err}
+	tokens := make(map[int]TokenField, len(meta.Tokens))
+	for _, token := range meta.Tokens {
+		if token.Fragment < 0 || token.Fragment >= len(fragments) || token.Offset < 0 || token.Offset >= len(fragments[token.Fragment]) {
+			return List{err: fmt.Errorf("invalid token position in fragment %d at offset %d", token.Fragment, token.Offset)}
 		}
+		tokens[offsets[token.Fragment]+token.Offset] = token
 	}
 	list.steps = make([]step, 0, len(nodes))
 	for i, node := range nodes {
@@ -113,16 +118,8 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		if i == 0 {
 			begin = 0
 		}
-		legacy := parseFields(source, lines, node, begin, starts[i+1])
-		var fields map[string]any
-		if decoded != nil {
-			fields = decoded[i]
-		} else {
-			fields = legacy.indexFields()
-		}
-		if decoded != nil && len(ast.Filter(ast.AnchorType, node)) == 0 {
-			legacy.node = nil
-		}
+		legacy := parseFields(source, lines, node, begin, starts[i+1], tokens)
+		fields := legacy.indexFields()
 		list.steps = append(list.steps, step{legacy: legacy, fields: fields})
 	}
 	// Duplicate diagnostics historically cover only fragment leaders. Do not
@@ -141,19 +138,16 @@ func LegacyText(fragments []string, meta *Legacy) List {
 			s.diagnosticName = ExtractStepName(fragment)
 		}
 	}
+	origins := meta.Checkouts
 	if meta.CheckoutFragments {
+		origins = slices.Clone(origins)
 		for i, fragment := range fragments {
-			if fragment == "" {
-				continue
+			if fragment != "" {
+				origins = append(origins, CheckoutStart{Fragment: i})
 			}
-			at, ok := slices.BinarySearch(starts, offsets[i])
-			if !ok || at == len(nodes) {
-				return List{err: fmt.Errorf("no checkout at fragment %d", i)}
-			}
-			list.steps[at].checkout = true
 		}
 	}
-	for _, origin := range meta.Checkouts {
+	for _, origin := range origins {
 		if origin.Fragment < 0 || origin.Fragment >= len(fragments) {
 			return List{err: errors.New("invalid generator fragment")}
 		}
@@ -167,44 +161,69 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		}
 		list.steps[i].checkout = true
 	}
-	for _, token := range meta.Tokens {
-		if err := list.attachToken(token, offsets, starts); err != nil {
-			return List{err: err}
-		}
+	for _, token := range tokens {
+		return List{err: fmt.Errorf("expected default token field %q in fragment %d at offset %d", token.Fallback, token.Fragment, token.Offset)}
 	}
 	return list
 }
 
-func mapping(node ast.Node) *ast.MappingNode {
+func unanchor(node ast.Node) ast.Node {
 	if anchor, ok := node.(*ast.AnchorNode); ok {
-		node = anchor.Value
+		return anchor.Value
 	}
-	m, _ := node.(*ast.MappingNode)
+	return node
+}
+
+func mapping(node ast.Node) *ast.MappingNode {
+	m, _ := unanchor(node).(*ast.MappingNode)
 	return m
 }
 
 func (s *legacyStep) indexFields() map[string]any {
-	fields := make(map[string]any)
+	var fields map[string]any
+	// Only graph resolution needs decoded aliases and non-string IDs. Release
+	// the parser's token chain for ordinary producer steps.
+	keep := len(ast.Filter(ast.AnchorType, s.node)) > 0 || len(ast.Filter(ast.AliasType, s.node)) > 0
 	if m := mapping(s.node); m != nil {
 		for _, pair := range m.Values {
 			key := pair.Key.GetToken().Value
+			if key != "id" && key != "uses" && key != "with" {
+				continue
+			}
+			if fields == nil {
+				fields = make(map[string]any)
+			}
 			if key == "with" {
 				if inputs := mapping(pair.Value); inputs != nil {
-					values := make(map[string]any)
+					var values map[string]any
 					for _, input := range inputs.Values {
-						values[input.Key.GetToken().Value] = input.Value.GetToken().Value
+						k := input.Key.GetToken().Value
+						if k == "client-id" || k == "private-key" || k == "skip-token-revoke" {
+							if values == nil {
+								values = make(map[string]any)
+							}
+							values[k] = input.Value.GetToken().Value
+						}
 					}
 					fields[key] = values
 				}
 			} else {
-				fields[key] = pair.Value.GetToken().Value
+				if _, ok := pair.Value.(*ast.StringNode); key == "id" && !ok {
+					keep = true
+				}
+				fields[key] = unanchor(pair.Value).GetToken().Value
 			}
 		}
+	} else {
+		keep = true
+	}
+	if !keep {
+		s.node = nil
 	}
 	return fields
 }
 
-func parseFields(source string, lines []int, node ast.Node, begin, end int) *legacyStep {
+func parseFields(source string, lines []int, node ast.Node, begin, end int, tokens map[int]TokenField) *legacyStep {
 	s := &legacyStep{node: node, fields: make([]field, 0, 8)}
 	last := begin
 	add := func(pair *ast.MappingValueNode, env bool) {
@@ -227,6 +246,10 @@ func parseFields(source string, lines []int, node ast.Node, begin, end int) *leg
 					stop = start + n
 				}
 				f.prefix, f.value = source[begin:start], source[start:stop]
+				if token, ok := tokens[start]; ok && f.value == token.Fallback {
+					f.token = &token
+					delete(tokens, start)
+				}
 				last = stop
 			}
 		}

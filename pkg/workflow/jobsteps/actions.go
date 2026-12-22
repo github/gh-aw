@@ -34,7 +34,8 @@ func (list *List) Index(job *actions.Job) error {
 			if s.legacy != nil && s.legacy.node != nil {
 				fields, decoded = decoded[0], decoded[1:]
 			}
-			job.Steps = append(job.Steps, actions.IndexedStep{ID: fields["id"]})
+			id, ok := fields["id"]
+			job.Steps = append(job.Steps, actions.IndexedStep{ID: id, HasID: ok})
 		}
 		next = end
 	}

@@ -1,7 +1,6 @@
 package jobsteps
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -12,30 +11,6 @@ type TokenField struct {
 	TokenPosition
 	Fallback, Minted string
 	SecretName       string
-}
-
-func (job *List) attachToken(token TokenField, offsets, starts []int) error {
-	if token.Fragment < 0 || token.Fragment >= len(offsets)-1 {
-		return fmt.Errorf("missing token fragment %d", token.Fragment)
-	}
-	at := offsets[token.Fragment] + token.Offset
-	i, _ := slices.BinarySearch(starts, at+1)
-	if i > 0 && i <= job.Len() {
-		pos := starts[i-1]
-		if i == 1 {
-			pos = 0
-		}
-		for j := range job.steps[i-1].legacy.fields {
-			f := &job.steps[i-1].legacy.fields[j]
-			pos += len(f.prefix)
-			if f.env && pos == at && f.value == token.Fallback {
-				f.token = &token
-				return nil
-			}
-			pos += len(f.value) + len(f.suffix)
-		}
-	}
-	return fmt.Errorf("expected default token field %q in fragment %d at offset %d", token.Fallback, token.Fragment, token.Offset)
 }
 
 func (s step) mint() string {
