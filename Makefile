@@ -1532,7 +1532,7 @@ deploy-split-reviewers: build
 	@test -n "$$SPLIT_REVIEWERS_REF" || { echo 'Set SPLIT_REVIEWERS_REF to a published ref containing all three split reviewer locks.' >&2; exit 1; }
 	@set -e; for reviewer in mattpocock-skills-reviewer design-decision-gate test-quality-sentinel; do \
 		./$(BINARY_NAME) deploy --split "github/gh-aw/.github/workflows/$$reviewer.md@$$SPLIT_REVIEWERS_REF" \
-			--repo githubnext/agentic-workflows; \
+			--repo github/agentic-workflows; \
 	done
 
 # Compile workflows under pkg/cli/workflows
