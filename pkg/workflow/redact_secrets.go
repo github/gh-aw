@@ -241,9 +241,9 @@ func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml 
 				trackedStep["id"] = id
 				c.generateCustomSecretMaskingStep(order, yaml, trackedStep, data)
 			}
-			return fields
 		}
 	}
+	return fields
 }
 
 func writeSecretRedactionScript(yaml *strings.Builder, data *WorkflowData, durableCopilot bool) {
