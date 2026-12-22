@@ -63,15 +63,11 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 		!data.WorkflowPolicy.SamplesEnabled()
 }
 
-// adaptiveRoutingIneligibility returns why the workflow cannot keep a routing history,
+// adaptiveRoutingIneligibilityWithCache returns why the workflow cannot keep a routing history,
 // or "" when it can: its primary model must be chosen by AWF model routing on a
 // Copilot, Claude, Codex, or Pi engine, it must emit a conclusion job to publish the
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
-func adaptiveRoutingIneligibility(data *WorkflowData) string {
-	return adaptiveRoutingIneligibilityWithCache(data, nil)
-}
-
 func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *actioncache.ActionCache) string {
 	routed := isModelRoutingEnabled(data)
 	imageCheck := apiProxyCheckOptionalImage

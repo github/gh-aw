@@ -80,14 +80,10 @@ func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices
 	return resolveRuntimeSetupActionRefWithPins(runtime, data, pins)
 }
 
-// generateNodeJsSetupStepForWorkflow creates the Setup Node.js step for jobs that
+// generateNodeJsSetupStepForWorkflowWithPins creates the Setup Node.js step for jobs that
 // bypass DetectRuntimeRequirements (e.g. threat detection and evals jobs), honoring
 // the runtimes.node version and action overrides the same way
 // the main agent job does (see applyRuntimeOverrides and generateSetupStep).
-func generateNodeJsSetupStepForWorkflow(data *WorkflowData) GitHubActionStep {
-	return generateNodeJsSetupStepForWorkflowWithPins(data, actionPinServices{})
-}
-
 func generateNodeJsSetupStepForWorkflowWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := pins.settings(input)
 	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
