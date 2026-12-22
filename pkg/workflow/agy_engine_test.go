@@ -95,8 +95,8 @@ func TestAgyCompilerSelectionAndRestrictions(t *testing.T) {
 			if tt.name == "verified legacy version" {
 				version = "1.3.1"
 			}
-			assert.Contains(t, string(lock), "GH_AW_ENGINE_VERSION: "+version)
-			assert.Contains(t, string(lock), "GH_AW_AGY_MODEL: gemini-3.8-flash-medium")
+			assert.Contains(t, string(lock), "GH_AW_ENGINE_VERSION: \""+version+"\"")
+			assert.Contains(t, string(lock), "GH_AW_AGY_MODEL: \"gemini-3.8-flash-medium\"")
 			assert.Contains(t, string(lock), "--exclude-env GEMINI_API_KEY")
 			assert.Contains(t, string(lock), "convert_gateway_config_agy.cjs")
 			assert.Contains(t, string(lock), "parse_agy_log.cjs")
@@ -241,8 +241,8 @@ func TestAgyCLIOverrideUsesBuiltInDefaults(t *testing.T) {
 	require.NoError(t, NewCompiler(WithEngineOverride("agy")).CompileWorkflow(source))
 	lock, err := os.ReadFile(filepath.Join(dir, "override.lock.yml"))
 	require.NoError(t, err)
-	assert.Contains(t, string(lock), "GH_AW_ENGINE_VERSION: 1.3.6")
-	assert.Contains(t, string(lock), "GH_AW_AGY_MODEL: gemini-3.8-flash-medium")
+	assert.Contains(t, string(lock), `GH_AW_ENGINE_VERSION: "1.3.6"`)
+	assert.Contains(t, string(lock), `GH_AW_AGY_MODEL: "gemini-3.8-flash-medium"`)
 	assert.Contains(t, string(lock), "agy_harness.cjs")
 	assert.NotContains(t, string(lock), "@google/gemini-cli")
 }

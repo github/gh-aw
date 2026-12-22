@@ -486,7 +486,7 @@ func TestModelAliasesEnvWithoutAWF(t *testing.T) {
 func TestModelCatalogEnv(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "pi", "agy"} {
 		lock, _ := compileModelAliasWorkflow(t, "engine:\n  id: "+engine+"\n  model-catalog: false\nmodel: gpt-5-mini\n")
-		assert.Contains(t, lock, "GH_AW_MODEL_CATALOG: false", "engine %s: model-catalog: false must reach the harness", engine)
+		assert.Contains(t, lock, `GH_AW_MODEL_CATALOG: "false"`, "engine %s: model-catalog: false must reach the harness", engine)
 
 		lock, _ = compileModelAliasWorkflow(t, "engine: "+engine+"\n")
 		assert.NotContains(t, lock, "GH_AW_MODEL_CATALOG", "engine %s: the catalogue is required by default", engine)

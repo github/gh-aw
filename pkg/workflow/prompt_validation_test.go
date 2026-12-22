@@ -674,7 +674,7 @@ func TestGeneratedWorkflowsPromptStructure(t *testing.T) {
 
 			// Check for system tags in the prompt creation
 			if strings.Contains(lockStr, "Create prompt with built-in context") {
-				if strings.Contains(lockStr, "GH_AW_SYSTEM_PROMPT_MODE: lazy") {
+				if strings.Contains(lockStr, `GH_AW_SYSTEM_PROMPT_MODE: "lazy"`) {
 					assert.Contains(t, lockStr, "GH_AW_SYSTEM_PROMPT_FEATURES:",
 						"Lazy system prompts should provide their runtime feature configuration")
 					return

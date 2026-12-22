@@ -371,7 +371,7 @@ func TestGenerateMaintenanceWorkflow_OperationJobConditions(t *testing.T) {
 	if !strings.Contains(yaml, "Save activity report logs cache") {
 		t.Errorf("Job activity_report should include a cache save step in:\n%s", yaml)
 	}
-	if !strings.Contains(yaml, "if: ${{ always() }}") {
+	if !strings.Contains(yaml, "if: always()") {
 		t.Errorf("Job activity_report should save cache even when earlier steps fail in:\n%s", yaml)
 	}
 	if !strings.Contains(yaml, "steps.activity_report_logs_cache.outputs.cache-primary-key") {
@@ -478,7 +478,7 @@ func TestGenerateMaintenanceWorkflow_OperationJobConditions(t *testing.T) {
 	if !strings.Contains(yaml, "echo '{\"outcome\":\"timeout\",\"message\":\"Forecast computation timed out after 30 minutes.\"}' > ./.cache/gh-aw/forecast/error.json") {
 		t.Errorf("Job forecast_report should record timeout errors for issue creation in:\n%s", yaml)
 	}
-	if !strings.Contains(yaml, "if: ${{ always() }}") {
+	if !strings.Contains(yaml, "if: always()") {
 		t.Errorf("Job forecast_report should always run follow-up issue/cache steps even when forecast fails in:\n%s", yaml)
 	}
 	if !strings.Contains(yaml, "FORECAST_STEP_OUTCOME: ${{ steps.generate_forecast_report.outcome }}") {

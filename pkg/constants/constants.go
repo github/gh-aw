@@ -496,7 +496,7 @@ var SafeWorkflowEvents = []string{"workflow_dispatch", "schedule"}
 
 // PriorityStepFields defines the conventional field order for GitHub Actions workflow steps
 // Fields appear in this order first, followed by remaining fields alphabetically
-var PriorityStepFields = []string{"name", "id", "if", "run", "uses", "script", "env", "with"}
+var PriorityStepFields = []string{"name", "id", "if", "continue-on-error", "timeout-minutes", "uses", "env", "with", "shell", "run"}
 
 // PriorityJobFields defines the conventional field order for GitHub Actions workflow jobs
 // Fields appear in this order first, followed by remaining fields alphabetically

@@ -210,7 +210,7 @@ Make a change.
 			ids[id] = true
 		}
 		if id == "gh-aw-captured-checkout-1" {
-			require.Equal(t, "${{ false }}", step["if"], "the skipped checkout must remain skipped")
+			require.Equal(t, "false", step["if"], "the skipped checkout must remain skipped")
 		}
 		if id == "capture_checkout_state" {
 			env := step["env"].(map[string]any)

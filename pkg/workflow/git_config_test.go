@@ -411,8 +411,8 @@ checkout:
 	if !strings.Contains(lockContent, "Configure Git credentials") {
 		t.Error("Expected 'Configure Git credentials' step to be present")
 	}
-	if !strings.Contains(lockContent, `working-directory: "target"`) {
-		t.Errorf("Expected working-directory: \"target\" in Configure Git credentials step.\nLock content:\n%s", lockContent)
+	if !strings.Contains(lockContent, `working-directory: target`) {
+		t.Errorf("Expected working-directory: target in Configure Git credentials step.\nLock content:\n%s", lockContent)
 	}
 	// The configured repository should be the current checkout's repo
 	if !strings.Contains(lockContent, `GH_AW_GIT_REPOSITORY: "owner/public-target"`) {

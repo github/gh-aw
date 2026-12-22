@@ -546,7 +546,7 @@ Test the %s engine compilation path.
 			require.NoError(t, err, "%s engine compile failed", eng.name)
 
 			if eng.name == "pi" {
-				require.Contains(t, yamlOutput, "PI_OFFLINE: 1")
+				require.Contains(t, yamlOutput, `PI_OFFLINE: "1"`)
 			}
 
 			// Keep codex golden stable across branches where CODEX_API_KEY/OPENAI_API_KEY

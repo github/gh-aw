@@ -99,9 +99,9 @@ func TestFactorySmokeContract(t *testing.T) {
 	for _, expected := range []string{
 		"npm install -g @factory/cli@" + loadFactorySample(t).Version,
 		"NPM_CONFIG_IGNORE_SCRIPTS: 'true'",
-		"GH_AW_ENGINE_VERSION: " + loadFactorySample(t).Version,
-		"FACTORY_MODEL: copilot/gpt-5.3-codex",
-		"GH_AW_MCP_CONFIG: .factory/mcp.json",
+		`GH_AW_ENGINE_VERSION: "` + loadFactorySample(t).Version + `"`,
+		`FACTORY_MODEL: "copilot/gpt-5.3-codex"`,
+		`GH_AW_MCP_CONFIG: ".factory/mcp.json"`,
 		"factory_mcp_config_adapter.cjs",
 		"proxy.golang.org",
 		`"GITHUB_READ_ONLY": "1"`,

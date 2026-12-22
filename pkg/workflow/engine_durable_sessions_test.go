@@ -64,7 +64,7 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 					require.NotContains(t, text, "steps.capture_durable_sessions")
 				}
 				if engine == "codex" {
-					require.Contains(t, text, "CODEX_HOME: /tmp/gh-aw/agent/durable-sessions/codex")
+					require.Contains(t, text, "CODEX_HOME: \"/tmp/gh-aw/agent/durable-sessions/codex\"")
 				}
 			})
 		}

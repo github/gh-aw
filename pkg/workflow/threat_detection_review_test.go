@@ -27,7 +27,7 @@ func TestBundledDetectionPartialEngineOverrides(t *testing.T) {
 			require.Equal(t, "detection", detector.EngineConfig().Env["SHARED"])
 			require.Equal(t, "main", data.Engine.Env["SHARED"])
 			lock := compileWorkflowAndReadLock(t, source)
-			require.Contains(t, extractJobSection(lock, "detection"), "GH_AW_LLM_PROVIDER: github")
+			require.Contains(t, extractJobSection(lock, "detection"), `GH_AW_LLM_PROVIDER: "github"`)
 		}
 	}
 }
@@ -89,7 +89,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 func TestBundledDetectionGeminiPreservesUpstreamTarget(t *testing.T) {
 	source := "---\non: push\nengine:\n  id: gemini\n  env:\n    GEMINI_API_BASE_URL: https://gemini-upstream.example.com\nsafe-outputs:\n  noop:\n---\nInspect.\n"
 	detection := extractJobSection(compileWorkflowAndReadLock(t, source), "detection")
-	require.Contains(t, detection, "GH_AW_GEMINI_PROXY_URL: http://api-proxy:10003")
+	require.Contains(t, detection, `GH_AW_GEMINI_PROXY_URL: "http://api-proxy:10003"`)
 	require.Contains(t, detection, "gemini-upstream.example.com")
 	require.Contains(t, detection, "--exclude-env GEMINI_API_KEY")
 }
