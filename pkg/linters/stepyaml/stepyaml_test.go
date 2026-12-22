@@ -3,11 +3,28 @@
 package stepyaml
 
 import (
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
+
+func TestBaselineOnlyShrinks(t *testing.T) {
+	t.Parallel()
+	for _, list := range []struct {
+		name string
+		text string
+		max  int
+	}{
+		{"steps", steps, 1817},
+		{"jobs", jobs, 58},
+	} {
+		if count := len(strings.Fields(list.text)) / 4; count > list.max {
+			t.Errorf("%s: %d exceptions exceed the original %d; convert the new writer instead", list.name, count, list.max)
+		}
+	}
+}
 
 func TestStepYAML(t *testing.T) {
 	t.Parallel()

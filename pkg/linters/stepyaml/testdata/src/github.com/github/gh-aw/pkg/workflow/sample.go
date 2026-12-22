@@ -8,6 +8,9 @@ import (
 type GitHubActionStep []string
 type legacy = GitHubActionStep
 type raw = actions.RawStep
+type compilation struct{}
+
+func (*compilation) renderStepFromMap(map[string]any) {}
 
 func emit(string) {}
 
@@ -17,6 +20,8 @@ func duplicate() {
 }
 
 func generate(lines []string, fields map[string]any) {
+	render := new(compilation).renderStepFromMap // want "instead of YAML: renderStepFromMap"
+	render(fields)
 	//nolint:stepyaml
 	emit("      - na" + "me: Generated")                         // want "instead of YAML: step"
 	emit("    runs-on: linux\n    steps:\n        run: echo ok") // want "instead of YAML: job" "instead of YAML: job" "instead of YAML: step"
