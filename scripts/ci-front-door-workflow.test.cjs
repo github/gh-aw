@@ -150,15 +150,23 @@ test("LangGraph source and lock changes trigger independent agent and detector p
   assert.match(job, /^      run: go test \.\/pkg\/workflow -run '\^TestLangGraph\(PinnedPackageSmoke\|DetectionScratch\)\$' -count=1 -timeout=10m$/m);
 });
 
-test("CGO unit tests use 12 disjoint shards with complete test-name coverage", () => {
+test("CGO unit tests use disjoint shards with complete test-name coverage", () => {
   const shards = [...jobs.test.matchAll(/^        - name: (.+)\n          pattern: (.+)\n          shard: (.+)$/gm)].map(([, name, pattern, shard]) => ({
     name,
     pattern: new RegExp(pattern),
     shard,
   }));
-  assert.equal(shards.length, 12);
-  assert.equal(new Set(shards.map(shard => shard.name)).size, 12);
-  assert.equal(new Set(shards.map(shard => shard.shard)).size, 12);
+  assert.equal(shards.length, 13);
+  assert.equal(new Set(shards.map(shard => shard.name)).size, shards.length);
+  assert.equal(new Set(shards.map(shard => shard.shard)).size, shards.length);
+  for (const name of ["TestC", "TestCo", "TestCompile", "TestCon", "TestConfig"]) {
+    const matches = shards.filter(shard => shard.pattern.test(name));
+    assert.deepEqual(
+      matches.map(shard => shard.shard),
+      [name.startsWith("TestCon") ? "con" : "c-other"],
+      name
+    );
+  }
   const suffixes = [...Array.from({ length: 128 }, (_, code) => String.fromCharCode(code)), "É", "Ω", "中"];
   for (const suffix of suffixes) {
     const name = `Test${suffix}Example`;
