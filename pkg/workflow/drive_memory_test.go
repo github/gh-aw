@@ -367,6 +367,14 @@ jobs:
   writer:
     runs-on: ubuntu-latest
     restore-memory: true
+    permissions: write-all
+    steps:
+      - uses: actions/gh-drives-preview/checkout@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+        with:
+          write: ${{ true }}
+  publisher:
+    runs-on: ubuntu-latest
+    restore-memory: true
     permissions:
       contents: read
       id-token: write
@@ -388,8 +396,26 @@ Use drive memory.
 	assert.Contains(t, diagnostics.String(), `Job "reader" uses a drive action directly. Declare the missing permissions: id-token: write, drives: read.`)
 	assert.NotContains(t, diagnostics.String(), `Job "writer"`)
 	assert.Contains(t, extractJobSection(string(lock), "writer"), "drives: write")
+	assert.Contains(t, extractJobSection(string(lock), "publisher"), "drives: write")
 	assert.Contains(t, extractJobSection(string(lock), "agent"), "drives: read")
 	assert.Contains(t, diagnostics.String(), `Job "agent" uses a drive action directly. Declare the missing permissions: drives: write.`)
+}
+
+func TestAuthoredDriveAccessWithoutMemory(t *testing.T) {
+	steps := []any{map[string]any{"uses": "actions/gh-drives-preview/commit@v1"}}
+	data := &WorkflowData{
+		Jobs: map[string]any{"pre-activation": map[string]any{"pre-steps": steps}},
+		SafeOutputs: &SafeOutputsConfig{
+			Steps:           steps,
+			Jobs:            map[string]*SafeJobConfig{"publish-state": {Steps: steps}},
+			ThreatDetection: &ThreatDetectionConfig{PostSteps: steps},
+		},
+	}
+	access, err := authoredDriveAccess(data)
+	require.NoError(t, err)
+	for _, name := range []string{"pre_activation", "safe_outputs", "publish_state", "detection"} {
+		assert.Equal(t, PermissionWrite, access[name], name)
+	}
 }
 
 func TestCompileDriveMemoryWorkflow(t *testing.T) {

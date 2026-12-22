@@ -7,66 +7,80 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
 
 // Authored actions need their own permissions and never request a generated grant.
-func authoredDriveAccess(name string, data *WorkflowData) (PermissionLevel, error) {
-	if data.EffectiveTools().Memory.Drive == nil {
-		return "", nil
-	}
-	var needed PermissionLevel
-	check := func(step map[string]any) {
-		uses, _ := step["uses"].(string)
-		action, _, _ := strings.Cut(uses, "@")
-		switch strings.ToLower(action) {
-		case "actions/gh-drives-preview/commit":
-			needed = PermissionWrite
-		case "actions/gh-drives-preview/checkout":
-			if needed == "" {
-				needed = PermissionRead
-			}
-			inputs, _ := step["with"].(map[string]any)
-			if fmt.Sprint(inputs["write"]) == "true" {
-				needed = PermissionWrite
-			}
+type driveAccessByJob map[string]PermissionLevel
+
+func (access driveAccessByJob) check(name string, step map[string]any) {
+	uses, _ := step["uses"].(string)
+	action, _, _ := strings.Cut(uses, "@")
+	switch strings.ToLower(action) {
+	case "actions/gh-drives-preview/commit":
+		access[name] = PermissionWrite
+	case "actions/gh-drives-preview/checkout":
+		if access[name] == "" {
+			access[name] = PermissionRead
+		}
+		inputs, _ := step["with"].(map[string]any)
+		write := fmt.Sprint(inputs["write"])
+		if strings.EqualFold(write, "true") || conditions.HasExpressionMarker(write) {
+			access[name] = PermissionWrite
 		}
 	}
-	if name == string(constants.AgentJobName) {
+}
+
+func (access driveAccessByJob) checkSteps(name string, steps []any) {
+	for _, raw := range steps {
+		step, _ := raw.(map[string]any)
+		access.check(name, step)
+	}
+}
+
+func authoredDriveAccess(data *WorkflowData) (driveAccessByJob, error) {
+	access := driveAccessByJob{}
+	if data.PreSteps != "" || data.Steps != "" || data.PreAgentSteps != "" {
 		steps, err := data.BeforeAgentSteps()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for _, step := range steps {
-			check(step.Fields)
-		}
-		if data.PostSteps != "" {
-			var post map[string][]map[string]any
-			if err := yaml.Unmarshal([]byte(data.PostSteps), &post); err != nil {
-				return "", fmt.Errorf("reading post-steps for drive permissions: %w", err)
-			}
-			for _, step := range post["post-steps"] {
-				check(step)
-			}
-		}
-		return needed, nil
-	}
-	if name == string(constants.PreActivationJobName) {
-		for _, step := range data.Triggers.ActivationHooks.Steps {
-			check(step)
+			access.check(string(constants.AgentJobName), step.Fields)
 		}
 	}
-	config, _ := data.Jobs[name].(map[string]any)
-	for _, field := range []string{"setup-steps", "pre-steps", "steps", "post-steps"} {
-		steps, _ := config[field].([]any)
-		for _, raw := range steps {
-			step, _ := raw.(map[string]any)
-			check(step)
+	if data.PostSteps != "" {
+		var post map[string][]any
+		if err := yaml.Unmarshal([]byte(data.PostSteps), &post); err != nil {
+			return nil, fmt.Errorf("reading post-steps for drive permissions: %w", err)
+		}
+		access.checkSteps(string(constants.AgentJobName), post["post-steps"])
+	}
+	for _, step := range data.Triggers.ActivationHooks.Steps {
+		access.check(string(constants.PreActivationJobName), step)
+	}
+	for name, raw := range data.Jobs {
+		config, _ := raw.(map[string]any)
+		for _, field := range []string{"setup-steps", "pre-steps", "steps"} {
+			steps, _ := config[field].([]any)
+			access.checkSteps(normalizeBuiltinJobAlias(name), steps)
 		}
 	}
-	return needed, nil
+	if outputs := data.SafeOutputs; outputs != nil {
+		access.checkSteps(string(constants.SafeOutputsJobName), outputs.Steps)
+		for name, job := range outputs.Jobs {
+			access.checkSteps(stringutil.NormalizeSafeOutputIdentifier(name), job.Steps)
+		}
+		if detection := outputs.ThreatDetection; detection != nil {
+			access.checkSteps(string(constants.DetectionJobName), detection.Steps)
+			access.checkSteps(string(constants.DetectionJobName), detection.PostSteps)
+		}
+	}
+	return access, nil
 }
 
 func (c *compilation) warnAuthoredDrivePermissions(job *Job, needed PermissionLevel) {

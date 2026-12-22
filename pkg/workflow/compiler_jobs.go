@@ -36,17 +36,18 @@ type storageRequirements struct {
 }
 
 func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowData) error {
+	authored, err := authoredDriveAccess(data)
+	if err != nil {
+		return err
+	}
 	for name, job := range jm.ordered {
-		needed, err := authoredDriveAccess(name, data)
-		if err != nil {
-			return err
-		}
+		needed := authored[name]
 		if job.storage.drive != "" {
-			declared, _ := job.Permissions.GetExplicit(PermissionDrives)
+			declared, _ := job.Permissions.Get(PermissionDrives)
 			perms := job.ensurePermissions()
 			perms.Set(PermissionContents, PermissionRead)
 			perms.Set(PermissionIdToken, PermissionWrite)
-			// A generated restore must not downgrade an explicitly authorized writer.
+			// Keep the restore-only cap unless the author both uses and authorizes a writer.
 			if needed != PermissionWrite || declared != PermissionWrite {
 				perms.Set(PermissionDrives, job.storage.drive)
 			}
