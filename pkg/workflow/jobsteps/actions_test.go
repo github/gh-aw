@@ -17,6 +17,18 @@ func TestIndexRejectsExplicitNullID(t *testing.T) {
 	require.ErrorContains(t, err, "raw workflow step id must be a string")
 }
 
+func TestTypedFederatedMintWithPinComment(t *testing.T) {
+	const ref = "actions/create-github-app-token@0123456789abcdef0123456789abcdef01234567"
+	mint := actions.ActionStep{
+		StepOptions: actions.StepOptions{ID: "federated-app-token"},
+		Uses:        ref + " # v3",
+		With:        map[string]actions.Expression{"client-id": actions.Literal("app"), "skip-token-revoke": actions.Literal("true")},
+	}
+	var list List
+	require.NoError(t, list.Lower("build", []actions.Step{mint}, nil, nil))
+	require.True(t, list.HasFederatedMint([]string{ref}))
+}
+
 func TestLegacyAnchoredMint(t *testing.T) {
 	list := LegacyText([]string{"- id: &mint create-token\n  uses: &action actions/create-github-app-token@v3\n- uses: *action\n"}, nil)
 	require.NoError(t, list.Err())

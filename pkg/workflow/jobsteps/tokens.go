@@ -16,7 +16,8 @@ type TokenField struct {
 func (s step) mint() string {
 	uses, _ := s.fields["uses"].(string)
 	if strings.HasPrefix(uses, "actions/create-github-app-token@") {
-		return uses
+		ref, _, _ := strings.Cut(uses, " #")
+		return ref
 	}
 	return ""
 }
