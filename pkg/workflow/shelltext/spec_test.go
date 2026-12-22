@@ -77,8 +77,8 @@ func TestSpec_DesignDecision_ExpressionOffsets(t *testing.T) {
 		},
 		{
 			name:     "multiline expression",
-			source:   "echo '${{\n github.event.issue.title\n}}' spec_old\n# spec_old\necho spec_old\n",
-			expected: "echo '${{\n github.event.issue.title\n}}' spec_new\n# spec_old\necho spec_new\n",
+			source:   "echo '${{\n github.event.issue.title\n}}' spec_old\n# spec_old\ncat <<'SPEC'\nspec_old\nSPEC\necho spec_old\n",
+			expected: "echo '${{\n github.event.issue.title\n}}' spec_new\n# spec_old\ncat <<'SPEC'\nspec_old\nSPEC\necho spec_new\n",
 		},
 	}
 	for _, tt := range tests {
