@@ -136,6 +136,53 @@ describe("work_queue_git_store", () => {
     expect(existsSync(dir)).toBe(false);
   });
 
+  it("transfers only the snapshot on a cold read and verifies history separately", async () => {
+    const { remote } = gitRemote();
+    const first = await queueOf(remote).submitWork(work("a"));
+    const ref = `refs/heads/${DEFAULT_BRANCH}`;
+    const commits = Array.from({ length: 5000 }, (_, i) => `commit ${ref}\ncommitter test <test@example.com> ${1000000000 + i} +0000\ndata 1\nx\n${i ? "" : `from ${first.head}\n`}\n`);
+    gitRun(remote, commits.join(""), "fast-import", "--quiet");
+
+    const init = vi.spyOn(req("node:child_process"), "execFileSync");
+    const queue = queueOf(remote);
+    const args = init.mock.calls[0][1];
+    const dir = args[args.indexOf("--git-dir") + 1];
+    const snapshot = await queue.read();
+    expect(snapshot.head).toBe(gitRun(remote, "", "rev-parse", ref));
+    // Count stored objects, not just commits visible above a shallow boundary.
+    expect(gitRun(dir, "", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype)").split("\n").sort()).toEqual(["blob", "commit", "tree"]);
+    const historical = await queue.queueStore.readAt(first.head);
+    expect(replayLedger(historical.data)).toEqual(snapshot.state);
+    const next = await queue.submitWork(work("b"));
+    expect(gitRun(remote, "", "rev-parse", `${next.head}^`)).toBe(snapshot.head);
+    expect(gitRun(remote, "", "rev-list", "--count", ref)).toBe("5002");
+  }, 30000);
+
+  it("reads the advertised commit across a race and rejects an old head after a rewrite", async () => {
+    const { remote } = gitRemote();
+    const first = await queueOf(remote).submitWork(work("a"));
+    const store = storeOf(remote);
+    const pinned = await store.head();
+    await queueOf(remote).submitWork(work("b"));
+    expect(replayLedger((await store.read(pinned)).data).transactions).toHaveLength(1);
+    const ref = `refs/heads/${DEFAULT_BRANCH}`;
+    gitRun(remote, "", "update-ref", "-d", ref);
+    await queueOf(remote).submitWork(work("c"));
+    const queue = openQueue({ store, repository: REPOSITORY, actor: producer });
+    await expect(queue.queueStore.readAt(first.head)).rejects.toMatchObject({ code: "ledger_invalid" });
+    expect((await queue.read()).head).toBe(gitRun(remote, "", "rev-parse", ref));
+  });
+
+  it("allows a complete snapshot but rejects a shallow historical source", async () => {
+    const { remote } = gitRemote();
+    await queueOf(remote).submitWork(work("a"));
+    const second = await queueOf(remote).submitWork(work("b"));
+    writeFileSync(path.join(remote, "shallow"), `${second.head}\n`);
+    const queue = queueOf(remote);
+    expect((await queue.read()).state.transactions).toHaveLength(2);
+    await expect(queue.queueStore.readAt(second.head)).rejects.toMatchObject({ code: expect.stringMatching(/^(git_transport_failed|checkpoint_invalid)$/) });
+  });
+
   it("publishes and reads the ledger", async () => {
     const { remote } = gitRemote();
     /** @type {string[]} */

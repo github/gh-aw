@@ -250,6 +250,10 @@ func (b Branch) Read(ctx context.Context) (Snapshot, error) {
 // ReadAt returns the unreplayed log and tree of a commit of the queue branch
 // history (JS readQueueContentsAtSHA).
 func (b Branch) ReadAt(ctx context.Context, sha string) (Snapshot, error) {
+	// Never use a current snapshot's shallow store to prove historical membership.
+	if store, ok := b.store.(*gitLedgerStore); ok && store.advertisedOnce {
+		b.store = nil
+	}
 	b, cleanup, err := b.open(ctx)
 	if err != nil {
 		return Snapshot{}, err
