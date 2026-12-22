@@ -142,7 +142,7 @@ func TestAddCommentTargetRepoIntegration(t *testing.T) {
 			}
 
 			// Convert steps to string to check for target-repo in handler config
-			jobYAML := strings.Join(job.Steps, "")
+			jobYAML := strings.Join(job.stepFragments(), "")
 
 			if tt.shouldHaveTargetRepo {
 				// Check that target-repo is in the handler config JSON

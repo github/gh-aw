@@ -38,7 +38,7 @@ func generateNodeJsSetupStepWithPins(input engineInput, pins actionPinServices) 
 	data := pins.settings(input)
 	step := GitHubActionStep{
 		"      - name: Setup Node.js",
-		"        uses: " + getActionPinForDataWithPins("actions/setup-node", data, pins),
+		"        uses: " + getCachedActionPinWithPins("actions/setup-node", data, pins),
 		"        with:",
 		fmt.Sprintf("          node-version: '%s'", constants.DefaultNodeVersion),
 		"          package-manager-cache: false",
@@ -71,7 +71,7 @@ func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices
 	data := pins.settings(input)
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
-		return getActionPinForDataWithPins("actions/setup-node", data, pins)
+		return getCachedActionPinWithPins("actions/setup-node", data, pins)
 	}
 	runtime := cloneRuntimeWithActionOverrides(findRuntimeByID("node"), actionRepo, actionVersion)
 	if runtime == nil {
@@ -80,14 +80,10 @@ func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices
 	return resolveRuntimeSetupActionRefWithPins(runtime, data, pins)
 }
 
-// generateNodeJsSetupStepForWorkflow creates the Setup Node.js step for jobs that
+// generateNodeJsSetupStepForWorkflowWithPins creates the Setup Node.js step for jobs that
 // bypass DetectRuntimeRequirements (e.g. threat detection and evals jobs), honoring
 // the runtimes.node version and action overrides the same way
 // the main agent job does (see applyRuntimeOverrides and generateSetupStep).
-func generateNodeJsSetupStepForWorkflow(data *WorkflowData) GitHubActionStep {
-	return generateNodeJsSetupStepForWorkflowWithPins(data, actionPinServices{})
-}
-
 func generateNodeJsSetupStepForWorkflowWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := pins.settings(input)
 	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))

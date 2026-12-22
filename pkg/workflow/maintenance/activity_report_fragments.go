@@ -1,4 +1,9 @@
-package workflow
+package maintenance
+
+import (
+	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+)
 
 // Shared YAML fragments for the activity-report maintenance jobs, used by both
 // the main maintenance workflow and the side-repo maintenance workflow.
@@ -36,10 +41,10 @@ const activityReportBodyScript = `            const body = [
 `
 
 // activityReportSaveCacheStep returns the step that saves the activity report logs cache.
-func activityReportSaveCacheStep() string {
+func activityReportSaveCacheStep(resolver actionpins.SHAResolver) string {
 	return `      - name: Save activity report logs cache
         if: ${{ always() }}
-        uses: ` + getActionPin("actions/cache/save") + `
+        uses: ` + actionrefs.CachedPin("actions/cache/save", resolver) + `
         with:
           path: ./.cache/gh-aw/activity-report-logs
           key: ${{ steps.activity_report_logs_cache.outputs.cache-primary-key }}

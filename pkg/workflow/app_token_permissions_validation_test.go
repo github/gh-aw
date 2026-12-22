@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/maintenance"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -260,7 +261,7 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 
 func TestAppTokenPermissionsCoverageWildcardDoesNotExemptSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.buildUploadCodeCoverageToken(&WorkflowData{SafeOutputs: &SafeOutputsConfig{
+	buildUploadCodeCoverageToken(compiler.jobRefs(), &WorkflowData{SafeOutputs: &SafeOutputsConfig{
 		UploadCodeCoverage: &UploadCodeCoverageConfig{},
 		GitHubApp:          &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key", Repositories: []string{"*"}},
 	}}, nil)
@@ -405,9 +406,10 @@ func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 		t.Fatalf("expected OTLP token to explicitly scope repository content access, got:\n%s", otlpSteps)
 	}
 
-	sideRepoSteps := sideRepoAppTokenMintStepYAML(
+	sideRepoSteps := maintenance.SideRepoAppTokenMintStepYAML(
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"},
 		"owner/repo",
+		nil,
 	)
 	for _, permission := range []string{
 		"permission-actions: read",

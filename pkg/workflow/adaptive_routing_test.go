@@ -1049,14 +1049,14 @@ func TestAdaptiveRoutingPiEngine(t *testing.T) {
 		nonGitHub := compileAdaptiveRouting(t, piSource("engine:\n  id: pi\n  model-provider: anthropic\n", "model: router/balanced\nmodel-routing:\n  adaptive: true\n"), "", nil)
 		require.ErrorContains(t, nonGitHub.err, "task-level model routing requires GitHub Copilot inference")
 
-		unsupportedReason := adaptiveRoutingIneligibility(&WorkflowData{
+		unsupportedReason := adaptiveRoutingIneligibilityWithCache(&WorkflowData{
 			Engine: &EngineConfig{
 				ID:           "gemini",
 				ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"},
 			},
 			WorkflowID:  "triage",
 			SafeOutputs: &SafeOutputsConfig{},
-		})
+		}, nil)
 		assert.Contains(t, unsupportedReason, "recording routing history requires Copilot, Claude, Codex, or Pi")
 	})
 

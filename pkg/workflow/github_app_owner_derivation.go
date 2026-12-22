@@ -1,9 +1,6 @@
 package workflow
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -50,83 +47,4 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 	}
 
 	return repository
-}
-
-// includeRepository also exposes the short repository name for callers that
-// scope a token to a captured repository rather than the triggering repository.
-func buildGitHubAppScopeResolutionSteps(opts appTokenMintOptions, includeRepository, stripWikiSuffix bool) (string, []string) {
-	repositoryExpr, stepName, stepID := opts.ownerSourceRepository, opts.name, opts.id
-	if owner, ok := deriveLiteralGitHubAppOwner(repositoryExpr); ok && !includeRepository {
-		githubAppOwnerDerivationLog.Printf("Resolved GitHub App owner %q from literal repository %q", owner, repositoryExpr)
-		return owner, nil
-	}
-	if strings.TrimSpace(repositoryExpr) == "" {
-		githubAppOwnerDerivationLog.Print("No repository expression provided for GitHub App owner derivation; using github.repository_owner")
-		return "${{ github.repository_owner }}", nil
-	}
-
-	ownerStepID := stepID + "-owner"
-	ownerStepName := strings.Replace(stepName, "Generate GitHub App token", "Derive GitHub App owner", 1)
-	if ownerStepName == stepName {
-		ownerStepName = "Derive GitHub App owner"
-	}
-
-	var steps []string
-	steps = append(steps, fmt.Sprintf("      - name: %s\n", ownerStepName))
-	if opts.optionalOwner {
-		steps = append(steps, "        continue-on-error: true\n")
-	}
-	if gate := opts.checkoutCondition(""); gate != "" {
-		steps = append(steps, "        if: "+gate+"\n")
-	}
-	steps = append(steps, fmt.Sprintf("        id: %s\n", ownerStepID))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_TARGET_REPOSITORY: %s\n", githubExpressionWhitespaceReplacer.Replace(repositoryExpr)))
-	steps = append(steps, "        shell: bash\n")
-	steps = append(steps, "        run: |\n")
-	steps = append(steps, "          set -euo pipefail\n")
-	steps = append(steps, "          echo \"[gh-aw] Deriving GitHub App owner from GH_AW_TARGET_REPOSITORY\"\n")
-	if stripWikiSuffix {
-		steps = append(steps, "          repo=\"${GH_AW_TARGET_REPOSITORY%.wiki}\"\n")
-	} else {
-		steps = append(steps, "          repo=\"$GH_AW_TARGET_REPOSITORY\"\n")
-	}
-	steps = append(steps, "          echo \"[gh-aw] Normalized repository candidate: $repo\"\n")
-	steps = append(steps, "          owner=\"${repo%%/*}\"\n")
-	steps = append(steps, "          if [[ -z \"$repo\" || -z \"$owner\" || \"$owner\" == \"$repo\" ]]; then\n")
-	steps = append(steps, "            echo \"[gh-aw] Unable to derive GitHub App owner from repository: $GH_AW_TARGET_REPOSITORY\" >&2\n")
-	steps = append(steps, "            exit 1\n")
-	steps = append(steps, "          fi\n")
-	steps = append(steps, "          echo \"[gh-aw] Derived GitHub App owner: $owner\"\n")
-	steps = append(steps, "          echo \"owner=$owner\" >> \"$GITHUB_OUTPUT\"\n")
-	if includeRepository {
-		steps = append(steps, "          echo \"repository=${repo#*/}\" >> \"$GITHUB_OUTPUT\"\n")
-	}
-
-	return "${{ steps." + ownerStepID + ".outputs.owner }}", steps
-}
-
-func resolveGitHubAppOwner(app *GitHubAppConfig, opts appTokenMintOptions) (string, []string) {
-	if app != nil && strings.TrimSpace(app.Owner) != "" {
-		return app.Owner, nil
-	}
-	return buildGitHubAppScopeResolutionSteps(opts, false, true)
-}
-
-func deriveLiteralGitHubAppOwner(repository string) (string, bool) {
-	repository = strings.TrimSpace(repository)
-	if repository == "" {
-		return "", false
-	}
-
-	parts := strings.SplitN(repository, "/", 2)
-	if len(parts) != 2 {
-		return "", false
-	}
-
-	owner := strings.TrimSpace(parts[0])
-	if owner == "" || strings.Contains(owner, "${{") {
-		return "", false
-	}
-	return owner, true
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
@@ -97,11 +98,11 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
-		Steps:                      ctx.steps,
+		steps:                      jobsteps.New(ctx.steps, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot),
 		setup:                      ctx.setup,
-		stepSlots:                  []jobStepSlot{ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot},
-		Outputs:                    ctx.outputs,
-		Needs:                      ctx.activationNeeds,
+
+		Outputs: ctx.outputs,
+		Needs:   ctx.activationNeeds,
 	}, bindings, nil
 }
 
@@ -347,7 +348,7 @@ func (c *compilation) generateResolveHostRepoStep(data *WorkflowData) string {
 	var step strings.Builder
 	step.WriteString("      - name: Resolve host repo for activation checkout\n")
 	step.WriteString("        id: resolve-host-repo\n")
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}\n")
 	step.WriteString("          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}\n")

@@ -201,7 +201,7 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 			With map[string]string `yaml:"with"`
 		} `yaml:"steps"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(conclusion.Steps, "")), &steps))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(conclusion.stepFragments(), "")), &steps))
 	found := false
 	for _, step := range steps.Steps {
 		if step.ID != "report_failed_jobs" {

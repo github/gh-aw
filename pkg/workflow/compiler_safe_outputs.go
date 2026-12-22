@@ -35,7 +35,7 @@ func (c *Compiler) mergeSafeJobsFromIncludedConfigs(topSafeJobs map[string]*Safe
 		// Extract safe-jobs from the safe-outputs.jobs field
 		var includedSafeJobs map[string]*SafeJobConfig
 		if jobsMap, ok := safeOutputsConfig["jobs"].(map[string]any); ok {
-			includedSafeJobs = c.parseSafeJobsConfig(jobsMap)
+			includedSafeJobs = parseSafeJobsConfig(jobsMap)
 		}
 
 		// Merge with conflict detection

@@ -132,7 +132,7 @@ func TestMCPRenderersPreserveMappedContainerDigests(t *testing.T) {
 				}
 				data := &WorkflowData{}
 				renderer := NewMCPConfigRenderer(MCPRendererOptions{
-					Format: format, IsLast: true, ContainerPinMappings: mappings, actionPins: actionPinServices{repositoryPins: repositoryPins{containers: mappings}},
+					Format: format, IsLast: true, ContainerPinMappings: mappings, actionPins: actionPinServices{containers: mappings},
 				})
 				renderers := map[string]func(*strings.Builder){
 					"safeoutputs": func(output *strings.Builder) { renderer.RenderSafeOutputsMCP(output, data) },

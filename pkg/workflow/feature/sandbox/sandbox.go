@@ -359,16 +359,17 @@ func Resolve(main Config, imports []Config) Config {
 	resolved := main.Clone()
 
 	var importedMounts []string
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	for _, imp := range imports {
 		if imp.Agent == nil || len(imp.Agent.Mounts) == 0 {
 			continue
 		}
 		for _, mount := range imp.Agent.Mounts {
-			if mount == "" || seen[mount] {
+			_, duplicate := seen[mount]
+			if mount == "" || duplicate {
 				continue
 			}
-			seen[mount] = true
+			seen[mount] = struct{}{}
 			importedMounts = append(importedMounts, mount)
 		}
 	}

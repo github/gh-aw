@@ -55,27 +55,27 @@
 #   - ghcr.io/github/gh-aw-firewall/squid:0.30.0@sha256:7b6ae340e1d7f40ef954f3eba49a84ec3dec7418bc4a82729799e14c5be4fb6a
 
 on:
-    workflow_call:
-        inputs:
-            aw_context:
-                type: string
-                required: false
-                default: ""
-            split_format_version:
-                type: string
-                required: true
-            split_signature:
-                type: string
-                required: true
-        secrets:
-            GH_AW_DEFAULT_OTLP_ENDPOINT:
-                required: false
-            GH_AW_DEFAULT_OTLP_HEADERS:
-                required: false
-            GH_AW_GITHUB_MCP_SERVER_TOKEN:
-                required: false
-            GH_AW_GITHUB_TOKEN:
-                required: false
+  workflow_call:
+    inputs:
+      aw_context:
+        type: string
+        required: false
+        default: ""
+      split_format_version:
+        type: string
+        required: true
+      split_signature:
+        type: string
+        required: true
+    secrets:
+      GH_AW_DEFAULT_OTLP_ENDPOINT:
+        required: false
+      GH_AW_DEFAULT_OTLP_HEADERS:
+        required: false
+      GH_AW_GITHUB_MCP_SERVER_TOKEN:
+        required: false
+      GH_AW_GITHUB_TOKEN:
+        required: false
 name: Daily Agentic Workflow Health
 permissions: {}
 env:

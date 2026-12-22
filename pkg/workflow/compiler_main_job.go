@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 var compilerMainJobLog = logger.New("workflow:compiler_main_job")
@@ -54,22 +55,31 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
-	var checkoutStarts []stepFragmentPosition
+	var checkoutStarts []jobsteps.CheckoutStart
+	c.compileState.agentTokenFields = nil
 	result, err := c.generateMainJobSteps(in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = result.data
-	var slots []jobStepSlot
+	var slots []jobsteps.Slot
+	fields := c.compileState.agentTokenFields
+	for i := range fields {
+		fields[i].Fragment = len(steps)
+		if result.routingEnvStart > 0 && fields[i].Offset >= result.routingEnd {
+			fields[i].Fragment += 2
+			fields[i].Offset -= result.routingEnd
+		}
+	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
-			checkoutStarts[i].fragment = len(steps)
+			checkoutStarts[i].Fragment = len(steps)
 		}
 		// Checkouts precede routing. Isolate the prepare step so earlier token
 		// wiring cannot shift its late environment entry.
 		if result.routingEnvStart > 0 {
 			steps = append(steps, stepsContent[:result.routingStart])
-			slots = append(slots, jobStepSlot{name: prepareRoutingHistoryStepID, before: len(steps), envStart: result.routingEnvStart})
+			slots = append(slots, jobsteps.Slot{Name: prepareRoutingHistoryStepID, Before: len(steps), EnvStart: result.routingEnvStart})
 			steps = append(steps, stepsContent[result.routingStart:result.routingEnd])
 			stepsContent = stepsContent[result.routingEnd:]
 		}
@@ -104,24 +114,25 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
+	list := jobsteps.NewWithTokens(steps, fields, append(setup.preStepSlots(), slots...)...)
+	list.MarkCheckouts(checkoutStarts)
 	return &Job{
-		Name:                     string(constants.AgentJobName),
-		If:                       jobCondition,
-		RunsOn:                   c.indentYAMLLines(data.RunsOn, "    "),
-		Environment:              c.indentYAMLLines(data.Environment, "    "),
-		Container:                c.indentYAMLLines(data.Container, "    "),
-		Services:                 c.indentYAMLLines(data.Services, "    "),
-		Permissions:              permissions,
-		permissionLayout:         layout,
-		CacheMode:                cacheMode,
-		Concurrency:              c.indentYAMLLines(agentConcurrency, "    "),
-		Env:                      env,
-		Steps:                    steps,
-		setup:                    setup.requirements,
-		storage:                  result.storage,
-		hasSecretMaskingSteps:    hasSecretMaskingSteps(data),
-		stepSlots:                append(setup.preStepSlots(), slots...),
-		checkoutStepStarts:       checkoutStarts,
+		Name:                  string(constants.AgentJobName),
+		If:                    jobCondition,
+		RunsOn:                c.indentYAMLLines(data.RunsOn, "    "),
+		Environment:           c.indentYAMLLines(data.Environment, "    "),
+		Container:             c.indentYAMLLines(data.Container, "    "),
+		Services:              c.indentYAMLLines(data.Services, "    "),
+		Permissions:           permissions,
+		permissionLayout:      layout,
+		CacheMode:             cacheMode,
+		Concurrency:           c.indentYAMLLines(agentConcurrency, "    "),
+		Env:                   env,
+		steps:                 list,
+		setup:                 setup.requirements,
+		storage:               result.storage,
+		hasSecretMaskingSteps: hasSecretMaskingSteps(data),
+
 		Needs:                    depends,
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data)),

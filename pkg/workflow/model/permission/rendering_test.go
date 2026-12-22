@@ -290,7 +290,7 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 				"      issues: write",
 			},
 			notContains: []string{
-				"metadata",
+				"      metadata:",
 			},
 		},
 		{
@@ -302,7 +302,7 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 				"      issues: read",
 			},
 			notContains: []string{
-				"metadata",
+				"      metadata:",
 			},
 		},
 		{
@@ -316,7 +316,7 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 				"      contents: read",
 			},
 			notContains: []string{
-				"metadata",
+				"      metadata:",
 			},
 		},
 		{
@@ -325,7 +325,7 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 				PermissionMetadata: PermissionRead,
 			}},
 			contains:    []string{},
-			notContains: []string{"metadata"},
+			notContains: []string{"      metadata:"},
 		},
 	}
 

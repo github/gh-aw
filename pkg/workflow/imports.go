@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/syncutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -597,30 +598,30 @@ func inlineWorkflowEnvReferences(value string, env map[string]any, resolved map[
 	var builder strings.Builder
 	for i := 0; i < len(inner); {
 		if inner[i] == '\'' { //nolint:uncheckedsliceindex // i is bounded by the loop condition
-			next := consumeSingleQuotedGitHubExpressionString(inner, i)
+			next := conditions.ConsumeSingleQuotedString(inner, i)
 			builder.WriteString(inner[i:next])
 			i = next
 			continue
 		}
 
-		if !isGitHubExpressionIdentifierStart(inner, i) {
+		if !conditions.IsIdentifierStart(inner, i) {
 			builder.WriteByte(inner[i]) //nolint:uncheckedsliceindex // i is bounded by the loop condition
 			i++
 			continue
 		}
 
 		start := i
-		for i < len(inner) && isGitHubExpressionIdentifierChar(inner[i]) { //nolint:uncheckedsliceindex // i is bounded by the loop condition
+		for i < len(inner) && conditions.IsIdentifierChar(inner[i]) { //nolint:uncheckedsliceindex // i is bounded by the loop condition
 			i++
 		}
-		if inner[start:i] != "env" || i >= len(inner) || inner[i] != '.' || i+1 >= len(inner) || !isGitHubExpressionIdentifierStart(inner, i+1) { //nolint:uncheckedsliceindex // i is bounds-checked before indexing
+		if inner[start:i] != "env" || i >= len(inner) || inner[i] != '.' || i+1 >= len(inner) || !conditions.IsIdentifierStart(inner, i+1) { //nolint:uncheckedsliceindex // i is bounds-checked before indexing
 			builder.WriteString(inner[start:i])
 			continue
 		}
 
 		refStart := i + 1
 		refEnd := refStart + 1
-		for refEnd < len(inner) && isGitHubExpressionIdentifierChar(inner[refEnd]) { //nolint:uncheckedsliceindex // refEnd is bounded by the loop condition
+		for refEnd < len(inner) && conditions.IsIdentifierChar(inner[refEnd]) { //nolint:uncheckedsliceindex // refEnd is bounded by the loop condition
 			refEnd++
 		}
 

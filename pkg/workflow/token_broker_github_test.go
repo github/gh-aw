@@ -450,7 +450,7 @@ func TestTokenBrokerGitHubStandaloneAssets(t *testing.T) {
 	assertToken := func(t *testing.T, data *WorkflowData, config GitHubScriptStepConfig, want string) {
 		t.Helper()
 		var steps []string
-		NewCompiler().addCustomActionGitHubToken(&steps, data, config)
+		addCustomActionGitHubToken(&steps, data, config)
 		assert.Contains(t, strings.Join(steps, ""), "token: "+want)
 	}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{TokenBroker: true}}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -279,7 +280,7 @@ func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
 	assert.False(t, exists)
 	data.Experiments.Experiments = map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}}
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires a conclusion job")
-	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", Steps: []string{"      - run: echo conclusion\n"}}))
+	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", steps: jobsteps.New([]string{"      - run: echo conclusion\n"})}))
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires an agent job")
 	name, err := compiler.buildPushExperimentsStateJobWrapper(jobs, data)
 	require.NoError(t, err)

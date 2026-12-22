@@ -8,7 +8,6 @@ import (
 	"math/big"
 	"runtime"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -192,7 +191,7 @@ func nativeTrajRefCanonical(value any, present bool) string {
 		for key := range typed {
 			keys = append(keys, key)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		parts := make([]string, len(keys))
 		for index, key := range keys {
 			parts[index] = canonicalJSON(key) + ":" + nativeTrajRefCanonical(typed[key], true)
@@ -698,7 +697,7 @@ func nativeTrajRefJSKeyOrder(record map[string]any) []string {
 		}
 		return strings.Compare(a, b)
 	})
-	sort.Strings(others)
+	slices.Sort(others)
 	return append(indices, others...)
 }
 

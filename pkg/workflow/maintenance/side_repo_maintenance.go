@@ -1,4 +1,4 @@
-package workflow
+package maintenance
 
 import (
 	"context"
@@ -9,12 +9,18 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
-	"github.com/github/gh-aw/pkg/workflow/actioncache"
-	"github.com/github/gh-aw/pkg/workflow/permissions"
-
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/githubapp"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 //go:embed assets/side_repo_maintenance_header.md
@@ -39,7 +45,7 @@ type SideRepoTarget struct {
 	// create-github-app-token mint step and the minted token is used for all
 	// github-token: inputs and GH_TOKEN: env vars.
 	// Mutually exclusive with GitHubToken.
-	GitHubApp *GitHubAppConfig
+	GitHubApp *githubapp.Config
 }
 
 // sideRepoAppTokenStepID is the step ID used for the GitHub App token mint step
@@ -54,17 +60,17 @@ const sideRepoAppTokenRef = "${{ steps." + sideRepoAppTokenStepID + ".outputs.to
 // GitHubToken and GitHubApp are mutually exclusive (matching CheckoutConfig).
 type sideRepoAuth struct {
 	token     string
-	githubApp *GitHubAppConfig
+	githubApp *githubapp.Config
 }
 
-// collectSideRepoTargets deduplicates the static current repositories already
+// CollectSideRepoTargets deduplicates the static current repositories already
 // selected by summarizeMaintenance.
 // When the same repository appears multiple times, a non-empty GitHubToken or a
 // non-nil GitHubApp is preferred over an empty auth so that the generated workflow
 // uses the custom token rather than falling back to GH_AW_GITHUB_TOKEN.
 // The first-seen auth for a given repo is preserved; later occurrences only
 // upgrade from "no auth" → "has auth" and never replace an existing auth choice.
-func collectSideRepoTargets(workflowDataList []maintenanceInput) []SideRepoTarget {
+func CollectSideRepoTargets(workflowDataList []Input) []SideRepoTarget {
 	maintenanceLog.Printf("Scanning %d workflows for side-repo targets", len(workflowDataList))
 	// Use a map to accumulate the best auth seen for each slug.
 	// Order slice preserves first-seen repository discovery order for stable output;
@@ -127,43 +133,43 @@ func effectiveSideRepoToken(checkout SideRepoTarget) string {
 	return "${{ secrets.GH_AW_GITHUB_TOKEN }}"
 }
 
-// sideRepoAppTokenMintStepYAML generates the YAML snippet for a
+// SideRepoAppTokenMintStepYAML generates the YAML snippet for a
 // create-github-app-token step to be inserted at the top of each cross-repo
 // maintenance job. The step ID is sideRepoAppTokenStepID so the minted token is
 // referenced via sideRepoAppTokenRef by subsequent steps in the same job.
-func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string) string {
-	// An empty cache keeps this step on the bundled version, like the rest of the file.
-	c := Compiler{compilerInputs: compilerInputs{actionCache: actioncache.NewActionCache("")}}
-	lines := c.buildGitHubAppTokenMintStepWithMeta(
+func SideRepoAppTokenMintStepYAML(app *githubapp.Config, targetRepo string, resolver actionpins.SHAResolver) string {
+	lines := apptoken.Render(
 		app,
-		permissions.NewFromMap(map[PermissionScope]PermissionLevel{
-			PermissionActions:      PermissionRead,
-			PermissionContents:     PermissionWrite,
-			PermissionDiscussions:  PermissionWrite,
-			PermissionIssues:       PermissionWrite,
-			PermissionPullRequests: PermissionWrite,
+		permissions.NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+			permission.PermissionActions:      permission.PermissionRead,
+			permission.PermissionContents:     permission.PermissionWrite,
+			permission.PermissionDiscussions:  permission.PermissionWrite,
+			permission.PermissionIssues:       permission.PermissionWrite,
+			permission.PermissionPullRequests: permission.PermissionWrite,
 		}),
-		targetRepo,
-		targetRepo,
-		"Generate GitHub App token",
-		sideRepoAppTokenStepID,
+		apptoken.Options{
+			FallbackRepoExpr: targetRepo, OwnerSourceRepository: targetRepo,
+			Name: "Generate GitHub App token", ID: sideRepoAppTokenStepID,
+		},
+		func() string { return actionrefs.CachedPin(apptoken.Action, resolver) },
 	)
 	return strings.Join(lines, "")
 }
 
 // generateAllSideRepoMaintenanceWorkflowsOptions configures side-repo maintenance workflow generation.
 type generateAllSideRepoMaintenanceWorkflowsOptions struct {
+	build            workflowyaml.Build
 	pinWarnings      map[string]bool
-	workflowDataList []maintenanceInput
+	workflowDataList []Input
 	workflowDir      string
 	version          string
-	actionMode       ActionMode
+	actionMode       actionrefs.ActionMode
 	actionTag        string
 	runsOnValue      string
-	resolver         SHAResolver
+	resolver         actionpins.SHAResolver
 	hasExpires       bool
 	minExpiresDays   int
-	repoConfig       *RepoConfig
+	repoConfig       *repoconfig.RepoConfig
 	noLogo           bool
 }
 
@@ -173,7 +179,7 @@ func generateAllSideRepoMaintenanceWorkflows(
 	ctx context.Context,
 	opts generateAllSideRepoMaintenanceWorkflowsOptions,
 ) error {
-	targets := collectSideRepoTargets(opts.workflowDataList)
+	targets := CollectSideRepoTargets(opts.workflowDataList)
 	maintenanceLog.Printf("Generating maintenance workflows for %d side-repo target(s): hasExpires=%t, minExpiresDays=%d", len(targets), opts.hasExpires, opts.minExpiresDays)
 	generatedFiles, err := generateSideRepoMaintenanceFiles(ctx, targets, opts)
 	if err != nil {
@@ -191,6 +197,7 @@ func generateSideRepoMaintenanceFiles(ctx context.Context, targets []SideRepoTar
 		outPath := filepath.Join(opts.workflowDir, filename)
 		maintenanceLog.Printf("Generating side-repo maintenance workflow: %s → %s", target.Repository, filename)
 		err := generateSideRepoMaintenanceWorkflow(ctx, generateSideRepoMaintenanceWorkflowOptions{
+			build:          opts.build,
 			target:         target,
 			outPath:        outPath,
 			version:        opts.version,
@@ -238,17 +245,18 @@ func isSideRepoMaintenanceWorkflowFile(name string) bool {
 // generateSideRepoMaintenanceWorkflowOptions configures generation of a single side-repo
 // maintenance workflow.
 type generateSideRepoMaintenanceWorkflowOptions struct {
+	build          workflowyaml.Build
 	pinWarnings    map[string]bool
 	target         SideRepoTarget
 	outPath        string
 	version        string
-	actionMode     ActionMode
+	actionMode     actionrefs.ActionMode
 	actionTag      string
 	runsOnValue    string
-	resolver       SHAResolver
+	resolver       actionpins.SHAResolver
 	hasExpires     bool
 	minExpiresDays int
-	repoConfig     *RepoConfig
+	repoConfig     *repoconfig.RepoConfig
 	noLogo         bool
 }
 
@@ -261,14 +269,21 @@ func generateSideRepoMaintenanceWorkflow(
 	ctx context.Context,
 	opts generateSideRepoMaintenanceWorkflowOptions,
 ) error {
+	pins := &actionrefs.PinValidator{Resolver: opts.resolver}
+	if opts.resolver != nil {
+		opts.resolver = pins
+	}
 	renderCtx := newSideRepoMaintenanceRenderContext(ctx, opts)
 	content, err := buildSideRepoMaintenanceWorkflowYAML(renderCtx)
+	if pins.Err != nil {
+		return pins.Err
+	}
 	if err != nil {
 		return fmt.Errorf("failed to finalize side-repo maintenance workflow YAML: %w", err)
 	}
-	content += issueLabelEnvYAML(opts.repoConfig)
+	content += workflowyaml.IssueLabelEnv(opts.repoConfig)
 	if opts.repoConfig != nil {
-		content, err = mapPinnedUsesInYAML(content, opts.repoConfig.ActionPins, opts.repoConfig.ActionPinPrefixes, opts.pinWarnings, opts.resolver)
+		content, err = actionrefs.MapPinnedUsesInYAML(content, opts.repoConfig.ActionPins, opts.repoConfig.ActionPinPrefixes, opts.pinWarnings, opts.resolver)
 		if err != nil {
 			return err
 		}
@@ -281,15 +296,16 @@ func generateSideRepoMaintenanceWorkflow(
 }
 
 type sideRepoMaintenanceRenderContext struct {
+	build              workflowyaml.Build
 	ctx                context.Context
 	repoSlug           string
 	token              string
 	outPath            string
 	version            string
-	actionMode         ActionMode
+	actionMode         actionrefs.ActionMode
 	actionTag          string
 	runsOnValue        string
-	resolver           SHAResolver
+	resolver           actionpins.SHAResolver
 	hasExpires         bool
 	minExpiresDays     int
 	mintStepYAML       string
@@ -303,6 +319,7 @@ type sideRepoMaintenanceRenderContext struct {
 
 func newSideRepoMaintenanceRenderContext(ctx context.Context, opts generateSideRepoMaintenanceWorkflowOptions) sideRepoMaintenanceRenderContext {
 	renderCtx := sideRepoMaintenanceRenderContext{
+		build:           opts.build,
 		ctx:             ctx,
 		repoSlug:        opts.target.Repository,
 		token:           effectiveSideRepoToken(opts.target),
@@ -314,13 +331,13 @@ func newSideRepoMaintenanceRenderContext(ctx context.Context, opts generateSideR
 		resolver:        opts.resolver,
 		hasExpires:      opts.hasExpires,
 		minExpiresDays:  opts.minExpiresDays,
-		setupActionRef:  ResolveSetupActionReference(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver),
-		formattedRunsOn: FormatRunsOn(nil, "ubuntu-latest"),
-		noLogo:          !shouldIncludeLockFileLogo(opts.repoConfig, opts.noLogo),
+		setupActionRef:  actionrefs.Setup(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver, ""),
+		formattedRunsOn: workflowyaml.FormatRunsOn(nil, "ubuntu-latest"),
+		noLogo:          !workflowyaml.IncludeLogo(opts.repoConfig, opts.noLogo),
 	}
 	maintenanceLog.Printf("Building side-repo workflow content: repo=%s, actionMode=%s, hasExpires=%t", renderCtx.repoSlug, renderCtx.actionMode, renderCtx.hasExpires)
 	if opts.target.GitHubApp != nil && opts.target.GitHubToken == "" {
-		renderCtx.mintStepYAML = sideRepoAppTokenMintStepYAML(opts.target.GitHubApp, opts.target.Repository)
+		renderCtx.mintStepYAML = SideRepoAppTokenMintStepYAML(opts.target.GitHubApp, opts.target.Repository, opts.resolver)
 		renderCtx.workloadFederation = opts.target.GitHubApp.WorkloadFederation
 		maintenanceLog.Printf("GitHub App auth configured for %s; will emit mint step in cross-repo jobs", renderCtx.repoSlug)
 	} else if opts.target.GitHubApp != nil {
@@ -331,14 +348,14 @@ func newSideRepoMaintenanceRenderContext(ctx context.Context, opts generateSideR
 		if effectiveDays == 0 {
 			effectiveDays = 5
 		}
-		renderCtx.cronSchedule, renderCtx.scheduleDesc = generateSideRepoMaintenanceCron(renderCtx.repoSlug, effectiveDays)
+		renderCtx.cronSchedule, renderCtx.scheduleDesc = SideRepoCron(renderCtx.repoSlug, effectiveDays)
 	}
 	return renderCtx
 }
 
 func buildSideRepoMaintenanceWorkflowYAML(renderCtx sideRepoMaintenanceRenderContext) (string, error) {
 	var yaml strings.Builder
-	yaml.WriteString(buildSideRepoMaintenanceHeader(renderCtx.repoSlug, !renderCtx.noLogo))
+	yaml.WriteString(buildSideRepoMaintenanceHeader(renderCtx.build, renderCtx.repoSlug, !renderCtx.noLogo))
 	yaml.WriteString(buildSideRepoMaintenanceOnSection(renderCtx))
 	if renderCtx.hasExpires {
 		maintenanceLog.Printf("Including close-expired-entities job for %s (cron=%s)", renderCtx.repoSlug, renderCtx.cronSchedule)
@@ -348,16 +365,16 @@ func buildSideRepoMaintenanceWorkflowYAML(renderCtx sideRepoMaintenanceRenderCon
 	yaml.WriteString(buildCreateLabelsJob(renderCtx))
 	yaml.WriteString(buildActivityReportJob(renderCtx))
 	yaml.WriteString(buildValidateWorkflowsJob(renderCtx))
-	finalYAML, err := finalizeRunnerTempSafety(yaml.String())
+	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return documentPermissionComments(finalYAML, "")
+	return workflowyaml.DocumentPermissionComments(finalYAML, "")
 }
 
-func buildSideRepoMaintenanceHeader(repoSlug string, logo bool) string {
+func buildSideRepoMaintenanceHeader(build workflowyaml.Build, repoSlug string, logo bool) string {
 	customInstructions := strings.ReplaceAll(sideRepoMaintenanceHeaderTemplate, "{REPO_SLUG}", repoSlug)
-	return GenerateWorkflowHeader("", "pkg/workflow/side_repo_maintenance.go", customInstructions, logo)
+	return build.Header("", "pkg/workflow/side_repo_maintenance.go", customInstructions, logo)
 }
 
 func buildSideRepoMaintenanceOnSection(renderCtx sideRepoMaintenanceRenderContext) string {
@@ -416,7 +433,7 @@ func buildCloseExpiredEntitiesJob(renderCtx sideRepoMaintenanceRenderContext) st
 	closeExpiredCondition := buildNotForkAndScheduled()
 	var b strings.Builder
 	b.WriteString(`  close-expired-entities:
-    if: ${{ ` + RenderCondition(closeExpiredCondition) + ` }}
+    if: ${{ ` + conditions.RenderCondition(closeExpiredCondition) + ` }}
     runs-on: ` + renderCtx.runsOnValue + `
     permissions:
 `)
@@ -428,7 +445,7 @@ func buildCloseExpiredEntitiesJob(renderCtx sideRepoMaintenanceRenderContext) st
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoCheckoutActionsStep(renderCtx.actionMode))
+	workflowyaml.WriteConditionalActionsCheckoutStep(&b, renderCtx.actionMode, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoTargetScriptStep("Close expired discussions", "close_expired_discussions.cjs", renderCtx))
 	b.WriteString(buildSideRepoTargetScriptStep("Close expired issues", "close_expired_issues.cjs", renderCtx))
@@ -440,7 +457,7 @@ func buildApplySafeOutputsJob(renderCtx sideRepoMaintenanceRenderContext) string
 	var b strings.Builder
 	b.WriteString(`
   apply_safe_outputs:
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("safe_outputs")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("safe_outputs")) + ` }}
     runs-on: ` + renderCtx.runsOnValue + `
     permissions:
 `)
@@ -455,7 +472,7 @@ func buildApplySafeOutputsJob(renderCtx sideRepoMaintenanceRenderContext) string
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoCheckoutActionsStep(renderCtx.actionMode))
+	workflowyaml.WriteConditionalActionsCheckoutStep(&b, renderCtx.actionMode, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(buildApplySafeOutputsStep(renderCtx))
@@ -467,7 +484,7 @@ func buildCreateLabelsJob(renderCtx sideRepoMaintenanceRenderContext) string {
 	var b strings.Builder
 	b.WriteString(`
   create_labels:
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("create_labels")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("create_labels")) + ` }}
     runs-on: ` + renderCtx.runsOnValue + `
     permissions:
 `)
@@ -477,7 +494,7 @@ func buildCreateLabelsJob(renderCtx sideRepoMaintenanceRenderContext) string {
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoRepositoryCheckoutStep())
+	workflowyaml.WriteRepositoryCheckoutStep(&b, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
@@ -489,7 +506,7 @@ func buildActivityReportJob(renderCtx sideRepoMaintenanceRenderContext) string {
 	var b strings.Builder
 	b.WriteString(`
   activity_report:
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("activity_report")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("activity_report")) + ` }}
     runs-on: ` + renderCtx.runsOnValue + `
     timeout-minutes: 120
     permissions:
@@ -501,7 +518,7 @@ func buildActivityReportJob(renderCtx sideRepoMaintenanceRenderContext) string {
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoRepositoryCheckoutStep())
+	workflowyaml.WriteRepositoryCheckoutStep(&b, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
@@ -521,43 +538,19 @@ func buildValidateWorkflowsJob(renderCtx sideRepoMaintenanceRenderContext) strin
 	var b strings.Builder
 	b.WriteString(`
   validate_workflows:
-    if: ${{ ` + RenderCondition(buildDispatchOperationCondition("validate")) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("validate")) + ` }}
     runs-on: ` + renderCtx.formattedRunsOn + `
     permissions:
       contents: read
       issues: write
     steps:
 `)
-	b.WriteString(buildSideRepoRepositoryCheckoutStep())
+	workflowyaml.WriteRepositoryCheckoutStep(&b, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
 	b.WriteString(buildValidateWorkflowsStep(renderCtx))
 	return b.String()
-}
-
-func buildSideRepoCheckoutActionsStep(actionMode ActionMode) string {
-	if actionMode != ActionModeDev && actionMode != ActionModeScript {
-		return ""
-	}
-	return `      - name: Checkout actions folder
-        uses: ` + getActionPin("actions/checkout") + `
-        with:
-          sparse-checkout: |
-            actions
-          clean: false
-          persist-credentials: false
-
-`
-}
-
-func buildSideRepoRepositoryCheckoutStep() string {
-	return `      - name: Checkout repository
-        uses: ` + getActionPin("actions/checkout") + `
-        with:
-          persist-credentials: false
-
-`
 }
 
 func buildSideRepoSetupScriptsStep(setupActionRef string) string {
@@ -569,9 +562,9 @@ func buildSideRepoSetupScriptsStep(setupActionRef string) string {
 `
 }
 
-func buildSideRepoCheckAdminPermissionsStep(resolver SHAResolver) string {
+func buildSideRepoCheckAdminPermissionsStep(resolver actionpins.SHAResolver) string {
 	return `      - name: Check admin/maintainer permissions
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", resolver) + `
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -585,7 +578,7 @@ func buildSideRepoCheckAdminPermissionsStep(resolver SHAResolver) string {
 
 func buildSideRepoTargetScriptStep(name, scriptFile string, renderCtx sideRepoMaintenanceRenderContext) string {
 	return `      - name: ` + name + `
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", renderCtx.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
         env:
           GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
         with:
@@ -601,7 +594,7 @@ func buildSideRepoTargetScriptStep(name, scriptFile string, renderCtx sideRepoMa
 
 func buildApplySafeOutputsStep(renderCtx sideRepoMaintenanceRenderContext) string {
 	return `      - name: Apply Safe Outputs
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", renderCtx.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance-` + stringutil.SanitizeForFilename(renderCtx.repoSlug) + `"
@@ -630,7 +623,7 @@ func buildApplySafeOutputsRecordStep() string {
 
 func buildCreateLabelsStep(renderCtx sideRepoMaintenanceRenderContext) string {
 	return `      - name: Create missing labels in target repository
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", renderCtx.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
         env:
           GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(renderCtx.actionMode) + `
           GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
@@ -647,7 +640,7 @@ func buildCreateLabelsStep(renderCtx sideRepoMaintenanceRenderContext) string {
 func buildActivityReportCacheSteps(renderCtx sideRepoMaintenanceRenderContext) string {
 	return `      - name: Restore activity report logs cache
         id: activity_report_logs_cache
-        uses: ` + getActionPin("actions/cache/restore") + `
+        uses: ` + actionrefs.CachedPin("actions/cache/restore", renderCtx.resolver) + `
         with:
           path: ./.cache/gh-aw/activity-report-logs
           key: ${{ runner.os }}-activity-report-logs-` + renderCtx.repoSlug + `-${{ github.ref_name }}-${{ github.run_id }}
@@ -670,12 +663,12 @@ func buildActivityReportCacheSteps(renderCtx sideRepoMaintenanceRenderContext) s
             --format markdown \
             --report-file ./.cache/gh-aw/activity-report-logs/report.md
 
-` + activityReportSaveCacheStep()
+` + activityReportSaveCacheStep(renderCtx.resolver)
 }
 
 func buildActivityReportIssueStep(renderCtx sideRepoMaintenanceRenderContext) string {
 	return `      - name: Generate activity report issue in target repository
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", renderCtx.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
         with:
           github-token: ` + renderCtx.token + `
           script: |
@@ -698,7 +691,7 @@ func buildActivityReportIssueStep(renderCtx sideRepoMaintenanceRenderContext) st
 
 func buildValidateWorkflowsStep(renderCtx sideRepoMaintenanceRenderContext) string {
 	return `      - name: Validate workflows and file issue on findings
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", renderCtx.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
         env:
           GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(renderCtx.actionMode) + `
         with:

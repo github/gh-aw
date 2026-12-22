@@ -212,6 +212,9 @@ func validateImportStringInput(name string, value any, paramDef map[string]any, 
 		return fmt.Errorf("import '%s': import-schema %q pattern is not a valid regular expression: %w", importPath, name, err)
 	}
 	if !pattern.MatchString(text) {
+		if description, ok := paramDef["description"].(string); ok && description != "" {
+			return fmt.Errorf("import '%s': 'with' input %q does not match its import-schema pattern %q. Expected: %s", importPath, name, source, description)
+		}
 		return fmt.Errorf("import '%s': 'with' input %q does not match its import-schema pattern %q. Example: supply a value matching that pattern", importPath, name, source)
 	}
 	return nil

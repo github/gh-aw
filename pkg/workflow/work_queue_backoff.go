@@ -41,12 +41,12 @@ func workQueueBackoffSchedules(source scheduleSource) ([]string, error) {
 
 // generateWorkQueueBackoffCheck adds the pre_activation step that skips a scheduled
 // dispatcher run while its backed-off schedule has not fired.
-func (c *compilerInputs) generateWorkQueueBackoffCheck(data *WorkflowData, steps []string) []string {
+func (c *compilation) generateWorkQueueBackoffCheck(data *WorkflowData, steps []string) []string {
 	workQueueBackoffLog.Print("Adding work queue backoff check step")
 	return append(steps, workQueueStep{
 		Name:  "Check work queue backoff",
 		ID:    string(constants.CheckWorkQueueBackoffStepID),
-		Uses:  getCachedActionPinWithPins("actions/github-script", data, c.pinServices()),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: "${{ secrets.GITHUB_TOKEN }}",
 		Env:   []string{formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env)},
 		Step:  "backoff",

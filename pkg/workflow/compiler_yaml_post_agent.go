@@ -65,9 +65,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	// Collect DIFC proxy logs (proxy-tls certs + container stderr) when proxy was injected
 	paths = append(paths, difcProxyLogPaths(data)...)
 
-	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, func(repo string) string {
-		return c.getCachedActionPin(repo, data)
-	})
+	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, c.getCachedActionPin)
 	paths = append(paths, scripts.artifactPaths...)
 
 	// Include the aggregated agent_usage.json in the agent artifact so third-party
@@ -329,7 +327,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
 
 	// Add post-steps (if any) after AI execution
-	c.generatePostSteps(yaml, data)
+	if err := writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
+		return false, err
+	}
 	c.generateSandboxedRunStepActivityCollector(yaml, data)
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
