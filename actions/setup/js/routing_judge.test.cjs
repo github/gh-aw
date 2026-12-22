@@ -223,6 +223,38 @@ it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_c
   expect(require("./routing_evidence.cjs").sessionEvidence(events, { warn: core.warning }).environment).toBe("NO");
 });
 
+it.each(["records", "unavailable", "excused"])("keeps failure streaks separate from the grade (%s)", async mode => {
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "ALPHA.MODEL-2" }]);
+  const history = [
+    { outcome: "failure", counted: true, pair: "copilot/old@low" },
+    { outcome: "success", counted: true },
+    { outcome: "failure", counted: false, note: "environment_failure", pair: "copilot/alpha.model@low" },
+    { outcome: "skip", note: "rate_limited" },
+    { outcome: "failure", counted: false, note: "no_verdict", pair: "copilot/alpha.model@high" },
+    { outcome: "skip", note: "cancelled" },
+  ];
+  getContent
+    .mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } })
+    .mockResolvedValueOnce({ data: { content: history.map((row, i) => JSON.stringify({ ...row, number: i + 1, generation: "current" })).join("\n") } });
+  if (mode === "records") stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded"], errorTypes: [], errorCodes: [] } });
+  if (mode === "unavailable") fetch.mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: { code: "model_not_available" } }) });
+  if (mode === "excused") fetch.mockResolvedValue({ ok: true, json: async () => ({ model, usage, answers: { routing_environment: { type: "choice", choice: "YES" } } }) });
+  await main();
+  const { collectUnifiedSession } = require("./unified_session.cjs");
+  const { events } = collectUnifiedSession({ rootDir: root, warn: core.warning });
+  const expected = { failures: 3, excused: mode === "excused" ? 2 : 1, models: ["alpha.model-2", "alpha.model"] };
+  expect(events.filter(e => e.data.failureStreak).map(e => e.data.failureStreak)).toEqual([expected]);
+  if (mode === "records") expect(fetch).not.toHaveBeenCalled();
+  if (mode === "unavailable") {
+    expect(read("evals_status.json").status).toBe("not_evaluated");
+    expect(events.some(e => e.type === "eval.result")).toBe(false);
+  } else {
+    expect(rows()).toMatchObject([{ id: "routing_environment", answer: mode === "records" ? "NO" : "YES" }]);
+  }
+  vi.stubEnv("GITHUB_RUN_ATTEMPT", "2");
+  expect(collectUnifiedSession({ rootDir: root, warn: core.warning }).events.some(e => e.data.failureStreak)).toBe(false);
+});
+
 it("recognizes a truncated final answer beyond the displayed tail", async () => {
   stage("agent-errors.jsonl", "{invalid");
   stage(

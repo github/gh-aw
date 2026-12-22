@@ -551,6 +551,9 @@ function collectUnifiedSession({
         continue;
       }
       let data = record;
+      if (type === "execution.result" && phase === "evals" && record.failureStreak) {
+        if (!currentRunId || !currentRunAttempt || String(record.run_id) !== currentRunId || String(record.run_attempt) !== currentRunAttempt) data = { ...record, failureStreak: undefined };
+      }
       if (isRunResult) {
         const line = recordLines.get(file)?.[index];
         const runId = type === "grader.result" ? record.run?.id : evalResultRunId(record);
@@ -1532,6 +1535,13 @@ function collectUnifiedSession({
     const truncated = !conversations.some(source => incompleteAgentSources.has(source)) && Boolean(detectOutputTokenExhaustion(conversations.flatMap(source => source.events)));
     const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, truncated, safeOutputEvidence, agentHostRuntimeOutcome });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
+    if (observation?.outcome === "skip") {
+      for (const source of sources) {
+        if (source.component === "execution" && source.phase === "evals") {
+          for (const event of source.events) delete event.data.failureStreak;
+        }
+      }
+    }
   }
   const memorySaves = require("./memory_save_results.cjs").readMemorySaveResults(memorySaveResults);
   if (memorySaves.length) {

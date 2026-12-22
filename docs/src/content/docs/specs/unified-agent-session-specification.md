@@ -620,7 +620,12 @@ settle a failure, the judge step records `routing_environment: NO` without
 `data.limitAnswer` (`YES`, `NO`, `UNKNOWN` or `UNAVAILABLE`) for the same attempt.
 Readers MUST accept older results with the observations map. Only `data.answer` is graded. Legacy
 observations MUST NOT create additional events, affect counts or guide model
-selection.
+selection. Independently of the grade, the judge step MAY include
+`data.failureStreak` on the current attempt's evals `execution.result` from
+the third consecutive failure. It contains `failures` (including this run,
+at most 20), `excused` (failures outside the model's control) and `models`
+(distinct model IDs). It can be present without a verdict and MUST NOT
+imply evaluation, affect grading or counts, or guide model selection.
 
 **T-UAS-060 — Publication boundary.** Both persisted canonical agent events and
 the unified session MUST apply the artifact secret/add-mask policy before JSON

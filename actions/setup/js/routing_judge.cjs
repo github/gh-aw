@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { canonicalProviderName } = require("./awf_reflect.cjs");
 const { DecisionsModelUnavailableError } = require("./decisions_client.cjs");
-const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
+const { EVALS_EXECUTION_EVIDENCE_PATH, EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { iterateJsonl, readJsonlFile } = require("./jsonl_helpers.cjs");
@@ -219,10 +219,10 @@ function readCurrentModelIdentity() {
     if (currentModel === undefined && preSelectionFailure) return null;
   }
   if (!sawSubagent) subagentModels.clear();
-  if (currentModel !== undefined) return { currentModel, subagentModels };
+  if (currentModel !== undefined) return { currentModel, subagentModels, protectedSelection: true };
   if (sawSubagent) return null;
   const outcome = parseEvidenceJson(readAgentFile("agent/awf-routing-outcome.json"), "AWF routing outcome");
-  return { currentModel: validateModelIdentifier(outcome?.wire_model), subagentModels };
+  return { currentModel: validateModelIdentifier(outcome?.wire_model), subagentModels, protectedSelection: false };
 }
 
 const REASONING_TYPES = new Set(["assistant.reasoning", "assistant.reasoning_delta", "reasoning", "thinking", "redacted_thinking", "thinking_delta", "signature_delta"]);
@@ -323,6 +323,31 @@ function noSubmissionAttempt(items) {
   return calls?.length === 2 && calls.includes("Safe-output CLI calls observed: 0") && calls.includes("Safe-output MCP calls observed: 0");
 }
 
+/** @param {Awaited<ReturnType<typeof readRecentRuns>>} runs @param {string} currentModel */
+function failureStreak(runs, currentModel) {
+  const models = new Set([baseModel(currentModel)]);
+  let failures = 1;
+  let excused = 0;
+  for (const run of runs.slice(-19).reverse()) {
+    if (run.outcome === "success") break;
+    if (run.outcome !== "failure") continue;
+    failures++;
+    if (run.note === "environment_failure") excused++;
+    const model = baseModel(run.pair);
+    if (model) models.add(model);
+  }
+  if (failures >= 3) return { failures, excused, models: [...models] };
+}
+
+/** @param {ReturnType<typeof failureStreak>} streak @param {boolean} excused */
+function saveFailureStreak(streak, excused) {
+  if (!streak) return;
+  // Preserve execution state even when no eval.result exists or the judge never ran.
+  const evidence = JSON.parse(fs.readFileSync(EVALS_EXECUTION_EVIDENCE_PATH, "utf8"));
+  evidence.failureStreak = { ...streak, excused: streak.excused + Number(excused) };
+  fs.writeFileSync(EVALS_EXECUTION_EVIDENCE_PATH, JSON.stringify(evidence) + "\n");
+}
+
 async function buildQuestion() {
   const identity = readCurrentModelIdentity();
   if (!identity || !baseModel(identity.currentModel)) {
@@ -363,6 +388,7 @@ async function buildQuestion() {
   }
 
   const runs = await readRecentRuns();
+  const streak = agentResult === "failure" && identity.protectedSelection ? failureStreak(runs, currentModel) : undefined;
   const { excerpts, models, truncated, attempted } = readSessionTail();
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
@@ -388,7 +414,7 @@ async function buildQuestion() {
   if (execution.categories.includes("max_ai_credits_exceeded") || harnessClasses.includes("ai_credits_exhausted")) recordedLimit = "credits";
   else if (limited) recordedLimit = "other";
   if ((stopped || noAttempt) && !hasGenuineOutageSignal(execution, harnessClasses)) {
-    return { id: ENVIRONMENT_ID, text: ENVIRONMENT, answer: "NO", recordedLimit };
+    return { id: ENVIRONMENT_ID, text: ENVIRONMENT, answer: "NO", recordedLimit, streak };
   }
   const labels = modelLabels([...runs.map(run => run.pair), currentModel, ...models, ...subagentModels], currentModel);
   const incompleteReports = formatIncompleteReports(output?.items, labels.labeled);
@@ -401,6 +427,7 @@ async function buildQuestion() {
   const errorCategories = [...new Set([...execution.categories, ...(confirmedTimeout ? ["agent_time_limit_exceeded"] : [])])].sort();
   return {
     id: ENVIRONMENT_ID,
+    streak,
     text: ENVIRONMENT,
     stopped,
     recordedLimit,
@@ -453,6 +480,7 @@ async function main() {
     const result = { id, question: text, recordedLimit: question.recordedLimit, runid: process.env.GITHUB_RUN_ID || "unknown", run_attempt: process.env.GITHUB_RUN_ATTEMPT || "" };
     if (question.answer !== undefined) {
       fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify({ ...result, answer: question.answer, timestamp: new Date().toISOString() }) + "\n");
+      saveFailureStreak(question.streak, false);
       return;
     }
     const { input, fields } = question;
@@ -461,6 +489,7 @@ async function main() {
     const preferSystemOne = canonicalProviderName(provider) === "copilot";
     let model = preferSystemOne ? SYSTEM_ONE_MODEL : configuredModel;
     let unavailable = false;
+    let excused = false;
     let evidence = writeEvalsExecutionEvidence("started");
     try {
       const questions = [evalsChoiceQuestion(id, text, fields)];
@@ -485,6 +514,7 @@ async function main() {
         timestamp: new Date().toISOString(),
       };
       fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify(row) + "\n");
+      excused = row.answer === "YES";
     } catch (error) {
       unavailable = error instanceof DecisionsModelUnavailableError;
       // JSON errors can quote the response body; never print evidence or responses.
@@ -494,6 +524,7 @@ async function main() {
       if (unavailable) evidence = writeEvalsExecutionEvidence(EVALS_REASON_CODES.MODEL_UNAVAILABLE);
       writeNotEvaluatedStatus({ model, runID: evidence.run_id, runAttempt: evidence.run_attempt, ...classifyJudgeExecution(unavailable ? "success" : "failure", evidence) });
     }
+    saveFailureStreak(question.streak, excused);
   } catch {
     core.warning("Routing judge could not prepare evidence or record its status");
   }
