@@ -376,7 +376,7 @@ func TestCopilotSDKEditDefaults(t *testing.T) {
 		{"repo", "tools: {repo-memory: true}", "", true},
 		{"drive", "tools: {drive-memory: true}", "", true},
 		{"post step", "post-steps:\n  - run: cat report.txt", "", true},
-		{"no shell", "tools: {bash: false}", "", true},
+		{"no shell", "tools: {bash: false, cli-proxy: false}", "", true},
 		{"restricted shell", "tools: {bash: [cat]}", "", true},
 		{"enabled", "tools: {edit: true}", "", true},
 		{"disabled", "tools: {edit: false, cache-memory: true}", "", false},
