@@ -64,7 +64,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 	require.NoError(t, err, "buildMainJob should succeed")
 
 	assert.Equal(t, []string{"activation", "provide_value_to_agent"}, job.Needs)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "needs.provide_value_to_agent.outputs.comment_ids")
 	assert.NotContains(t, steps, "needs.early.outputs.pull_requests")
 	assert.NotContains(t, steps, "needs.release.outputs.schema")

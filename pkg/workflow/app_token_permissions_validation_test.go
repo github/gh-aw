@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/maintenance"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -258,15 +259,15 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	}
 }
 
-func TestAppTokenPermissionsUntrackedWildcardHelperDoesNotExemptSteps(t *testing.T) {
+func TestAppTokenPermissionsCoverageWildcardDoesNotExemptSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.buildGitHubAppTokenMintStepWithMeta(
-		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key", Repositories: []string{"*"}},
-		nil, "", "", "Mint token", "generated-token",
-	)
-	workflow := map[string]any{"jobs": map[string]any{"agent": map[string]any{"steps": []any{
+	buildUploadCodeCoverageToken(compiler.jobRefs(), &WorkflowData{SafeOutputs: &SafeOutputsConfig{
+		UploadCodeCoverage: &UploadCodeCoverageConfig{},
+		GitHubApp:          &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key", Repositories: []string{"*"}},
+	}}, nil)
+	workflow := map[string]any{"jobs": map[string]any{"upload_code_coverage": map[string]any{"steps": []any{
 		map[string]any{
-			"id": "generated-token", "uses": "actions/create-github-app-token@sha",
+			"id": "upload-code-coverage-app-token", "uses": "actions/create-github-app-token@sha",
 			"with": map[string]any{
 				"client-id": "app-id", "private-key": "private-key", "permission-contents": "read",
 			},
@@ -274,6 +275,9 @@ func TestAppTokenPermissionsUntrackedWildcardHelperDoesNotExemptSteps(t *testing
 	}}}}
 	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("building an untracked YAML fragment must not exempt a step, got %v", err)
+	}
+	if err := compiler.validateAppTokenPermissions(workflow, false, false, compiler.compileState.wildcardAppTokenSteps); err != nil || compiler.warningCount != 1 {
+		t.Fatalf("expected one coverage scoping warning, got %d warnings and %v", compiler.warningCount, err)
 	}
 }
 
@@ -402,9 +406,10 @@ func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 		t.Fatalf("expected OTLP token to explicitly scope repository content access, got:\n%s", otlpSteps)
 	}
 
-	sideRepoSteps := sideRepoAppTokenMintStepYAML(
+	sideRepoSteps := maintenance.SideRepoAppTokenMintStepYAML(
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"},
 		"owner/repo",
+		nil,
 	)
 	for _, permission := range []string{
 		"permission-actions: read",

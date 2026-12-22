@@ -278,22 +278,22 @@ func TestExtractPipPackages(t *testing.T) {
 		{
 			name: "no custom steps",
 			data: &WorkflowData{
-				Steps: "",
+				Steps: nil,
 			},
 			want: nil,
 		},
 		{
 			name: "custom step with pip install",
 			data: &WorkflowData{
-				Steps: "pip install requests",
+				Steps: stepList{{"run": "pip install requests"}},
 			},
 			want: []string{"requests"},
 		},
 		{
 			name: "custom step with multiple pip installs",
 			data: &WorkflowData{
-				Steps: `pip install requests
-pip3 install numpy`,
+				Steps: stepList{{"run": `pip install requests
+pip3 install numpy`}},
 			},
 			want: []string{"requests", "numpy"},
 		},
@@ -319,21 +319,21 @@ func TestExtractUvPackages(t *testing.T) {
 		{
 			name: "no custom steps",
 			data: &WorkflowData{
-				Steps: "",
+				Steps: nil,
 			},
 			want: nil,
 		},
 		{
 			name: "custom step with uvx",
 			data: &WorkflowData{
-				Steps: "uvx ruff",
+				Steps: stepList{{"run": "uvx ruff"}},
 			},
 			want: []string{"ruff"},
 		},
 		{
 			name: "custom step with uv pip install",
 			data: &WorkflowData{
-				Steps: "uv pip install black",
+				Steps: stepList{{"run": "uv pip install black"}},
 			},
 			want: []string{"black"},
 		},

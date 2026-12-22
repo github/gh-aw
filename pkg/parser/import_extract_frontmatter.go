@@ -205,16 +205,13 @@ func (acc *importAccumulator) collectInlineSubAgentWarnings(importPath, sectionN
 			return fmt.Errorf("failed to extract section '%s' from imported file '%s': %w", sectionName, importPath, err)
 		}
 	}
-	var agentWarnings []string
+	_, agents, err := ExtractInlineSubAgents(bodyForValidation)
+	agentWarnings := inlineSubAgentWarnings(agents, err)
 	if bodyForValidation == "" && sectionName == "" {
 		agentWarnings = ValidateInlineSubAgentsFrontmatter(rawContent)
-	} else {
-		agentWarnings = ValidateInlineSubAgentsInBody(bodyForValidation)
 	}
-	acc.subAgentModels = append(acc.subAgentModels, ExtractSubAgentModels(bodyForValidation)...)
-	if _, agents, err := ExtractInlineSubAgents(bodyForValidation); err == nil {
-		acc.subAgents = append(acc.subAgents, agents...)
-	}
+	acc.subAgentModels = append(acc.subAgentModels, InlineSubAgentModels(agents)...)
+	acc.subAgents = append(acc.subAgents, agents...)
 	for _, w := range agentWarnings {
 		msg := fmt.Sprintf("import '%s': %s", importPath, w)
 		acc.warnings = append(acc.warnings, msg)

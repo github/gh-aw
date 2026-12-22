@@ -3,32 +3,40 @@ package workflow
 import (
 	"fmt"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 )
 
-// generateDailyAICRepoMemoryLedgerSteps appends the current run's AIC usage to
-// the repo-memory ledger from the trusted push_repo_memory job. It runs after
-// downstream usage artifacts are available and after deleting any agent-supplied
-// ledger files from the downloaded repo-memory artifact.
-func (c *compilation) generateDailyAICRepoMemoryLedgerSteps(data *WorkflowData, hasEvals bool) []string {
-	entry, ok := dailyAICRepoMemoryEntry(data)
-	if !ok {
-		return nil
-	}
+type dailyAICLedger struct {
+	steps  []string
+	writer string
+	tokens appTokenOrigins
+}
+
+type usageArtifacts struct {
+	prefix           string
+	detection, evals bool
+}
+
+func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID string, limit *string, artifacts usageArtifacts) dailyAICLedger {
 	var steps []string
-	prefix := artifactPrefixExprForDownstreamJob(data)
-	steps = append(steps, buildAgentOutputDownloadSteps(prefix, c.getActionPin)...)
-	if IsDetectionJobEnabled(data.SafeOutputs) {
-		steps = append(steps, buildDetectionArtifactDownloadSteps(prefix, c.getActionPin)...)
+	var tokens appTokenOrigins
+	prefix := artifacts.prefix
+	steps = append(steps, buildAgentOutputDownloadSteps(prefix, refs.StrictPin)...)
+	if artifacts.detection {
+		steps = append(steps, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
 	}
-	steps = append(steps, buildUsageArtifactInputDownloadSteps(prefix, hasEvals, "", c.getActionPin)...)
+	steps = append(steps, buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
 	ledgerDir := dailyAICRepoMemoryDir(entry)
 	hydrationDir := dailyAICLedgerHydrationDir(entry)
 	if entry.GitHubAppForRead() != nil {
-		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(entry, PermissionRead, pushRepoMemoryJobName, "always()")...)
+		mint, origins := repoMemoryMint(entry, PermissionRead, pushRepoMemoryJobName, refs.federatedPin, "always()")
+		tokens = origins
+		steps = append(steps, mint...)
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
-	steps = append(steps, c.buildDailyAICRepoMemoryAppendStep(data, ledgerDir))
-	return steps
+	steps = append(steps, buildDailyAICRepoMemoryAppendStep(refs.References, workflowID, limit, ledgerDir))
+	return dailyAICLedger{steps: steps, writer: entry.ID, tokens: tokens}
 }
 
 func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hydrationDir string) []string {
@@ -76,17 +84,17 @@ func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hyd
 	}
 }
 
-func (c *compilation) buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) string {
+func buildDailyAICRepoMemoryAppendStep(refs actionrefs.References, workflowID string, limit *string, ledgerDir string) string {
 	var builder strings.Builder
 	builder.WriteString("      - name: Append daily AIC repo-memory ledger\n")
 	builder.WriteString("        if: always()\n")
 	builder.WriteString("        continue-on-error: true\n")
-	fmt.Fprintf(&builder, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&builder, "        uses: %s\n", refs.Pin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("        env:\n")
-	for _, line := range buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, dailyAICLimitPtr(data)) {
+	for _, line := range buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, limit) {
 		builder.WriteString(line)
 	}
-	fmt.Fprintf(&builder, "          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID)         //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&builder, "          GH_AW_WORKFLOW_ID: %q\n", workflowID)              //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(&builder, "          GH_AW_DAILY_AIC_REPO_MEMORY_DIR: %s\n", ledgerDir) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
 	builder.WriteString("        with:\n")

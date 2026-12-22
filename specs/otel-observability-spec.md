@@ -1,21 +1,21 @@
 ---
 title: gh-aw OpenTelemetry Observability Specification
 description: Formal W3C-style specification for observability contract for GitHub Agentic Workflows using OpenTelemetry traces, metrics, logs, and OTLP export.
-version: 0.12.0
+version: 0.14.0
 status: Working Draft
-date: 2026-06-18
-last_updated: 2026-12-14
+date: 2026-12-21
+last_updated: 2026-12-22
 editors:
   - GitHub gh-aw Team
 ---
 
 # gh-aw OpenTelemetry Observability Specification
 
-**Version**: 0.12.0
+**Version**: 0.14.0
 **Status**: Working Draft  
-**Publication Date**: December 14, 2026
+**Publication Date**: December 22, 2026
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
-**Previous Version**: 0.11.1
+**Previous Version**: 0.13.1
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -28,13 +28,13 @@ This specification defines the compatibility-first OpenTelemetry observability c
 
 This document is a **Working Draft** maintained by the GitHub `gh-aw` Team. It may be changed, replaced, or made obsolete by subsequent versions.
 
-Version 0.11.1 clarifies endpoint normalization and serialization semantics for omitted versus explicitly empty `metrics-url` values, including imported endpoints. Version 0.11.0 renamed the routing-learning attributes introduced in version 0.10.0 to adaptive routing attributes and removed the mode attribute. Model-selection provenance and the span, mirror, metrics, and privacy contracts are unchanged. Version 0.9.0 added model-routing observation attributes to conclusion spans, and version 0.8.0 added the explicit `observability.otlp: false` opt-out and GenAI semantic-convention alignment.
+Version 0.14.0 adds the Azure workload-identity token-refresh and authorization-recovery contract in §5.9. It preserves the existing non-fatal telemetry behavior and security guarantees for OIDC assertions, validated HTTPS destinations, redirect handling, credential isolation, masking, and unauthenticated-fallback prevention. Version 0.13.1 clarified gateway resource-attribute inheritance and explicit overrides. Version 0.13.0 clarified compact unified session-log correlation; version 0.12.0 introduced the GenAI default-mode change.
 
 Sections explicitly marked **Informative** are non-normative. All other sections are normative unless stated otherwise.
 
-Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.11.1 specification as one authoritative contract.
+Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.14.0 specification as one authoritative contract.
 
-Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.11.1 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
+Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.14.0 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
 
 ## Table of Contents
 
@@ -328,15 +328,38 @@ the bounded model are described below.
   unauthenticated export or reuse a GitHub assertion. Under `if-missing: warn`,
   disable the affected export, warn without secrets, and continue the job.
   Under `ignore`, disable it silently; under `error`, report setup failure.
-  Delivery failures after setup, including an expired token, drop the affected
-  export without failing the functional job. Tokens are not refreshed or
-  exchanged again on authorization failure.
+  After successful setup, delivery failures MUST remain non-fatal to the
+  functional job. For an Azure workload-identity token minted by gh-aw, the
+  exporter MUST proactively refresh the token when its recorded expiry is
+  within five minutes, using a new GitHub OIDC assertion solely for a repeated
+  provider exchange. Concurrent refresh requests MUST be single-flight per
+  process, and a failed refresh MUST be subject to a 30-second cooldown.
+  After an HTTP 401, the exporter MUST perform at most one forced refresh and
+  retry the affected export once, without repeating a retry backoff already
+  applied. Refresh metadata MUST be applied only when
+  the current bearer token matches the recorded hash of the gh-aw-minted token;
+  only the matching `Authorization` value is replaced, and other headers and
+  user-supplied `Authorization` headers MUST remain untouched. Refresh network
+  requests MUST be asynchronous, time-bounded, and limited to 64 KiB responses.
+  If refresh or
+  retry recovery fails, the exporter MUST retain the current token, emit at
+  most one warning without secrets, drop the affected export, and continue the
+  functional job. It MUST NOT fall back to unauthenticated export, reuse a
+  GitHub assertion as a bearer token, or perform unbounded retries. Processes
+  without the GitHub OIDC request environment cannot refresh; exports that
+  fail after token expiry remain subject to the same non-fatal drop behavior.
 - Neither GitHub assertions nor provider tokens may appear in diagnostics,
   telemetry payloads, local mirrors, or artifacts. Mask tokens before any
   potentially observable use; do not include provider response bodies in errors.
 
 The bounded TLA+ model in `specs/otel/WorkloadIdentity.tla` describes these
 security and failure properties for both providers, including negative controls.
+Its `TokenLifetime` invariant bounds Azure refresh to one proactive and one
+forced refresh, limits refresh to gh-aw-minted Azure tokens in processes with
+the GitHub OIDC request environment, and requires exports that still carry an
+expired or rejected token to be dropped; the `ControlRefresh*` mutations and the
+`WitnessRefresh`, `WitnessForcedRefresh` and `WitnessRefreshFailed` probes cover
+it.
 It models control decisions, not DNS, TLS, a proxy implementation, or the
 behavior of child SDKs. Runtime tests and inspection are required in addition
 to model checking.
@@ -366,7 +389,7 @@ When observability is enabled, the compiler MUST make the following non-secret v
 | Variable | Requirement |
 |---|---|
 | `OTEL_SERVICE_NAME` | MUST be `gh-aw.<sanitized-workflow-id>` or `gh-aw` when no identifier is available. |
-| `OTEL_RESOURCE_ATTRIBUTES` | SHOULD contain stable gh-aw resource attributes when OTLP is configured. |
+| `OTEL_RESOURCE_ATTRIBUTES` | SHOULD contain stable gh-aw resource attributes when OTLP is configured. When gateway OTLP is enabled, the MCP gateway invocation MUST inherit this value unless `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` explicitly defines a value. |
 | `GITHUB_AW_OTEL_TRACE_ID` | MUST contain the active gh-aw trace ID when a trace has been created. |
 | `GITHUB_AW_OTEL_PARENT_SPAN_ID` | MUST contain the active setup or parent span ID when available. |
 | `TRACEPARENT` | SHOULD be emitted or forwarded where child tools can consume W3C Trace Context. |
@@ -415,6 +438,13 @@ In direct mode:
 The MCP gateway SHOULD export to the local Collector rather than directly to an external vendor.
 
 The gateway configuration MUST NOT embed exporter authentication headers.
+
+When gateway OTLP is enabled, the MCP gateway invocation MUST inherit the trusted
+runtime `OTEL_RESOURCE_ATTRIBUTES` value. An explicit
+`sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value MUST take precedence over the
+inherited value. Gateway environment construction MUST emit at most one effective
+mapping for `OTEL_RESOURCE_ATTRIBUTES`; this behavior MUST NOT alter the gateway's
+`service.name` handling.
 
 When direct gateway export is explicitly configured, credentials MUST be scoped to the gateway process and MUST NOT be inherited by backend tool processes.
 
@@ -587,6 +617,11 @@ supplied through `OTEL_RESOURCE_ATTRIBUTES`. §8.3 still removes them from metri
 | `vcs.ref.head.name` | Same value as `github.ref_name`. |
 | `vcs.ref.head.revision` | Same value as `github.sha`. |
 | `deployment.environment.name` | Same value as `deployment.environment`. In compatibility mode (§6.7) both are emitted; in GenAI mode only `deployment.environment.name` is emitted. |
+
+For gateway telemetry, inherited `OTEL_RESOURCE_ATTRIBUTES` remains the
+authoritative resource-attribute input unless the workflow explicitly supplies
+`sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES`. An explicit gateway value MUST NOT be
+replaced by the inherited value.
 
 ### 8.2 GitHub Compatibility Attributes
 
@@ -1058,9 +1093,11 @@ Full session artifacts MUST remain unchanged.
 
 Each retained event MUST be an OTLP structured log body under instrumentation
 scope `gh-aw.session`, with `gh-aw.session.event_type` as a log attribute.
-Valid current trace/span IDs SHOULD be included. Export MUST use the existing
-endpoint list and isolated per-endpoint headers, posting to `/v1/logs` instead
-of `/v1/traces`. A trailing signal path MUST be replaced, not duplicated.
+Records MUST include the workflow trace ID when valid and MUST omit the span
+ID. Buffered events are correlated with the workflow trace, not the conclusion
+setup span. Export MUST use the existing endpoint list and isolated per-endpoint
+headers, posting to `/v1/logs` instead of `/v1/traces`. A trailing signal path
+MUST be replaced, not duplicated.
 
 The serialized UTF-8 JSON request MUST NOT exceed `GH_AW_OTLP_LOGS_MAX_BYTES`
 per endpoint. Whole low-priority records MUST be omitted to meet the limit,
@@ -1169,7 +1206,9 @@ Mirror-write failure MUST produce a structured diagnostic but SHOULD NOT fail th
 
 The mirror writer MUST create parent directories with restrictive permissions, MUST use append-safe writes, SHOULD tolerate concurrent writers, MUST NOT write exporter credentials, MUST apply the same content-capture and redaction policy as remote export, and SHOULD rotate or bound file size.
 
-When telemetry artifacts are uploaded, the artifact SHOULD contain `otel.jsonl` and no secret headers or credentials. As of the removal in PR #32280, gh-aw does not produce a runtime-specific companion mirror file for Copilot CLI spans; Copilot CLI is expected to export its spans directly to the configured OTLP backend using the injected `OTEL_EXPORTER_OTLP_ENDPOINT`/`OTEL_EXPORTER_OTLP_HEADERS`/`OTEL_RESOURCE_ATTRIBUTES` environment variables (see ADR-34450). A manifest containing schema version, signal counts, byte sizes, and redaction mode MAY be added as an optional companion file.
+When telemetry artifacts are uploaded, the artifact SHOULD contain `otel.jsonl` and no secret headers or credentials. As of the removal in PR #32280, gh-aw does not produce a runtime-specific companion mirror file for Copilot CLI spans.
+
+For AWF-sandboxed runs with OTLP configured, the compiler MUST exclude OTLP endpoint and header variables from the agent, engine, and detection steps when the effective AWF version is v0.25.3 or later, which supports `--exclude-env`. For older effective AWF versions, the builder skips `--exclude-env`, so these variables MAY remain available in the sandbox; the exclusion requirement does not apply. This requirement applies only to AWF-sandboxed runs. Unsandboxed runs are not subject to the exclusion, and Copilot CLI spans MAY be exported directly when CLI telemetry is enabled and endpoint configuration is available; this does not guarantee export. In the supported sandbox case, Copilot CLI does not receive the collector endpoint or headers and its spans are not exported to the OTLP backend. It still receives `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` (see ADR-34450), and `TRACEPARENT`. The helper artifact is not a complete trace inventory; see the [Copilot CLI sandbox note](../docs/src/content/docs/reference/open-telemetry.mdx#copilot-cli-spans-in-awf-sandboxed-runs). A manifest containing schema version, signal counts, byte sizes, and redaction mode MAY be added as an optional companion file.
 
 ---
 
@@ -1316,6 +1355,7 @@ Level 1 and Level 2 compatibility validation MUST cover the following behaviors:
 | GenAI default | Without `gen_ai_compat` (unset, `gen_ai_v1`, `gen_ai_latest_experimental` or other values), compatibility-only names are absent and the agent span follows §9.5. |
 | Privacy defaults | Raw prompts, model responses, system instructions, source content, tool arguments, and tool results are not captured by default. |
 | Non-fatal export | Telemetry export and mirror failures do not replace the workflow's functional result after valid setup. |
+| Azure workload-identity recovery | Azure tokens refresh within the five-minute expiry skew; refresh is single-flight; failed refreshes observe the 30-second cooldown; one forced refresh/retry is permitted after HTTP 401; managed-token hash matching leaves user `Authorization` headers unchanged; masking and fail-open behavior are preserved. |
 
 ### 17.1.A Required Coverage Map (current tests)
 
@@ -1336,6 +1376,7 @@ current repository.
 | GenAI compatibility | `actions/setup/js/otel_contract.test.cjs`: `it("preserves customer-facing raw OTLP JSONL and GenAI compatibility attributes", ...)` |
 | Privacy defaults | `pkg/workflow/otel_observability_formal_test.go`: `TestFormal_SecretRefResourceAttributeRejected`; `actions/setup/js/send_otlp_span.test.cjs`: `it("redacts span attribute values whose keys match sensitive patterns", ...)`, `it("redacts sensitive keys in span event attributes", ...)` |
 | Non-fatal export | `actions/setup/js/send_otlp_span.test.cjs`: `it("warns (does not throw) when server returns non-2xx status on all retries", ...)`, `it("warns (does not throw) when fetch rejects on all retries", ...)`, `it("does not throw when appendFileSync fails", ...)` |
+| Azure workload-identity recovery | `actions/setup/js/exchange_otlp_azure_workload_identity.test.cjs`, `actions/setup/js/otlp_azure_token_refresh.test.cjs`, and `actions/setup/js/send_otlp_span.test.cjs`: proactive refresh within the five-minute skew, single-flight refresh, 30-second failed-refresh cooldown, one forced refresh/retry after HTTP 401, managed-token hash matching, preservation of user authorization headers, masking, and fail-open telemetry behavior. |
 | Resource and instrumentation invariants | `pkg/workflow/feature/observability/otel_observability_formal_test.go`: `TestFormal_CustomAttributesResourceAttributesIndependent`, `TestFormal_MergePrecedenceBaseWinsOverOverride`, `TestFormal_MergeOfEmptyMapsYieldsNil`; `actions/setup/js/otlp_metrics.test.cjs`: `keeps metric resource attributes to stable low-cardinality identity`, `rejects unbounded custom metric attributes without throwing`, `caps unique custom metric series per process`. |
 | Built-in metrics | `actions/setup/js/otlp_metrics.test.cjs`: `builds the duration, error, token, tool-call, and safe-output metrics`, `counts cancelled conclusions as job errors`, `records metric endpoint failures locally and exports the failure counter to healthy endpoints`; `actions/setup/js/send_otlp_span.test.cjs`: `emits built-in metrics only when GH_AW_OTEL_METRICS is enabled`. |
 
@@ -1386,6 +1427,7 @@ attribute-level checks mapped directly to Section 10 requirements:
 | **T-OT-021** | §10.3.1 model-routing observation attributes | For a valid collector/conclusion `routing.observation`, `gh-aw.conclusion.conclusion` contains `gh-aw.model_routing.observation.outcome` with value `success`, `failure`, or `skip`; `skip` also contains the permitted `gh-aw.model_routing.observation.skip_reason`, while `success` and `failure` do not. Missing, unreadable, malformed, untrusted, invalid, or non-conclusion evidence omits both attributes; no skip is synthesized and no metrics are added. Multiple collector/conclusion candidate records evaluate the last collector/conclusion event and fail closed if it is invalid. | Runtime OTLP contract tests covering provenance, malformed records, invalid verdicts, non-conclusion spans, absent files, and last-collector-event fail-closed behavior |
 | **T-OT-022** | §10.3.2 model-selection provenance and adaptive routing attributes | On the agent job's `gh-aw.agent.conclusion` span, valid protected AWF and trusted prepare-output evidence emits only the applicable bounded attributes. `selection_source` is `router` or `fallback`; `fallback_reason` is present only for `fallback` and matches the identifier bound; adaptive routing values use only their declared vocabularies; `selection_differs` is boolean and appears only when comparison evidence is valid. Missing, malformed, invalid, untrusted, unbound, or writable-path evidence omits the affected attributes. No other span, metric, metric dimension, log, or event receives these attributes. | `send_otlp_span` and model-attribution regression tests covering valid values, invalid vocabularies, protected-path enforcement, missing/untrusted evidence, run/attempt binding, conclusion-only emission, and absence from metrics and other spans |
 | **T-OT-023** | §5.1 and §5.2 endpoint normalization | For main-workflow and imported object-form endpoints, an explicitly empty `metrics-url: ''` is serialized as `metrics_url:""`, while an omitted `metrics-url` remains absent. | Resolver and compiler regression tests for main and imported endpoints |
+| **T-OT-024** | §6.1, §6.5, §8.1 gateway resource-attribute propagation | When OTLP is enabled, the generated MCP gateway invocation forwards inherited `OTEL_RESOURCE_ATTRIBUTES`, including configured stable attributes such as `service.namespace` and the workflow run identifier; an explicit `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value overrides inheritance; the generated invocation contains no duplicate forwarding entry and does not alter gateway `OTEL_SERVICE_NAME`. | `pkg/workflow/feature_observability_test.go` gateway propagation, opt-out, and explicit-override cases |
 
 
 ### 17.2 Optional Extension Tests
@@ -1459,6 +1501,20 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ### Unreleased
 
+- **Changed (Normative)**: Azure workload-identity exports refresh gh-aw-minted
+  tokens within five minutes of expiry, with single-flight refresh, a 30-second
+  failed-refresh cooldown, and at most one forced refresh/retry after HTTP 401
+  (§5.9).
+- **Preserved**: Refresh applies only to tokens whose hash matches the
+  gh-aw-minted token; user-supplied `Authorization` headers, OIDC assertion
+  isolation, validated HTTPS destinations, redirect restrictions, masking,
+  unauthenticated-fallback prevention, and fail-open telemetry behavior remain
+  required (§5.9, §15.1, §16.1).
+- **Changed**: The `specs/otel/WorkloadIdentity.tla` model now permits the
+  bounded Azure refresh instead of treating any repeated exchange as a
+  violation, and adds refresh controls and witnesses (§5.9).
+
+- **Corrected**: OTLP endpoint and header exclusion from AWF sandboxes depends on the effective AWF version supporting `--exclude-env` (v0.25.3+); older pins may inherit those variables. Copilot CLI direct export remains conditional on CLI telemetry and endpoint availability and is not guaranteed (§14.3).
 - **Breaking**: GenAI mode is the default (§6.7). Built-in agent spans are `invoke_agent <gen_ai.agent.name>` (`INTERNAL`, sibling of the conclusion span), `gen_ai.usage.input_tokens` includes cache tokens, scope `schemaUrl` is set, and compatibility-only names and metrics are no longer emitted unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`. `gen_ai_v1` and `gen_ai_latest_experimental` remain accepted; `gen_ai_latest_experimental` was previously ignored, so workflows that set only that value also change. Supersedes the version 0.8.0 default-change schedule, including its precondition that semantic-conventions-genai publish a release (§18.1 still pins a commit). §2.3 records this as the only exception to the additive rule, and sections now name GenAI mode and compatibility mode instead of "with/without the opt-in".
 - **Changed**: Renamed routing-learning attributes to adaptive routing attributes and removed the redundant mode attribute and observe values (§10.3.2).
 - **Added**: Model-selection provenance and bounded routing attributes on the agent job conclusion span (§10.3.2), with protected AWF evidence, fail-closed omission, and no metric or cross-span projection.
@@ -1467,6 +1523,18 @@ which has no release tag, and semantic-conventions v1.45.0.
 - **Added**: Backend service correlation through W3C `traceparent`, header-safe job baggage using `cicd.pipeline.task.name`, and JSON `job_id` (§7.7.1), with endpoint coverage and trust-boundary requirements.
 - **Added**: Additive, data-minimized `server.address` attribution for Copilot BYOK setup and conclusion spans (§10.3), with compiler propagation through `GH_AW_INFO_GENAI_ENDPOINT` and runtime normalization that excludes credentials, ports, paths, queries, fragments, invalid values, and unresolved expressions.
 - **Clarified**: Outbound `traceparent` and `tracestate` forwarding to Copilot BYOK endpoints remains out of scope pending `github/gh-aw-firewall` support.
+
+### Version 0.13.1 (Working Draft, December 21, 2026)
+
+- **Clarified**: MCP gateway OTLP setup inherits `OTEL_RESOURCE_ATTRIBUTES` from the trusted workflow runtime when OTLP is enabled, while an explicit `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value takes precedence; duplicate forwarding is prohibited (§6.1, §6.5, §8.1).
+- **Added**: T-OT-024 coverage for inherited resource attributes, explicit gateway overrides, OTLP opt-out, duplicate suppression, and preservation of gateway `service.name` behavior (§17.1.2).
+
+### Version 0.13.0 (Working Draft, December 21, 2026)
+
+- **Changed (Normative)**: Compact unified session-log records MUST include the
+  workflow trace ID when valid and MUST omit the span ID. Buffered events are
+  correlated with the workflow trace rather than the conclusion setup span,
+  because some events can predate that span (§12.5).
 
 ### Version 0.11.1 (Working Draft, December 14, 2026)
 
@@ -1508,6 +1576,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ### Version 0.4.0 (Working Draft, June 18, 2026)
 
+- **Corrected**: In default/current AWF-sandboxed runs with OTLP configured and effective AWF v0.25.3 or later, Copilot CLI spans are not exported to the configured OTLP backend because gh-aw excludes the OTLP export variables from the sandboxed agent, engine, and detection steps. Older AWF pins may inherit these variables, and unsandboxed runs are not subject to the exclusion; direct Copilot CLI export in those cases remains conditional, not guaranteed. The statement in the removal entry below that Copilot CLI spans are expected to export directly does not describe the supported default sandbox case.
 - **Removed** (documentation correction, August 2026): References to a `copilot-otel.jsonl` local mirror/companion artifact. PR #32280 removed the file-export pipeline that produced it (`COPILOT_OTEL_FILE_EXPORTER_PATH` injection, artifact inclusion, and forwarding script); Copilot CLI spans are now expected to be exported directly to the configured OTLP backend and queried there.
 - **Sync follow-up**: Keep the legacy local-mirror artifact name only as this historical note; repo-wide searches for that name SHOULD continue to return this changelog entry as the sole live reference after PR #32280.
 

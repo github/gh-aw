@@ -363,7 +363,7 @@ window.CracktroDeck.slide({
       Math.floor(Math.random() * 65536)
         .toString(16)
         .padStart(4, "0");
-    const fmt = n => Math.round(n).toLocaleString("en-US");
+    const fmt = n => window.CracktroMeasurements.format({ value: Math.round(n) });
     let t0 = 0,
       deployed = false,
       lastSample = 0,

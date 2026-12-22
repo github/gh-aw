@@ -23,7 +23,7 @@ metrics are:
 | ID | Measurement |
 |---|---|
 | `tool-success-rate` | Fraction of tool calls that succeeded |
-| `tool-failure-count` | Failed or unfinished tool calls |
+| `tool-failure-count` | Failed or unfinished tool calls, including nonzero structured exits even when the tool reports success or a later call succeeds |
 | `retries` | Retry observations in main-agent MCP events |
 | `loops` | Consecutive identical tool names and arguments |
 | `trajectory-efficiency` | Unique tool names / total calls |

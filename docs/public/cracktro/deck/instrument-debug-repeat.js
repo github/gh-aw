@@ -113,7 +113,7 @@ window.CracktroDeck.slide({
     const grid = h(
       "div",
       { class: "idr-grid", style: `width:${GW}px;height:${GH}px` },
-      ...heads.map(([s, n, hy]) => h("div", { class: "idr-sec", style: `top:${hy}px` }, `pkg/${s === "other" ? "*" : s} · ${n.toLocaleString("en-US")} files`)),
+      ...heads.map(([s, n, hy]) => h("div", { class: "idr-sec", style: `top:${hy}px` }, `pkg/${s === "other" ? "*" : s} · ${window.CracktroMeasurements.format({ value: n })} files`)),
       base,
       over,
       ...ping,

@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 )
 
@@ -53,7 +54,7 @@ func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuil
 		ctx.steps = append(ctx.steps, "      - name: Remove trigger label\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.RemoveTriggerLabelStepID))
 		ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, data)
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 		ctx.steps = append(ctx.steps, "        env:\n")
 		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
@@ -72,7 +73,7 @@ func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuil
 		compilerActivationJobLog.Print("Adding get-trigger-label step for label-command workflow")
 		ctx.steps = append(ctx.steps, "      - name: Get trigger label name\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.GetTriggerLabelStepID))
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 		if data.Triggers.Commands.Slash.Enabled() {
 			ctx.steps = append(ctx.steps, "        env:\n")
 			if ctx.preActivationJob {
@@ -156,6 +157,8 @@ func (c *compilerInputs) configureActivationNeedsAndCondition(ctx *activationJob
 	}
 }
 
+const activationContentSlot = "activation-content"
+
 // addActivationArtifactUploadStep appends the activation artifact upload step for downstream jobs.
 func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation artifact upload step")
@@ -166,13 +169,20 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 	}
 	c.addActivationInfoArtifactUploadStep(ctx)
 	activationArtifactName := artifactPrefixExprForActivationJob(ctx.data) + constants.ActivationArtifactName.String()
-	ctx.steps = append(ctx.steps, generateStageAmbientFoldersStep(ctx.data)...)
+	ambient := generateStageAmbientFoldersStep(ctx.data)
+	if len(ambient) > 0 {
+		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
+		ctx.steps = append(ctx.steps, ambient...)
+	}
 	ctx.steps = append(ctx.steps,
 		"      - name: Stage prompt files for artifact upload\n",
 		"        run: |\n",
 		"          mkdir -p /tmp/gh-aw/aw-prompts\n",
 		"          cp -a \"${RUNNER_TEMP}/gh-aw/aw-prompts/.\" /tmp/gh-aw/aw-prompts/\n",
 	)
+	if len(ambient) == 0 {
+		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
+	}
 	ctx.steps = append(ctx.steps, "      - name: "+constants.ActivationUploadArtifactStepName+"\n")
 	ctx.steps = append(ctx.steps, "        if: success() || failure()\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")))
@@ -227,7 +237,7 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: (success() || failure()) && steps.setup.outcome == 'success'\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
@@ -267,7 +277,7 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	step := workQueueStep{
 		Name:  "Snapshot work queue state",
 		ID:    "work_queue_snapshot",
-		Uses:  c.getCachedActionPin("actions/github-script", ctx.data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: token,
 		Env:   c.workQueuePolicyEnvironment(ctx.data),
 		Step:  "snapshot",

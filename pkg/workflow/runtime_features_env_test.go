@@ -75,7 +75,7 @@ func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if !strings.Contains(steps, "name: Log runtime features") {
 		t.Fatal("expected activation job to include runtime feature summary step")
 	}
@@ -115,7 +115,7 @@ func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if !strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected activation job to include strict mode policy enforcement step for non-strict workflows")
 	}
@@ -143,7 +143,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected activation job to skip strict mode policy enforcement step for strict workflows")
 	}
@@ -159,7 +159,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictn
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected activation job to skip strict mode policy enforcement step when strict is not set (defaults to strict mode)")
 	}
@@ -182,7 +182,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlag
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected enforcement step to be absent when CLI --strict flag is set")
 	}

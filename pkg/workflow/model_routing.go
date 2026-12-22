@@ -72,17 +72,16 @@ func validModelRoutingCandidate(model string) bool {
 
 // subAgentModelPolicyWarnings reports declared sub-agent models that AWF will reject
 // because models.allowed or models.blocked excludes every model they resolve to.
-func subAgentModelPolicyWarnings(data *WorkflowData, allowed, blocked []string) []string {
+func (routing inlineRouting) subAgentModelPolicyWarnings(data *WorkflowData, allowed, blocked []string) []string {
 	if len(allowed) == 0 && len(blocked) == 0 {
 		return nil
 	}
-	routedRoles := routedInlineSubAgentRoles(data)
 	var warnings []string
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
 			continue
 		}
-		if _, routed := routedRoles[agent.Name]; routed {
+		if _, routed := routing.Roles[agent.Name]; routed {
 			continue
 		}
 		if !subAgentModelAllowedByPolicy(agent.Model, data, allowed, blocked) {
@@ -197,12 +196,12 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 	}
 	modelRoutingLog.Printf("Collecting sub-agent model routing warnings: sub_agents=%d, warnings_so_far=%d", len(data.SubAgentModels), len(warnings))
 	namespace := modelRoutingNamespace(data, data.Engine.ID)
-	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
+	routing := bindInlineRouting(engineSettings(data), "", cache)
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
 			continue
 		}
-		if _, routed := routedRoles[agent.Name]; routed {
+		if _, routed := routing.Roles[agent.Name]; routed {
 			continue
 		}
 		for _, model := range expandSubagentModelPatterns(agent.Model, data, namespace) {
@@ -220,7 +219,7 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 	if !apiProxySupportsRoutingCandidateModelsWithCache(data, cache) {
 		warnings = append(warnings, "sub-agent model routing requires an AWF apiProxy image with routing.candidateModels support (v0.28.33+); the configured image is older or its version is unknown. Pin a compatible image in sandbox.agent.images.")
 	}
-	return append(warnings, subAgentModelPolicyWarnings(data, allowed, blocked)...)
+	return append(warnings, routing.subAgentModelPolicyWarnings(data, allowed, blocked)...)
 }
 
 func modelRoutingOverrideWarning(data *WorkflowData) string {

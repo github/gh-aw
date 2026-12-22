@@ -655,7 +655,7 @@ func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 		},
 	}
 
-	lines := generateCacheMemoryRestoreLines(data)
+	lines := newJobBuilderCompiler().generateCacheMemoryRestoreLines(data)
 	combined := strings.Join(lines, "")
 
 	assert.Contains(t, combined, "mkdir -p", "should have inline mkdir")
@@ -667,7 +667,7 @@ func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 
 // TestGenerateCacheMemoryRestoreLinesNilData verifies graceful handling of nil config.
 func TestGenerateCacheMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, generateCacheMemoryRestoreLines(&WorkflowData{}))
+	assert.Nil(t, newJobBuilderCompiler().generateCacheMemoryRestoreLines(&WorkflowData{}))
 }
 
 // TestBuildCacheRestoreKeysEmptyForSinglePartKey verifies that buildCacheRestoreKeys

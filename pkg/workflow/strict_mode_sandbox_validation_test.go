@@ -247,13 +247,13 @@ func TestValidateStrictSandboxCustomizationSetsAWFDefault(t *testing.T) {
 // setup each runtime needs is derived by the compiler instead of being requested with
 // a dedicated sudo field.
 func TestValidateStrictSandboxCustomizationRuntimeProfiles(t *testing.T) {
-	for _, runtime := range append([]AgentRuntime{""}, supportedAgentRuntimes...) {
+	for _, runtime := range append([]string{""}, sandbox.SupportedRuntimeNames()...) {
 		for _, strict := range []bool{true, false} {
 			t.Run(fmt.Sprintf("runtime=%q strict=%v", runtime, strict), func(t *testing.T) {
 				cfg := SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ID:      "awf",
-						Runtime: runtime,
+						Runtime: AgentRuntime(runtime),
 					},
 				}
 

@@ -48,7 +48,7 @@ func TestActivationArtifactUploadRunsAfterSuccessOrFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	uploadStep := extractWorkflowStepByName(t, steps, "Upload activation artifact")
 	assert.Contains(t, uploadStep, "if: success() || failure()")
 	assert.NotContains(t, uploadStep, "if: always()")
@@ -73,7 +73,7 @@ func TestDynamicWorkflowsSavedWhenPRCheckoutDisabled(t *testing.T) {
 	}
 	job, _, err := compiler.buildActivationJob(data, false, "", "dynamic.lock.yml")
 	require.NoError(t, err)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	save := extractWorkflowStepByName(t, steps, "Save agent config folders for base branch restoration")
 	assert.Contains(t, save, `GH_AW_AGENT_FOLDERS: ".agents .claude .github"`)
 	assert.Contains(t, extractWorkflowStepByName(t, steps, "Upload activation artifact"), "/tmp/gh-aw/base")
@@ -93,7 +93,7 @@ func TestClaudeWorkflowsNotSavedWhenDynamicWorkflowsDisabled(t *testing.T) {
 	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "claude.lock.yml")
 	require.NoError(t, err)
 
-	assert.NotContains(t, strings.Join(job.Steps, ""), "Save agent config folders for base branch restoration")
+	assert.NotContains(t, strings.Join(job.stepFragments(), ""), "Save agent config folders for base branch restoration")
 }
 
 func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
@@ -130,7 +130,7 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			job, _, err := newJobBuilderCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			if tt.wantFull {
 				checkout := extractWorkflowStepByName(t, steps, "Checkout base repository snapshot")
 				assert.NotContains(t, checkout, "sparse-checkout:")
@@ -173,7 +173,7 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 			}
 			job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "copilot.lock.yml")
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			if tt.want {
 				save := extractWorkflowStepByName(t, steps, "Save agent config folders for base branch restoration")
 				assert.Contains(t, save, `GH_AW_AGENT_FOLDERS: ".agents .github"`)
@@ -195,7 +195,7 @@ func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	snapshotStep := extractWorkflowStepByName(t, steps, "Snapshot work queue state")
 	assert.Contains(t, snapshotStep, `await main("snapshot");`)
 	uploadStep := extractWorkflowStepByName(t, steps, "Upload activation artifact")
@@ -216,7 +216,7 @@ func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *t
 	require.NoError(t, err)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
-	assert.Contains(t, strings.Join(job.Steps, ""), `GH_AW_WORK_QUEUE_ROLE: "worker"`)
+	assert.Contains(t, strings.Join(job.stepFragments(), ""), `GH_AW_WORK_QUEUE_ROLE: "worker"`)
 	assert.Equal(t, "${{ steps.work_queue_snapshot.outputs.work_queue_assignment_settled }}", job.Outputs[workQueueAssignmentSettledOutput])
 }
 
@@ -227,7 +227,7 @@ func TestActivationInfoArtifactUpload(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, job)
 
-		uploadStep := extractWorkflowStepByName(t, strings.Join(job.Steps, ""), "Upload info artifact")
+		uploadStep := extractWorkflowStepByName(t, strings.Join(job.stepFragments(), ""), "Upload info artifact")
 		assert.Contains(t, uploadStep, "if: success() || failure()")
 		assert.Contains(t, uploadStep, "name: info")
 		assert.Contains(t, uploadStep, "path: /tmp/gh-aw/aw_info.json")
@@ -244,7 +244,7 @@ func TestActivationInfoArtifactUpload(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, job)
 
-		uploadStep := extractWorkflowStepByName(t, strings.Join(job.Steps, ""), "Upload info artifact")
+		uploadStep := extractWorkflowStepByName(t, strings.Join(job.stepFragments(), ""), "Upload info artifact")
 		assert.Contains(t, uploadStep, "actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf # v3.2.2")
 		assert.NotContains(t, uploadStep, "unarchived-artifact")
 	})
@@ -673,7 +673,7 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 			require.NoError(t, err, "buildActivationJob should succeed")
 			require.NotNil(t, job, "activation job should be created")
 
-			stepsStr := strings.Join(job.Steps, "\n")
+			stepsStr := strings.Join(job.stepFragments(), "\n")
 
 			if tt.expectGuidanceStep {
 				assert.Contains(t, stepsStr, "Print cross-repo setup guidance",
@@ -1438,7 +1438,7 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 			require.NotNil(t, job, "activation job should not be nil")
 
 			// Find the check-lock-file step in the job steps
-			combined := strings.Join(job.Steps, "")
+			combined := strings.Join(job.stepFragments(), "")
 			// Extract the check-lock-file step region
 			lockFileIdx := strings.Index(combined, "id: check-lock-file")
 			require.NotEqual(t, -1, lockFileIdx, "check-lock-file step should be present")
@@ -1461,9 +1461,6 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 	}
 }
 
-// TestInjectIfConditionAfterName verifies the robust line-oriented implementation of
-// injectIfConditionAfterName: it finds "- name:", derives indentation from context,
-// is idempotent, and logs a warning when no name line is found.
 // TestBuildActivationJobWrapsRepositoryStepErrors verifies that errors from
 // addActivationRepositoryAndOutputSteps are wrapped with the expected context prefix,
 // making it easier to attribute compilation failures to that specific sub-step.
@@ -1520,31 +1517,12 @@ func TestBuildActivationJobWrapsPermissionsErrors(t *testing.T) {
 		"error should be wrapped with the permissions context prefix")
 }
 
-func TestInjectIfConditionAfterName(t *testing.T) {
-	const cond = "some.condition == true"
-
-	t.Run("injects after - name: line with inferred indent", func(t *testing.T) {
-		step := "      - name: My step\n        uses: actions/checkout@abc\n"
-		got := injectIfConditionAfterName(step, cond)
-		assert.Contains(t, got, "        if: "+cond+"\n",
-			"if: field should appear with the same 8-space indent as other fields")
-		assert.Less(t, strings.Index(got, "if: "+cond), strings.Index(got, "uses:"),
-			"if: field should appear before uses:")
-	})
-
-	t.Run("idempotent — does not double-inject", func(t *testing.T) {
-		step := "      - name: My step\n        if: " + cond + "\n        uses: actions/checkout@abc\n"
-		got := injectIfConditionAfterName(step, cond)
-		assert.Equal(t, step, got, "step should be unchanged when if: is already present")
-		assert.Equal(t, 1, strings.Count(got, "if: "+cond),
-			"if: condition should appear exactly once")
-	})
-
-	t.Run("returns step unchanged when no - name: line found", func(t *testing.T) {
-		step := "        uses: actions/checkout@abc\n        with:\n          fetch-depth: 1\n"
-		got := injectIfConditionAfterName(step, cond)
-		assert.Equal(t, step, got, "step without - name: should be returned unchanged")
-	})
+func TestActivationCheckoutCondition(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		steps := NewCheckoutManager(nil).generateActivationCheckoutStep("", "", "", getActionPin, full, "same_repo", "extra")
+		require.Len(t, steps, 1)
+		assert.Contains(t, steps[0], "\n        if: same_repo\n        uses: ")
+	}
 }
 
 // TestResolveSymlinkExtraPaths verifies that symlinks under .github/ are resolved and

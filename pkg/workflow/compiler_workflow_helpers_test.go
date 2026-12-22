@@ -142,13 +142,6 @@ func TestContainsCheckout(t *testing.T) {
 			expected: true,
 		},
 		{
-			// Malformed YAML: returns false — see findFirstCheckoutStepIndex godoc.
-			name: "malformed YAML with checkout",
-			customSteps: `steps
-  - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd`,
-			expected: false,
-		},
-		{
 			name: "checkout with complex parameters",
 			customSteps: `steps:
   - name: Checkout repository
@@ -220,19 +213,11 @@ func TestContainsCheckout(t *testing.T) {
   uses: actions/setup-node@v4`,
 			expected: false,
 		},
-		// Malformed YAML: findFirstCheckoutStepIndex returns (0, false) rather
-		// than attempting substring detection on unparseable input.  Callers
-		// that need checkout detection must supply valid YAML.
-		{
-			name:        "malformed YAML — explicit parse-error path",
-			customSteps: `{invalid: [yaml`,
-			expected:    false,
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := ContainsCheckout(tt.customSteps)
+			result := ContainsCheckout(testSteps(t, tt.customSteps))
 			if result != tt.expected {
 				t.Errorf("ContainsCheckout() = %v, expected %v", result, tt.expected)
 			}

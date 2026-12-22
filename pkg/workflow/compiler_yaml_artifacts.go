@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 var compilerYamlArtifactsLog = logger.New("workflow:compiler_yaml_artifacts")
@@ -53,18 +54,17 @@ func (c *compilerInputs) generateUnifiedArtifactUpload(order *StepOrderTracker, 
 	compilerYamlArtifactsLog.Printf("Generated unified artifact upload step with %d paths", len(paths))
 }
 
-func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
-	var step strings.Builder
-	c.generateSecretRedactionStep(order, &step, yamlContent, data, stagedPlan)
-	yaml.WriteString(strings.Replace(step.String(),
-		"      - name: Redact secrets in logs\n",
-		"      - name: Redact secrets in logs\n        id: redact_secrets\n",
-		1))
-	generateRecoveryEnvelopeValidationStep(yaml, "validate_recovery_envelopes", data, c.getActionPin)
+func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
+	return c.writeTrackedSecretRedactionStep(order, yaml, jobsteps.ScanSecrets(yamlContent), data, stagedPlan)
+}
+func (c *compilation) writeTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
+	fields := c.writeSecretRedactionStep(order, yaml, refs, data, stagedPlan)
+	generateRecoveryEnvelopeValidationStep(yaml, "validate_recovery_envelopes", "staging uploads", data, c.getActionPin)
+	return fields
 }
 
-func generateRecoveryEnvelopeValidationStep(yaml *strings.Builder, id string, data *WorkflowData, pinAction func(string) string, additionalRoots ...string) {
-	yaml.WriteString("      - name: Validate recovery envelopes before upload\n")
+func generateRecoveryEnvelopeValidationStep(yaml *strings.Builder, id, target string, data *WorkflowData, pinAction func(string) string, additionalRoots ...string) {
+	yaml.WriteString("      - name: Validate recovery envelopes for " + target + "\n")
 	yaml.WriteString("        id: " + id + "\n")
 	yaml.WriteString("        if: always() && " + secretMaskingSuccessCondition(data) + "\n")
 	yaml.WriteString("        uses: " + pinAction("actions/github-script") + "\n")

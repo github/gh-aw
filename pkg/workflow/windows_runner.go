@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -124,7 +125,7 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, orig
 			origin := origins[i] //nolint:uncheckedsliceindex // The lengths match above.
 			trackOrigins = origin == 0 || origin == line
 			renderedOrigins = append(renderedOrigins, origin)
-			line += countCheckoutSourceLineBreaks(step)
+			line += jobsteps.LineBreaks(step)
 		}
 		step = rewriteWindowsSetupActionPath(step)
 		step = rewriteWindowsActionTempPath(step)

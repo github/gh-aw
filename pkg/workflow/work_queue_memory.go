@@ -8,10 +8,12 @@ import (
 	"io"
 	"maps"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
@@ -56,10 +58,8 @@ func configureWorkQueueMemory(data *WorkflowData) error {
 		outputs.Scripts = maps.Clone(outputs.Scripts)
 		outputs.ClaimAdapters = maps.Clone(outputs.ClaimAdapters)
 	}
-	for _, name := range []string{"noop", "request_continuation", "constructor", "prototype", "work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle", "work_queue_claim_finish"} {
-		if config.Name == name {
-			return fmt.Errorf("tools.work-queue.memory.name: %q is reserved", name)
-		}
+	if workqueueslice.IsReservedToolName(config.Name) || slices.Contains([]string{"noop", "request_continuation", "constructor", "prototype"}, config.Name) {
+		return fmt.Errorf("tools.work-queue.memory.name: %q is reserved", config.Name)
 	}
 	if safeoutputs.IsHandlerTool(config.Name) || config.Name == safeoutputs.ReportIncompleteIssueHandlerName {
 		return fmt.Errorf("tools.work-queue.memory.name: %q conflicts with a built-in output", config.Name)

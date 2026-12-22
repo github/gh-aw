@@ -79,7 +79,7 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 	return workQueueStep{
 		Name:    "Finish work queue claim",
 		ID:      "work_queue_finish",
-		Uses:    c.getCachedActionPin("actions/github-script", data),
+		Uses:    c.getCachedActionPin("actions/github-script"),
 		Token:   workQueueDefaultToken,
 		Env:     env,
 		Step:    "finish",
@@ -121,7 +121,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 	step := workQueueStep{
 		Name:  "Process trusted work queue controls",
 		ID:    "work_queue_controls",
-		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true),
 		Env:   env,
 		Step:  "controls",

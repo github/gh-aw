@@ -200,20 +200,8 @@ func MarshalYAML(value any, implicitMappingNulls bool, options ...yaml.EncodeOpt
 		if !ok {
 			continue
 		}
-		boundaryWhitespace := strings.HasPrefix(text.Value, " ") || strings.HasPrefix(text.Value, "\t") ||
-			strings.HasSuffix(text.Value, " ") || strings.HasSuffix(text.Value, "\t")
-		multiline := strings.ContainsAny(text.Value, "\r\n")
-		if !multiline && !boundaryWhitespace {
-			continue
-		}
-		unsafe := boundaryWhitespace
-		if multiline {
-			firstContent := strings.TrimLeft(text.Value, "\n")
-			unsafe = unsafe || firstContent == "" || strings.Contains(text.Value, "\r") ||
-				strings.HasPrefix(firstContent, " ") || strings.HasPrefix(firstContent, "\t")
-		}
 		// Reparsing an AST literal can also strip its final whitespace.
-		if unsafe || strings.HasSuffix(text.Value, "\n\n") {
+		if NeedsScalarWhitespaceProtection(text.Value) {
 			text.Token.Type = token.DoubleQuoteType
 			repaired = true
 		}
@@ -222,4 +210,18 @@ func MarshalYAML(value any, implicitMappingNulls bool, options ...yaml.EncodeOpt
 		return yaml.MarshalWithOptions(value, options...)
 	}
 	return yaml.MarshalWithOptions(node, options...)
+}
+
+// NeedsScalarWhitespaceProtection reports values that cannot use a bare YAML literal.
+func NeedsScalarWhitespaceProtection(value string) bool {
+	if strings.HasPrefix(value, " ") || strings.HasPrefix(value, "\t") ||
+		strings.HasSuffix(value, " ") || strings.HasSuffix(value, "\t") {
+		return true
+	}
+	if !strings.ContainsAny(value, "\r\n") {
+		return false
+	}
+	first := strings.TrimLeft(value, "\n")
+	return first == "" || strings.Contains(value, "\r") || strings.HasSuffix(value, "\n\n") ||
+		strings.HasPrefix(first, " ") || strings.HasPrefix(first, "\t")
 }

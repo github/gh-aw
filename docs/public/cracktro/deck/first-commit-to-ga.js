@@ -5,7 +5,6 @@ window.CracktroDeck.slide({
     // First commit to GA: measured gh-aw history, monthly PRs by opener account and code size, from the first commit to GA at Universe
     resetIndex();
     const NS = "http://www.w3.org/2000/svg";
-    const nf = new Intl.NumberFormat("en-US");
     // Calendar months Aug 2025 – Oct 2026 (October ends at GA, 28 Oct 2026).
     const MON = ["Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"];
     const PRS = [130, 553, 1249, 1137, 1766, 2402, 2048, 1580, 1987, 2575, 1983, 1889, 2279, 870, 1484];
@@ -150,7 +149,7 @@ window.CracktroDeck.slide({
       ["lines of Go + JS", p => snap(LOC, p), "#f0f6fc", "incl. tests, at month end"],
     ];
     const tileVals = TILES.map(() => h("b", {}, "0"));
-    const fmt = (k, v) => (k === 5 ? (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1000)}k`) : nf.format(Math.round(v)));
+    const fmt = (k, v) => (k === 5 ? (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1000)}k`) : window.CracktroMeasurements.format({ value: Math.round(v) }));
     const split = (title, parts) =>
       h(
         "div",

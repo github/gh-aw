@@ -6,7 +6,6 @@ window.CracktroDeck.slide({
     resetIndex();
     const cv = h("canvas", { class: "finale-canvas", width: 1920, height: 1080 });
     const ctx = cv.getContext("2d");
-    const nf = new Intl.NumberFormat("en-US");
     const cRuns = h("b", {}, "0");
     const SX = 960,
       SY = 540,
@@ -264,7 +263,7 @@ window.CracktroDeck.slide({
         ctx.fillRect(CX - 5, CY - 1, 10, 2);
         ctx.fillRect(CX - 5, CY + 4, 6, 2);
         ctx.globalAlpha = 1;
-        cRuns.textContent = nf.format(runs);
+        cRuns.textContent = window.CracktroMeasurements.format({ value: runs });
       },
       el: h(
         "section",

@@ -9,7 +9,6 @@ import (
 	"io"
 	"reflect"
 	"slices"
-	"sort"
 	"strconv"
 	"time"
 
@@ -195,7 +194,7 @@ func tableKinds[V any](declared []string, table map[string]V) []string {
 			extra = append(extra, kind)
 		}
 	}
-	sort.Strings(extra)
+	slices.Sort(extra)
 	return append(kinds, extra...)
 }
 

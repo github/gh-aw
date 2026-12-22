@@ -33,6 +33,23 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 	require.Equal(t, "${{ steps.work-queue-projector-token.outputs.token }}", compiler.workQueueProjectorToken(data, "conclusion"))
 	require.NotContains(t, result, "steps.safe-outputs-app-token.outputs.token")
 	require.Contains(t, result, "if: always()")
+
+	data.SafeOutputs.GitHubApp.IgnoreIfMissing = true
+	for _, job := range []string{"safe_outputs", "conclusion"} {
+		var guarded struct {
+			Steps []struct {
+				If       string `yaml:"if"`
+				Optional bool   `yaml:"continue-on-error"`
+			} `yaml:"steps"`
+		}
+		lines := compiler.workQueueProjectorTokenSteps(data, job)
+		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(lines, "")), &guarded))
+		require.Len(t, guarded.Steps, 2)
+		require.True(t, guarded.Steps[0].Optional)
+		require.Contains(t, guarded.Steps[0].If, "env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY")
+		require.Equal(t, job == "conclusion", strings.Contains(guarded.Steps[0].If, "always()"))
+		require.Equal(t, "always() && steps.work-queue-projector-token.outcome == 'failure'", guarded.Steps[1].If)
+	}
 }
 
 func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {

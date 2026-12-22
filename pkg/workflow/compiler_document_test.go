@@ -256,7 +256,7 @@ func TestSourceDocumentDiagnostics(t *testing.T) {
 					data.Document.ResolvedFrontmatterYAML = ""
 				}
 				// Isolate the authored scan from the resolved step scan.
-				data.Steps = ""
+				data.Steps = nil
 				_, err := compiler.CompileToYAML(data, path)
 				require.ErrorContains(t, err, tc.diagnostic, mode)
 				if mode == "file" {

@@ -49,9 +49,9 @@
     "@types/primer__octicons": "^19.21.0",
     "http-server": "^14.1.1",
     "postcss": "8.5.35",
-    "satori": "^0.64.3",
+    "satori": "^0.65.0",
     "starlight-github-alerts": "^0.5.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "@astrojs/markdown-remark": "7.4.0",

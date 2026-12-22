@@ -42,7 +42,7 @@ window.CracktroDeck.slide({
           ],
           scale
         );
-        total.stat.textContent = fresh[end].toLocaleString("en-US");
+        total.stat.textContent = window.CracktroMeasurements.format({ value: fresh[end] });
         return diff > 0 ? "Switching late costs more than staying." : `Switching saves ${Math.round((-100 * diff) / stay[end])}% · a fresh handoff saves ${Math.round(100 - (100 * fresh[end]) / stay[end])}%.`;
       },
     };

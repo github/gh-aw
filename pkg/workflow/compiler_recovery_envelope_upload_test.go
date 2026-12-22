@@ -79,7 +79,9 @@ func TestRecoveryEnvelopeValidationGatesMemoryUploads(t *testing.T) {
 	}{
 		{generateRepoMemoryArtifactUpload, "validate_recovery_repo_notes", "/tmp/gh-aw/repo-memory/notes"},
 		{generateCacheMemoryArtifactUpload, "validate_recovery_cache_notes", cacheMemoryDirFor("notes")},
-		{generateDriveMemoryPersistence, "validate_recovery_drive_notes", "${{ github.workspace }}/" + driveMemoryMountPathFor("notes")},
+		{func(output *strings.Builder, data *WorkflowData, pin func(string) string) {
+			assert.False(t, generateDriveMemoryPersistence(output, data, pin))
+		}, "validate_recovery_drive_notes", "${{ github.workspace }}/" + driveMemoryMountPathFor("notes")},
 	} {
 		t.Run(test.id, func(t *testing.T) {
 			var output strings.Builder
@@ -114,7 +116,7 @@ func TestRecoveryEnvelopeValidationDoesNotApproveConfiguredDriveAliases(t *testi
 		},
 	}
 	var output strings.Builder
-	generateRecoveryEnvelopeValidationStep(&output, "test_guard", data, func(name string) string { return name + "@pin" })
+	generateRecoveryEnvelopeValidationStep(&output, "test_guard", "test upload", data, func(name string) string { return name + "@pin" })
 	assert.Contains(t, output.String(), "GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'")
 	assert.NotContains(t, output.String(), driveMemoryMountPathFor("notes"))
 }

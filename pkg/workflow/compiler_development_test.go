@@ -87,8 +87,8 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, result.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, result.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	var steps strings.Builder
-	generateCacheMemorySteps(&steps, result)
-	generateCacheSteps(diagnosticSink{}, &steps, result, false, compiler.dryRunEffects().ReadOnlyCacheMode)
+	newJobBuilderCompiler().generateCacheMemorySteps(&steps, result)
+	newJobBuilderCompiler().generateCacheSteps(diagnosticSink{}, &steps, result, false, compiler.dryRunEffects().ReadOnlyCacheMode)
 	assert.Contains(t, steps.String(), "actions/cache/restore@")
 	assert.NotContains(t, steps.String(), "actions/cache@")
 	steps.Reset()
@@ -195,13 +195,13 @@ func TestDevelopmentConclusion(t *testing.T) {
 			}
 			normal, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
-			require.Contains(t, strings.Join(normal.Steps, ""), "Update reaction comment with completion status")
-			require.Contains(t, strings.Join(normal.Steps, ""), "Log detection run")
-			require.Contains(t, strings.Join(normal.Steps, ""), "Report failed jobs")
+			require.Contains(t, strings.Join(normal.stepFragments(), ""), "Update reaction comment with completion status")
+			require.Contains(t, strings.Join(normal.stepFragments(), ""), "Log detection run")
+			require.Contains(t, strings.Join(normal.stepFragments(), ""), "Report failed jobs")
 			compiler.dryRun = true
 			job, err := compiler.buildConclusionJob(compiler.dryRunWorkflowData(data), "agent", nil)
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			for _, flag := range []string{"GH_AW_FAILURE_REPORT_AS_ISSUE", "GH_AW_NOOP_REPORT_AS_ISSUE", "GH_AW_MISSING_TOOL_CREATE_ISSUE", "GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE"} {
 				assert.Contains(t, steps, flag+`: "false"`)
 			}
@@ -260,7 +260,7 @@ func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: !detection}},
 		}
 		var normal strings.Builder
-		generateCacheMemorySteps(&normal, data)
+		newJobBuilderCompiler().generateCacheMemorySteps(&normal, data)
 		if detection {
 			assert.Contains(t, normal.String(), "actions/cache/restore@")
 		} else {
@@ -268,7 +268,7 @@ func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 		}
 		dryData := NewFileCompiler(CompilerOptions{DryRun: true}).dryRunWorkflowData(data)
 		var steps strings.Builder
-		generateCacheMemorySteps(&steps, dryData)
+		newJobBuilderCompiler().generateCacheMemorySteps(&steps, dryData)
 		generateDriveMemorySteps(&steps, dryData, getActionPin)
 		assert.Contains(t, steps.String(), "actions/cache/restore@")
 		assert.NotContains(t, steps.String(), "actions/cache@")

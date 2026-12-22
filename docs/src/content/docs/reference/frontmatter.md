@@ -739,7 +739,7 @@ observability:
 
 The separate metrics setting is honored by gh-aw's in-process metrics exporter. Child engines and the MCP gateway retain their own exporter configuration and do not honor it.
 
-`workload-identity` supports `google` or `azure`. Azure requires `azure-tenant-id` and `azure-client-id` UUIDs and uses the pinned Azure Monitor scope for `azure-cloud`, which accepts `public`, `usgovernment`, or `china` and defaults to `public`. Azure trace and metrics endpoints must use HTTPS Azure Monitor ingestion hosts, except loopback HTTP collectors. Static OTLP headers remain supported; when no Authorization header is present, gh-aw adds the exchanged identity token and preserves an existing Authorization header. The token is exchanged once per job and not refreshed, so exports from jobs that outlast it (typically 60–90 minutes) fail with HTTP 401.
+`workload-identity` supports `google` or `azure`. Azure requires `azure-tenant-id` and `azure-client-id` UUIDs and uses the pinned Azure Monitor scope for `azure-cloud`, which accepts `public`, `usgovernment`, or `china` and defaults to `public`. Azure trace and metrics endpoints must use HTTPS Azure Monitor ingestion hosts, except loopback HTTP collectors. Static OTLP headers remain supported; when no Authorization header is present, gh-aw adds the exchanged identity token and preserves an existing Authorization header. The Azure token is refreshed before expiry, and once after HTTP 401, in steps that can request GitHub OIDC tokens; the agent sandbox and MCP servers cannot refresh it. See [Azure workload identity](/gh-aw/reference/open-telemetry/#azure-workload-identity-federation).
 
 `attributes` adds custom span attributes, and `resource-attributes` appends OTel resource attributes; these are exported to external backends and are not secret-safe, so use only static strings or expressions there, never `secrets.*` or `vars.*`. See the [OpenTelemetry guide](/gh-aw/reference/open-telemetry/) and [attribute reference](/gh-aw/reference/open-telemetry-attributes/).
 
@@ -793,6 +793,8 @@ Omitted runtimes use the defaults above. Runtimes from imported shared workflows
 `runtimes.node.version` also sets Node.js for npm-based engine installation steps, including when the value is inherited from an import.
 
 If Go is required and `runtimes.go.version` is omitted, setup uses `go-version-file: go.mod` when the repository has a root `go.mod` and the workflow checks out that repository at the workspace root without an explicit ref. Otherwise the default version applies. An explicit `runtimes.go.version` takes precedence.
+
+Go setup reads only the workspace root, not the directory marked as the primary checkout. If the primary repository is under `src`, setup ignores `src/go.mod`. Checking out another repository under `src` leaves the root `go.mod` available, but replacing the root with that repository makes setup use the default version.
 
 ### `run-install-scripts`
 

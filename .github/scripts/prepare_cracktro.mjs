@@ -5,20 +5,39 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const RELEASE = "v0.6.0";
-const REVISION = "0ea45e8d8022d235ef9dbf2a74920e9613e4cac3";
-const SHA256 = "fdbc9d68715073bc12e6389d975195a980f4286d8b14bdda36665eeca57a86d7";
+const RELEASE = "v0.11.0";
+const REVISION = "132d157eeff983f9938e83f1613a31bcc40b69e8";
+const SHA256 = "829de98c95eb5268db1a74a5f6965ce1bb090e75dd4cfdee0dcdfa603f629eab";
 const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
 const WORKFLOW_SKILL = join(ROOT, ".pi/skills/cracktro");
-const RUNTIME = ["runtime.js", "runtime.d.ts", "sim.js", "pipeline.js", "plot.js", "knobs.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
+const RUNTIME = [
+  "runtime.js",
+  "runtime.d.ts",
+  "protocol.js",
+  "measurements.js",
+  "sim.js",
+  "pipeline.js",
+  "plot.js",
+  "knobs.js",
+  "pdf.js",
+  "debug.js",
+  "diagnose.js",
+  "fonts/MonaspaceNeonVF.woff",
+  "fonts/MonaspaceNeonVF.pdf.json",
+  "fonts/Monaspace-LICENSE.txt",
+  "assets/avatars/mona.jpg",
+  "assets/avatars/ducky.jpg",
+];
+const MONA_PDF = "fonts/MonaSansVF.pdf.json";
 const REQUIRED = [
   "SKILL.md",
   "LICENSE",
   "release.mjs",
   "sim.mjs",
   ...RUNTIME.map(file => `engine/${file}`),
+  `engine/${MONA_PDF}`,
   "build/integration.js",
   "build/slides.js",
   "build/voiceFingerprint.js",
@@ -75,14 +94,16 @@ export function refreshSkill() {
   return WORKFLOW_SKILL;
 }
 
-export function prepareCracktro(skill = ensureCracktro(), deck = join(ROOT, "docs/public/cracktro")) {
+export function prepareCracktro(skill = ensureCracktro(), publicDir = join(ROOT, "docs/public")) {
   const { stampRuntime } = require(join(skill, "release.mjs"));
-  for (const [source, target] of [...RUNTIME.map(file => [`engine/${file}`, file]), ["LICENSE", "cracktro-LICENSE.txt"]]) {
-    const dest = join(deck, target);
+  // PDF export resolves each font's companion next to its web font, including the site's shared Mona Sans.
+  const assets = [...RUNTIME.map(file => [`engine/${file}`, `cracktro/${file}`]), ["LICENSE", "cracktro/cracktro-LICENSE.txt"], [`engine/${MONA_PDF}`, MONA_PDF]];
+  for (const [source, target] of assets) {
+    const dest = join(publicDir, target);
     mkdirSync(dirname(dest), { recursive: true });
     const partial = `${dest}.${process.pid}-${randomBytes(6).toString("hex")}.partial`;
     try {
-      if (target === "runtime.js") writeFileSync(partial, stampRuntime(readFileSync(join(skill, source), "utf8"), RELEASE));
+      if (source === "engine/runtime.js") writeFileSync(partial, stampRuntime(readFileSync(join(skill, source), "utf8"), RELEASE));
       else copyFileSync(join(skill, source), partial);
       renameSync(partial, dest);
     } finally {

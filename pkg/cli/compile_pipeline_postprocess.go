@@ -62,6 +62,7 @@ func runPostProcessing(
 		}
 	}
 
+	compiler.FinishWorkerBatch()
 	// Prune stale gh-aw-actions entries before saving
 	pruneStaleActionCacheEntries(compiler, actionCache)
 
@@ -114,7 +115,7 @@ func runPostProcessingForDirectory(
 	// Keep invoking generators for empty workflowDataList so stale generated files are cleaned up.
 	if !config.NoEmit && config.usesDefaultWorkflowDir() {
 		absWorkflowDir := getAbsoluteWorkflowDir(workflowsDir, gitRoot)
-		if err := generateMaintenanceWorkflowWrapper(ctx, compiler, workflowDataList, policies, absWorkflowDir, gitRoot, config.Verbose, config.Strict, config.NoLogo); err != nil {
+		if err := generateMaintenanceWorkflowWrapper(ctx, compiler, workflowDataList, policies, absWorkflowDir, gitRoot, config); err != nil {
 			if config.Strict {
 				return err
 			}
@@ -138,6 +139,7 @@ func runPostProcessingForDirectory(
 		}
 	}
 
+	compiler.FinishWorkerBatch()
 	// Prune stale gh-aw-actions entries before saving
 	pruneStaleActionCacheEntries(compiler, actionCache)
 

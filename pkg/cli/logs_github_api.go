@@ -28,7 +28,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var logsGitHubAPILog = logger.New("cli:logs_github_api")
@@ -78,8 +78,10 @@ func buildCreatedFilter(startDate, endDate, beforeDate string) string {
 }
 
 func fetchRunEvidence(ctx context.Context, repo, message, endpoint string) ([]byte, error) {
+	// The result is JSON that callers parse and cache, so capture stdout only;
+	// gh warnings on stderr must not be spliced into the payload.
 	if repo == "" {
-		return workflow.RunGHCombinedContext(ctx, message, "api", "repos/{owner}/{repo}/"+endpoint, "--paginate", "--slurp")
+		return ghcli.RunGHContext(ctx, message, "api", "repos/{owner}/{repo}/"+endpoint, "--paginate", "--slurp")
 	}
 	ownerRepo, _ := repoutil.NormalizeRepoForAPI(repo)
 	for part := range strings.SplitSeq(ownerRepo, "/") {
@@ -91,7 +93,7 @@ func fetchRunEvidence(ctx context.Context, repo, message, endpoint string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	return workflow.RunGHCombinedContext(ctx, message, args...)
+	return ghcli.RunGHContext(ctx, message, args...)
 }
 
 type jobDetailsTarget struct {
@@ -337,8 +339,9 @@ func fetchAndCacheWorkflowRunMetadata(ctx context.Context, currentRun WorkflowRu
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatVerboseMessage("Executing: gh "+strings.Join(args, " ")))
 	}
-	output, err := workflow.RunGHCombinedContext(ctx, "Fetching run metadata...", args...)
+	output, err := ghcli.RunGHContext(ctx, "Fetching run metadata...", args...)
 	if err != nil {
+		output = workflowRunMetadataDiagnostics(output, err)
 		return WorkflowRun{}, classifyWorkflowRunMetadataError(currentRun.DatabaseID, err, output)
 	}
 	run, err := parseWorkflowRunAPIResponse(output)
@@ -512,7 +515,7 @@ func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun
 		if cmdCtx == nil {
 			cmdCtx = context.Background()
 		}
-		cmd := workflow.ExecGHContext(cmdCtx, args...)
+		cmd := ghcli.ExecGHContext(cmdCtx, args...)
 		// Keep stderr out of the JSON payload: gh warnings would otherwise break
 		// json.Unmarshal and be persisted into the workflow-run cache.
 		commandStdout, commandStderr, err := runCommandSeparateStreams(cmd)

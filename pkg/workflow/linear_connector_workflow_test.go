@@ -160,7 +160,9 @@ func TestLinearConnectorWorkflowRejections(t *testing.T) {
 		{"read-as-effect", "safe-outputs:\n  linear-get-issue:\n", "unknown safe-output"},
 		{"context", "context:\n  linear: {}\n", "context.linear is unsupported"},
 		{"legacy-token", "safe-outputs:\n  linear-token: '${{ secrets.LINEAR_API_KEY }}'\n", "connector operation option"},
-		{"legacy-target", "safe-outputs:\n  linear-add-comment: {target: ENG-123}\n", "unknown connector operation option"},
+		{"legacy-target", "safe-outputs:\n  linear-add-comment: {target: ENG-123}\n", `"target" is a legacy native option: bind the reviewed lowercase UUID in the connector import issues input`},
+		{"legacy-team", "safe-outputs:\n  linear-create-issue: {team-id: '${{ vars.LINEAR_TEAM_ID }}', max: 1}\n", `"team-id" is a legacy native option: bind the reviewed lowercase UUID in the connector import teams input`},
+		{"legacy-update-field", "safe-outputs:\n  linear-update-issue: {title: true}\n", "select linear-update-issue-title, linear-update-issue-body or linear-update-issue instead"},
 		{"legacy-toolsets", "tools:\n  linear: {toolsets: issues}\n", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {

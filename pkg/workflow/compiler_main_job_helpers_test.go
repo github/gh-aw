@@ -142,7 +142,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				"report":  map[string]any{"needs": []string{"release"}},
 			},
 			Prompt: PromptConfig{MarkdownContent: "${{ needs.release.outputs.id }}"},
-			Steps:  "run: echo ${{ needs.middle.result }}",
+			Steps:  testSteps(t, "run: echo ${{ needs.middle.result }}"),
 			Engine: &EngineConfig{
 				Env: map[string]string{"REPORT": "${{ needs.report.result }}"},
 			},
@@ -163,7 +163,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 						"publish": map[string]any{"needs": []any{job}},
 					},
 					Prompt: PromptConfig{MarkdownContent: "${{ needs.publish.outputs.id }}"},
-					Steps:  "run: echo ${{ needs.publish.result }}",
+					Steps:  testSteps(t, "run: echo ${{ needs.publish.result }}"),
 					Engine: &EngineConfig{
 						Env: map[string]string{"PUBLISH": "${{ needs.publish.result }}"},
 					},
@@ -493,9 +493,9 @@ func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("inferred grants are local to the job", func(t *testing.T) {
 		data := &WorkflowData{
 			Permissions: permissions.NewContentsRead(),
-			PreSteps:    "pre-steps:\n- run: gh issue list",
+			PreSteps:    testSteps(t, "pre-steps:\n- run: gh issue list"),
 		}
-		perms, err := NewCompiler().buildMainJobPermissions(data)
+		perms, err := NewCompiler().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		level, ok := perms.Get(PermissionIssues)
 		require.True(t, ok)
@@ -509,7 +509,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		data := &WorkflowData{
 			Permissions: permissions.NewContentsRead(),
 		}
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.Contains(t, perms.RenderToYAML(), "contents")
 	})
@@ -517,12 +517,11 @@ func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("write gh command returns error", func(t *testing.T) {
 		c := NewCompiler()
 		// Use a pre-step containing a gh write command to trigger the guard.
-		// extractRunScriptsFromSectionYAML expects the YAML wrapped in the section key.
 		data := &WorkflowData{
 			Permissions: permissions.NewContentsRead(),
-			PreSteps:    "pre-steps:\n- name: bad step\n  run: gh issue create --title oops",
+			PreSteps:    testSteps(t, "pre-steps:\n- name: bad step\n  run: gh issue create --title oops"),
 		}
-		_, err := c.buildMainJobPermissions(data)
+		_, err := c.buildMainJobPermissions(data, false)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "write operations are not permitted")
 		require.ErrorContains(t, err, "gh issue create")
@@ -532,9 +531,9 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
 			Permissions: permissions.NewEmpty(),
-			PreSteps:    "pre-steps:\n- name: read step\n  run: gh issue list",
+			PreSteps:    testSteps(t, "pre-steps:\n- name: read step\n  run: gh issue list"),
 		}
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		_, ok := perms.Get(PermissionIssues)
 		assert.False(t, ok)
@@ -547,7 +546,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewContentsRead()
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 		assert.Contains(t, perms.RenderToYAML(), "contents: read")
@@ -559,7 +558,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewEmpty()
-		_, err = c.buildMainJobPermissions(data)
+		_, err = c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 	})
 
@@ -571,7 +570,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewContentsRead()
 		data.Graders.Graders["loops"].Enabled = &disabled
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 	})

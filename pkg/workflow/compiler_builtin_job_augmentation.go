@@ -72,9 +72,19 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 			ensureBuiltinSetupContentsRead(job)
 		}
 
-		job.insertActivationStepsBeforeArtifactStaging(regularSteps)
-		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.compileState.features.admission)
-		job.insertLegacySteps(0, setupSteps)
+		if len(preSteps) > 0 {
+			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, preSteps); err != nil {
+				return err
+			}
+		}
+		if len(regularSteps) > 0 {
+			if err := job.steps.Fill(job.Name, activationContentSlot, regularSteps); err != nil {
+				return err
+			}
+		}
+		if err := job.steps.Insert(job.Name, 0, setupSteps); err != nil {
+			return err
+		}
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
 	}
 
@@ -140,23 +150,6 @@ func (c *compilation) extractOptionalBuiltinJobSteps(field, jobName string, conf
 		return nil, fmt.Errorf("%s for built-in job '%s' could not be processed: %w. Check that %s is an array of valid step objects", field, jobName, err, field)
 	}
 	return steps, nil
-}
-
-func (job *Job) insertActivationStepsBeforeArtifactStaging(activationSteps []string) {
-	if len(activationSteps) == 0 || job.Name != string(constants.ActivationJobName) {
-		return
-	}
-
-	insertIdx := len(job.Steps)
-	for i, step := range job.Steps {
-		if strings.Contains(step, "name: "+constants.ActivationStageAmbientFoldersStepName) ||
-			strings.Contains(step, "name: "+constants.ActivationUploadArtifactStepName) {
-			insertIdx = i
-			break
-		}
-	}
-
-	job.insertLegacySteps(insertIdx, activationSteps)
 }
 
 func normalizeBuiltinJobAlias(jobName string) string {
@@ -243,6 +236,13 @@ func parseBuiltinJobAugmentation(jobName, targetJobName string, rawConfig any) (
 	configMap, ok := rawConfig.(map[string]any)
 	if !ok {
 		return builtinJobAugmentation{}, nil, fmt.Errorf("jobs.%s expects an object, got %T. Example: jobs:\n  %s:\n    runs-on: ubuntu-latest", jobName, rawConfig, jobName)
+	}
+	for _, field := range []string{
+		"container", "services", "defaults", "snapshot", "cancel-timeout-minutes", "cache-mode",
+	} {
+		if _, ok := configMap[field]; ok {
+			return builtinJobAugmentation{}, nil, fmt.Errorf("jobs.%s.%s is not supported on built-in jobs; use a custom job", jobName, field)
+		}
 	}
 	needs, err := extractBuiltinJobNeedsAugmentation(jobName, configMap)
 	if err != nil {

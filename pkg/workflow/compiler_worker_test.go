@@ -70,6 +70,16 @@ func compilerFields(t *testing.T) []reflect.StructField {
 	require.True(t, ok)
 	var fields []reflect.StructField
 	for _, field := range reflect.VisibleFields(host) {
+		if field.Name == "buildSettings" {
+			for _, setting := range reflect.VisibleFields(field.Type) {
+				if setting.Name == "bound" || setting.Name == "workflowStrictMode" {
+					continue
+				}
+				setting.Index = append([]int{field.Index[0], field.Index[1]}, setting.Index...)
+				fields = append(fields, setting)
+			}
+			continue
+		}
 		if field.Name == inputs.Name || len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != inputs.Index[0]) {
 			continue
 		}
@@ -82,6 +92,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 	host := newOwnershipTestCompiler(t)
 	host.worker = &deferredWorkflowOutput{}
 	host.writer = host.worker
+	host.federatedMintPin = "old"
 	host.warningCount = 3
 	host.featureUsage["old"] = 2
 	host.tipsShown["old"] = true
@@ -124,7 +135,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 				} else {
 					require.True(t, b.IsZero(), "inspection inherited %s", name)
 				}
-			case "fileTracker", "importRequestBound", "priorManifests", "permissionWarningShown", "allowedDomainsCache":
+			case "fileTracker", "importRequestBound", "federatedMintPin", "priorManifests", "permissionWarningShown", "allowedDomainsCache":
 				require.True(t, b.IsZero(), "inherited host state %s", name)
 			case "ctx", "markdownPath", "workflowIdentifier", "repositorySlug", "workflowReads", "batchState":
 				// Check these together for each caller below.
@@ -165,6 +176,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 
 func TestCompilerWorkerFieldOwnership(t *testing.T) {
 	parent := newOwnershipTestCompiler(t)
+	parent.federatedMintPin = "old"
 	worker := parent.CloneForWorker()
 	src, dst := reflect.ValueOf(parent).Elem(), reflect.ValueOf(worker).Elem()
 	for _, field := range compilerFields(t) {
@@ -208,7 +220,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 		case "batchState":
 			require.Equal(t, newBatchState(), worker.batchState)
 			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "importRequestBound":
+		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "importRequestBound", "federatedMintPin":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)

@@ -176,23 +176,29 @@ func (s *gitLedgerStore) gitWithFailure(ctx context.Context, network bool, input
 	}
 }
 
+func (s *gitLedgerStore) gitCommand(ctx context.Context, args ...string) *exec.Cmd {
+	base := []string{"-c", "credential.helper=", "-c", "core.hooksPath=" + os.DevNull, "-c", "http.followRedirects=false",
+		"-c", "fetch.fsckObjects=true", "--git-dir", s.dir}
+	command := exec.CommandContext(ctx, "git", append(base, args...)...)
+	configureGitProcess(command)
+	command.WaitDelay = time.Second
+	command.Env = s.baseEnv
+	command.Stderr = io.Discard
+	return command
+}
+
 func (s *gitLedgerStore) gitAttempt(ctx context.Context, network bool, input []byte, args ...string) ([]byte, gitFailure, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	output := &limitedOutput{limit: gitOutputBytes, cancel: cancel}
 	diagnostic := &boundedDiagnostic{limit: 1024 * 1024}
-	base := []string{"-c", "credential.helper=", "-c", "core.hooksPath=" + os.DevNull, "-c", "http.followRedirects=false",
-		"-c", "fetch.fsckObjects=true", "--git-dir", s.dir}
-	command := exec.CommandContext(ctx, "git", append(base, args...)...)
-	command.Env = s.baseEnv
-	command.Stderr = io.Discard
+	command := s.gitCommand(ctx, args...)
 	if network {
 		command.Env = s.networkEnv
 		command.Stderr = diagnostic
 	}
 	command.Stdin = bytes.NewReader(input)
 	command.Stdout = output
-	command.WaitDelay = time.Second
 	if err := command.Run(); err != nil || output.exceeded {
 		status := "transport"
 		var exitErr *exec.ExitError
@@ -308,12 +314,9 @@ func (s *gitLedgerStore) object(ctx context.Context, oid, kind string) ([]byte, 
 	ctx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
 	defer cancel()
 	output := &limitedOutput{limit: gitMaxObjectBytes + gitObjectHeaderMax + 2, cancel: cancel}
-	command := exec.CommandContext(ctx, "git", "-c", "credential.helper=", "-c", "core.hooksPath="+os.DevNull, "-c", "http.followRedirects=false",
-		"-c", "fetch.fsckObjects=true", "--git-dir", s.dir, "cat-file", "--batch")
-	command.Env = s.baseEnv
+	command := s.gitCommand(ctx, "cat-file", "--batch")
 	command.Stdin = strings.NewReader(oid + "\n")
-	command.Stdout, command.Stderr = output, io.Discard
-	command.WaitDelay = time.Second
+	command.Stdout = output
 	runErr := command.Run()
 	data := output.buffer.Bytes()
 	end := bytes.IndexByte(data, '\n')

@@ -8,26 +8,18 @@ package workflow
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/subagentrouting"
 )
 
 var subagentRoutingLog = logger.New("workflow:model_routing_subagents")
-
-const (
-	maxRoutedSubAgentRoles      = 16
-	maxRoutedSubAgentRoleLength = 128
-)
-
-var routedSubAgentRolePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/-]*$`)
 
 type inlineSubAgentRoutingInfo struct {
 	name        string
@@ -69,10 +61,6 @@ func isMatchingAutoSubagentModel(model, provider string) bool {
 	return strings.EqualFold(strings.TrimSpace(id), "auto") && canonicalSubagentProvider(prefix) == provider
 }
 
-func isValidRoutedSubAgentRole(role string) bool {
-	return role != "" && !strings.EqualFold(role, "main") && len(role) <= maxRoutedSubAgentRoleLength && routedSubAgentRolePattern.MatchString(role)
-}
-
 func hasRoutedSubAgentPrompt(agent inlineSubAgentRoutingInfo, engineID string) bool {
 	// Activation replaces the description on Copilot and Claude; Codex requires a body at launch.
 	needsBody := !strings.EqualFold(engineID, string(constants.PiEngine))
@@ -83,29 +71,31 @@ func hasRoutedSubAgentPrompt(agent inlineSubAgentRoutingInfo, engineID string) b
 // role collisions with agents that use the router.
 func inlineSubAgentRoutingMetadata(input engineInput) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals || len(data.SubAgents()) == 0 {
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals {
 		return nil
 	}
-	agents := make([]inlineSubAgentRoutingInfo, 0, len(data.SubAgents()))
-	for _, agent := range data.SubAgents() {
-		parsed, err := parser.ExtractFrontmatterFromContent(agent.Content)
+	subAgents := data.SubAgents()
+	if len(subAgents) == 0 {
+		return nil
+	}
+	engine := data.EngineConfig()
+	useStem := engine != nil && strings.EqualFold(engine.ID, string(constants.CodexEngine))
+	agents := make([]inlineSubAgentRoutingInfo, 0, len(subAgents))
+	for _, agent := range subAgents {
+		decl, err := agent.Declaration()
 		if err != nil {
 			continue
 		}
-		rawModel, _ := parsed.Frontmatter["model"].(string)
 		role := agent.Name
-		if data.EngineConfig() == nil || !strings.EqualFold(data.EngineConfig().ID, string(constants.CodexEngine)) {
-			if explicitName, ok := parsed.Frontmatter["name"].(string); ok && strings.TrimSpace(explicitName) != "" {
-				role = strings.TrimSpace(explicitName)
-			}
+		if decl.Name != "" && !useStem {
+			role = decl.Name
 		}
-		description, _ := parsed.Frontmatter["description"].(string)
 		agents = append(agents, inlineSubAgentRoutingInfo{
 			name:        agent.Name,
 			role:        role,
-			model:       strings.TrimSpace(rawModel),
-			description: strings.TrimSpace(description),
-			body:        strings.TrimSpace(parsed.Markdown),
+			model:       decl.Model,
+			description: decl.Description,
+			body:        decl.Body,
 		})
 	}
 	return agents
@@ -134,103 +124,6 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 	return slices.Equal(entries, getBuiltinOnlyAliasMap()["auto"])
 }
 
-// implicitRoutedInlineSubAgentsWithCache admits automatic and size-alias
-// prompts for staging. Explicit router roles always have priority.
-func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *actioncache.ActionCache) []inlineSubAgentRoutingInfo {
-	data := engineSettings(input)
-	if data == nil || data.EngineConfig() == nil || data.EngineConfig().ModelRoutingDisabled {
-		return nil
-	}
-	agents := inlineSubAgentRoutingMetadata(data)
-	if len(agents) == 0 {
-		return nil
-	}
-	provider, err := subagentRoutingWorkflowEligibility(data, data.EngineConfig().ID, nil)
-	if err != nil {
-		return nil
-	}
-	roleCounts := make(map[string]int, len(agents))
-	explicitCount := 0
-	for _, agent := range agents {
-		roleCounts[agent.role]++
-		if isReservedRouterModelName(agent.model) {
-			explicitCount++
-		}
-	}
-	remaining := maxRoutedSubAgentRoles - explicitCount
-	if remaining <= 0 {
-		return nil
-	}
-	// If implicit sub-agents are what would activate the router sidecar, verify the
-	// synthesized image manifest first so legacy image selectors (--image-registry,
-	// ssl-bump, unpinned AWF versions) roll back cleanly instead of failing compile.
-	if !isModelRoutingEnabled(data) && explicitCount == 0 {
-		if err := validateSandboxAgentImagesForSidecarWithCache(data, true, cache); err != nil {
-			return nil
-		}
-	}
-	// Preserve auto's existing slots before admitting size aliases. Within
-	// each group use the same filename order as stage_routing_subagents.cjs.
-	slices.SortFunc(agents, func(a, b inlineSubAgentRoutingInfo) int {
-		aSize, bSize := sizeAliasMode(a.model) != "", sizeAliasMode(b.model) != ""
-		if aSize != bSize {
-			if aSize {
-				return 1
-			}
-			return -1
-		}
-		return strings.Compare(a.name, b.name)
-	})
-	autoEnabled := isDirectAutoAliasUnshadowed(data.ModelPolicy().Aliases)
-	var admitted []inlineSubAgentRoutingInfo
-	for _, agent := range agents {
-		if len(admitted) >= remaining {
-			break
-		}
-		isAuto := autoEnabled && isMatchingAutoSubagentModel(agent.model, provider)
-		if !isAuto && routableSizeAlias(data, agent.model) == "" {
-			continue
-		}
-		if !isValidRoutedSubAgentRole(agent.role) || roleCounts[agent.role] > 1 || !hasRoutedSubAgentPrompt(agent, data.EngineConfig().ID) {
-			continue
-		}
-		admitted = append(admitted, agent)
-	}
-	return admitted
-}
-
-// hasRoutedInlineSubAgentsWithCache reports whether any inline sub-agent is staged for
-// router-backed selection (explicit router values or eligible implicit aliases).
-func hasRoutedInlineSubAgentsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
-	data := engineSettings(input)
-	return hasExplicitRoutedInlineSubAgents(data) || len(implicitRoutedInlineSubAgentsWithCache(data, cache)) > 0
-}
-
-func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
-	return routedInlineSubAgentRolesWithCache(data, nil)
-}
-
-func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *actioncache.ActionCache) map[string]string {
-	roles := make(map[string]string)
-	for _, agent := range implicitRoutedInlineSubAgentsWithCache(data, cache) {
-		roles[agent.name] = agent.role
-	}
-	autoProvider := ""
-	if data.Engine != nil && !data.Engine.ModelRoutingDisabled &&
-		isDirectAutoAliasUnshadowed(data.ModelPolicy.Aliases) && hasAWFRouterSidecarWithCache(data, cache) {
-		if provider, err := subagentRoutingProvider(data, data.Engine.ID); err == nil {
-			autoProvider = provider
-		}
-	}
-	for _, agent := range inlineSubAgentRoutingMetadata(data) {
-		if isReservedRouterModelName(agent.model) ||
-			(autoProvider != "" && isMatchingAutoSubagentModel(agent.model, autoProvider) && isValidRoutedSubAgentRole(agent.role)) {
-			roles[agent.name] = agent.role
-		}
-	}
-	return roles
-}
-
 // hasAWFRouterSidecar reports whether the workflow needs the AWF router
 // sidecar and its closed router image pin (either for the main agent or for
 // routed inline sub-agents).
@@ -240,7 +133,7 @@ func hasAWFRouterSidecar(data *EngineRun) bool {
 
 func hasAWFRouterSidecarWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
-	return isModelRoutingEnabled(data) || hasRoutedInlineSubAgentsWithCache(data, cache)
+	return isModelRoutingEnabled(data) || bindInlineRouting(data, "", cache).Sidecar
 }
 
 func inlineSubAgentNames(data *WorkflowData) map[string]struct{} {
@@ -520,65 +413,111 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 	return provider, nil
 }
 
-// validateSubagentModelRouting enforces the single compiler-side eligibility
-// contract for inline sub-agents that declare `router` or `router/*`.
+type inlineRouting struct {
+	subagentrouting.Decision
+	provider string
+	err      error
+}
+
 func validateSubagentModelRouting(input engineInput, engineName string) error {
-	data := engineSettings(input)
+	return bindInlineRouting(engineSettings(input), engineName, nil).err
+}
+
+func bindInlineRouting(data *EngineRun, engineName string, cache *actioncache.ActionCache) inlineRouting {
 	agents := inlineSubAgentRoutingMetadata(data)
-	var routed []inlineSubAgentRoutingInfo
-	roleCounts := make(map[string]int, len(agents))
-	for _, agent := range agents {
-		roleCounts[agent.role]++
-		if isReservedRouterModelName(agent.model) {
-			routed = append(routed, agent)
+	main := isModelRoutingEnabled(data)
+	if len(agents) == 0 {
+		return inlineRouting{Decision: subagentrouting.Decision{Sidecar: main}}
+	}
+	cfg := data.EngineConfig()
+	if engineName == "" && cfg != nil {
+		engineName = cfg.ID
+	}
+	provider, eligibility := subagentRoutingWorkflowEligibility(data, engineName, nil)
+	implicitProvider, implicitEngine := provider, engineName
+	in := subagentrouting.Inputs{MainRouted: main, EligibilityError: eligibility}
+	if cfg != nil {
+		in.Disabled = cfg.ModelRoutingDisabled
+		// Explicit requests validate against the launcher. Optional routing
+		// needs support on the configured ID, not just its prefix match.
+		if cfg.ID != engineName {
+			implicitEngine = cfg.ID
+			var configuredErr error
+			implicitProvider, configuredErr = subagentRoutingWorkflowEligibility(data, cfg.ID, nil)
+			in.Disabled = in.Disabled || configuredErr != nil
 		}
+	}
+	auto := isDirectAutoAliasUnshadowed(data.ModelPolicy().Aliases)
+	// A running router can serve auto roles even on versions too old to stage prompts.
+	if cfg != nil && auto && !in.Disabled && implicitProvider == "" {
+		if p, err := subagentRoutingProvider(data, cfg.ID); err == nil {
+			implicitProvider = p
+		}
+	}
+	facts := make([]subagentrouting.Agent, len(agents))
+	var explicit, implicit bool
+	for i, agent := range agents {
 		for name, exp := range data.Experiments().Experiments {
 			if slices.ContainsFunc(exp.Variants, isReservedRouterModelName) &&
 				RewriteExperimentsReferenceForDownstreamJobs(agent.model, map[string][]string{name: exp.Variants}) != agent.model {
-				return NewValidationError("sub-agent model", agent.model, "router values are not supported as sub-agent experiment variants",
-					"Declare a literal router value or use concrete model variants.")
+				return inlineRouting{err: NewValidationError("sub-agent model", agent.model, "router values are not supported as sub-agent experiment variants",
+					"Declare a literal router value or use concrete model variants.")}
 			}
 		}
-	}
-	if len(routed) == 0 {
-		return nil
-	}
-	if _, err := subagentRoutingWorkflowEligibility(data, engineName, nil); err != nil {
-		return err
-	}
-	if engineName == "" {
-		engineName = data.EngineConfig().ID
-	}
-	if len(routed) > maxRoutedSubAgentRoles {
-		return NewValidationError("sub-agents", strconv.Itoa(len(routed)),
-			fmt.Sprintf("sub-agent model routing supports at most %d routed inline sub-agents", maxRoutedSubAgentRoles),
-			fmt.Sprintf("Reduce routed inline sub-agents to %d or fewer, or pin concrete models on some sub-agents.", maxRoutedSubAgentRoles))
-	}
-	for _, agent := range routed {
-		field := fmt.Sprintf("sub-agent %q model", agent.name)
-		if _, err := routerModelMode(field, agent.model); err != nil {
-			return err
+		a := subagentrouting.Agent{Stem: agent.name, Role: agent.role, HasPrompt: hasRoutedSubAgentPrompt(agent, implicitEngine)}
+		switch {
+		case isReservedRouterModelName(agent.model):
+			explicit = true
+			a.Kind = subagentrouting.Explicit
+			a.HasPrompt = hasRoutedSubAgentPrompt(agent, engineName)
+			_, a.ModelError = routerModelMode(fmt.Sprintf("sub-agent %q model", agent.name), agent.model)
+		case auto && isMatchingAutoSubagentModel(agent.model, implicitProvider):
+			implicit = true
+			a.Kind = subagentrouting.Auto
+		case routableSizeAlias(data, agent.model) != "":
+			implicit = true
+			a.Kind = subagentrouting.Size
 		}
-		if strings.EqualFold(agent.role, "main") {
-			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
-				"the sub-agent role name 'main' is reserved for the main agent",
-				"Rename the inline sub-agent to a name other than 'main'.")
-		}
-		if len(agent.role) > maxRoutedSubAgentRoleLength || !routedSubAgentRolePattern.MatchString(agent.role) {
-			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
-				"invalid routed sub-agent role name",
-				fmt.Sprintf("Use a role name of 1 to %d characters starting with a letter or digit and matching [A-Za-z0-9_.:/-].", maxRoutedSubAgentRoleLength))
-		}
-		if roleCounts[agent.role] > 1 {
-			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
-				fmt.Sprintf("duplicate routed sub-agent role name %q", agent.role),
-				"Give each routed inline sub-agent a distinct name.")
-		}
-		if !hasRoutedSubAgentPrompt(agent, engineName) {
-			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.model,
-				"routed inline sub-agents require non-empty instructions for startup classification",
-				"Add instructions after the sub-agent's frontmatter, or pin a concrete model.")
-		}
+		facts[i] = a
 	}
-	return nil
+	// Only optional prompts can withdraw a candidate sidecar on a pin miss.
+	if !main && !explicit && implicit && !in.Disabled && eligibility == nil {
+		in.ImagesAvailable = validateSandboxAgentImagesForSidecarWithCache(data, true, cache) == nil
+	}
+	decision, rejection := subagentrouting.Decide(in, facts)
+	result := inlineRouting{Decision: decision, provider: provider}
+	if rejection != nil {
+		result.err = admissionError(rejection, agents[rejection.Index], facts[rejection.Index].ModelError, eligibility)
+	}
+	return result
+}
+
+func admissionError(r *subagentrouting.Rejection, agent inlineSubAgentRoutingInfo, modelErr, eligibility error) error {
+	switch r.Problem {
+	case subagentrouting.Ineligible:
+		return eligibility
+	case subagentrouting.InvalidModel:
+		return modelErr
+	case subagentrouting.TooMany:
+		return NewValidationError("sub-agents", strconv.Itoa(r.Count),
+			fmt.Sprintf("sub-agent model routing supports at most %d routed inline sub-agents", subagentrouting.MaxRoles),
+			fmt.Sprintf("Reduce routed inline sub-agents to %d or fewer, or pin concrete models on some sub-agents.", subagentrouting.MaxRoles))
+	case subagentrouting.ReservedRole:
+		return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
+			"the sub-agent role name 'main' is reserved for the main agent",
+			"Rename the inline sub-agent to a name other than 'main'.")
+	case subagentrouting.InvalidRole:
+		return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
+			"invalid routed sub-agent role name",
+			fmt.Sprintf("Use a role name of 1 to %d characters starting with a letter or digit and matching [A-Za-z0-9_.:/-].", subagentrouting.MaxRoleLength))
+	case subagentrouting.DuplicateRole:
+		return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
+			fmt.Sprintf("duplicate routed sub-agent role name %q", agent.role),
+			"Give each routed inline sub-agent a distinct name.")
+	case subagentrouting.MissingPrompt:
+		return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.model,
+			"routed inline sub-agents require non-empty instructions for startup classification",
+			"Add instructions after the sub-agent's frontmatter, or pin a concrete model.")
+	}
+	return fmt.Errorf("unknown sub-agent routing rejection: %d", r.Problem)
 }

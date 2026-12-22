@@ -60,7 +60,7 @@ func (c *compilation) generateMembershipCheck(data *WorkflowData, steps []string
 	if hasCommand {
 		steps = append(steps, fmt.Sprintf("        if: steps.%s.outputs.%s == 'true'\n", constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 
 	// Add environment variables for permission check
 	steps = append(steps, "        env:\n")
@@ -90,7 +90,7 @@ func (c *compilation) generateRateLimitCheck(data *WorkflowData, steps []string)
 	rateLimit := data.Triggers.TriggerAccess.RateLimit
 	steps = append(steps, "      - name: Check user rate limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckRateLimitStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 
 	// Add environment variables for rate limit check
 	steps = append(steps, "        env:\n")

@@ -47,7 +47,7 @@ window.CracktroDeck.slide({
       BW = 800,
       MAXB = 28000,
       bx = b => BX + (b / MAXB) * BW,
-      fmt = n => n.toLocaleString("en-US");
+      fmt = n => window.CracktroMeasurements.format({ value: n });
     let g = [svgElement("rect", { class: "ij-card", x: "0", y: "0", width: "1700", height: "360", rx: "16" }), svgElement("text", { class: "ij-h", x: "24", y: "34" }, "WHERE EACH CONTRACT ENDS · BYTES INTO THE FILE · LATEST RUN")];
     g = [g, [svgElement("line", { class: "ij-lim c", x1: String(bx(7500)), y1: "62", x2: String(bx(7500)), y2: "340" }), svgElement("line", { class: "ij-lim x", x1: String(bx(8000)), y1: "62", x2: String(bx(8000)), y2: "340" })]];
     g = [g, [svgElement("text", { class: "ij-lt c", x: String(bx(7500) - 10), y: "56", "text-anchor": "end" }, "7,500 contract"), svgElement("text", { class: "ij-lt x", x: String(bx(8000) + 10), y: "56" }, "8,000 read by Copilot CLI")]];

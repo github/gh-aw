@@ -164,7 +164,7 @@ window.CracktroDeck.slide({
     const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
     const ease = aw.ease;
     const clamp = u => Math.max(0, Math.min(1, u));
-    const fmt = n => Math.round(n).toLocaleString("en-US");
+    const fmt = n => window.CracktroMeasurements.format({ value: Math.round(n) });
     const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
     const text = (el, v) => el.textContent !== v && (el.textContent = v);
     let t0 = null,

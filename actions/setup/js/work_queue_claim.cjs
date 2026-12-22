@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+// @safe-outputs-exempt SEC-005 — target_repo/target-repo in Claim messages must equal the trusted profile effect_scope (assertEffectScope, E004 work_queue_effect_scope_denied); the per-Claim proof is checked by assertAuthorized.
 
 // The Claim plane of the work queue runtime: assignment and safe-output
 // normalization against the trusted Claim scope, the per-Claim execution with
@@ -350,10 +351,10 @@ class ClaimExecution {
     /** The 1-based number of this native effect within its handler factory. */
     this.ordinal = 0;
     /**
-     * The last replay of the running native effect, reused while the queue head is unchanged; null outside an effect.
+     * The last replay, reused while the queue head is unchanged: the Claim pass's (runtime.ledger), else the running native effect's; null otherwise.
      * @type {{previous: any} | null}
      */
-    this.ledger = null;
+    this.ledger = runtime.ledger ?? null;
   }
 
   /** A message normalized inside this execution. @param {unknown} message @returns {Record_} */

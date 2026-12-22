@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.22.0"
+version: "2.23.0"
 status: Draft
-publication_date: "2026-12-16"
+publication_date: "2026-12-21"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.22.0<br>
+**Version**: 2.23.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-16<br>
+**Publication Date**: 2026-12-21<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.22.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.23.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -611,6 +611,17 @@ warnings and are omitted. Retained records preserve their original source
 indices; evals without attempt metadata are selected by run ID. Warning line
 numbers refer to original JSONL lines, including skipped blank or malformed
 lines; JSON result arrays do not supply file line numbers.
+
+An `eval.result` for `routing_quality` or `routing_environment` MAY carry
+`data.observations` only from the `eval` component in the `evals` phase
+with a matching run ID and attempt. The map MUST contain exactly `access`,
+`prereq`, `policy`, `delivery`, `recovered`, `gap`, `progress`, `limit` and
+`noop`. Each value is `YES` (shown), `NO` (not shown in this run's evidence),
+`UNKNOWN` (unreadable or contradictory) or `UNAVAILABLE` (refused).
+Collectors MUST omit incomplete or invalid maps and MUST NOT include
+question text, explanations or trace excerpts. Absence is not a negative
+answer. Only `data.answer` is graded; these [diagnostics](/gh-aw/reference/adaptive-routing/#reading-the-observations)
+MUST NOT create additional events, affect counts or guide model selection.
 
 **T-UAS-060 — Publication boundary.** Both persisted canonical agent events and
 the unified session MUST apply the artifact secret/add-mask policy before JSON
@@ -3295,6 +3306,10 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.23.0 - Draft (2026-12-21)
+
+- **Added**: Optional diagnostic observations on the adaptive routing judge's `eval.result` without changing grading or serialization-format version 1.
 
 ### Version 2.22.0 - Draft (2026-12-16)
 

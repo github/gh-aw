@@ -46,7 +46,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
-	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}"))
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}")).steps
 	var compiled struct {
 		Steps []struct {
 			ID  string
@@ -157,7 +157,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.Equal(t, `"true"`, job.Env["GH_AW_WORK_QUEUE_ENABLED"])
 	require.Equal(t, strconv.Quote(constants.WorkQueueSnapshotPath), job.Env["GH_AW_WORK_QUEUE_SNAPSHOT"])
 	require.Empty(t, job.Strategy)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, `await main("prepare-claim-adapter");`)
 	require.Contains(t, steps, "steps.claim_adapter_context.outputs.active == 'true'")
 	require.Contains(t, steps, "work-queue-claim-adapter-custom-0")
@@ -176,14 +176,14 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 		isolated := jobs.jobs[name]
 		require.Len(t, isolated.Outputs, 1)
 		require.Empty(t, isolated.Strategy)
-		require.Contains(t, strings.Join(isolated.Steps, ""), `GH_AW_CLAIM_ADAPTER_INDEX: "0"`)
+		require.Contains(t, strings.Join(isolated.stepFragments(), ""), `GH_AW_CLAIM_ADAPTER_INDEX: "0"`)
 		var compiled struct {
 			Steps []struct {
 				ID  string
 				Env map[string]string
 			}
 		}
-		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(isolated.Steps, "")), &compiled))
+		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(isolated.stepFragments(), "")), &compiled))
 		var preparationEnv map[string]string
 		for _, step := range compiled.Steps {
 			if step.ID == "claim_adapter_context" {
@@ -212,7 +212,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 			Env map[string]string
 		}
 	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(largePolicyJob.Steps, "")), &largePolicyCompiled))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(largePolicyJob.stepFragments(), "")), &largePolicyCompiled))
 	var largePolicyEnv map[string]string
 	for _, step := range largePolicyCompiled.Steps {
 		if step.ID == "claim_adapter_context" {
@@ -271,7 +271,7 @@ func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
 			require.Equal(t, tt.wantGlobal, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
 			require.Equal(t, tt.wantAdapter, job.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
 			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
-			require.NotContains(t, strings.Join(job.Steps, ""), "authorize_"+name)
+			require.NotContains(t, strings.Join(job.stepFragments(), ""), "authorize_"+name)
 		})
 	}
 }
@@ -299,7 +299,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
-	first := strings.Join(compiler.jobManager.jobs[names[0]].Steps, "")
+	first := strings.Join(compiler.jobManager.jobs[names[0]].stepFragments(), "")
 	require.Contains(t, first, "github_rest")
 	require.Contains(t, first, "receipt_id")
 	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
@@ -342,7 +342,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
-	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "git_tree")
+	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].stepFragments(), ""), "git_tree")
 	adapter := config.ClaimAdapters["code"]
 	adapter.GitTree.BaseRevision = "main"
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "immutable base revision")
@@ -399,7 +399,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
-	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "github_graphql")
+	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].stepFragments(), ""), "github_graphql")
 	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
 	delete(adapter.GraphQL.Fields, "body")
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "every GraphQL effect field")
@@ -435,7 +435,7 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 	require.Equal(t, []string{"custom"}, workQueuePreparedAdapterNames(data))
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "claim_script_runner.cjs")
+	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].stepFragments(), ""), "claim_script_runner.cjs")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: config.Scripts}}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))
 	require.Empty(t, workQueuePreparedAdapterNames(ordinary))
@@ -462,8 +462,8 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	job := compiler.jobManager.jobs[names[0]]
-	require.Contains(t, strings.Join(job.Steps, ""), "actions/github-script@")
-	require.Contains(t, strings.Join(job.Steps, ""), "GH_AW_CLAIM_OUTPUT")
+	require.Contains(t, strings.Join(job.stepFragments(), ""), "actions/github-script@")
+	require.Contains(t, strings.Join(job.stepFragments(), ""), "GH_AW_CLAIM_OUTPUT")
 	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
 	require.NoError(t, compiler.appendCustomActionSteps(data, "", &state))

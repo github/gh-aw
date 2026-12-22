@@ -3,13 +3,13 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actioncache"
-
 	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 func TestGenerateMaintenanceWorkflow_PushTrigger(t *testing.T) {
@@ -54,29 +54,6 @@ func TestGenerateMaintenanceWorkflow_PushTrigger(t *testing.T) {
 		}
 		if !strings.Contains(yaml, "      - '.github/workflows/*.md'") {
 			t.Error("Dev mode push trigger should target .github/workflows/*.md paths")
-		}
-	})
-
-	t.Run("dev mode uses custom default branch from buildMaintenanceWorkflowYAML", func(t *testing.T) {
-		// Call buildMaintenanceWorkflowYAML directly to test the branch substitution
-		// without needing a live GitHub API call (FetchDefaultBranch falls back to "main" with no slug)
-		yaml, err := buildMaintenanceWorkflowYAML(context.Background(), buildMaintenanceWorkflowYAMLOptions{
-			cronSchedule:   "37 */2 * * *",
-			scheduleDesc:   "Every 2 hours",
-			minExpiresDays: 1,
-			runsOnValue:    "ubuntu-slim",
-			actionMode:     ActionModeDev,
-			version:        "v1.0.0",
-			defaultBranch:  "develop",
-		})
-		if err != nil {
-			t.Fatalf("Expected maintenance workflow YAML: %v", err)
-		}
-		if !strings.Contains(yaml, "      - develop") {
-			t.Errorf("Push trigger should use the provided default branch 'develop', got:\n%s", yaml[:min(500, len(yaml))])
-		}
-		if strings.Contains(yaml, "      - main") {
-			t.Errorf("Push trigger should not contain hardcoded 'main' when 'develop' is specified")
 		}
 	})
 

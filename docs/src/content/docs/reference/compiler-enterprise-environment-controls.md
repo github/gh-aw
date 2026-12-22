@@ -152,9 +152,11 @@ See [protobuf encoding and Azure Monitor](/gh-aw/reference/open-telemetry/#proto
 Each retained event is a structured log body with `type`, `data`, optional
 `timestamp`, and provenance. Filter on the `gh-aw.session.event_type` log
 attribute or the `gh-aw.session` instrumentation scope. Records carry the
-existing trace/span IDs when valid, so vendors can correlate session metadata
-with traces. Resource attributes report the compact format version, included
-and omitted event counts, oversized source lines, and truncation.
+workflow trace ID when valid, but omit the span ID: buffered events can predate
+the conclusion job's setup span. Use the trace ID to correlate logs with the
+workflow trace. Resource attributes report the compact format version, included
+and omitted event counts, oversized source lines, and truncation without
+copying workflow resource attributes.
 
 `timeUnixNano` contains the original event time when valid; timezone-qualified
 ISO timestamps retain up to nanosecond precision. Numeric timestamps reuse the

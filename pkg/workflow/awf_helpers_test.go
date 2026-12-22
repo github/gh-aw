@@ -1417,7 +1417,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 					}
 
 					pins := run.pinServices()
-					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), newMainEngineRun(data, pins, nil), "test.log", pins)
+					steps := NewGeminiEngine().prepareExecution(newMainEngineRun(data, pins, nil), "test.log", pins).steps(nil)
 					require.Len(t, steps, 2)
 					stepContent := strings.Join(steps[1], "\n")
 

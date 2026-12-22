@@ -524,31 +524,27 @@ func (c *compilerInputs) buildActionSteps(data *WorkflowData) ([]string, error) 
 	for _, actionName := range actionNames {
 		config := data.SafeOutputs.Actions[actionName]
 		normalized := stringutil.NormalizeSafeOutputIdentifier(actionName)
-		actionSteps := buildActionStep(actionName, config)
+		condition := fmt.Sprintf("steps.process_safe_outputs.outputs.%s != ''", actionOutputKey(normalized))
 		if data.SafeOutputs.AuthorizationRequirements[normalized] != nil {
 			gate, err := c.buildAuthorizationGateStep(data, actionName, "action", config, config.Staged,
 				authorizationGateOptions{
 					Payload:    fmt.Sprintf("${{ steps.process_safe_outputs.outputs.%s }}", actionOutputKey(normalized)),
 					OutputPath: "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}",
-					Condition:  fmt.Sprintf("steps.process_safe_outputs.outputs.%s != ''", actionOutputKey(normalized)),
+					Condition:  condition,
 				})
 			if err != nil {
 				return nil, err
 			}
 			steps = append(steps, gate...)
-			for i, line := range actionSteps {
-				if strings.HasPrefix(line, "        if:") {
-					actionSteps[i] = strings.TrimSuffix(line, "\n") + fmt.Sprintf(" && steps.authorize_%s.outputs.authorized == 'true'\n", normalized)
-				}
-			}
+			condition += fmt.Sprintf(" && steps.authorize_%s.outputs.authorized == 'true'", normalized)
 		}
-		steps = append(steps, actionSteps...)
+		steps = append(steps, buildActionStep(actionName, config, condition)...)
 	}
 
 	return steps, nil
 }
 
-func buildActionStep(actionName string, config *SafeOutputActionConfig) []string {
+func buildActionStep(actionName string, config *SafeOutputActionConfig, condition string) []string {
 	normalizedName := stringutil.NormalizeSafeOutputIdentifier(actionName)
 	outputKey := actionOutputKey(normalizedName)
 	actionRef := config.ResolvedRef
@@ -570,7 +566,7 @@ func buildActionStep(actionName string, config *SafeOutputActionConfig) []string
 	steps := []string{
 		fmt.Sprintf("      - name: %s\n", displayName),
 		fmt.Sprintf("        id: action_%s\n", normalizedName),
-		fmt.Sprintf("        if: steps.process_safe_outputs.outputs.%s != ''\n", outputKey),
+		"        if: " + condition + "\n",
 	}
 	for _, prefix := range unverifiedCreatorActionPrefixes {
 		if strings.HasPrefix(actionRef, prefix) {
