@@ -114,7 +114,7 @@ func setupWorkflowEnv(name, workflowID string, split bool) []string {
 	}
 	return []string{
 		fmt.Sprintf("          GH_AW_SETUP_WORKFLOW_NAME: %q\n", name),
-		"          GH_AW_CURRENT_WORKFLOW_REF: " + ref + "\n",
+		"          GH_AW_CURRENT_WORKFLOW_REF: " + quoteYAMLValueContainingColonSpace(ref) + "\n",
 	}
 }
 

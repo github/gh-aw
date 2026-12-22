@@ -62,7 +62,7 @@ func TestAzureAIGatewayInferenceCompilation(t *testing.T) {
 			output, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)
 			require.Contains(t, output, `GH_AW_MODEL_CATALOG: "false"`)
-			require.Contains(t, output, "COPILOT_MODEL: gpt-5.2")
+			require.Contains(t, output, `COPILOT_MODEL: "gpt-5.2"`)
 			require.Contains(t, output, `COPILOT_PROVIDER_WIRE_MODEL: "deployment-checklist"`)
 			require.NotContains(t, output, "COPILOT_PROVIDER_MODEL_ID:")
 			agent, effects := connectorPhaseJobJSON(t, output)
