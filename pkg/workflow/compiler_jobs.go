@@ -826,7 +826,7 @@ func (c *compilerInputs) shouldAddCheckoutStep(data *WorkflowData) bool {
 	}
 
 	// If custom steps already contain checkout, don't add another one
-	if data.Steps != "" && ContainsCheckout(data.Steps) {
+	if ContainsCheckout(data.Steps) {
 		workflowLog.Print("Skipping checkout step: custom steps already contain checkout")
 		return false
 	}

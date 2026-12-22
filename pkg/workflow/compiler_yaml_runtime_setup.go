@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/goccy/go-yaml"
 )
 
 // generateRuntimeAndWorkspaceSetupSteps emits runtime setup steps, the gh-aw temp directory
@@ -20,17 +21,17 @@ import (
 // Memory restore steps (comment-memory, cache-memory, repo-memory) intentionally run before
 // custom steps so that deterministic steps: code can read prior state without requiring an LLM
 // turn.
-// It deduplicates runtime setup steps locally without mutating data.CustomSteps,
+// It deduplicates runtime setup steps locally without mutating data.Steps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
-func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps string, checkouts agentCheckouts, bindings []*ExpressionMapping) (string, bool, PermissionLevel, error) {
-	runtimeSetupSteps, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps, checkouts)
+func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
+	layout, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps, checkouts)
 	if err != nil {
-		return "", false, "", err
+		return nil, false, "", err
 	}
 
 	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
-	c.emitRuntimeSetupPrelude(yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, runtimeSetupSteps)
+	c.emitRuntimeSetupPrelude(yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, layout.runtimeSteps)
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
 	// This must be created before custom steps so they can use the temp directory
@@ -74,7 +75,9 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
 	c.generateRepoMemoryStepsForAgent(yaml, data)
 
-	c.emitCustomSteps(yaml, data, effectiveCustomSteps, customStepsContainCheckout, runtimeSetupSteps)
+	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
+		return nil, false, "", err
+	}
 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
@@ -84,7 +87,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(yaml, data)
 }
 
-func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps string, checkouts agentCheckouts) (installation, string, bool, error) {
+func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps stepList, checkouts agentCheckouts) (customStepLayout, stepList, bool, error) {
 	// Add automatic runtime setup steps if needed
 	// This detects runtimes from custom steps and MCP configs
 	runtimeRequirements := c.detectRuntimeRequirementsCached(data)
@@ -93,18 +96,11 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	// This removes any runtime setup action steps (like actions/setup-go) from custom steps
 	// since we're adding them. It also preserves user-customized setup actions and
 	// filters those runtimes from requirements so we don't generate duplicates.
-	if len(runtimeRequirements) > 0 && customSteps != "" {
-		deduplicatedCustomSteps, filteredRequirements, err := DeduplicateRuntimeSetupStepsFromCustomSteps(customSteps, runtimeRequirements)
-		if err != nil {
-			compilerYamlLog.Printf("Warning: failed to deduplicate runtime setup steps: %v", err)
-		} else {
-			customSteps = deduplicatedCustomSteps
-			runtimeRequirements = filteredRequirements
-		}
-	}
+	originalRequirements := len(runtimeRequirements)
+	customSteps, runtimeRequirements = deduplicateRuntimeSteps(customSteps, runtimeRequirements)
 
 	if err := c.validateCustomSetupUVCache(customSteps); err != nil {
-		return nil, "", false, err
+		return customStepLayout{}, nil, false, err
 	}
 
 	// Prefer the repository's Go version unless the workflow specifies one.
@@ -125,10 +121,15 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, data, c.pinServicesFor(engines), "")
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
-	return runtimeSetupSteps, customSteps, customStepsContainCheckout, nil
+	layout := customStepLayout{
+		data: data, runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
+		// Preserving a customized setup used to reserialize the installer even when no step was removed.
+		filteredRuntime: len(runtimeRequirements) != originalRequirements,
+	}
+	return layout, customSteps, customStepsContainCheckout, nil
 }
 
-func (c *compilerInputs) validateCustomSetupUVCache(customSteps string) error {
+func (c *compilerInputs) validateCustomSetupUVCache(customSteps stepList) error {
 	warnings := customSetupUVCacheWarnings(customSteps)
 	if len(warnings) == 0 {
 		return nil
@@ -209,36 +210,17 @@ func (c *compilerInputs) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSet
 	}
 }
 
-func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, customSteps string, customStepsContainCheckout bool, runtimeSetupSteps installation) {
-	// Add custom steps if present
-	if customSteps == "" {
-		return
+func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
+	if len(customSteps) == 0 {
+		return nil
 	}
-
-	// When the DIFC proxy is active, inject proxy routing env vars as step-level env
-	// on each custom step. Step-level env takes precedence over $GITHUB_ENV without
-	// mutating it, so GHE host values are preserved for non-proxied steps.
-	customStepsToEmit := customSteps
-	if hasDIFCProxyNeeded(data, customSteps) {
-		customStepsToEmit = injectProxyEnvIntoCustomSteps(customStepsToEmit)
+	if !customStepsContainCheckout {
+		layout.runtimeSteps = nil
+	} else if restore := restoreAmbientFoldersSteps(layout.data); len(restore) > 0 {
+		layout.postLast = append(layout.postLast, restore)
 	}
-	var postLastCheckoutSteps []GitHubActionStep
-	if ambientRestoreStep := restoreAmbientFoldersSteps(data); len(ambientRestoreStep) > 0 {
-		postLastCheckoutSteps = append(postLastCheckoutSteps, ambientRestoreStep)
-	}
-	if customStepsContainCheckout && (len(runtimeSetupSteps) > 0 || len(postLastCheckoutSteps) > 0) {
-		// Custom steps contain checkout: insert runtime steps after the first checkout and
-		// workspace restore steps after the last checkout. Inserting restore steps after the
-		// last checkout ensures that a multi-checkout custom steps block (where a later root
-		// checkout would wipe .github/aw/logs or ambient folders) leaves restored content in
-		// place for later custom steps and the agent.
-		compilerYamlLog.Printf("Calling addCustomStepsWithRuntimeInsertion: %d runtime steps after first checkout, %d post-checkout steps after last checkout", len(runtimeSetupSteps), len(postLastCheckoutSteps))
-		c.addCustomStepsWithRuntimeInsertion(yaml, customStepsToEmit, runtimeSetupSteps, postLastCheckoutSteps, data.Tools, isArcDindTopology(data))
-	} else {
-		// No checkout in custom steps or no steps to insert, just add custom steps as-is
-		compilerYamlLog.Printf("Calling addCustomStepsAsIs (customStepsContainCheckout=%t, runtimeStepsCount=%d)", customStepsContainCheckout, len(runtimeSetupSteps))
-		c.addCustomStepsAsIs(yaml, customStepsToEmit)
-	}
+	layout.proxy = hasDIFCProxyNeeded(layout.data, customSteps)
+	return c.writeCustomSteps(yaml, customSteps, layout)
 }
 
 // generateActivationArtifactAndCommentMemorySteps emits the activation artifact download and,
@@ -357,21 +339,81 @@ func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) 
 	return lines, true
 }
 
-// addCustomStepsAsIs adds custom steps after sanitizing any GitHub Actions expressions
-// found directly in run: fields.  Any ${{ ... }} expression in a run: script is
-// extracted into an env: variable to prevent shell injection attacks; a compiler
-// warning is emitted for every such extraction.
-func (c *compilerInputs) addCustomStepsAsIs(yaml *strings.Builder, customSteps string) {
-	customSteps = c.sanitizeAndWarnCustomSteps(customSteps)
-	// Remove "steps:" line and adjust indentation
-	lines := customStepsLines(customSteps)
-	if len(lines) > 1 {
-		var blockScalarState yamlBlockScalarState
-		for _, line := range lines[1:] {
-			isBS := blockScalarState.update(line)
-			appendYAMLLine(yaml, "      ", line, isBS)
+func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
+	// Sanitization historically ran last and used standard field order even for proxy steps.
+	if sanitized {
+		out, err := marshalYAMLWithOptions(map[string]any{"steps": steps}, DefaultMarshalOptions...)
+		if err != nil {
+			return "", fmt.Errorf("writing sanitized steps: %w", err)
 		}
+		return unquoteUsesWithComments(string(out)), nil
 	}
+	if !proxy || len(steps) == 0 {
+		return renderStepSection("steps", steps)
+	}
+	ordered := make([]yaml.MapSlice, len(steps))
+	for i, step := range steps {
+		ordered[i] = OrderMapFields(step, constants.PriorityStepFields)
+	}
+	out, err := yaml.MarshalWithOptions(map[string]any{"steps": ordered}, yaml.Indent(2), yaml.UseLiteralStyleIfMultiline(true))
+	if err != nil {
+		return "", fmt.Errorf("writing proxy steps: %w", err)
+	}
+	return unquoteUsesWithComments(strings.TrimRight(string(out), "\n")), nil
+}
+
+type customStepLayout struct {
+	data            *WorkflowData
+	runtimeSteps    installation
+	postLast        []GitHubActionStep
+	arc, proxy      bool
+	filteredRuntime bool
+}
+
+// Split at checkout boundaries before encoding, so a multiline script cannot
+// be mistaken for a step. Only the final chunk carries the trailing blank line.
+func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, layout customStepLayout) error {
+	steps, warnings := sanitizeCustomSteps(steps)
+	for _, warning := range warnings {
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
+	}
+	if layout.data != nil {
+		rewritten := layout.filteredRuntime || layout.proxy || len(warnings) > 0
+		steps = withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
+	}
+	if layout.proxy {
+		steps = injectProxyEnvIntoCustomSteps(steps)
+	}
+	first, found := findFirstCheckoutStepIndex(steps)
+	last, _ := findLastCheckoutStepIndex(steps)
+	start := 0
+	for i := range steps {
+		insertRuntime := found && i == first && len(layout.runtimeSteps) > 0
+		insertPost := found && i == last && len(layout.postLast) > 0
+		final := i == len(steps)-1
+		if !insertRuntime && !insertPost && !final {
+			continue
+		}
+		text, err := renderCustomSteps(steps[start:i+1], layout.proxy, len(warnings) > 0)
+		if err != nil {
+			return err
+		}
+		if !final {
+			text = strings.TrimSuffix(text, "\n")
+		}
+		var state yamlBlockScalarState
+		for _, line := range customStepsLines(text)[1:] {
+			appendYAMLLine(out, "      ", line, state.update(line))
+		}
+		if insertRuntime {
+			c.emitRuntimeSetupSteps(out, layout.runtimeSteps, layout.arc)
+		}
+		if insertPost {
+			agentSteps(layout.postLast).writeTo(out)
+		}
+		start = i + 1
+	}
+	return nil
 }
 
 // customStepsLines splits custom steps YAML into lines with any trailing carriage
@@ -387,121 +429,4 @@ func customStepsLines(customSteps string) []string {
 		}
 		customSteps = rest
 	}
-}
-
-// addCustomStepsWithRuntimeInsertion adds custom steps and inserts runtime steps after the first
-// checkout and postLastCheckoutSteps (e.g. cache restore) after the last checkout. In the common
-// single-checkout case both insertions happen at the same point. For multi-checkout workflows
-// (where a later root checkout would wipe a previously restored path such as .github/aw/logs)
-// the post-last-checkout steps are deferred until after the final checkout so the path remains
-// intact when the subsequent command runs.
-// Like addCustomStepsAsIs it sanitizes any ${{ ... }} expressions found in run: fields before writing.
-func (c *compilerInputs) addCustomStepsWithRuntimeInsertion(yaml *strings.Builder, customSteps string, runtimeSetupSteps installation, postLastCheckoutSteps []GitHubActionStep, tools *ToolsConfig, ensureArcDindNodePath bool) {
-	customSteps = c.sanitizeAndWarnCustomSteps(customSteps)
-	firstCheckoutIndex, hasCheckoutStep := findFirstCheckoutStepIndex(customSteps)
-	lastCheckoutIndex, _ := findLastCheckoutStepIndex(customSteps)
-	// Remove "steps:" line and adjust indentation
-	lines := customStepsLines(customSteps)
-	if len(lines) <= 1 {
-		return
-	}
-
-	insertedRuntime := false
-	insertedPostLast := false
-	i := 1 // Start from index 1 to skip "steps:" line
-	currentStepIndex := -1
-	stepIndent := -1
-	var blockScalarState yamlBlockScalarState
-
-	for i < len(lines) {
-		line := lines[i] //nolint:uncheckedsliceindex // The loop bounds the nonnegative cursor before this read; later steps advance it.
-		isBS := blockScalarState.update(line)
-
-		// Skip empty lines
-		if strings.TrimSpace(line) == "" {
-			yaml.WriteString("\n")
-			i++
-			continue
-		}
-
-		// Add the line with proper indentation
-		appendYAMLLine(yaml, "      ", line, isBS)
-
-		// Check if this line starts a top-level step
-		trimmed := strings.TrimSpace(line)
-		indent := len(line) - len(strings.TrimLeft(line, " "))
-		isStepStart := strings.HasPrefix(trimmed, "- ")
-		if isStepStart {
-			if stepIndent == -1 {
-				stepIndent = indent
-			}
-			isStepStart = indent == stepIndent
-		}
-
-		if isStepStart {
-			currentStepIndex++
-			isFirstCheckout := hasCheckoutStep && currentStepIndex == firstCheckoutIndex && !insertedRuntime
-			isLastCheckout := len(postLastCheckoutSteps) > 0 && hasCheckoutStep && currentStepIndex == lastCheckoutIndex && !insertedPostLast
-
-			if isFirstCheckout || isLastCheckout {
-				// This is a checkout step (first, last, or both): copy all its lines until the next step
-				i = appendCustomCheckoutLines(yaml, lines, i+1, stepIndent, &blockScalarState)
-				insertPostLast := isLastCheckout || (isFirstCheckout && firstCheckoutIndex == lastCheckoutIndex)
-				c.emitCustomCheckoutInsertions(yaml, runtimeSetupSteps, postLastCheckoutSteps, ensureArcDindNodePath, isFirstCheckout, insertPostLast)
-				insertedRuntime = insertedRuntime || isFirstCheckout
-				insertedPostLast = insertedPostLast || insertPostLast
-
-				continue // Continue with the next iteration (i is already advanced)
-			}
-		}
-
-		i++
-	}
-}
-
-func appendCustomCheckoutLines(yaml *strings.Builder, lines []string, cursor, stepIndent int, blockScalarState *yamlBlockScalarState) int {
-	for cursor < len(lines) {
-		nextLine := lines[cursor] //nolint:uncheckedsliceindex // The caller starts at a nonnegative cursor and the loop rechecks its advancing bound.
-		nextTrimmed := strings.TrimSpace(nextLine)
-		nextIndent := len(nextLine) - len(strings.TrimLeft(nextLine, " "))
-		// Block scalar "- " content is not a step boundary.
-		if !blockScalarState.IsInPayload() && nextTrimmed != "" && strings.HasPrefix(nextTrimmed, "- ") && nextIndent == stepIndent {
-			break
-		}
-		nextIsBS := blockScalarState.update(nextLine)
-		appendYAMLLine(yaml, "      ", nextLine, nextIsBS)
-		cursor++
-	}
-	return cursor
-}
-
-func (c *compilerInputs) emitCustomCheckoutInsertions(yaml *strings.Builder, runtimeSetupSteps installation, postLastCheckoutSteps []GitHubActionStep, ensureArcDindNodePath, insertRuntime, insertPostLast bool) {
-	if insertRuntime {
-		compilerYamlLog.Printf("Inserting %d runtime setup steps after first checkout in custom steps", len(runtimeSetupSteps))
-		c.emitRuntimeSetupSteps(yaml, runtimeSetupSteps, ensureArcDindNodePath)
-	}
-	if insertPostLast {
-		compilerYamlLog.Printf("Inserting %d post-last-checkout steps after last checkout in custom steps", len(postLastCheckoutSteps))
-		for _, step := range postLastCheckoutSteps {
-			for _, stepLine := range step {
-				yaml.WriteString(stepLine)
-				yaml.WriteByte('\n')
-			}
-		}
-	}
-}
-
-// sanitizeAndWarnCustomSteps applies sanitizeCustomStepsYAML to the custom steps string,
-// emits a compiler warning for every expression that was extracted, and returns the
-// sanitized string.  If sanitization fails or produces no changes the original is returned.
-func (c *compilerInputs) sanitizeAndWarnCustomSteps(customSteps string) string {
-	sanitized, warnings, err := sanitizeCustomStepsYAML(customSteps)
-	if err != nil {
-		compilerYamlLog.Printf("Failed to sanitize custom steps YAML: %v", err)
-		return customSteps
-	}
-	for _, w := range warnings {
-		c.emitCountedWarning(console.FormatWarningMessage(w))
-	}
-	return sanitized
 }

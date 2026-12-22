@@ -19,7 +19,7 @@ func TestDetectRuntimeRequirementsCached_EmptyRequirements(t *testing.T) {
 	run := compiler.testBuild(t, workflowData, compiler.inputsFor("workflow.md"))
 
 	require.Nil(t, run.detectRuntimeRequirementsCached(workflowData))
-	workflowData.Steps = "run: node --version"
+	workflowData.Steps = stepList{{"run": "node --version"}}
 	require.Nil(t, run.detectRuntimeRequirementsCached(workflowData), "an empty result is still a hit within this build")
 	run = compiler.testBuild(t, workflowData, compiler.inputsFor("workflow.md"))
 	require.NotEmpty(t, run.detectRuntimeRequirementsCached(workflowData), "a new build must observe edited steps")
@@ -28,7 +28,7 @@ func TestDetectRuntimeRequirementsCached_EmptyRequirements(t *testing.T) {
 func TestDetectRuntimeRequirementsCached_CacheMissReturnsIndependentCopy(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Steps: "run: node --version",
+		Steps: testSteps(t, "run: node --version"),
 	}
 	run := compiler.testBuild(t, workflowData, compiler.inputsFor("workflow.md"))
 
@@ -67,7 +67,7 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 	first[0].ExtraFields["cache"] = "mutated-cache"
 	first[0].Runtime.Commands[0] = "mutated-command"
 
-	require.NoError(t, run.validateRuntimePackages(&WorkflowData{Steps: "run: python3 --version"}))
+	require.NoError(t, run.validateRuntimePackages(&WorkflowData{Steps: testSteps(t, "run: python3 --version")}))
 	second := run.detectRuntimeRequirementsCached(workflowData)
 	require.Len(t, second, 1, "subsequent cache hits should continue to return one cached runtime requirement")
 	require.Equal(t, "24", second[0].Version, "subsequent cache hits should return the original cached version")

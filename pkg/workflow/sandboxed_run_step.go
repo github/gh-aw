@@ -639,43 +639,18 @@ func isSandboxedRunStepReservedEnv(name string) bool {
 		slices.Contains(sandboxedRunStepHostPolicyEnvVarNames, name)
 }
 
-// injectSandboxedRunAWFInstall prepends a private rootless AWF install step to
-// the earliest step section (in execution order) that contains a sandboxed run
-// step. The dedicated install is not shared with the agent's AWF executable.
-func (s *sandboxedStepExpansion) injectSandboxedRunAWFInstall(workflowData *WorkflowData) error {
-	if len(s.sections) == 0 {
-		return nil
+func (s *sandboxedStepExpansion) firstSandboxedSection() string {
+	for _, name := range sandboxedRunStepSectionOrder {
+		if s.sections[name] {
+			return name
+		}
 	}
-	install, err := sandboxedRunAWFInstallStep(workflowData)
-	if err != nil {
-		return err
-	}
-	for _, section := range sandboxedRunStepSectionOrder {
-		if !s.sections[section] {
-			continue
-		}
-		target := sandboxedRunStepSectionYAML(workflowData, section)
-		if *target == "" {
-			return fmt.Errorf("cannot inject private AWF install step into %s: sandboxed run steps from imported engine prerequisites are emitted in separate jobs", section)
-		}
-		header, body, found := strings.Cut(*target, "\n")
-		if !found || !strings.HasSuffix(strings.TrimSpace(header), ":") {
-			return fmt.Errorf("internal error: unexpected %s YAML layout for AWF install injection", section)
-		}
-		installLines := make([]string, len(install))
-		for i, line := range install {
-			installLines[i] = strings.TrimPrefix(line, "      ")
-		}
-		*target = header + "\n" + strings.Join(installLines, "\n") + "\n" + body
-		sandboxedRunStepLog.Printf("Injected AWF install step into %s", section)
-		return nil
-	}
-	return nil
+	return ""
 }
 
 // sandboxedRunAWFInstallStep returns the private AWF install step used only by
 // sandboxed run steps in agent and custom jobs.
-func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, error) {
+func sandboxedRunInstaller(workflowData *WorkflowData) *WorkflowStep {
 	firewallConfig := getFirewallConfig(workflowData)
 	version := ""
 	if firewallConfig != nil {
@@ -685,19 +660,24 @@ func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, e
 	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
 		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
 	}
-	install := generateSandboxedRunAWFInstallationStep(version, installCfg)
-	return install, nil
+	return generateSandboxedRunAWFInstallationStep(version, installCfg)
 }
 
-func sandboxedRunStepSectionYAML(workflowData *WorkflowData, section string) *string {
-	switch section {
-	case "pre-steps":
-		return &workflowData.PreSteps
-	case "steps":
-		return &workflowData.Steps
-	case "pre-agent-steps":
-		return &workflowData.PreAgentSteps
-	default:
-		return &workflowData.PostSteps
+// Preserve the hand-written layout when the section needs no further rewriting.
+func sandboxedRunAWFInstallStep(data *WorkflowData) GitHubActionStep {
+	install := sandboxedRunInstaller(data)
+	lines := GitHubActionStep{
+		"      - name: " + install.Name,
+		"        if: " + install.If,
+		"        shell: " + install.Shell,
+		"        env:",
 	}
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		lines = append(lines, "          "+name+": ''")
+	}
+	lines = append(lines, "        run: |")
+	for line := range strings.SplitSeq(strings.TrimSuffix(install.Run, "\n"), "\n") {
+		lines = append(lines, "          "+line)
+	}
+	return lines
 }

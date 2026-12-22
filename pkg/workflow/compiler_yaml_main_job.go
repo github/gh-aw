@@ -55,10 +55,7 @@ type agentResult struct {
 
 func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) (*agentResult, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
-	stepSections, err := prepareDetectionCheckoutStepSections(data)
-	if err != nil {
-		return nil, err
-	}
+	stepSections := prepareDetectionCheckoutStepSections(data)
 
 	// Phase 1: Initial setup, checkout, and repository imports
 	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(yaml, data, stepSections.preSteps, origins)
