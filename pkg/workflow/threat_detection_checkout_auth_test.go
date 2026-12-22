@@ -179,7 +179,7 @@ func TestDetectionCheckoutAppScopePreservesRepositoryName(t *testing.T) {
 				Repository: "org/docs.wiki", Wiki: tc.wiki,
 				DetectionGitHubApp: &GitHubAppConfig{AppID: "fixture", PrivateKey: "fixture"},
 			}}}}
-			steps := strings.Join(newJobBuilderCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")
+			steps := strings.Join(newJobBuilderCompiler().testReplaySteps(t, data), "")
 			var script string
 			for _, step := range detectionReviewSteps(t, steps) {
 				if step["id"] == "checkout-app-token-0-owner" {
@@ -241,7 +241,7 @@ func TestDetectionCheckoutAuthMergeAndRuntimeSelection(t *testing.T) {
 		Repository: "${{ inputs.repos }}", Multi: true, Path: "targets", AllowedRepos: []string{"org/*"},
 		GitHubToken: "${{ steps.agent.outputs.token }}", DetectionGitHubApp: app,
 	}}}}
-	steps := strings.Join(newJobBuilderCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")
+	steps := strings.Join(newJobBuilderCompiler().testReplaySteps(t, data), "")
 	require.Contains(t, steps, "GH_AW_DYNAMIC_CHECKOUT_STATE:")
 	require.Contains(t, steps, "GH_AW_DYNAMIC_PERSIST: \"false\"")
 	require.Contains(t, steps, "secrets.DETECTOR_KEY")

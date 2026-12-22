@@ -16,11 +16,7 @@ func needsDetectionCheckoutState(data *WorkflowData) bool {
 
 // Capture the prepared checkout before agent execution. Job outputs preserve the
 // captured SHAs independently of the agent's writable workspace and artifacts.
-func (c *compilerInputs) buildCaptureDetectionCheckoutStateStep(data *WorkflowData) string {
-	if !needsDetectionCheckoutState(data) {
-		return ""
-	}
-	checkouts, _ := c.detectionCheckouts(data)
+func (c *compilerInputs) captureCheckoutStateStep(checkouts []detectionCheckout) string {
 	var env strings.Builder
 	count := 0
 	add := func(key, repository, checkoutPath, dynamic string) {
@@ -54,12 +50,11 @@ func (c *compilerInputs) buildCaptureDetectionCheckoutStateStep(data *WorkflowDa
 
 // Detection uses the same checkout generators as the agent, with immutable HEADs
 // and without the safe_outputs job's credential-persistence mode.
-func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []string {
+func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []detectionCheckout) []string {
 	if c.getActionPin("actions/checkout") == "" {
 		return nil
 	}
 	condition := &conditions.ExpressionNode{Expression: "always() && needs.agent.outputs.has_patch == 'true'"}
-	checkouts, _ := c.detectionCheckouts(data)
 	state := "fromJSON(steps.detection_checkout_state.outputs.state || '{}')"
 	steps := []string{fmt.Sprintf("      - name: Validate agent checkout state\n        id: detection_checkout_state\n        uses: %s\n        env:\n          GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}\n        with:\n          script: |\n            const { validate } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const state = validate(process.env.GH_AW_CHECKOUT_STATE);\n            core.setOutput('state', state);\n            core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);\n", c.getActionPin("actions/github-script"))}
 	for _, checkout := range checkouts {

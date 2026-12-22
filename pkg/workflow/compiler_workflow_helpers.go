@@ -9,6 +9,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var compilerWorkflowHelpersLog = logger.New("workflow:compiler_workflow_helpers")
@@ -20,6 +21,8 @@ func ContainsCheckout(customSteps string) bool {
 }
 
 type agentCheckouts struct {
+	merged         checkout.Merged
+	trialDefault   *resolvedCheckout
 	defaultEmitted bool
 	rootHasGoMod   bool
 }
@@ -27,11 +30,20 @@ type agentCheckouts struct {
 // Generated agent checkouts use cone mode, which keeps root files. Only
 // the last static checkout at the root determines which repository supplies them.
 func (cm *CheckoutManager) agentCheckouts(trial bool, trialRepo string) agentCheckouts {
-	selected := agentCheckouts{defaultEmitted: !cm.skipDefaultCheckout}
+	selected := agentCheckouts{merged: cm.merged, defaultEmitted: !cm.skipDefaultCheckout}
 	if selected.defaultEmitted {
 		repo, ref := "", cm.defaultRefOverride
 		if trial {
 			repo = trialRepo
+			// Trial emits its own default inputs, but detection still owns its credentials.
+			selected.trialDefault = &resolvedCheckout{Target: checkout.Target{Repository: repo}, Token: resolveGitHubToken("")}
+			if override := cm.GetDefaultCheckoutOverride(); override != nil {
+				selected.trialDefault.DetectionToken, selected.trialDefault.DetectionApp = override.DetectionToken, override.DetectionApp
+				// Trial skips ordinary checkout options but still fetches additional refs.
+				if len(override.FetchRefs) > 0 {
+					selected.trialDefault.FetchDepth = override.FetchDepth
+				}
+			}
 		} else if override := cm.GetDefaultCheckoutOverride(); override != nil {
 			repo = override.RepositoryName()
 			if ref == "" {

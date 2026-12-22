@@ -92,7 +92,15 @@ func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs
 }
 
 func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
-	return c.assembleDetectionJob(c.engineBinding, data, prompt)
+	var selected []detectionCheckout
+	if needsDetectionCheckoutState(data) {
+		var err error
+		selected, err = c.testWorkspaceCheckouts(data)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return c.assembleDetectionJob(c.engineBinding, data, prompt, selected)
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
@@ -116,7 +124,11 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 }
 
 func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
-	return c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
+	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
+	if err != nil {
+		return nil, nil, err
+	}
+	return job, result.data, nil
 }
 
 func (c *compilerInputs) collectPromptSections(data *WorkflowData) []PromptSection {
