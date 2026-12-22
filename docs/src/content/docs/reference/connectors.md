@@ -347,6 +347,13 @@ the safe-output job skips that credential's token or broker setup. If staging
 depends on an input, the job keeps the permissions needed for live delivery
 but runs setup only when at least one write using that credential is live.
 
+For each job with selected Azure brokers, the job publishes sanitized evidence
+before stopping the brokers, even after a failure. It uploads the artifact only
+if publication succeeds with a path, at least one broker started successfully,
+and every broker that was not skipped started and stopped successfully.
+Conclusion requests evidence only for roles with selected brokers. A skipped
+conditional writer can leave no artifact to download.
+
 Store secrets in **Settings > Secrets and variables > Actions**, or run `gh secret set NAME`
 to keep values out of shell history. Names below are declaration defaults, and only selected
 operations need them. Raw and bearer schemes store the bare token without an `Authorization`

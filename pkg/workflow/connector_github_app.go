@@ -183,5 +183,5 @@ func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) 
 		steps = append(steps, mint...)
 	}
 	steps = append(steps, c.connectorOIDCSteps(data, routes.oidc)...)
-	return append(steps, c.connectorAzureBrokerSteps(data, phase, false)...)
+	return append(steps, c.connectorAzureBrokerStartSteps(data, phase, routes.brokers)...)
 }

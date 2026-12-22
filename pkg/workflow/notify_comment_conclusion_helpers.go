@@ -161,7 +161,7 @@ func (c *compilation) buildAzureBrokerEvidenceDownloadSteps(data *WorkflowData) 
 		"          test ! -e " + evidenceRoot + " && test ! -L " + evidenceRoot + "\n",
 	}
 	for _, phase := range []string{"agent", "safe-output"} {
-		if len(c.connectorAzureBrokerSteps(data, phase, false)) == 0 {
+		if len(c.routesForJob(data, phase).brokers) == 0 {
 			continue
 		}
 		steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
