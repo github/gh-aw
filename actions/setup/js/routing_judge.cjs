@@ -336,7 +336,7 @@ function failureStreak(runs, currentModel) {
     const model = baseModel(run.pair);
     if (model) models.add(model);
   }
-  if (failures >= 3) return { failures, excused, models: [...models] };
+  return failures >= 3 ? { failures, excused, models: [...models] } : undefined;
 }
 
 /** @param {ReturnType<typeof failureStreak>} streak @param {boolean} excused */
