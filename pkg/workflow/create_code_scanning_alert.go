@@ -9,6 +9,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -17,6 +19,12 @@ import (
 var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert")
 
 type CreateCodeScanningAlertsConfig = model.CreateCodeScanningAlertsConfig
+
+func (c *compilation) assembleCodeScanningUploadJob(data *WorkflowData) *Job {
+	job, origins := buildCodeScanningUploadJob(c.jobRefs(), c.outputPlacement(data), data)
+	c.compileState.wildcardAppTokenSteps.merge(origins)
+	return job
+}
 
 // buildCodeScanningUploadJob creates a dedicated job that uploads the SARIF file produced by
 // the create_code_scanning_alert handler to the GitHub Code Scanning API.
@@ -31,7 +39,8 @@ type CreateCodeScanningAlertsConfig = model.CreateCodeScanningAlertsConfig
 //   - restores the workspace to the triggering commit via actions/checkout before upload so
 //     that github/codeql-action/upload-sarif can resolve the commit reference
 //   - uploads the SARIF file with explicit ref/sha to pin the result to the triggering commit
-func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) {
+func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement, data *WorkflowData) (*Job, appTokenOrigins) {
+	var origins appTokenOrigins
 	createCodeScanningAlertLog.Print("Building upload_code_scanning_sarif job")
 
 	// The upload runs in a new job, but keeps the handler's credential overrides.
@@ -58,15 +67,7 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 		if uploadFallsBackToRestoreToken {
 			permissions = tokenperms.NewContentsReadSecurityEventsWrite()
 		}
-		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepForJob(
-			string(constants.UploadCodeScanningJobName),
-			defaultOverride.GitHubApp,
-			permissions,
-			"",
-			"",
-			"Generate GitHub App token for checkout restore",
-			"checkout-restore-app-token",
-		)...)
+		tokenMintSteps = append(tokenMintSteps, refs.mint(&origins, string(constants.UploadCodeScanningJobName), defaultOverride.GitHubApp, permissions, appTokenMintOptions{name: "Generate GitHub App token for checkout restore", id: "checkout-restore-app-token"})...)
 		//nolint:gosec // G101: False positive - this is a GitHub Actions expression template, not a hardcoded credential
 		restoreToken = "${{ steps.checkout-restore-app-token.outputs.token }}"
 	} else {
@@ -84,21 +85,13 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 	uploadToken := safeoutputs.ResolveHandlerGitHubTokenWithStepID(scanningApp, stepID, stdcmp.Or(staticToken, restoreToken))
 	if scanningApp != nil {
 		// GitHub masks secrets in job outputs, so mint a fresh token for the selected App.
-		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepForJob(
-			string(constants.UploadCodeScanningJobName),
-			scanningApp,
-			tokenperms.NewSecurityEventsWriteActionsRead(),
-			"",
-			"",
-			"Generate GitHub App token for SARIF upload",
-			stepID,
-		)...)
+		tokenMintSteps = append(tokenMintSteps, refs.mint(&origins, string(constants.UploadCodeScanningJobName), scanningApp, tokenperms.NewSecurityEventsWriteActionsRead(), appTokenMintOptions{name: "Generate GitHub App token for SARIF upload", id: stepID})...)
 		if scanningApp.ShouldIgnoreMissingKey() {
 			uploadToken = combineTokenExpressions(uploadToken, resolveSafeOutputGitHubToken(staticToken))
 		}
 	}
 
-	uploadSteps := c.buildCodeScanningUploadSteps(data, restoreToken, uploadToken)
+	uploadSteps := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
 	steps := make([]string, 0, typeutil.SafeAllocationCapacity(len(tokenMintSteps), len(uploadSteps)))
 	steps = append(steps, tokenMintSteps...)
 	steps = append(steps, uploadSteps...)
@@ -124,25 +117,25 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 	job := &Job{
 		Name:           string(constants.UploadCodeScanningJobName),
 		If:             jobCondition,
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
+		RunsOn:         placement.runsOn,
+		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		Steps:          steps,
-		stepSlots:      preStepsAt(0), // App mint or checkout is always first.
-		Needs:          needs,
+		steps:          jobsteps.New(steps, preStepsAt(0)...),
+		// App mint or checkout is always first.
+		Needs: needs,
 	}
 
 	createCodeScanningAlertLog.Print("Built upload_code_scanning_sarif job")
-	return job, nil
+	return job, origins
 }
 
 // buildCodeScanningUploadSteps restores the triggering commit because upload-sarif requires HEAD
 // to match the scanned commit, then downloads the SARIF artifact because this job has a fresh workspace.
-func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restoreToken, uploadToken string) []string {
+func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData, restoreToken, uploadToken string) []string {
 	steps := []string{
 		"      - name: Restore checkout to triggering commit\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/checkout")),
 		"        with:\n",
 		"          ref: ${{ github.sha }}\n",
 		fmt.Sprintf("          token: %s\n", restoreToken),
@@ -153,13 +146,13 @@ func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restor
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.SarifArtifactName.String(),
 		DownloadPath: constants.SarifArtifactDownloadPath.String(),
 		StepName:     "Download SARIF artifact",
-	}, c.getActionPin)...)
+	}, refs.StrictPin)...)
 
 	localSarifPath := path.Join(constants.SarifArtifactDownloadPath.String(), constants.SarifFileName.String())
 
 	steps = append(steps, "      - name: Upload SARIF to GitHub Code Scanning\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.UploadCodeScanningJobName))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getActionPin("github/codeql-action/upload-sarif")))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", refs.StrictPin("github/codeql-action/upload-sarif")))
 	steps = append(steps, "        with:\n")
 	// NOTE: github/codeql-action/upload-sarif uses 'token' as the input name, not 'github-token'
 	steps = append(steps, fmt.Sprintf("          token: %s\n", uploadToken))

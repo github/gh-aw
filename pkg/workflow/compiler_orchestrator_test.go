@@ -586,7 +586,7 @@ post-steps:
 
 	// Verify post-steps were extracted
 	assert.NotEmpty(t, workflowData.PostSteps, "Post-steps should be extracted")
-	assert.Contains(t, workflowData.PostSteps, "Cleanup", "Should contain cleanup step")
+	assert.Contains(t, testSection(t, "steps", workflowData.PostSteps), "Cleanup", "Should contain cleanup step")
 }
 
 // TestProcessAndMergeServices tests the processAndMergeServices helper function

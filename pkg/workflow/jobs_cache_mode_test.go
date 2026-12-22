@@ -21,7 +21,7 @@ func TestJobManagerCacheMode(t *testing.T) {
 					job.Uses = "./.github/workflows/worker.yml"
 				} else {
 					job.RunsOn = "runs-on: ubuntu-latest"
-					job.Steps = []string{"      - run: echo data\n"}
+					job.steps.Append("      - run: echo data\n")
 				}
 				require.NoError(t, jm.AddJob(job))
 				require.NoError(t, jm.resolveActions())

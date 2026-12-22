@@ -13,6 +13,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
+	t.Chdir(t.TempDir())
+	host := NewCompiler()
+	data := &WorkflowData{}
+	data.WorkflowPolicy.ImportedSamples = true
+	file := host.inputsFor("example.md")
+	file.inheritedSplit = true
+	build, err := host.beginCompilation(data, file)
+	require.NoError(t, err)
+	defer host.acceptCompilation(build)
+
+	other := &WorkflowData{}
+	other.WorkflowPolicy, err = resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
+	require.NoError(t, err)
+	assert.True(t, build.workflowStrict(other))
+	assert.True(t, build.effectiveUseSamples(other))
+	assert.True(t, build.split)
+	assert.False(t, host.workflowStrict(other))
+	assert.False(t, host.effectiveUseSamples(other))
+	assert.False(t, host.split)
+}
+
 func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) {
 	c := NewCompiler()
 	c.useSamples = true

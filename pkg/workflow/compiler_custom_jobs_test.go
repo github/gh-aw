@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,20 +79,15 @@ func TestExtractCustomJobNeeds(t *testing.T) {
 // ========================================
 
 func TestBuildCustomJob_AutoActivationDependency(t *testing.T) {
-	compiler := newJobBuilderCompiler()
 
-	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
-
-	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"steps":   []any{map[string]any{"run": "echo hello"}},
 	}
 
-	job, err := compiler.buildCustomJob(
+	job, err := buildCustomJob(
 		"my-job",
 		configMap,
-		data,
 		true, // activation job was created
 		map[string]struct{}{},
 		map[string]struct{}{},
@@ -105,21 +101,16 @@ func TestBuildCustomJob_AutoActivationDependency(t *testing.T) {
 }
 
 func TestBuildCustomJob_ExplicitNeedsPreventAutoActivation(t *testing.T) {
-	compiler := newJobBuilderCompiler()
 
-	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
-
-	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"needs":   "some-other-job",
 		"steps":   []any{map[string]any{"run": "echo hello"}},
 	}
 
-	job, err := compiler.buildCustomJob(
+	job, err := buildCustomJob(
 		"my-job",
 		configMap,
-		data,
 		true,
 		map[string]struct{}{},
 		map[string]struct{}{},
@@ -133,11 +124,7 @@ func TestBuildCustomJob_ExplicitNeedsPreventAutoActivation(t *testing.T) {
 }
 
 func TestBuildCustomJob_PromptReferencedJobNoAutoActivation(t *testing.T) {
-	compiler := newJobBuilderCompiler()
 
-	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
-
-	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"steps":   []any{map[string]any{"run": "echo compute"}},
@@ -145,10 +132,9 @@ func TestBuildCustomJob_PromptReferencedJobNoAutoActivation(t *testing.T) {
 
 	// "precompute" is referenced in markdown body; must NOT get activation dep
 	promptReferenced := map[string]struct{}{"precompute": {}}
-	job, err := compiler.buildCustomJob(
+	job, err := buildCustomJob(
 		"precompute",
 		configMap,
-		data,
 		true,
 		promptReferenced,
 		map[string]struct{}{},
@@ -160,17 +146,14 @@ func TestBuildCustomJob_PromptReferencedJobNoAutoActivation(t *testing.T) {
 }
 
 func TestBuildCustomJob_NoActivationJobCreated(t *testing.T) {
-	compiler := newJobBuilderCompiler()
 
-	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 	}
 
-	job, err := compiler.buildCustomJob(
+	job, err := buildCustomJob(
 		"my-job",
 		configMap,
-		data,
 		false, // activation job was NOT created
 		map[string]struct{}{},
 		map[string]struct{}{},
@@ -182,18 +165,15 @@ func TestBuildCustomJob_NoActivationJobCreated(t *testing.T) {
 }
 
 func TestBuildCustomJob_InvalidTimeoutMinutesError(t *testing.T) {
-	compiler := newJobBuilderCompiler()
 
-	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on":         "ubuntu-latest",
 		"timeout-minutes": "not-an-expression",
 	}
 
-	_, err := compiler.buildCustomJob(
+	_, err := buildCustomJob(
 		"my-job",
 		configMap,
-		data,
 		false,
 		map[string]struct{}{},
 		map[string]struct{}{},
@@ -204,9 +184,7 @@ func TestBuildCustomJob_InvalidTimeoutMinutesError(t *testing.T) {
 }
 
 func TestBuildCustomJob_InputsNotSupportedError(t *testing.T) {
-	compiler := newJobBuilderCompiler()
 
-	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"runs-on": "ubuntu-latest",
 		"inputs": map[string]any{
@@ -215,10 +193,9 @@ func TestBuildCustomJob_InputsNotSupportedError(t *testing.T) {
 		"steps": []any{map[string]any{"run": "echo hello"}},
 	}
 
-	_, err := compiler.buildCustomJob(
+	_, err := buildCustomJob(
 		"my-job",
 		configMap,
-		data,
 		false,
 		map[string]struct{}{},
 		map[string]struct{}{},
@@ -230,20 +207,15 @@ func TestBuildCustomJob_InputsNotSupportedError(t *testing.T) {
 }
 
 func TestBuildCustomJob_UsesReusableWorkflow(t *testing.T) {
-	compiler := newJobBuilderCompiler()
 
-	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: string(constants.ActivationJobName)}))
-
-	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"uses": "./.github/workflows/reusable.yml",
 		"with": map[string]any{"input1": "value1"},
 	}
 
-	job, err := compiler.buildCustomJob(
+	job, err := buildCustomJob(
 		"call-reusable",
 		configMap,
-		data,
 		true,
 		map[string]struct{}{},
 		map[string]struct{}{},
@@ -256,38 +228,36 @@ func TestBuildCustomJob_UsesReusableWorkflow(t *testing.T) {
 }
 
 // ========================================
-// configureCustomJobSteps Tests
+// prepareCustomJobSteps Tests
 // ========================================
 
-func TestConfigureCustomJobSteps_NoStepsFields(t *testing.T) {
+func TestPrepareCustomJobSteps_NoStepsFields(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{"runs-on": "ubuntu-latest"}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	prepared, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.NoError(t, err)
-	assert.Empty(t, job.Steps, "no steps fields means no steps added")
+	assert.Empty(t, prepared.steps, "no steps fields means no steps added")
 }
 
-func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
+func TestPrepareCustomJobSteps_WithStepsOnly(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"steps": []any{
 			map[string]any{"name": "Step 1", "run": "echo hello"},
 		},
 	}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	prepared, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
+	assert.NotEmpty(t, prepared.steps)
 	// GHES host step should be present
 	assert.True(t, func() bool {
-		for _, s := range job.Steps {
+		for _, s := range prepared.steps {
 			if strings.Contains(s, "GH_HOST") {
 				return true
 			}
@@ -296,96 +266,90 @@ func TestConfigureCustomJobSteps_WithStepsOnly(t *testing.T) {
 	}(), "GHES host config step should be injected")
 }
 
-func TestConfigureCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
+func TestPrepareCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"setup-steps": []any{
 			map[string]any{"name": "Setup Step", "run": "echo setup"},
 		},
 	}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	prepared, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
+	assert.NotEmpty(t, prepared.steps)
 }
 
-func TestConfigureCustomJobSteps_WithPreStepsOnly(t *testing.T) {
+func TestPrepareCustomJobSteps_WithPreStepsOnly(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"pre-steps": []any{
 			map[string]any{"name": "Pre Step", "run": "echo pre"},
 		},
 	}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	prepared, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
+	assert.NotEmpty(t, prepared.steps)
 }
 
-func TestConfigureCustomJobSteps_AllThreeStepTypes(t *testing.T) {
+func TestPrepareCustomJobSteps_AllThreeStepTypes(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"setup-steps": []any{map[string]any{"name": "S", "run": "echo setup"}},
 		"pre-steps":   []any{map[string]any{"name": "P", "run": "echo pre"}},
 		"steps":       []any{map[string]any{"name": "R", "run": "echo regular"}},
 	}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	prepared, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, job.Steps)
-	all := strings.Join(job.Steps, "\n")
+	assert.NotEmpty(t, prepared.steps)
+	all := strings.Join(prepared.steps, "\n")
 	// setup step name, pre step name, and regular step name should all appear
 	assert.Contains(t, all, "echo setup")
 	assert.Contains(t, all, "echo pre")
 	assert.Contains(t, all, "echo regular")
 }
 
-func TestConfigureCustomJobSteps_InvalidStepsType(t *testing.T) {
+func TestPrepareCustomJobSteps_InvalidStepsType(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"steps": "not-a-list", // invalid: must be an array
 	}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	_, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "steps")
 }
 
-func TestConfigureCustomJobSteps_InvalidPreStepsType(t *testing.T) {
+func TestPrepareCustomJobSteps_InvalidPreStepsType(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"pre-steps": "not-a-list",
 	}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	_, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "pre-steps")
 }
 
-func TestConfigureCustomJobSteps_InvalidSetupStepsType(t *testing.T) {
+func TestPrepareCustomJobSteps_InvalidSetupStepsType(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{DisplayName: "Test"}
-	job := &Job{Name: "my-job"}
 	configMap := map[string]any{
 		"setup-steps": "not-a-list",
 	}
 
-	err := compiler.configureCustomJobSteps(job, "my-job", configMap, data)
+	_, err := compiler.prepareCustomJobSteps("my-job", configMap, data, false, false)
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "setup-steps")
@@ -1014,9 +978,9 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			job := Job{Steps: tt.steps}
-			job.insertLegacySteps(0, tt.setupSteps)
-			result := job.Steps
+			job := Job{steps: jobsteps.New(tt.steps)}
+			require.NoError(t, job.steps.Insert(job.Name, 0, tt.setupSteps))
+			result := job.stepFragments()
 			if len(tt.setupSteps) == 0 {
 				assert.Equal(t, tt.steps, result)
 				return
@@ -1033,26 +997,26 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 
 func TestInsertStepsAtSlot(t *testing.T) {
 	steps := []string{"- name: Generate\n", "  run: &cmd echo prompt\n", "- name: 'Renamed'\n  run: *cmd\n"}
-	slot := jobStepSlot{name: activationContentSlot, before: 2}
-	for _, slots := range [][]jobStepSlot{nil, {slot, slot}, {{name: slot.name, before: 1}}, {{name: slot.name, before: -1}}, {{name: slot.name, before: 4}}} {
-		job := Job{Steps: slices.Clone(steps), stepSlots: slots}
-		require.ErrorContains(t, job.insertStepsAtSlot(slot.name, []string{"- run: echo user\n"}), slot.name)
-		require.Equal(t, steps, job.Steps)
+	slot := jobsteps.Slot{Name: activationContentSlot, Before: 2}
+	for _, slots := range [][]jobsteps.Slot{nil, {slot, slot}, {{Name: slot.Name, Before: 1}}, {{Name: slot.Name, Before: -1}}, {{Name: slot.Name, Before: 4}}} {
+		job := Job{steps: jobsteps.New(slices.Clone(steps), slots...)}
+		require.ErrorContains(t, job.steps.Fill(job.Name, slot.Name, []string{"- run: echo user\n"}), slot.Name)
+		require.Equal(t, steps, job.stepFragments())
 	}
-	job := Job{Steps: steps, stepSlots: []jobStepSlot{slot}}
-	job.insertLegacySteps(0, []string{"- run: echo earlier\n"})
-	require.NoError(t, job.insertStepsAtSlot(slot.name, []string{"- run: echo user\n"}))
-	require.Equal(t, "- run: echo user\n", job.Steps[3])
+	job := Job{steps: jobsteps.New(steps, slot)}
+	require.NoError(t, job.steps.Insert(job.Name, 0, []string{"- run: echo earlier\n"}))
+	require.NoError(t, job.steps.Fill(job.Name, slot.Name, []string{"- run: echo user\n"}))
+	require.Equal(t, "- run: echo user\n", job.stepFragments()[3])
 }
 
 func TestInsertStepsAtSlotEnd(t *testing.T) {
-	job := Job{Steps: []string{"- run: echo existing"}, stepSlots: []jobStepSlot{{name: "end", before: 1}}}
+	job := Job{steps: jobsteps.New([]string{"- run: echo existing"}, jobsteps.Slot{Name: "end", Before: 1})}
 	user := []string{"- run: echo user\n"}
-	require.ErrorContains(t, job.insertStepsAtSlot("end", user), "line boundary")
-	require.Equal(t, []string{"- run: echo existing"}, job.Steps)
-	job.Steps[0] += "\n"
-	require.NoError(t, job.insertStepsAtSlot("end", user))
-	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.Steps, ""))
+	require.ErrorContains(t, job.steps.Fill(job.Name, "end", user), "line boundary")
+	require.Equal(t, []string{"- run: echo existing"}, job.stepFragments())
+	job.steps = jobsteps.New([]string{"- run: echo existing\n"}, jobsteps.Slot{Name: "end", Before: 1})
+	require.NoError(t, job.steps.Fill(job.Name, "end", user))
+	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.stepFragments(), ""))
 }
 
 func TestActivationContentOrder(t *testing.T) {

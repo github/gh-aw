@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -23,7 +24,7 @@ type SafeJobConfig = model.SafeJobConfig
 // parseSafeJobsConfig parses safe-jobs configuration from a jobs map.
 // This function expects a map of job configurations directly (from safe-outputs.jobs).
 // The top-level "safe-jobs" key is NOT supported - only "safe-outputs.jobs" is valid.
-func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJobConfig { //nolint:largefunc // Sequential field-by-field parsing of the safe-job config map; splitting would obscure the direct mapping to frontmatter keys.
+func parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJobConfig { //nolint:largefunc // Sequential field-by-field parsing of the safe-job config map; splitting would obscure the direct mapping to frontmatter keys.
 	if jobsMap == nil {
 		return nil
 	}
@@ -57,7 +58,7 @@ func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJ
 
 		// Parse runs-on using the shared custom-job parser.
 		runsOnJob := &Job{}
-		if err := c.extractCustomJobRunsOn(runsOnJob, jobName, jobConfig); err != nil {
+		if err := extractCustomJobRunsOn(runsOnJob, jobName, jobConfig); err != nil {
 			safeJob.RunsOnError = err
 		} else if isEmptySafeJobRunsOn(jobConfig["runs-on"]) {
 			safeJob.RunsOn = ""
@@ -68,7 +69,7 @@ func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJ
 		// Parse if condition
 		if ifCond, exists := jobConfig["if"]; exists {
 			if ifStr, ok := ifCond.(string); ok {
-				safeJob.If = c.extractExpressionFromIfString(ifStr)
+				safeJob.If = extractExpressionFromIfString(ifStr)
 			}
 		}
 
@@ -277,8 +278,13 @@ func isEmptySafeJobRunsOn(value any) bool {
 	return isEmptyRunsOnValue(value)
 }
 
+type safeJobEntry struct {
+	normalizedName string
+	config         *SafeJobConfig
+}
+
 // buildSafeJobs creates custom safe-output jobs defined in SafeOutputs.Jobs
-func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) { //nolint:largefunc // Existing orchestration of job needs, condition, steps, and permissions remains explicit and ordered.
+func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, threatDetectionEnabled bool) ([]string, error) {
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Jobs) == 0 {
 		return nil, nil
 	}
@@ -291,10 +297,6 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 	// returned safeJobNames slice and the conclusion job's needs: list are ordered
 	// consistently with the names that appear in the compiled YAML, even when raw
 	// names contain characters (e.g. '.', '-') that normalize differently from '_'.
-	type safeJobEntry struct {
-		normalizedName string
-		config         *SafeJobConfig
-	}
 	entries := make([]safeJobEntry, 0, len(data.SafeOutputs.Jobs))
 	for rawName, cfg := range data.SafeOutputs.Jobs {
 		entries = append(entries, safeJobEntry{stringutil.NormalizeSafeOutputIdentifier(rawName), cfg})
@@ -302,245 +304,277 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 	slices.SortFunc(entries, func(a, b safeJobEntry) int { return strings.Compare(a.normalizedName, b.normalizedName) })
 
 	for _, entry := range entries {
-		jobConfig := entry.config
 		normalizedJobName := entry.normalizedName
 
-		job := &Job{
-			Name:        normalizedJobName,
-			Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-			Env:         c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath),
-			Outputs:     maps.Clone(jobConfig.Outputs),
+		environment := c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
+		env := c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath)
+		prepared, err := c.prepareSafeJobSteps(in.engines, data, entry, threatDetectionEnabled)
+		if err != nil {
+			return nil, err
 		}
-
-		// Set custom job name if specified
-		if jobConfig.Name != "" {
-			job.DisplayName = jobConfig.Name
+		c.compileState.wildcardAppTokenSteps.merge(prepared.origins)
+		job, err := buildSafeJob(entry, data.SafeOutputs, threatDetectionEnabled, prepared)
+		if err != nil {
+			return nil, err
 		}
-
-		// Safe-jobs depend on agent job
-		job.Needs = append(job.Needs, string(constants.AgentJobName))
-
-		// When threat detection is enabled, safe-jobs also depend on the detection job
-		// so that the condition can gate on needs.detection.result == 'success'
-		if threatDetectionEnabled {
-			job.Needs = append(job.Needs, string(constants.DetectionJobName))
-		}
-
-		// Add any additional dependencies from the config
-		job.Needs = append(job.Needs, jobConfig.Needs...)
-
-		const defaultRunsOn = "ubuntu-latest"
-
-		// Set runs-on, defaulting to ubuntu-latest when omitted.
-		if jobConfig.RunsOnError != nil {
-			return nil, fmt.Errorf("invalid runs-on for safe-job '%s': %w", normalizedJobName, jobConfig.RunsOnError)
-		}
-
-		// Reject invalid artifacts declarations up front with a clear, actionable error
-		// rather than letting them surface later as an opaque step-ordering compiler bug.
-		if jobConfig.ArtifactsError != nil {
-			return nil, fmt.Errorf("invalid artifacts for safe-job '%s': %w", normalizedJobName, jobConfig.ArtifactsError)
-		}
-		runsOn := jobConfig.RunsOn
-		if runsOn == "" {
-			runsOn = "runs-on: " + defaultRunsOn
-		}
-		job.RunsOn = runsOn
-		if jobConfig.RawPermissions != nil {
-			job.Permissions = permissions.NewParserFromValue(jobConfig.RawPermissions).ToPermissions()
-		} else if len(jobConfig.Permissions) > 0 {
-			job.Permissions = permissions.New()
-			for perm, level := range jobConfig.Permissions {
-				job.Permissions.Set(PermissionScope(perm), PermissionLevel(level))
-			}
-		}
-		if job.Permissions != nil {
-			job.AuthoredPermissions = job.Permissions.Clone()
-		}
-
-		// Set if condition - combine safe output type check with user-provided condition
-		// Custom safe jobs should only run if the agent output contains the job name (tool call)
-		// Use normalized job name to match the underscore format in output_types
-		safeOutputCondition := BuildSafeOutputType(normalizedJobName) // min=0 means check for the tool in output_types
-		safeOutputCondition = requireSafeOutputsAgentSuccess(safeOutputCondition, data.SafeOutputs)
-
-		// When detection is expression-controlled the detection job may be skipped at runtime.
-		// Wrap the condition with always() + detection-passed so the safe-job still runs when
-		// the caller disabled threat detection for this invocation via the expression.
-		baseCondition := safeOutputCondition
-		if IsConditionalDetection(data.SafeOutputs) {
-			baseCondition = BuildAnd(
-				BuildAnd(BuildFunctionCall("always"), safeOutputCondition),
-				buildDetectionPassedCondition(),
-			)
-		} else if threatDetectionEnabled {
-			baseCondition = BuildAnd(safeOutputCondition, buildDetectionSuccessCondition())
-		}
-
-		if jobConfig.If != "" {
-			// If user provided a custom condition, combine it with the base condition
-			userConditionStr := c.extractExpressionFromIfString(jobConfig.If)
-			userCondition := &cond.ExpressionNode{Expression: userConditionStr}
-			job.If = RenderCondition(BuildAnd(baseCondition, userCondition))
-		} else {
-			job.If = RenderCondition(baseCondition)
-		}
-
-		// Build job steps
-		var steps []string
-
-		// Add step to download agent output artifact using shared helper.
-		// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
-		// Safe-jobs depend on the agent job, so the prefix comes from needs.agent.outputs.
-		agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
-		downloadSteps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
-			ArtifactName:     agentArtifactPrefix + constants.AgentArtifactName.String(),
-			FallbackArtifact: agentArtifactPrefix + constants.AgentOutputFallbackArtifactName.String(),
-			DownloadPath:     SafeJobsDownloadDirExpr,
-			SetupEnvStep:     false, // We'll handle env vars separately to add job-specific ones
-			StepName:         "Download agent output artifact",
-		}, c.getActionPin)
-		steps = append(steps, downloadSteps...)
-		authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
-		if authorizationRequired {
-			setup := c.buildSafeOutputsSetupSteps(in.engines, data)
-			job.stepSlots = preStepsAt(len(steps) + len(setup.steps))
-			steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
-			job.setup = setup.requirements
-		}
-		authorStepOffset := len(steps)
-		condition := safeJobUnstagedCondition(data.SafeOutputs.Staged, jobConfig.Staged)
-		mintApp := jobConfig.GitHubApp != nil && condition != "false" && len(jobConfig.Steps) > 0
-		if authorizationRequired {
-			gate := fmt.Sprintf("steps.authorize_%s.outputs.authorized == 'true'", normalizedJobName)
-			if condition != "" {
-				gate = condition + " && (" + gate + ")"
-			}
-			condition = gate
-		}
-		if mintApp {
-			if !authorizationRequired {
-				job.stepSlots = preStepsAt(len(steps))
-			}
-			if jobConfig.GitHubToken != "" {
-				return nil, fmt.Errorf("safe-outputs.jobs.%s: configure only one of github-app or github-token", normalizedJobName)
-			}
-			if job.Permissions == nil && jobConfig.RawPermissions == nil && data.Permissions != nil {
-				job.Permissions = data.Permissions.Clone()
-			}
-			steps = append(steps, c.buildGitHubAppTokenMintStepForJob(normalizedJobName, jobConfig.GitHubApp,
-				job.Permissions, "", "", "Generate GitHub App token for safe job", "safe-job-app-token", condition)...)
-		}
-
-		// the download artifacts always creates a folder, then unpacks in that folder
-
-		// Add custom steps from the job configuration, injecting env vars directly so
-		// user steps can access GH_AW_AGENT_OUTPUT and all job-specific env vars.
-		if len(jobConfig.Steps) > 0 {
-			// GH_AW_AGENT_OUTPUT uses the runner.temp Actions expression so the path is
-			// resolved by the runner without requiring a $GITHUB_OUTPUT write.
-			setupEnvVars := map[string]string{
-				"GH_AW_AGENT_OUTPUT": SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String(),
-			}
-			if mintApp {
-				token := safeoutputs.ResolveHandlerGitHubTokenWithStepID(jobConfig.GitHubApp, "safe-job-app-token", "")
-				if jobConfig.GitHubApp.ShouldIgnoreMissingKey() {
-					token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(jobConfig.GitHubToken))
-				}
-				setupEnvVars["GH_TOKEN"] = token
-			}
-			if threatDetectionEnabled {
-				setupEnvVars["GH_AW_DETECTION_CONCLUSION"] = fmt.Sprintf("${{ needs.%s.outputs.detection_conclusion }}", constants.DetectionJobName)
-			}
-			// All job-specific env vars (literal or expression-based) are injected with
-			// their original values. Nothing goes through $GITHUB_OUTPUT.
-			maps.Copy(setupEnvVars, jobConfig.Env)
-			for i, step := range jobConfig.Steps {
-				if stepMap, ok := step.(map[string]any); ok {
-					if err := validateSequentialStep(stepMap); err != nil {
-						return nil, fmt.Errorf("safe-outputs.jobs.%s.steps[%d]: %w", normalizedJobName, i, err)
-					}
-					// Convert to typed step for action pinning
-					typedStep, err := MapToStep(stepMap)
-					if err != nil {
-						return nil, fmt.Errorf("failed to convert step to typed step for safe job %s: %w", normalizedJobName, err)
-					}
-					if typedStep.EnvExpression != "" {
-						return nil, fmt.Errorf("safe-outputs.jobs.%s.steps[%d].env must be a mapping to receive compiler-managed bindings", normalizedJobName, i)
-					}
-
-					// Inject setup env vars so user steps can access GH_AW_AGENT_OUTPUT
-					// and job-specific env vars (previously available via GITHUB_ENV).
-					if typedStep.Env == nil {
-						typedStep.Env = make(map[string]string)
-					}
-					for k, v := range setupEnvVars {
-						if _, exists := typedStep.Env[k]; !exists {
-							typedStep.Env[k] = v
-						}
-					}
-					typedStep.Env["GH_AW_JOB_CHECK_RUN_ID"] = "${{ job.check_run_id }}"
-					if condition != "" {
-						stepCondition := condition
-						if typedStep.If != "" {
-							stepCondition += " && (" + cond.StripExpressionWrapper(c.extractExpressionFromIfString(typedStep.If)) + ")"
-						}
-						typedStep.If = stepCondition
-					}
-
-					// Apply action pinning using type-safe version
-					pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
-					if err != nil {
-						return nil, fmt.Errorf("failed to pin action for step in safe job %s: %w", normalizedJobName, err)
-					}
-
-					if job.stepSlots == nil && (isCheckoutAction(pinnedStep.Uses) || strings.HasPrefix(strings.ToLower(pinnedStep.Uses), "actions/create-github-app-token@")) {
-						job.stepSlots = preStepsAt(len(steps))
-					}
-
-					// Convert back to map for YAML generation
-					stepYAML, err := ConvertStepToYAML(pinnedStep.ToMap())
-					if err != nil {
-						return nil, fmt.Errorf("failed to convert step to YAML for safe job %s: %w", normalizedJobName, err)
-					}
-					steps = append(steps, stepYAML)
-				}
-			}
-		}
-
-		if authorizationRequired {
-			implementation := map[string]any{"configuration": jobConfig, "steps": steps[authorStepOffset:]}
-			gate, err := c.buildAuthorizationGateStep(data, normalizedJobName, "job", implementation, jobConfig.Staged,
-				authorizationGateOptions{OutputPath: SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String()})
-			if err != nil {
-				return nil, err
-			}
-			steps = slices.Insert(steps, authorStepOffset, gate...)
-			steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)...)
-		}
-		job.Steps = steps
-		if job.stepSlots == nil {
-			job.stepSlots = preStepsAt(len(steps))
-		}
-
-		if authorizationRequired && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), jobConfig.Staged) {
-			if jobConfig.Permissions["id-token"] == "none" || jobConfig.RawPermissions == "read-all" {
-				return nil, fmt.Errorf("safe-output job %q authorization requires id-token: write; remove the conflicting permission restriction", normalizedJobName)
-			}
-			job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
-		}
-
+		job.Environment, job.Env = environment, env
 		// Add the job to the job manager
 		if err := in.jobs.AddJob(job); err != nil {
 			safeJobsLog.Printf("Failed to add safe-job %s: %v", normalizedJobName, err)
 			return nil, fmt.Errorf("failed to add safe job %s: %w", normalizedJobName, err)
 		}
-		safeJobsLog.Printf("Created safe-job: %s with %d dependencies and %d steps", normalizedJobName, len(job.Needs), len(job.Steps))
+		safeJobsLog.Printf("Created safe-job: %s with %d dependencies and %d steps", normalizedJobName, len(job.Needs), job.steps.Len())
 		safeJobNames = append(safeJobNames, normalizedJobName)
 	}
 
 	safeJobsLog.Printf("Successfully built %d safe-jobs", len(safeJobNames))
 	return safeJobNames, nil
+}
+
+func buildSafeJob(entry safeJobEntry, outputs *SafeOutputsConfig, threatDetectionEnabled bool, prepared safeJobSteps) (*Job, error) {
+	normalizedJobName, jobConfig := entry.normalizedName, entry.config
+	job := &Job{
+		Name:                normalizedJobName,
+		Outputs:             maps.Clone(jobConfig.Outputs),
+		Permissions:         prepared.permissions,
+		AuthoredPermissions: prepared.authored,
+		setup:               prepared.setup,
+		steps:               jobsteps.New(prepared.steps, prepared.stepSlots...),
+	}
+
+	// Set custom job name if specified
+	if jobConfig.Name != "" {
+		job.DisplayName = jobConfig.Name
+	}
+
+	// Safe-jobs depend on agent job
+	job.Needs = append(job.Needs, string(constants.AgentJobName))
+
+	// When threat detection is enabled, safe-jobs also depend on the detection job
+	// so that the condition can gate on needs.detection.result == 'success'
+	if threatDetectionEnabled {
+		job.Needs = append(job.Needs, string(constants.DetectionJobName))
+	}
+
+	// Add any additional dependencies from the config
+	job.Needs = append(job.Needs, jobConfig.Needs...)
+
+	const defaultRunsOn = "ubuntu-latest"
+
+	runsOn := jobConfig.RunsOn
+	if runsOn == "" {
+		runsOn = "runs-on: " + defaultRunsOn
+	}
+	job.RunsOn = runsOn
+	// Set if condition - combine safe output type check with user-provided condition
+	// Custom safe jobs should only run if the agent output contains the job name (tool call)
+	// Use normalized job name to match the underscore format in output_types
+	safeOutputCondition := BuildSafeOutputType(normalizedJobName) // min=0 means check for the tool in output_types
+	safeOutputCondition = requireSafeOutputsAgentSuccess(safeOutputCondition, outputs)
+
+	// When detection is expression-controlled the detection job may be skipped at runtime.
+	// Wrap the condition with always() + detection-passed so the safe-job still runs when
+	// the caller disabled threat detection for this invocation via the expression.
+	baseCondition := safeOutputCondition
+	if IsConditionalDetection(outputs) {
+		baseCondition = BuildAnd(
+			BuildAnd(BuildFunctionCall("always"), safeOutputCondition),
+			buildDetectionPassedCondition(),
+		)
+	} else if threatDetectionEnabled {
+		baseCondition = BuildAnd(safeOutputCondition, buildDetectionSuccessCondition())
+	}
+
+	if jobConfig.If != "" {
+		// If user provided a custom condition, combine it with the base condition
+		userConditionStr := extractExpressionFromIfString(jobConfig.If)
+		userCondition := &cond.ExpressionNode{Expression: userConditionStr}
+		job.If = RenderCondition(BuildAnd(baseCondition, userCondition))
+	} else {
+		job.If = RenderCondition(baseCondition)
+	}
+
+	if outputs.AuthorizationRequirements[normalizedJobName] != nil && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(outputs.Staged), jobConfig.Staged) {
+		if jobConfig.Permissions["id-token"] == "none" || jobConfig.RawPermissions == "read-all" {
+			return nil, fmt.Errorf("safe-output job %q authorization requires id-token: write; remove the conflicting permission restriction", normalizedJobName)
+		}
+		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
+	}
+
+	return job, nil
+}
+
+type safeJobSteps struct {
+	preparedJobSteps
+	permissions, authored *Permissions
+	origins               appTokenOrigins
+}
+
+func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowData, entry safeJobEntry, threatDetectionEnabled bool) (safeJobSteps, error) {
+	normalizedJobName, jobConfig := entry.normalizedName, entry.config
+	var prepared safeJobSteps
+	if jobConfig.RunsOnError != nil {
+		return safeJobSteps{}, fmt.Errorf("invalid runs-on for safe-job '%s': %w", normalizedJobName, jobConfig.RunsOnError)
+	}
+
+	// Reject invalid artifacts declarations up front with a clear, actionable error
+	// rather than letting them surface later as an opaque step-ordering compiler bug.
+	if jobConfig.ArtifactsError != nil {
+		return safeJobSteps{}, fmt.Errorf("invalid artifacts for safe-job '%s': %w", normalizedJobName, jobConfig.ArtifactsError)
+	}
+
+	if jobConfig.RawPermissions != nil {
+		prepared.permissions = permissions.NewParserFromValue(jobConfig.RawPermissions).ToPermissions()
+	} else if len(jobConfig.Permissions) > 0 {
+		prepared.permissions = permissions.New()
+		for perm, level := range jobConfig.Permissions {
+			prepared.permissions.Set(PermissionScope(perm), PermissionLevel(level))
+		}
+	}
+	if prepared.permissions != nil {
+		prepared.authored = prepared.permissions.Clone()
+	}
+
+	// Build job steps
+	var steps []string
+
+	// Add step to download agent output artifact using shared helper.
+	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
+	// Safe-jobs depend on the agent job, so the prefix comes from needs.agent.outputs.
+	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+	downloadSteps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
+		ArtifactName:     agentArtifactPrefix + constants.AgentArtifactName.String(),
+		FallbackArtifact: agentArtifactPrefix + constants.AgentOutputFallbackArtifactName.String(),
+		DownloadPath:     SafeJobsDownloadDirExpr,
+		SetupEnvStep:     false, // We'll handle env vars separately to add job-specific ones
+		StepName:         "Download agent output artifact",
+	}, c.getActionPin)
+	steps = append(steps, downloadSteps...)
+	var slots []jobsteps.Slot
+	authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
+	if authorizationRequired {
+		setup := c.buildSafeOutputsSetupSteps(engines, data)
+		slots = preStepsAt(len(steps) + len(setup.steps))
+		steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
+		prepared.setup = setup.requirements
+	}
+	authorStepOffset := len(steps)
+	condition := safeJobUnstagedCondition(data.SafeOutputs.Staged, jobConfig.Staged)
+	mintApp := jobConfig.GitHubApp != nil && condition != "false" && len(jobConfig.Steps) > 0
+	if authorizationRequired {
+		gate := fmt.Sprintf("steps.authorize_%s.outputs.authorized == 'true'", normalizedJobName)
+		if condition != "" {
+			gate = condition + " && (" + gate + ")"
+		}
+		condition = gate
+	}
+	if mintApp {
+		if !authorizationRequired {
+			slots = preStepsAt(len(steps))
+		}
+		if jobConfig.GitHubToken != "" {
+			return safeJobSteps{}, fmt.Errorf("safe-outputs.jobs.%s: configure only one of github-app or github-token", normalizedJobName)
+		}
+		if prepared.permissions == nil && jobConfig.RawPermissions == nil && data.Permissions != nil {
+			prepared.permissions = data.Permissions.Clone()
+		}
+		steps = append(steps, c.jobRefs().mint(&prepared.origins, normalizedJobName, jobConfig.GitHubApp, prepared.permissions, appTokenMintOptions{
+			name: "Generate GitHub App token for safe job", id: "safe-job-app-token", conditions: []string{condition},
+		})...)
+	}
+
+	// the download artifacts always creates a folder, then unpacks in that folder
+
+	// Add custom steps from the job configuration, injecting env vars directly so
+	// user steps can access GH_AW_AGENT_OUTPUT and all job-specific env vars.
+	if len(jobConfig.Steps) > 0 {
+		// GH_AW_AGENT_OUTPUT uses the runner.temp Actions expression so the path is
+		// resolved by the runner without requiring a $GITHUB_OUTPUT write.
+		setupEnvVars := map[string]string{
+			"GH_AW_AGENT_OUTPUT": SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String(),
+		}
+		if mintApp {
+			token := safeoutputs.ResolveHandlerGitHubTokenWithStepID(jobConfig.GitHubApp, "safe-job-app-token", "")
+			if jobConfig.GitHubApp.ShouldIgnoreMissingKey() {
+				token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(jobConfig.GitHubToken))
+			}
+			setupEnvVars["GH_TOKEN"] = token
+		}
+		if threatDetectionEnabled {
+			setupEnvVars["GH_AW_DETECTION_CONCLUSION"] = fmt.Sprintf("${{ needs.%s.outputs.detection_conclusion }}", constants.DetectionJobName)
+		}
+		// All job-specific env vars (literal or expression-based) are injected with
+		// their original values. Nothing goes through $GITHUB_OUTPUT.
+		maps.Copy(setupEnvVars, jobConfig.Env)
+		for i, step := range jobConfig.Steps {
+			if stepMap, ok := step.(map[string]any); ok {
+				if err := validateSequentialStep(stepMap); err != nil {
+					return safeJobSteps{}, fmt.Errorf("safe-outputs.jobs.%s.steps[%d]: %w", normalizedJobName, i, err)
+				}
+				// Convert to typed step for action pinning
+				typedStep, err := MapToStep(stepMap)
+				if err != nil {
+					return safeJobSteps{}, fmt.Errorf("failed to convert step to typed step for safe job %s: %w", normalizedJobName, err)
+				}
+				if typedStep.EnvExpression != "" {
+					return safeJobSteps{}, fmt.Errorf("safe-outputs.jobs.%s.steps[%d].env must be a mapping to receive compiler-managed bindings", normalizedJobName, i)
+				}
+
+				// Inject setup env vars so user steps can access GH_AW_AGENT_OUTPUT
+				// and job-specific env vars (previously available via GITHUB_ENV).
+				if typedStep.Env == nil {
+					typedStep.Env = make(map[string]string)
+				}
+				for k, v := range setupEnvVars {
+					if _, exists := typedStep.Env[k]; !exists {
+						typedStep.Env[k] = v
+					}
+				}
+				typedStep.Env["GH_AW_JOB_CHECK_RUN_ID"] = "${{ job.check_run_id }}"
+				if condition != "" {
+					stepCondition := condition
+					if typedStep.If != "" {
+						stepCondition += " && (" + cond.StripExpressionWrapper(extractExpressionFromIfString(typedStep.If)) + ")"
+					}
+					typedStep.If = stepCondition
+				}
+
+				// Apply action pinning using type-safe version
+				pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
+				if err != nil {
+					return safeJobSteps{}, fmt.Errorf("failed to pin action for step in safe job %s: %w", normalizedJobName, err)
+				}
+
+				if slots == nil && (isCheckoutAction(pinnedStep.Uses) || strings.HasPrefix(strings.ToLower(pinnedStep.Uses), "actions/create-github-app-token@")) {
+					slots = preStepsAt(len(steps))
+				}
+
+				// Convert back to map for YAML generation
+				stepYAML, err := ConvertStepToYAML(pinnedStep.ToMap())
+				if err != nil {
+					return safeJobSteps{}, fmt.Errorf("failed to convert step to YAML for safe job %s: %w", normalizedJobName, err)
+				}
+				steps = append(steps, stepYAML)
+			}
+		}
+	}
+
+	if authorizationRequired {
+		implementation := map[string]any{"configuration": jobConfig, "steps": steps[authorStepOffset:]}
+		gate, err := c.buildAuthorizationGateStep(data, normalizedJobName, "job", implementation, jobConfig.Staged,
+			authorizationGateOptions{OutputPath: SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String()})
+		if err != nil {
+			return safeJobSteps{}, err
+		}
+		steps = slices.Insert(steps, authorStepOffset, gate...)
+		steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)...)
+	}
+	if slots == nil {
+		slots = preStepsAt(len(steps))
+	}
+
+	prepared.steps, prepared.stepSlots = steps, slots
+	return prepared, nil
 }
 
 func safeJobUnstagedCondition(global, local *TemplatableBool) string {

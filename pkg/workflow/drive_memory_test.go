@@ -640,7 +640,7 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	require.NotNil(t, job)
 	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
 	assert.Equal(t, PermissionWrite, job.storage.drive)
-	assert.Contains(t, strings.Join(job.Steps, "\n"), "actions/gh-drives-preview/commit@")
+	assert.Contains(t, strings.Join(job.stepFragments(), "\n"), "actions/gh-drives-preview/commit@")
 	assert.Equal(t, driveMemoryAcceptedCondition, job.If)
 
 	node, err := conditions.ParseExpression(job.If)
@@ -671,8 +671,8 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 func TestDriveMemoryUpdateCheckoutStepIDsAreUnique(t *testing.T) {
 	compiler := NewCompiler()
 	steps := strings.Join([]string{
-		compiler.buildDriveMemoryUpdateCheckoutStep(DriveMemoryEntry{ID: "a-b"}, ".gh-aw-drive-memory-a-b"),
-		compiler.buildDriveMemoryUpdateCheckoutStep(DriveMemoryEntry{ID: "a_b"}, ".gh-aw-drive-memory-a_b"),
+		buildDriveMemoryUpdateCheckoutStep(compiler.standaloneSteps().references().generated, DriveMemoryEntry{ID: "a-b"}, ".gh-aw-drive-memory-a-b"),
+		buildDriveMemoryUpdateCheckoutStep(compiler.standaloneSteps().references().generated, DriveMemoryEntry{ID: "a_b"}, ".gh-aw-drive-memory-a_b"),
 	}, "\n")
 
 	assert.Contains(t, steps, "id: checkout_drive_612d62")

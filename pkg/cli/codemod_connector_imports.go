@@ -20,7 +20,7 @@ func getLegacyConnectorImportsCodemod() Codemod {
 	return Codemod{
 		ID:           "legacy-connector-imports",
 		Name:         "Import connectors for legacy Linear, Jira, and ADO safe outputs",
-		Description:  "Adds bundled connector short-name imports, renames supported ado-* outputs to azure-devops-*, and moves linear-token secret references to writer-secret. Explicit resource grants and unsupported legacy options still require review.",
+		Description:  "Adds bundled connector short-name imports, renames supported ado-* outputs to azure-devops-*, and moves linear-token secret references to writer-secret. Jira and Linear destinations are bound only from exact authored literals or reviewed import inputs; otherwise a guided error lists the grants to review and nothing is written.",
 		IntroducedIn: "1.0.0",
 		Guided:       true,
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
@@ -38,17 +38,28 @@ func getLegacyConnectorImportsCodemod() Codemod {
 			}
 			result, applied, err := codemod.Apply(content, func(f *codemod.Frontmatter) error {
 				migrated := false
+				var blocked []string
 				for _, provider := range providers {
 					selected := slices.DeleteFunc(slices.Clone(provider.outputs), func(key string) bool {
 						_, exists := outputs[key]
 						return !exists
 					})
-					if len(selected) > 0 {
-						if err := migrateLegacyConnector(f, provider.name, selected); err != nil {
-							return err
-						}
-						migrated = true
+					if len(selected) == 0 {
+						continue
 					}
+					changed, err := migrateLegacyConnector(f, provider.name, selected)
+					var blockedErr *connectorMigrationBlockedError
+					if errors.As(err, &blockedErr) {
+						blocked = append(blocked, blockedErr.Error())
+						continue
+					}
+					if err != nil {
+						return err
+					}
+					migrated = migrated || changed
+				}
+				if len(blocked) > 0 {
+					return errors.New(strings.Join(blocked, "\n\n"))
 				}
 				if !migrated {
 					return nil
@@ -63,21 +74,42 @@ func getLegacyConnectorImportsCodemod() Codemod {
 	}
 }
 
-func migrateLegacyConnector(f *codemod.Frontmatter, provider string, selected []string) error {
+type connectorMigrationBlockedError struct{ message string }
+
+func (e *connectorMigrationBlockedError) Error() string { return e.message }
+
+func migrateLegacyConnector(f *codemod.Frontmatter, provider string, selected []string) (bool, error) {
 	path, entries, index, entry, err := findOrCreateConnectorImport(f, provider)
 	if err != nil {
-		return err
+		return false, err
 	}
+	existingInputs := connectorImportInputs(entry)
+	var plan *connectorMigrationPlan
+	switch provider {
+	case "jira":
+		var engaged bool
+		if plan, engaged = planJiraMigration(f, index >= 0, existingInputs, selected); !engaged {
+			return false, nil
+		}
+	case "linear":
+		var engaged bool
+		if plan, engaged, err = planLinearMigration(f, index >= 0, existingInputs, selected); err != nil || !engaged {
+			return false, err
+		}
+	default:
+		plan = newConnectorMigrationPlan()
+		plan.inputs = requiredConnectorInputs(provider, selected)
+	}
+	if len(plan.problems) > 0 {
+		source, inputField := connectorImportSource(entry)
+		return false, &connectorMigrationBlockedError{message: plan.blockedError(provider, source, inputField).Error()}
+	}
+
 	inputField := ""
-	requiredInputs := requiredConnectorInputs(provider, selected)
-	hasToken, err := addLegacyLinearTokenInput(f, provider, requiredInputs)
-	if err != nil {
-		return err
-	}
-	if len(requiredInputs) > 0 {
-		entry, inputField, err = ensureConnectorInputs(entry, requiredInputs)
+	if len(plan.inputs) > 0 {
+		entry, inputField, err = ensureConnectorInputs(entry, plan.inputs)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
 	entryIndex := index
@@ -88,9 +120,9 @@ func migrateLegacyConnector(f *codemod.Frontmatter, provider string, selected []
 		entries = append(entries, entry)
 	}
 	if err := f.Set(path, entries); err != nil {
-		return err
+		return false, err
 	}
-	if provider == "linear" && hasToken {
+	if plan.transferToken {
 		destination := make([]any, 0, len(path)+3)
 		for _, key := range path {
 			destination = append(destination, key)
@@ -98,13 +130,41 @@ func migrateLegacyConnector(f *codemod.Frontmatter, provider string, selected []
 		destination = append(destination, entryIndex)
 		destination = append(destination, inputField, "writer-secret")
 		if err := transferLegacyLinearToken(f, destination); err != nil {
-			return err
+			return false, err
+		}
+	}
+	for _, removal := range plan.removals {
+		if err := f.Remove(removal...); err != nil {
+			return false, err
+		}
+	}
+	for _, source := range slices.Sorted(maps.Keys(plan.renames)) {
+		if err := f.Rename([]string{"safe-outputs", source}, plan.renames[source]); err != nil {
+			return false, err
 		}
 	}
 	if provider == "azure-devops" {
-		return renameLegacyADOOutputs(f, selected)
+		return true, renameLegacyADOOutputs(f, selected)
 	}
-	return nil
+	return true, nil
+}
+
+func connectorImportSource(entry any) (string, string) {
+	if mapping, ok := entry.(map[string]any); ok {
+		for _, field := range []string{"uses", "path"} {
+			if source, ok := mapping[field].(string); ok {
+				inputField := "with"
+				if _, hasInputs := mapping["inputs"]; hasInputs || (field == "path" && mapping["with"] == nil) {
+					inputField = "inputs"
+				}
+				return source, inputField
+			}
+		}
+	}
+	if source, ok := entry.(string); ok {
+		return source, "with"
+	}
+	return "connector:<provider>", "with"
 }
 
 func findOrCreateConnectorImport(f *codemod.Frontmatter, provider string) ([]string, []any, int, any, error) {
@@ -161,11 +221,6 @@ func transferLegacyLinearToken(f *codemod.Frontmatter, destination []any) error 
 func requiredConnectorInputs(provider string, selected []string) map[string]any {
 	inputs := make(map[string]any)
 	switch provider {
-	case "jira":
-		inputs["site"] = ""
-		if slices.Contains(selected, "jira-create-issue") {
-			inputs["issue-types"] = []any{}
-		}
 	case "azure-devops":
 		inputs["organization"] = ""
 		inputs["project"] = ""
@@ -222,10 +277,10 @@ func ensureConnectorInputs(entry any, required map[string]any) (any, string, err
 	}
 	for key, value := range required {
 		if current, exists := inputs[key]; exists {
-			if key == "writer-secret" && current != value {
+			if key == "writer-secret" && !isConnectorInputPlaceholder(current) && current != value {
 				return nil, "", errors.New("cannot migrate linear-token: existing writer-secret conflicts with the legacy token")
 			}
-			if current != nil {
+			if !isConnectorInputPlaceholder(current) {
 				continue
 			}
 		}

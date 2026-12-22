@@ -33,7 +33,7 @@ env: &shared
     first
     OTEL_LITERAL: keep this value
 jobs:
-  test:
+  test: &shared_job
     env: *shared
     container:
       image: node:24
@@ -65,6 +65,7 @@ jobs:
             OTEL_SERVICE_NAME: action-input
       - run: echo empty
         env: {OTEL_SERVICE_NAME: removed}
+  another: *shared_job
 `
 	content, err := removeDryRunTelemetryEnv(source)
 	require.NoError(t, err)
@@ -88,6 +89,7 @@ jobs:
 		"ANTHROPIC_CUSTOM_HEADERS": "x-aw-gw-github-repo: ${{ github.repository }}",
 	}, compiled.Env)
 	job := compiled.Jobs["test"]
+	assert.Equal(t, job, compiled.Jobs["another"])
 	assert.Equal(t, compiled.Env, job.Env)
 	assert.Equal(t, map[string]string{"KEEP": "container"}, job.Container.Env)
 	assert.Equal(t, map[string]string{"KEEP": "service"}, job.Services["server"].Env)

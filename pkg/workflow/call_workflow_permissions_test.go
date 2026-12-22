@@ -399,9 +399,9 @@ jobs:
 
 func TestCallWorkflowJobYAMLOutput_EmptyCallerWithoutWorkerPermissions(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	job := &Job{Name: "call-worker", Uses: "./.github/workflows/worker.yml"}
-	data := &WorkflowData{Permissions: permissions.NewEmpty()}
-	require.NoError(t, compiler.addCallWorkflowPermissions(job, data, "worker", ""))
+	data := &WorkflowData{Permissions: permissions.NewEmpty(), SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{WorkflowFiles: map[string]string{"worker": "./.github/workflows/worker.yml"}}}}
+	job, err := compiler.buildCallWorkflowJob(compiler.jobManager, data, "worker", "")
+	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(job))
 
 	var yamlBuf strings.Builder

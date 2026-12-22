@@ -11,13 +11,13 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 var compilerYamlLog = logger.New("workflow:compiler_yaml")
@@ -49,14 +49,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 	if len(payload) > maxActivationMetadataBytes {
 		return fmt.Errorf("activation Markdown metadata exceeds the %d-byte limit; reduce the workflow's agent metadata", maxActivationMetadataBytes)
 	}
-	runInfo := activation.stepSlot(activationRunInfoSlot)
-	if runInfo == nil || runInfo.before < 0 || runInfo.before >= len(activation.Steps) {
-		return errors.New("activation run info step missing: cannot embed Markdown metadata")
-	}
-	step := activation.Steps[runInfo.before]
-	if runInfo.envStart <= 0 || runInfo.envStart > len(step) {
-		return errors.New("activation run info environment missing: cannot embed Markdown metadata")
-	}
+	var chunks jobsteps.Slot
 	var env string
 	if len(payload) <= activationMetadataChunkSize {
 		env = "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
@@ -64,26 +57,31 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 		// Keep both run strings and environment entries below runner limits.
 		env = "          GH_AW_INFO_MARKDOWN_METADATA_FILE: " + activationMetadataFile + "\n"
 		// Chunks precede even setup, with shell before run in existing locks.
-		chunks := jobStepSlot{name: "activation-metadata-chunks", fieldOrder: []string{"name", "shell", "run"}}
+		chunks = jobsteps.Slot{Name: "activation-metadata-chunks", FieldOrder: []string{"name", "shell", "run"}}
 		for offset := 0; offset < len(payload); offset += activationMetadataChunkSize {
 			chunk := payload[offset:min(offset+activationMetadataChunkSize, len(payload))]
 			redirect := ">>"
 			if offset == 0 {
 				redirect = ">"
 			}
-			chunks.steps = append(chunks.steps, actions.RunStep{
+			chunks.Steps = append(chunks.Steps, actions.RunStep{
 				StepOptions: actions.StepOptions{Name: fmt.Sprintf("Write activation metadata chunk %d", offset/activationMetadataChunkSize+1)},
 				Shell:       "bash",
 				Run:         fmt.Sprintf("printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", chunk, redirect),
 			})
 		}
-		// These literal writes have no references. Keep them outside the job
-		// graph and duplicate-name checks as in the original activation job.
-		if err := activation.lowerStepSlot(chunks, nil); err != nil {
+	}
+	if err := activation.steps.FillEnv(activationRunInfoSlot, env,
+		errors.New("activation run info step missing: cannot embed Markdown metadata"),
+		errors.New("activation run info environment missing: cannot embed Markdown metadata")); err != nil {
+		return err
+	}
+	// Literal metadata writes have no references. Keep them outside the graph and duplicate-name checks.
+	if len(chunks.Steps) > 0 {
+		if err := activation.steps.LowerSlot(activation.Name, chunks, nil, convertStepToYAML); err != nil {
 			return fmt.Errorf("lowering activation metadata: %w", err)
 		}
 	}
-	activation.Steps[runInfo.before] = step[:runInfo.envStart] + env + step[runInfo.envStart:]
 	return nil
 }
 
@@ -478,7 +476,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}
 	if c.lint {
 		for _, job := range jobs.ordered {
-			if err := job.indexCheckoutOrigins(); err != nil {
+			if err := job.steps.IndexCheckoutOrigins(job.Name); err != nil {
 				return nil, err
 			}
 		}

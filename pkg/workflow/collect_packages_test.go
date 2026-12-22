@@ -73,7 +73,7 @@ func TestCollectPackagesFromWorkflow_CustomSteps(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Steps: tt.customSteps,
+				Steps: stepList{{"run": tt.customSteps}},
 			}
 
 			packages := collectPackagesFromWorkflow(workflowData, tt.extractor, tt.toolCommand)
@@ -238,7 +238,7 @@ func TestCollectPackagesFromWorkflow_Combined(t *testing.T) {
 		{
 			name: "Packages from all sources with deduplication",
 			workflowData: &WorkflowData{
-				Steps: "npm install axios\nnpm install lodash",
+				Steps: stepList{{"run": "npm install axios\nnpm install lodash"}},
 				Tools: NewTools(map[string]any{
 					"server1": map[string]any{
 						"command": "npx",
@@ -262,7 +262,7 @@ func TestCollectPackagesFromWorkflow_Combined(t *testing.T) {
 		{
 			name: "Empty sources",
 			workflowData: &WorkflowData{
-				Steps: "",
+				Steps: nil,
 				Tools: NewTools(map[string]any{}),
 			},
 			extractor: func(s string) []string {
@@ -274,7 +274,7 @@ func TestCollectPackagesFromWorkflow_Combined(t *testing.T) {
 		{
 			name: "Nil engine config",
 			workflowData: &WorkflowData{
-				Steps:  "npm install axios",
+				Steps:  stepList{{"run": "npm install axios"}},
 				Engine: nil,
 				Tools:  nil,
 			},

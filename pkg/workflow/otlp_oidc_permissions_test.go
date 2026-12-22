@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +26,7 @@ func setupTestOIDC() observability.Resolved {
 
 func requireSetupParity(t *testing.T, job *Job) {
 	t.Helper()
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Equal(t, strings.Contains(steps, "id: "+otlpOIDCMintStepID+"\n") || strings.Contains(steps, "id: "+otlpWIFExchangeStepID+"\n"), job.setup.telemetryOIDC, job.Name)
 	require.Equal(t, strings.Contains(steps, "name: Checkout actions folder"), job.setup.actionsCheckout, job.Name)
 }
@@ -78,7 +79,7 @@ Review changes.
 		require.True(t, ok, name)
 		require.True(t, job.setup.telemetryOIDC, name)
 		require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write", name)
-		require.Equal(t, 1, strings.Count(strings.Join(job.Steps, ""), "id: setup\n"), name)
+		require.Equal(t, 1, strings.Count(strings.Join(job.stepFragments(), ""), "id: setup\n"), name)
 	}
 	for _, job := range jobs.ordered {
 		requireSetupParity(t, job)
@@ -104,10 +105,10 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	mixed := &Job{Name: "agent"}
 	mixedSetup := c.buildSafeOutputsSetupSteps(c.engineBinding, &suppressed)
 	mixed.addSetup(mixedSetup)
-	mixed.stepSlots = mixedSetup.preStepSlots()
+	mixed.steps.Reserve(mixedSetup.preStepSlots()...)
 	require.Empty(t, mixed.setup)
 	requireSetupParity(t, mixed)
-	authored := &Job{Name: "custom", Steps: []string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"}}
+	authored := &Job{Name: "custom", steps: jobsteps.New([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"})}
 	for _, job := range []*Job{generated, mixed, authored} {
 		require.NoError(t, c.jobManager.AddJob(job))
 	}
@@ -115,7 +116,7 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 		map[string]any{"id": otlpWIFExchangeStepID, "run": "echo hook"},
 	}}}
 	require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
-	require.Contains(t, strings.Join(mixed.Steps, ""), otlpWIFExchangeStepID)
+	require.Contains(t, strings.Join(mixed.stepFragments(), ""), otlpWIFExchangeStepID)
 	c.jobManager.ensureOTLPOIDCJobPermissions()
 	require.Contains(t, generated.Permissions.RenderToYAML(), "id-token: write")
 	for _, job := range []*Job{authored, mixed} {

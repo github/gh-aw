@@ -175,7 +175,8 @@ func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
 		},
 	)
 	err := c.processAndMergePostSteps(ctx)
-	require.ErrorContains(t, err, `post-steps step 2 ("Read output")`)
+	require.ErrorContains(t, err, "shared.md")
+	require.ErrorContains(t, err, `post-steps step 1 ("Read output")`)
 	require.ErrorContains(t, err, "safe-outputs")
 	require.Empty(t, data.PostSteps)
 }

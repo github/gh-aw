@@ -8,7 +8,7 @@ import (
 )
 
 // stepNameLinePrefix matches the canonical YAML line emitted by this compiler for
-// step starts in job.Steps (6-space indent + "- name: ").
+// step starts in the job (6-space indent + "- name: ").
 const stepNameLinePrefix = "      - name: "
 
 // buildPreambleTokenSteps builds GitHub App token minting steps that must be inserted before
@@ -74,7 +74,8 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
-func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, steps []string, agentArtifactPrefix string) ([]string, bool) {
+func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, job *Job, agentArtifactPrefix string) {
+	var steps []string
 	hasMasks := false
 	isStaged := c.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
@@ -82,8 +83,8 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		claimArtifacts := isWorkQueueWorker(data)
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
-			c.generateTrackedSecretRedactionStep(order, &redaction, strings.Join(steps, ""), data, nil)
-			steps = append(steps, redaction.String())
+			fields := c.writeTrackedSecretRedactionStep(order, &redaction, job.steps.Secrets(), data, nil)
+			job.steps.AppendWithTokens(redaction.String(), fields)
 			hasMasks = hasSecretMaskingSteps(data)
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)
@@ -100,5 +101,6 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	return steps, hasMasks
+	job.steps.Append(steps...)
+	job.hasSecretMaskingSteps = hasMasks
 }

@@ -319,18 +319,11 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 		repoConfig = nil
 	}
 
-	if err := workflow.GenerateMaintenanceWorkflow(ctx, workflow.GenerateMaintenanceWorkflowOptions{
-		WorkQueuePolicies: policies,
-		WorkflowDataList:  workflowDataList,
-		WorkflowDir:       workflowsDir,
-		Version:           GetVersion(),
-		ActionMode:        compiler.GetActionMode(),
-		ActionTag:         compiler.GetActionTag(),
-		RepoConfig:        repoConfig,
-		RepoSlug:          compiler.GetRepositorySlug(),
-		Resolver:          compiler.GetSharedActionResolver(),
-		PinWarnings:       compiler.GetSharedActionPinWarnings(),
-	}); err != nil {
+	opts := maintenanceWorkflowOptions(compiler, workflowDataList, policies)
+	opts.WorkflowDir = workflowsDir
+	opts.Version = GetVersion()
+	opts.RepoConfig = repoConfig
+	if err := workflow.GenerateMaintenanceWorkflow(ctx, opts); err != nil {
 		return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 	}
 	// An unreadable aw.json or an unprepared queue policy leaves existing dispatcher workflows untouched.

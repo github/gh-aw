@@ -8,16 +8,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
-var compilerWorkflowHelpersLog = logger.New("workflow:compiler_workflow_helpers")
-
 // ContainsCheckout returns true if the given custom steps contain an actions/checkout step
-func ContainsCheckout(customSteps string) bool {
+func ContainsCheckout(customSteps stepList) bool {
 	_, found := findFirstCheckoutStepIndex(customSteps)
 	return found
 }
@@ -68,34 +63,28 @@ func checkoutCanSupplyGoMod(repository, ref string) bool {
 }
 
 // customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
-func customCheckoutHasRootGoMod(checkoutSteps string) bool {
-	steps := parseCheckoutSteps(checkoutSteps)
+func customCheckoutHasRootGoMod(steps stepList) bool {
 	for i, step := range steps {
 		if !stepContainsCheckout(step) {
 			continue
 		}
-		// Concurrent checkouts cannot establish which root is present at setup.
 		if _, parallel := step["parallel"]; parallel {
 			return false
 		}
 		boundary := checkoutCompletionBoundary(steps, i)
-		if slices.ContainsFunc(steps[i+1:boundary+1], stepContainsCheckout) {
+		if boundary > i && slices.ContainsFunc(steps[i+1:boundary+1], stepContainsCheckout) {
 			return false
 		}
 		with, _ := step["with"].(map[string]any)
-		checkoutPath, _ := with["path"].(string)
-		repository, _ := with["repository"].(string)
-		ref, _ := with["ref"].(string)
-		patterns, _ := with["sparse-checkout"].(string)
-		coneMode, _ := with["sparse-checkout-cone-mode"].(string)
-		if value, ok := with["sparse-checkout-cone-mode"].(bool); ok {
-			coneMode = strconv.FormatBool(value)
-		} else if with["sparse-checkout-cone-mode"] != nil && coneMode == "" {
-			return false
+		input := func(key string) string {
+			if with[key] == nil {
+				return ""
+			}
+			return fmt.Sprint(with[key])
 		}
-		return (checkoutPath == "" || filepath.Clean(checkoutPath) == ".") && step["if"] == nil &&
-			checkoutCanSupplyGoMod(repository, ref) &&
-			sparseCheckoutIncludesRootGoMod(patterns, coneMode)
+		return filepath.Clean(input("path")) == "." && step["if"] == nil &&
+			checkoutCanSupplyGoMod(input("repository"), input("ref")) &&
+			sparseCheckoutIncludesRootGoMod(input("sparse-checkout"), input("sparse-checkout-cone-mode"))
 	}
 	return false
 }
@@ -143,74 +132,6 @@ func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
 	return included
 }
 
-// findLastCheckoutStepIndex returns the zero-based index of the last
-// actions/checkout step in customSteps and true, or (0, false) if none is found.
-// It uses the same parsing strategy as findFirstCheckoutStepIndex.
-func findLastCheckoutStepIndex(customSteps string) (int, bool) {
-	if customSteps == "" {
-		return 0, false
-	}
-	steps := parseCheckoutSteps(customSteps)
-	if len(steps) == 0 {
-		return 0, false
-	}
-	lastIndex := -1
-	for i, step := range steps {
-		if !stepContainsCheckout(step) {
-			continue
-		}
-		lastIndex = max(lastIndex, checkoutCompletionBoundary(steps, i))
-	}
-	return lastIndex, lastIndex >= 0
-}
-
-// findFirstCheckoutStepIndex returns the zero-based index of the first
-// actions/checkout step in customSteps and true, or (0, false) if none is found.
-//
-// It accepts both the wrapped form (with a "steps:" key) and the bare sequence
-// form (a YAML list) that older call sites may produce.  If the YAML cannot be
-// parsed in either form the function returns (0, false): the caller should not
-// attempt checkout-step insertion when the step list is unparseable.
-func findFirstCheckoutStepIndex(customSteps string) (int, bool) {
-	if customSteps == "" {
-		return 0, false
-	}
-	steps := parseCheckoutSteps(customSteps)
-	for i, step := range steps {
-		if stepContainsCheckout(step) {
-			compilerWorkflowHelpersLog.Print("Detected actions/checkout in custom steps")
-			return checkoutCompletionBoundary(steps, i), true
-		}
-	}
-	return 0, false
-}
-
-func parseCheckoutSteps(customSteps string) []map[string]any {
-	var wrapper map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &wrapper); err == nil {
-		if raw, ok := wrapper["steps"].([]any); ok {
-			steps := make([]map[string]any, 0, len(raw))
-			for _, step := range raw {
-				if fields, ok := step.(map[string]any); ok {
-					steps = append(steps, fields)
-				}
-			}
-			return steps
-		}
-	}
-	var raw []any
-	if err := yaml.Unmarshal([]byte(customSteps), &raw); err != nil {
-		return nil
-	}
-	steps := make([]map[string]any, 0, len(raw))
-	for _, step := range raw {
-		if fields, ok := step.(map[string]any); ok {
-			steps = append(steps, fields)
-		}
-	}
-	return steps
-}
-
 func stepContainsCheckout(step map[string]any) bool {
 	if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
 		return true
@@ -224,7 +145,7 @@ func stepContainsCheckout(step map[string]any) bool {
 	return false
 }
 
-func hasOpaqueStepEnvironment(customSteps string) bool {
+func hasOpaqueStepEnvironment(steps stepList) bool {
 	var hasOpaque func(map[string]any) bool
 	hasOpaque = func(step map[string]any) bool {
 		if _, ok := step["env"].(string); ok {
@@ -238,10 +159,10 @@ func hasOpaqueStepEnvironment(customSteps string) bool {
 		}
 		return false
 	}
-	return slices.ContainsFunc(parseCheckoutSteps(customSteps), hasOpaque)
+	return slices.ContainsFunc(steps, hasOpaque)
 }
 
-func checkoutCompletionBoundary(steps []map[string]any, index int) int {
+func checkoutCompletionBoundary(steps stepList, index int) int {
 	step := steps[index]
 	if _, isGroup := step["parallel"]; isGroup {
 		return index
@@ -260,6 +181,25 @@ func checkoutCompletionBoundary(steps []map[string]any, index int) int {
 		}
 	}
 	return index
+}
+
+func findFirstCheckoutStepIndex(steps stepList) (int, bool) {
+	for i, step := range steps {
+		if stepContainsCheckout(step) {
+			return checkoutCompletionBoundary(steps, i), true
+		}
+	}
+	return 0, false
+}
+
+func findLastCheckoutStepIndex(steps stepList) (int, bool) {
+	last := -1
+	for i, step := range steps {
+		if stepContainsCheckout(step) {
+			last = max(last, checkoutCompletionBoundary(steps, i))
+		}
+	}
+	return last, last >= 0
 }
 
 func isCheckoutActionReference(uses string) bool {

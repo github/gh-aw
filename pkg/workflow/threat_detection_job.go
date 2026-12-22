@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	yamlparser "github.com/goccy/go-yaml"
 )
@@ -286,15 +287,15 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	job := &Job{
-		Name:                     string(constants.DetectionJobName),
-		Needs:                    needs,
-		If:                       jobCondition,
-		RunsOn:                   c.indentYAMLLines(runsOn, "    "),
-		Environment:              c.indentYAMLLines(environment, "    "),
-		Permissions:              perms,
-		Steps:                    steps,
-		setup:                    setup.requirements,
-		stepSlots:                setup.preStepSlots(),
+		Name:        string(constants.DetectionJobName),
+		Needs:       needs,
+		If:          jobCondition,
+		RunsOn:      c.indentYAMLLines(runsOn, "    "),
+		Environment: c.indentYAMLLines(environment, "    "),
+		Permissions: perms,
+		steps:       jobsteps.New(steps, setup.preStepSlots()...),
+		setup:       setup.requirements,
+
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}

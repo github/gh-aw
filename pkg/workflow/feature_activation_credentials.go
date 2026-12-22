@@ -94,6 +94,10 @@ func (c *compilerInputs) validateOnGitHubAppNeedsExpressions(data *WorkflowData)
 // buildActivationAppTokenMintStep has already been called to generate the
 // 'activation-app-token' step.
 func (c *compilerInputs) resolveActivationToken(data *WorkflowData) string {
+	return resolveActivationToken(data)
+}
+
+func resolveActivationToken(data *WorkflowData) string {
 	creds := data.Triggers.ActivationCredentials
 	if creds.GitHubApp != nil {
 		if creds.GitHubApp.ShouldIgnoreMissingKey() {

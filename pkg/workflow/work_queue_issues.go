@@ -84,3 +84,22 @@ func (policies WorkQueuePolicies) IssueMirroringEnabled() bool {
 	}
 	return false
 }
+
+// repositoryPolicyJSON selects the compiled policy for repository-level
+// queue jobs. Every participant in a directory compiles the same aw.json settings
+// and worker set; a workflow-level Issues setting is preferred when present.
+func (policies WorkQueuePolicies) repositoryPolicyJSON() string {
+	selected := ""
+	for _, policy := range policies {
+		if policy.PolicyJSON == "" {
+			continue
+		}
+		if policy.Issues != nil {
+			return policy.PolicyJSON
+		}
+		if selected == "" {
+			selected = policy.PolicyJSON
+		}
+	}
+	return selected
+}

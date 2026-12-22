@@ -268,3 +268,8 @@ func TestExtractJobSection(t *testing.T) {
 		assert.Empty(t, got)
 	})
 }
+
+func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, idMap bool) string {
+	entry, _ := dailyAICRepoMemoryEntry(data)
+	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
+}

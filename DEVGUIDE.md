@@ -1092,6 +1092,15 @@ Adaptive routing fills that slot after runner timeouts and dependencies are
 final. Never replace a placeholder across the job: authored scripts can
 contain the same text.
 
+For the default GitHub token, record the exact field position and both
+values in `tokenFields` while emitting the generated step. For example,
+the checkout manifest requests a fallback for `GH_TOKEN`, not for the
+author's per-repository credentials. Never infer a recipient from a step
+name or ID. Job insertion moves these positions with the accepted mints.
+After dry-run replacement and hook placement, only a preceding official
+`create-token` in that job selects the minted value. Workload federation
+has separate pin, sandbox and permission checks.
+
 Pass GitHub App step options to the token generator instead of editing rendered
 YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
 coverage can choose its own ID without renaming a repository in the inputs.
@@ -1100,8 +1109,8 @@ Queue projection uses a fixed owner and tolerates issuance failure only.
 The conclusion job's `always()` and missing-key checks gate issuance, not
 owner resolution. Keep the warning conditional on a failed mint, not a skip.
 
-When steps arrive late, record a named `jobStepSlot` between complete steps
-in the builder. Use `insertStepsAtSlot` to check that the target is unique
+When steps arrive late, reserve a named `jobsteps.Slot` between complete steps
+in the builder. Use `job.steps.Fill` to check that the target is unique
 and valid and shift later slots and checkout origins together. For example,
 activation marks the gap before ambient staging or, without ambient folders,
 just before upload. Changing a display name no longer moves author steps.
@@ -1114,6 +1123,12 @@ Safe outputs reserve the token slot after downloads and issue projection
 preparation, before queue controls and checkout. Fill it once handlers are
 known. Test the parsed step order with and without artifact staging. Adding
 a setup step should never require rebuilding setup to count YAML fragments.
+
+Use `Append` while building the initial list. After job registration, use
+`Fill` or `Insert` so new token mints are indexed. When adding a telemetry sign-in
+step that exchanges a GitHub OIDC token, set `telemetryOIDC` in the same
+setup result. The job then gets `id-token: write` even if the step is renamed.
+Do not search the rendered job to decide which permissions to grant.
 
 Carry the actions-folder checkout and telemetry identity requirement with
 the generated setup steps. Use `job.addSetup` when the job already exists.
@@ -1288,6 +1303,27 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 - **Keep compiler state out of the model**: Do not flatten nested settings or add compile-time scratch fields to `WorkflowData`. Do not add per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
 ### Compiler import boundaries
+
+For a small job, follow [buildUnlockJob](pkg/workflow/compiler_unlock_job.go).
+Prepare setup and runner settings at the compiler boundary. Pass the builder
+only those results and the build's [action references](pkg/workflow/actionrefs)
+for generated steps. Keep engine runs and features out of `actionrefs`.
+
+For a job that saves state, see [buildPushRepoMemoryJob](pkg/workflow/repo_memory_push_job.go).
+The caller resolves dependencies and prepares the daily usage ledger separately.
+The builder inserts the ledger steps between downloads and pushes, then returns
+the job and its generated App token origins for validation.
+
+[Maintenance](pkg/workflow/maintenance) owns the maintenance, side-repository,
+activity report and auto-update generators. Pass it workflow summaries and
+repository settings. Neither the package nor its tests import the compiler
+or the assembled workflow model directly. Keep lock-file edits in the compiler.
+
+[Workflow YAML](pkg/workflow/workflowyaml) renders shared fragments and edits
+generated YAML. Keep settings parsing in `repoconfig`, action versions in
+`actionrefs` and job selection in the caller. The [app token package](pkg/workflow/apptoken)
+renders GitHub App token steps from supplied permissions and credentials.
+The caller decides when a token is needed and which permissions to grant.
 
 Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
 Subpackages, including their tests, must not import `pkg/workflow` itself.

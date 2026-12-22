@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -28,11 +29,11 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 			var baseline string
 			for _, fragments := range [][]string{setup.steps, {strings.Join(setup.steps, "")}} {
 				setup.steps = fragments
-				job.Steps = append([]string{}, fragments...)
-				job.Steps = append(job.Steps, "      - name: Work\n        run: echo work\n")
-				job.stepSlots = setup.preStepSlots()
+				job.steps = jobsteps.New(fragments, setup.preStepSlots()...)
+				job.steps.Append("      - name: Work\n        run: echo work\n")
+
 				require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
-				output := strings.Join(job.Steps, "")
+				output := strings.Join(job.stepFragments(), "")
 				var steps []map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte(output), &steps))
 				require.Equal(t, "First", steps[0]["name"])
@@ -44,7 +45,7 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 				}
 				baseline = output
 			}
-			job.stepSlots = nil
+			job.steps = jobsteps.New(job.stepFragments())
 			require.ErrorContains(t, c.applyBuiltinJobPreSteps(c.jobManager, data), "missing step slot")
 		})
 	}
@@ -62,11 +63,11 @@ func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
 		if authorized {
 			data.SafeOutputs.AuthorizationRequirements = map[string]*SafeOutputAuthorization{"upload_code_coverage": {}}
 		}
-		job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+		job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 		require.NoError(t, err)
 		require.NoError(t, c.jobManager.AddJob(job))
 		require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
-		output := strings.Join(job.Steps, "")
+		output := strings.Join(job.stepFragments(), "")
 		if authorized {
 			assertStepOrderInSection(t, output, "id: setup", "name: Prepare", "uses: actions/download-artifact")
 		} else {
@@ -128,16 +129,15 @@ func TestBuiltinPreStepsUploads(t *testing.T) {
 			GitHubApp: app, CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{},
 			UploadCodeCoverage: &UploadCodeCoverageConfig{},
 		}}
-		scan, err := c.buildCodeScanningUploadJob(data)
-		require.NoError(t, err)
-		coverage, err := c.buildUploadCodeCoverageJob(c.outputInputs(""), data, "agent")
+		scan := c.assembleCodeScanningUploadJob(data)
+		coverage, err := c.assembleUploadCodeCoverageJob(c.outputInputs(""), data, "agent")
 		require.NoError(t, err)
 		for _, job := range []*Job{scan, coverage} {
 			require.NoError(t, c.jobManager.AddJob(job))
 			data.Jobs = map[string]any{job.Name: preStepHook()}
 			require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
 			var steps []map[string]any
-			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(job.Steps, "")), &steps))
+			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(job.stepFragments(), "")), &steps))
 			if job == scan {
 				require.Equal(t, "Prepare", steps[0]["name"])
 				if app == nil {
@@ -175,7 +175,7 @@ func TestBuiltinPreStepsDryRunCall(t *testing.T) {
 	require.True(t, ok)
 	require.Empty(t, job.Uses)
 	require.Equal(t, "${{ !always() }}", job.If)
-	assertStepOrderInSection(t, strings.Join(job.Steps, ""), "Custom job disabled in dry-run", "name: Prepare")
+	assertStepOrderInSection(t, strings.Join(job.stepFragments(), ""), "Custom job disabled in dry-run", "name: Prepare")
 }
 
 func TestBuiltinPreStepsGeneratedReceivers(t *testing.T) {

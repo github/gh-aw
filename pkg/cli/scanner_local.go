@@ -22,9 +22,9 @@ const (
 	minZizmorVersion     = "1.33.1"
 	minPoutineVersion    = "1.1.7"
 	minActionlintVersion = "1.7.12"
-	minSyftVersion       = "1.57.2"
-	minGrypeVersion      = "0.122.1"
-	minGrantVersion      = "0.8.0"
+	minSyftVersion       = "1.58.0"
+	minGrypeVersion      = "0.124.0"
+	minGrantVersion      = "0.8.1"
 )
 
 var scannerVersionPattern = regexp.MustCompile(`(?i)\bv?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9a-z.-]+)?\b`)

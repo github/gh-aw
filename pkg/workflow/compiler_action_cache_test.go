@@ -121,7 +121,7 @@ func TestActionCacheFrozenGeneratedPin(t *testing.T) {
 		cache.Set(repo, version, oldSHA)
 		cache.FreezePinView()
 		cache.Set(repo, version, newSHA)
-		pin := compiler.getCachedActionPin(repo, &WorkflowData{})
+		pin := compiler.getCachedActionPin(repo)
 		if actioncache.ExtractSHAFromPinnedRef(pin) != oldSHA {
 			t.Errorf("generated pin for %s used live SHA: %s", version, pin)
 		}

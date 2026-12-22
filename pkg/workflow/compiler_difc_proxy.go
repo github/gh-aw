@@ -58,12 +58,12 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
-	"github.com/goccy/go-yaml"
 )
 
 var difcProxyLog = logger.New("workflow:difc_proxy")
@@ -98,7 +98,7 @@ func isIntegrityProxyEnabled(data *WorkflowData) bool {
 //  2. There are pre-agent steps that may call the gh CLI (identified by GH_TOKEN use
 //     in custom steps, or by the presence of repo-memory configuration whose clone
 //     steps always set GH_TOKEN).
-func hasDIFCProxyNeeded(data *WorkflowData, customSteps string) bool {
+func hasDIFCProxyNeeded(data *WorkflowData, customSteps stepList) bool {
 	if !hasDIFCGuardsConfigured(data) {
 		difcProxyLog.Print("No explicit guard policies configured, skipping DIFC proxy injection")
 		return false
@@ -119,8 +119,8 @@ func hasDIFCProxyNeeded(data *WorkflowData, customSteps string) bool {
 // Note: repo-memory clone steps use a direct "git clone https://x-access-token:${GH_TOKEN}@..."
 // URL derived from GITHUB_SERVER_URL, not GH_HOST, so they are not intercepted by the proxy
 // and are therefore not counted here.
-func hasPreAgentStepsWithGHToken(customSteps string) bool {
-	if strings.Contains(customSteps, "GH_TOKEN") {
+func hasPreAgentStepsWithGHToken(customSteps stepList) bool {
+	if strings.Contains(fmt.Sprint(customSteps), "GH_TOKEN") {
 		difcProxyLog.Print("Custom steps contain GH_TOKEN, proxy needed")
 		return true
 	}
@@ -256,7 +256,7 @@ func (c *compilation) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 //
 // The step is only emitted when hasDIFCProxyNeeded returns true.
 // The generated step calls start_difc_proxy.sh with the guard policy JSON and container image.
-func (c *compilation) generateStartDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
+func (c *compilation) generateStartDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps stepList) {
 	if !hasDIFCProxyNeeded(data, customSteps) {
 		return
 	}
@@ -313,98 +313,21 @@ func proxyEnvVars() map[string]string {
 	}
 }
 
-// injectProxyEnvIntoCustomSteps adds the DIFC proxy routing env vars to each step
-// in the custom steps YAML string as step-level env. Step-level env takes precedence
-// over $GITHUB_ENV values but does not mutate them, so GHE host values set by
-// configure_gh_for_ghe.sh are preserved for steps that do not need the proxy.
-//
-// The proxy env vars injected are:
-//   - GH_HOST=${{ env.GH_HOST || 'github.com' }}  (correct identity host, not proxy addr)
-//   - GH_REPO=${{ github.repository }}
-//   - GITHUB_API_URL=https://localhost:18443/api/v3
-//   - GITHUB_GRAPHQL_URL=https://localhost:18443/api/graphql
-//   - NODE_EXTRA_CA_CERTS=/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
-//
-// GH_HOST is intentionally NOT set to the proxy address; see proxyEnvVars() for
-// the full rationale.
-//
-// If a step already has an env: block, the proxy vars are merged into it (existing
-// vars like GH_TOKEN are preserved). If parsing or serialization fails, the original
-// customSteps string is returned unchanged.
-//
-// Version comments on uses lines (e.g. "uses: actions/foo@sha # v4") are preserved
-// and re-applied after re-serialization. Step fields are ordered using
-// constants.PriorityStepFields so name/uses stay ahead of env for stable diffs.
-func injectProxyEnvIntoCustomSteps(customSteps string) string {
-	if customSteps == "" {
-		return customSteps
-	}
-
-	// Extract version comments from uses lines before unmarshaling.
-	// YAML treats "# comment" as a comment and strips it during Unmarshal, so we
-	// must capture them here and re-apply after processing to preserve annotations
-	// like "uses: actions/upload-artifact@sha # v7" in the compiled lock file.
-	// Without this, gh-aw-manifest falls back to recording the SHA as the version.
-	versionComments := make(map[string]string) // key: action@sha, value: " # vX"
-	for line := range strings.SplitSeq(customSteps, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "uses:") && strings.Contains(trimmed, " # ") {
-			parts := strings.SplitN(trimmed, " # ", 2)
-			if len(parts) == 2 {
-				usesValue := strings.TrimSpace(strings.TrimPrefix(parts[0], "uses:"))
-				versionComments[usesValue] = " # " + parts[1]
-			}
+// Proxy routing takes precedence over authored environment entries for this job only.
+func injectProxyEnvIntoCustomSteps(steps stepList) stepList {
+	result := make(stepList, len(steps))
+	proxy := proxyEnvVars()
+	for i, step := range steps {
+		result[i] = maps.Clone(step)
+		env, _ := step["env"].(map[string]any)
+		merged := make(map[string]any, len(env)+len(proxy))
+		maps.Copy(merged, env)
+		for k, v := range proxy {
+			merged[k] = v
 		}
+		result[i]["env"] = merged
 	}
-
-	var parsed struct {
-		Steps []map[string]any `yaml:"steps"`
-	}
-	if err := yaml.Unmarshal([]byte(customSteps), &parsed); err != nil || len(parsed.Steps) == 0 {
-		difcProxyLog.Printf("injectProxyEnvIntoCustomSteps: could not parse custom steps, returning as-is: %v", err)
-		return customSteps
-	}
-
-	proxyEnv := proxyEnvVars()
-
-	// Convert each step to an ordered MapSlice with priority fields first so that
-	// name/uses stay ahead of env for stable diffs, then merge proxy env vars.
-	orderedSteps := make([]yaml.MapSlice, len(parsed.Steps))
-	for i, step := range parsed.Steps {
-		envMap, ok := step["env"].(map[string]any)
-		if !ok {
-			envMap = make(map[string]any)
-		}
-		for k, v := range proxyEnv {
-			envMap[k] = v
-		}
-		step["env"] = envMap
-
-		// Re-apply version comment to uses value so the comment survives re-serialization.
-		if usesVal, hasUses := step["uses"]; hasUses {
-			if usesStr, ok := usesVal.(string); ok {
-				if comment, hasComment := versionComments[usesStr]; hasComment {
-					step["uses"] = usesStr + comment
-				}
-			}
-		}
-
-		orderedSteps[i] = OrderMapFields(step, constants.PriorityStepFields)
-	}
-
-	resultBytes, err := yaml.MarshalWithOptions(
-		map[string]any{"steps": orderedSteps},
-		yaml.Indent(2),
-		yaml.UseLiteralStyleIfMultiline(true),
-	)
-	if err != nil {
-		difcProxyLog.Printf("injectProxyEnvIntoCustomSteps: failed to re-serialize, returning as-is: %v", err)
-		return customSteps
-	}
-
-	// The YAML marshaller quotes strings containing "#" (version comments), but
-	// GitHub Actions expects unquoted uses values.
-	return unquoteUsesWithComments(strings.TrimRight(string(resultBytes), "\n"))
+	return result
 }
 
 // generateStopDIFCProxyStep generates a step that stops the DIFC proxy container
@@ -415,7 +338,7 @@ func injectProxyEnvIntoCustomSteps(customSteps string) string {
 // to ensure the proxy container and CA cert are always cleaned up.
 //
 // The step is only emitted when hasDIFCProxyNeeded returns true.
-func (c *compilerInputs) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps string) {
+func (c *compilerInputs) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps stepList) {
 	if !hasDIFCProxyNeeded(data, customSteps) {
 		return
 	}

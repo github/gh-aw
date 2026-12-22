@@ -26,9 +26,6 @@
 // descriptions of every substitution made (one entry per unique expression), and
 // a boolean indicating whether any changes were made.
 //
-// sanitizeCustomStepsYAML applies the same logic to a raw "steps:" YAML string as
-// produced by the frontmatter parser, re-serialising each modified step back to YAML.
-//
 // # Warning behaviour
 //
 // Callers are expected to emit one compiler warning per unique expression that was
@@ -58,7 +55,6 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/shelltext"
-	"github.com/goccy/go-yaml"
 )
 
 var runStepSanitizerLog = logger.New("workflow:run_step_sanitizer")
@@ -306,74 +302,15 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 	})
 }
 
-// sanitizeCustomStepsYAML parses a raw "steps: ..." YAML string (as produced by
-// the frontmatter parser), applies sanitizeRunStepExpressions to each step whose
-// run: field contains GitHub Actions expressions, and re-serialises the result.
-//
-// The returned string is a replacement for the input customSteps that is safe to
-// write to the generated workflow YAML.  The returned warnings slice contains one
-// entry per unique expression extracted within each step (i.e. warnings are
-// collected per step and appended; no global deduplication is performed across
-// steps).
-//
-// When no expressions are found the original customSteps string is returned
-// unchanged and the warnings slice will be empty.
-// When the input cannot be parsed as YAML it is returned unchanged with a nil
-// warnings slice and a nil error (the compiler will surface YAML errors later).
-// When re-serialisation of the modified steps fails, the original string is
-// returned unchanged and a non-nil error is returned.
-func sanitizeCustomStepsYAML(customSteps string) (string, []string, error) {
-	if !conditions.HasExpressionMarker(customSteps) {
-		return customSteps, nil, nil
-	}
-
-	// Parse the "steps:" YAML block.
-	var stepsDoc map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &stepsDoc); err != nil {
-		// If we can't parse the YAML return it as-is; the compiler will surface any
-		// YAML errors later during schema validation.
-		runStepSanitizerLog.Printf("skipping run-step sanitization: failed to parse custom steps YAML: %v", err)
-		return customSteps, nil, nil
-	}
-
-	rawSteps, ok := stepsDoc["steps"]
-	if !ok {
-		return customSteps, nil, nil
-	}
-
-	stepsSlice, ok := rawSteps.([]any)
-	if !ok || len(stepsSlice) == 0 {
-		return customSteps, nil, nil
-	}
-
-	var allWarnings []string
-	anyChanged := false
-
-	for i, item := range stepsSlice {
-		stepMap, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		sanitized, warnings, changed := sanitizeRunStepExpressions(stepMap)
+func sanitizeCustomSteps(steps stepList) (stepList, []string) {
+	var warnings []string
+	result := slices.Clone(steps)
+	for i, step := range steps {
+		sanitized, messages, changed := sanitizeRunStepExpressions(step)
 		if changed {
-			stepsSlice[i] = sanitized
-			allWarnings = append(allWarnings, warnings...)
-			anyChanged = true
+			result[i] = sanitized
+			warnings = append(warnings, messages...)
 		}
 	}
-
-	if !anyChanged {
-		return customSteps, nil, nil
-	}
-
-	// Re-serialise the modified steps.
-	stepsDoc["steps"] = stepsSlice
-	out, err := marshalYAMLWithOptions(stepsDoc, DefaultMarshalOptions...)
-	if err != nil {
-		// Serialisation failure is unexpected; return the original string to avoid
-		// silently dropping user-authored steps.
-		return customSteps, nil, fmt.Errorf("failed to re-serialise sanitised steps: %w", err)
-	}
-
-	return string(out), allWarnings, nil
+	return result, warnings
 }

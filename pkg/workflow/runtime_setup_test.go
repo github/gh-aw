@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -175,6 +174,15 @@ func TestDetectFromCustomSteps(t *testing.T) {
 			expected: []string{"node"},
 		},
 		{
+			name:        "quoted multiline command retains inline runtime inference",
+			customSteps: "steps:\n  - run: |\n      # setup\n      set -e; gh aw version\n",
+			expected:    []string{"gh-aw"},
+		},
+		{
+			name:        "literal block contents are not inline commands",
+			customSteps: "steps:\n  - run: |\n      echo setup\n      set -e; gh aw version\n",
+		},
+		{
 			name: "detects python from python command",
 			customSteps: `steps:
   - run: python test.py`,
@@ -205,7 +213,7 @@ func TestDetectFromCustomSteps(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			requirements := make(map[string]*RuntimeRequirement)
-			detectFromCustomSteps(tt.customSteps, requirements, "dev")
+			detectFromCustomSteps(testSteps(t, tt.customSteps), requirements, "dev")
 
 			if len(requirements) != len(tt.expected) {
 				t.Errorf("Expected %d requirements, got %d: %v", len(tt.expected), len(requirements), getRequirementIDs(requirements))
@@ -557,13 +565,13 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				data = nil
 			}
 			var failures []pinFailure
-			pins := actionPinServices{allowRefs: tt.allowRefs,
+			pins := actionPinServices{actionReferences: actionReferences{allowRefs: tt.allowRefs,
 				cache:    cache,
 				resolver: resolver,
 				recordResolutionFailure: func(f pinFailure) {
 					failures = append(failures, f)
 				},
-			}
+			}}
 
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 				Runtime: runtime,
@@ -669,7 +677,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			cache.Set(repo, version, sha)
 			resolver := actioncache.NewActionResolver(cache)
 			data := &WorkflowData{}
-			pins := actionPinServices{cache: cache, resolver: resolver}
+			pins := actionPinServices{actionReferences: actionReferences{cache: cache, resolver: resolver}}
 			step := tt.generate(data, pins)
 			assert.Contains(t, step, "        uses: "+formatActionReference(repo, sha, version))
 			assert.Contains(t, step, "          package-manager-cache: false")
@@ -790,12 +798,12 @@ func TestRuntimeFilteringWithExistingSetupActions(t *testing.T) {
 		},
 	}
 	workflowData := &WorkflowData{
-		Steps: `steps:
+		Steps: testSteps(t, `steps:
   - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c
     with:
       go-version-file: go.mod
   - run: go build
-  - run: uv pip install package`,
+  - run: uv pip install package`),
 		Tools: NewTools(tools),
 	}
 
@@ -829,119 +837,6 @@ func TestRuntimeFilteringWithExistingSetupActions(t *testing.T) {
 
 	if !foundGo {
 		t.Error("Expected go to be detected from go build command (deduplication happens in compiler)")
-	}
-}
-
-// TestRuntimeSetupErrorMessages validates that error messages in runtime_setup.go
-// provide clear context, explanation, and examples following the error message guidelines
-func TestRuntimeSetupErrorMessages(t *testing.T) {
-	tests := []struct {
-		name          string
-		testFunc      func() error
-		shouldContain []string
-		description   string
-	}{
-		{
-			name: "parse custom steps error includes example and explanation",
-			testFunc: func() error {
-				// Invalid YAML - tab character which is not allowed in YAML
-				invalidYAML := "steps:\n\t- name: test\n\t  run: echo 'hello'"
-				// Need at least one runtime requirement to avoid early exit
-				requirements := []RuntimeRequirement{
-					{Runtime: findRuntimeByID("node"), Version: "24"},
-				}
-				_, _, err := DeduplicateRuntimeSetupStepsFromCustomSteps(invalidYAML, requirements)
-				return err
-			},
-			shouldContain: []string{
-				"failed to parse custom workflow steps",
-				"Custom steps must be valid GitHub Actions step syntax",
-				"Example:",
-				"steps:",
-				"- name:",
-				"run:",
-			},
-			description: "Error should explain what custom steps are and show valid example",
-		},
-		{
-			name: "marshal deduplicated steps error includes context about deduplication",
-			testFunc: func() error {
-				// This test is harder to trigger since Marshal rarely fails
-				// We test the error message format by checking it would be generated correctly
-				// by examining the code path
-				return nil // Skip actual test since Marshal errors are rare
-			},
-			shouldContain: []string{},
-			description:   "Skip - Marshal errors are difficult to trigger in tests",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.testFunc()
-
-			// Skip tests that are marked to skip
-			if len(tt.shouldContain) == 0 {
-				t.Skip(tt.description)
-				return
-			}
-
-			if err == nil {
-				t.Fatal("Expected error but got nil")
-			}
-
-			errMsg := err.Error()
-
-			// Check that error contains expected content
-			for _, content := range tt.shouldContain {
-				if !strings.Contains(errMsg, content) {
-					t.Errorf("Error message should contain '%s'\nActual error: %s",
-						content, errMsg)
-				}
-			}
-
-			// Check that error is descriptive (not too vague)
-			if len(errMsg) < 50 {
-				t.Errorf("Error message should be descriptive (>50 chars)\nActual (%d chars): %s",
-					len(errMsg), errMsg)
-			}
-
-			// Check that error includes the word "Error:" before the wrapped error
-			if !strings.Contains(errMsg, "Error:") {
-				t.Errorf("Error message should include 'Error:' before wrapped error\nActual: %s",
-					errMsg)
-			}
-		})
-	}
-}
-
-// TestDeduplicateErrorMessageFormat tests that the deduplicate function would
-// produce a helpful error message if Marshal fails
-func TestDeduplicateErrorMessageFormat(t *testing.T) {
-	// We can't easily trigger a Marshal error, but we can verify the error format
-	// by checking what the error message would look like
-	expectedPhrases := []string{
-		"failed to marshal deduplicated workflow steps",
-		"Step deduplication removes duplicate runtime setup actions",
-		"to avoid conflicts",
-		"Error:",
-	}
-
-	// Create a sample error message as it would appear
-	sampleError := fmt.Errorf("failed to marshal deduplicated workflow steps to YAML. Step deduplication removes duplicate runtime setup actions (like actions/setup-node) from custom steps to avoid conflicts when automatic runtime detection adds them. This optimization ensures runtime setup steps appear before custom steps. Error: %w", errors.New("yaml marshal error"))
-
-	errMsg := sampleError.Error()
-
-	for _, phrase := range expectedPhrases {
-		if !strings.Contains(errMsg, phrase) {
-			t.Errorf("Error message should contain '%s'\nActual: %s", phrase, errMsg)
-		}
-	}
-
-	// Verify the message is descriptive
-	if len(errMsg) < 100 {
-		t.Errorf("Error message should be comprehensive (>100 chars)\nActual (%d chars): %s",
-			len(errMsg), errMsg)
 	}
 }
 
@@ -983,7 +878,8 @@ func TestDeduplicatePreservesUserPythonVersion(t *testing.T) {
 	}
 
 	// Run deduplication
-	deduplicatedSteps, filteredRequirements, err := DeduplicateRuntimeSetupStepsFromCustomSteps(customSteps, requirements)
+	filtered, filteredRequirements := deduplicateRuntimeSteps(testSteps(t, customSteps), requirements)
+	deduplicatedSteps, err := renderStepSection("steps", filtered)
 	if err != nil {
 		t.Fatalf("Deduplication failed: %v", err)
 	}
@@ -1037,7 +933,8 @@ func TestDeduplicatePreservesUserNodeVersion(t *testing.T) {
 		},
 	}
 
-	deduplicatedSteps, filteredRequirements, err := DeduplicateRuntimeSetupStepsFromCustomSteps(customSteps, requirements)
+	filtered, filteredRequirements := deduplicateRuntimeSteps(testSteps(t, customSteps), requirements)
+	deduplicatedSteps, err := renderStepSection("steps", filtered)
 	if err != nil {
 		t.Fatalf("Deduplication failed: %v", err)
 	}
@@ -1077,7 +974,8 @@ func TestDeduplicatePreservesUserNodeVersionFile(t *testing.T) {
 		},
 	}
 
-	deduplicatedSteps, filteredRequirements, err := DeduplicateRuntimeSetupStepsFromCustomSteps(customSteps, requirements)
+	filtered, filteredRequirements := deduplicateRuntimeSteps(testSteps(t, customSteps), requirements)
+	deduplicatedSteps, err := renderStepSection("steps", filtered)
 	if err != nil {
 		t.Fatalf("Deduplication failed: %v", err)
 	}
@@ -1375,7 +1273,7 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				RunsOn: tt.runsOn,
-				Steps:  tt.customSteps,
+				Steps:  testSteps(t, tt.customSteps),
 			}
 
 			requirements := DetectRuntimeRequirements(data)

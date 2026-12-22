@@ -1,8 +1,9 @@
-package workflow
+package maintenance
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var maintenanceConditionsLog = logger.New("workflow:maintenance_conditions")
@@ -21,14 +22,14 @@ const maintenanceNoOperationValue = "none"
 // either an empty string (workflow_call default) or the choice sentinel value
 // used by the workflow_dispatch "operation" input.
 func buildOperationIsEmptyCondition() conditions.ConditionNode {
-	return BuildOr(
-		BuildEquals(
-			BuildPropertyAccess("inputs.operation"),
-			BuildStringLiteral(""),
+	return conditions.BuildOr(
+		conditions.BuildEquals(
+			conditions.BuildPropertyAccess("inputs.operation"),
+			conditions.BuildStringLiteral(""),
 		),
-		BuildEquals(
-			BuildPropertyAccess("inputs.operation"),
-			BuildStringLiteral(maintenanceNoOperationValue),
+		conditions.BuildEquals(
+			conditions.BuildPropertyAccess("inputs.operation"),
+			conditions.BuildStringLiteral(maintenanceNoOperationValue),
 		),
 	)
 }
@@ -37,41 +38,34 @@ func buildOperationIsEmptyCondition() conditions.ConditionNode {
 // `inputs.operation` value represents an operation being selected, i.e. it is
 // neither the empty string (workflow_call default) nor the choice sentinel
 // value used by the workflow_dispatch "operation" input. Built directly from
-// BuildNotEquals (rather than negating buildOperationIsEmptyCondition) so it
+// conditions.BuildNotEquals (rather than negating buildOperationIsEmptyCondition) so it
 // renders using the same `!=` style as the other operation exclusion checks.
 func buildOperationIsNotEmptyCondition() conditions.ConditionNode {
-	return BuildAnd(
-		BuildNotEquals(
-			BuildPropertyAccess("inputs.operation"),
-			BuildStringLiteral(""),
+	return conditions.BuildAnd(
+		conditions.BuildNotEquals(
+			conditions.BuildPropertyAccess("inputs.operation"),
+			conditions.BuildStringLiteral(""),
 		),
-		BuildNotEquals(
-			BuildPropertyAccess("inputs.operation"),
-			BuildStringLiteral(maintenanceNoOperationValue),
+		conditions.BuildNotEquals(
+			conditions.BuildPropertyAccess("inputs.operation"),
+			conditions.BuildStringLiteral(maintenanceNoOperationValue),
 		),
 	)
-}
-
-// buildNotForkCondition creates a condition to check the repository is not a fork.
-func buildNotForkCondition() conditions.ConditionNode {
-	return &conditions.NotNode{
-		Child: BuildPropertyAccess("github.event.repository.fork"),
-	}
 }
 
 // buildNotDispatchOrCallOrEmptyOperation creates a condition that is true when the event
 // is not a workflow_dispatch or workflow_call, or the operation input is empty.
 // Uses the `inputs.operation` context which works for both workflow_dispatch and workflow_call.
 func buildNotDispatchOrCallOrEmptyOperation() conditions.ConditionNode {
-	return BuildOr(
-		BuildAnd(
-			BuildNotEquals(
-				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral("workflow_dispatch"),
+	return conditions.BuildOr(
+		conditions.BuildAnd(
+			conditions.BuildNotEquals(
+				conditions.BuildPropertyAccess("github.event_name"),
+				conditions.BuildStringLiteral("workflow_dispatch"),
 			),
-			BuildNotEquals(
-				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral("workflow_call"),
+			conditions.BuildNotEquals(
+				conditions.BuildPropertyAccess("github.event_name"),
+				conditions.BuildStringLiteral("workflow_call"),
 			),
 		),
 		buildOperationIsEmptyCondition(),
@@ -84,8 +78,8 @@ func buildNotDispatchOrCallOrEmptyOperation() conditions.ConditionNode {
 // this function does NOT exclude push events.
 // Condition: !fork && ((event_name != 'workflow_dispatch' && event_name != 'workflow_call') || operation == ”)
 func buildNotForkAndScheduled() conditions.ConditionNode {
-	return BuildAnd(
-		buildNotForkCondition(),
+	return conditions.BuildAnd(
+		workflowyaml.NotForkCondition(),
 		buildNotDispatchOrCallOrEmptyOperation(),
 	)
 }
@@ -93,12 +87,12 @@ func buildNotForkAndScheduled() conditions.ConditionNode {
 // buildNotForkAndScheduleOnly creates a condition for jobs that should run on schedule
 // (or empty dispatch/call) but NOT on push events, and never on forks.
 func buildNotForkAndScheduleOnly() conditions.ConditionNode {
-	return BuildAnd(
-		buildNotForkCondition(),
-		BuildAnd(
-			BuildNotEquals(
-				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral("push"),
+	return conditions.BuildAnd(
+		workflowyaml.NotForkCondition(),
+		conditions.BuildAnd(
+			conditions.BuildNotEquals(
+				conditions.BuildPropertyAccess("github.event_name"),
+				conditions.BuildStringLiteral("push"),
 			),
 			buildNotDispatchOrCallOrEmptyOperation(),
 		),
@@ -110,18 +104,18 @@ func buildNotForkAndScheduleOnly() conditions.ConditionNode {
 // but NOT on push events, and never on forks.
 func buildNotForkAndScheduleOnlyOrOperation(operation string) conditions.ConditionNode {
 	maintenanceConditionsLog.Printf("Building not-fork-and-schedule-only-or-operation condition: %s", operation)
-	return BuildAnd(
-		buildNotForkCondition(),
-		BuildAnd(
-			BuildNotEquals(
-				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral("push"),
+	return conditions.BuildAnd(
+		workflowyaml.NotForkCondition(),
+		conditions.BuildAnd(
+			conditions.BuildNotEquals(
+				conditions.BuildPropertyAccess("github.event_name"),
+				conditions.BuildStringLiteral("push"),
 			),
-			BuildOr(
+			conditions.BuildOr(
 				buildNotDispatchOrCallOrEmptyOperation(),
-				BuildEquals(
-					BuildPropertyAccess("inputs.operation"),
-					BuildStringLiteral(operation),
+				conditions.BuildEquals(
+					conditions.BuildPropertyAccess("inputs.operation"),
+					conditions.BuildStringLiteral(operation),
 				),
 			),
 		),
@@ -132,18 +126,18 @@ func buildNotForkAndScheduleOnlyOrOperation(operation string) conditions.Conditi
 // only when a specific workflow_dispatch or workflow_call operation is selected and not a fork.
 // Condition: (dispatch || call) && operation == op && !fork
 func buildDispatchOperationCondition(operation string) conditions.ConditionNode {
-	return BuildAnd(
-		BuildAnd(
-			BuildOr(
-				BuildEventTypeEquals("workflow_dispatch"),
-				BuildEventTypeEquals("workflow_call"),
+	return conditions.BuildAnd(
+		conditions.BuildAnd(
+			conditions.BuildOr(
+				conditions.BuildEventTypeEquals("workflow_dispatch"),
+				conditions.BuildEventTypeEquals("workflow_call"),
 			),
-			BuildEquals(
-				BuildPropertyAccess("inputs.operation"),
-				BuildStringLiteral(operation),
+			conditions.BuildEquals(
+				conditions.BuildPropertyAccess("inputs.operation"),
+				conditions.BuildStringLiteral(operation),
 			),
 		),
-		buildNotForkCondition(),
+		workflowyaml.NotForkCondition(),
 	)
 }
 
@@ -151,13 +145,13 @@ func buildDispatchOperationCondition(operation string) conditions.ConditionNode 
 // that triggers when an issue is labeled with "agentic-workflows:disable".
 // Condition: !fork && event_name == 'issues' && event.label.name == 'agentic-workflows:disable'
 func buildLabeledDisableCondition() conditions.ConditionNode {
-	return BuildAnd(
-		buildNotForkCondition(),
-		BuildAnd(
-			BuildEventTypeEquals("issues"),
-			BuildEquals(
-				BuildPropertyAccess("github.event.label.name"),
-				BuildStringLiteral("agentic-workflows:disable"),
+	return conditions.BuildAnd(
+		workflowyaml.NotForkCondition(),
+		conditions.BuildAnd(
+			conditions.BuildEventTypeEquals("issues"),
+			conditions.BuildEquals(
+				conditions.BuildPropertyAccess("github.event.label.name"),
+				conditions.BuildStringLiteral("agentic-workflows:disable"),
 			),
 		),
 	)
@@ -167,13 +161,13 @@ func buildLabeledDisableCondition() conditions.ConditionNode {
 // that triggers when an issue is labeled with "agentic-workflows:apply-safe-outputs".
 // Condition: !fork && event_name == 'issues' && event.label.name == 'agentic-workflows:apply-safe-outputs'
 func buildLabeledApplySafeOutputsCondition() conditions.ConditionNode {
-	return BuildAnd(
-		buildNotForkCondition(),
-		BuildAnd(
-			BuildEventTypeEquals("issues"),
-			BuildEquals(
-				BuildPropertyAccess("github.event.label.name"),
-				BuildStringLiteral("agentic-workflows:apply-safe-outputs"),
+	return conditions.BuildAnd(
+		workflowyaml.NotForkCondition(),
+		conditions.BuildAnd(
+			conditions.BuildEventTypeEquals("issues"),
+			conditions.BuildEquals(
+				conditions.BuildPropertyAccess("github.event.label.name"),
+				conditions.BuildStringLiteral("agentic-workflows:apply-safe-outputs"),
 			),
 		),
 	)
@@ -185,25 +179,25 @@ func buildLabeledApplySafeOutputsCondition() conditions.ConditionNode {
 func buildRunOperationCondition(excludedOperations ...string) conditions.ConditionNode {
 	maintenanceConditionsLog.Printf("Building run operation condition, excluding %d operation(s): %v", len(excludedOperations), excludedOperations)
 	// Start with: event is workflow_dispatch or workflow_call AND operation is not empty
-	condition := BuildAnd(
-		BuildOr(
-			BuildEventTypeEquals("workflow_dispatch"),
-			BuildEventTypeEquals("workflow_call"),
+	condition := conditions.BuildAnd(
+		conditions.BuildOr(
+			conditions.BuildEventTypeEquals("workflow_dispatch"),
+			conditions.BuildEventTypeEquals("workflow_call"),
 		),
 		buildOperationIsNotEmptyCondition(),
 	)
 
 	// Exclude each dedicated operation
 	for _, op := range excludedOperations {
-		condition = BuildAnd(
+		condition = conditions.BuildAnd(
 			condition,
-			BuildNotEquals(
-				BuildPropertyAccess("inputs.operation"),
-				BuildStringLiteral(op),
+			conditions.BuildNotEquals(
+				conditions.BuildPropertyAccess("inputs.operation"),
+				conditions.BuildStringLiteral(op),
 			),
 		)
 	}
 
 	// AND not a fork
-	return BuildAnd(condition, buildNotForkCondition())
+	return conditions.BuildAnd(condition, workflowyaml.NotForkCondition())
 }

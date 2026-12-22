@@ -40,7 +40,7 @@ func TestCompletionCommentFooterMetadata(t *testing.T) {
 	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
 	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 	require.NoError(t, err)
-	_, env, found := strings.Cut(strings.Join(job.Steps, ""), "        id: conclusion\n")
+	_, env, found := strings.Cut(strings.Join(job.stepFragments(), ""), "        id: conclusion\n")
 	require.True(t, found)
 	env, _, _ = strings.Cut(env, "      - name:")
 	for _, expected := range []string{
@@ -76,7 +76,7 @@ func TestCompletionCommentWithoutDetectionJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	require.NotContains(t, job.Needs, "detection")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "Update reaction comment with completion status")
 	require.NotContains(t, steps, "needs.detection.")
 	require.Contains(t, steps, `GH_AW_DETECTION_ACCEPTED: "false"`)
@@ -144,7 +144,7 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 					Env map[string]string `yaml:"env"`
 				} `yaml:"steps"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.Steps, "")), &compiled))
+			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.stepFragments(), "")), &compiled))
 			for _, step := range compiled.Steps {
 				if step.ID != "conclusion" {
 					continue
@@ -228,7 +228,7 @@ func TestCompletionCommentFooterMetadataUsesMainJobName(t *testing.T) {
 			require.Contains(t, job.Needs, "custom-agent")
 			require.NotContains(t, job.Needs, "agent")
 
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			for _, match := range regexp.MustCompile(`needs\.([a-zA-Z0-9_-]+)\.`).FindAllStringSubmatch(job.If+steps, -1) {
 				require.Contains(t, job.Needs, match[1], "Conclusion references an undeclared job")
 			}

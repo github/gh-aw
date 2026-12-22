@@ -200,7 +200,8 @@ Main workflow.
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"api.example.com"}, data.Network.Allowed)
-	assert.Contains(t, data.Steps, "Relaxed shared step")
+	require.Len(t, data.Steps, 1)
+	assert.Equal(t, "Relaxed shared step", data.Steps[0]["name"])
 }
 
 func TestNetworkLegacyFieldsRemovedFromHubStructs(t *testing.T) {

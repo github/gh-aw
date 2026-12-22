@@ -227,7 +227,7 @@ func TestDetectKnownCredentialLeakingActionsFromYAML(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := WorkflowData{Steps: tt.yaml}
+			data := WorkflowData{Steps: testSteps(t, tt.yaml)}
 			steps, err := data.BeforeAgentSteps()
 			require.NoError(t, err)
 			result, err := DetectKnownCredentialLeakingActions(steps, nil)
@@ -303,8 +303,8 @@ Test.
 
 func TestKnownActionStepScope(t *testing.T) {
 	data := WorkflowData{
-		Steps:     "steps:\n  - parallel:\n      - uses: Azure/Login@v2",
-		PostSteps: "post-steps:\n  - uses: docker/login-action@v3",
+		Steps:     testSteps(t, "steps:\n  - parallel:\n      - uses: Azure/Login@v2"),
+		PostSteps: testSteps(t, "post-steps:\n  - uses: docker/login-action@v3"),
 		Jobs:      map[string]any{"activation": map[string]any{"pre-steps": []any{map[string]any{"uses": "google-github-actions/auth@v2"}}}},
 	}
 	steps, err := data.BeforeAgentSteps()
@@ -312,11 +312,10 @@ func TestKnownActionStepScope(t *testing.T) {
 	result, err := DetectKnownCredentialLeakingActions(steps, nil)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]struct{}{"GH_AW_CLEAN_AZURE": {}}, result)
-	for _, text := range []string{"pre-steps: [", "steps: []", "pre-steps: [bad]"} {
-		data.PreSteps = text
-		_, err := data.BeforeAgentSteps()
-		require.ErrorContains(t, err, "pre-steps")
-	}
+	data.PreSteps = stepList{{"parallel": []any{"bad"}}}
+	_, err = data.BeforeAgentSteps()
+	require.ErrorContains(t, err, "pre-steps[0].parallel")
+
 }
 
 func TestKnownActionParallelPreAgentSections(t *testing.T) {

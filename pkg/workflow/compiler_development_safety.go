@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
@@ -24,7 +25,7 @@ func (c *compilerInputs) validateDryRunEffects(data *WorkflowData) error {
 	var unsupported []string
 	// Only host setup is restricted here; built-in job hooks are checked below.
 	for _, section := range data.AgentStepSections() {
-		if (section.Path == "pre-steps" || section.Path == "pre-agent-steps") && strings.TrimSpace(section.YAML) != "" {
+		if section.Path == "pre-steps" || section.Path == "pre-agent-steps" {
 			unsupported = append(unsupported, section.Path)
 		}
 	}
@@ -177,7 +178,7 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 		Name: job.Name, DisplayName: job.DisplayName, Needs: needs, Outputs: outputs,
 		If: "${{ !always() }}", RunsOn: runsOn,
 		Permissions: tokenperms.NewEmpty(),
-		Steps:       []string{"      - name: Custom job disabled in dry-run\n        run: echo 'Custom job disabled in dry-run'\n"},
+		steps:       jobsteps.New([]string{"      - name: Custom job disabled in dry-run\n        run: echo 'Custom job disabled in dry-run'\n"}),
 	}
 }
 
@@ -223,12 +224,23 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 		}
 		outputs[job][output] = "''"
 	}
+	addPaths := func(paths [][]string) {
+		for _, path := range paths {
+			if job, output, ok := dryRunOutputReference(path); ok {
+				add(job, output)
+			}
+		}
+	}
 	var visit func(reflect.Value, bool)
 	visit = func(value reflect.Value, implicitCondition bool) {
 		if !value.IsValid() {
 			return
 		}
 		if value.CanInterface() {
+			// The exported-field walk below cannot see a job's private steps.
+			if job, ok := value.Interface().(Job); ok {
+				addPaths(job.steps.InterpolationReferences())
+			}
 			if ref, ok := value.Interface().(actions.OutputRef); ok && ref.Step == "" {
 				add(string(ref.Job), string(ref.Name))
 				return
@@ -248,11 +260,7 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 					paths = append(paths, actionslanguageservice.References(expression)...)
 				}
 			}
-			for _, path := range paths {
-				if job, output, ok := dryRunOutputReference(path); ok {
-					add(job, output)
-				}
-			}
+			addPaths(paths)
 		case reflect.Map:
 			iter := value.MapRange()
 			for iter.Next() {

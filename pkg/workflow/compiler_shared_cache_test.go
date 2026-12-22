@@ -11,6 +11,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/maintenance"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -83,7 +85,7 @@ func TestFirstParseSharesValidatorActionCache(t *testing.T) {
 	data, err := c.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 	require.Same(t, cache, c.GetSharedActionCache())
-	require.Contains(t, data.Steps, "example/check@"+sha)
+	require.Contains(t, testSection(t, "steps", data.Steps), "example/check@"+sha)
 }
 
 func TestCompilerSharedActionCache(t *testing.T) {
@@ -223,9 +225,9 @@ func TestMaintenanceGeneratedActionVersions(t *testing.T) {
 		}
 	}
 	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
-	require.Contains(t, sideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), appTokenAction+"@"+sha+" # v999.0.0")
+	require.Contains(t, maintenance.SideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), appTokenAction+"@"+sha+" # v999.0.0")
 	app.WorkloadFederation = false
-	require.Contains(t, sideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), privateKeyAppTokenPin)
+	require.Contains(t, maintenance.SideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), privateKeyAppTokenPin)
 }
 
 func TestCompilerSharedCacheAcrossWorkflows(t *testing.T) {

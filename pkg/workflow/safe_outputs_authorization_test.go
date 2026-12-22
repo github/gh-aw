@@ -63,7 +63,7 @@ func TestSafeOutputAuthorizationWorkflowLaunchBoundary(t *testing.T) {
 		require.Contains(t, launch.Needs, gate.Name)
 		require.Contains(t, fmt.Sprint(launch.Actions.If), gate.Name)
 		require.Contains(t, fmt.Sprint(launch.Actions.If), "authorized")
-		steps := strings.Join(gate.Steps, "")
+		steps := strings.Join(gate.stepFragments(), "")
 		require.Contains(t, steps, "call_workflow:launch:worker")
 		require.Contains(t, steps, "needs.safe_outputs.outputs.call_workflow_payload")
 		require.Contains(t, steps, "safe_output_authorization_gate.cjs")
@@ -248,7 +248,7 @@ func TestSafeOutputAuthorizationSharedWorkflowImports(t *testing.T) {
 				job, exists := compiler.jobManager.GetJob(tool)
 				require.True(t, exists)
 				require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
-				require.Contains(t, strings.Join(job.Steps, ""), "safe_output_authorization_gate.cjs")
+				require.Contains(t, strings.Join(job.stepFragments(), ""), "safe_output_authorization_gate.cjs")
 			} else {
 				require.Contains(t, safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs).RenderToYAML(), "id-token: write")
 			}
@@ -282,10 +282,10 @@ func TestSafeOutputAuthorizationStagingAndExecutorOIDC(t *testing.T) {
 	})
 	require.NotContains(t, safeoutputs.ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
 	compiler := newJobBuilderCompiler()
-	job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(""), &WorkflowData{SafeOutputs: config}, "agent")
+	job, err := compiler.assembleUploadCodeCoverageJob(compiler.outputInputs(""), &WorkflowData{SafeOutputs: config}, "agent")
 	require.NoError(t, err)
 	require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "safe_output_authorization_gate.cjs")
 	require.Contains(t, steps, "steps.authorize_upload_code_coverage.outputs.authorized == 'true'")
 	require.Less(t, strings.Index(steps, "id: authorize_upload_code_coverage"), strings.Index(steps, "id: upload_code_coverage"))
@@ -420,7 +420,7 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 		job, exists := c.jobManager.GetJob("notify")
 		require.True(t, exists)
 		requireSetupParity(t, job)
-		steps := strings.Join(job.Steps, "")
+		steps := strings.Join(job.stepFragments(), "")
 		require.Less(t, strings.Index(steps, "id: authorize_notify"), strings.Index(steps, "name: Author setup"))
 		gates := strings.Count(steps, "steps.authorize_notify.outputs.authorized == 'true'")
 		if staged {
@@ -475,7 +475,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 			require.False(t, job.setup.telemetryOIDC)
 			requireSetupParity(t, job)
 			require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			require.Contains(t, steps, `custom:prepare_claim_adapter`)
 			require.Contains(t, steps, "GH_AW_AUTHORIZATION_CLAIM_HANDLE: ${{ steps.claim_adapter_context.outputs.claim_handle }}")
 			require.Contains(t, steps, "steps.claim_adapter_context.outputs.active == 'true' && steps.authorize_custom.outputs.authorized == 'true'")
@@ -528,7 +528,7 @@ func TestPreparedClaimAdapterStagingWithoutAuthorization(t *testing.T) {
 			require.Contains(t, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"], "inputs.global_preview")
 			require.Contains(t, job.Env["GH_AW_CLAIM_ADAPTER_STAGED"], "inputs.preview")
 			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write")
-			require.NotContains(t, strings.Join(job.Steps, ""), "authorize_custom")
+			require.NotContains(t, strings.Join(job.stepFragments(), ""), "authorize_custom")
 			staged := TemplatableBool("true")
 			config.Staged = &staged
 			switch kind {

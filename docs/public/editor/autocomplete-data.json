@@ -453,6 +453,12 @@
           "enum": ["read", "write", "none"],
           "leaf": true
         },
+        "artifact-metadata": {
+          "type": "string",
+          "desc": "Permission for storage and deployment records for build artifacts",
+          "enum": ["read", "write", "none"],
+          "leaf": true
+        },
         "attestations": {
           "type": "string",
           "desc": "Permission for artifact attestations (read: view attestations, write: create attestations, none: no access)",

@@ -47,7 +47,7 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 			require.NoError(t, err)
 			job, exists := compiler.jobManager.GetJob("notify")
 			require.True(t, exists)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			require.Equal(t, 2, strings.Count(steps, test.condition))
 			require.Contains(t, steps, test.condition+" && (always())")
 			require.NotContains(t, steps, "safe_output_authorization_gate.cjs")
