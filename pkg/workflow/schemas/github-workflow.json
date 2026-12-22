@@ -900,6 +900,9 @@
         "snapshot": {
           "$ref": "#/definitions/snapshot"
         },
+        "cancel-timeout-minutes": {
+          "oneOf": [{ "type": "number" }, { "$ref": "#/definitions/expressionSyntax" }]
+        },
         "permissions": {
           "$ref": "#/definitions/permissions"
         },
