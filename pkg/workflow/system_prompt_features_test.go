@@ -130,9 +130,9 @@ Say hello.
 				return
 			}
 			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
-			assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_MODE: "+tc.mode)
+			assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_MODE: \""+tc.mode+"\"")
 			if (tc.mode == "lazy" || conditions.IsExpression(tc.mode) && tc.extra == "") && tc.bare != "  bare: true\n" {
-				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-native-skills-awf-docker")
+				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: \"pi-native-skills-awf-docker\"")
 				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
 				assert.Contains(t, lock, `/gh-aw-runtime/trusted-system-prompt/system-prompt.md`)
 				assert.Contains(t, lock, `:/gh-aw-runtime:ro`)
@@ -143,7 +143,7 @@ Say hello.
 					assert.Contains(t, lock, "GH_AW_PI_LAZY_SUBAGENT_ARGS:")
 				}
 			} else if tc.mode == "lazy" {
-				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-bare-awf-docker")
+				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: \"pi-bare-awf-docker\"")
 				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
 				assert.Contains(t, lock, `/gh-aw/trusted-system-prompt/system-prompt.md`)
 			} else {
@@ -182,7 +182,7 @@ Release: ${{ needs.release.outputs.release_id }}
 Report: ${{ needs.release.outputs.release_id }}
 `)
 	lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
-	assert.Contains(t, lock, "GH_AW_SKILL_DIR: .claude/skills\n          GH_AW_SKILL_EXT: /SKILL.md")
+	assert.Contains(t, lock, "GH_AW_SKILL_DIR: \".claude/skills\"\n          GH_AW_SKILL_EXT: \"/SKILL.md\"")
 	assert.Contains(t, lock, `{"directory":".claude/skills","extension":"/SKILL.md"}`)
 	assert.Contains(t, lock, "/tmp/gh-aw/.claude/skills\n")
 	assert.Contains(t, lock, "GH_AW_SKILL_DIR: \".claude/skills\"\n        run: bash \"${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh\"")

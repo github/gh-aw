@@ -219,7 +219,7 @@ func TestInlineSubAgentRouterValues_CompiledEngines(t *testing.T) {
 			images := cfg["container"].(map[string]any)["images"].(map[string]any)
 			require.Contains(t, images, awfImageRoleRouter, "router image must be included for routed sub-agents")
 
-			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: ${{ runner.temp }}/awf-routing-subagents.json`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.wantProvider+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ENGINE_ID: "`+tc.wantEngineID+`"`)
 			require.Contains(t, compiled.lock, `\"patterns\":[]`, "routed sub-agent must emit empty compile-time attribution patterns")

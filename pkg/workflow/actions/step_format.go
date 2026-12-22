@@ -111,6 +111,9 @@ func formatStepValue(lines []string, key, value *yaml.Node, parent string) {
 		return
 	}
 	if parent == "env" && !strings.Contains(text, "${{") || needsStepQuotes(text) {
+		if value.Style != 0 && text == value.Value {
+			return
+		}
 		text = strconv.Quote(text)
 	}
 

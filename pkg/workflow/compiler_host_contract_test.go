@@ -118,7 +118,7 @@ func TestCompilerHostServices(t *testing.T) {
 		{second, secondResult, "v4.5.6", "github.com"},
 	} {
 		require.NoError(t, tc.result.err)
-		require.Contains(t, tc.result.yaml, "GH_AW_VERSION: "+tc.version)
+		require.Contains(t, tc.result.yaml, "GH_AW_VERSION: \""+tc.version+"\"")
 		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
 		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
 		require.Contains(t, cmd.Environ(), "GH_HOST="+tc.host)

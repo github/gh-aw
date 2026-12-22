@@ -95,8 +95,8 @@ func TestAgyCompilerSelectionAndRestrictions(t *testing.T) {
 			if tt.name == "verified legacy version" {
 				version = "1.3.1"
 			}
-			assert.Contains(t, string(lock), "GH_AW_ENGINE_VERSION: "+version)
-			assert.Contains(t, string(lock), "GH_AW_AGY_MODEL: gemini-3.8-flash-medium")
+			assert.Contains(t, string(lock), "GH_AW_ENGINE_VERSION: \""+version+"\"")
+			assert.Contains(t, string(lock), "GH_AW_AGY_MODEL: \"gemini-3.8-flash-medium\"")
 			assert.Contains(t, string(lock), "--exclude-env GEMINI_API_KEY")
 			assert.Contains(t, string(lock), "convert_gateway_config_agy.cjs")
 			assert.Contains(t, string(lock), "parse_agy_log.cjs")

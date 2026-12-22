@@ -361,7 +361,7 @@ func TestCompilePreservesZeroTimeoutMinutes(t *testing.T) {
 
 	zeroYAML := compile(t, "timeout-minutes: 0\n")
 	assert.Contains(t, zeroYAML, "timeout-minutes: 0\n")
-	assert.Contains(t, zeroYAML, "GH_AW_TIMEOUT_MINUTES: 0\n")
+	assert.Contains(t, zeroYAML, "GH_AW_TIMEOUT_MINUTES: \"0\"\n")
 
 	omittedYAML := compile(t, "")
 	assert.Contains(t, omittedYAML, "timeout-minutes: ${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}")

@@ -580,7 +580,7 @@ Inspect the repository.
 			require.NoError(t, err)
 			detectionSection := extractJobSection(string(content), "detection")
 			assert.Contains(t, detectionSection, "id-token: write")
-			assert.Contains(t, detectionSection, "GH_AW_CODEX_OIDC_AUTH: openai")
+			assert.Contains(t, detectionSection, "GH_AW_CODEX_OIDC_AUTH: \"openai\"")
 			assert.NotContains(t, detectionSection, `env_key = "CODEX_API_KEY"`)
 			assert.NotContains(t, detectionSection, "secrets.CODEX_API_KEY")
 			assert.NotContains(t, detectionSection, "secrets.OPENAI_API_KEY")

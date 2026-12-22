@@ -558,7 +558,7 @@ Test that DIFC proxy is injected by default when min-integrity is set with custo
 	result, err := compiler.CompileToYAML(data, "test-workflow.md")
 	require.NoError(t, err, "compilation should succeed")
 
-	assert.Contains(t, result, `DIFC_PROXY_IMAGE: "`+pinnedImage+`"`)
+	assert.Contains(t, result, "DIFC_PROXY_IMAGE: '"+pinnedImage+"'")
 	gatewayCommand := ""
 	for line := range strings.SplitSeq(result, "\n") {
 		if strings.Contains(line, "export MCP_GATEWAY_DOCKER_COMMAND=") {

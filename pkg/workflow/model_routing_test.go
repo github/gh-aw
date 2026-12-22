@@ -194,7 +194,7 @@ engine:
 					require.Contains(t, string(compiled), "Prepare model-routing conversation")
 					detection := extractJobSection(string(compiled), "detection")
 					require.NotEmpty(t, detection)
-					require.Contains(t, detection, "COPILOT_MODEL: gpt-5.4-mini")
+					require.Contains(t, detection, "COPILOT_MODEL: \"gpt-5.4-mini\"")
 					for _, forbidden := range []string{"modelRouting", `"routing"`, "GH_AW_MODEL_ROUTING", "gh-aw-router"} {
 						require.NotContains(t, detection, forbidden)
 					}
@@ -1123,7 +1123,7 @@ func TestCompileDefaultModelRouting_ExplicitRoutingUnchanged(t *testing.T) {
 			require.False(t, isModelRoutingImplicit(compiled.data))
 			require.NotContains(t, compiled.stderr, defaultRoutingNoticeMarker)
 			require.NotContains(t, compiled.lock, "id: "+modelRoutingDecisionStepID, "runtime model variables must not disable explicit routing")
-			require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: 1")
+			require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: \"1\"")
 			require.NotContains(t, compiled.lock, "COPILOT_MODEL: ${{")
 			configs := compiled.awfConfigs(t)
 			require.Len(t, configs, 1)
@@ -1206,7 +1206,7 @@ func TestCompileDefaultModelRouting_ProviderMatrix(t *testing.T) {
 				env := agentExecutionEnv(t, compiled.lock)
 				require.True(t, strings.HasPrefix(env[tc.modelEnv], "${{ needs.activation.outputs.model-routing != 'true' && (vars."+tc.modelEnv), env[tc.modelEnv])
 			} else {
-				require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: 1")
+				require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: \"1\"")
 			}
 		})
 	}
@@ -1492,7 +1492,7 @@ func requireExplicitRouting(t *testing.T, compiled defaultRoutingCompilation) {
 	require.True(t, isModelRoutingEnabled(compiled.data))
 	require.False(t, isModelRoutingImplicit(compiled.data))
 	require.NotContains(t, compiled.stderr, defaultRoutingNoticeMarker)
-	require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: 1")
+	require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: \"1\"")
 	if strings.Contains(compiled.lock, "Initialize WSL runtime") {
 		// The WSL adapter encodes the AWF execution script, so its config is not inspected here.
 		return

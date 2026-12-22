@@ -411,7 +411,7 @@ tools:
 					}
 					assert.NotContains(t, compiled, "#   - OTEL_")
 					assert.NotContains(t, compiled, "#   - GH_AW_OTLP_")
-					assert.Contains(t, compiled, "ENGINE_KEEP: preserved")
+					assert.Contains(t, compiled, "ENGINE_KEEP: \"preserved\"")
 					assert.Contains(t, compiled, "KEEP: preserved")
 					assert.Contains(t, compiled, "KEEP_LITERAL: OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_HEADERS GH_AW_OTLP_ATTRIBUTES")
 					assert.Contains(t, compiled, `ANTHROPIC_CUSTOM_HEADERS: "x-aw-gw-github-repo: ${{ github.repository }}"`)
@@ -419,8 +419,8 @@ tools:
 				} else {
 					assert.NotContains(t, strings.SplitN(compiled, "\n", 2)[0], `"dry_run"`)
 					assert.Contains(t, compiled, "OTEL_EXPORTER_OTLP_ENDPOINT:")
-					assert.Contains(t, compiled, "OTEL_SERVICE_NAME: engine")
-					assert.Contains(t, compiled, "TRACEPARENT: engine-parent")
+					assert.Contains(t, compiled, "OTEL_SERVICE_NAME: \"engine\"")
+					assert.Contains(t, compiled, "TRACEPARENT: \"engine-parent\"")
 					assert.Contains(t, compiled, "Mask OTLP telemetry headers")
 					assert.Contains(t, compiled, "Mask OTLP custom attribute values")
 					assert.Contains(t, compiled, "USER_TELEMETRY_ONLY")

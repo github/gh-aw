@@ -305,7 +305,7 @@ Run in trial mode.
 	})
 	trialYAML, err := trialCompiler.CompileToYAML(data, "trial.md")
 	require.NoError(t, err)
-	assert.Contains(t, trialYAML, "GH_AW_TARGET_REPO_SLUG: org/logical-target")
+	assert.Contains(t, trialYAML, "GH_AW_TARGET_REPO_SLUG: \"org/logical-target\"")
 	assert.Contains(t, trialYAML, `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
 	assert.Contains(t, trialYAML, "- **repository**: org/logical-target")
 	assert.NotContains(t, trialYAML, "GH_AW_INFO_DRY_RUN")
