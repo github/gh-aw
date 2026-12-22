@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "${RECOVER_FAILED_UPGRADES:-0}" in
+  0|1) ;;
+  *) echo 'RECOVER_FAILED_UPGRADES must be 0 or 1.' >&2; exit 1 ;;
+esac
+recover_failed=${RECOVER_FAILED_UPGRADES:-0}
+
 : "${GH_TOKEN:?Export GH_TOKEN with your operator token before running this target.}"
 for tool in gh git jq; do
   command -v "$tool" >/dev/null || { echo "Required command not found: $tool" >&2; exit 1; }
@@ -25,6 +31,10 @@ repos=(
 export GH_CONFIG_DIR="$work_dir/gh-config" GH_HOST=github.com GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0
 unset GH_REPO
 mkdir "$GH_CONFIG_DIR"
+if [[ "$recover_failed" == 1 ]] && ! gh agent-task create --help >/dev/null; then
+  echo 'Recovery requires a GitHub CLI with gh agent-task create support.' >&2
+  exit 1
+fi
 git_config_count=${GIT_CONFIG_COUNT:-0}
 if [[ ! "$git_config_count" =~ ^[0-9]{1,9}$ ]]; then
   echo 'Invalid GIT_CONFIG_COUNT.' >&2
@@ -55,15 +65,65 @@ if [[ ! -f "$binary" ]]; then
   binary="$binary.exe"
 fi
 
+compilation_failed() {
+  # Only recover when the terminal error is fully accounted for by compile warnings.
+  jq -es --arg repo "$1" '
+    [.[] | select(.schema_version == 1 and .command == "upgrade" and .repository == $repo)] as $events
+    | [$events[] | select(.event == "warning" and .kind == "compilation") | .error] as $errors
+    | $events[-1] as $result
+    | ($errors | length) > 0
+      and $result.event == "command_completed" and $result.status == "error"
+      and all($events[]; .event != "pull_request")
+      and (($result.error | gsub("failed to (recompile after container pin update|compile workflows): "; "")) == ($errors | join("\n")))
+  ' "$work_dir/upgrade.jsonl" >/dev/null
+}
+
+publish_recovery() (
+  local repo=$1 base branch pr changes
+  cd ".github/aw/updates/${repo//\//__}" || exit 1
+  changes=$(git status --porcelain) || exit 1
+  if [[ -z "$changes" ]]; then
+    echo "No partial changes to publish for $repo." >&2
+    exit 1
+  fi
+  base=$(git symbolic-ref --short HEAD) || exit 1
+  branch="upgrade-agentic-workflows-recovery-${work_dir##*.}"
+  git switch -c "$branch" &&
+    git add -A &&
+    git commit -m "chore: prepare gh-aw $tag upgrade for repair" \
+      -m 'Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>' &&
+    git push origin "HEAD:refs/heads/$branch" || exit 1
+  pr=$(gh pr create --repo "$repo" --base "$base" --head "$branch" --draft \
+    --title "Draft: upgrade agentic workflows to $tag" \
+    --body "The upgrade to gh-aw $tag did not compile. This draft preserves the partial upgrade for repair; do not merge it until the workflows compile with $tag.") || exit 1
+  echo "Created recovery draft: $pr"
+  gh agent-task create --repo "$repo" --base "$branch" \
+    "Repair the workflow compilation failures in $pr. Use the exact gh-aw release $tag with checksum verification, reproduce the compilation errors, fix the workflow sources, and regenerate locks. Verify all workflows compile with $tag. Preserve existing behavior and security controls; do not dispatch workflows, weaken validation, or merge the draft."
+)
+
 # Remote upgrade places its working clones under the current Git root.
 git init -q "$work_dir/rollout"
 (
   cd "$work_dir/rollout"
+  failed=()
   for repo in "${repos[@]}"; do
     echo "Upgrading $repo with $tag"
-    "$binary" upgrade --repo "$repo" --skip-extension-upgrade --yes --create-pull-request --auto-merge || {
-      echo "Upgrade failed for $repo; stopping the rollout without rolling back earlier upgrades." >&2
-      exit 1
-    }
+    args=(upgrade --repo "$repo" --skip-extension-upgrade --yes --create-pull-request --auto-merge)
+    if [[ "$recover_failed" == 1 ]]; then
+      if "$binary" "${args[@]}" --jsonl >"$work_dir/upgrade.jsonl"; then
+        continue
+      fi
+      if compilation_failed "$repo" && ! publish_recovery "$repo"; then
+        echo "Could not complete recovery for $repo; any branch or draft already created was left in place." >&2
+      fi
+    elif "$binary" "${args[@]}"; then
+      continue
+    fi
+    echo "Upgrade failed for $repo." >&2
+    failed+=("$repo")
   done
+  if (( ${#failed[@]} > 0 )); then
+    printf 'Upgrade failed for: %s\n' "${failed[*]}" >&2
+    exit 1
+  fi
 )
