@@ -21,9 +21,14 @@ type List struct {
 }
 
 func New(fragments []string, slots ...Slot) List {
-	return List{fragments: slices.Clone(fragments), slots: slices.Clone(slots)}
+	return NewWithTokens(fragments, nil, slots...)
 }
 
+func NewWithTokens(fragments []string, fields []TokenField, slots ...Slot) List {
+	return List{fragments: slices.Clone(fragments), tokenFields: slices.Clone(fields), slots: slices.Clone(slots)}
+}
+
+// Append builds the initial job. After IndexMints, use Insert or Fill.
 func (job *List) Append(steps ...string) { job.fragments = append(job.fragments, steps...) }
 func (job *List) Len() int               { return len(job.fragments) }
 func (job *List) Reserve(slots ...Slot)  { job.slots = append(job.slots, slots...) }

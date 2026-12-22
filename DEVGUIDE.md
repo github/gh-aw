@@ -1109,8 +1109,8 @@ Queue projection uses a fixed owner and tolerates issuance failure only.
 The conclusion job's `always()` and missing-key checks gate issuance, not
 owner resolution. Keep the warning conditional on a failed mint, not a skip.
 
-When steps arrive late, record a named `jobStepSlot` between complete steps
-in the builder. Use `insertStepsAtSlot` to check that the target is unique
+When steps arrive late, reserve a named `jobsteps.Slot` between complete steps
+in the builder. Use `job.steps.Fill` to check that the target is unique
 and valid and shift later slots and checkout origins together. For example,
 activation marks the gap before ambient staging or, without ambient folders,
 just before upload. Changing a display name no longer moves author steps.
@@ -1124,8 +1124,8 @@ preparation, before queue controls and checkout. Fill it once handlers are
 known. Test the parsed step order with and without artifact staging. Adding
 a setup step should never require rebuilding setup to count YAML fragments.
 
-Keep generated steps in `jobsteps.List`. Append complete steps or reserve a
-named slot and fill it later. For example, when adding a telemetry sign-in
+Use `Append` while building the initial list. After job registration, use
+`Fill` or `Insert` so new token mints are indexed. When adding a telemetry sign-in
 step that exchanges a GitHub OIDC token, set `telemetryOIDC` in the same
 setup result. The job then gets `id-token: write` even if the step is renamed.
 Do not search the rendered job to decide which permissions to grant.

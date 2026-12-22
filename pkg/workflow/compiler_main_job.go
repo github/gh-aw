@@ -114,8 +114,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.New(steps, append(setup.preStepSlots(), slots...)...)
-	list.AddTokenFields(fields...)
+	list := jobsteps.NewWithTokens(steps, fields, append(setup.preStepSlots(), slots...)...)
 	list.MarkCheckouts(checkoutStarts)
 	return &Job{
 		Name:                  string(constants.AgentJobName),

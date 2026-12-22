@@ -133,9 +133,10 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// Additional (cross-repo / subdirectory) checkouts (identical to the agent job).
 	job.steps.AppendCheckout(checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin))
 	var fields tokenFields
-	manifest := checkoutMgr.checkoutManifestStep(c.getActionPin, &fields, jobsteps.TokenPosition{Fragment: job.steps.Len()})
-	job.steps.AddTokenFields(fields...)
-	job.steps.Append(manifest...)
+	manifest := checkoutMgr.checkoutManifestStep(c.getActionPin, &fields, jobsteps.TokenPosition{})
+	for _, step := range manifest {
+		job.steps.AppendWithTokens(step, fields)
+	}
 }
 
 // buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager

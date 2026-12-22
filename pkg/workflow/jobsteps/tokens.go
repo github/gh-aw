@@ -108,8 +108,13 @@ func (job *List) IndexMints() error {
 	return nil
 }
 
-func (job *List) AddTokenFields(fields ...TokenField) {
-	job.tokenFields = append(job.tokenFields, fields...)
+// AppendWithTokens binds fields only to the producer's new fragment.
+func (job *List) AppendWithTokens(fragment string, fields []TokenField) {
+	for _, field := range fields {
+		field.Fragment = len(job.fragments)
+		job.tokenFields = append(job.tokenFields, field)
+	}
+	job.Append(fragment)
 }
 
 func (job *List) HasFederatedMint(refs []string) bool {

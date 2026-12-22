@@ -16,11 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func registerTestFallback(t *testing.T, job *Job, fragment int, value string) {
+func testFallback(t *testing.T, steps []string, fragment int, value string) jobsteps.TokenField {
 	t.Helper()
-	offset := strings.Index(job.stepFragments()[fragment], value)
+	offset := strings.Index(steps[fragment], value)
 	require.GreaterOrEqual(t, offset, 0)
-	job.steps.AddTokenFields(jobsteps.TokenField{TokenPosition: jobsteps.TokenPosition{Fragment: fragment, Offset: offset}, Fallback: value, Minted: combineTokenExpressions(mintedToken, value)})
+	return jobsteps.TokenField{TokenPosition: jobsteps.TokenPosition{Fragment: fragment, Offset: offset}, Fallback: value, Minted: combineTokenExpressions(mintedToken, value)}
 }
 
 func TestCreateTokenCrossStepAlias(t *testing.T) {
@@ -49,9 +49,9 @@ func TestCreateTokenLateHook(t *testing.T) {
 	const hook = "      - id: create-token\n        uses: actions/create-github-app-token@v3\n"
 	const authored = "      - id: start-mcp-gateway\n        run: echo authored\n        env:\n          GH_TOKEN: " + fallback + "\n"
 	jobs := NewJobManager()
-	job := &Job{Name: "agent", steps: jobsteps.New([]string{consumer, authored, consumer}, jobsteps.Slot{Name: builtinPreStepsSlot, Before: 1})}
-	registerTestFallback(t, job, 0, fallback)
-	registerTestFallback(t, job, 2, fallback)
+	steps := []string{consumer, authored, consumer}
+	fields := tokenFields{testFallback(t, steps, 0, fallback), testFallback(t, steps, 2, fallback)}
+	job := &Job{Name: "agent", steps: jobsteps.NewWithTokens(steps, fields, jobsteps.Slot{Name: builtinPreStepsSlot, Before: 1})}
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, []string{hook}))
 	disabled := &Job{Name: "custom", steps: jobsteps.New([]string{hook})}
@@ -69,7 +69,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 				t.Run(permissions, func(t *testing.T) {
 					compiler := newJobBuilderCompiler()
 
-					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), steps: jobsteps.New([]string{
+					steps := []string{
 						"      - run: echo before\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
 						"      - id: 'create-token'\n        uses: actions/create-github-app-token@v2\n",
 						"      - name: Start MCP Gateway\n        id: start-mcp-gateway\n        run: echo after\n",
@@ -88,18 +88,20 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						"      - run: echo explicit\n        env:\n          GH_TOKEN: ${{ steps.other.outputs.token || secrets.GITHUB_TOKEN }}\n",
 						"      - run: echo authored\n        env:\n          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n",
 						"      - run: |\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
-					})}
+					}
+					var bindings tokenFields
 					for _, i := range []int{4, 5, 6, 7, 10} {
-						_, value, found := strings.Cut(job.stepFragments()[i], ": ${{")
+						_, value, found := strings.Cut(steps[i], ": ${{")
 						require.True(t, found)
-						registerTestFallback(t, job, i, "${{"+strings.TrimSuffix(value, "\n"))
+						bindings = append(bindings, testFallback(t, steps, i, "${{"+strings.TrimSuffix(value, "\n")))
 					}
 					var redaction strings.Builder
 					fields := writeSecretRedactionEnvironment(&redaction, []string{"GH_AW_GITHUB_TOKEN"}, nil)
 					for _, field := range fields {
 						field.Fragment = 13
-						job.steps.AddTokenFields(field)
+						bindings = append(bindings, field)
 					}
+					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), steps: jobsteps.NewWithTokens(steps, bindings)}
 					fragmentCount := len(job.stepFragments())
 					lastFragment := job.stepFragments()[fragmentCount-1]
 					require.NoError(t, compiler.jobManager.AddJob(job))
@@ -362,14 +364,27 @@ func federatedAppTokenStep(t *testing.T) string {
 `, pin)
 }
 
+func TestAppendedTokenBindingCannotRetargetEarlierStep(t *testing.T) {
+	const fallback = "${{ secrets.GITHUB_TOKEN }}"
+	const consumer = "      - run: echo ok\n        env:\n          GH_TOKEN: " + fallback + "\n"
+	steps := []string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n", consumer}
+	job := &Job{Name: "custom", steps: jobsteps.New(steps)}
+	field := testFallback(t, steps, 1, fallback)
+	job.steps.AppendWithTokens(consumer, tokenFields{field})
+	jobs := NewJobManager()
+	require.NoError(t, jobs.AddJob(job))
+	require.NoError(t, jobs.wireCreateTokenJobs(nil))
+	require.Equal(t, []string{steps[0], consumer, strings.Replace(consumer, fallback, field.Minted, 1)}, job.stepFragments())
+}
+
 func TestCreateTokenManifestKeepsExplicitCredential(t *testing.T) {
 	fallback := resolveSafeOutputGitHubToken("")
 	cm := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/other", Path: "./other", GitHubToken: fallback}})
 	job := &Job{Name: "safe_outputs", steps: jobsteps.New([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n"})}
 	var fields tokenFields
-	manifest := cm.checkoutManifestStep(getActionPin, &fields, jobsteps.TokenPosition{Fragment: 1})
-	job.steps.AddTokenFields(fields...)
-	job.steps.Append(manifest...)
+	manifest := cm.checkoutManifestStep(getActionPin, &fields, jobsteps.TokenPosition{})
+	require.Len(t, manifest, 1)
+	job.steps.AppendWithTokens(manifest[0], fields)
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, jobs.wireCreateTokenJobs(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: fallback}}))
@@ -398,8 +413,7 @@ func TestCreateTokenGatewayKeepsExplicitCredentials(t *testing.T) {
 		job := &Job{Name: "agent"}
 		var fields tokenFields
 		fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&out, env, nil, nil, nil, "", data)
-		job.steps.Append(out.String())
-		job.steps.AddTokenFields(fields...)
+		job.steps.AppendWithTokens(out.String(), fields)
 		jobs := NewJobManager()
 		require.NoError(t, jobs.AddJob(job))
 		require.NoError(t, jobs.wireCreateTokenJobs(data))
@@ -419,8 +433,7 @@ func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
         env:
 `)
 	fields := writeSecretRedactionEnvironment(&step, []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"}, nil)
-	job := &Job{Name: "agent", steps: jobsteps.New([]string{step.String()})}
-	job.steps.AddTokenFields(fields...)
+	job := &Job{Name: "agent", steps: jobsteps.NewWithTokens([]string{step.String()}, fields)}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	content := strings.Join(job.stepFragments(), "")

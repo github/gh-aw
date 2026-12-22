@@ -84,11 +84,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
 			fields := c.writeTrackedSecretRedactionStep(order, &redaction, job.steps.Secrets(), data, nil)
-			for _, field := range fields {
-				field.Fragment = job.steps.Len()
-				job.steps.AddTokenFields(field)
-			}
-			steps = append(steps, redaction.String())
+			job.steps.AppendWithTokens(redaction.String(), fields)
 			hasMasks = hasSecretMaskingSteps(data)
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)
