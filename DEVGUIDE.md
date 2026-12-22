@@ -1078,6 +1078,12 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+For a value known only after jobs are built, give the generated step its own
+fragment and record a named slot with the environment insertion point.
+Adaptive routing fills that slot after runner timeouts and dependencies are
+final. Never replace a placeholder across the job: authored scripts can
+contain the same text.
+
 Pass GitHub App step options to the token generator instead of editing rendered
 YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
 coverage can choose its own ID without renaming a repository in the inputs.
