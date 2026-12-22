@@ -272,6 +272,24 @@ describe("pick_experiment", () => {
       expect(Object.values(reloaded.interactionCounts).reduce((sum, entry) => sum + entry.count, 0)).toBe(513);
     });
 
+    it("keeps gated assignments out of counts across run-history trimming", () => {
+      const file = path.join(tmpDir, "state.jsonl");
+      const baseMs = Date.UTC(2026, 0, 1);
+      const runs = Array.from({ length: 513 }, (_, i) => ({
+        run_id: `run-${i}`,
+        timestamp: new Date(baseMs + i * 60000).toISOString(),
+        assignments: { style: "concise", planning: "shallow" },
+        active_assignments: { planning: "shallow" },
+      }));
+      fs.writeFileSync(file, `${runs.map(run => JSON.stringify(run)).join("\n")}\n`, "utf8");
+
+      saveState(file, loadState(file));
+
+      const reloaded = loadState(file);
+      expect(reloaded.runs[0].baseline_counts).toEqual({ planning: { shallow: 1 } });
+      expect(reloaded.counts).toEqual({ planning: { shallow: 513 } });
+    });
+
     it("saveState overwrites the file (bounded) instead of appending on normal JSONL writes", () => {
       const file = path.join(tmpDir, "state.jsonl");
       const run1 = { run_id: "r1", timestamp: "2026-01-01T00:00:00.000Z", assignments: { x: "A" } };
@@ -527,6 +545,23 @@ describe("pick_experiment", () => {
       expect(state.counts["style"]).toBeUndefined();
       expect(state.runs[0].assignments.style).toBe("concise");
       expect(state.runs[0].active_assignments).toEqual({});
+    });
+
+    it("counts only active experiments after reloading state.jsonl", async () => {
+      const stateFile = path.join(tmpDir, "state.jsonl");
+      process.env.GH_AW_EXPERIMENT_SPEC = JSON.stringify({
+        style: { variants: ["concise", "verbose"], start_date: "2099-01-01" },
+        planning: ["shallow", "deep"],
+      });
+      process.env.GH_AW_EXPERIMENT_STATE_FILE = stateFile;
+      process.env.GH_AW_EXPERIMENT_STATE_DIR = tmpDir;
+
+      await main();
+      await main();
+
+      const state = loadState(stateFile);
+      expect(state.counts).toEqual({ planning: { shallow: 1, deep: 1 } });
+      expect(state.runs.map(run => run.assignments.style)).toEqual(["concise", "concise"]);
     });
 
     it("uses control variant when today is after end_date", async () => {

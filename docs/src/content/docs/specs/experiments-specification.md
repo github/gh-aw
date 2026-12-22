@@ -8,7 +8,7 @@ sidebar:
 
 # A/B Experiments Specification
 
-**Version**: 1.2.2<br />
+**Version**: 1.2.3<br />
 **Status**: Draft  
 **Latest Version**: [experiments-specification](/gh-aw/specs/experiments-specification/)  
 **Editors**: gh-aw maintainers
@@ -431,6 +431,9 @@ append one run record to `state.runs` before persisting. Each record **MUST** co
 - `run_id`: the value of `GITHUB_RUN_ID`, or `""` when absent.
 - `timestamp`: an ISO-8601 UTC timestamp of the selection moment.
 - `assignments`: an object mapping each assigned experiment name to its selected variant.
+- `active_assignments`: the subset of `assignments` for experiments inside their date window,
+  or `{}` when none are. Invocation counters and metric observations **MUST** be derived from this
+  field when it is present, and from `assignments` only for older records that lack it.
 
 **R-STORE-008**: When no experiments are assigned (e.g., all experiments are outside their
 date window), implementations **MUST NOT** append a run record or rewrite `state.json`.
@@ -1378,6 +1381,10 @@ total run count.
           "assignments": {
             "type": "object",
             "additionalProperties": { "type": "string" }
+          },
+          "active_assignments": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
           }
         }
       }
@@ -1435,6 +1442,10 @@ This appendix itemizes corrective follow-ups referenced in the abstract.
 ---
 
 ## Change Log
+
+### Version 1.2.3 (Draft) — 2026-12-22
+
+- **Clarified**: Run records carry `active_assignments`, and counters and metric observations exclude date-gated assignments (R-STORE-007, Appendix B).
 
 ### Version 1.2.2 (Draft) — 2026-11-28
 
