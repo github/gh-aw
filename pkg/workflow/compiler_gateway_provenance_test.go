@@ -247,7 +247,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
-			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engines, compiler.jobManager, data))
+			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.jobManager, data))
 			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)

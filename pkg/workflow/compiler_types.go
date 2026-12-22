@@ -136,7 +136,6 @@ type compileState struct {
 	sandboxedSteps          sandboxedStepExpansion
 	features                featureBindings
 	jobEnv                  *workflowEnvView
-	connectorRoutes         map[string]connectorJobRoutes
 	hashes                  *workflowHashes // source fingerprints computed before rendering
 	jobBodyRenderCount      int             // number of times the job body was rendered in this compile
 	pins                    *pinEvidence

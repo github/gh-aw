@@ -823,7 +823,7 @@ func (c *compilation) renderWorkflow(workflowData *WorkflowData, lockFile string
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for
 	// safe update enforcement.
-	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, jobInputs{engines, markdownPath}, lockFile, output)
+	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, jobInputs{engineBinding: engines, markdownPath: markdownPath}, lockFile, output)
 	if err != nil && !isFormattedCompilerError(err) {
 		err = formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
 	}

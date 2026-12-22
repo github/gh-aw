@@ -24,18 +24,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 		return nil, errors.New("safe-outputs.upload-asset configuration is required")
 	}
 
-	var setup setupResult
-	// Add setup step to copy scripts
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
-		checkout := c.generateCheckoutActionsFolder(data)
-
-		// Publish assets job doesn't need project support
-		// Publish assets job depends on the agent job; reuse its trace ID so all jobs share one OTLP trace
-		publishTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		publishParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		setup = c.generateBoundSetupStep(in.engines, checkout, "upload_assets", data, setupActionRef, SetupActionDestination, false, publishTraceID, publishParentSpanID, "")
-	}
+	setup := c.workflowSetup(in.engines, data, jobSetup{jobName: "upload_assets", traceFrom: constants.ActivationJobName})
 
 	refs := c.jobRefs()
 	trial := c.settings.effectiveTrial()

@@ -15,7 +15,7 @@ import (
 // It returns the collected steps, outputs map, and the list of safe-output step names registered.
 func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(in outputJobInputs, data *WorkflowData, agentArtifactPrefix string) ([]string, map[string]string, []string, error) {
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
-	if err := c.appendCustomScriptFilesStep(data, &state); err != nil {
+	if err := c.appendCustomScriptFilesStep(data, &state, in.routes); err != nil {
 		return nil, nil, nil, err
 	}
 	c.appendUploadArtifactStagingDownloadStep(data, agentArtifactPrefix, &state)
@@ -69,7 +69,7 @@ func (c *compilation) appendLedgerTransactionsArtifactUpload(data *WorkflowData,
 
 // appendCustomScriptFilesStep appends the setup step(s) for writing custom safe-output scripts to
 // disk, when the workflow declares any, to the accumulated job state.
-func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
+func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState, routes connectorRoutes) error {
 	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
 		if data.Connectors.Resolved[alias].SafeOutputs != nil {
 			if isWorkQueueParticipant(data) {
@@ -77,7 +77,7 @@ func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *saf
 			}
 		}
 	}
-	state.steps = append(state.steps, c.connectorGitHubAppSteps(data, "safe-output")...)
+	state.steps = append(state.steps, c.connectorGitHubAppSteps(data, "safe-output", routes)...)
 	if !isWorkQueueParticipant(data) && len(data.SafeOutputs.Scripts) > 0 {
 		consolidatedSafeOutputsJobLog.Printf("Adding setup step for %d custom safe-output script(s)", len(data.SafeOutputs.Scripts))
 		scriptSetupSteps, err := buildCustomScriptFilesStep(data.SafeOutputs.Scripts)

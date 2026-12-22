@@ -14,6 +14,7 @@ import (
 var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 
 type outputJobInputs struct {
+	routes       connectorRoutes
 	checkouts    []detectionCheckout
 	jobs         *JobManager
 	order        *StepOrderTracker
