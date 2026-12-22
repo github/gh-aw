@@ -115,7 +115,7 @@ func TestRepoMemoryEmptyUploadSkipsPersistence(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	var agentSteps strings.Builder
 	generateRepoMemoryArtifactUpload(&agentSteps, data, getActionPin)
-	outputs := compiler.buildMainJobOutputs(compiler.engineBinding, data)
+	outputs := compiler.buildMainJobOutputs(compiler.engines, data)
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 	require.NoError(t, err)
 	require.NotNil(t, pushJob)
