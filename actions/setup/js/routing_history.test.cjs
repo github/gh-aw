@@ -47,11 +47,13 @@ function project(state) {
 }
 
 describe("routing history oracle vectors", () => {
+  // The oracle predates environment grading; its failures represent known model losses.
+  const graded = run => (run.observation?.outcome === "failure" ? { environment: "NO", ...run } : run);
   it.each(vectors.timelines.map(timeline => [timeline.name, timeline]))("replays the %s timeline", (_name, timeline) => {
     let state = timeline.initial.state;
     let runs = [];
     timeline.steps.forEach((step, index) => {
-      const result = applyRun(state, runs, step.run);
+      const result = applyRun(state, runs, graded(step.run));
       expectSame(result.lines, step.lines, `${timeline.name}[${index}].lines`);
       expectSame(project(result.state), step.state, `${timeline.name}[${index}].state`);
       state = result.state;
@@ -62,7 +64,7 @@ describe("routing history oracle vectors", () => {
 
   it.each(vectors.cases.filter(vector => vector.run).map(vector => [vector.name, vector]))("%s", (_name, vector) => {
     const before = structuredClone(vector.state);
-    const result = applyRun(vector.state, vector.runs, vector.run, { bounds: vector.bounds });
+    const result = applyRun(vector.state, vector.runs, graded(vector.run), { bounds: vector.bounds });
     expectSame(result.state, vector.expect.state);
     expectSame(result.lines, vector.expect.lines, "lines");
     if (vector.expect.runs) expectSame(trimRuns([...vector.runs, ...result.lines], vector.bounds), vector.expect.runs, "runs");
@@ -424,7 +426,7 @@ describe("per-scope decay and write-time last_ok guard", () => {
       return res;
     };
 
-    step(makeRun(1, "2026-11-01T00:00:00Z", modelA, "failure"));
+    step(makeRun(1, "2026-11-01T00:00:00Z", modelA, "failure", { environment: "NO" }));
     expect(state.scopes[scopeA].seq).toBe(1);
     const rateAfterFail = state.scopes[scopeA].pairs[modelA].summary.rate;
     expect(rateAfterFail).toBeCloseTo(4.5 / (4.5 + 0.5 + 1), 12);
@@ -451,7 +453,10 @@ describe("per-scope decay and write-time last_ok guard", () => {
   });
 
   it("blocks incumbent promotion and test-budget reset when the proposed incumbent's own run fails or is graded quality NO", () => {
-    for (const badRun of [{ outcome: "failure" }, { outcome: "success", quality: "NO" }]) {
+    for (const badRun of [
+      { outcome: "failure", environment: "NO" },
+      { outcome: "success", quality: "NO" },
+    ]) {
       let state = emptyState("pr-sous-chef");
       let runs = [];
       const promoteReceipt = (num, before, after, role = "serve", selected = after) => ({
@@ -481,6 +486,7 @@ describe("per-scope decay and write-time last_ok guard", () => {
         runs,
         makeRun(3, "2026-11-03T00:00:00Z", modelA, badRun.outcome, {
           quality: badRun.quality ?? null,
+          environment: badRun.environment,
           receipt: promoteReceipt(3, modelB, modelA, "serve", modelA),
           prepare: { explore_allowed: true },
         })
@@ -985,7 +991,7 @@ describe("routing judge quality answer", () => {
     let state = emptyState("triage");
     let runs = [];
     for (const n of [1, 2]) {
-      const step = applyRun(state, runs, makeRun(n, "failure"));
+      const step = applyRun(state, runs, makeRun(n, "failure", { environment: "NO" }));
       state = step.state;
       runs = trimRuns([...runs, ...step.lines]);
     }
@@ -1013,9 +1019,15 @@ describe("routing judge quality answer", () => {
     expect(result.state.scopes[SCOPE].seq).toBe(1);
   });
 
-  it.each(["NO", "UNKNOWN", null, undefined])("keeps a failure counted when environment is %s", environment => {
-    const overrides = environment === undefined ? {} : { environment };
-    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", ...overrides }));
+  it.each(["UNKNOWN", null, undefined])("leaves the record and unexplained window unchanged when environment is %s", environment => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { environment }));
+    expect(result.lines).toMatchObject([{ outcome: "failure", counted: false, unexplained: false, note: "no_verdict" }]);
+    expect(result.state.unexplained).toBe(0);
+    expect(result.state.scopes[SCOPE]?.pairs[PAIR]).toBeUndefined();
+  });
+
+  it("counts an environment NO as a model loss", () => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", environment: "NO" }));
     const pair = result.state.scopes[SCOPE].pairs[PAIR];
     expect(pair.history.at(-1)[2]).toBe(false);
     expect(pair.summary.last_ok).toBe(false);

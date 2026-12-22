@@ -162,6 +162,12 @@ function isPreSelectionFailure({ events, routingEvents, usageEvents, routing }) 
   });
 }
 
+/** @param {unknown[]} events */
+function routingObservation(events) {
+  const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
+  return isRecord(verdict) ? validObservation(verdict.data) : null;
+}
+
 /**
  * What the run's session says about it: the routing verdict (contract 4), the pair AWF selected
  * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
@@ -175,8 +181,6 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
    * @returns {Record<string, any>[]}
    */
   const agentFirewallEvents = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event] : []));
-  // T-UAS-094: only the conclusion job's collector emits the verdict; any other source is dropped.
-  const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
   // routing_analytics attributes AWF's records by their raw field names.
   const routingEvents = agentFirewallEvents("firewall.model_routing");
   const usageEvents = agentFirewallEvents("firewall.token_usage");
@@ -199,7 +203,7 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
     : routingEvents.filter(event => isProtectedFirewallPath(event.provenance?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS) && event.data?.stage === "subagent_selection").map(event => event.data);
   const effectiveSubAgentModels = resolveDeclaredSubAgentModels(subAgentModels, protectedSubAgentSelections);
   const preSelectionFailure = isPreSelectionFailure({ events, routingEvents, usageEvents, routing });
-  let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
+  let observation = routingObservation(events);
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, effectiveSubAgentModels);
   const { cost, selectedConflict } = runCost(usage, routes, routing);
@@ -359,4 +363,4 @@ function runCost(usage, routes, routing) {
   };
 }
 
-module.exports = { routingJudgeAnswers, sessionEvidence };
+module.exports = { hasConfirmedThreat, routingJudgeAnswers, routingObservation, sessionEvidence };

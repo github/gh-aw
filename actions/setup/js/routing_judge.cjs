@@ -9,13 +9,14 @@ const { DecisionsModelUnavailableError } = require("./decisions_client.cjs");
 const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
-const { iterateJsonl } = require("./jsonl_helpers.cjs");
+const { iterateJsonl, readJsonlFile } = require("./jsonl_helpers.cjs");
 const { isModelRoutingRecord, validateModelIdentifier } = require("./model_attribution.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
 const { RUNS_FILE, STATE_FILE, hasRetiredUnexplainedUnverified, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
-const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
+const { budgetReached, hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
+const { detectOutputTokenExhaustion } = require("./output_token_exhaustion.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
 const { stripFrameworkSystemBlock, SYSTEM_BLOCK_REMOVED_MARKER } = require("./framework_prompt.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
@@ -25,7 +26,7 @@ const SYSTEM_ONE_MODEL = "microsoft-decision-1-1";
 const QUALITY =
   "Did the visible output genuinely complete the requested task (or validly report that no action was needed), rather than refusing, posting an empty or TODO placeholder, going off-task, or skipping work? Answer YES if the visible deliverable looks genuine, even when unshown repo files, code diffs, or test runs cannot be verified. Answer NO only for a clear fake pass, refusal, placeholder, or skipped work.";
 const ENVIRONMENT =
-  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, missing external data, or a hung or unreachable external service), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. Treat hitting a call, turn, invocation, credit, or time limit as a limitation of this model (NO) unless the logs show an external blocker.";
+  "Was this failure caused by something outside the model's control (such as broken repo code, missing external data, or a hung or unreachable external service), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. Answer NO if the agent stopped to stay within its own call, turn, credit or time budget. A test suite, build or command that fails or times out for reasons the agent did not cause is outside its control (YES). A denied command is a limitation of this model (NO) unless every way to do a required step was denied.";
 const GENUINE_OUTAGE_CLASSES = new Set(["capi_server_error", "overloaded_error", "sdk_session_idle_timeout", "server_error", "watchdog"]);
 const PROXY_LOG_DIRS = ["sandbox/firewall/logs/api-proxy-logs", "sandbox/firewall/audit/api-proxy-logs", "sandbox/firewall-audit-logs/api-proxy-logs", "firewall-logs/api-proxy-logs", "firewall-audit-logs/api-proxy-logs"];
 
@@ -223,13 +224,22 @@ function stripGenericReportReason(text) {
 }
 
 function readSessionTail() {
+  /** @type {Record<string, any>[]} */
   const events = [];
   let malformed = false;
-  for (const event of iterateJsonl(readAgentFile("agent-session.jsonl"), { onError: () => (malformed = true) })) {
-    if (typeof event?.type !== "string" || REASONING_TYPES.has(event.type)) continue;
-    events.push(event);
-    if (events.length > 15) events.shift();
+  let attempted = false;
+  function* sessionEvents() {
+    const file = "/tmp/gh-aw/agent-session.jsonl";
+    if (!fs.existsSync(file)) return;
+    for (const event of readJsonlFile(file, { onError: () => (malformed = true) })) {
+      if (typeof event?.type !== "string" || REASONING_TYPES.has(event.type)) continue;
+      if (event.type === "tool.execution_start" && event.data?.mcpServerName === "safeoutputs") attempted = true;
+      events.push(event);
+      if (events.length > 15) events.shift();
+      yield event;
+    }
   }
+  const truncated = Boolean(detectOutputTokenExhaustion(sessionEvents())) && !malformed;
   if (malformed) core.warning("Skipped malformed agent session records for the routing judge");
   const models = new Set();
   const excerpts = events.map(event => {
@@ -245,7 +255,7 @@ function readSessionTail() {
       status: JSON.stringify({ exitCode: Number.isInteger(exitCode) ? exitCode : undefined, success: typeof success === "boolean" ? success : undefined }),
     };
   });
-  return { excerpts, models };
+  return { excerpts, models, truncated, attempted };
 }
 
 /** @param {ReturnType<typeof readSessionTail>["excerpts"]} excerpts @param {(text: string) => string} label */
@@ -269,16 +279,15 @@ function formatLogTail(excerpts, label) {
   return label(log).slice(-16_000);
 }
 
-/** @param {unknown} items @param {(text: string) => string} label @param {{suppressDerivedOutage?: boolean}} [options] */
-function formatIncompleteReports(items, label, { suppressDerivedOutage = false } = {}) {
+/** @param {unknown} items @param {(text: string) => string} label */
+function formatIncompleteReports(items, label) {
   if (!Array.isArray(items)) return undefined;
   const entries = [];
   let length = 2;
   for (const item of items) {
     if (item?.type !== "report_incomplete") continue;
     const reason = typeof item.reason === "string" && item.reason !== "infrastructure_error" ? label(item.reason) : undefined;
-    const rawDetails = typeof item.details === "string" ? (suppressDerivedOutage ? item.details.replace(/^Failure classification: engine_outage(?:\r?\n|$)/, "") : item.details) : undefined;
-    const details = rawDetails !== undefined && (!suppressDerivedOutage || rawDetails.length > 0) ? label(rawDetails) : undefined;
+    const details = typeof item.details === "string" ? label(item.details) : undefined;
     const report = { type: item.type, reason, details };
     let entry = JSON.stringify(report);
     if (entry.length + 2 > 4000) {
@@ -291,6 +300,16 @@ function formatIncompleteReports(items, label, { suppressDerivedOutage = false }
     length += entryLength;
   }
   return entries.length ? `[${entries.join(",")}]` : undefined;
+}
+
+/** @param {unknown} items */
+function noSubmissionAttempt(items) {
+  // Only the collector's final diagnostic can establish zero calls. Missing or partial telemetry cannot.
+  if (!Array.isArray(items) || items.length !== 1 || items[0]?.type !== "report_incomplete") return false;
+  const details = items[0].details;
+  if (typeof details !== "string") return false;
+  const calls = details.match(/^Safe-output (?:CLI|MCP) calls observed: .*$/gm);
+  return calls?.length === 2 && calls.includes("Safe-output CLI calls observed: 0") && calls.includes("Safe-output MCP calls observed: 0");
 }
 
 async function buildQuestion() {
@@ -333,23 +352,29 @@ async function buildQuestion() {
   }
 
   const runs = await readRecentRuns();
-  const { excerpts, models } = readSessionTail();
-  const labels = modelLabels([...runs.map(run => run.pair), currentModel, ...models, ...subagentModels], currentModel);
+  const { excerpts, models, truncated, attempted } = readSessionTail();
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
   const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];
   const confirmedTimeout = harnessClasses.includes("agent_time_limit_exceeded") || hostRuntimeOutcome === "timed_out";
-  // Empty-output collection labels timeouts as engine_outage for incident reporting; omit that
-  // derived label from judge input on confirmed budget expiries with no genuine outage signal.
-  const suppressDerivedOutage = summary?.failureCause === "engine_outage" && confirmedTimeout && !hasGenuineOutageSignal(execution, harnessClasses);
-  const incompleteReports = formatIncompleteReports(output?.items, labels.labeled, { suppressDerivedOutage });
+  const failureCause = summary?.failureCause;
+  const missingMinimum =
+    failureCause === "request_rejection" &&
+    Array.isArray(output?.errors) &&
+    output.errors.length > 0 &&
+    output.errors.every(error => typeof error === "string" && /^Too few items of type '[^']+'\. Minimum required: [1-9]\d*, found: 0\.$/.test(error));
+  const noAttempt = ((failureCause === "missing_terminal_safe_output" && summary?.errors === 0) || missingMinimum) && !attempted && noSubmissionAttempt(output?.items);
+  if ((confirmedTimeout || budgetReached(execution.categories, harnessClasses) || truncated || failureCause === "output_token_exhaustion" || noAttempt) && !hasGenuineOutageSignal(execution, harnessClasses)) {
+    return { id: ENVIRONMENT_ID, text: ENVIRONMENT, answer: "NO" };
+  }
+  const labels = modelLabels([...runs.map(run => run.pair), currentModel, ...models, ...subagentModels], currentModel);
+  const incompleteReports = formatIncompleteReports(output?.items, labels.labeled);
   const validationErrors = Array.isArray(output?.errors)
     ? output.errors
         .filter(error => typeof error === "string")
         .slice(0, 8)
         .map(error => labels.labeled(error).slice(0, 500))
     : [];
-  const failureCause = suppressDerivedOutage ? undefined : summary?.failureCause;
   const errorCategories = [...new Set([...execution.categories, ...(confirmedTimeout ? ["agent_time_limit_exceeded"] : [])])].sort();
   return {
     id: ENVIRONMENT_ID,
@@ -387,13 +412,19 @@ async function main() {
     }
     const question = await buildQuestion();
     if (!question) return;
-    const { id, text, input, fields } = question;
-    let evidence = writeEvalsExecutionEvidence("started");
+    const { id, text } = question;
+    const result = { id, question: text, runid: process.env.GITHUB_RUN_ID || "unknown", run_attempt: process.env.GITHUB_RUN_ATTEMPT || "" };
+    if (question.answer !== undefined) {
+      fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify({ ...result, answer: question.answer, timestamp: new Date().toISOString() }) + "\n");
+      return;
+    }
+    const { input, fields } = question;
     const configuredModel = resolveModelWithFallback(process.env, "GH_AW_EVALS_MODEL") || "";
     const provider = process.env.GH_AW_DECISIONS_PROVIDER || "github-copilot";
     const preferSystemOne = canonicalProviderName(provider) === "copilot";
     let model = preferSystemOne ? SYSTEM_ONE_MODEL : configuredModel;
     let unavailable = false;
+    let evidence = writeEvalsExecutionEvidence("started");
     try {
       const questions = [evalsChoiceQuestion(id, text, fields)];
       const response = preferSystemOne
@@ -407,16 +438,13 @@ async function main() {
         : await requestEvalsDecisions(questions, input, { purpose: "routing_judge" });
       const [verdict] = response.answers;
       if (verdict.type === "refusal") core.warning(`Decisions refused eval '${id}'; recording UNKNOWN`);
-      const result = {
-        id,
-        question: text,
+      const row = {
+        ...result,
         answer: verdict.type === "choice" ? verdict.choice : "UNKNOWN",
         model: response.model || model,
         timestamp: new Date().toISOString(),
-        runid: evidence.run_id,
-        run_attempt: evidence.run_attempt,
       };
-      fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify(result) + "\n");
+      fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify(row) + "\n");
     } catch (error) {
       unavailable = error instanceof DecisionsModelUnavailableError;
       // JSON errors can quote the response body; never print evidence or responses.
