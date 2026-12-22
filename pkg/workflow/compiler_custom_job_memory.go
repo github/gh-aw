@@ -53,15 +53,15 @@ func extractRestoreMemoryConfig(configMap map[string]any, jobName string, data *
 	return cfg, nil
 }
 
-// buildRestoreMemorySteps returns two slices:
-//   - setupLines: gh-aw checkout + setup steps (only when repo-memory or comment-memory
+// buildRestoreMemorySteps returns setup separately from memory operations:
+//   - setup: gh-aw checkout + setup steps (only when repo-memory or comment-memory
 //     is requested, since those need scripts from the setup action)
 //   - memoryLines: the actual memory restore/clone/prepare steps
 //
 // No write-back steps are ever emitted; all injected steps are read-only.
-func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setupLines []string, memoryLines []string, err error) {
+func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setup setupResult, memoryLines []string, err error) {
 	if cfg == nil {
-		return nil, nil, nil
+		return setupResult{}, nil, nil
 	}
 
 	customJobMemoryLog.Printf("Building restore-memory steps for job %s", jobName)
@@ -71,15 +71,15 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 	if cfg.DriveMemory || cfg.RepoMemory || cfg.CommentMemory {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)
 		if setupActionRef == "" && !c.GetActionMode().IsScript() {
-			return nil, nil, fmt.Errorf("jobs.%s.restore-memory: drive-memory/repo-memory/comment-memory require the setup action but no action ref was found", jobName)
+			return setupResult{}, nil, fmt.Errorf("jobs.%s.restore-memory: drive-memory/repo-memory/comment-memory require the setup action but no action ref was found", jobName)
 		}
-		setupLines = append(setupLines, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		// Pass empty trace IDs — custom jobs do not inherit the activation span.
-		setupLines = append(setupLines, c.generateSetupStepForJob(jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+		setup = c.generateSetupStepForJob(checkout, jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
 	}
 
 	if cfg.CacheMemory {
-		memoryLines = append(memoryLines, generateCacheMemoryRestoreLines(data)...)
+		memoryLines = append(memoryLines, c.generateCacheMemoryRestoreLines(data)...)
 	}
 	if cfg.DriveMemory {
 		memoryLines = append(memoryLines, c.generateDriveMemoryRestoreLines(data)...)
@@ -95,7 +95,7 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 		}
 	}
 
-	return setupLines, memoryLines, nil
+	return setup, memoryLines, nil
 }
 
 func (c *compilerInputs) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
@@ -129,7 +129,7 @@ func splitGeneratedStepLines(raw string) []string {
 //   - always use actions/cache/restore (never actions/cache, so no auto-save)
 //   - create the cache directory inline with mkdir -p (no script needed)
 //   - omit the git integrity setup step (only relevant for the write path)
-func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
+func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return nil
 	}
@@ -157,7 +157,7 @@ func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 		// Restore step — always read-only in custom jobs.
 		lines = append(lines, fmt.Sprintf("      - name: Restore cache-memory (%s)\n", cache.ID))
 		lines = append(lines, fmt.Sprintf("        id: %s\n", restoreStepID))
-		lines = append(lines, fmt.Sprintf("        uses: %s\n", getActionPin("actions/cache/restore")))
+		lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/restore")))
 		lines = append(lines, "        with:\n")
 		lines = append(lines, fmt.Sprintf("          key: %s\n", cacheKey))
 		lines = append(lines, fmt.Sprintf("          path: %s\n", cacheDir))

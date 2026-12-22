@@ -368,7 +368,7 @@ func TestAdaptiveRoutingCompileAndPrepare(t *testing.T) {
 	assert.NotContains(t, prepEnv, "GH_AW_ROUTING_MODE")
 	assert.Equal(t, "balanced", prepEnv["GH_AW_ROUTING_LEVEL"])
 	assert.Equal(t, "queued", prepEnv["GH_AW_ROUTING_CONCURRENCY_MODE"])
-	assert.NotContains(t, prepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"], adaptiveRoutingMaxRunTimePlaceholder)
+	assert.Regexp(t, `^[1-9][0-9]*$`, prepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"])
 	assert.Equal(t, "${{ runner.temp }}/awf-adaptive-routing-summary.json", prepEnv["GH_AW_ROUTING_SUMMARY_FILE"])
 	assert.NotContains(t, prepEnv, "GH_AW_ROUTING_DYNAMIC_LEVEL")
 
@@ -546,6 +546,23 @@ func TestAdaptiveRoutingMaxRunTimeMinutes(t *testing.T) {
 	withEvals["push_evals_state"] = &Job{Name: "push_evals_state", Needs: []string{"evals"}}
 	withEvals["conclusion"] = &Job{Name: "conclusion", Needs: []string{"agent", "detection", "safe_outputs", "push_evals_state"}}
 	assert.Equal(t, 1160, adaptiveRoutingMaxRunTimeMinutes(withEvals))
+
+	standard["agent"].TimeoutMinutesExpression = "${{ inputs.timeout }}"
+	assert.Equal(t, 785, adaptiveRoutingMaxRunTimeMinutes(standard))
+}
+
+func TestAdaptiveRoutingPreservesAuthoredTimeLimitText(t *testing.T) {
+	source := adaptiveRoutingSource(" workflow_dispatch", `model: router/balanced
+model-routing:
+  adaptive: true
+steps:
+  - run: echo keep-__GH_AW_ROUTING_MAX_RUN_TIME_MINUTES__
+`)
+	compiled := compileAdaptiveRouting(t, source, "", nil)
+	require.NoError(t, compiled.err)
+	assert.Contains(t, compiled.lock, "echo keep-__GH_AW_ROUTING_MAX_RUN_TIME_MINUTES__")
+	prep := stepEnv(t, lockJobs(t, compiled.lock)["agent"], prepareRoutingHistoryStepID)
+	assert.Equal(t, "445", prep["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"])
 }
 
 func TestAdaptiveRoutingPreservesExplicitPermissionDenialsAndRuntimeBypass(t *testing.T) {

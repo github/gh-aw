@@ -161,7 +161,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	if err := jobs.resolveActions(); err != nil {
 		return nil, fmt.Errorf("resolving GitHub Actions workflow: %w", err)
 	}
-	if err := jobs.wireCreateTokenJobs(data); err != nil {
+	if err := jobs.wireCreateTokenJobs(data, c.federatedAppTokenPin()); err != nil {
 		return nil, err
 	}
 	if err := jobs.guardCustomJobDetection(data); err != nil {
@@ -179,7 +179,9 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 		return nil, err
 	}
 
-	c.finalizeAdaptiveRoutingMaxRunTime(jobs, data)
+	if err := c.finalizeAdaptiveRoutingMaxRunTime(jobs, data); err != nil {
+		return nil, err
+	}
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := jobs.ValidateDuplicateSteps(); err != nil {

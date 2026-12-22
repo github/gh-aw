@@ -420,7 +420,7 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 		return err
 	}
 
-	jobs.ensureOTLPOIDCJobPermissions(data)
+	jobs.ensureOTLPOIDCJobPermissions()
 	c.ensureConnectorOIDCJobPermissions(jobs, data)
 	jobs.ensureDriveMemoryJobPermissions(data)
 	jobs.ensureDurableArtifactJobPermissions(data)
@@ -456,37 +456,18 @@ func (jm *JobManager) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 	}
 }
 
-// ensureOTLPOIDCJobPermissions grants id-token: write to every job that contains an
-// OTLP OIDC token mint or workload identity exchange step. core.getIDToken() fails when the job-level permissions
-// block omits id-token: write, even if the workflow-level block grants it.
-func (jm *JobManager) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
-	if !hasOTLPGitHubOIDCAuth(data) {
-		return
-	}
+// Job-level permissions replace workflow grants, so apply setup requirements after overrides.
+func (jm *JobManager) ensureOTLPOIDCJobPermissions() {
 	for _, job := range jm.ordered {
-		if !jobStepsMintOTLPOIDCToken(job) {
+		if !job.setup.telemetryOIDC {
 			continue
 		}
 		if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionWrite {
 			continue
 		}
 		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
-		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP OIDC token mint", job.Name)
+		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP identity", job.Name)
 	}
-}
-
-// jobStepsMintOTLPOIDCToken reports whether a job contains an OTLP identity step.
-func jobStepsMintOTLPOIDCToken(job *Job) bool {
-	if job == nil {
-		return false
-	}
-	for _, step := range job.Steps {
-		if strings.Contains(step, "id: "+otlpOIDCMintStepID+"\n") ||
-			strings.Contains(step, "id: "+otlpWIFExchangeStepID+"\n") {
-			return true
-		}
-	}
-	return false
 }
 
 type activationResult struct {

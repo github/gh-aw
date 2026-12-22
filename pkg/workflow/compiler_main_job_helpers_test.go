@@ -495,7 +495,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 			PreSteps:    "pre-steps:\n- run: gh issue list",
 		}
-		perms, err := NewCompiler().buildMainJobPermissions(data)
+		perms, err := NewCompiler().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		level, ok := perms.Get(PermissionIssues)
 		require.True(t, ok)
@@ -509,7 +509,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		data := &WorkflowData{
 			Permissions: permissions.NewContentsRead(),
 		}
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.Contains(t, perms.RenderToYAML(), "contents")
 	})
@@ -522,7 +522,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 			PreSteps:    "pre-steps:\n- name: bad step\n  run: gh issue create --title oops",
 		}
-		_, err := c.buildMainJobPermissions(data)
+		_, err := c.buildMainJobPermissions(data, false)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "write operations are not permitted")
 		require.ErrorContains(t, err, "gh issue create")
@@ -534,7 +534,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 			Permissions: permissions.NewEmpty(),
 			PreSteps:    "pre-steps:\n- name: read step\n  run: gh issue list",
 		}
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		_, ok := perms.Get(PermissionIssues)
 		assert.False(t, ok)
@@ -547,7 +547,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewContentsRead()
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 		assert.Contains(t, perms.RenderToYAML(), "contents: read")
@@ -559,7 +559,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewEmpty()
-		_, err = c.buildMainJobPermissions(data)
+		_, err = c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 	})
 
@@ -571,7 +571,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewContentsRead()
 		data.Graders.Graders["loops"].Enabled = &disabled
-		perms, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 	})

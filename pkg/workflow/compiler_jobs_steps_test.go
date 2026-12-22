@@ -485,7 +485,7 @@ func TestInsertPreStepsAfterSetupBeforeCheckout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			job := Job{Steps: tt.steps}
-			job.insertPreStepsAtEarliestBoundary(tt.preSteps, false)
+			job.insertPreStepsAtEarliestBoundary(tt.preSteps)
 			got := job.Steps
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("insertPreStepsAtEarliestBoundary() mismatch\nwant:\n%q\ngot:\n%q", tt.want, got)

@@ -84,7 +84,8 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 		safeoutputs.IsSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadCodeCoverage") {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
-	steps, err := c.buildUploadCodeCoverageSteps(in.engines, data, permissions)
+	prepared, err := c.buildUploadCodeCoverageSteps(in.engines, data, permissions)
+	steps := prepared.steps
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +105,8 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
+		setup:          prepared.setup,
+		stepSlots:      prepared.stepSlots,
 		Needs:          []string{mainJobName, string(constants.SafeOutputsJobName)},
 		Env:            jobEnv,
 	}
@@ -111,16 +114,18 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 	return job, nil
 }
 
-func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *WorkflowData, permissions *Permissions) ([]string, error) {
+func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *WorkflowData, permissions *Permissions) (preparedJobSteps, error) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	// Artifact prefix for workflow_call context: this job depends directly on the agent job,
 	// so it must use the agent-job-relative prefix expression (mirrors upload_assets).
 	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
 
+	var setup setupResult
 	var steps []string
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil
-	if authorizationRequired || usesTokenBrokerCodeCoverage(data) {
-		steps = append(steps, c.buildSafeOutputsSetupSteps(engines, data)...)
+	if coverageNeedsSetup(data) {
+		setup = c.buildSafeOutputsSetupSteps(engines, data)
+		steps = appendSafeOutputsMasks(setup.steps, data)
 	}
 	if authorizationRequired {
 		steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...)
@@ -155,7 +160,7 @@ func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *
 	if authorizationRequired {
 		gate, err := c.buildUploadCodeCoverageAuthorizationSteps(data)
 		if err != nil {
-			return nil, err
+			return preparedJobSteps{}, err
 		}
 		steps = append(steps, gate...)
 	}
@@ -176,7 +181,11 @@ func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *
 	if authorizationRequired {
 		steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "upload_code_coverage")...)
 	}
-	return steps, nil
+	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}, nil
+}
+
+func coverageNeedsSetup(data *WorkflowData) bool {
+	return data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil || usesTokenBrokerCodeCoverage(data)
 }
 
 func buildVerifyCodeCoverageReportStep(path string) []string {

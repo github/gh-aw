@@ -34,10 +34,9 @@ const (
 	// RoutingHistoryBranchPrefix is the prefix of per-workflow routing history branches.
 	RoutingHistoryBranchPrefix = memory.RoutingHistoryBranchPrefix
 
-	prepareRoutingHistoryStepID          = "prepare_routing_history"
-	verifyRoutingTrustStepID             = "verify_routing_trust"
-	adaptiveRoutingMaxRunTimePlaceholder = "__GH_AW_ROUTING_MAX_RUN_TIME_MINUTES__"
-	githubActionsDefaultJobTimeout       = 360
+	prepareRoutingHistoryStepID    = "prepare_routing_history"
+	verifyRoutingTrustStepID       = "verify_routing_trust"
+	githubActionsDefaultJobTimeout = 360
 )
 
 // The workflow ID names the history branch, so it must be a valid ref component.
@@ -372,10 +371,11 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.Engine.ModelRouting.Goal)
 }
 
-func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) int {
 	if !c.adaptiveRoutingActive(data) {
-		return
+		return 0
 	}
+	start := yaml.Len()
 	yaml.WriteString("      - name: Prepare adaptive routing summary\n")
 	yaml.WriteString("        id: " + prepareRoutingHistoryStepID + "\n")
 	if prCond := adaptiveRoutingPullRequestPrepareCondition(data); prCond != nil {
@@ -391,7 +391,7 @@ func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, 
 		fmt.Fprintf(yaml, "          GH_AW_ROUTING_LEVEL: %q\n", data.Engine.ModelRouting.Mode) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	fmt.Fprintf(yaml, "          GH_AW_ROUTING_CONCURRENCY_MODE: %q\n", adaptiveRoutingConcurrencyMode(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"" + adaptiveRoutingMaxRunTimePlaceholder + "\"\n")
+	envStart := yaml.Len() - start
 	yaml.WriteString("          GH_AW_ROUTING_SUMMARY_FILE: ${{ runner.temp }}/awf-adaptive-routing-summary.json\n")
 	if isModelRoutingRuntimeGuarded(data) {
 		yaml.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
@@ -404,24 +404,28 @@ func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, 
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
 	yaml.WriteString("            const { main } = require(path.join(actionsDir, 'prepare_routing_history.cjs'));\n")
 	yaml.WriteString("            await main({ mode: \"live\" });\n")
+	return envStart
 }
 
-// finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
-// agent job's prepare step once all workflow jobs and needs edges have been finalized.
-func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *WorkflowData) {
+func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *WorkflowData) error {
 	if !c.adaptiveRoutingActive(data) {
-		return
+		return nil
 	}
 	agentJob, exists := jobs.GetJob(string(constants.AgentJobName))
 	if !exists || agentJob == nil {
-		return
+		return errors.New("agent job missing: cannot set adaptive routing time limit")
 	}
-	maxMinutes := strconv.Itoa(adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs()))
-	for i, step := range agentJob.Steps {
-		if strings.Contains(step, adaptiveRoutingMaxRunTimePlaceholder) {
-			agentJob.Steps[i] = strings.ReplaceAll(step, adaptiveRoutingMaxRunTimePlaceholder, maxMinutes)
-		}
+	slot := agentJob.stepSlot(prepareRoutingHistoryStepID)
+	if slot == nil || slot.before < 0 || slot.before >= len(agentJob.Steps) {
+		return errors.New("adaptive routing prepare step missing")
 	}
+	step := agentJob.Steps[slot.before]
+	if slot.envStart <= 0 || slot.envStart > len(step) {
+		return errors.New("adaptive routing prepare environment missing")
+	}
+	env := fmt.Sprintf("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"%d\"\n", adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs()))
+	agentJob.Steps[slot.before] = step[:slot.envStart] + env + step[slot.envStart:]
+	return nil
 }
 
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
@@ -455,6 +459,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 		jobCond = BuildAnd(jobCond, prCond)
 	}
+	prepared := c.buildPushRoutingHistorySteps(data)
 	return jobs.AddJob(&Job{
 		Name:           pushRoutingHistoryJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
@@ -462,7 +467,8 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 		If:             RenderCondition(jobCond),
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		Steps:          c.buildPushRoutingHistorySteps(data),
+		Steps:          prepared.steps,
+		setup:          prepared.setup,
 	})
 }
 
@@ -490,13 +496,15 @@ func (c *compilation) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData)
 	return step.String()
 }
 
-func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) []string {
+func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) preparedJobSteps {
+	var setup setupResult
 	var steps []string
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	if setupRef != "" || c.GetActionMode().IsScript() {
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
-		steps = append(steps, c.generateSetupStepForJob(pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
+		checkout := c.generateCheckoutActionsFolder(data)
+		setup = c.generateSetupStepForJob(checkout, pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")
+		steps = append(steps, setup.steps...)
 	}
 	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
 	verifiedCond := ""
@@ -529,7 +537,7 @@ func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) []string 
 	} else if setupRef != "" {
 		steps = append(steps, generateRecordJobResultStep())
 	}
-	return steps
+	return preparedJobSteps{steps: steps, setup: setup.requirements}
 }
 
 func (c *compilation) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {

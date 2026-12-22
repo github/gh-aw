@@ -13,7 +13,7 @@ import (
 // generateCacheMemorySteps generates cache setup steps (directory creation, restore, and git init) for the cache-memory configuration.
 // Cache-memory provides a simple file share that LLMs can read/write freely.
 // Artifact upload is handled separately by generateCacheMemoryArtifactUpload after agent execution.
-func generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -81,9 +81,9 @@ func generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
 		// Use actions/cache/restore@v4 when restore-only or threat detection enabled
 		// Use actions/cache@v4 for normal caches
 		if useRestoreOnly {
-			fmt.Fprintf(builder, "        uses: %s\n", getActionPin("actions/cache/restore"))
+			fmt.Fprintf(builder, "        uses: %s\n", c.getActionPin("actions/cache/restore"))
 		} else {
-			fmt.Fprintf(builder, "        uses: %s\n", getActionPin("actions/cache"))
+			fmt.Fprintf(builder, "        uses: %s\n", c.getActionPin("actions/cache"))
 		}
 		builder.WriteString("        with:\n")
 		fmt.Fprintf(builder, "          key: %s\n", cacheKey)
@@ -532,7 +532,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 		} else {
 			fmt.Fprintf(&saveStep, "        if: steps.%s.outputs.has_content == 'true'\n", checkStepID)
 		}
-		fmt.Fprintf(&saveStep, "        uses: %s\n", getActionPin("actions/cache/save"))
+		fmt.Fprintf(&saveStep, "        uses: %s\n", c.getActionPin("actions/cache/save"))
 		saveStep.WriteString("        with:\n")
 		fmt.Fprintf(&saveStep, "          key: %s\n", cacheKey)
 		fmt.Fprintf(&saveStep, "          path: %s\n", cacheDir)
@@ -546,21 +546,20 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 	}
 
 	// Add setup step to copy scripts at the beginning
-	var setupSteps []string
+	var setup setupResult
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		// For dev mode (local action path), checkout the actions folder first
-		setupSteps = append(setupSteps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Cache restore job doesn't need project support
 		// Cache job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		cacheTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		cacheParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		setupSteps = append(setupSteps, c.generateSetupStepForJob("update_cache_memory", data, setupActionRef, SetupActionDestination, false, cacheTraceID, cacheParentSpanID, "")...)
+		setup = c.generateSetupStepForJob(checkout, "update_cache_memory", data, setupActionRef, SetupActionDestination, false, cacheTraceID, cacheParentSpanID, "")
 	}
 
 	// Prepend setup steps to all cache steps
-	steps = append(setupSteps, steps...)
+	steps = append(setup.steps, steps...)
 
 	// Warning mode can leave the detection job successful with a rejected verdict.
 	// Require its explicit acceptance as well as successful agent/job completion.
@@ -580,7 +579,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 	if hasCacheSaveStep {
 		perms.Set(PermissionActions, PermissionWrite)
 	}
-	if setupActionRef != "" && len(c.generateCheckoutActionsFolder(data)) > 0 {
+	if setupActionRef != "" && setup.requirements.actionsCheckout {
 		// In dev mode (local action path), also need contents: read to checkout the actions folder
 		perms.Set(PermissionContents, PermissionRead)
 	}
@@ -602,6 +601,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Env:         jobEnv,
 		Steps:       steps,
+		setup:       setup.requirements,
 	}
 	if !c.ghesArtifactCompat && !c.dryRunEffects().ReadOnlyCacheMode {
 		// Only this detection-gated publisher may save; it never restores caches.

@@ -59,7 +59,8 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.Equal(t, "${{ github.token }}", env["COPILOT_GITHUB_TOKEN"])
 			for _, step := range buildFallbackProviderValidationSteps(data) {
-				require.NotContains(t, strings.Join(step, "\n"), "validate-fallback-github")
+				require.NotEqual(t, "validate-fallback-github", step.id)
+				require.Contains(t, strings.Join(step.lines, "\n"), "id: "+step.id)
 			}
 		})
 	}

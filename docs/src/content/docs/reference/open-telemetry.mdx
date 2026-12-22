@@ -189,6 +189,12 @@ GitHub settings updates are not transactional. The command first replaces the en
 
 Multiple targets do not mean multiple default collectors: runtime defaults support one endpoint/header pair. Use the frontmatter endpoint list for [multiple exporters](/gh-aw/reference/frontmatter/#observability-observability).
 
+### Identity permissions
+
+For Google or Azure workload identity, gh-aw grants `id-token: write` to jobs that include the generated token exchange. You don't need to declare it in workflow permissions. For a direct OIDC token (`github-app: {}` or `github-app` with only an `audience`), declare `permissions.id-token: write` in the workflow.
+
+Declare identity access for your own steps in the job's permissions. Reusing a generated step ID doesn't grant access.
+
 ### Google Workload Identity Federation
 
 For Google Cloud Telemetry, configure Google Workload Identity Federation instead of a static authorization header. gh-aw mints and exchanges a GitHub OIDC token in every span-emitting job, and automatically grants those jobs `id-token: write`. The workload identity principal needs permission to write telemetry and, when `service-account` is set, permission to impersonate that service account.

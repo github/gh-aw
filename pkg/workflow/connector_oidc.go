@@ -79,12 +79,8 @@ func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *
 		default:
 			continue
 		}
-		cleanup := c.connectorAzureBrokerSteps(data, phase, true)
-		publish, upload := c.connectorAzureBrokerAuditSteps(data, phase)
-		job.Steps = append(job.Steps, publish...)
-		job.Steps = append(job.Steps, cleanup...)
-		job.Steps = append(job.Steps, upload...)
 		routes := c.routesForJob(data, phase)
+		job.Steps = append(job.Steps, c.connectorAzureBrokerCleanupSteps(data, phase, routes.brokers)...)
 		if (phase != "agent" || !usesConnectorInferenceOIDC(data)) &&
 			len(routes.oidc)+len(routes.brokers) == 0 {
 			continue

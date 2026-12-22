@@ -19,7 +19,8 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	if !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), cfg.Staged) {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
-	steps := c.buildSafeOutputsSetupSteps(in.engines, data)
+	setup := c.buildSafeOutputsSetupSteps(in.engines, data)
+	steps := appendSafeOutputsMasks(setup.steps, data)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	implementation := map[string]any{
 		"workflow": workflowName, "path": callJob.Uses, "with": callJob.With,
@@ -36,7 +37,8 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	steps = append(steps, gate...)
 	steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name)...)
 	job := &Job{
-		Name: "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
+		setup: setup.requirements,
+		Name:  "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
 		Permissions: permissions, TimeoutMinutes: 5,
 		Env:     c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath),

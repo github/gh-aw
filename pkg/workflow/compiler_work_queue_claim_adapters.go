@@ -42,7 +42,8 @@ func (c *compilation) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data
 
 func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
 	job := c.newWorkQueuePreparedAdapterJob(data, name, threatDetectionEnabled)
-	steps := c.buildWorkQueuePreparedAdapterSetup(in.engines, data, name, configuration)
+	prepared := c.buildWorkQueuePreparedAdapterSetup(in.engines, data, name, configuration)
+	steps := prepared.steps
 	customSteps := workQueuePreparedCustomJobSteps(data, name, job)
 	if actionSteps := workQueuePreparedCustomActionSteps(data, name); actionSteps != nil {
 		customSteps = actionSteps
@@ -72,6 +73,7 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 	}
 	steps = append(steps, authorizationSteps...)
 	steps = append(steps, rendered...)
+	job.setup = prepared.setup
 	job.Steps = c.finishWorkQueuePreparedAdapterSteps(in.order, data, name, steps)
 	if data.SafeOutputs.AuthorizationRequirements[name] != nil {
 		job.Steps = append(job.Steps, c.buildAuthorizationEvidenceUploadStep(data, job.Name)...)
@@ -156,10 +158,11 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(data *WorkflowData, name st
 	return job
 }
 
-func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, data *WorkflowData, name string, configuration []byte) []string {
+func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, data *WorkflowData, name string, configuration []byte) preparedJobSteps {
 	preparationData := *data
 	preparationData.Observability = preparationData.Observability.DryRun()
-	steps := c.buildSafeOutputsSetupSteps(engines, &preparationData)
+	setup := c.buildSafeOutputsSetupSteps(engines, &preparationData)
+	steps := appendSafeOutputsMasks(setup.steps, &preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
@@ -174,14 +177,14 @@ func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, 
 	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
 		env = append(env, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
-	return append(steps, workQueueStep{
+	return preparedJobSteps{steps: append(steps, workQueueStep{
 		Name:  "Prepare isolated Claim adapter context",
 		ID:    "claim_adapter_context",
 		Uses:  c.getCachedActionPin("actions/github-script", data),
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "prepare-claim-adapter",
-	}.lines()...)
+	}.lines()...), setup: setup.requirements}
 }
 
 func workQueuePreparedCustomJobSteps(data *WorkflowData, name string, job *Job) []any {

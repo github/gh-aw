@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -56,15 +57,14 @@ type sideRepoAuth struct {
 	githubApp *GitHubAppConfig
 }
 
-// collectSideRepoTargets scans all compiled workflow data and returns the unique
-// SideRepoTarget entries inferred from checkout blocks with current: true.
-// Only checkouts with a static (non-expression) repository string are included.
+// collectSideRepoTargets deduplicates the static current repositories already
+// selected by summarizeMaintenance.
 // When the same repository appears multiple times, a non-empty GitHubToken or a
 // non-nil GitHubApp is preferred over an empty auth so that the generated workflow
 // uses the custom token rather than falling back to GH_AW_GITHUB_TOKEN.
 // The first-seen auth for a given repo is preserved; later occurrences only
 // upgrade from "no auth" → "has auth" and never replace an existing auth choice.
-func collectSideRepoTargets(workflowDataList []*WorkflowData) []SideRepoTarget {
+func collectSideRepoTargets(workflowDataList []maintenanceInput) []SideRepoTarget {
 	maintenanceLog.Printf("Scanning %d workflows for side-repo targets", len(workflowDataList))
 	// Use a map to accumulate the best auth seen for each slug.
 	// Order slice preserves first-seen repository discovery order for stable output;
@@ -72,18 +72,8 @@ func collectSideRepoTargets(workflowDataList []*WorkflowData) []SideRepoTarget {
 	authByRepo := make(map[string]sideRepoAuth)
 	var order []string
 	for _, wd := range workflowDataList {
-		if wd == nil {
-			continue
-		}
-		for _, checkout := range wd.Checkout.Entries {
-			if !checkout.Current {
-				continue
-			}
+		for _, checkout := range wd.SideRepos {
 			repo := checkout.Repository
-			if repo == "" || strings.Contains(repo, "${{") {
-				// Skip empty repositories and expression-based (dynamic) ones.
-				continue
-			}
 			existing, seen := authByRepo[repo]
 			if !seen {
 				order = append(order, repo)
@@ -142,7 +132,8 @@ func effectiveSideRepoToken(checkout SideRepoTarget) string {
 // maintenance job. The step ID is sideRepoAppTokenStepID so the minted token is
 // referenced via sideRepoAppTokenRef by subsequent steps in the same job.
 func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string) string {
-	var c Compiler
+	// An empty cache keeps this step on the bundled version, like the rest of the file.
+	c := Compiler{compilerInputs: compilerInputs{actionCache: actioncache.NewActionCache("")}}
 	lines := c.buildGitHubAppTokenMintStepWithMeta(
 		app,
 		permissions.NewFromMap(map[PermissionScope]PermissionLevel{
@@ -163,7 +154,7 @@ func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string) strin
 // generateAllSideRepoMaintenanceWorkflowsOptions configures side-repo maintenance workflow generation.
 type generateAllSideRepoMaintenanceWorkflowsOptions struct {
 	pinWarnings      map[string]bool
-	workflowDataList []*WorkflowData
+	workflowDataList []maintenanceInput
 	workflowDir      string
 	version          string
 	actionMode       ActionMode

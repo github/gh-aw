@@ -60,18 +60,19 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 }
 
 // buildConclusionSetupSteps extracts the common setup, token minting, and artifact steps.
-func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *WorkflowData) []string {
+func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *WorkflowData) preparedJobSteps {
+	var setup setupResult
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		// For dev mode (local action path), checkout the actions folder first
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Notify comment job doesn't need project support
 		// Conclusion/notify job depends on activation, reuse its trace ID
 		notifyTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		notifyParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateBoundSetupStep(engines, "conclusion", data, setupActionRef, SetupActionDestination, false, notifyTraceID, notifyParentSpanID, "")...)
+		setup = c.generateBoundSetupStep(engines, checkout, "conclusion", data, setupActionRef, SetupActionDestination, false, notifyTraceID, notifyParentSpanID, "")
+		steps = append(steps, setup.steps...)
 	}
 
 	if usesTokenBrokerSafeOutputs(data) {
@@ -123,7 +124,7 @@ func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *Wor
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
 	}
-	return append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...)
+	return preparedJobSteps{steps: append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...), setup: setup.requirements}
 }
 
 func (c *compilerInputs) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {
@@ -161,7 +162,7 @@ func (c *compilation) buildAzureBrokerEvidenceDownloadSteps(data *WorkflowData) 
 		"          test ! -e " + evidenceRoot + " && test ! -L " + evidenceRoot + "\n",
 	}
 	for _, phase := range []string{"agent", "safe-output"} {
-		if len(c.connectorAzureBrokerSteps(data, phase, false)) == 0 {
+		if len(c.routesForJob(data, phase).brokers) == 0 {
 			continue
 		}
 		steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
