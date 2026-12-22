@@ -1555,7 +1555,7 @@ The CLI needs source read and target workflow and PR write access. Deployment st
 
 From the gh-aw source checkout, `make deploy-split-workflow-health SPLIT_HEALTH_REF=<published-commit-sha>` opens a PR in `githubnext/gh-aw-test` for the daily health check. The target receives only the scheduled caller; the prompt and jobs stay in the reusable workflow in `github/gh-aw`. The target does not merge the PR or dispatch the workflow.
 
-Run `make deploy-split-reviewers SPLIT_REVIEWERS_REF=<published-commit-sha>` to deploy the Matt Pocock Skills Reviewer, Impeccable Skills Reviewer (UI design), and Test Quality Sentinel callers to `githubnext/agentic-workflows`. The specified commit in `github/gh-aw` must contain all three reusable locks compiled with `--split`.
+Run `make deploy-split-reviewers SPLIT_REVIEWERS_REF=<published-commit-sha>` to deploy the Matt Pocock Skills Reviewer, Design Decision Gate, and Test Quality Sentinel callers to `githubnext/agentic-workflows`. The specified commit in `github/gh-aw` must contain all three reusable locks compiled with `--split`.
 
 #### `upgrade`
 
