@@ -46,10 +46,19 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 }
 
 func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
+	return c.parseSource(file, nil)
+}
+
+func (c *Compiler) parseSource(file fileInputs, content *string) (*WorkflowData, error) {
 	resolver := c.workflowResolver(file)
 	defer c.acceptResolution(resolver)
 
-	data, err := c.parseWorkflowFile(resolver)
+	resolver.stringInput = resolver.stringInput || content != nil
+	parsed, err := resolver.parseFrontmatter(file.path, content)
+	var data *WorkflowData
+	if err == nil {
+		data, err = c.resolveWorkflow(resolver, parsed)
+	}
 	// Formatted import diagnostics intentionally omit the underlying error chain.
 	if cancelErr := resolver.requestContext().Err(); cancelErr != nil {
 		return nil, cancelErr
@@ -73,7 +82,7 @@ func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 
 func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *resolver {
 	settings := c.buildSettings
-	settings.split = settings.split || file.inheritedSplit
+	settings.split = file.split
 	r := &resolver{engineBinding: c.engineBinding, operation: operation{
 		buildSettings: settings, compilerServices: c.compilerServices,
 		ctx: file.ctx, markdownPath: file.path, stringInput: c.stringInput,
@@ -92,15 +101,7 @@ func (c *Compiler) acceptResolution(r *resolver) {
 	c.finishOperation(&r.operation)
 }
 
-func (c *Compiler) parseWorkflowFile(resolver *resolver) (*WorkflowData, error) {
-	markdownPath := resolver.markdownPath
-	orchestratorWorkflowLog.Printf("Starting workflow file parsing: %s", markdownPath)
-
-	parseResult, err := resolver.parseFrontmatterSection(markdownPath)
-	if err != nil {
-		return nil, err
-	}
-
+func (c *Compiler) resolveWorkflow(resolver *resolver, parseResult *frontmatterParseResult) (*WorkflowData, error) {
 	if err := validateParseResultWorkflowType(parseResult); err != nil {
 		return nil, err
 	}
@@ -115,7 +116,6 @@ func (c *Compiler) parseWorkflowFile(resolver *resolver) (*WorkflowData, error) 
 	if err := resolver.populateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
-	orchestratorWorkflowLog.Printf("Workflow file parsing completed successfully: %s", markdownPath)
 	return ctx.workflowData, nil
 }
 

@@ -565,10 +565,31 @@ engine: copilot
 		WithSkipValidation(true),
 	)
 
-	// Should parse successfully even without markdown body
-	wd, err := compiler.ParseWorkflowString(markdown, "workflow.md")
-	require.NoError(t, err)
-	assert.NotNil(t, wd)
+	_, err := compiler.ParseWorkflowString(markdown, "workflow.md")
+	require.ErrorContains(t, err, "no markdown content found")
+}
+
+func TestParseWorkflowStringMatchesFileErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "workflow.md")
+	for _, fields := range []string{
+		"triggers: push",
+		"on: workflow_dispatch\nruns-on: macos-latest",
+		"on: workflow_dispatch\nengine:\n  id: copilot\n  driver: ../driver.js",
+	} {
+		source := "---\n" + fields + "\n---\nRun.\n"
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		_, fileErr := NewFileCompiler(CompilerOptions{}).ParseWorkflowFile(path)
+		require.Error(t, fileErr, fields)
+		_, textErr := NewStringCompiler("").ParseWorkflowString(source, path)
+		require.EqualError(t, textErr, fileErr.Error(), fields)
+	}
+}
+
+func TestParseWorkflowStringOfflineImport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = "---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: *trigger\n---\nRun.\n"
+	_, err := NewStringCompiler("").ParseWorkflowString(source, "workflow.md")
+	require.ErrorContains(t, err, "is not cached")
 }
 
 func TestCompileToYAML_EndToEnd(t *testing.T) {
