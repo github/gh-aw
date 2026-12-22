@@ -67,7 +67,7 @@ func (c *Compiler) diskInputsFor(path string) fileInputs {
 		if err != nil {
 			workflowLog.Printf("Cannot read prior lock metadata for %s: %v", lock, err)
 		} else if metadata != nil && metadata.SplitMetadata != nil {
-			file.inheritedSplit = metadata.CompilationMode == "split" && metadata.SplitRole == "callee"
+			file.split = metadata.CompilationMode == "split" && metadata.SplitRole == "callee"
 		}
 	}
 	return file
@@ -703,7 +703,11 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // and returns the post-compile results needed by downstream callers (safe update,
 // authorization verification, and SBOM export) without writing them onto workflowData.
 func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
-	return c.compileWorkflowData(workflowData, c.diskInputsFor(markdownPath), c.workflowOutput())
+	file := c.inputsFor(markdownPath)
+	if workflowData.Document.Source == nil {
+		file = c.diskInputsFor(markdownPath)
+	}
+	return c.compileWorkflowData(workflowData, file, c.workflowOutput())
 }
 
 func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInputs, output workflowOutput) (*CompileResult, error) {
@@ -725,10 +729,6 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := build.settings.validateStrictFirewall(build.settings.workflowStrictMode, "", nil, &workflowData.Sandbox); err != nil {
-		return nil, formatCompilerError(file.path, "error", err.Error(), err)
-	}
-
 	baseline := safeUpdateBaseline{lockFile: lockFile, enabled: build.effectiveSafeUpdate(workflowData)}
 	if baseline.enabled {
 		cached, known := c.priorManifests[lockFile]
@@ -803,39 +803,38 @@ func (c *compilation) readBaseline(lockFile string, cached *lockmanifest.Manifes
 	return oldManifest, oldHasPR, oldHasPRTarget
 }
 
-func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOutput, baseline safeUpdateBaseline) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
-	markdownPath, lockFile := c.settings.markdownPath, baseline.lockFile
+func (c *compilation) renderWorkflow(workflowData *WorkflowData, lockFile string, output workflowOutput) (string, []string, []string, error) {
+	markdownPath := c.settings.markdownPath
 	engines := c.engines
-	// Validate workflow data
-	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
-		// validateWorkflowData always returns formatCompilerError results; pass through directly.
-		// If an unformatted error somehow slips through, wrap it with compiler context.
-		if isFormattedCompilerError(err) {
-			return nil, err
-		}
-		return nil, formatCompilerError(markdownPath, "error", "workflow validation: "+err.Error(), err)
+	if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &workflowData.Sandbox); err != nil {
+		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	// Note: Markdown content size is now handled by splitting into multiple steps in generatePrompt
+	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
+		if isFormattedCompilerError(err) {
+			return "", nil, nil, err
+		}
+		return "", nil, nil, formatCompilerError(markdownPath, "error", "workflow validation: "+err.Error(), err)
+	}
 	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.DisplayName, len(workflowData.Tools.GetToolNames()))
-
-	// Note: compute-text functionality is now inlined directly in the task job
-	// instead of using a shared action file
-
 	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
-		return nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
+		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for
 	// safe update enforcement.
 	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, jobInputs{engineBinding: engines, markdownPath: markdownPath}, lockFile, output)
+	if err != nil && !isFormattedCompilerError(err) {
+		err = formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
+	}
+	return yamlContent, bodySecrets, bodyActions, err
+}
+
+func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOutput, baseline safeUpdateBaseline) (*CompileResult, error) {
+	markdownPath, lockFile := c.settings.markdownPath, baseline.lockFile
+	yamlContent, bodySecrets, bodyActions, err := c.renderWorkflow(workflowData, lockFile, output)
 	if err != nil {
-		// generateAndValidateYAML always returns formatCompilerError results; pass through directly.
-		// If an unformatted error somehow slips through, wrap it with compiler context.
-		if isFormattedCompilerError(err) {
-			return nil, err
-		}
-		return nil, formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
+		return nil, err
 	}
 	compileResult := c.buildCompileResult(workflowData)
 	report := postLintReport{markdownPath: markdownPath}
