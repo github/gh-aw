@@ -29,6 +29,29 @@ func evaluateDetectionReviewGate(t *testing.T, node conditions.ConditionNode, va
 	return evaluateDetectionRedactionGate(t, node, values)
 }
 
+func TestDetectionReplayAppConditions(t *testing.T) {
+	data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{
+		Repository: "org/source", Path: "source",
+		DetectionGitHubApp: &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true},
+	}}}}
+	steps := detectionReviewSteps(t, strings.Join(newJobBuilderCompiler().testReplaySteps(t, data), ""))
+	require.Len(t, steps, 6)
+	const patch = "always() && needs.agent.outputs.has_patch == 'true'"
+	const present = "fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != ''"
+	require.Equal(t, patch, steps[0]["if"])
+	for _, step := range steps[:5] {
+		require.Equal(t, true, step["continue-on-error"], step["name"])
+	}
+	for _, index := range []int{1, 3, 4} {
+		require.Equal(t, patch+" && ("+present+")", steps[index]["if"])
+	}
+	require.Equal(t, "checkout-app-token-0", steps[2]["id"])
+	require.Contains(t, steps[2]["if"], "${{ ("+patch+") && (("+present+") && (")
+	require.Contains(t, steps[2]["if"], "vars.APP_ID != ''")
+	require.Equal(t, "always()", steps[5]["if"])
+	require.Nil(t, steps[5]["continue-on-error"])
+}
+
 func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 	entry := &resolvedCheckout{Target: checkoutKey{Multi: true, Path: "targets"}}
 	before := *entry
@@ -52,8 +75,7 @@ func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 	}
 	for _, step := range detectionReviewSteps(t, strings.Join(newJobBuilderCompiler().testReplaySteps(t, data), "")) {
 		if step["uses"] == "./.gh-aw/checkouts/0" || step["name"] == "Finalize runtime checkouts (0)" {
-			require.Contains(t, step["if"], "always()")
-			require.Contains(t, step["if"], "steps.checkout-validate-0.outcome == 'success'")
+			require.Equal(t, "always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != '' && (steps.checkout-validate-0.outcome == 'success'))", step["if"])
 			require.Equal(t, true, step["continue-on-error"])
 		}
 	}
@@ -90,7 +112,9 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 		require.NotNil(t, replay.sparseConeMode)
 		require.False(t, *replay.sparseConeMode)
 		before := *replay.entry
-		steps := strings.Join(NewCompiler().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot"), "")
+		steps := strings.Join(NewCompiler().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot", "snapshot[0].sha != ''"), "")
+		require.Contains(t, steps, "if: always() && needs.agent.outputs.has_patch == 'true' && (snapshot[0].sha != '')")
+		require.Contains(t, steps, "continue-on-error: true")
 		require.Equal(t, before, *replay.entry)
 		require.NotContains(t, strings.Join(generateCheckoutStepLines(replay.entry, 0, false, "", NewCompiler().getActionPin), ""), "sparse-checkout-cone-mode")
 		require.Contains(t, steps, "sparse-checkout-cone-mode: false")

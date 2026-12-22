@@ -267,6 +267,7 @@ func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig
 // ========================================
 
 type appTokenMintOptions struct {
+	replay                      replayGate
 	name, id                    string
 	fallbackRepoExpr            string // Short repository name, not the owner/repo slug.
 	ownerSourceRepository       string
@@ -355,6 +356,9 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 	if opts.optionalMint && opts.optionalOwner {
 		steps = append(steps, "        continue-on-error: true\n")
 	}
+	if opts.replay != "" && !app.ShouldIgnoreMissingKey() {
+		steps = append(steps, "        if: "+opts.replay.condition("")+"\n")
+	}
 	steps = append(steps, fmt.Sprintf("        id: %s\n", opts.id))
 	if opts.optionalMint && !opts.optionalOwner {
 		steps = append(steps, "        continue-on-error: true\n")
@@ -367,6 +371,7 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 		} else if guard.Condition != "" {
 			condition = combineGitHubIfExpressions(condition, "("+conditions.StripExpressionWrapper(guard.Condition)+")")
 		}
+		condition = opts.replay.condition(condition)
 	}
 	if condition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))

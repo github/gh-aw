@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
@@ -21,25 +20,25 @@ type dynamicCheckoutOptions struct {
 	pushToken       string
 	verifyRemote    bool
 	detectionState  string
+	replay          replayGate
 }
 
 func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, getActionPin func(string) string) []string {
 	env := buildDynamicCheckoutEnvironment(entry, index, opts, getActionPin)
-	prepare := buildDynamicCheckoutScriptStep("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });", index, env, getActionPin)
-	checkout := fmt.Sprintf("      - name: Checkout runtime repositories (%d)\n        uses: ./.gh-aw/checkouts/%d\n        env:\n%s", index, index, env)
+	prepare := buildDynamicCheckoutScriptStep("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });", index, env, opts.replay.fields(""), getActionPin)
+	// Only consume a local action and plan that this job successfully prepared.
+	var prepared string
+	if opts.detectionState != "" {
+		prepared = fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)
+	}
+	fields := opts.replay.fields(prepared)
+	checkout := fmt.Sprintf("      - name: Checkout runtime repositories (%d)\n%s        uses: ./.gh-aw/checkouts/%d\n        env:\n%s", index, fields, index, env)
 	finishEnv := env
 	if opts.verifyRemote {
 		finishEnv += formatYAMLEnv("          ", "GH_AW_DYNAMIC_VERIFY_REMOTE", "true")
 	}
 	finish := buildDynamicCheckoutScriptStep("Finalize runtime checkouts", "finish",
-		fmt.Sprintf("await finish({ cleanCredentials: %t });", !opts.keepCredentials), index, finishEnv, getActionPin)
-	if opts.detectionState != "" {
-		// Detection tolerates preparation errors. Never run a local action (or
-		// consume its plan) unless this job successfully created it itself.
-		prepared := &conditions.ExpressionNode{Expression: fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)}
-		checkout = injectStepCondition([]string{checkout}, prepared)[0]
-		finish = injectStepCondition([]string{finish}, prepared)[0]
-	}
+		fmt.Sprintf("await finish({ cleanCredentials: %t });", !opts.keepCredentials), index, finishEnv, fields, getActionPin)
 	steps := []string{prepare, checkout}
 	if entry.CleanCreds && !opts.keepCredentials {
 		steps = append(steps, generateCheckoutCredentialsCleanupStep())
@@ -124,11 +123,11 @@ func buildDynamicCheckoutEnvironment(entry *resolvedCheckout, index int, opts dy
 	return env.String()
 }
 
-func buildDynamicCheckoutScriptStep(name, function, invocation string, index int, env string, getActionPin func(string) string) string {
+func buildDynamicCheckoutScriptStep(name, function, invocation string, index int, env, fields string, getActionPin func(string) string) string {
 	stepID := ""
 	if function == "prepare" {
 		stepID = fmt.Sprintf("        id: checkout-validate-%d\n", index)
 	}
 	return fmt.Sprintf("      - name: %s (%d)\n%s        uses: %s\n        env:\n%s        with:\n          script: |\n            const { %s } = require('${{ runner.temp }}/gh-aw/actions/checkout_dynamic.cjs');\n            %s\n",
-		name, index, stepID, getActionPin("actions/github-script"), env, function, invocation)
+		name, index, fields+stepID, getActionPin("actions/github-script"), env, function, invocation)
 }

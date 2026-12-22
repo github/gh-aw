@@ -1100,7 +1100,10 @@ not a list of rendered steps. Add ordinary operations such as extra fetches
 in `renderCheckoutStepLines`. Detection uses the validated repository, path
 and recorded commit, then restores recorded refs and clears sparse markers
 in `restoreRefs`. It verifies credentials even after failure. Choose labels
-at the call site; never filter generated YAML by step name.
+at the call site; never filter generated YAML by step name. Pass the replay
+gate to each producer before rendering. For example, runtime checkout and
+finalization also require successful preparation. Do not splice conditions
+or failure handling into printed steps.
 
 For inline sub-agents the compiler supplies effective roles, provider and
 alias matches, runtime capabilities and image availability for each run.

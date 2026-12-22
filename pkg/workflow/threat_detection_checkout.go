@@ -6,9 +6,38 @@ import (
 	"strings"
 
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
-
-	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
+
+const detectionPatchCondition = "always() && needs.agent.outputs.has_patch == 'true'"
+
+// A replay gate checks the recorded checkout before any operation-specific guard.
+// Keep wrapped credential checks wrapped and leave ordinary checkout steps alone.
+type replayGate string
+
+func (present replayGate) condition(guard string) string {
+	if present == "" {
+		return guard
+	}
+	if inner, ok := extractWrappedGitHubExpression(guard); ok {
+		return wrapGitHubExpression(fmt.Sprintf("(%s) && ((%s) && (%s))", detectionPatchCondition, present, inner))
+	}
+	check := string(present)
+	if guard != "" {
+		check += " && (" + guard + ")"
+	}
+	return detectionPatchCondition + " && (" + check + ")"
+}
+
+func (present replayGate) fields(guard string) string {
+	var fields string
+	if present != "" {
+		fields = "        continue-on-error: true\n"
+	}
+	if condition := present.condition(guard); condition != "" {
+		fields += "        if: " + condition + "\n"
+	}
+	return fields
+}
 
 func needsDetectionCheckoutState(data *WorkflowData) bool {
 	return data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && IsDetectionJobEnabled(data.SafeOutputs)
@@ -54,70 +83,63 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 	if c.getActionPin("actions/checkout") == "" {
 		return nil
 	}
-	condition := &conditions.ExpressionNode{Expression: "always() && needs.agent.outputs.has_patch == 'true'"}
 	state := "fromJSON(steps.detection_checkout_state.outputs.state || '{}')"
-	steps := []string{fmt.Sprintf("      - name: Validate agent checkout state\n        id: detection_checkout_state\n        uses: %s\n        env:\n          GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}\n        with:\n          script: |\n            const { validate } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const state = validate(process.env.GH_AW_CHECKOUT_STATE);\n            core.setOutput('state', state);\n            core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);\n", c.getActionPin("actions/github-script"))}
+	steps := []string{fmt.Sprintf("      - name: Validate agent checkout state\n        if: %s\n        continue-on-error: true\n        id: detection_checkout_state\n        uses: %s\n        env:\n          GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}\n        with:\n          script: |\n            const { validate } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const state = validate(process.env.GH_AW_CHECKOUT_STATE);\n            core.setOutput('state', state);\n            core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);\n", detectionPatchCondition, c.getActionPin("actions/github-script"))}
 	for _, checkout := range checkouts {
 		entry := *checkout.entry
 		snapshot := state + "." + checkout.key
-		present := &conditions.ExpressionNode{Expression: snapshot + "[0].sha != ''"}
+		present := replayGate(snapshot + "[0].sha != ''")
 		entry.Ref = "${{ " + snapshot + "[0].sha }}"
 		if entry.GitHubApp != nil {
 			repository := "${{ " + snapshot + "[0].repository }}"
 			if entry.Multi {
 				repository = ""
 			}
-			stepName := fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index)
+			opts := appTokenMintOptions{
+				name:                  fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index),
+				id:                    fmt.Sprintf("checkout-app-token-%d", checkout.index),
+				ownerSourceRepository: repository, replay: present, optionalOwner: true, optionalMint: true,
+			}
 			permissions := c.resolveCheckoutAppTokenPermissions(data)
-			var scopeSteps []string
 			if entry.DetectionApp != nil {
 				// An independent detector credential starts with read-only contents
 				// access, not the agent's potentially broader API permissions.
 				permissions = tokenperms.NewContentsRead()
 				app := entry.GitHubApp.Clone()
 				if len(app.Repositories) == 0 {
-					stepID := fmt.Sprintf("checkout-app-token-%d", checkout.index)
-					owner, scope := buildGitHubAppScopeResolutionSteps(repository, stepName, stepID, true, entry.Wiki, false)
-					scopeSteps = collapseYAMLLinesIntoSteps(scope)
+					owner, scope := buildGitHubAppScopeResolutionSteps(opts, true, entry.Wiki)
+					steps = append(steps, collapseYAMLLinesIntoSteps(scope)...)
 					if app.Owner == "" {
 						app.Owner = owner
 					}
-					app.Repositories = []string{"${{ steps." + stepID + "-owner.outputs.repository }}"}
+					app.Repositories = []string{"${{ steps." + opts.id + "-owner.outputs.repository }}"}
 				}
 				entry.GitHubApp = app
 			}
-			steps = append(steps, injectStepCondition(scopeSteps, present)...)
-			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.GitHubApp, permissions, "", repository,
-				stepName, fmt.Sprintf("checkout-app-token-%d", checkout.index)))
-			steps = append(steps, injectStepCondition(mint, present)...)
+			mint := c.buildAppTokenMintForJob("detection", entry.GitHubApp, permissions, opts)
+			steps = append(steps, collapseYAMLLinesIntoSteps(mint)...)
 		}
 		var replay []string
 		if entry.Multi {
 			entry.CleanCreds = false
 			entry.FetchRefs = nil // Replay captured objects; never resolve mutable branch names again.
-			opts := dynamicCheckoutOptions{detectionState: "${{ toJSON(" + snapshot + ") }}"}
+			opts := dynamicCheckoutOptions{detectionState: "${{ toJSON(" + snapshot + ") }}", replay: present}
 			entry.Repository = ""
 			replay = generateDynamicCheckoutSteps(&entry, checkout.index, opts, c.getActionPin)
 		} else {
-			replay = c.buildStaticDetectionCheckoutSteps(entry, checkout, snapshot)
+			replay = c.buildStaticDetectionCheckoutSteps(entry, checkout, snapshot, present)
 		}
-		steps = append(steps, injectStepCondition(replay, present)...)
+		steps = append(steps, replay...)
 	}
 	// Missing objects are reported by artifact preparation under its configured
 	// continue-on-error policy. Credential verification is always mandatory.
-	for index, step := range steps {
-		if !strings.Contains(step, "\n        continue-on-error:") {
-			steps[index] = strings.Replace(step, "\n", "\n        continue-on-error: true\n", 1)
-		}
-	}
-	steps = injectStepCondition(steps, condition)
 	cleanup := "      - name: Verify detection checkout credentials\n        id: detection_checkout_credentials\n        if: always()\n" + checkoutCredentialsRunBlock()
 	return append(steps, cleanup)
 }
 
 // Use the shared checkout inputs, then restore captured refs without interpolating
 // the recorded path into a shell command.
-func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string) []string {
+func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string, present replayGate) []string {
 	entry.Repository = "${{ " + snapshot + "[0].repository }}"
 	entry.Path = "${{ " + snapshot + "[0].path }}"
 	entry.Wiki = false // The recorded repository already includes .wiki.
@@ -127,7 +149,7 @@ func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckou
 	}
 	action := renderCheckoutAction(&entry, checkoutActionOptions{
 		name: name, token: resolveCheckoutTokenExpression(&entry, checkout.index, false),
-		sparseConeMode: checkout.sparseConeMode,
+		sparseConeMode: checkout.sparseConeMode, replay: present,
 	}, c.getActionPin)
 	replay := []string{action}
 	depth := 1
@@ -138,6 +160,6 @@ func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckou
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_SNAPSHOT", "${{ toJSON("+snapshot+") }}")
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_DEPTH", strconv.Itoa(depth))
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_TOKEN", dynamicCheckoutToken(&entry, checkout.index, false, ""))
-	replay = append(replay, fmt.Sprintf("      - name: Restore recorded checkout refs (%d)\n        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validate, restoreRefs } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const entries = validate(JSON.stringify({root: JSON.parse(process.env.GH_AW_CHECKOUT_SNAPSHOT)})).root;\n            for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));\n", checkout.index, c.getActionPin("actions/github-script"), env.String()))
+	replay = append(replay, fmt.Sprintf("      - name: Restore recorded checkout refs (%d)\n%s        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validate, restoreRefs } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const entries = validate(JSON.stringify({root: JSON.parse(process.env.GH_AW_CHECKOUT_SNAPSHOT)})).root;\n            for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));\n", checkout.index, present.fields(""), c.getActionPin("actions/github-script"), env.String()))
 	return replay
 }
