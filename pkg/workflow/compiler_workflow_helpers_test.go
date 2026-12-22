@@ -301,9 +301,10 @@ func TestCheckoutInsertionBoundariesIncludeParallelAndWait(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			first, found := findFirstCheckoutStepIndex(test.customSteps)
+			steps := testSteps(t, test.customSteps)
+			first, found := findFirstCheckoutStepIndex(steps)
 			require.True(t, found)
-			last, found := findLastCheckoutStepIndex(test.customSteps)
+			last, found := findLastCheckoutStepIndex(steps)
 			require.True(t, found)
 			assert.Equal(t, test.wantFirst, first)
 			assert.Equal(t, test.wantLast, last)

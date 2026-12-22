@@ -327,9 +327,9 @@ func TestKnownActionParallelPreAgentSections(t *testing.T) {
 			"setup-steps": []any{group("acme/login@v2")},
 			"pre-steps":   []any{group("google-github-actions/auth@v2")},
 		}},
-		PreSteps:      "pre-steps:\n  - parallel:\n      - uses: docker/login-action@v3\n",
-		Steps:         "steps:\n  - parallel:\n      - uses: aws-actions/configure-aws-credentials@v4\n",
-		PreAgentSteps: "pre-agent-steps:\n  - parallel:\n      - uses: actions/checkout@v4\n        with:\n          ssh-key: example\n",
+		PreSteps:      testSteps(t, "pre-steps:\n  - parallel:\n      - uses: docker/login-action@v3\n"),
+		Steps:         testSteps(t, "steps:\n  - parallel:\n      - uses: aws-actions/configure-aws-credentials@v4\n"),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - parallel:\n      - uses: actions/checkout@v4\n        with:\n          ssh-key: example\n"),
 	}
 	steps, err := data.BeforeAgentSteps()
 	require.NoError(t, err)

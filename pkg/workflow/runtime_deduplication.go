@@ -30,7 +30,11 @@ func deduplicateRuntimeSteps(steps stepList, runtimeRequirements []RuntimeRequir
 	// Track which runtimes to filter from requirements (user has custom setup)
 	filteredRuntimeIDs := make(map[string]struct {
 	})
-	waitedStepIDs := collectWaitedStepIDs(steps)
+	rawSteps := make([]any, len(steps))
+	for i, step := range steps {
+		rawSteps[i] = step
+	}
+	waitedStepIDs := collectWaitedStepIDs(rawSteps)
 
 	// Filter out steps that use runtime setup actions
 	// BUT: Preserve steps that have user-specified customizations

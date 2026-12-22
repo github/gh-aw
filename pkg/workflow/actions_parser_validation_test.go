@@ -232,12 +232,42 @@ func TestCompileWholeExpressionStepEnvWithLint(t *testing.T) {
 	assert.Contains(t, lock, "timeout-minutes: ${{ inputs.timeout }}")
 }
 
+func TestCompileParallelChildRunExpressionPreservesEnvMapping(t *testing.T) {
+	source := customStepTestWorkflow(`steps:
+  - parallel:
+      - run: echo ${{ inputs.value }}
+        env:
+          EXISTING: preserved
+`)
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+	path := t.TempDir() + "/test.md"
+	data, err := compiler.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	assert.Contains(t, lock, "EXISTING: preserved")
+	assert.Contains(t, lock, "${{ inputs.value }}")
+	assert.NotContains(t, lock, "echo ${{ inputs.value }}")
+}
+
 func TestRejectStrictAgentParallelCheckoutWithPersistedCredentials(t *testing.T) {
 	source := customStepTestWorkflow(`steps:
   - parallel:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
+`)
+	source = strings.Replace(source, "permissions:\n", "strict: true\npermissions:\n", 1)
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+	path := t.TempDir() + "/test.md"
+	_, err := compiler.ParseWorkflowString(source, path)
+	require.ErrorContains(t, err, "strict mode: actions/checkout step(s) without 'persist-credentials: false'")
+}
+
+func TestRejectStrictAgentParallelCheckoutWithoutCredentialSetting(t *testing.T) {
+	source := customStepTestWorkflow(`steps:
+  - parallel:
+      - uses: actions/checkout@v4
 `)
 	source = strings.Replace(source, "permissions:\n", "strict: true\npermissions:\n", 1)
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))

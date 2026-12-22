@@ -1004,7 +1004,8 @@ func TestDeduplicatePreservesWaitTargetedBackgroundNodeSetup(t *testing.T) {
     background: true
   - wait: setup_node`
 	requirements := []RuntimeRequirement{{Runtime: findRuntimeByID("node"), Version: "24"}}
-	deduplicatedSteps, filteredRequirements, err := DeduplicateRuntimeSetupStepsFromCustomSteps(customSteps, requirements)
+	filtered, filteredRequirements := deduplicateRuntimeSteps(testSteps(t, customSteps), requirements)
+	deduplicatedSteps, err := renderStepSection("steps", filtered)
 	require.NoError(t, err)
 	assert.Empty(t, filteredRequirements)
 	assert.Contains(t, deduplicatedSteps, "id: setup_node")
