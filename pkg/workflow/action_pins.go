@@ -136,6 +136,7 @@ func getActionPin(repo string) string {
 }
 
 type actionReferences struct {
+	federatedMint           string
 	generated               actionrefs.References
 	actions, prefixes       map[string]string
 	actionMode              ActionMode

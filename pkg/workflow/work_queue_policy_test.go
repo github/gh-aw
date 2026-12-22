@@ -136,7 +136,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	}
 	require.NoError(t, validateWorkQueueConfiguration(observer))
 	compiler := newJobBuilderCompiler()
-	require.NoError(t, compiler.validateWorkQueueTargets(observer, "observer.md"))
+	require.NoError(t, compiler.settings.validateWorkQueueTargets(observer, "observer.md"))
 	require.Equal(t, "observer", workQueueRuntimeRole(observer))
 	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engines, observer))
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(observer)

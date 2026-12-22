@@ -44,7 +44,7 @@ func compileAWQueuePolicy(t *testing.T, c *compilation, data *WorkflowData, path
 	bound, err := c.prepareWorkQueuePolicy(data, path)
 	require.NoError(t, err)
 	c.compileState.features.queue = bound
-	require.NoError(t, c.validateWorkQueueTargets(data, path))
+	require.NoError(t, c.settings.validateWorkQueueTargets(data, path))
 	// The closed wire shape the JavaScript runtime reads (work_queue_runtime.cjs policy()).
 	var wire struct {
 		Version            int                          `json:"version"`

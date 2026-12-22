@@ -95,7 +95,10 @@ func (c *compilation) renderAppTokenMint(app *GitHubAppConfig, permissions *Perm
 // federatedAppTokenPin stays fixed for a build. wireCreateTokenJobs recognizes these
 // mints by reference, and a cache update between jobs must not hide one from its checks.
 func (c *compilation) federatedAppTokenPin() string {
-	return c.getActionPin(appTokenAction)
+	if c.refs.federatedMint == "" {
+		c.refs.federatedMint = c.getActionPin(appTokenAction)
+	}
+	return c.refs.federatedMint
 }
 
 func (c *compilation) appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {

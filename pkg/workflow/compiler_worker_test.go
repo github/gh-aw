@@ -245,7 +245,7 @@ Save the report to /tmp/report.txt.
 	compile := func(c *Compiler, path string) error {
 		c.SetWorkflowIdentifier(path)
 		c.standaloneSteps().recordLowSeverityWarning(path, "before")
-		c.standaloneSteps().warnEngineReleaseCooldown(engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
+		warnEngineReleaseCooldown(&c.report, engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
 		c.standaloneSteps().recordLowSeverityWarning(path, "after")
 		c.emitTipOnce(path, "shared tip")
 		c.addScheduleWarning(path)
