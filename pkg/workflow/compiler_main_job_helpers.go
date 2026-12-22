@@ -294,7 +294,7 @@ func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *Workfl
 	}
 
 	engines.addMainJobEngineErrorOutputs(outputs, data)
-	addRepoMemoryBaseCommitOutputs(outputs, data)
+	addRepoMemoryOutputs(outputs, data)
 	if c.adaptiveRoutingActive(data) {
 		// Default to 'false' only when prepare was skipped (earlier agent step failed before AWF ran),
 		// while preserving empty output on a prepare failure so push_routing_history fails closed.
