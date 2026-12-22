@@ -22,8 +22,10 @@ describe("visual regression workflow contract", () => {
   });
 
   it("grants the exact readiness URL with options following the URL", () => {
-    expect(workflow).toContain('- "curl http://localhost:4321/gh-aw/:*"');
-    expect(compiledWorkflow).toContain('"shell(curl http://localhost:4321/gh-aw/:*)"');
+    const probe = workflow.match(/Poll `([^`]+)`/)[1];
+    expect(probe).toMatch(/^curl http:\/\/localhost:4321\/gh-aw\/ --/);
+    expect(workflow).toContain(`- "${probe}"`);
+    expect(compiledWorkflow).toContain(`"shell(${probe})"`);
     for (const source of [workflow, compiledWorkflow]) {
       expect(source).not.toContain("curl http://localhost:*");
     }
