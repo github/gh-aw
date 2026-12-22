@@ -114,9 +114,10 @@ func TestDeploySplitCompatiblePR(t *testing.T) {
 	d := splitDeployment{path: writeSplitCallerFixture(t, ".github/workflows")}
 	caller, err := os.ReadFile(d.path)
 	require.NoError(t, err)
-	original := splitDeployAPI
-	t.Cleanup(func() { splitDeployAPI = original })
+	original, originalGH := splitDeployAPI, createPRRunGHContextWithHost
+	t.Cleanup(func() { splitDeployAPI, createPRRunGHContextWithHost = original, originalGH })
 	const sha = "0123456789abcdef0123456789abcdef01234567"
+	const prURL = "https://github.com/octo/app/pull/42"
 	for _, tc := range []struct {
 		name, head string
 		file       []byte
@@ -125,15 +126,26 @@ func TestDeploySplitCompatiblePR(t *testing.T) {
 		wantErr    string
 	}{
 		{"compatible", sha, caller, nil, 42, ""},
+		{"already labeled", sha, caller, nil, 42, ""},
 		{"changed", sha, []byte(strings.Replace(string(caller), "on: push", "on: issues", 1)), nil, 0, ""},
 		{"invalid head", "main", nil, nil, 0, "invalid split deployment"},
 		{"read failed", sha, nil, errors.New("403"), 0, "cannot verify split caller"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			labels := `[]`
+			if tc.name == "already labeled" {
+				labels = `[{"name":"agentic-workflows"}]`
+			}
+			labeled := false
+			createPRRunGHContextWithHost = func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+				require.Equal(t, []string{"pr", "edit", prURL, "--add-label", "agentic-workflows"}, args)
+				labeled = true
+				return nil, nil
+			}
 			splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
 				switch args[1] {
 				case "/repos/octo/app/pulls?state=open&base=main&per_page=100":
-					return fmt.Appendf(nil, `[[],[{"number":42,"body":%q,"head":{"sha":%q,"repo":{"full_name":"octo/app"}}}]]`, d.prMarker(), tc.head), nil
+					return fmt.Appendf(nil, `[[],[{"number":42,"html_url":%q,"labels":%s,"body":%q,"head":{"sha":%q,"repo":{"full_name":"octo/app"}}}]]`, prURL, labels, d.prMarker(), tc.head), nil
 				case "/repos/octo/app/contents/" + d.path + "?ref=" + sha:
 					return tc.file, tc.readErr
 				default:
@@ -148,6 +160,7 @@ func TestDeploySplitCompatiblePR(t *testing.T) {
 				require.ErrorContains(t, err, tc.wantErr)
 			}
 			assert.Equal(t, tc.number, number)
+			assert.Equal(t, tc.name == "compatible", labeled)
 		})
 	}
 }

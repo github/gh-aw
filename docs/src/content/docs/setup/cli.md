@@ -1555,7 +1555,7 @@ Split mode does not support `--ghes`, adaptive routing, or `request-continuation
 
 `--split` uses the current Git branch to fetch the published reusable lock and set the caller's `uses:` ref. Set `--split-ref` to choose a different branch, tag or commit SHA. An individual source's `@ref` takes precedence. Outside a checkout or with a detached HEAD, specify the ref explicitly.
 
-Each source needs a distinct caller filename. Deployment groups changed caller locks into one PR per repository and attempts to add the `agentic-workflows` label. `--name` requires a single source. `--split-events` selects a comma-separated subset of compiled GitHub events supported by every source (default: all events for each source). Wildcards and organization mode include active repositories without existing workflows and exclude the source repositories.
+Each source needs a distinct caller filename. Deployment groups changed caller locks into one PR per repository and adds the `agentic-workflows` label to new PRs and compatible open PRs missing it. `--name` requires a single source. `--split-events` selects a comma-separated subset of compiled GitHub events supported by every source (default: all events for each source). Wildcards and organization mode include active repositories without existing workflows and exclude the source repositories.
 
 If an unrelated workflow already occupies the caller path, choose another filename with `--name`. Use `--force` only to intentionally replace a lock without local Markdown. Deployment can repair an identifiable split caller without `--force`.
 

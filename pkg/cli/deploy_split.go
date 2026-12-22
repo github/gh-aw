@@ -367,7 +367,10 @@ func (d *splitDeployment) compatiblePR(ctx context.Context, slug string, caller 
 		Number int    `json:"number"`
 		URL    string `json:"html_url"`
 		Body   string `json:"body"`
-		Head   struct {
+		Labels []struct {
+			Name string `json:"name"`
+		} `json:"labels"`
+		Head struct {
 			SHA  string `json:"sha"`
 			Repo struct {
 				Name string `json:"full_name"`
@@ -392,6 +395,16 @@ func (d *splitDeployment) compatiblePR(ctx context.Context, slug string, caller 
 			}
 			if workflow.CompareSplitCaller(file, caller) == "compatible" {
 				if pr.URL != "" {
+					hasLabel := false
+					for _, label := range pr.Labels {
+						if strings.EqualFold(label.Name, agenticWorkflowsLabel) {
+							hasLabel = true
+							break
+						}
+					}
+					if !hasLabel {
+						addLabelToOrgPR(ctx, pr.URL, agenticWorkflowsLabel, true)
+					}
 					if err := emitUpdateEvent(ctx, updateJSONLEvent{Event: "pull_request", Status: "compatible_open_pr", Path: d.path, URL: pr.URL}); err != nil {
 						return 0, err
 					}

@@ -171,7 +171,8 @@ changes until all consumers migrate.
 Multiple source arguments MUST resolve to distinct caller paths. Deployment
 MUST check every source before installing callers and group changed callers
 in one PR per target, retaining a marker for each changed path. Deployment
-SHOULD add the `agentic-workflows` label to each new PR and warn if labeling fails. Repeated
+SHOULD add the `agentic-workflows` label to new and verified compatible open
+PRs missing it and warn if labeling fails. Repeated
 `--repo` arguments and quoted `owner/pattern` selectors MUST deduplicate
 targets by host and repository. A target failure MUST NOT prevent attempts
 on remaining targets and MUST produce a nonzero batch exit status.
