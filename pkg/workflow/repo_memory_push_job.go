@@ -37,7 +37,7 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 	}
 
 	upstream := memoryUpstream{condition: jobCondition, needs: jobNeeds, idMap: hasConsolidatedSafeOutputsJob, prefix: artifactPrefixExprForAgentDownstreamJob(data)}
-	refs := c.references().generated
+	refs := repoMemoryRefs{References: c.references().generated, federatedPin: c.federatedAppTokenPin}
 	var ledger dailyAICLedger
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
 		ledger = prepareDailyAICLedger(refs, entry, data.WorkflowID, dailyAICLimitPtr(data), usageArtifacts{
@@ -60,8 +60,8 @@ type memoryUpstream struct {
 	idMap             bool
 }
 
-func buildPushRepoMemoryJob(refs actionrefs.References, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) (*Job, appTokenOrigins) {
-	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs, stores, upstream.prefix, upstream.idMap)...)
+func buildPushRepoMemoryJob(refs repoMemoryRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) (*Job, appTokenOrigins) {
+	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...)
 	steps = append(steps, ledger.steps...)
 	tokens := ledger.tokens
 	permissions := tokenperms.NewContentsRead()
@@ -72,14 +72,14 @@ func buildPushRepoMemoryJob(refs actionrefs.References, stores []RepoMemoryEntry
 		}
 		app := memory.GitHubAppForWrite()
 		if app != nil {
-			mint, origins := pushMemoryMint(refs, memory, PermissionWrite)
+			mint, origins := repoMemoryMint(memory, PermissionWrite, pushRepoMemoryJobName, refs.federatedPin)
 			tokens.merge(origins)
 			steps = append(steps, mint...)
 		}
 		if app == nil || app.IgnoreIfMissing {
 			permissions = tokenperms.NewContentsWrite()
 		}
-		steps = append(steps, buildSinglePushRepoMemoryStep(refs, memory, setup.hasRef, upstream.idMap, ledger.writer))
+		steps = append(steps, buildSinglePushRepoMemoryStep(refs.References, memory, setup.hasRef, upstream.idMap, ledger.writer))
 	}
 
 	// No job-level concurrency group is set here on purpose. GitHub Actions keeps at
@@ -99,7 +99,7 @@ func buildPushRepoMemoryJob(refs actionrefs.References, stores []RepoMemoryEntry
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		Steps:          setup.finish(refs, steps),
+		Steps:          setup.finish(refs.References, steps),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}, tokens

@@ -1685,9 +1685,9 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 
 func TestPushRepoMemoryWithoutCompiler(t *testing.T) {
 	cache := actioncache.NewActionCache(t.TempDir())
-	refs := actionrefs.New(actionpins.PinContext{
+	refs := repoMemoryRefs{References: actionrefs.New(actionpins.PinContext{
 		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
-	}, cache)
+	}, cache)}
 	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
 	store := RepoMemoryEntry{ID: "usage", GitHubAppRead: app, GitHubAppWrite: app}
 	ledger := prepareDailyAICLedger(refs, store, "example", nil, usageArtifacts{prefix: "usage-", evals: true})

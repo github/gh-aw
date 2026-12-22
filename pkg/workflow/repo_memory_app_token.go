@@ -104,8 +104,9 @@ func repoMemoryMint(memory RepoMemoryEntry, level PermissionLevel, jobName strin
 	return append(steps, renderAppTokenMint(&app, permissions, opts, federatedPin)...), tokens
 }
 
-func pushMemoryMint(refs actionrefs.References, memory RepoMemoryEntry, level PermissionLevel, conditions ...string) ([]string, appTokenOrigins) {
-	return repoMemoryMint(memory, level, pushRepoMemoryJobName, func() string { return refs.StrictPin(appTokenAction) }, conditions...)
+type repoMemoryRefs struct {
+	actionrefs.References
+	federatedPin func() string // Must match the build's pin used by wireCreateTokenJobs.
 }
 
 func buildRepoMemoryAppTargetStep(memory RepoMemoryEntry, level PermissionLevel, conditions []string) []string {

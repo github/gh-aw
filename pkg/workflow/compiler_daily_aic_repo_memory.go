@@ -18,7 +18,7 @@ type usageArtifacts struct {
 	detection, evals bool
 }
 
-func prepareDailyAICLedger(refs actionrefs.References, entry RepoMemoryEntry, workflowID string, limit *string, artifacts usageArtifacts) dailyAICLedger {
+func prepareDailyAICLedger(refs repoMemoryRefs, entry RepoMemoryEntry, workflowID string, limit *string, artifacts usageArtifacts) dailyAICLedger {
 	var steps []string
 	var tokens appTokenOrigins
 	prefix := artifacts.prefix
@@ -30,12 +30,12 @@ func prepareDailyAICLedger(refs actionrefs.References, entry RepoMemoryEntry, wo
 	ledgerDir := dailyAICRepoMemoryDir(entry)
 	hydrationDir := dailyAICLedgerHydrationDir(entry)
 	if entry.GitHubAppForRead() != nil {
-		mint, origins := pushMemoryMint(refs, entry, PermissionRead, "always()")
+		mint, origins := repoMemoryMint(entry, PermissionRead, pushRepoMemoryJobName, refs.federatedPin, "always()")
 		tokens = origins
 		steps = append(steps, mint...)
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
-	steps = append(steps, buildDailyAICRepoMemoryAppendStep(refs, workflowID, limit, ledgerDir))
+	steps = append(steps, buildDailyAICRepoMemoryAppendStep(refs.References, workflowID, limit, ledgerDir))
 	return dailyAICLedger{steps: steps, writer: entry.ID, tokens: tokens}
 }
 
