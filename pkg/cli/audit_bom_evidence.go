@@ -397,7 +397,7 @@ func runtimeAgBOMEntries(event unifiedDetectionEvent, data map[string]any) []bom
 			break
 		}
 		items, _ := data["skills"].([]any)
-		seen := make(map[string]bool)
+		seen := make(map[string]struct{})
 		for i, item := range items {
 			skill, _ := item.(map[string]any)
 			spec := auditBOMString(skill, "skill")
@@ -410,10 +410,10 @@ func runtimeAgBOMEntries(event unifiedDetectionEvent, data map[string]any) []bom
 			// Keep the first declaration linked to its manifest component. Repeated
 			// references can have independent gates and must not overwrite it.
 			owner := ""
-			if seen[spec] {
+			if _, duplicate := seen[spec]; duplicate {
 				owner = "frontmatter-" + strconv.Itoa(i+1)
 			}
-			seen[spec] = true
+			seen[spec] = struct{}{}
 			add("skill", spec, "declared", map[string]string{"owner": owner, "enabled": strconv.FormatBool(enabled), "load_status": status})
 			if names, _ := skill["names"].([]any); enabled && len(names) > 0 {
 				add("skill", spec, "available", map[string]string{"owner": owner})
