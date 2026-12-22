@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -83,40 +84,44 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	if _, exists := jobs.GetJob(string(constants.GradersJobName)); exists {
 		needs = append(needs, string(constants.GradersJobName))
 	}
-	perms := permissions.NewContentsRead()
-	perms.Set(PermissionIdToken, PermissionWrite)
-	prepared := c.buildReportExperimentsSteps(data)
-	job := &Job{
-		Name:                      string(constants.ReportExperimentsJobName),
-		RunsOn:                    c.formatFrameworkJobRunsOn(data),
-		Needs:                     needs,
-		If:                        "always() && !cancelled() && needs.activation.outputs.experiments != '' && needs.activation.outputs.experiments != '{}'",
-		Permissions:               perms,
-		Env:                       env,
-		TimeoutMinutes:            5,
-		steps:                     jobsteps.New(prepared.steps),
-		setup:                     prepared.setup,
-		experimentsBrokerReporter: true,
-	}
-	return jobs.AddJob(job)
-}
-
-func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) preparedJobSteps {
 	// runner.temp is available in step contexts, not the job environment.
-	env := []string{
+	stepEnv := []string{
 		"          HOME: ${{ runner.temp }}\n",
 		"          TMPDIR: ${{ runner.temp }}\n",
 		"          TMP: ${{ runner.temp }}\n",
 		"          TEMP: ${{ runner.temp }}\n",
 	}
-	steps := c.checkoutActionsFolder(getActionTagFromFeatures(data), env)
+	steps := c.checkoutActionsFolder(getActionTagFromFeatures(data), stepEnv)
 	setup := setupRequirements{actionsCheckout: len(steps) > 0}
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
 	steps = append(steps, c.renderSetupStep(setupStep{
 		ref: c.resolveActionReference("./actions/setup", data), destination: SetupActionDestination,
 		env:     c.setupJobEnv(&WorkflowData{DisplayName: data.DisplayName}, c.split),
-		stepEnv: env,
+		stepEnv: stepEnv,
 	})...)
+
+	prepared := buildReportExperimentsSteps(c.references().generated, data, steps, stepEnv)
+	return jobs.AddJob(buildReportExperimentsJob(setupResult{steps: prepared, requirements: setup}, c.formatFrameworkJobRunsOn(data), needs, env))
+}
+
+func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string, env map[string]string) *Job {
+	perms := permissions.NewContentsRead()
+	perms.Set(PermissionIdToken, PermissionWrite)
+	return &Job{
+		Name:                      string(constants.ReportExperimentsJobName),
+		RunsOn:                    runsOn,
+		Needs:                     needs,
+		If:                        "always() && !cancelled() && needs.activation.outputs.experiments != '' && needs.activation.outputs.experiments != '{}'",
+		Permissions:               perms,
+		Env:                       env,
+		TimeoutMinutes:            5,
+		steps:                     jobsteps.New(setup.steps),
+		setup:                     setup.requirements,
+		experimentsBrokerReporter: true,
+	}
+}
+
+func buildReportExperimentsSteps(refs actionrefs.References, data *WorkflowData, steps, env []string) []string {
 	steps = append(steps, initializeBrokerExperimentStateStep(env),
 		"      - name: Initialize experiment usage files\n",
 	)
@@ -129,21 +134,21 @@ func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) preparedJo
 		DownloadPath:    experimentsCacheDir,
 		StepName:        "Download experiment assignments",
 		ContinueOnError: new(false),
-	}, c.getActionPin, env)...)
+	}, refs.StrictPin, env)...)
 	steps = append(steps, buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
 		ArtifactName:    artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download experiment usage results",
 		ContinueOnError: new(false),
-	}, c.getActionPin, env)...)
-	steps = append(steps, c.buildReportExperimentsScriptStep(data, env)...)
-	return preparedJobSteps{steps: steps, setup: setup}
+	}, refs.StrictPin, env)...)
+	steps = append(steps, buildReportExperimentsScriptStep(refs, data, env)...)
+	return steps
 }
 
-func (c *compilerInputs) buildReportExperimentsScriptStep(data *WorkflowData, env []string) []string {
+func buildReportExperimentsScriptStep(refs actionrefs.References, data *WorkflowData, env []string) []string {
 	steps := []string{
 		"      - name: Report experiment results\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/github-script")),
 	}
 	steps = appendStepEnv(steps, env)
 	steps = append(steps, experimentBrokerEnv(data, artifactPrefixExprForDownstreamJob(data))...)

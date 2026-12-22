@@ -261,7 +261,7 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 
 func TestAppTokenPermissionsCoverageWildcardDoesNotExemptSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.buildUploadCodeCoverageToken(&WorkflowData{SafeOutputs: &SafeOutputsConfig{
+	buildUploadCodeCoverageToken(compiler.jobRefs(), &WorkflowData{SafeOutputs: &SafeOutputsConfig{
 		UploadCodeCoverage: &UploadCodeCoverageConfig{},
 		GitHubApp:          &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key", Repositories: []string{"*"}},
 	}}, nil)

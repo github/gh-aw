@@ -43,7 +43,7 @@ func TestUploadAssetsJobUsesFileInput(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadAssetsJob(c.outputInputs(c.markdownPath), data, "agent", false)
+	job, err := c.assembleUploadAssetsJob(c.outputInputs(c.markdownPath), data, "agent", false)
 	if err != nil {
 		t.Fatalf("Failed to build upload assets job: %v", err)
 	}

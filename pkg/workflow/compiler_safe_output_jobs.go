@@ -136,6 +136,17 @@ func (c *compilation) buildPrimarySafeOutputJobs(in outputJobInputs, data *Workf
 	return safeOutputJobNames, nil
 }
 
+func (c *compilation) outputPlacement(data *WorkflowData) stateJobPlacement {
+	return stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")}
+}
+
+func (c *compilation) outputAuthorizationEnv(data *WorkflowData, markdownPath string) map[string]string {
+	if !safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
+		return nil
+	}
+	return c.buildJobLevelSafeOutputEnvVars(data, markdownPath)
+}
+
 func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
 	var safeOutputJobNames []string
 	// Build upload_assets job as a separate job if configured
@@ -145,7 +156,7 @@ func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *Workfl
 	// 3. Different permissions (contents: write)
 	if data.SafeOutputs != nil && data.SafeOutputs.UploadAssets != nil && !isWorkQueueParticipant(data) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_assets job")
-		uploadAssetsJob, err := c.buildUploadAssetsJob(in, data, jobName, threatDetectionEnabled)
+		uploadAssetsJob, err := c.assembleUploadAssetsJob(in, data, jobName, threatDetectionEnabled)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build upload_assets job: %w", err)
 		}
@@ -164,10 +175,7 @@ func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *Workfl
 		!isWorkQueueParticipant(data) &&
 		!safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_code_scanning_sarif job")
-		codeScanningJob, err := c.buildCodeScanningUploadJob(data)
-		if err != nil {
-			return nil, fmt.Errorf("failed to build upload_code_scanning_sarif job: %w", err)
-		}
+		codeScanningJob := c.assembleCodeScanningUploadJob(data)
 		if err := in.jobs.AddJob(codeScanningJob); err != nil {
 			return nil, fmt.Errorf("failed to add upload_code_scanning_sarif job: %w", err)
 		}
@@ -184,7 +192,7 @@ func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *Workfl
 		!isWorkQueueParticipant(data) &&
 		!safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.UploadCodeCoverage.Staged) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_code_coverage job")
-		codeCoverageJob, err := c.buildUploadCodeCoverageJob(in, data, jobName)
+		codeCoverageJob, err := c.assembleUploadCodeCoverageJob(in, data, jobName)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build upload_code_coverage job: %w", err)
 		}
@@ -236,7 +244,7 @@ func (c *compilation) addSafeOutputConclusionJobs(in outputJobInputs, data *Work
 			return err
 		}
 		if graders != nil {
-			if err := in.jobs.AddJob(c.buildCustomGradersJob(graders)); err != nil {
+			if err := in.jobs.AddJob(buildCustomGradersJob(c.references().generated, c.prepareGraderSetup(graders), graders)); err != nil {
 				return fmt.Errorf("failed to add custom graders job: %w", err)
 			}
 		}

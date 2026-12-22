@@ -38,7 +38,7 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 	}
 
 	upstream := memoryUpstream{condition: jobCondition, needs: jobNeeds, idMap: hasConsolidatedSafeOutputsJob, prefix: artifactPrefixExprForAgentDownstreamJob(data)}
-	refs := repoMemoryRefs{References: c.references().generated, federatedPin: c.federatedAppTokenPin}
+	refs := c.jobRefs()
 	var ledger dailyAICLedger
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
 		ledger = prepareDailyAICLedger(refs, entry, data.WorkflowID, dailyAICLimitPtr(data), usageArtifacts{
@@ -61,7 +61,7 @@ type memoryUpstream struct {
 	idMap             bool
 }
 
-func buildPushRepoMemoryJob(refs repoMemoryRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) (*Job, appTokenOrigins) {
+func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) (*Job, appTokenOrigins) {
 	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...)
 	steps = append(steps, ledger.steps...)
 	tokens := ledger.tokens

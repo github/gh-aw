@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 )
 
 var safeOutputsStepsLog = logger.New("workflow:safe_outputs_steps")
@@ -16,34 +17,13 @@ var safeOutputsStepsLog = logger.New("workflow:safe_outputs_steps")
 
 // buildCustomActionStep creates a step that uses a custom action reference
 // instead of inline JavaScript via actions/github-script
-func (c *compilation) buildCustomActionStep(data *WorkflowData, config GitHubScriptStepConfig, scriptName string) []string {
-	safeOutputsStepsLog.Printf("Building custom action step: %s (scriptName=%s, actionMode=%s)", config.StepName, scriptName, c.GetActionMode())
-
+func buildCustomActionStep(refs actionrefs.References, data *WorkflowData, config GitHubScriptStepConfig, actionRef string) []string {
 	var steps []string
-
-	// Get the action path from the script registry
-	actionPath := DefaultScriptRegistry.GetActionPath(scriptName)
-	if actionPath == "" {
-		safeOutputsStepsLog.Printf("WARNING: No action path found for script %s, falling back to inline mode", scriptName)
-		// Set ScriptFile for inline mode fallback
-		config.ScriptFile = scriptName + ".cjs"
-		return c.buildGitHubScriptStep(data, config)
-	}
-
-	// Resolve the action reference based on mode
-	actionRef := c.resolveActionReference(actionPath, data)
-	if actionRef == "" {
-		safeOutputsStepsLog.Printf("WARNING: Could not resolve action reference for %s, falling back to inline mode", actionPath)
-		// Set ScriptFile for inline mode fallback
-		config.ScriptFile = scriptName + ".cjs"
-		return c.buildGitHubScriptStep(data, config)
-	}
-
 	// Add artifact download steps before the custom action step.
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
 	// These steps are used in jobs that depend on the agent job (not activation), so use
 	// the agent-downstream prefix expression.
-	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
+	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), refs.StrictPin)...)
 
 	// Step name and metadata
 	steps = append(steps, fmt.Sprintf("      - name: %s\n", config.StepName))
@@ -54,13 +34,13 @@ func (c *compilation) buildCustomActionStep(data *WorkflowData, config GitHubScr
 	steps = append(steps, "        env:\n")
 	steps = append(steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
 	steps = append(steps, config.CustomEnvVars...)
-	c.addSafeOutputEnvVars(&steps, data, false)
+	addSafeOutputEnvVars(&steps, data, false)
 
 	// With section for inputs (replaces github-token in actions/github-script)
 	steps = append(steps, "        with:\n")
 
 	// Map github-token to token input for custom actions
-	c.addCustomActionGitHubToken(&steps, data, config)
+	addCustomActionGitHubToken(&steps, data, config)
 
 	return steps
 }
@@ -70,7 +50,7 @@ func (c *compilation) buildCustomActionStep(data *WorkflowData, config GitHubScr
 // - UseCopilotCodingAgentToken: customToken > SafeOutputs.GitHubToken > GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN
 // - UseCopilotRequestsToken: customToken > SafeOutputs.GitHubToken > COPILOT_GITHUB_TOKEN
 // - Default: customToken > SafeOutputs.GitHubToken > GH_AW_GITHUB_TOKEN || GITHUB_TOKEN
-func (c *compilerInputs) addCustomActionGitHubToken(steps *[]string, data *WorkflowData, config GitHubScriptStepConfig) {
+func addCustomActionGitHubToken(steps *[]string, data *WorkflowData, config GitHubScriptStepConfig) {
 	safeOutputsStepsLog.Printf("Selecting GitHub token for step: %s (copilotCodingAgent=%t, copilotRequests=%t)", config.StepName, config.UseCopilotCodingAgentToken, config.UseCopilotRequestsToken)
 	var token string
 
@@ -153,7 +133,7 @@ type GitHubScriptStepConfig struct {
 func (c *compilation) buildGitHubScriptStep(data *WorkflowData, config GitHubScriptStepConfig) []string {
 	safeOutputsStepsLog.Printf("Building GitHub Script step: %s (useCopilotRequestsToken=%v, useCopilotCodingAgentToken=%v)", config.StepName, config.UseCopilotRequestsToken, config.UseCopilotCodingAgentToken)
 
-	return c.buildGitHubScriptStepCommon(data, config, true)
+	return buildGitHubScriptStepCommon(c.references().generated, data, config, true)
 }
 
 // buildGitHubScriptStepWithoutDownload creates a GitHub Script step without artifact download steps
@@ -162,12 +142,12 @@ func (c *compilation) buildGitHubScriptStep(data *WorkflowData, config GitHubScr
 func (c *compilation) buildGitHubScriptStepWithoutDownload(data *WorkflowData, config GitHubScriptStepConfig) []string {
 	safeOutputsStepsLog.Printf("Building GitHub Script step without download: %s", config.StepName)
 
-	return c.buildGitHubScriptStepCommon(data, config, false)
+	return buildGitHubScriptStepCommon(c.references().generated, data, config, false)
 }
 
 // buildGitHubScriptStepCommon renders the shared GitHub Script step scaffold.
 // When includeDownload is true, artifact download steps are emitted before the step.
-func (c *compilation) buildGitHubScriptStepCommon(data *WorkflowData, config GitHubScriptStepConfig, includeDownload bool) []string {
+func buildGitHubScriptStepCommon(refs actionrefs.References, data *WorkflowData, config GitHubScriptStepConfig, includeDownload bool) []string {
 	var steps []string
 
 	if includeDownload {
@@ -175,7 +155,7 @@ func (c *compilation) buildGitHubScriptStepCommon(data *WorkflowData, config Git
 		// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
 		// These steps are used in jobs that depend on the agent job (not activation), so use
 		// the agent-downstream prefix expression.
-		steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
+		steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), refs.StrictPin)...)
 	}
 
 	// Step name and metadata
@@ -185,7 +165,7 @@ func (c *compilation) buildGitHubScriptStepCommon(data *WorkflowData, config Git
 	if config.StepCondition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", config.StepCondition))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")))
 
 	// Environment variables section
 	steps = append(steps, "        env:\n")
@@ -206,7 +186,7 @@ func (c *compilation) buildGitHubScriptStepCommon(data *WorkflowData, config Git
 			protectedEnv[key] = true
 		}
 	}
-	c.addSafeOutputEnvVars(&steps, data, false, protectedEnv)
+	addSafeOutputEnvVars(&steps, data, false, protectedEnv)
 
 	// With section for github-token
 	steps = append(steps, "        with:\n")
@@ -214,11 +194,11 @@ func (c *compilation) buildGitHubScriptStepCommon(data *WorkflowData, config Git
 		token := resolveSafeOutputGitHubTokenForConfig(data, config.CustomToken, resolveSafeOutputGitHubToken, true)
 		steps = append(steps, fmt.Sprintf("          github-token: %s\n", combineTokenExpressions(token, "${{ github.token }}")))
 	} else if config.UseCopilotCodingAgentToken {
-		c.addSafeOutputAgentGitHubTokenForConfig(&steps, data, config.CustomToken)
+		addSafeOutputAgentGitHubTokenForConfig(&steps, data, config.CustomToken)
 	} else if config.UseCopilotRequestsToken {
-		c.addSafeOutputCopilotGitHubTokenForConfig(&steps, data, config.CustomToken)
+		addSafeOutputCopilotGitHubTokenForConfig(&steps, data, config.CustomToken)
 	} else {
-		c.addSafeOutputGitHubTokenForConfig(&steps, data, config.CustomToken)
+		addSafeOutputGitHubTokenForConfig(&steps, data, config.CustomToken)
 	}
 
 	steps = append(steps, "          script: |\n")
@@ -242,7 +222,7 @@ func (c *compilation) buildGitHubScriptStepCommon(data *WorkflowData, config Git
 // and set the GH_AW_AGENT_OUTPUT environment variable for safe-output jobs.
 // GH_AW_AGENT_OUTPUT is only set when the artifact was actually downloaded successfully.
 // prefix is prepended to the artifact name; use empty string for non-workflow_call workflows.
-// pinAction resolves the download-artifact action reference; pass c.getActionPin from Compiler methods.
+// pinAction resolves the download-artifact action reference; pass refs.StrictPin from Compiler methods.
 func buildAgentOutputDownloadSteps(prefix string, pinAction func(string) string) []string {
 	safeOutputsStepsLog.Printf("Building agent output download steps with prefix: %q", prefix)
 	return buildArtifactDownloadSteps(ArtifactDownloadConfig{
@@ -270,7 +250,7 @@ func buildWorkflowInfoDownloadSteps(prefix string, pinAction func(string) string
 // into the threat-detection working directory so its firewall proxy/audit logs are
 // available for collect_usage_artifact_files.sh in the conclusion job (see gh-aw#54047).
 // prefix is prepended to the artifact name; use empty string for non-workflow_call workflows.
-// pinAction resolves the download-artifact action reference; pass c.getActionPin from Compiler methods.
+// pinAction resolves the download-artifact action reference; pass refs.StrictPin from Compiler methods.
 func buildDetectionArtifactDownloadSteps(prefix string, pinAction func(string) string) []string {
 	safeOutputsStepsLog.Printf("Building detection artifact download steps with prefix: %q", prefix)
 	return buildArtifactDownloadSteps(ArtifactDownloadConfig{

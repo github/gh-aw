@@ -1684,9 +1684,34 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 	}
 }
 
+func TestAssetPublicationWithoutCompiler(t *testing.T) {
+	cache := actioncache.NewActionCache(t.TempDir())
+	refs := jobActionRefs{References: actionrefs.New(actionpins.PinContext{
+		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
+	}, cache)}
+	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: app, UploadAssets: &UploadAssetsConfig{}}}
+	trial := trialPolicy{Enabled: true, LogicalRepo: "example/trial"}
+	config := assetJobConfig(data, "agent", false)
+	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
+	require.False(t, brokered)
+	require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
+	parts.script = []string{"      - name: Publish\n"}
+	setup := setupResult{steps: []string{"      - name: Setup\n"}, requirements: setupRequirements{actionsCheckout: true}}
+	job, origins := buildSafeOutputJob(setup, stateJobPlacement{}, config, parts, nil)
+	require.True(t, job.setup.actionsCheckout)
+	require.True(t, origins[appTokenStepKey{jobName: "upload_assets", id: "safe-outputs-app-token", clientID: app.AppID, privateKey: app.PrivateKey}])
+	steps := strings.Join(job.stepFragments(), "")
+	for _, marker := range []string{"name: Setup", "Generate GitHub App token", "Configure Git credentials", `GH_AW_GIT_REPOSITORY: "example/trial"`, "name: Publish"} {
+		_, rest, found := strings.Cut(steps, marker)
+		require.True(t, found, "missing or out of order: %s", marker)
+		steps = rest
+	}
+}
+
 func TestPushRepoMemoryWithoutCompiler(t *testing.T) {
 	cache := actioncache.NewActionCache(t.TempDir())
-	refs := repoMemoryRefs{References: actionrefs.New(actionpins.PinContext{
+	refs := jobActionRefs{References: actionrefs.New(actionpins.PinContext{
 		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
 	}, cache)}
 	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}

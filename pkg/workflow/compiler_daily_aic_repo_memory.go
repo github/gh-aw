@@ -18,7 +18,7 @@ type usageArtifacts struct {
 	detection, evals bool
 }
 
-func prepareDailyAICLedger(refs repoMemoryRefs, entry RepoMemoryEntry, workflowID string, limit *string, artifacts usageArtifacts) dailyAICLedger {
+func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID string, limit *string, artifacts usageArtifacts) dailyAICLedger {
 	var steps []string
 	var tokens appTokenOrigins
 	prefix := artifacts.prefix
