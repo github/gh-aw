@@ -29,7 +29,7 @@ func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveS
 }
 
 func (c *compilation) needsRoutingHash() bool {
-	return c.compileState.features.adaptive.Enabled && !c.compileState.policy.UseSamples && !c.dryRun
+	return c.compileState.features.adaptive.Enabled && !c.useSamples && !c.dryRun
 }
 
 // Bind the deadline against this source's prior lock for pre-activation and
@@ -70,16 +70,32 @@ type dryRunEffects struct {
 	StripTelemetry    bool
 }
 
-// Only workflow-dependent choices need binding. Source checks can resolve
-// strictness and samples independently, before all imports are available.
-// Trial, dry-run and environment settings are fixed by the receiving host;
-// validate original declarations before narrowing or overriding emitted jobs.
-type compilePolicy struct {
-	Strict     bool
-	UseSamples bool
+// buildSettings is copied from the host and bound once for each workflow.
+// Keep host strictness separate: pin resolution uses the host flag alone.
+type buildSettings struct {
+	strictMode           bool   // If true, enforce strict validation requirements
+	forceStaged          bool   // If true, force all safe-outputs into staged mode
+	dryRun               bool   // If true, disable push jobs and conclusion issue/comment writes
+	environmentOverride  string // If set, override the environment on every generated job
+	trialMode            bool   // If true, suppress safe outputs for trial mode execution
+	trialLogicalRepoSlug string // If set in trial mode, the logical repository to checkout
+	useSamples           bool   // If true, replace the agentic step with a deterministic samples replay driver (hidden feature)
+	split                bool   // Emit the central reusable workflow and caller contract
+	ghesArtifactCompat   bool   // If true, emit GHES-compatible v3 pins for artifact actions
+	workflowStrictMode   bool
+	bound                bool
 }
 
-func (c *compilerInputs) dryRunEffects() dryRunEffects {
+func (c *compilerInputs) bindBuildSettings(data *WorkflowData, file fileInputs) buildSettings {
+	settings := c.buildSettings
+	settings.split = settings.split || file.inheritedSplit
+	settings.workflowStrictMode = c.workflowStrict(data)
+	settings.useSamples = c.effectiveUseSamples(data)
+	settings.bound = true
+	return settings
+}
+
+func (c *buildSettings) dryRunEffects() dryRunEffects {
 	if c == nil || !c.dryRun {
 		return dryRunEffects{}
 	}
@@ -107,10 +123,13 @@ func (c *compilerInputs) bindStrictMode(authoredStrict bool) bool {
 }
 
 func (c *compilerInputs) effectiveUseSamples(data *WorkflowData) bool {
+	if c != nil && c.bound {
+		return c.useSamples
+	}
 	return effectiveSamplesFlag(data, c != nil && c.useSamples)
 }
 
-func (c *compilerInputs) effectiveTrial() trialPolicy {
+func (c *buildSettings) effectiveTrial() trialPolicy {
 	if c == nil {
 		return trialPolicy{}
 	}

@@ -64,7 +64,7 @@ func (c *Compiler) standaloneSteps() *compilation {
 	// workflow-specific answers across calls.
 	c.reporting()
 	return &compilation{compilerInputs: c.compilerInputs, compileState: compileState{
-		pins: &pinEvidence{}, policy: compilePolicy{UseSamples: c.useSamples},
+		pins: &pinEvidence{},
 	}}
 }
 

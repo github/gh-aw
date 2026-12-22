@@ -125,7 +125,7 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
 	inputs := c.compilerInputs
-	inputs.split = c.split || file.inheritedSplit
+	inputs.buildSettings = c.bindBuildSettings(workflowData, file)
 	inputs.ctx, inputs.markdownPath = file.ctx, file.path
 	inputs.workflowIdentifier, inputs.repositorySlug = file.identifier, file.repositorySlug
 	inputs.stringInput = inputs.stringInput || (workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual())
@@ -136,7 +136,7 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 	return &compilation{compilerInputs: inputs, refs: inputs.newActionReferences(pins), compileState: compileState{
 		sandboxedSteps: sandboxedStepExpansion{count: workflowData.SandboxedAgentStepCount},
 		cache:          &buildCache{}, pins: pins,
-		policy:   compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
+
 		features: featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 	}}, nil
 }
@@ -400,7 +400,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.compileState.policy.Strict, len(workflowData.Connectors.WebhookSubscriptions) > 0, appSteps); err != nil {
+		if err := c.validateAppTokenPermissions(parsedWorkflow, c.workflowStrictMode, len(workflowData.Connectors.WebhookSubscriptions) > 0, appSteps); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -740,7 +740,7 @@ func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOut
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
 	strictInputs := c.compilerInputs
-	strictInputs.strictMode = c.compileState.policy.Strict
+	strictInputs.strictMode = c.workflowStrictMode
 	if err := strictInputs.validateStrictFirewall("", nil, &workflowData.Sandbox); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}

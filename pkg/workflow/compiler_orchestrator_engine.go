@@ -77,7 +77,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if err != nil {
 		return nil, err
 	}
-	mainEngine, err := c.decodeAndValidateMainEngine(result.Frontmatter, mainModelPolicy, connectorConfigs, mainStrict)
+	mainEngine, err := c.decodeAndValidateMainEngine(result.Frontmatter, mainModelPolicy, connectorConfigs)
 	if err != nil {
 		return nil, err
 	}
@@ -180,15 +180,12 @@ func (c engineResolution) decodeAndValidateMainEngine(
 	frontmatter map[string]any,
 	mainModelPolicy modelpolicy.Config,
 	connectorConfigs map[string]*WorkflowConnector,
-	strict bool,
 ) (engineconfig.Declaration, error) {
 	decoded := c.decodeMainEngine(frontmatter, mainModelPolicy.Model)
 	if err := applyWorkflowConnectorInference(&decoded, frontmatter["env"], mainModelPolicy, connectorConfigs); err != nil {
 		return engineconfig.Declaration{}, err
 	}
-	if err := c.withStrictMode(strict, func() error {
-		return validateEngineCooldown(decoded.Config)
-	}); err != nil {
+	if err := validateEngineCooldown(decoded.Config); err != nil {
 		return engineconfig.Declaration{}, err
 	}
 	if err := c.engines.validateAndRegisterInlineEngineConfig(decoded.Config); err != nil {
@@ -269,21 +266,20 @@ func (c engineBinding) validateAndRegisterInlineEngineConfig(engineConfig *Engin
 }
 
 func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine engineconfig.Declaration, strict bool, features map[string]any) error {
-	return c.withStrictMode(strict, func() error {
-		orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.effectiveStrictMode())
-		if err := c.validateStrictMode(frontmatter, networkPermissions, features); err != nil {
-			orchestratorEngineLog.Printf("Strict mode validation failed: %v", err)
-			return err
-		}
-		return c.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
-	})
+	c.Compiler = c.forValidation(strict)
+	orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.effectiveStrictMode())
+	if err := c.validateStrictMode(frontmatter, networkPermissions, features); err != nil {
+		orchestratorEngineLog.Printf("Strict mode validation failed: %v", err)
+		return err
+	}
+	return c.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
 }
 
-func (c *Compiler) withStrictMode(strict bool, fn func() error) error {
-	previous := c.strictMode
+// Validation shares the diagnostic destination and batch counters, but not
+// the source resolver's strictness setting.
+func (c Compiler) forValidation(strict bool) *Compiler {
 	c.strictMode = strict
-	defer func() { c.strictMode = previous }()
-	return fn()
+	return &c
 }
 
 func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig) {
@@ -348,9 +344,7 @@ func (c *Compiler) processEngineImportsAndMerge(
 		orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
 		return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
 	}
-	if err := c.withStrictMode(strict, func() error {
-		return c.validateAgentSteps(result.Frontmatter, importsResult)
-	}); err != nil {
+	if err := c.forValidation(strict).validateAgentSteps(result.Frontmatter, importsResult); err != nil {
 		return nil, network.Config{}, err
 	}
 	return importsResult, resolvedNetwork, nil
@@ -688,39 +682,37 @@ func (c *Compiler) runPostEngineValidations(
 	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Sandbox: sandboxSlice, Network: networkSlice}); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
-	err := c.withStrictMode(strict, func() error {
-		if err := validateEngineCooldown(engineConfig); err != nil {
-			return err
-		}
-		orchestratorEngineLog.Printf("Validating strict firewall (strict=%v)", c.effectiveStrictMode())
-		if err := c.validateStrictFirewall(engineSetting, &networkSlice, sandboxConfig); err != nil {
-			orchestratorEngineLog.Printf("Strict firewall validation failed: %v", err)
-			return err
-		}
-		orchestratorEngineLog.Printf("Validating strict sandbox customization (strict=%v)", c.effectiveStrictMode())
-		resolvedSandbox, err := resolveStrictSandbox(sandboxSlice, c.effectiveStrictMode())
-		if err != nil {
-			orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
-			return err
-		}
-		sandboxSlice = resolvedSandbox
-		if err := c.checkNetworkSupport(agenticEngine, &networkSlice); err != nil {
-			orchestratorEngineLog.Printf("Network support check failed: %v", err)
-			return err
-		}
-		orchestratorEngineLog.Printf("Validating imported steps for agentic secrets (strict=%v)", c.effectiveStrictMode())
-		if err := c.validateImportedStepsNoAgenticSecrets(engineConfig, engineSetting); err != nil {
-			orchestratorEngineLog.Printf("Imported steps validation failed: %v", err)
-			return err
-		}
-		orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", c.effectiveStrictMode())
-		if err := c.validateCheckoutPersistCredentials(frontmatter, importsResult); err != nil {
-			orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
-			return err
-		}
-		return nil
-	})
-	return networkSlice, sandboxSlice, err
+	c = c.forValidation(strict)
+	if err := validateEngineCooldown(engineConfig); err != nil {
+		return networkSlice, sandboxSlice, err
+	}
+	orchestratorEngineLog.Printf("Validating strict firewall (strict=%v)", strict)
+	if err := c.validateStrictFirewall(engineSetting, &networkSlice, sandboxConfig); err != nil {
+		orchestratorEngineLog.Printf("Strict firewall validation failed: %v", err)
+		return networkSlice, sandboxSlice, err
+	}
+	orchestratorEngineLog.Printf("Validating strict sandbox customization (strict=%v)", strict)
+	resolvedSandbox, err := resolveStrictSandbox(sandboxSlice, strict)
+	if err != nil {
+		orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
+		return networkSlice, sandboxSlice, err
+	}
+	sandboxSlice = resolvedSandbox
+	if err := c.checkNetworkSupport(agenticEngine, &networkSlice); err != nil {
+		orchestratorEngineLog.Printf("Network support check failed: %v", err)
+		return networkSlice, sandboxSlice, err
+	}
+	orchestratorEngineLog.Printf("Validating imported steps for agentic secrets (strict=%v)", strict)
+	if err := c.validateImportedStepsNoAgenticSecrets(engineConfig, engineSetting); err != nil {
+		orchestratorEngineLog.Printf("Imported steps validation failed: %v", err)
+		return networkSlice, sandboxSlice, err
+	}
+	orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", strict)
+	if err := c.validateCheckoutPersistCredentials(frontmatter, importsResult); err != nil {
+		orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
+		return networkSlice, sandboxSlice, err
+	}
+	return networkSlice, sandboxSlice, nil
 }
 
 func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, data *WorkflowData) error {

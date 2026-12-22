@@ -291,7 +291,6 @@ func (c *compilation) pinServices() actionPinServices {
 
 func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 	services := c.engineServices(engines, c.references())
-	services.useSamples = c.compileState.policy.UseSamples
 	services.recordDockerImages = c.compileState.pins.recordDockerImages
 	if cache := c.compileState.cache; cache != nil {
 		services.allowedDomains = cache.agentDomains

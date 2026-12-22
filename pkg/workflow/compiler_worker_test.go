@@ -70,6 +70,16 @@ func compilerFields(t *testing.T) []reflect.StructField {
 	require.True(t, ok)
 	var fields []reflect.StructField
 	for _, field := range reflect.VisibleFields(host) {
+		if field.Name == "buildSettings" {
+			for _, setting := range reflect.VisibleFields(field.Type) {
+				if setting.Name == "bound" || setting.Name == "workflowStrictMode" {
+					continue
+				}
+				setting.Index = append([]int{field.Index[0], field.Index[1]}, setting.Index...)
+				fields = append(fields, setting)
+			}
+			continue
+		}
 		if field.Name == inputs.Name || len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != inputs.Index[0]) {
 			continue
 		}
