@@ -8,6 +8,13 @@ const { encodeOTLPTraceRequest, encodeOTLPLogsRequest, encodeOTLPMetricsRequest 
 const { buildOTLPMetric, buildOTLPMetricsPayload } = require("./otlp_metrics.cjs");
 const { buildAttr, buildOTLPPayload, sanitizeOTLPPayload, sendOTLPSpan, sendOTLPToAllEndpoints, OTEL_JSONL_PATH } = require("./send_otlp_span.cjs");
 
+// curl receives headers through a private file that is removed after the call, so read it while curl "runs".
+function readCurlHeaderFile(args) {
+  const index = args.indexOf("--header");
+  expect(index).toBeGreaterThan(-1);
+  return fs.readFileSync(args[index + 1].slice(1), "utf8");
+}
+
 function payload() {
   return buildOTLPPayload({
     traceId: "0123456789abcdef0123456789abcdef",
@@ -336,7 +343,11 @@ describe("protobuf OTLP transport", () => {
   it.each(["http/json", "http/protobuf"])("sends %s logs through the proxy without changing their bytes or endpoint credentials", async protocol => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", protocol);
     vi.stubEnv("HTTPS_PROXY", "http://proxy.example.com");
-    const spawn = vi.spyOn(childProcess, "spawnSync").mockReturnValue({ status: 0, stdout: "200", stderr: "" });
+    const headerFiles = [];
+    const spawn = vi.spyOn(childProcess, "spawnSync").mockImplementation((_command, args) => {
+      headerFiles.push(readCurlHeaderFile(args));
+      return { status: 0, stdout: "200", stderr: "" };
+    });
     await sendOTLPToAllEndpoints(
       [
         { url: "https://first.example.com/otlp", headers: "x-api-key=first" },
@@ -351,11 +362,13 @@ describe("protobuf OTLP transport", () => {
     const [, secondArgs, secondOptions] = spawn.mock.calls[1];
     expect(firstArgs).toContain("https://first.example.com/otlp/v1/logs");
     expect(secondArgs).toContain("https://second.example.com/v1/logs?region=west");
-    expect(firstArgs).toContain("x-api-key: first");
-    expect(firstArgs).not.toContain("Authorization: second");
-    expect(secondArgs).toContain("Authorization: second");
-    expect(secondArgs).not.toContain("x-api-key: first");
-    expect(firstArgs).toContain(`Content-Type: ${protocol === "http/protobuf" ? "application/x-protobuf" : "application/json"}`);
+    expect(firstArgs.join(" ")).not.toMatch(/x-api-key|Authorization/);
+    expect(secondArgs.join(" ")).not.toMatch(/x-api-key|Authorization/);
+    expect(headerFiles[0]).toContain("x-api-key: first\n");
+    expect(headerFiles[0]).not.toContain("Authorization: second");
+    expect(headerFiles[1]).toContain("Authorization: second\n");
+    expect(headerFiles[1]).not.toContain("x-api-key: first");
+    expect(headerFiles[0]).toContain(`Content-Type: ${protocol === "http/protobuf" ? "application/x-protobuf" : "application/json"}\n`);
     expect(firstArgs).toContain("--data-binary");
     expect(firstArgs).toContain("@-");
     expect(firstOptions.input).toEqual(protocol === "http/protobuf" ? encodeOTLPLogsRequest(logsPayload()) : JSON.stringify(logsPayload()));
@@ -383,12 +396,16 @@ describe("protobuf OTLP transport", () => {
   it("passes binary bytes unchanged to curl stdin when a proxy is configured", async () => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf");
     vi.stubEnv("HTTPS_PROXY", "http://proxy.example.com");
-    const spawn = vi.spyOn(childProcess, "spawnSync").mockReturnValue({ status: 0, stdout: "200", stderr: "" });
+    let headerFile = "";
+    const spawn = vi.spyOn(childProcess, "spawnSync").mockImplementation((_command, args) => {
+      headerFile = readCurlHeaderFile(args);
+      return { status: 0, stdout: "200", stderr: "" };
+    });
     await sendOTLPSpan("https://collector.example.com", payload());
     expect(fetch).not.toHaveBeenCalled();
     const [command, args, options] = spawn.mock.calls[0];
     expect(command).toBe("curl");
-    expect(args).toContain("Content-Type: application/x-protobuf");
+    expect(headerFile).toContain("Content-Type: application/x-protobuf\n");
     expect(args).toContain("--data-binary");
     expect(args).toContain("@-");
     expect(options.input).toEqual(encodeOTLPTraceRequest(sanitizeOTLPPayload(payload())));
