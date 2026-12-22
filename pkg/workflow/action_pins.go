@@ -550,7 +550,7 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 }
 
 // Source steps are pinned once, so their failures must travel with the parsed workflow.
-func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
+func (c *resolver) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
 	pins.recordResolutionFailure = func(f pinFailure) {
 		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, f.ResolutionFailure)

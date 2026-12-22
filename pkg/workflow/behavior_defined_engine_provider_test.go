@@ -172,7 +172,7 @@ func TestBehaviorDefinedEngine_CompiledCopilotCredentials(t *testing.T) {
 			require.NoError(t, err)
 			assert.NotContains(t, string(lock), "OPENAI_API_KEY:")
 			assert.Contains(t, string(lock), `export OPENAI_API_KEY="$COPILOT_DUMMY_BYOK"`)
-			assert.Contains(t, string(lock), "COPILOT_DUMMY_BYOK: "+constants.CopilotBYOKDummyAPIKey)
+			assert.Contains(t, string(lock), "COPILOT_DUMMY_BYOK: \""+constants.CopilotBYOKDummyAPIKey+"\"")
 			expectedToken := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 			if strings.Contains(permissions, "copilot-requests") {
 				expectedToken = "${{ github.token }}"

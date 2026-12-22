@@ -73,6 +73,13 @@ type ImportCache struct {
 	onLocalInclude     func(string)
 }
 
+// WithContext gives a request its own cancellation and diagnostic settings.
+// Keep the worker's include observer and verification records shared.
+func (c ImportCache) WithContext(ctx context.Context) *ImportCache {
+	c.ctx = ctx
+	return &c
+}
+
 // SetContext binds remote lookups to the current compilation on this private handle.
 func (c *ImportCache) SetContext(ctx context.Context) {
 	c.ctx = ctx

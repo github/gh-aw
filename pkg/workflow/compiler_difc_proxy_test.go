@@ -587,11 +587,11 @@ Test that DIFC proxy is injected by default when min-integrity is set with custo
 		"custom step should have GH_HOST in step-level env")
 	assert.Contains(t, result, "GH_REPO: ${{ github.repository }}",
 		"custom step should have GH_REPO in step-level env")
-	assert.Contains(t, result, "GITHUB_API_URL: https://localhost:18443/api/v3",
+	assert.Contains(t, result, `GITHUB_API_URL: "https://localhost:18443/api/v3"`,
 		"custom step should have GITHUB_API_URL in step-level env")
-	assert.Contains(t, result, "GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql",
+	assert.Contains(t, result, `GITHUB_GRAPHQL_URL: "https://localhost:18443/api/graphql"`,
 		"custom step should have GITHUB_GRAPHQL_URL in step-level env")
-	assert.Contains(t, result, "NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt",
+	assert.Contains(t, result, `NODE_EXTRA_CA_CERTS: "/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt"`,
 		"custom step should have NODE_EXTRA_CA_CERTS in step-level env")
 
 	// Verify step ordering: Start proxy must come before Stop proxy
@@ -1260,7 +1260,7 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}
-			c := withTestJobs(&Compiler{compilerInputs: compilerInputs{actionCache: cache}})
+			c := withTestJobs(&Compiler{compilerInputs: compilerInputs{resolver: resolver{compilerServices: compilerServices{actionCache: cache}}}})
 			if tt.mapped {
 				c.repositoryPins.containers = map[string]string{image: mappedImage}
 			}

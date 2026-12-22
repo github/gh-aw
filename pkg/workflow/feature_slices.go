@@ -13,7 +13,7 @@ import (
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
 // workflow and ordered imports before environment merging and trigger lowering.
-func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
+func (c *resolver) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}

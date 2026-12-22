@@ -13,7 +13,7 @@ func ValidateSafeOutputAuthorization(endpoint, audience string) error {
 	return err
 }
 
-func (c *Compiler) applyRepoSafeOutputAuthorization(data *WorkflowData) error {
+func (c *resolver) applyRepoSafeOutputAuthorization(data *WorkflowData) error {
 	repo, err := c.loadRepoConfig()
 	if err != nil {
 		// generateAndValidateYAML rejects repository configuration errors before

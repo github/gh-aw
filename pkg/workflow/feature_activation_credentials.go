@@ -12,7 +12,7 @@ import (
 
 var activationCredentialsLog = logger.New("workflow:activation_credentials")
 
-func (c *Compiler) resolveActivationCredentials(
+func (c *resolver) resolveActivationCredentials(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

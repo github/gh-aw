@@ -19,7 +19,7 @@ var (
 	errTokenBrokerRequestPermissionConflict = errors.New("token-broker.copilot-request is incompatible with permissions.copilot-requests: write")
 )
 
-func (c *Compiler) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
+func (c *resolver) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
 	cfg, err := decodeSection(frontmatter, "token-broker", tokenbroker.Decode)
 	if err != nil {
 		return err

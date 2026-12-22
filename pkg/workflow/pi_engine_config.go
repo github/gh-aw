@@ -55,7 +55,7 @@ func piToolPolicyJSON(data *EngineRun) string {
 	return string(encoded)
 }
 
-func (c *Compiler) validatePiEngineConfig(data *WorkflowData) error {
+func (c *resolver) validatePiEngineConfig(data *WorkflowData) error {
 	if data == nil || data.Engine == nil || data.Engine.ID != string(constants.PiEngine) {
 		return nil
 	}
