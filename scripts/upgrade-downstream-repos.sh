@@ -13,6 +13,7 @@ work_dir=$(cd "$work_dir" && pwd -P)
 upstream=github/gh-aw
 repos=(
   githubnext/gh-aw-test
+  githubnext/gh-aw-security
   githubnext/gh-aw-wizard
   githubnext/gh-aw-workshop
   githubnext/repotown

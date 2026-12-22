@@ -84,6 +84,7 @@ bash "$script_dir/upgrade-downstream-repos.sh"
 diff -u - "$CALLS" <<'EXPECTED'
 download
 githubnext/gh-aw-test
+githubnext/gh-aw-security
 githubnext/gh-aw-wizard
 githubnext/gh-aw-workshop
 githubnext/repotown
@@ -104,6 +105,6 @@ if FAIL_REPO=githubnext/gh-aw-wizard bash "$script_dir/upgrade-downstream-repos.
   echo 'Expected an upgrade failure to stop the rollout' >&2
   exit 1
 fi
-[[ "$(cat "$CALLS")" == $'download\ngithubnext/gh-aw-test\ngithubnext/gh-aw-wizard' ]]
+[[ "$(cat "$CALLS")" == $'download\ngithubnext/gh-aw-test\ngithubnext/gh-aw-security\ngithubnext/gh-aw-wizard' ]]
 [[ -z "$(ls -A "$TMPDIR")" ]]
 [[ ! -e "$GITHUB_OUTPUT" ]]
