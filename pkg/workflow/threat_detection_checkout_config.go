@@ -42,6 +42,9 @@ func (selected agentCheckouts) workspaceCheckouts(sections detectionCheckoutStep
 		} else {
 			index = merged.DefaultIndex
 		}
+		if selected.trialDefault != nil {
+			entry = selected.trialDefault
+		}
 		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry})
 	}
 	for index, entry := range merged.Ordered {

@@ -22,6 +22,7 @@ func ContainsCheckout(customSteps string) bool {
 
 type agentCheckouts struct {
 	merged         checkout.Merged
+	trialDefault   *resolvedCheckout
 	defaultEmitted bool
 	rootHasGoMod   bool
 }
@@ -34,6 +35,12 @@ func (cm *CheckoutManager) agentCheckouts(trial bool, trialRepo string) agentChe
 		repo, ref := "", cm.defaultRefOverride
 		if trial {
 			repo = trialRepo
+			// Trial emits its own default inputs, but detection still owns its credentials.
+			selected.trialDefault = &resolvedCheckout{Target: checkout.Target{Repository: repo}}
+			if override := cm.GetDefaultCheckoutOverride(); override != nil {
+				selected.trialDefault.Token, selected.trialDefault.GitHubApp = override.Token, override.GitHubApp
+				selected.trialDefault.DetectionToken, selected.trialDefault.DetectionApp = override.DetectionToken, override.DetectionApp
+			}
 		} else if override := cm.GetDefaultCheckoutOverride(); override != nil {
 			repo = override.RepositoryName()
 			if ref == "" {

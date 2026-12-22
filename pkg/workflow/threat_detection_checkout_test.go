@@ -60,6 +60,28 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 	require.NotContains(t, replay, ".root[0].sha")
 }
 
+func TestDetectionTrialRootMatchesAgent(t *testing.T) {
+	c := newJobBuilderCompiler()
+	c.trialMode = true
+	c.trialLogicalRepoSlug = "org/trial"
+	data := &WorkflowData{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
+			GitHubToken: "${{ steps.agent.outputs.token }}", DetectionGitHubToken: "${{ secrets.DETECTOR }}",
+		}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
+	require.NoError(t, err)
+	steps := strings.Join(job.Steps, "")
+	require.Contains(t, steps, "repository: org/trial")
+	require.Contains(t, steps, `GH_AW_CHECKOUT_STATE_0_REPOSITORY: "org/trial"`)
+	require.NotContains(t, steps, "secrets.DETECTOR")
+	replay, err := replayCheckouts(result.checkouts, readWorkflowEnv(data.Env))
+	require.NoError(t, err)
+	require.Len(t, replay, 1)
+	require.Equal(t, "${{ secrets.DETECTOR }}", replay[0].entry.Token)
+}
+
 func TestDetectionCheckoutValidationOnlyWhenCapturing(t *testing.T) {
 	data := &WorkflowData{
 		Steps:       "steps:\n  - uses: actions/checkout@v6\n    with:\n      fetch-depth: ${{ inputs.depth }}\n",
