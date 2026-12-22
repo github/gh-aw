@@ -31,7 +31,7 @@ printf '%s\n' "$SELECTED_GO_ROOT"
 				require.NoError(t, os.WriteFile(filepath.Join(root, "bin", "go"), []byte(mock), 0o755))
 			}
 			envFile := filepath.Join(dir, "github-env")
-			step := generateGoRootCaptureStep()
+			step := generateGoRootCaptureStep("")
 			require.Contains(t, strings.Join(step, "\n"), "shell: bash")
 			var script strings.Builder
 			for _, line := range step[3:] {

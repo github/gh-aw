@@ -643,7 +643,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			return steps[0]
 		}},
 		{name: "existing installation step", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			return applyNodeSetupOverridesWithPins([]GitHubActionStep{GenerateNodeJsSetupStep()}, data, pins)[0]
+			return rewriteNodeSetupStep(GenerateNodeJsSetupStep(), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
 		}},
 		{name: "runtime action override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo}}

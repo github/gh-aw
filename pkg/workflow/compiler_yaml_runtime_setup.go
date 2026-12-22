@@ -84,7 +84,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	return effectiveCustomSteps, customStepsContainCheckout, c.generateAgentConnectorSteps(yaml, data)
 }
 
-func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps string, checkouts agentCheckouts) ([]GitHubActionStep, string, bool, error) {
+func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps string, checkouts agentCheckouts) (installation, string, bool, error) {
 	// Add automatic runtime setup steps if needed
 	// This detects runtimes from custom steps and MCP configs
 	runtimeRequirements := c.detectRuntimeRequirementsCached(data)
@@ -122,7 +122,7 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	}
 
 	// Generate runtime setup steps (after filtering out user-customized ones)
-	runtimeSetupSteps := generateRuntimeSetupStepsWithPins(runtimeRequirements, data, c.pinServicesFor(engines))
+	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, data, c.pinServicesFor(engines), "")
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	return runtimeSetupSteps, customSteps, customStepsContainCheckout, nil
@@ -144,7 +144,7 @@ func (c *compilerInputs) validateCustomSetupUVCache(customSteps string) error {
 	return nil
 }
 
-func (c *compilerInputs) emitRuntimeSetupPrelude(yaml *strings.Builder, data *WorkflowData, needsCheckout bool, customStepsContainCheckout bool, runtimeSetupSteps []GitHubActionStep) {
+func (c *compilerInputs) emitRuntimeSetupPrelude(yaml *strings.Builder, data *WorkflowData, needsCheckout bool, customStepsContainCheckout bool, runtimeSetupSteps installation) {
 	// Redirect tool cache for ARC/DinD runners BEFORE runtime setup steps.
 	// On ARC, the standard RUNNER_TOOL_CACHE=/opt/hostedtoolcache is invisible to the DinD
 	// daemon's filesystem. Redirecting to ${RUNNER_TEMP}/gh-aw/tool-cache ensures the cache
@@ -153,7 +153,7 @@ func (c *compilerInputs) emitRuntimeSetupPrelude(yaml *strings.Builder, data *Wo
 	// This step must run before any runtime setup steps (setup-go, setup-node, etc.) so that
 	// those actions pick up the redirected path when they write into RUNNER_TOOL_CACHE.
 	if isArcDindTopology(data) {
-		c.generateArcDindToolCacheRedirectStep(yaml)
+		c.generateArcDindToolCacheRedirectStep(yaml, "")
 	}
 
 	runtimeStepsEmittedEarly := needsCheckout || !customStepsContainCheckout
@@ -165,8 +165,11 @@ func (c *compilerInputs) emitRuntimeSetupPrelude(yaml *strings.Builder, data *Wo
 	}
 }
 
-func (c *compilerInputs) generateArcDindToolCacheRedirectStep(yaml *strings.Builder) {
+func (c *compilerInputs) generateArcDindToolCacheRedirectStep(yaml *strings.Builder, condition string) {
 	yaml.WriteString("      - name: Redirect tool cache and install paths for ARC/DinD\n")
+	if condition != "" {
+		yaml.WriteString("        if: " + condition + "\n")
+	}
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/tool-cache\"\n")
 	yaml.WriteString("          echo \"RUNNER_TOOL_CACHE=${RUNNER_TEMP}/gh-aw/tool-cache\" >> \"$GITHUB_ENV\"\n")
@@ -192,32 +195,21 @@ func (c *compilerInputs) generateArcDindNodePathStep(yaml *strings.Builder, ifCo
 	yaml.WriteString("          fi\n")
 }
 
-func (c *compilerInputs) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupSteps []GitHubActionStep, ensureArcDindNodePath bool) {
+func (c *compilerInputs) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	nodePathStepEmitted := false
 	for _, step := range runtimeSetupSteps {
-		for _, line := range step {
+		for _, line := range step.lines {
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')
 		}
-		if ensureArcDindNodePath && !nodePathStepEmitted && extractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
-			c.generateArcDindNodePathStep(yaml, extractStepIfCondition(step))
+		if ensureArcDindNodePath && !nodePathStepEmitted && step.kind == installNode {
+			c.generateArcDindNodePathStep(yaml, step.condition)
 			nodePathStepEmitted = true
 		}
 	}
 }
 
-// extractStepIfCondition returns the unwrapped if: expression from a generated step.
-// It returns empty string when no if: line is present and also when an if: line has no value.
-func extractStepIfCondition(step GitHubActionStep) string {
-	for _, line := range step {
-		if after, ok := strings.CutPrefix(strings.TrimSpace(line), "if:"); ok {
-			return strings.TrimSpace(after)
-		}
-	}
-	return ""
-}
-
-func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, customSteps string, customStepsContainCheckout bool, runtimeSetupSteps []GitHubActionStep) {
+func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, customSteps string, customStepsContainCheckout bool, runtimeSetupSteps installation) {
 	// Add custom steps if present
 	if customSteps == "" {
 		return
@@ -404,7 +396,7 @@ func customStepsLines(customSteps string) []string {
 // the post-last-checkout steps are deferred until after the final checkout so the path remains
 // intact when the subsequent command runs.
 // Like addCustomStepsAsIs it sanitizes any ${{ ... }} expressions found in run: fields before writing.
-func (c *compilerInputs) addCustomStepsWithRuntimeInsertion(yaml *strings.Builder, customSteps string, runtimeSetupSteps []GitHubActionStep, postLastCheckoutSteps []GitHubActionStep, tools *ToolsConfig, ensureArcDindNodePath bool) {
+func (c *compilerInputs) addCustomStepsWithRuntimeInsertion(yaml *strings.Builder, customSteps string, runtimeSetupSteps installation, postLastCheckoutSteps []GitHubActionStep, tools *ToolsConfig, ensureArcDindNodePath bool) {
 	customSteps = c.sanitizeAndWarnCustomSteps(customSteps)
 	firstCheckoutIndex, hasCheckoutStep := findFirstCheckoutStepIndex(customSteps)
 	lastCheckoutIndex, _ := findLastCheckoutStepIndex(customSteps)
@@ -483,7 +475,7 @@ func appendCustomCheckoutLines(yaml *strings.Builder, lines []string, cursor, st
 	return cursor
 }
 
-func (c *compilerInputs) emitCustomCheckoutInsertions(yaml *strings.Builder, runtimeSetupSteps, postLastCheckoutSteps []GitHubActionStep, ensureArcDindNodePath, insertRuntime, insertPostLast bool) {
+func (c *compilerInputs) emitCustomCheckoutInsertions(yaml *strings.Builder, runtimeSetupSteps installation, postLastCheckoutSteps []GitHubActionStep, ensureArcDindNodePath, insertRuntime, insertPostLast bool) {
 	if insertRuntime {
 		compilerYamlLog.Printf("Inserting %d runtime setup steps after first checkout in custom steps", len(runtimeSetupSteps))
 		c.emitRuntimeSetupSteps(yaml, runtimeSetupSteps, ensureArcDindNodePath)

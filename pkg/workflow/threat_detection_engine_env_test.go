@@ -599,7 +599,7 @@ func TestInstallStepsContainNodeSetup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := installStepsContainNodeSetup(tt.steps)
+			got := acceptInstallation(tt.steps).hasNode()
 			if got != tt.expected {
 				t.Errorf("installStepsContainNodeSetup() = %v, want %v", got, tt.expected)
 			}
