@@ -57,14 +57,24 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "skills"
 	case data.Engine != nil && data.Engine.CopilotSDK:
 		return "engine.copilot-sdk"
-	case data.Steps != "":
-		return "steps"
-	case data.PreSteps != "":
-		return "pre-steps"
-	case data.PostSteps != "":
-		return "post-steps"
-	case data.PreAgentSteps != "":
-		return "pre-agent-steps"
+	}
+	// Keep the diagnostic priority for top-level sections. Hooks fall under jobs.
+	var first string
+	for _, section := range data.AgentStepSections() {
+		if strings.HasPrefix(section.Path, "jobs.") {
+			continue
+		}
+		if section.Path == "steps" {
+			return section.Path
+		}
+		if first == "" || first == "pre-agent-steps" {
+			first = section.Path
+		}
+	}
+	if first != "" {
+		return first
+	}
+	switch {
 	case len(data.Jobs) > 0:
 		return "jobs"
 	case len(data.Triggers.ActivationHooks.Steps) > 0:

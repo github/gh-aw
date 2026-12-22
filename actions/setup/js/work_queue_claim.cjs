@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+// @safe-outputs-exempt SEC-005 — target_repo/target-repo in Claim messages must equal the trusted profile effect_scope (assertEffectScope, E004 work_queue_effect_scope_denied); the per-Claim proof is checked by assertAuthorized.
 
 // The Claim plane of the work queue runtime: assignment and safe-output
 // normalization against the trusted Claim scope, the per-Claim execution with

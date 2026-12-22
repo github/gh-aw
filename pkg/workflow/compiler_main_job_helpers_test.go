@@ -517,7 +517,6 @@ func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("write gh command returns error", func(t *testing.T) {
 		c := NewCompiler()
 		// Use a pre-step containing a gh write command to trigger the guard.
-		// extractRunScriptsFromSectionYAML expects the YAML wrapped in the section key.
 		data := &WorkflowData{
 			Permissions: permissions.NewContentsRead(),
 			PreSteps:    "pre-steps:\n- name: bad step\n  run: gh issue create --title oops",

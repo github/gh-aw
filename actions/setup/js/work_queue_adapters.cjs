@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+// @safe-outputs-exempt SEC-005 — a Claim adapter's target-repo is the literal repository validateClaimAdapter validates ("fixed repository scope"); authorizeEffect rejects a conflicting explicit repo and x.assertAuthorized enforces the per-Claim profile allowlist before any effect.
 
 // Trusted Claim adapters: validation of compiled adapter configurations, the
 // prepare job step, projection of prepared payloads, and the github_rest and
