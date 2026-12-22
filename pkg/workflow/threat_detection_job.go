@@ -83,14 +83,14 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		needs = append(needs, prerequisiteJobs...)
 	}
 
+	var setup setupResult
 	var steps []string
 
 	// Add setup action steps (same as agent job - installs the agentic engine)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	hasSetup := setupActionRef != "" || c.GetActionMode().IsScript()
 	if hasSetup {
-		// For dev mode (local action path), checkout the actions folder first
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		traceSourceJob := constants.ActivationJobName
 		if !prompt.hasActivation {
@@ -98,7 +98,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		}
 		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
 		detectionParentSpanID := setupParentSpanNeedsExpr(traceSourceJob)
-		steps = append(steps, c.generateBoundSetupStep(engines, "detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")...)
+		setup = c.generateBoundSetupStep(engines, checkout, "detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")
+		steps = append(steps, setup.steps...)
 	}
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
@@ -296,6 +297,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		Environment:              c.indentYAMLLines(environment, "    "),
 		Permissions:              perms,
 		Steps:                    steps,
+		setup:                    setup.requirements,
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}

@@ -26,22 +26,20 @@ func (c *compilation) buildUnlockJob(engines engineBinding, data *WorkflowData, 
 		return nil, nil
 	}
 
-	var steps []string
-
 	// Add setup step to copy scripts
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return nil, errors.New("setup action reference is required but could not be resolved")
 	}
 
-	// For dev mode (local action path), checkout the actions folder first
-	steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+	checkout := c.generateCheckoutActionsFolder(data)
 
 	// Unlock job doesn't need project support
 	// Unlock job depends on activation, reuse its trace ID
 	unlockTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 	unlockParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-	steps = append(steps, c.generateBoundSetupStep(engines, "unlock", data, setupActionRef, SetupActionDestination, false, unlockTraceID, unlockParentSpanID, "")...)
+	setup := c.generateBoundSetupStep(engines, checkout, "unlock", data, setupActionRef, SetupActionDestination, false, unlockTraceID, unlockParentSpanID, "")
+	steps := setup.steps
 
 	// Add unlock step
 	// Build condition: only unlock if issue was locked by activation job
@@ -90,7 +88,7 @@ func (c *compilation) buildUnlockJob(engines engineBinding, data *WorkflowData, 
 
 	// Determine permissions - need contents: read for dev mode checkout, issues: write for unlocking
 	permissions := tokenperms.NewIssuesWrite()
-	if (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0 {
+	if setup.requirements.actionsCheckout {
 		permissions.Set(PermissionContents, PermissionRead)
 	}
 
@@ -108,6 +106,7 @@ func (c *compilation) buildUnlockJob(engines engineBinding, data *WorkflowData, 
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Permissions:    permissions,
 		Steps:          steps,
+		setup:          setup.requirements,
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}
 

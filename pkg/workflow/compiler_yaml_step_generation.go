@@ -138,12 +138,35 @@ func setupParentSpanNeedsExpr(upstreamJob constants.JobName) string {
 	return fmt.Sprintf("${{ needs.%s.outputs.setup-parent-span-id || needs.%s.outputs.setup-span-id }}", upstreamJob, upstreamJob)
 }
 
-func (c *compilation) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
-	return c.generateBoundSetupStep(c.engineBinding, jobName, data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
+type setupRequirements struct {
+	actionsCheckout bool
+	telemetryOIDC   bool // Direct OTLP mint or exchange only. App federation has its own grant.
 }
 
-func (c *compilation) generateBoundSetupStep(engines engineBinding, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
-	lines, otlpAuthTokenStepID := c.generateOTLPOIDCMintStepForJob(jobName, data)
+type preparedJobSteps struct {
+	steps []string
+	setup setupRequirements
+}
+
+type setupResult struct {
+	steps        []string
+	requirements setupRequirements
+}
+
+func (job *Job) addSetup(setup setupResult) {
+	if len(setup.steps) == 0 {
+		return
+	}
+	job.Steps = append(job.Steps, setup.steps...)
+	job.setup = setup.requirements
+}
+
+func (c *compilation) generateSetupStepForJob(checkout []string, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) setupResult {
+	return c.generateBoundSetupStep(c.engineBinding, checkout, jobName, data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
+}
+
+func (c *compilation) generateBoundSetupStep(engines engineBinding, checkout []string, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) setupResult {
+	lines, otlpAuthTokenStepID, telemetryOIDC := c.generateOTLPOIDCMintStepForJob(jobName, data)
 	setup := setupStep{
 		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data, c.split),
 		traceID: traceID, parentSpanID: parentSpanID,
@@ -152,7 +175,13 @@ func (c *compilation) generateBoundSetupStep(engines engineBinding, jobName stri
 	if len(lines) > 0 {
 		setup.otlpAuthTokenStepID = otlpAuthTokenStepID
 	}
-	return append(lines, c.renderSetupStep(setup)...)
+	return setupResult{
+		steps: append(append(checkout, lines...), c.renderSetupStep(setup)...),
+		requirements: setupRequirements{
+			actionsCheckout: len(checkout) > 0,
+			telemetryOIDC:   telemetryOIDC,
+		},
+	}
 }
 
 type setupStep struct {

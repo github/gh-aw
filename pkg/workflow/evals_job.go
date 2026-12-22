@@ -39,7 +39,8 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Print("Building evals job")
 
 	decisionsData := c.buildEvalsDecisionData(data)
-	steps := c.buildEvalsPreparationSteps(data)
+	prepared := c.buildEvalsPreparationSteps(data)
+	steps := prepared.steps
 
 	// Add the standalone Decisions invocation and result publication steps.
 	steps = append(steps, c.buildEvalsJobSteps(data, decisionsData)...)
@@ -94,6 +95,7 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
 		Steps: steps,
+		setup: prepared.setup,
 	}
 	if !data.Evals.HasEvals() {
 		// Two Decisions requests time out after two minutes each. Bound the new
@@ -104,18 +106,19 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	return job, nil
 }
 
-func (c *compilation) buildEvalsPreparationSteps(data *WorkflowData) []string {
+func (c *compilation) buildEvalsPreparationSteps(data *WorkflowData) preparedJobSteps {
+	var setup setupResult
 	var steps []string
 
 	// Add setup action steps for the shared runtime scripts.
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		// For dev mode (local action path), checkout the actions folder first.
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		// Reuse the activation job trace ID so all jobs share one OTLP trace.
 		evalsTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		evalsParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("evals", data, setupActionRef, SetupActionDestination, false, evalsTraceID, evalsParentSpanID, "")...)
+		setup = c.generateSetupStepForJob(checkout, "evals", data, setupActionRef, SetupActionDestination, false, evalsTraceID, evalsParentSpanID, "")
+		steps = append(steps, setup.steps...)
 	}
 
 	// Download agent output for the shared evaluation evidence.
@@ -124,7 +127,7 @@ func (c *compilation) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...)
 
 	// Download the current experiment variant assignments.
-	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	return preparedJobSteps{steps: append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...), setup: setup.requirements}
 }
 
 func (c *compilerInputs) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
@@ -147,14 +150,16 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 
 	evalsJobLog.Printf("Building push_evals_state job (branch=%s)", evalsBranchName(data.WorkflowID))
 
+	var setup setupResult
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		parentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("push_evals_state", data, setupActionRef, SetupActionDestination, false, traceID, parentSpanID, "")...)
+		setup = c.generateSetupStepForJob(checkout, "push_evals_state", data, setupActionRef, SetupActionDestination, false, traceID, parentSpanID, "")
+		steps = append(steps, setup.steps...)
 	}
 
 	steps = append(steps,
@@ -203,6 +208,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
 		Steps:       steps,
+		setup:       setup.requirements,
 	}
 
 	return job, nil

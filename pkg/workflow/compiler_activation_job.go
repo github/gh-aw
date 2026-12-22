@@ -99,6 +99,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
 		Steps:                      ctx.steps,
+		setup:                      ctx.setup,
 		stepSlots:                  []jobStepSlot{ctx.runInfoSlot, ctx.contentSlot},
 		Outputs:                    ctx.outputs,
 		Needs:                      ctx.activationNeeds,

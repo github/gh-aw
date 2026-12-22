@@ -1092,6 +1092,16 @@ preparation, before queue controls and checkout. Fill it once handlers are
 known. Test the parsed step order with and without artifact staging. Adding
 a setup step should never require rebuilding setup to count YAML fragments.
 
+Carry the actions-folder checkout and telemetry identity requirement with
+the generated setup steps. Use `job.addSetup` when the job already exists.
+For a job built in parts, return `preparedJobSteps` and install both fields
+on the candidate job. Keep masks and downloads outside setup. For example,
+a remote action tag removes the folder checkout, so the agent can use
+`actionsCheckout` instead of generating a second checkout to decide access.
+These facts are not grants. The existing telemetry permission pass still
+matches rendered IDs, including authored steps with the same IDs. Do not
+change that access policy as part of adding a setup operation.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 

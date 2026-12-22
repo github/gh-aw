@@ -22,6 +22,7 @@ type activationJobBuildContext struct {
 	workflowRunRepoSafety  string
 	lockFilename           string
 	steps                  []string
+	setup                  setupRequirements
 	runInfoSlot            jobStepSlot
 	contentSlot            jobStepSlot
 	outputs                map[string]string
@@ -142,14 +143,14 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 }
 
 func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext, setupActionRef string) error {
-	ctx.steps = append(ctx.steps, c.generateCheckoutActionsFolder(ctx.data)...)
+	checkout := c.generateCheckoutActionsFolder(ctx.data)
 	activationSetupTraceID, activationSetupParentSpanID := buildActivationSetupParentSpans(ctx.preActivationJob)
 	enableArtifactClient := hasMaxDailyAICGuardrail(ctx.data)
 	artifactClientCondition := ""
 	if enableArtifactClient {
 		artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
-	ctx.steps = append(ctx.steps, c.generateBoundSetupStep(ctx.inputs.engineBinding,
+	setup := c.generateBoundSetupStep(ctx.inputs.engineBinding, checkout,
 		"activation",
 		ctx.data,
 		setupActionRef,
@@ -158,7 +159,9 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 		activationSetupTraceID,
 		activationSetupParentSpanID,
 		artifactClientCondition,
-	)...)
+	)
+	ctx.steps = append(ctx.steps, setup.steps...)
+	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
 	ctx.outputs["setup-span-id"] = "${{ steps.setup.outputs.span-id }}"
 	ctx.outputs["setup-parent-span-id"] = "${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}"

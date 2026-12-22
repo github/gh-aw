@@ -86,6 +86,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	}
 	perms := permissions.NewContentsRead()
 	perms.Set(PermissionIdToken, PermissionWrite)
+	prepared := c.buildReportExperimentsSteps(data)
 	job := &Job{
 		Name:                      string(constants.ReportExperimentsJobName),
 		RunsOn:                    c.formatFrameworkJobRunsOn(data),
@@ -94,17 +95,19 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
-		Steps:                     c.buildReportExperimentsSteps(data),
+		Steps:                     prepared.steps,
+		setup:                     prepared.setup,
 		experimentsBrokerReporter: true,
 	}
 	return jobs.AddJob(job)
 }
 
-func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) []string {
-	steps := c.generateCheckoutActionsFolder(data)
+func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) preparedJobSteps {
+	checkout := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
-	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")...)
+	setup := c.generateSetupStepForJob(checkout, string(constants.ReportExperimentsJobName), &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")
+	steps := setup.steps
 	steps = append(steps, initializeBrokerExperimentStateStep(),
 		"      - name: Initialize experiment usage files\n",
 		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
@@ -122,7 +125,7 @@ func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) []string {
 		ContinueOnError: new(false),
 	}, c.getActionPin)...)
 	steps = append(steps, c.buildReportExperimentsScriptStep(data)...)
-	return isolateBrokerReportStepTemp(steps)
+	return preparedJobSteps{steps: isolateBrokerReportStepTemp(steps), setup: setup.requirements}
 }
 
 // Step contexts can use runner.temp; job-level env cannot.
