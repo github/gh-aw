@@ -191,7 +191,7 @@ Multiple targets do not mean multiple default collectors: runtime defaults suppo
 
 ### Identity permissions
 
-For Google or Azure workload identity, gh-aw grants `id-token: write` to jobs that include the generated token exchange. You don't need to declare it in workflow permissions. For `github-app` with only an `audience`, declare `permissions.id-token: write` in the workflow as well.
+For Google or Azure workload identity, gh-aw grants `id-token: write` to jobs that include the generated token exchange. You don't need to declare it in workflow permissions. For a direct OIDC token (`github-app: {}` or `github-app` with only an `audience`), declare `permissions.id-token: write` in the workflow.
 
 Declare identity access for your own steps in the job's permissions. Reusing a generated step ID doesn't grant access.
 

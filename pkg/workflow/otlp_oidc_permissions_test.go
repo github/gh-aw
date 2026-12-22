@@ -131,13 +131,15 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	require.False(t, federated.requirements.telemetryOIDC, "App federation grants its own token independently of direct telemetry")
 }
 
-func TestOTLPGrantBeforeTypedStepLowering(t *testing.T) {
+func TestOTLPGrantWithShorthandPermissions(t *testing.T) {
+	c := newJobBuilderCompiler()
+	setup := c.buildSafeOutputsSetupSteps(c.engineBinding, &WorkflowData{Observability: setupTestOIDC()})
 	for _, shorthand := range []string{"none", "read-all", "write-all"} {
 		t.Run(shorthand, func(t *testing.T) {
 			jobs := NewJobManager()
 			job := &Job{
 				Name: "typed", Permissions: &Permissions{Shorthand: shorthand},
-				setup:   setupRequirements{telemetryOIDC: true},
+				setup:   setup.requirements,
 				Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo telemetry"}}},
 			}
 			require.NoError(t, jobs.AddJob(job))
@@ -318,6 +320,11 @@ observability:
       azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
 safe-outputs:
   add-comment:
+jobs:
+  safe_outputs:
+    permissions:
+      id-token: none
+      checks: read
 engine: copilot
 ---
 # Azure OTLP
@@ -330,6 +337,10 @@ engine: copilot
 	assert.Contains(t, lock, "dce.metrics.ingest.monitor.azure.com")
 	assert.Contains(t, lock, "login.microsoftonline.com")
 	assert.Contains(t, lock, "metrics_url")
+	grants, ok := lockJobs(t, lock)["safe_outputs"]["permissions"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "read", grants["checks"])
+	assert.Equal(t, "write", grants["id-token"])
 	for _, name := range []string{string(constants.ActivationJobName), string(constants.AgentJobName), "conclusion", "safe_outputs"} {
 		t.Run(name, func(t *testing.T) {
 			section := extractJobSection(lock, name)

@@ -1098,9 +1098,10 @@ For a job built in parts, return `preparedJobSteps` and install both fields
 on the candidate job. Keep masks and downloads outside setup. For example,
 a remote action tag removes the folder checkout, so the agent can use
 `actionsCheckout` instead of generating a second checkout to decide access.
-For a new OTLP token mint or workload exchange, set `telemetryOIDC` on the
-setup result. Job completion grants `id-token: write` after overrides and
-before annotation. No job-specific permission check or step ID match is needed.
+Set `telemetryOIDC` only for direct GitHub OIDC token mints and workload
+identity exchanges for OTLP. Job completion grants `id-token: write` after
+overrides and before annotation, without matching step IDs. Private-key
+App tokens don't need OIDC. Federated App tokens have a separate grant.
 
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
