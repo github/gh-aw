@@ -1541,7 +1541,7 @@ Use `compile --split` in the source repository to build a reusable lock with inl
 gh aw compile --split triage
 # After publishing the central lock on the protected stable branch:
 gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --repo team/app --split-events issues
-gh aw deploy --split platform/ops/.github/workflows/triage.md@stable platform/ops/.github/workflows/review.md@stable --repo 'team/service-*' --json
+gh aw deploy --split --split-ref main platform/ops/.github/workflows/triage.md platform/ops/.github/workflows/review.md --repo 'team/service-*' --json
 gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
 ```
 
@@ -1553,7 +1553,9 @@ Recompiling a central workflow preserves split mode while its reusable lock exis
 
 Split mode does not support `--ghes`, adaptive routing, or `request-continuation` with `route: dispatch`. Gateway dispatch requires the caller to keep the central workflow's filename.
 
-`--split` accepts multiple sources, each with an explicit branch, tag or commit SHA and a distinct caller filename. It groups changed caller locks into one PR per repository. `--name` requires a single source. `--split-events` selects a comma-separated subset of compiled GitHub events supported by every source (default: all events for each source). Wildcards and organization mode include active repositories without existing workflows and exclude the source repositories.
+`--split` uses the current Git branch to fetch the published reusable lock and set the caller's `uses:` ref. Set `--split-ref` to choose a different branch, tag or commit SHA. An individual source's `@ref` takes precedence. Outside a checkout or with a detached HEAD, specify the ref explicitly.
+
+Each source needs a distinct caller filename. Deployment groups changed caller locks into one PR per repository and attempts to add the `agentic-workflows` label. `--name` requires a single source. `--split-events` selects a comma-separated subset of compiled GitHub events supported by every source (default: all events for each source). Wildcards and organization mode include active repositories without existing workflows and exclude the source repositories.
 
 If an unrelated workflow already occupies the caller path, choose another filename with `--name`. Use `--force` only to intentionally replace a lock without local Markdown. Deployment can repair an identifiable split caller without `--force`.
 

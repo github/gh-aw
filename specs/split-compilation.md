@@ -157,8 +157,10 @@ Agent-written `aw_info.json` MUST NOT establish split provenance.
 
 ## 5. Deployment and upgrades
 
-`gh aw deploy --split OWNER/REPO/.github/workflows/NAME.md@REF` MUST fetch
-the published lock at the requested ref, verify its interface against metadata,
+`gh aw deploy --split OWNER/REPO/.github/workflows/NAME.md` MUST resolve
+the ref from the source's `@REF`, then `--split-ref`, then the current Git
+branch, failing if none is available. Deployment MUST use the same ref for
+the caller's `uses:` and the published lock, verify its interface against metadata,
 and render the selected plan per target. Branches, tags, release channels and
 commit SHAs are permitted. Pins MUST NOT be silently replaced. A mutable ref
 allows future implementations to use the granted secrets and permissions.
@@ -168,7 +170,8 @@ changes until all consumers migrate.
 
 Multiple source arguments MUST resolve to distinct caller paths. Deployment
 MUST check every source before installing callers and group changed callers
-in one PR per target, retaining a marker for each changed path. Repeated
+in one PR per target, retaining a marker for each changed path. Deployment
+SHOULD add the `agentic-workflows` label to each new PR and warn if labeling fails. Repeated
 `--repo` arguments and quoted `owner/pattern` selectors MUST deduplicate
 targets by host and repository. A target failure MUST NOT prevent attempts
 on remaining targets and MUST produce a nonzero batch exit status.

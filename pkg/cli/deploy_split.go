@@ -55,6 +55,9 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 		if cmd.Flags().Changed("split-events") {
 			return nil, errors.New("--split-events requires --split")
 		}
+		if cmd.Flags().Changed("split-ref") {
+			return nil, errors.New("--split-ref requires --split")
+		}
 		return nil, nil
 	}
 	for _, flag := range []string{"engine", "append", "dir", "no-stop-after", "stop-after", "cool-down", "disable-security-scanner", "no-security-scanner", "no-gitattributes"} {
@@ -74,7 +77,21 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 	}
 	plans := make([]*splitDeployment, 0, len(specs))
 	seen := make(map[string]bool)
+	defaultRef, _ := cmd.Flags().GetString("split-ref")
+	if cmd.Flags().Changed("split-ref") && defaultRef == "" {
+		return nil, errors.New("--split-ref requires a branch, tag, or SHA")
+	}
 	for _, spec := range specs {
+		if !strings.Contains(spec, "@") {
+			if defaultRef == "" {
+				branch, err := getCurrentBranch()
+				if err != nil {
+					return nil, fmt.Errorf("cannot determine the current branch for --split; specify --split-ref or @ref: %w", err)
+				}
+				defaultRef = branch
+			}
+			spec += "@" + defaultRef
+		}
 		d, err := parseSplitDeployment(cmd, spec, target)
 		if err != nil {
 			return nil, err
@@ -100,7 +117,7 @@ func parseSplitDeployment(cmd *cobra.Command, spec, target string) (*splitDeploy
 	name, md := strings.CutSuffix(file, ".md")
 	if !ok || !md || !validSplitRepo(repo) || ValidateWorkflowName(name) != nil ||
 		gitutil.ValidateGitRef(ref) != nil || !isSafeGitRefName(ref) || strings.ContainsAny(ref, "@${}") {
-		return nil, errors.New("--split requires owner/repo/.github/workflows/name.md@ref with an explicit branch, tag, or SHA")
+		return nil, errors.New("--split requires owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
 	}
 	callerName, _ := cmd.Flags().GetString("name")
 	if callerName == "" {
@@ -293,6 +310,9 @@ func deploySplitCallers(ctx context.Context, target string, opts AddOptions) err
 	body := appendPRMessage(strings.Join(bodies, "\n\n"), opts.PRMessage)
 	prURL, err := createPRWithBranch(ctx, branch, deployCommitMessage, deployCommitMessage, body, opts.Verbose, opts.AutoMerge)
 	created = prURL != ""
+	if created {
+		addLabelToOrgPR(ctx, prURL, agenticWorkflowsLabel, true)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to create deploy pull request: %w", err)
 	}

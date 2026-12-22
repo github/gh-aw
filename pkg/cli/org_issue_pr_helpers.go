@@ -195,7 +195,7 @@ func closeExistingOrgPRsByMarker(ctx context.Context, repo, markerPrefix string,
 // Errors are non-fatal and emitted as warnings.
 func addLabelToOrgPR(ctx context.Context, prURL, label string, verbose bool) {
 	remoteHost := getHostFromOriginRemote()
-	if _, err := ghcli.RunGHContextWithHost(ctx, "Adding label to PR...", remoteHost, "pr", "edit", prURL, "--add-label", label); err != nil {
+	if _, err := createPRRunGHContextWithHost(ctx, "Adding label to PR...", remoteHost, "pr", "edit", prURL, "--add-label", label); err != nil {
 		orgIPLog.Printf("Failed to add label %q to PR %s: %v", label, prURL, err)
 		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
