@@ -11,6 +11,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
+	yamlv3 "go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/testutil"
 )
@@ -20,7 +21,7 @@ import (
 // ========================================
 
 func TestAuthoredJobValuesRoundTrip(t *testing.T) {
-	for _, value := range []string{"1.10", "a #2", "a: b", "yes", "${{ vars.NAME }}", "libs/b: c"} {
+	for _, value := range []string{"1.10", "1e3", "a #2", "a: b", "yes", "${{ vars.NAME }}", "libs/b: c"} {
 		t.Run(value, func(t *testing.T) {
 			source := fmt.Sprintf(`---
 on:
@@ -73,7 +74,7 @@ Review the content.
 					} `yaml:"steps"`
 				} `yaml:"jobs"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+			require.NoError(t, yamlv3.Unmarshal([]byte(lock), &compiled))
 			jobs := compiled.Jobs
 			require.Equal(t, value, jobs["prepare"].Runner)
 			require.Equal(t, value, jobs["prepare"].Environment)
@@ -101,6 +102,37 @@ Review the content.
 			require.Len(t, keys, 2)
 		})
 	}
+}
+
+func TestAuthoredCacheKeyLineBreak(t *testing.T) {
+	lock := compileAndReadLock(t, filepath.Join(t.TempDir(), "memory.md"), `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+strict: false
+tools:
+  cache-memory:
+    key: "first\nsecond"
+---
+Review the content.
+`)
+	var compiled struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yamlv3.Unmarshal([]byte(lock), &compiled))
+	for _, step := range compiled.Jobs["agent"].Steps {
+		if key, ok := step.With["key"].(string); ok && strings.HasPrefix(key, "memory-") {
+			require.Contains(t, key, "first\nsecond-${{ github.run_id }}")
+			require.Contains(t, step.With["restore-keys"], "first\nsecond-")
+			return
+		}
+	}
+	t.Fatal("missing cache restore step")
 }
 
 func TestAuthoredJobOutputsPreserveStrings(t *testing.T) {

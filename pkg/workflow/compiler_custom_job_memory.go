@@ -162,15 +162,7 @@ func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []s
 		lines = append(lines, fmt.Sprintf("          key: %s\n", authorYAMLString(cacheKey)))
 		lines = append(lines, fmt.Sprintf("          path: %s\n", cacheDir))
 
-		// Build restore keys using the shared helper (same semantics as the agent job).
-		// Only emit the restore-keys block when there is at least one key; an empty
-		// literal block scalar (restore-keys: | with no lines) is invalid YAML.
-		if restoreKeys := buildCacheRestoreKeys(cacheKey, cache.Scope); len(restoreKeys) > 0 {
-			lines = append(lines, "          restore-keys: |\n")
-			for _, key := range restoreKeys {
-				lines = append(lines, fmt.Sprintf("            %s\n", key))
-			}
-		}
+		lines = append(lines, splitGeneratedStepLines(cacheMemoryRestoreYAML(buildCacheRestoreKeys(cacheKey, cache.Scope)))...)
 	}
 
 	return lines

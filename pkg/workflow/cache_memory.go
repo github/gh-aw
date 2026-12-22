@@ -93,10 +93,7 @@ func (c *compilerInputs) generateCacheMemorySteps(builder *strings.Builder, data
 		// Path - always use the new cache directory format
 		fmt.Fprintf(builder, "          path: %s\n", cacheDir)
 
-		builder.WriteString("          restore-keys: |\n")
-		for _, key := range restoreKeys {
-			fmt.Fprintf(builder, "            %s\n", key)
-		}
+		builder.WriteString(cacheMemoryRestoreYAML(restoreKeys))
 
 		// Add git setup step after cache restore.
 		// This initialises (or migrates) the git repository used for integrity branching,

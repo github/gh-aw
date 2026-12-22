@@ -61,7 +61,9 @@ func formatYAMLEnv(indent, key, value string) string {
 
 // Only use this for authored strings, not preformatted YAML or typed scalars.
 func authorYAMLString(value string) string {
-	if token.IsNeedQuoted(value) || strings.ContainsAny(value, "\r\n\t") || strings.HasPrefix(value, "? ") || value == "?" {
+	// The tokenizer misses numbers without a decimal point such as 1e3.
+	_, numberErr := strconv.ParseFloat(value, 64)
+	if numberErr == nil || token.IsNeedQuoted(value) || strings.ContainsAny(value, "\r\n\t") || strings.HasPrefix(value, "? ") || value == "?" {
 		return strconv.Quote(value)
 	}
 	return value
