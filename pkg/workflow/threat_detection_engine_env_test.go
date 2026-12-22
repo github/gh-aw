@@ -866,7 +866,7 @@ func TestDetectionClaudeNonAnthropicProviderUsesAPIProxyGateway(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			detection := compileClaudeOnCopilotDetectionWorkflow(t, tt.externalDetector)
-			if !strings.Contains(detection, "ANTHROPIC_BASE_URL: http://api-proxy:10002\n") {
+			if !strings.Contains(detection, "ANTHROPIC_BASE_URL: \"http://api-proxy:10002\"\n") {
 				t.Fatalf("expected detection job to set ANTHROPIC_BASE_URL to the api-proxy gateway.\nDetection job:\n%s", detection)
 			}
 			if strings.Contains(detection, "host.docker.internal:10002") {

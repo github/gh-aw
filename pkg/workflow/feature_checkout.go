@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *Compiler) resolveCheckout(
+func (c *resolver) resolveCheckout(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

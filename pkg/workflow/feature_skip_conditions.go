@@ -15,7 +15,7 @@ import (
 
 var skipConditionsLog = logger.New("workflow:skip_conditions")
 
-func (c *Compiler) resolveSkipConditions(
+func (c *resolver) resolveSkipConditions(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

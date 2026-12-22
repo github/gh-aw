@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/stretchr/testify/assert"
@@ -324,7 +326,13 @@ engine: copilot
 				assert.Contains(t, setup, "go-version-file: go.mod")
 				assert.NotContains(t, setup, "go-version:")
 			} else {
-				assert.Contains(t, setup, fmt.Sprintf("go-version: '%s'", tt.wantVersion))
+				var version struct {
+					Version string `yaml:"go-version"`
+				}
+				_, inputs, found := strings.Cut(setup, "        with:\n")
+				require.True(t, found)
+				require.NoError(t, yaml.Unmarshal([]byte(inputs), &version))
+				assert.Equal(t, tt.wantVersion, version.Version)
 				assert.NotContains(t, setup, "go-version-file:")
 			}
 

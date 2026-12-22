@@ -22,7 +22,9 @@ func TestSafeOutputsCLIPromptChecksToolAvailability(t *testing.T) {
 			content := string(data)
 			assert.Contains(t, content, "`safeoutputs --help`, by itself")
 			assert.NotContains(t, content, "command -v safeoutputs")
-			assert.Contains(t, content, "a helper denial does not mean all Bash commands are unavailable")
+			beforeReport, _, _ := strings.Cut(content, "report_incomplete")
+			assert.Contains(t, beforeReport, "run only the allowed parts separately and continue")
+			assert.Contains(t, beforeReport, "only if no allowed way remains to complete a required step")
 			assert.Contains(t, content, "Do not repeat a denied command or bypass its restriction")
 			assert.Contains(t, strings.ToLower(content), "no supported transport is available")
 			assert.Contains(t, strings.ToLower(content), "do not claim the action was emitted")
@@ -672,7 +674,7 @@ func TestGeneratedWorkflowsPromptStructure(t *testing.T) {
 
 			// Check for system tags in the prompt creation
 			if strings.Contains(lockStr, "Create prompt with built-in context") {
-				if strings.Contains(lockStr, "GH_AW_SYSTEM_PROMPT_MODE: lazy") {
+				if strings.Contains(lockStr, `GH_AW_SYSTEM_PROMPT_MODE: "lazy"`) {
 					assert.Contains(t, lockStr, "GH_AW_SYSTEM_PROMPT_FEATURES:",
 						"Lazy system prompts should provide their runtime feature configuration")
 					return

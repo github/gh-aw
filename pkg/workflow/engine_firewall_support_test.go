@@ -64,7 +64,7 @@ func TestCheckNetworkSupport_NoRestrictions(t *testing.T) {
 	t.Run("no restrictions with copilot engine", func(t *testing.T) {
 		engine := NewCopilotEngine()
 		perms := &NetworkPermissions{Allowed: []string{"defaults"}}
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
@@ -73,7 +73,7 @@ func TestCheckNetworkSupport_NoRestrictions(t *testing.T) {
 	t.Run("no restrictions with claude engine", func(t *testing.T) {
 		engine := NewClaudeEngine()
 		perms := &NetworkPermissions{Allowed: []string{"defaults"}}
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
@@ -81,7 +81,7 @@ func TestCheckNetworkSupport_NoRestrictions(t *testing.T) {
 
 	t.Run("nil permissions with any engine", func(t *testing.T) {
 		engine := NewCodexEngine()
-		err := compiler.checkNetworkSupport(engine, nil)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, nil)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
@@ -97,7 +97,7 @@ func TestCheckNetworkSupport_WithRestrictions(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
@@ -114,7 +114,7 @@ func TestCheckNetworkSupport_WithRestrictions(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
@@ -131,7 +131,7 @@ func TestCheckNetworkSupport_WithRestrictions(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
@@ -151,7 +151,7 @@ func TestCheckNetworkSupport_StrictMode(t *testing.T) {
 			Allowed: []string{"example.com"},
 		}
 
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		require.NoError(t, err)
 	})
 
@@ -163,7 +163,7 @@ func TestCheckNetworkSupport_StrictMode(t *testing.T) {
 			Allowed: []string{"example.com"},
 		}
 
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error for claude in strict mode (supports firewall), got: %v", err)
 		}
@@ -177,7 +177,7 @@ func TestCheckNetworkSupport_StrictMode(t *testing.T) {
 			Allowed: []string{"api.openai.com"},
 		}
 
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error for codex in strict mode, got: %v", err)
 		}
@@ -189,7 +189,7 @@ func TestCheckNetworkSupport_StrictMode(t *testing.T) {
 		engine := NewClaudeEngine()
 		perms := &NetworkPermissions{Allowed: []string{"defaults"}}
 
-		err := compiler.checkNetworkSupport(engine, perms)
+		err := compiler.checkNetworkSupport(compiler.effectiveStrictMode(), engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error when no restrictions in strict mode, got: %v", err)
 		}
@@ -420,7 +420,7 @@ func TestCheckFirewallDisable(t *testing.T) {
 			},
 		}
 
-		err := compiler.checkFirewallDisable(perms)
+		err := compiler.checkFirewallDisable(compiler.effectiveStrictMode(), perms)
 		if err != nil {
 			t.Errorf("Expected no error when firewall is enabled, got: %v", err)
 		}
@@ -435,7 +435,7 @@ func TestCheckFirewallDisable(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.checkFirewallDisable(perms)
+		err := compiler.checkFirewallDisable(compiler.effectiveStrictMode(), perms)
 		if err != nil {
 			t.Errorf("Expected no error when firewall is disabled with no restrictions, got: %v", err)
 		}
@@ -454,7 +454,7 @@ func TestCheckFirewallDisable(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.checkFirewallDisable(perms)
+		err := compiler.checkFirewallDisable(compiler.effectiveStrictMode(), perms)
 		if err != nil {
 			t.Errorf("Expected no error in non-strict mode, got: %v", err)
 		}
@@ -473,7 +473,7 @@ func TestCheckFirewallDisable(t *testing.T) {
 			},
 		}
 
-		err := compiler.checkFirewallDisable(perms)
+		err := compiler.checkFirewallDisable(compiler.effectiveStrictMode(), perms)
 		if err == nil {
 			t.Error("Expected error in strict mode when firewall is disabled with restrictions")
 		}
@@ -488,7 +488,7 @@ func TestCheckFirewallDisable(t *testing.T) {
 			Allowed: []string{"example.com"},
 		}
 
-		err := compiler.checkFirewallDisable(perms)
+		err := compiler.checkFirewallDisable(compiler.effectiveStrictMode(), perms)
 		if err != nil {
 			t.Errorf("Expected no error when firewall config is nil, got: %v", err)
 		}

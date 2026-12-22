@@ -155,7 +155,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *strings.Builder, data
 	return bindings, nil
 }
 
-func (c *compilerInputs) usesInlinePrompt() bool {
+func (c *resolver) usesInlinePrompt() bool {
 	return c.inlinePrompt || c.stringInput
 }
 

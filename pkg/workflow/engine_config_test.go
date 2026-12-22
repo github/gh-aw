@@ -920,7 +920,7 @@ Write a haiku and say Done.
 
 	// Within the activation job (same job as the pick-experiment step), the info step must
 	// read the step output directly since a job cannot reference its own outputs via needs.
-	assert.Contains(t, lock, `GH_AW_INFO_MODEL: "${{ steps.pick-experiment.outputs.model }}"`)
+	assert.Contains(t, lock, `GH_AW_INFO_MODEL: ${{ steps.pick-experiment.outputs.model }}`)
 
 	// The pick-experiment step must run before the info step, otherwise its output is not
 	// yet available and the resolved model would be empty at run time.
@@ -970,7 +970,7 @@ Write a haiku and say Done.
 	lock := string(lockFile)
 
 	assert.False(t, containsInNonCommentLines(lock, "experiments.model }}"), "the raw experiments.model expression must be rewritten")
-	assert.Contains(t, lock, `GH_AW_INFO_MODEL: "${{ steps.pick-experiment.outputs.model }}"`)
+	assert.Contains(t, lock, `GH_AW_INFO_MODEL: ${{ steps.pick-experiment.outputs.model }}`)
 	assert.Contains(t, lock, "ANTHROPIC_MODEL: ${{ needs.activation.outputs.model }}")
 	assert.Contains(t, lock, `GH_AW_ENGINE_MODEL: "${{ needs.activation.outputs.model }}"`)
 }
@@ -1001,11 +1001,11 @@ model: copilot/auto
 		t.Fatalf("ReadFile lock file failed: %v", err)
 	}
 	lock := string(lockFile)
-	assert.Contains(t, lock, "GH_AW_LLM_PROVIDER: github")
+	assert.Contains(t, lock, "GH_AW_LLM_PROVIDER: \"github\"")
 	assert.Contains(t, lock, "COPILOT_GITHUB_TOKEN: ${{ github.token }}")
-	assert.Contains(t, lock, constants.CopilotBYOKDummyAPIKeyEnvVar+": "+constants.CopilotBYOKDummyAPIKey)
+	assert.Contains(t, lock, constants.CopilotBYOKDummyAPIKeyEnvVar+": \""+constants.CopilotBYOKDummyAPIKey+"\"")
 	assert.Contains(t, lock, `export CODEX_API_KEY="$`+constants.CopilotBYOKDummyAPIKeyEnvVar+`"`)
-	assert.Contains(t, lock, "GH_AW_MODEL_ROUTING: 1")
+	assert.Contains(t, lock, "GH_AW_MODEL_ROUTING: \"1\"")
 	assert.NotContains(t, lock, "secrets.CODEX_API_KEY")
 	assert.NotContains(t, lock, "secrets.OPENAI_API_KEY")
 }

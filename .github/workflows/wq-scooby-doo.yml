@@ -75,12 +75,12 @@ jobs:
 
       - name: Setup Scripts
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Work Queue Dispatcher (scooby-doo)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/wq-scooby-doo.yml@${{ github.ref }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
 
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"

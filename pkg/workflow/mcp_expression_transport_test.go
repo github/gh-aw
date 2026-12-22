@@ -60,7 +60,7 @@ func TestDocumentedAzureMCPWorkloadIdentityCompiles(t *testing.T) {
 	require.Len(t, env, 1)
 	assert.Contains(t, compiled, placeholder+`:/run/azure-oidc:ro`)
 	for key := range env {
-		assert.Contains(t, compiled, key+`: "${{ steps.azure-mcp-oidc.outputs.token-dir }}"`)
+		assert.Contains(t, compiled, key+`: ${{ steps.azure-mcp-oidc.outputs.token-dir }}`)
 		assert.Contains(t, compiled, "MCP_GATEWAY_ALLOWED_MOUNT_ROOTS=\"${"+key+"}:ro,")
 	}
 }

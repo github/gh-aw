@@ -53,7 +53,7 @@ func TestBundledDetectionPreservesImportedBuiltinPrefixes(t *testing.T) {
 				require.Contains(t, job, `stage_threat_detection_runtime.cjs" `+id)
 				require.Contains(t, job, id+"_harness.cjs")
 				require.Contains(t, job, "Prepare private engine")
-				require.Contains(t, job, "GH_AW_ENGINE_VERSION: 1.2.3")
+				require.Contains(t, job, `GH_AW_ENGINE_VERSION: "1.2.3"`)
 				require.Contains(t, job, "Validate and publish detector candidate")
 			})
 		}

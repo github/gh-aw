@@ -794,7 +794,7 @@ func (jm *JobManager) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
 
 // extractJobsFromFrontmatter extracts job configuration from frontmatter
 // This now uses the structured extraction helper for consistency
-func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
+func (c *resolver) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
 	return ExtractMapField(frontmatter, "jobs")
 }
 

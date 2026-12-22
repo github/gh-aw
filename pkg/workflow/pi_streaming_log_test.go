@@ -64,7 +64,7 @@ func TestCompilePiStreamingLogPaths(t *testing.T) {
 					assert.Contains(t, execution, "/"+driver)
 				}
 				summary := extractWorkflowStepByName(t, lock, "Parse agent logs for step summary")
-				assert.Contains(t, summary, "GH_AW_AGENT_OUTPUT: "+parserLog)
+				assert.True(t, containsEnvValue(summary, "GH_AW_AGENT_OUTPUT", parserLog))
 				upload := extractWorkflowStepByName(t, lock, "Upload agent artifacts")
 				assert.Contains(t, upload, artifactLog)
 				assert.Equal(t, constants.TmpSandboxAgentLogsDir+"pi-streaming.jsonl", PiStreamingLogFile)

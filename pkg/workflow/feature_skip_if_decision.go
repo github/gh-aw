@@ -7,7 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 )
 
-func (c *Compiler) resolveSkipIfDecision(
+func (c *resolver) resolveSkipIfDecision(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	engine CodingAgentEngine,

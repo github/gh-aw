@@ -636,10 +636,10 @@ func TestGenerateUnifiedPromptCreationStep_NoBuiltinSections(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_TrialMode tests that trial mode note is included in built-in prompts
 func TestGenerateUnifiedPromptCreationStep_TrialMode(t *testing.T) {
-	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{buildSettings: buildSettings{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{resolver: resolver{buildSettings: buildSettings{
 		trialMode:            true,
 		trialLogicalRepoSlug: "test-org/test-repo",
-	}}})
+	}}}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),

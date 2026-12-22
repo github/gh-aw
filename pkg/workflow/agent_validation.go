@@ -166,7 +166,7 @@ func (c *compilerInputs) validateContextWindowSupport(engineConfig *EngineConfig
 }
 
 // validateMaxContinuationsSupport validates that max-continuations is only used with engines that support this feature
-func (c *Compiler) validateMaxContinuationsSupport(engineConfig *EngineConfig, engine CodingAgentEngine) error {
+func (c *resolver) validateMaxContinuationsSupport(engineConfig *EngineConfig, engine CodingAgentEngine) error {
 	hasMaxContinuations := engineConfig != nil && engineConfig.MaxContinuations != 0
 
 	if hasMaxContinuations {
@@ -242,7 +242,7 @@ func (c *Compiler) validateUniversalLLMConsumerModel(frontmatter map[string]any,
 	return c.validateUniversalLLMConsumerModelConfig(engineConfig, model, engine)
 }
 
-func (c *Compiler) validateUniversalLLMConsumerModelConfig(engineConfig *EngineConfig, model string, engine CodingAgentEngine) error {
+func (c *resolver) validateUniversalLLMConsumerModelConfig(engineConfig *EngineConfig, model string, engine CodingAgentEngine) error {
 	behaviorEngine, ok := engine.(*BehaviorDefinedEngine)
 	if !ok || !behaviorEngine.usesUniversalLLMConsumer() {
 		return nil
@@ -261,7 +261,7 @@ func (c *Compiler) validateUniversalLLMConsumerModelConfig(engineConfig *EngineC
 
 // validateCopilotWebToolsSupport uses the resolved engine configuration so imported
 // SDK settings are honored. Native web tools are unavailable in offline BYOK mode.
-func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data *WorkflowData) error {
+func (c *resolver) validateCopilotWebToolsSupport(engine CodingAgentEngine, data *WorkflowData) error {
 	claudeOnCopilot := engine.GetID() == string(constants.ClaudeEngine) && claudeUsesCopilotInference(data)
 	if engine.GetID() != string(constants.CopilotEngine) && !claudeOnCopilot {
 		return nil
@@ -280,7 +280,7 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 }
 
 // validateWebSearchSupport validates that web-search tool is only used with engines that support this feature
-func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngine) {
+func (c *resolver) validateWebSearchSupport(tools *Tools, engine CodingAgentEngine) {
 	if tools.WebSearch == nil && !tools.IsDisabled("web-search") {
 		return
 	}
@@ -300,7 +300,7 @@ func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngi
 
 // validateBareModeSupport validates that bare mode is only used with engines that support this feature.
 // Emits a warning and has no effect on engines that do not support bare mode.
-func (c *Compiler) validateBareModeSupport(engineConfig *EngineConfig, engine CodingAgentEngine) {
+func (c *resolver) validateBareModeSupport(engineConfig *EngineConfig, engine CodingAgentEngine) {
 	if engineConfig == nil || !engineConfig.Bare {
 		// bare mode not requested, no validation needed
 		return
@@ -322,7 +322,7 @@ func (c *Compiler) validateBareModeSupport(engineConfig *EngineConfig, engine Co
 //
 // Engines that do not map these configurations to their own CLI syntax silently ignore them,
 // creating the dangerous illusion of restriction where none exists.
-func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine CodingAgentEngine) error {
+func (c *resolver) validateBashCommandAllowlistSupport(tools *Tools, engine CodingAgentEngine) error {
 	capabilities := engine.GetCapabilities()
 	if capabilities.BashCommandAllowlist {
 		return nil
