@@ -642,6 +642,7 @@ import-schema:
     description: Actions secret containing base64(account-email:unscoped-api-token) for the direct-site REST reader, without the Basic prefix.
   site:
     type: string
+    pattern: ^https://[^/?#@\s]+/?$
     default: https://example.atlassian.net
     description: Exact approved Jira Cloud HTTPS site origin; replace the specimen before live use.
   cloud-ids:

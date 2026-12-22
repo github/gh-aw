@@ -205,3 +205,15 @@ func TestJiraMigrationEffectInputBoundaries(t *testing.T) {
 	_, err = plan.PrepareSafeOutput("add-comment", map[string]any{"issue": "APP-1", "text": strings.Repeat("x", 32767)})
 	require.NoError(t, err, "the exact declared comment bound must remain accepted")
 }
+
+func TestJiraMigrationRejectsNonOriginSite(t *testing.T) {
+	t.Parallel()
+	for _, site := range []string{`""`, "https://api.atlassian.com/ex/jira/00000000-0000-4000-8000-000000000001"} {
+		t.Run(site, func(t *testing.T) {
+			header := strings.Replace(jiraEmbeddedImport, "site: https://approved.atlassian.net", "site: "+site, 1)
+			_, _, _, err := parseJiraMigrationWorkflow(t, header+"safe-outputs:\n  jira-add-comment:\n")
+			require.ErrorContains(t, err, `'with' input "site" does not match its import-schema pattern`)
+			require.ErrorContains(t, err, "Expected: Exact approved Jira Cloud HTTPS site origin")
+		})
+	}
+}

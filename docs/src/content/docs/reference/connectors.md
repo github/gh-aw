@@ -808,12 +808,26 @@ targets are typed UUID arguments constrained by the resource arrays, never arbit
 `gh aw fix --write` adds connector imports for legacy Linear, Jira, and supported `ado-*` safe outputs.
 It renames supported `ado-*` selections to `azure-devops-*` and converts a single
 `linear-token: ${{ secrets.NAME }}` reference to the Linear import's `writer-secret: NAME`.
-Existing imports are reused; new ADO imports leave organization and project inputs empty for review
-instead of adopting specimen defaults. Missing Jira site and creation issue-type inputs, and missing
-ADO organization, project, project-name, and work-item targets, also remain empty for review; existing
-non-null bindings are preserved. The codemod does not install declarations, invent resource grants,
-or remove unsupported legacy options. Review each import's `with` or `inputs` bindings and credential
-names before compiling; missing grants remain fail-closed.
+Existing imports are reused; new ADO imports leave organization, project, project-name, and work-item
+inputs empty for review instead of adopting specimen defaults.
+
+Jira and Linear destinations are bound only from exact authored literals or reviewed import inputs:
+
+- **Jira**: `site` comes from an exact HTTPS-origin `JIRA_BASE_URL` literal. `projects`,
+  `issue-types`, and `issues` must already be granted on the import. If `JIRA_USER_EMAIL` or
+  `JIRA_API_TOKEN` is present, `rest-writer-secret` must name one secret containing
+  `base64(email:api-token)`.
+- **Linear**: lowercase UUID literals in `team-id`, `project-id`, or `target` become `teams`,
+  `projects`, or `issues` grants. Creation without a project becomes `linear-create-issue-in-team`,
+  and a single `title` or `body` update flag selects the matching sparse updater. Without
+  `linear-token`, the legacy `LINEAR_API_KEY` secret is bound to `writer-secret`.
+
+Otherwise, `gh aw fix` writes nothing and reports a guided error. The error lists each grant to review
+and includes an example import. This also applies to placeholders written by earlier releases. The
+codemod never reads `vars.*` or secrets, never substitutes connector specimen defaults, and never
+drops a legacy destination option. Do not copy `vars.LINEAR_TEAM_ID` into `create-team-secret`;
+that input names a secret for project-scoped trusted creation. `max`, `staged`, and `samples` are
+preserved. Workflows that already import a connector without legacy options are left unchanged.
 
 The create operation requires team, project, title, and body. The team-only creator omits the project.
 Updates replace both title and body, while sparse selectors replace one field. Explicit clearing uses
