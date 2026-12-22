@@ -1,10 +1,11 @@
 package workflow
 
 import (
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
 )
 
 func testSteps(t testing.TB, text string) stepList {

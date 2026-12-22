@@ -468,7 +468,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 					tt.data.Engine = &EngineConfig{}
 				}
 				tt.data.Engine.ID = engineID
-				tt.data.PreAgentSteps = "pre-agent-steps:\n  - name: Prepare extensions\n    run: echo prepare\n"
+				tt.data.PreAgentSteps = stepList{{"name": "Prepare extensions", "run": "echo prepare"}}
 				var yaml strings.Builder
 				compiler := newJobBuilderCompiler()
 				_, err := compiler.generateEngineInstallAndPreAgentSteps(compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
