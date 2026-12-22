@@ -55,6 +55,14 @@ func (origins *appTokenOrigins) record(jobName string, app *GitHubAppConfig, ste
 	(*origins)[appTokenStepKey{jobName: jobName, id: stepID, clientID: app.AppID, privateKey: app.PrivateKey}] = true
 }
 
+func (origins *appTokenOrigins) merge(other appTokenOrigins) {
+	if *origins == nil {
+		*origins = other
+		return
+	}
+	maps.Copy(*origins, other)
+}
+
 func (c *compilation) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
 	return c.buildAppTokenMintForJob(jobName, app, permissions, appTokenMintOptions{
 		name: stepName, id: stepID, fallbackRepoExpr: fallbackRepoExpr, ownerSourceRepository: ownerSourceRepository, conditions: conditions,

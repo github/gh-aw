@@ -10,6 +10,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
@@ -343,6 +345,18 @@ func TestFederatedAppTokenRecognizedWithCachedVersion(t *testing.T) {
 	// A version cached between jobs must not split the mints from their check.
 	compiler.actionCache.Set(appTokenAction, "v999.0.0", strings.Repeat("b", 40))
 	second := strings.Join(compiler.buildDailyAICAppTokenMintStep(app), "")
+	store := RepoMemoryEntry{ID: "default", GitHubApp: app}
+	repoJob, err := compiler.buildPushRepoMemoryJob(&WorkflowData{
+		DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
+		Tools:          &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{store}}}},
+	}, false)
+	require.NoError(t, err)
+	require.Equal(t, 2, strings.Count(strings.Join(repoJob.stepFragments(), ""), strings.Repeat("a", 40)), "both the ledger read and memory push must use the first mint pin")
+	require.NoError(t, compiler.jobManager.AddJob(repoJob))
+	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil, compiler.federatedAppTokenPin()))
+	level, _ := repoJob.ensurePermissions().Get(PermissionIdToken)
+	require.Equal(t, PermissionWrite, level)
+
 	for name, step := range map[string]string{"first": first, "second": second, "bundled": federatedAppTokenStep(t)} {
 		jobs := NewJobManager()
 		job := &Job{Name: name, steps: jobsteps.New([]string{step})}

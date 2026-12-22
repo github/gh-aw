@@ -15,20 +15,24 @@ const (
 )
 
 func (c *compilation) buildCommentMemoryAppTokenMintStep(data *WorkflowData, jobName, stepID string) []string {
+	steps, tokens := c.prepareCommentMemoryToken(data, jobName, stepID)
+	c.compileState.wildcardAppTokenSteps.merge(tokens)
+	return steps
+}
+
+func (c *compilation) prepareCommentMemoryToken(data *WorkflowData, jobName, stepID string) ([]string, appTokenOrigins) {
 	comment := data.EffectiveTools().Memory.Comment
 	if comment == nil || comment.GitHubApp == nil {
-		return nil
+		return nil, nil
 	}
-	fallbackRepoExpr, ownerSourceRepository := commentMemoryAppTokenRepository(data)
-	return c.buildGitHubAppTokenMintStepForJob(
-		jobName,
-		comment.GitHubApp,
-		permissions.NewIssuesWrite(),
-		fallbackRepoExpr,
-		ownerSourceRepository,
-		"Generate GitHub App token for comment-memory",
-		stepID,
-	)
+	fallback, owner := commentMemoryAppTokenRepository(data)
+	steps := c.renderAppTokenMint(comment.GitHubApp, permissions.NewIssuesWrite(), appTokenMintOptions{
+		name: "Generate GitHub App token for comment-memory", id: stepID,
+		fallbackRepoExpr: fallback, ownerSourceRepository: owner,
+	})
+	var tokens appTokenOrigins
+	tokens.record(jobName, comment.GitHubApp, stepID)
+	return steps, tokens
 }
 
 func commentMemoryAppTokenRepository(data *WorkflowData) (string, string) {
