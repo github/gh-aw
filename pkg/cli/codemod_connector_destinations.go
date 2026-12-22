@@ -187,6 +187,11 @@ func planJiraMigration(f *codemod.Frontmatter, imported bool, inputs map[string]
 		}
 		if !hasConnectorGrant(inputs, "issue-types") {
 			plan.block("issue-types", "[<Approved issue type name>]", "legacy jira-create-issue let the agent choose any issue type; bind the exact approved type names (the connector's Task specimen default is not applied)")
+		} else if slices.ContainsFunc(normalizeConnectorList(inputs["issue-types"]), func(item any) bool {
+			_, ok := authoredLiteral(item)
+			return !ok
+		}) {
+			plan.block("issue-types", "[<Approved issue type name>]", "issue-types must contain exact literal names, not runtime expressions")
 		}
 	}
 	existingWrites := slices.ContainsFunc(selected, func(output string) bool { return output != "jira-create-issue" })

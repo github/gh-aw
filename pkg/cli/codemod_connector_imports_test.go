@@ -393,6 +393,7 @@ func TestLegacyConnectorImportsCodemodDestinationBlockers(t *testing.T) {
 		{"jira conflict", "imports:\n  - uses: connector:jira\n    with: {site: 'https://other.atlassian.net', issues: []}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-add-comment:\n", "differs from legacy JIRA_BASE_URL"},
 		{"jira implicit credential", "safe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-add-comment:\n", "rest-writer-secret: legacy credentials are separate"},
 		{"jira mixed writes", "imports:\n  - uses: connector:jira\n    with: {site: '', projects: [APP], issue-types: [Task], rest-writer-secret: JIRA_WRITE}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-create-issue:\n  jira-add-comment:\n", "issues: legacy"},
+		{"jira runtime issue type", "imports:\n  - uses: connector:jira\n    with: {site: '', projects: [APP], issue-types: ['${{ vars.TYPE }}'], rest-writer-secret: JIRA_WRITE}\nsafe-outputs:\n  env: {JIRA_BASE_URL: 'https://acme.atlassian.net'}\n  jira-create-issue:\n", "issue-types must contain exact literal names"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			content := "---\n" + test.header + "---\nBody\n"
