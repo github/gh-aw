@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
@@ -103,8 +102,6 @@ func (c *Compiler) validateStrictDisableXPIA(features map[string]any) error {
 // validateStrictFirewall requires firewall to be enabled in strict mode for copilot and codex engines
 // when network domains are provided (non-wildcard).
 // In strict mode, ALL engines (regardless of LLM gateway support) disallow sandbox.agent: false.
-// Ecosystem-owned domains that are not specified as ecosystem identifiers emit a warning suggesting
-// the identifier form, but truly custom domains are allowed without error.
 func (c *compilerInputs) validateStrictFirewall(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) error {
 	if !c.effectiveStrictMode() {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping firewall validation")
@@ -115,63 +112,6 @@ func (c *compilerInputs) validateStrictFirewall(engineID string, networkPermissi
 	if sandboxConfig != nil && sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled {
 		strictModeValidationLog.Printf("sandbox.agent: false is set, refusing in strict mode")
 		return (sandbox.Config{Agent: &sandbox.AgentConfig{Disabled: true}}).ValidateStrictDisabled()
-	}
-
-	// In strict mode, suggest using ecosystem identifiers for domains that belong to known ecosystems
-	// This applies regardless of LLM gateway support
-	// Both ecosystem domains and truly custom domains are allowed, but we warn about ecosystem domains
-	if networkPermissions != nil && len(networkPermissions.Allowed) > 0 {
-		strictModeValidationLog.Printf("Validating network domains in strict mode for all engines")
-
-		// Check if allowed domains contain only known ecosystem identifiers or truly custom domains
-		// Track domains that belong to known ecosystems but are not specified as ecosystem identifiers
-		type domainSuggestion struct {
-			domain    string
-			ecosystem string // empty if no ecosystem found, non-empty if domain belongs to known ecosystem
-		}
-		var ecosystemDomainsNotAsIdentifiers []domainSuggestion
-
-		for _, domain := range networkPermissions.Allowed {
-			// Skip wildcards (handled below)
-			if domain == "*" {
-				continue
-			}
-
-			// Check if this is a known ecosystem identifier using a direct map lookup
-			// to avoid the allocation, copy, and sort that getEcosystemDomains incurs.
-			if isKnownEcosystemIdentifier(domain) {
-				// This is a known ecosystem identifier - allowed in strict mode
-				strictModeValidationLog.Printf("Domain '%s' is a known ecosystem identifier", domain)
-				continue
-			}
-
-			// Not an ecosystem identifier - check if it belongs to any ecosystem
-			ecosystem := GetDomainEcosystem(domain)
-			strictModeValidationLog.Printf("Domain '%s' ecosystem: '%s'", domain, ecosystem)
-
-			if ecosystem != "" {
-				// This domain belongs to a known ecosystem but was not specified as an ecosystem identifier
-				// In strict mode, we suggest using ecosystem identifiers instead
-				ecosystemDomainsNotAsIdentifiers = append(ecosystemDomainsNotAsIdentifiers, domainSuggestion{domain: domain, ecosystem: ecosystem})
-			} else {
-				// This is a truly custom domain (not part of any known ecosystem) - allowed in strict mode
-				strictModeValidationLog.Printf("Domain '%s' is a truly custom domain, allowed in strict mode", domain)
-			}
-		}
-
-		if len(ecosystemDomainsNotAsIdentifiers) > 0 {
-			strictModeValidationLog.Printf("Engine '%s' has ecosystem domains not specified as identifiers in strict mode, emitting informational guidance", engineID)
-
-			// Build informational message with ecosystem suggestions
-			var suggestions []string
-			for _, ds := range ecosystemDomainsNotAsIdentifiers {
-				suggestions = append(suggestions, fmt.Sprintf("'%s' → '%s'", ds.domain, ds.ecosystem))
-			}
-
-			infoMsg := "recommend using ecosystem identifiers instead of individual domain names for better maintainability: " + strings.Join(suggestions, ", ")
-
-			c.emitDiagnostic(console.FormatInfoMessageStderr(infoMsg))
-		}
 	}
 
 	// Only apply firewall validation to copilot and codex engines
