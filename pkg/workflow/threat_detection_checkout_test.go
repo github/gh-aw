@@ -32,7 +32,8 @@ func (c *compilation) testReplaySteps(t *testing.T, data *WorkflowData) []string
 	t.Helper()
 	checkouts, err := c.detectionCheckouts(data)
 	require.NoError(t, err)
-	return c.renderDetectionCheckouts(data, checkouts)
+	steps, _ := c.renderDetectionCheckouts(data, checkouts)
+	return steps
 }
 
 func TestDetectionUsesAgentSelection(t *testing.T) {
@@ -94,7 +95,8 @@ func TestDetectionTrialAdditionalRefs(t *testing.T) {
 	require.NoError(t, err)
 	c := newJobBuilderCompiler()
 	require.Contains(t, c.captureCheckoutStateStep(selected), `GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH: "0"`)
-	steps := strings.Join(c.renderDetectionCheckouts(&WorkflowData{}, replay), "")
+	rendered, _ := c.renderDetectionCheckouts(&WorkflowData{}, replay)
+	steps := strings.Join(rendered, "")
 	require.Contains(t, steps, `GH_AW_CHECKOUT_DEPTH: "0"`)
 	require.Contains(t, steps, resolveGitHubToken(""))
 	require.NotContains(t, steps, "steps.agent.outputs.token")

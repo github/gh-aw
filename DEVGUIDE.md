@@ -1157,6 +1157,11 @@ graph LR
   be skipped. Runtime capture uses outcomes to record actual occupants,
   repositories and commits. Detection validates its own credentials and
   replays those commits, not setup commands or agent credentials.
+  Report direct detection dependencies from the inputs replay evaluates, not
+  from generated YAML. Detection reads the checkout target from the recorded
+  state, so it does not need the job that chose that target solely for that
+  choice. It still needs jobs that supply replay credentials, App repository
+  scope or the runtime repository allowlist.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.

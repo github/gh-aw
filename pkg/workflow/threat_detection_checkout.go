@@ -79,10 +79,11 @@ func (c *compilerInputs) captureCheckoutStateStep(checkouts []detectionCheckout)
 
 // Detection uses the same checkout generators as the agent, with immutable HEADs
 // and without the safe_outputs job's credential-persistence mode.
-func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []detectionCheckout) []string {
+func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []detectionCheckout) ([]string, []string) {
 	if c.getActionPin("actions/checkout") == "" {
-		return nil
+		return nil, nil
 	}
+	inputs := []string{"${{ " + detectionPatchCondition + " }}"}
 	state := "fromJSON(steps.detection_checkout_state.outputs.state || '{}')"
 	steps := []string{fmt.Sprintf("      - name: Validate agent checkout state\n        if: %s\n        continue-on-error: true\n        id: detection_checkout_state\n        uses: %s\n        env:\n          GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}\n        with:\n          script: |\n            const { validate } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const state = validate(process.env.GH_AW_CHECKOUT_STATE);\n            core.setOutput('state', state);\n            core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);\n", detectionPatchCondition, c.getActionPin("actions/github-script"))}
 	for _, checkout := range checkouts {
@@ -119,8 +120,20 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 			mint := c.buildAppTokenMintForJob("detection", entry.GitHubApp, permissions, opts)
 			steps = append(steps, collapseYAMLLinesIntoSteps(mint)...)
 		}
+		// The App's missing-key guard reads the same credentials as the mint.
+		if app := entry.GitHubApp; app != nil {
+			inputs = append(inputs, app.AppID, app.Owner)
+			if !app.WorkloadFederation {
+				inputs = append(inputs, app.PrivateKey)
+			}
+			inputs = append(inputs, app.Repositories...)
+		}
+		inputs = append(inputs, dynamicCheckoutToken(&entry, checkout.index, false, ""), entry.Submodules)
+		inputs = append(inputs, entry.SparsePatterns...)
 		var replay []string
 		if entry.Multi {
+			inputs = append(inputs, entry.Path)
+			inputs = append(inputs, entry.AllowedRepos...)
 			entry.CleanCreds = false
 			entry.FetchRefs = nil // Replay captured objects; never resolve mutable branch names again.
 			opts := dynamicCheckoutOptions{detectionState: "${{ toJSON(" + snapshot + ") }}", replay: present}
@@ -134,7 +147,7 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 	// Missing objects are reported by artifact preparation under its configured
 	// continue-on-error policy. Credential verification is always mandatory.
 	cleanup := "      - name: Verify detection checkout credentials\n        id: detection_checkout_credentials\n        if: always()\n" + checkoutCredentialsRunBlock()
-	return append(steps, cleanup)
+	return append(steps, cleanup), extractNeedsJobReferencesFromPrompt(strings.Join(inputs, "\n"))
 }
 
 // Use the shared checkout inputs, then restore captured refs without interpolating
