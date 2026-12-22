@@ -89,7 +89,7 @@ func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *reso
 func (c *Compiler) acceptResolution(r *resolver) {
 	c.report.AddFileContribution(r.report.FileContribution)
 	c.report.Diagnostics = append(c.report.Diagnostics, r.report.Diagnostics...)
-	c.finishReads(&r.workflowReads)
+	c.finishOperation(&r.operation)
 }
 
 func (c *Compiler) parseWorkflowFile(resolver *resolver) (*WorkflowData, error) {

@@ -287,7 +287,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := engines.validateReleaseIntegrityPins(runtimeData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.validateEngineReleaseCooldowns(engines, runtimeData, markdownPath); err != nil {
+	if err := c.settings.validateEngineReleaseCooldowns(engines, runtimeData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateExperimentalSubagentModels(workflowData); err != nil {

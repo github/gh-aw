@@ -29,7 +29,7 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 	if err != nil {
 		return "", err
 	}
-	defer c.finishReads(&build.settings.workflowReads)
+	defer c.finishOperation(&build.settings)
 	return build.compileToYAML(workflowData)
 }
 

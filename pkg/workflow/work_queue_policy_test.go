@@ -90,13 +90,13 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 		}
 	}
 	compiler := NewCompiler()
-	require.NoError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("worker"), markdownPath))
+	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher("worker"), markdownPath))
 	require.True(t, compiler.ReadOtherWorkflow())
-	require.EqualError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("ordinary"), markdownPath),
+	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("ordinary"), markdownPath),
 		"work-queue: approved target \"ordinary\" must declare tools.work-queue.worker: true; ordinary delegated workflows have no Claim-scoped delivery adapter")
-	require.EqualError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("../outside"), markdownPath),
+	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("../outside"), markdownPath),
 		"work-queue: approved worker \"../outside\": invalid workflow name '../outside' (path traversal not allowed)")
-	require.EqualError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("generated"), markdownPath),
+	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("generated"), markdownPath),
 		"work-queue: approved worker \"generated\" requires compiler-managed workflow source")
 }
 
@@ -438,7 +438,7 @@ func TestWorkQueueWorkerDiscoveryWithSplitImportedBackoff(t *testing.T) {
 		Tools:       &ToolsConfig{WorkQueue: workQueuePolicySlice()},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
-	require.NoError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher, dispatcherPath))
+	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher, dispatcherPath))
 }
 
 func TestWorkQueueDecodeErrorSurvivesInterleavedParse(t *testing.T) {

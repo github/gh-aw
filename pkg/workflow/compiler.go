@@ -120,7 +120,6 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
 	settings := c.bindBuildSettings(workflowData, file)
-	c.ensureEngineReleaseCache()
 	build := c.newBuild(file, settings, engines)
 	build.settings.stringInput = c.stringInput || (workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual())
 	build.settings.importCache = c.getSharedImportCache().WithContext(file.ctx)
@@ -148,9 +147,12 @@ func (c *Compiler) newBuild(file fileInputs, settings buildSettings, engines eng
 
 // Include observations go to the worker's recorder. Direct reads also count
 // when validation fails, before there is a result to return.
-func (c *Compiler) finishReads(reads *workflowReadRecorder) {
+func (c *Compiler) finishOperation(op *operation) {
+	if c.engineReleaseCache == nil {
+		c.engineReleaseCache = op.engineReleaseCache
+	}
 	c.activeImports = nil
-	c.workflowReads = *reads
+	c.workflowReads = op.workflowReads
 	c.collectWorkflowReads()
 }
 
@@ -241,7 +243,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	c.compileState.features.queue = queue
-	if err := c.validateWorkQueueTargets(workflowData, markdownPath); err != nil {
+	if err := c.settings.validateWorkQueueTargets(workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := c.validateRequestContinuationRoute(workflowData, markdownPath); err != nil {
@@ -716,7 +718,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	if err != nil {
 		return nil, err
 	}
-	defer c.finishReads(&build.settings.workflowReads)
+	defer c.finishOperation(&build.settings)
 	lockFile := filepath.Clean(stringutil.MarkdownToLockFile(file.path))
 	build.priorManifest, build.priorKnown = c.priorManifests[lockFile]
 	result, err := build.compileFile(workflowData, output)
