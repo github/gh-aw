@@ -140,7 +140,7 @@ func setupParentSpanNeedsExpr(upstreamJob constants.JobName) string {
 
 type setupRequirements struct {
 	actionsCheckout bool
-	telemetryOIDC   bool
+	telemetryOIDC   bool // Direct OTLP mint or exchange only. App federation has its own grant.
 }
 
 type preparedJobSteps struct {

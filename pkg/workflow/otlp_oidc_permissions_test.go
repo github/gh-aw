@@ -122,6 +122,39 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	app := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
 	require.Contains(t, strings.Join(app.steps, ""), "create-github-app-token")
 	require.False(t, app.requirements.telemetryOIDC)
+	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.OTLP_CLIENT_ID }}", WorkloadFederation: true}
+	federated := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+	require.Contains(t, strings.Join(federated.steps, ""), "create-github-app-token")
+	require.False(t, federated.requirements.telemetryOIDC, "App federation grants its own token independently of direct telemetry")
+}
+
+func TestSetupRequirementsDevAgentPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name, features string
+		checkout       bool
+	}{
+		{"local", "", true},
+		{"remote", "features:\n  action-tag: v1.2.3\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewCompiler(WithVersion("v1.0.0"))
+			c.actionMode = ActionModeDev
+			const path = "agent.md"
+			source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\npermissions: {}\n" + tc.features + "---\nRun the task.\n"
+			data, err := c.ParseWorkflowString(source, path)
+			require.NoError(t, err)
+			lock, err := c.CompileToYAML(data, path)
+			require.NoError(t, err)
+			agent := lockJobs(t, lock)["agent"]
+			require.NotNil(t, agent)
+			require.Equal(t, tc.checkout, strings.Contains(extractJobSection(lock, "agent"), "Checkout actions folder"))
+			want := map[string]any{}
+			if tc.checkout {
+				want["contents"] = "read"
+			}
+			require.Equal(t, want, agent["permissions"])
+		})
+	}
 }
 
 // TestOTLPOIDCAudienceAllJobsHaveIDTokenWrite is a regression test for the bug where
