@@ -165,8 +165,9 @@ func runUpgradeForRepos(ctx context.Context, targets []string, opts upgradeOptio
 }
 
 func runUpgradeForRepoWithHost(host string, upgrade func() error) (err error) {
-	previousEnvHost, hadEnvHost := os.LookupEnv("GH_HOST")
-	if err := os.Setenv("GH_HOST", host); err != nil {
+	// Both gh subprocesses and in-process host selection must use the target host.
+	previousEnvHost, hadEnvHost := os.LookupEnv("GH_HOST") //nolint:osgetenvlibrary
+	if err := os.Setenv("GH_HOST", host); err != nil {     //nolint:ossetenvlibrary
 		return fmt.Errorf("setting GH_HOST to %s: %w", host, err)
 	}
 	previousDefaultHost := ghcli.DefaultHost()
@@ -175,9 +176,9 @@ func runUpgradeForRepoWithHost(host string, upgrade func() error) (err error) {
 		ghcli.SetDefaultGHHost(previousDefaultHost)
 		var restoreErr error
 		if hadEnvHost {
-			restoreErr = os.Setenv("GH_HOST", previousEnvHost)
+			restoreErr = os.Setenv("GH_HOST", previousEnvHost) //nolint:ossetenvlibrary
 		} else {
-			restoreErr = os.Unsetenv("GH_HOST")
+			restoreErr = os.Unsetenv("GH_HOST") //nolint:ossetenvlibrary
 		}
 		if restoreErr != nil {
 			err = errors.Join(err, fmt.Errorf("restoring GH_HOST: %w", restoreErr))
