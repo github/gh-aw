@@ -404,7 +404,7 @@ func TestCacheMemoryStepsIncludeGitSetup(t *testing.T) {
 	data.Tools.Memory = memory.Config{Cache: cacheMemoryConfig}
 
 	var builder strings.Builder
-	generateCacheMemorySteps(&builder, data)
+	newJobBuilderCompiler().generateCacheMemorySteps(&builder, data)
 	output := builder.String()
 
 	assert.Contains(t, output, "Setup cache-memory git repository",
@@ -443,7 +443,7 @@ func TestCacheMemoryStepsIntegrityAwareKey(t *testing.T) {
 	data.Tools.Memory = memory.Config{Cache: cacheMemoryConfig}
 
 	var builder strings.Builder
-	generateCacheMemorySteps(&builder, data)
+	newJobBuilderCompiler().generateCacheMemorySteps(&builder, data)
 	output := builder.String()
 
 	// Key should start with "memory-unapproved-" followed by an 8-char hash
@@ -478,7 +478,7 @@ func TestCacheMemoryStepsNoPolicy(t *testing.T) {
 	data.Tools.Memory = memory.Config{Cache: cacheMemoryConfig}
 
 	var builder strings.Builder
-	generateCacheMemorySteps(&builder, data)
+	newJobBuilderCompiler().generateCacheMemorySteps(&builder, data)
 	output := builder.String()
 
 	assert.Contains(t, output, "key: memory-none-nopolicy-",
@@ -669,7 +669,7 @@ func TestCacheMemorySteps_PreAgentSanitizationEnvVar(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	generateCacheMemorySteps(&builder, data)
+	newJobBuilderCompiler().generateCacheMemorySteps(&builder, data)
 	output := builder.String()
 
 	assert.Contains(t, output, "GH_AW_ALLOWED_EXTENSIONS: '.json:.md:.txt'",
@@ -716,7 +716,7 @@ func TestCacheMemorySteps_NoExtensionsNoSanitizationEnvVar(t *testing.T) {
 			}
 
 			var builder strings.Builder
-			generateCacheMemorySteps(&builder, data)
+			newJobBuilderCompiler().generateCacheMemorySteps(&builder, data)
 			output := builder.String()
 
 			assert.Contains(t, output, "Setup cache-memory git repository",

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -269,6 +270,28 @@ func TestFederatedAppTokenRequiresAgentSandboxOIDCExclusion(t *testing.T) {
 	} {
 		job := &Job{Name: "agent"}
 		require.ErrorContains(t, validateFederatedAppTokenMint(job, data), "enabled AWF sandbox")
+	}
+}
+
+func TestFederatedAppTokenRecognizedWithCachedVersion(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	compiler.actionCache = actioncache.NewActionCache("")
+	compiler.actionResolver = actioncache.NewActionResolver(compiler.actionCache)
+	compiler.actionCache.Set(appTokenAction, "v998.0.0", strings.Repeat("a", 40))
+	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
+	first := strings.Join(compiler.buildActivationAppTokenMintStep(app, nil), "")
+	require.Contains(t, first, strings.Repeat("a", 40))
+
+	// A version cached between jobs must not split the mints from their check.
+	compiler.actionCache.Set(appTokenAction, "v999.0.0", strings.Repeat("b", 40))
+	second := strings.Join(compiler.buildDailyAICAppTokenMintStep(app), "")
+	for name, step := range map[string]string{"first": first, "second": second, "bundled": federatedAppTokenStep(t)} {
+		jobs := NewJobManager()
+		job := &Job{Name: name, Steps: []string{step}}
+		require.NoError(t, jobs.AddJob(job))
+		require.NoError(t, jobs.wireCreateTokenJobs(nil, compiler.federatedAppTokenPin()))
+		level, _ := job.ensurePermissions().Get(PermissionIdToken)
+		assert.Equal(t, PermissionWrite, level, name)
 	}
 }
 
