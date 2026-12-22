@@ -180,6 +180,7 @@ function sessionFile(name, outcome, { number, generation, engine = "copilot" }) 
     receipt,
   ];
   if (outcome) events.unshift({ type: "routing.observation", data: outcome === "skip" ? { outcome, reason: "infrastructure" } : { outcome }, provenance: { component: "collector", phase: "conclusion" } });
+  if (outcome === "failure") events.push({ type: "eval.result", data: { id: "routing_environment", answer: "NO" }, provenance: { component: "eval", phase: "evals" } });
   const file = path.join(root, `${name}.jsonl`);
   fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
   return file;
@@ -2312,7 +2313,7 @@ describe("routing history writer parity between full agent artifact and fallback
       agentOutput: { items: [], errors: [] },
       sessionEvents: [{ type: "assistant.refusal", data: { reason: "content_filter", content: "Refused" } }],
       expectedObservation: { outcome: "failure" },
-      expectedLine: { outcome: "failure", counted: true, note: null },
+      expectedLine: { outcome: "failure", counted: false, note: "no_verdict" },
     },
     {
       name: "failed agent with agentic_engine_timeout in agent-errors.jsonl",
@@ -2408,7 +2409,7 @@ describe("routing history writer parity between full agent artifact and fallback
         agentResult: "failure",
         agentOutput: { items: [], errors: [] },
         sessionEvents: [{ type: "assistant.refusal", data: { reason: "content_filter", content: "Refused" } }],
-        expectedLine: { mode: "live", role: "test", outcome: "failure", counted: true, note: null },
+        expectedLine: { mode: "live", role: "test", outcome: "failure", counted: false, note: "no_verdict" },
       },
     ];
 

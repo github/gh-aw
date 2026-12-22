@@ -401,7 +401,7 @@ async function main() {
     const { id, text } = question;
     let evidence = writeEvalsExecutionEvidence("started");
     const result = { id, question: text, runid: evidence.run_id, run_attempt: evidence.run_attempt };
-    if (question.answer) {
+    if (question.answer !== undefined) {
       fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify({ ...result, answer: question.answer, timestamp: new Date().toISOString() }) + "\n");
       return;
     }

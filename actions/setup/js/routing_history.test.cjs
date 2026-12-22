@@ -47,11 +47,13 @@ function project(state) {
 }
 
 describe("routing history oracle vectors", () => {
+  // The oracle predates environment grading; its failures represent known model losses.
+  const graded = run => (run.observation?.outcome === "failure" ? { environment: "NO", ...run } : run);
   it.each(vectors.timelines.map(timeline => [timeline.name, timeline]))("replays the %s timeline", (_name, timeline) => {
     let state = timeline.initial.state;
     let runs = [];
     timeline.steps.forEach((step, index) => {
-      const result = applyRun(state, runs, step.run);
+      const result = applyRun(state, runs, graded(step.run));
       expectSame(result.lines, step.lines, `${timeline.name}[${index}].lines`);
       expectSame(project(result.state), step.state, `${timeline.name}[${index}].state`);
       state = result.state;
@@ -62,7 +64,7 @@ describe("routing history oracle vectors", () => {
 
   it.each(vectors.cases.filter(vector => vector.run).map(vector => [vector.name, vector]))("%s", (_name, vector) => {
     const before = structuredClone(vector.state);
-    const result = applyRun(vector.state, vector.runs, vector.run, { bounds: vector.bounds });
+    const result = applyRun(vector.state, vector.runs, graded(vector.run), { bounds: vector.bounds });
     expectSame(result.state, vector.expect.state);
     expectSame(result.lines, vector.expect.lines, "lines");
     if (vector.expect.runs) expectSame(trimRuns([...vector.runs, ...result.lines], vector.bounds), vector.expect.runs, "runs");
