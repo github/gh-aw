@@ -11,7 +11,7 @@ func TestValidateMCPScriptDependencies(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("valid dependencies", func(t *testing.T) {
-		err := compiler.validateMCPScriptDependencies(&WorkflowData{
+		err := compiler.standaloneSteps().validateMCPScriptDependencies(&WorkflowData{
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"js-tool": {
@@ -39,7 +39,7 @@ func TestValidateMCPScriptDependencies(t *testing.T) {
 	})
 
 	t.Run("invalid dependency name", func(t *testing.T) {
-		err := compiler.validateMCPScriptDependencies(&WorkflowData{
+		err := compiler.standaloneSteps().validateMCPScriptDependencies(&WorkflowData{
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"fetch-url": {
@@ -58,7 +58,7 @@ func TestValidateMCPScriptDependencies(t *testing.T) {
 	})
 
 	t.Run("floating dependency rejected", func(t *testing.T) {
-		err := compiler.validateMCPScriptDependencies(&WorkflowData{
+		err := compiler.standaloneSteps().validateMCPScriptDependencies(&WorkflowData{
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"fetch-url": {

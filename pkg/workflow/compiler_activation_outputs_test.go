@@ -27,12 +27,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		assert.Contains(t, ctx.activationNeeds, "custom_token",
 			"activation job must depend on custom_token referenced in engine.env")
@@ -58,12 +58,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		assert.Contains(t, ctx.activationNeeds, "custom_token",
 			"activation job must depend on custom_token referenced via case() in engine.env")
@@ -84,12 +84,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: true,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		assert.Contains(t, ctx.activationNeeds, "token_provider",
 			"activation job must depend on token_provider referenced in engine.env (with pre_activation)")
@@ -114,12 +114,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		assert.NotContains(t, ctx.activationNeeds, "custom_token",
 			"custom_token with explicit needs must not be re-added to activation dependencies")
@@ -142,12 +142,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		assert.NotContains(t, ctx.activationNeeds, "some_job",
 			"some_job must NOT be in activation needs when not referenced in engine.env")
@@ -169,12 +169,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		assert.NotContains(t, ctx.activationNeeds, "prepare",
 			"agent-only engine.env overrides should not force prepare before activation")
@@ -193,12 +193,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			Jobs: map[string]any{},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		assert.Empty(t, ctx.activationNeeds,
 			"built-in job references in engine.env should not be added to activation needs")
@@ -212,13 +212,13 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: false,
 		}
 
 		assert.NotPanics(t, func() {
-			c.configureActivationNeedsAndCondition(ctx)
+			c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 		})
 	})
 
@@ -239,12 +239,12 @@ func TestConfigureActivationNeedsAndCondition_EngineEnvJobReferences(t *testing.
 			},
 		}
 		ctx := &activationJobBuildContext{
-			inputs:           c.builderInputs(),
+			inputs:           c.standaloneSteps().builderInputs(),
 			data:             data,
 			preActivationJob: true,
 		}
 
-		c.configureActivationNeedsAndCondition(ctx)
+		c.standaloneSteps().configureActivationNeedsAndCondition(ctx)
 
 		count := 0
 		for _, n := range ctx.activationNeeds {

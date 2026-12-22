@@ -225,13 +225,13 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) 
 			scope := tokenperms.ParseScope(key)
 			if scope == "" {
 				msg := fmt.Sprintf("Unknown permission scope %q in tools.github.github-app.permissions. Valid scopes include: members, organization-administration, team-discussions, organization-members, administration, etc.", key)
-				c.emitDiagnostic(console.FormatWarningMessage(msg))
+				c.settings.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			level := strings.ToLower(strings.TrimSpace(val))
 			if level != string(PermissionRead) && level != string(PermissionNone) {
 				msg := fmt.Sprintf("Unknown permission level %q for scope %q in tools.github.github-app.permissions. Valid levels are: read, none.", val, key)
-				c.emitDiagnostic(console.FormatWarningMessage(msg))
+				c.settings.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			permissions.Set(scope, PermissionLevel(level))
@@ -296,7 +296,7 @@ func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, tru
 	return blockedUsers, trustedUsers, approvalLabels
 }
 
-func (c *compilerInputs) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
 	githubToolMap := data.EffectiveTools().GitHub.ToMap()
 	if githubToolMap == nil {
 		githubConfigLog.Print("Skipping parse-guard-vars step: GitHub tool not enabled")

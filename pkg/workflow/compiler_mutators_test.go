@@ -182,7 +182,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
 	inventory.actions = []string{cached}
 
-	require.NoError(t, c.generateManifestHeader(&header, data, inventory))
+	require.NoError(t, c.standaloneSteps().generateManifestHeader(&header, data, inventory))
 	manifest, err := lockmanifest.Extract(header.String())
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
@@ -272,13 +272,13 @@ Body
 	pluginData := &WorkflowData{
 		Plugins: testPlugins("octo-org/canceled-plugin@v1"),
 	}
-	err = c.resolveFrontmatterPluginRefs(pluginData)
+	err = c.standaloneSteps().resolveFrontmatterPluginRefs(pluginData)
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
 	skillData := &WorkflowData{Skills: testSkills("octo-org/canceled-skill@v1")}
 	stderr := withCapturedStderr(t, func() {
-		c.resolveFrontmatterSkillRefs(skillData, "canceled.md")
+		c.standaloneSteps().resolveFrontmatterSkillRefs(skillData, "canceled.md")
 	})
 	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Skills.References[0].Skill)
 	assert.Contains(t, stderr, context.Canceled.Error())

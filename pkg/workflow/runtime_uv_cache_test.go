@@ -95,7 +95,7 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidation(t *testing.T) {
 			data := &WorkflowData{
 				Steps: testSteps(t, "steps:\n  - name: Custom uv setup\n    uses: astral-sh/setup-uv@v5\n    with:\n"+tt.with),
 			}
-			compiler := &Compiler{compilerInputs: compilerInputs{resolver: resolver{buildSettings: buildSettings{strictMode: tt.strictMode}}}}
+			compiler := &Compiler{resolver: resolver{operation: operation{buildSettings: buildSettings{strictMode: tt.strictMode}}}}
 
 			_, customSteps, _, err := compiler.standaloneSteps().prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps, agentCheckouts{})
 			if tt.expectError {

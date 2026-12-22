@@ -736,11 +736,11 @@ func TestEffectiveSafeUpdate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := &Compiler{compilerInputs: compilerInputs{resolver: resolver{buildSettings: buildSettings{fixedOptions: fixedOptions{approve: tt.approveFlag}}}}}
+			c := &Compiler{resolver: resolver{operation: operation{buildSettings: buildSettings{fixedOptions: fixedOptions{approve: tt.approveFlag}}}}}
 			data := &WorkflowData{
 				WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: tt.strictDisabled},
 			}
-			got := c.effectiveSafeUpdate(data)
+			got := c.standaloneSteps().effectiveSafeUpdate(data)
 			assert.Equal(t, tt.want, got, "effectiveSafeUpdate result")
 		})
 	}

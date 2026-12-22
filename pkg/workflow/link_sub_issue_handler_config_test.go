@@ -24,7 +24,7 @@ func TestLinkSubIssueHandlerConfigIncludesTarget(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	for _, step := range steps {
 		if !strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {

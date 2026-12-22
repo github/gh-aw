@@ -21,6 +21,7 @@ Resolve every link at the guidance repository/ref, not the target workflow's ref
 | User intent | Next action |
 | --- | --- |
 | Is the pushed fix healthy? | [Revision-aware health](debug-workflow-health.md); an older green run cannot verify a new patch. |
+| Work queue health, backlog, or stuck or failing Work | [Work queue playbook](debug-work-queue.md): ledger snapshot first, not fleet health or a run audit. |
 | Compile-only, including without Docker | [Development compilation](debug-compilation.md), not audit or dispatch. |
 | Endpoint/model errors or failed child under a green parent | [Model/engine checklist](debug-model-engine-misconfiguration.md) before model changes. |
 | Investigate a specific run/job/step | [Scoped audit](debug-evidence-triage.md#collect-existing-evidence), preserving the full URL. |

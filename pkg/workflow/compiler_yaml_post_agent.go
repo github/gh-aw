@@ -51,7 +51,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	if data.Engine != nil && data.Engine.Durable != nil {
 		paths = append(paths, constants.TmpGhAwDirSlash+"agent/durable-session.jsonl")
 	}
-	if hasSkillInventory(data, c.effectiveUseSamples(data)) {
+	if hasSkillInventory(data, c.settings.effectiveUseSamples(data)) {
 		paths = append(paths, constants.TmpGhAwDirSlash+"skill_inventory.json")
 	}
 
@@ -239,7 +239,7 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 	c.generateObservabilitySummary(yaml, data)
 }
 
-func (c *compilerInputs) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data *WorkflowData) {
 	if !isOTLPLocalTelemetryEnabled(data) {
 		return
 	}
@@ -369,7 +369,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// "Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under .../actions/setup".
 	// We add a restore checkout step (if: always()) as the final step so the post-step
 	// can always find action.yml and complete its /tmp/gh-aw cleanup.
-	if c.GetActionMode().IsDev() && checkoutMgr.HasExternalRootCheckout() {
+	if c.settings.GetActionMode().IsDev() && checkoutMgr.HasExternalRootCheckout() {
 		yaml.WriteString(c.generateRestoreActionsSetupStep())
 		compilerYamlLog.Print("Added restore actions folder step to agent job (dev mode with external root checkout)")
 	}
@@ -396,7 +396,7 @@ func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowD
 	}
 }
 
-func (c *compilerInputs) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
 	if !hasSandboxedAgentRunSteps(data) {
 		return
 	}

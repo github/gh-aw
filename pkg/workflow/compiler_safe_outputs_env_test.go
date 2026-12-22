@@ -176,7 +176,7 @@ func TestAddAllSafeOutputConfigEnvVars(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 			stepsContent := strings.Join(steps, "")
 
@@ -216,7 +216,7 @@ func TestStagedFlagOnlyAddedOnce(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	stepsContent := strings.Join(steps, "")
 
@@ -235,7 +235,7 @@ func TestNoEnvVarsWhenNoSafeOutputs(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	// Should not add any steps
 	assert.Empty(t, steps)
@@ -276,7 +276,7 @@ func TestStagedFlagWithTargetRepo(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 			stepsContent := strings.Join(steps, "")
 
@@ -304,7 +304,7 @@ func TestTrialModeOverridesStagedFlag(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	stepsContent := strings.Join(steps, "")
 
@@ -339,7 +339,7 @@ func TestEnvVarsWithMultipleSafeOutputTypes(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 
@@ -373,7 +373,7 @@ func TestEnvVarsWithNoStagedConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	stepsContent := strings.Join(steps, "")
 
@@ -396,7 +396,7 @@ func TestEnvVarFormatting(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 
@@ -473,7 +473,7 @@ func TestStagedFlagPrecedence(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 			stepsContent := strings.Join(steps, "")
 
@@ -504,7 +504,7 @@ func TestAddCommentsTargetRepoStagedBehavior(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	stepsContent := strings.Join(steps, "")
 
@@ -532,7 +532,7 @@ func TestAddLabelsTargetRepoStagedBehavior(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 
 	stepsContent := strings.Join(steps, "")
 
@@ -569,7 +569,7 @@ func TestStagedFlagForAllHandlerTypes(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 			stepsContent := strings.Join(steps, "")
 
 			assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED",
@@ -586,7 +586,7 @@ func TestStagedFlagForAllHandlerTypes(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addAllSafeOutputConfigEnvVars(&steps, workflowData)
+		compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
 		stepsContent := strings.Join(steps, "")
 
 		assert.NotContains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED",

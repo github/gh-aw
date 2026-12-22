@@ -67,7 +67,7 @@ func TestExternalDetectorSDKVersionMetadata(t *testing.T) {
 			if !strings.Contains(install, `install_copilot_cli.sh" `+tc.wantCLI+" ") {
 				t.Fatalf("Expected detector to install CLI version %q, got:\n%s", tc.wantCLI, install)
 			}
-			versions := compiler.collectEngineVersionsForMetadata(data)
+			versions := compiler.engines.collectEngineVersionsForMetadata(data)
 			if got := versions["copilot"]; got != tc.wantCLI {
 				t.Fatalf("Expected detector CLI version %q in metadata, got %q", tc.wantCLI, got)
 			}

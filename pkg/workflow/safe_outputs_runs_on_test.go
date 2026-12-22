@@ -455,7 +455,7 @@ func TestFormatFrameworkJobRunsOn(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.formatFrameworkJobRunsOn(tt.data)
+			result := compiler.standaloneSteps().formatFrameworkJobRunsOn(tt.data)
 			if result != tt.expectedRunsOn {
 				t.Errorf("formatFrameworkJobRunsOn() = %q, want %q", result, tt.expectedRunsOn)
 			}

@@ -86,7 +86,7 @@ func TestPrepareSafeJobStepsRejectsConcurrentAndOpaqueEnv(t *testing.T) {
 				normalizedName: "publish",
 				config:         &SafeJobConfig{Steps: []any{test.step}},
 			}
-			_, err := compiler.prepareSafeJobSteps(compiler.engineBinding, data, entry, false)
+			_, err := compiler.prepareSafeJobSteps(compiler.engines, data, entry, false)
 			require.ErrorContains(t, err, test.want)
 		})
 	}
@@ -311,7 +311,7 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 			safeJobs := parseSafeJobsConfig(map[string]any{
 				"notify": map[string]any{"runs-on": runsOn},
 			})
-			_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{
+			_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{
 				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 			}, false)
@@ -326,7 +326,7 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 
 func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.markdownPath = ".github/workflows/custom-finding.md"
+	c.settings.markdownPath = ".github/workflows/custom-finding.md"
 	data := &WorkflowData{
 		DisplayName: "Custom Finding",
 		TrackerID:   "tracking-123",
@@ -349,7 +349,7 @@ func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), data, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), data, false)
 	require.NoError(t, err)
 	job, exists := c.jobManager.GetJob("publish_finding")
 	require.True(t, exists)
@@ -474,7 +474,7 @@ func TestBuildSafeJobs(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -601,7 +601,7 @@ func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	require.NoError(t, err)
 
 	jobs := c.jobManager.GetAllJobs()
@@ -649,7 +649,7 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 				},
 			})
 
-			_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{
+			_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{
 				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 			}, false)
@@ -674,7 +674,7 @@ func TestBuildSafeJobsRejectsEmptyRunsOnObject(t *testing.T) {
 		},
 	})
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{
 		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}, false)
@@ -735,7 +735,7 @@ func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	require.NoError(t, err)
 
 	jobs := c.jobManager.GetAllJobs()
@@ -758,7 +758,7 @@ func TestBuildSafeJobsWithNoConfiguration(t *testing.T) {
 		DisplayName: "test-workflow",
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Errorf("Expected no error with no safe-jobs, got %v", err)
 	}
@@ -768,7 +768,7 @@ func TestBuildSafeJobsWithNoConfiguration(t *testing.T) {
 		Jobs: map[string]*SafeJobConfig{},
 	}
 
-	_, err = c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err = c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Errorf("Expected no error with empty safe-jobs, got %v", err)
 	}
@@ -807,7 +807,7 @@ func TestBuildSafeJobsWithoutCustomIfCondition(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -850,7 +850,7 @@ func TestBuildSafeJobsWithDashesInName(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -1129,7 +1129,7 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -1462,7 +1462,7 @@ func TestBuildSafeJobsRejectsInvalidArtifacts(t *testing.T) {
 	data.SafeOutputs.Jobs["publish"].ArtifactsError = errors.New("bad artifact")
 
 	c := newJobBuilderCompiler()
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), data, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), data, false)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "invalid artifacts for safe-job 'publish'")
 }

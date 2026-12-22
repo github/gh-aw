@@ -37,10 +37,10 @@ func (c *compilation) detectRuntimeRequirementsCached(workflowData *WorkflowData
 	}
 	cache := c.compileState.cache
 	if cache == nil {
-		return detectRuntimeRequirements(workflowData, c.version)
+		return detectRuntimeRequirements(workflowData, c.settings.version)
 	}
 	if !cache.runtimesReady {
-		cache.runtimeRequirements = detectRuntimeRequirements(workflowData, c.version)
+		cache.runtimeRequirements = detectRuntimeRequirements(workflowData, c.settings.version)
 		cache.runtimesReady = true
 	}
 	return cloneRuntimeRequirements(cache.runtimeRequirements)

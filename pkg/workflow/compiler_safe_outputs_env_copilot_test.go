@@ -25,7 +25,7 @@ func TestCopilotAssignmentEnvVarIsSet(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, data)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
 
 	// Join steps to search for the env var
 	stepsStr := strings.Join(steps, "")
@@ -50,7 +50,7 @@ func TestCopilotAssignmentEnvVarNotSetWithoutCopilot(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, data)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
 
 	// Join steps to search for the env var
 	stepsStr := strings.Join(steps, "")
@@ -74,7 +74,7 @@ func TestCopilotAssignmentEnvVarWithMixedAssignees(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, data)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
 
 	// Join steps to search for the env var
 	stepsStr := strings.Join(steps, "")
@@ -99,7 +99,7 @@ func TestCopilotAssignmentEnvVarWithNilAssignees(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, data)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
 
 	// Join steps to search for the env var
 	stepsStr := strings.Join(steps, "")
@@ -123,7 +123,7 @@ func TestCopilotAssignmentEnvVarWithEmptyAssignees(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, data)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
 
 	// Join steps to search for the env var
 	stepsStr := strings.Join(steps, "")
@@ -147,7 +147,7 @@ func TestCopilotAssignmentEnvVarSetForCreatePullRequestWithCopilotAssignee(t *te
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, data)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
 
 	stepsStr := strings.Join(steps, "")
 
@@ -171,7 +171,7 @@ func TestCopilotAssignmentEnvVarNotSetForCreatePullRequestWithoutCopilotAssignee
 	}
 
 	var steps []string
-	compiler.addAllSafeOutputConfigEnvVars(&steps, data)
+	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
 
 	stepsStr := strings.Join(steps, "")
 

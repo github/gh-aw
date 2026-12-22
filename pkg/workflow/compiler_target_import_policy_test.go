@@ -120,14 +120,14 @@ func TestSourceOnlyCallWorkflowImportedConstants(t *testing.T) {
 	c := NewAuthorizationVerificationCompiler(root)
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{Workflows: []string{"worker"}}}}
 	caller := filepath.Join(dir, "caller.md")
-	require.NoError(t, c.validateCallWorkflow(data, caller))
+	require.NoError(t, c.standaloneSteps().validateCallWorkflow(data, caller))
 	inputs, err := extractMDWorkflowCallInputs(target, c.getSharedImportCache())
 	require.NoError(t, err)
 	require.Equal(t, "hello", inputs["message"].(map[string]any)["default"])
 	tools, err := generateDynamicTools(new(workflowReadRecorder), data, caller, c.getSharedImportCache())
 	require.NoError(t, err)
 	require.NotEmpty(t, tools)
-	job, err := c.buildCallWorkflowJob(NewJobManager(), data, "worker", caller)
+	job, err := c.standaloneSteps().buildCallWorkflowJob(NewJobManager(), data, "worker", caller)
 	require.NoError(t, err)
 	require.Contains(t, job.With, "message")
 	require.Contains(t, c.getSharedImportCache().ResolvedLocalFiles(), filepath.Join(dir, "defaults.md"))
@@ -136,7 +136,7 @@ func TestSourceOnlyCallWorkflowImportedConstants(t *testing.T) {
 	hasCall, err := mdHasWorkflowCall(target, c.getSharedImportCache())
 	require.NoError(t, err)
 	require.True(t, hasCall)
-	require.NoError(t, c.validateCallWorkflow(data, caller))
+	require.NoError(t, c.standaloneSteps().validateCallWorkflow(data, caller))
 }
 
 func TestTargetReadersRespectImportPolicy(t *testing.T) {
@@ -178,11 +178,14 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 			_, _, err := resolveRequestContinuationDispatchTarget(new(workflowReadRecorder), "worker", caller, localOnly)
 			return err
 		},
-		"continuation worker route":    func() error { _, err := compiler.workQueueWorkerContinuationRoute(target); return err },
-		"compiler dispatch validation": func() error { return compiler.validateDispatchWorkflow(dispatchData, caller) },
-		"compiler call validation":     func() error { return compiler.validateCallWorkflow(callData, caller) },
+		"continuation worker route": func() error {
+			_, err := compiler.standaloneSteps().workQueueWorkerContinuationRoute(target)
+			return err
+		},
+		"compiler dispatch validation": func() error { return compiler.standaloneSteps().validateDispatchWorkflow(dispatchData, caller) },
+		"compiler call validation":     func() error { return compiler.standaloneSteps().validateCallWorkflow(callData, caller) },
 		"call job": func() error {
-			_, err := compiler.buildCallWorkflowJob(NewJobManager(), callData, "worker", caller)
+			_, err := compiler.standaloneSteps().buildCallWorkflowJob(NewJobManager(), callData, "worker", caller)
 			return err
 		},
 		"dispatch mapping": func() error {
@@ -212,7 +215,7 @@ func TestWorkerContinuationRouteRejectsMalformedConfiguration(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "worker.md")
 	require.NoError(t, os.WriteFile(path, []byte("---\nsafe-outputs:\n  request-continuation:\n    route: invalid\n---\n"), 0o600))
-	_, err := NewAuthorizationVerificationCompiler(root).workQueueWorkerContinuationRoute(path)
+	_, err := NewAuthorizationVerificationCompiler(root).standaloneSteps().workQueueWorkerContinuationRoute(path)
 	require.Error(t, err)
 }
 

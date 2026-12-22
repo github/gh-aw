@@ -11,8 +11,8 @@ import (
 var roleLog = logger.New("workflow:role_checks")
 
 // needsRoleCheck determines if the workflow needs permission checks with full context
-func (c *compilerInputs) needsRoleCheck(data *WorkflowData) bool {
-	if c.dryRun {
+func (c *compilation) needsRoleCheck(data *WorkflowData) bool {
+	if c.settings.dryRun {
 		return true
 	}
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
@@ -42,7 +42,7 @@ func (c *compilerInputs) needsRoleCheck(data *WorkflowData) bool {
 }
 
 // hasSafeEventsOnly checks if the workflow uses only safe events that don't require permission checks
-func (c *compilerInputs) hasSafeEventsOnly(data *WorkflowData) bool {
+func (c *compilation) hasSafeEventsOnly(data *WorkflowData) bool {
 	// Preserve existing behavior where skip-if-match and skip-if-no-match
 	// (authored or imported) are treated as non-safe by role checks, even
 	// though imported search gates no longer patch frontmatter["on"].
@@ -57,7 +57,7 @@ func (c *compilerInputs) hasSafeEventsOnly(data *WorkflowData) bool {
 // The condition uses:
 // (event_name != 'workflow_run') OR (workflow_run payload exists AND repository payload exists AND repository IDs match AND not from fork).
 // This allows all non-workflow_run events, but requires fail-closed repository checks for workflow_run events.
-func (c *compilerInputs) buildWorkflowRunRepoSafetyCondition() string {
+func (c *compilation) buildWorkflowRunRepoSafetyCondition() string {
 	// Check that event is NOT workflow_run
 	eventNotWorkflowRun := BuildNotEquals(
 		BuildPropertyAccess("github.event_name"),
@@ -105,7 +105,7 @@ func (c *compilerInputs) buildWorkflowRunRepoSafetyCondition() string {
 
 // combineJobIfConditions combines an existing if condition with workflow_run repository safety check
 // Returns the combined condition, or just one of them if the other is empty
-func (c *compilerInputs) combineJobIfConditions(existingCondition, workflowRunRepoSafety string) string {
+func (c *compilation) combineJobIfConditions(existingCondition, workflowRunRepoSafety string) string {
 	// If no workflow_run safety check needed, return existing condition
 	if workflowRunRepoSafety == "" {
 		return existingCondition

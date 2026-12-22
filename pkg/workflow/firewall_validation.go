@@ -20,7 +20,7 @@ import (
 var firewallValidationLog = logger.New("workflow:firewall_validation")
 
 // validateFirewallConfig validates firewall configuration including log-level
-func (c *compilerInputs) validateFirewallConfig(workflowData *WorkflowData) error {
+func (c *compilation) validateFirewallConfig(workflowData *WorkflowData) error {
 	if workflowData.Network.Firewall == nil {
 		return nil
 	}

@@ -74,24 +74,22 @@ func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *resolver {
 	settings := c.buildSettings
 	settings.split = settings.split || file.inheritedSplit
-	r := &resolver{
-		buildSettings: settings, compilerServices: c.compilerServices, engineBinding: c.engineBinding,
+	r := &resolver{engineBinding: c.engineBinding, operation: operation{
+		buildSettings: settings, compilerServices: c.compilerServices,
 		ctx: file.ctx, markdownPath: file.path, stringInput: c.stringInput,
 		workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug,
 		importCache: cache.WithContext(file.ctx),
 		report:      diagnostics.Reporter{Sink: c.report.Sink, Batch: diagnostics.NewBatch()},
-	}
+	}}
 	r.importCache.SetDiagnosticSink(r.report.Notice)
 	return r
 }
 
 // Failed parses contribute notices and reads too.
 func (c *Compiler) acceptResolution(r *resolver) {
-	c.activeImports = nil
 	c.report.AddFileContribution(r.report.FileContribution)
 	c.report.Diagnostics = append(c.report.Diagnostics, r.report.Diagnostics...)
-	c.workflowReads = r.workflowReads
-	c.collectWorkflowReads()
+	c.finishOperation(&r.operation)
 }
 
 func (c *Compiler) parseWorkflowFile(resolver *resolver) (*WorkflowData, error) {
