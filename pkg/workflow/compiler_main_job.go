@@ -29,15 +29,17 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		}
 		hasDependencyCaches = len(caches) > 0
 	}
+	var setup setupResult
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateBoundSetupStep(in.engineBinding, "agent", data, setupActionRef, SetupActionDestination, false, agentTraceID, agentParentSpanID, "")...)
+		setup = c.generateBoundSetupStep(in.engineBinding, checkout, "agent", data, setupActionRef, SetupActionDestination, false, agentTraceID, agentParentSpanID, "")
+		steps = append(steps, setup.steps...)
 	}
 	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
 	// These cannot be set in job-level env: because the runner context is not
@@ -58,9 +60,18 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = result.data
+	slots := setup.preStepSlots()
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
+		}
+		// Checkouts precede routing. Isolate the prepare step so earlier token
+		// wiring cannot shift its late environment entry.
+		if result.routingEnvStart > 0 {
+			steps = append(steps, stepsContent[:result.routingStart])
+			slots = append(slots, jobStepSlot{name: prepareRoutingHistoryStepID, before: len(steps), envStart: result.routingEnvStart})
+			steps = append(steps, stepsContent[result.routingStart:result.routingEnd])
+			stepsContent = stepsContent[result.routingEnd:]
 		}
 		steps = append(steps, stepsContent)
 	}
@@ -68,7 +79,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	outputs := c.buildMainJobOutputs(in.engineBinding, data)
 	env := c.buildMainJobEnv(data)
 	agentConcurrency := GenerateJobConcurrencyConfig(data)
-	permissions, err := c.buildMainJobPermissions(data)
+	permissions, err := c.buildMainJobPermissions(data, setup.requirements.actionsCheckout)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -106,6 +117,8 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		Concurrency:              c.indentYAMLLines(agentConcurrency, "    "),
 		Env:                      env,
 		Steps:                    steps,
+		stepSlots:                slots,
+		setup:                    setup.requirements,
 		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,
 		Outputs:                  outputs,

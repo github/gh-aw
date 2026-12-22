@@ -215,12 +215,14 @@ func (c *compilation) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetect
 		return nil, nil
 	}
 
+	var setup setupResult
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("update_drive_memory", data, setupActionRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
+		setup = c.generateSetupStepForJob(checkout, "update_drive_memory", data, setupActionRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")
+		steps = append(steps, setup.steps...)
 	}
 
 	hasWritableDrive := false
@@ -251,6 +253,7 @@ func (c *compilation) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetect
 		Permissions: perms,
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Steps:       steps,
+		setup:       setup.requirements,
 	}, nil
 }
 

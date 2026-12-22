@@ -35,7 +35,8 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		return nil, errors.New("setup action reference is required but could not be resolved")
 	}
 
-	steps, permissions := c.buildPreActivationPermissions(engines, data, setupActionRef)
+	setup, permissions := c.buildPreActivationPermissions(engines, data, setupActionRef)
+	steps := setup.steps
 	steps = c.appendIssueStatusFilterStep(data, steps)
 	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck)
 
@@ -76,24 +77,24 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
 		Permissions: permissions,
 		Steps:       steps,
+		setup:       setup.requirements,
+		stepSlots:   setup.preStepSlots(),
 		Outputs:     buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs),
 		Needs:       sliceutil.Deduplicate(data.Triggers.ActivationHooks.Needs),
 	}, nil
 }
 
-func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) ([]string, *Permissions) {
+func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) (setupResult, *Permissions) {
 	// Add setup step to copy activation scripts (required - no inline fallback).
-	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
-	steps := c.generateCheckoutActionsFolder(data)
-	needsContentsRead := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(steps) > 0
+	checkout := c.generateCheckoutActionsFolder(data)
 
 	// Pre-activation job doesn't need project support (no safe outputs processed here).
 	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.
-	steps = append(steps, c.generateBoundSetupStep(engines, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	setup := c.generateBoundSetupStep(engines, checkout, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")
 
 	var perms *Permissions
-	if needsContentsRead {
+	if setup.requirements.actionsCheckout {
 		perms = tokenperms.NewContentsRead()
 	}
 	// Add actions: read permission if run history checks are configured.
@@ -126,7 +127,7 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 	// Merge on.permissions into the pre-activation job permissions.
 	// on.permissions lets users declare extra scopes required by their on.steps steps.
 	perms = applyActivationHooksPreActivationPermissions(data, perms)
-	return steps, perms
+	return setup, perms
 }
 
 func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool) []string {

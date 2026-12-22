@@ -1,7 +1,7 @@
 # ADR-91313: Preserve parallel step syntax and whole-expression env in custom steps
 
 - **Status**: Draft
-- **Date**: 2026-12-22
+- **Date**: 2026-12-21
 - **Pull Request**: #91313
 - **Linked Issue**: #91278
 
@@ -28,6 +28,7 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 8. Recurse through parallel children for checkout credential enforcement, credential-leaking action detection, post-step restrictions, template-injection checks, condition checks, taint analysis, scanner identities, and nested action pinning. Parallel sibling taint scopes are analyzed independently and merged only after the group.
 9. Keep checkouts sequential with respect to compiler-managed setup: background checkout requires an ID and a later matching `wait` or `wait-all`; checkout insertion helpers use the group or synchronization boundary. Apply the existing agent-job checkout credential policy recursively to nested steps; other sections retain their existing policy and checkout defaulting.
 10. Keep generated checkout selection, workspace capture, and detection owned by `agentCheckouts`. Inspect authored custom checkouts separately: the first checkout determines root `go.mod` availability at runtime setup, including boolean or quoted non-cone sparse-checkout inputs. Use the default Go version when a checkout is inside a parallel group or another checkout runs before the first background checkout's wait. A later synchronous checkout cannot move restoration ahead of pending checkout work.
+11. Preserve typed runtime installation metadata when inserting setup steps. Detect credential-leaking actions across all five pre-agent sections using typed execution steps, including parallel children, and propagate pin-resolution errors.
 
 ## Alternatives Considered
 

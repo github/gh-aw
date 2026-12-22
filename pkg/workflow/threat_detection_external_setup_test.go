@@ -20,10 +20,34 @@ func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
 			want += " && (success() || cancelled())"
 		}
 		var parsed []map[string]any
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(withDetectionStepCondition(input), "\n")), &parsed))
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(acceptConditionalAction(input, detectionStepCondition).lines, "\n")), &parsed))
 		require.Equal(t, want, parsed[0]["if"])
 		require.Equal(t, map[string]any{"if": "unchanged"}, parsed[0]["with"])
 	}
+}
+
+func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
+	node := GenerateNodeJsSetupStep()
+	node[0] = "      - name: Prepare JavaScript"
+	steps := detectorInstallation(installation{
+		{kind: installAWF, lines: GitHubActionStep{"      - name: Firewall"}},
+		{kind: installNode, lines: node},
+		{lines: GitHubActionStep{"      - name: Other", "        run: echo install_awf_binary.sh"}},
+	}, true, &WorkflowData{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "22"}}}}, actionPinServices{})
+	require.Len(t, steps, 2)
+	require.Equal(t, node[0], steps[0].lines[0])
+	require.Contains(t, steps[0].lines, "          node-version: '22'")
+	require.Contains(t, steps[1].lines, "      - name: Other")
+}
+
+func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
+	node := *findRuntimeByID("node")
+	node.Name = "JavaScript"
+	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, &WorkflowData{}, actionPinServices{}, detectionStepCondition)
+	var yaml strings.Builder
+	newJobBuilderCompiler().emitRuntimeSetupSteps(&yaml, steps, true)
+	require.Contains(t, yaml.String(), "Ensure Node.js is at daemon-visible path")
+	require.Equal(t, 2, strings.Count(yaml.String(), "if: "+detectionStepCondition+" && (success() || cancelled())"))
 }
 
 func TestImportedDetectorSetupJob(t *testing.T) {

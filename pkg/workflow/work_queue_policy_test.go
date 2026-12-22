@@ -158,7 +158,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engineBinding, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
-		permissions, err := compiler.buildMainJobPermissions(role)
+		permissions, err := compiler.buildMainJobPermissions(role, false)
 		require.NoError(t, err)
 		if role == worker {
 			require.Contains(t, permissions.RenderToYAML(), "actions: read")

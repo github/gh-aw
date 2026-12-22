@@ -68,7 +68,7 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 }
 
 func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+	return c.generateSetupStepForJob(nil, "", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "").steps
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {

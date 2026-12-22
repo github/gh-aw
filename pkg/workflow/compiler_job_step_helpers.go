@@ -10,7 +10,6 @@ import (
 )
 
 var exactSetupStepIDPattern = regexp.MustCompile(`(?m)^\s*id:\s*setup\s*$`)
-var exactAdmissionStepIDPattern = regexp.MustCompile(`(?m)^\s*id:\s*admission\s*$`)
 
 // validateRestrictedBuiltinSetupSteps rejects jobs.<name>.setup-steps for the
 // activation and pre-activation jobs. setup-steps run before any
@@ -65,7 +64,7 @@ func validateRestrictedBuiltinSteps(jobName string, targetJobName string, hasSte
 	)
 }
 
-func (job *Job) insertPreStepsAtEarliestBoundary(preSteps []string, admissionEnabled bool) {
+func (job *Job) insertPreStepsAtEarliestBoundary(preSteps []string) {
 	if len(preSteps) == 0 {
 		return
 	}
@@ -81,8 +80,7 @@ func (job *Job) insertPreStepsAtEarliestBoundary(preSteps []string, admissionEna
 		if firstTokenMintIdx == -1 && strings.Contains(step, "uses: actions/create-github-app-token@") {
 			firstTokenMintIdx = jobStepStartIndex(steps, i)
 		}
-		// Activation admission must finish before author pre-steps.
-		if exactSetupStepIDPattern.MatchString(step) || (admissionEnabled && exactAdmissionStepIDPattern.MatchString(step)) {
+		if exactSetupStepIDPattern.MatchString(step) {
 			lastSetupIdx = i
 		}
 	}

@@ -426,7 +426,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 	if _, gemini := engine.(*GeminiEngine); gemini {
 		installRun = geminiInstallRun(installRun)
 	}
-	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
+	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins).actions()
 	if cfg := installRun.EngineConfig(); cfg != nil {
 		data = withInstalledEngineVersion(data, cfg.Version)
 	}
@@ -559,7 +559,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 // MCP gateway stop, secret redaction, agent step summary append, and output collection.
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
-func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	data, engine := agent.data, agent.engine
 	// Collect artifact paths for unified upload at the end
 	var artifactPaths []string
@@ -571,7 +571,15 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// Clean credentials before executing the agentic engine.
 	// This removes git credentials from .git/config and, when known credential-leaking
 	// actions were detected, also removes cloud-provider / registry credentials.
-	credentialsCleanerSteps := c.generateCredentialsCleanerStep(data.KnownActionCredentialEnvVars)
+	steps, err := data.BeforeAgentSteps()
+	if err != nil {
+		return nil, "", err
+	}
+	cleanup, err := DetectKnownCredentialLeakingActions(steps, c.pinServices().pinContext(data))
+	if err != nil {
+		return nil, "", err
+	}
+	credentialsCleanerSteps := c.generateCredentialsCleanerStep(cleanup)
 	for _, line := range credentialsCleanerSteps {
 		yaml.WriteString(line)
 	}
@@ -598,7 +606,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 
 	generateModelRoutingConversationStep(yaml, data)
-	c.generatePrepareAdaptiveRoutingStep(yaml, data)
+	result.routingStart = yaml.Len()
+	result.routingEnvStart = c.generatePrepareAdaptiveRoutingStep(yaml, data)
+	result.routingEnd = yaml.Len()
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar

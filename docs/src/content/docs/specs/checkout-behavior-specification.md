@@ -8,9 +8,9 @@ sidebar:
 
 # Checkout Behavior Specification
 
-**Version**: 1.5.0<br>
+**Version**: 1.5.1<br>
 **Status**: Working Draft  
-**Publication Date**: 2026-12-19<br>
+**Publication Date**: 2026-12-22<br>
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [checkout-behavior-specification](/gh-aw/specs/checkout-behavior-specification/)  
 **Latest Published Version**: This document
@@ -366,6 +366,14 @@ Detection App scope MUST preserve a repository name ending in `.wiki` unless the
 checkout explicitly sets `wiki: true`. Declared custom-job dependencies referenced
 in replay authentication MUST be resolved for both dotted and bracket notation.
 
+For detection-job dependency extraction, the compiler MUST inspect every checkout
+input evaluated during replay, including detection App ID, owner, private key, and
+repository values; the dynamic checkout token; `submodules`; sparse checkout
+patterns; and, for multi-checkout entries, `path` and `allowed-repos`. Expressions
+referencing declared custom jobs in these inputs MUST make those jobs direct
+detection dependencies. Quoted string literals MUST NOT be treated as job
+dependencies.
+
 Replay authentication MAY reference declared workflow-level environment values
 whose expressions depend only on workflow-level contexts. Job-local variables,
 step outputs, `github.job`, and job/matrix/strategy contexts MUST fail compilation unless an
@@ -569,6 +577,12 @@ The following MUST-level norms govern credential and token safety during checkou
 ---
 
 ## 9. Change Log
+
+### Version 1.5.1 (Working Draft)
+
+- **Changed**: Clarified detection dependency extraction across all
+  replay-evaluated checkout inputs, while preserving dotted and bracket
+  authentication references and excluding quoted string literals.
 
 ### Version 1.5.0 (Working Draft)
 

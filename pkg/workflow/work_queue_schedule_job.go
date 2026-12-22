@@ -49,8 +49,9 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		return errors.New("setup action reference is required but could not be resolved")
 	}
 
-	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	checkout := c.generateCheckoutActionsFolder(data)
+	setup := c.generateSetupStepForJob(checkout, workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
+	steps := setup.steps
 	env := []string{
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
@@ -83,6 +84,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Permissions:    permissions,
 		Steps:          steps,
+		setup:          setup.requirements,
 		TimeoutMinutes: 5,
 	})
 }

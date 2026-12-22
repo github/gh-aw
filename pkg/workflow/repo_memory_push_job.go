@@ -25,7 +25,8 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 	repoMemoryLog.Printf("Building push_repo_memory job for %d memories (threatDetectionEnabled=%v)", len(data.EffectiveTools().Memory.Repo.Memories), threatDetectionEnabled)
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	steps := c.buildPushRepoMemorySetupAndCheckoutSteps(data, setupActionRef)
+	prepared := c.buildPushRepoMemorySetupAndCheckoutSteps(data, setupActionRef)
+	steps := prepared.steps
 	_, hasConsolidatedSafeOutputsJob := jobs.GetJob(string(constants.SafeOutputsJobName))
 	steps = append(steps, c.buildPushRepoMemoryDownloadSteps(data, hasConsolidatedSafeOutputsJob)...)
 	hasEvals := data.Evals.HasEvals()
@@ -76,18 +77,21 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          jobNeeds,
 		Steps:          steps,
+		setup:          prepared.setup,
 		Outputs:        buildPushRepoMemoryOutputs(data.EffectiveTools().Memory.Repo.Memories),
 	}, nil
 }
 
 // buildPushRepoMemorySetupAndCheckoutSteps builds setup, checkout, and git configuration steps.
-func (c *compilation) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, setupActionRef string) []string {
+func (c *compilation) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, setupActionRef string) preparedJobSteps {
+	var setup setupResult
 	var steps []string
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		repoMemoryTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		repoMemoryParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("push_repo_memory", data, setupActionRef, SetupActionDestination, false, repoMemoryTraceID, repoMemoryParentSpanID, "")...)
+		setup = c.generateSetupStepForJob(checkout, "push_repo_memory", data, setupActionRef, SetupActionDestination, false, repoMemoryTraceID, repoMemoryParentSpanID, "")
+		steps = append(steps, setup.steps...)
 	}
 	var checkoutStep strings.Builder
 	checkoutStep.WriteString("      - name: Checkout repository\n")
@@ -96,7 +100,7 @@ func (c *compilation) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowDat
 	checkoutStep.WriteString("          persist-credentials: false\n")
 	checkoutStep.WriteString("          sparse-checkout: .\n")
 	steps = append(steps, checkoutStep.String())
-	return append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
+	return preparedJobSteps{steps: append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...), setup: setup.requirements}
 }
 
 // buildPushRepoMemoryDownloadSteps builds download-artifact steps for all memory entries.

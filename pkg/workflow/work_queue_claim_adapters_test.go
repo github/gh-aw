@@ -46,7 +46,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
-	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}"))
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}")).steps
 	var compiled struct {
 		Steps []struct {
 			ID  string

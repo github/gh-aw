@@ -179,7 +179,9 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 		return nil, err
 	}
 
-	c.finalizeAdaptiveRoutingMaxRunTime(jobs, data)
+	if err := c.finalizeAdaptiveRoutingMaxRunTime(jobs, data); err != nil {
+		return nil, err
+	}
 
 	if err := jobs.validateWindowsStepEnvironments(); err != nil {
 		return nil, err

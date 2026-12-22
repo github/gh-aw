@@ -216,6 +216,7 @@ func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml 
 
 	secretMaskingLog.Printf("Generating redaction step for %d secret(s)", len(secretReferences))
 	yaml.WriteString("      - name: Redact secrets in logs\n")
+	yaml.WriteString("        id: redact_secrets\n")
 	yaml.WriteString("        if: always()\n")
 	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        with:\n")

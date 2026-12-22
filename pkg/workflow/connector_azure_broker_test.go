@@ -147,6 +147,23 @@ func TestConnectorAzureBrokerPhaseIsolation(t *testing.T) {
 	}
 }
 
+func TestConnectorAzureBrokerCleanupUsesSelectedBrokers(t *testing.T) {
+	c, _ := awConnectorCompiler(t)
+	build := c.standaloneSteps()
+	brokers := []connectorRoute{
+		{alias: "tracker", name: "second", secret: connectorAppSecret("tracker", "second")},
+		{alias: "tracker", name: "first", secret: connectorAppSecret("tracker", "first")},
+	}
+	output := strings.Join(build.connectorAzureBrokerCleanupSteps(&WorkflowData{}, "agent", brokers), "")
+	require.Less(t, strings.Index(output, "broker tracker/second"), strings.Index(output, "broker tracker/first"))
+	require.Contains(t, output, "Stop connector Azure OIDC broker tracker/second")
+	a := "steps." + connectorAppStepID(brokers[0].secret)
+	b := "steps." + connectorAppStepID(brokers[1].secret)
+	require.Contains(t, output, "("+a+".outcome == 'success' || "+b+".outcome == 'success')")
+	require.Contains(t, output, a+"_stop.outcome == 'success')) && ("+b+".outcome == 'skipped'")
+	require.Contains(t, output, b+"_stop.outcome == 'success'")
+}
+
 func TestConnectorAzureBrokerEvidenceArtifacts(t *testing.T) {
 	const read = "tools:\n  tracker: [get-issue]\n"
 	const write = "safe-outputs:\n  environment: connector-publish\n  tracker-add-comment:\n"

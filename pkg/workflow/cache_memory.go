@@ -546,21 +546,20 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 	}
 
 	// Add setup step to copy scripts at the beginning
-	var setupSteps []string
+	var setup setupResult
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		// For dev mode (local action path), checkout the actions folder first
-		setupSteps = append(setupSteps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Cache restore job doesn't need project support
 		// Cache job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		cacheTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		cacheParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		setupSteps = append(setupSteps, c.generateSetupStepForJob("update_cache_memory", data, setupActionRef, SetupActionDestination, false, cacheTraceID, cacheParentSpanID, "")...)
+		setup = c.generateSetupStepForJob(checkout, "update_cache_memory", data, setupActionRef, SetupActionDestination, false, cacheTraceID, cacheParentSpanID, "")
 	}
 
 	// Prepend setup steps to all cache steps
-	steps = append(setupSteps, steps...)
+	steps = append(setup.steps, steps...)
 
 	// Warning mode can leave the detection job successful with a rejected verdict.
 	// Require its explicit acceptance as well as successful agent/job completion.
@@ -580,7 +579,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 	if hasCacheSaveStep {
 		perms.Set(PermissionActions, PermissionWrite)
 	}
-	if setupActionRef != "" && len(c.generateCheckoutActionsFolder(data)) > 0 {
+	if setupActionRef != "" && setup.requirements.actionsCheckout {
 		// In dev mode (local action path), also need contents: read to checkout the actions folder
 		perms.Set(PermissionContents, PermissionRead)
 	}
@@ -602,6 +601,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Env:         jobEnv,
 		Steps:       steps,
+		setup:       setup.requirements,
 	}
 	if !c.ghesArtifactCompat && !c.dryRunEffects().ReadOnlyCacheMode {
 		// Only this detection-gated publisher may save; it never restores caches.

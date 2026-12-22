@@ -112,9 +112,10 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 	if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 		jobPerms.Merge(perms)
 	}
-	steps := c.generateCheckoutActionsFolder(data)
+	checkout := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
-	steps = append(steps, c.generateSetupStepForJob(commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")...)
+	setup := c.generateSetupStepForJob(checkout, commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")
+	steps := setup.steps
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			commandFailureStatusJob, app, perms, "", "",
@@ -170,5 +171,6 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 		Environment:      environment,
 		Needs:            sliceutil.SortedKeys(jobs.GetAllJobs()),
 		Steps:            steps,
+		setup:            setup.requirements,
 	})
 }

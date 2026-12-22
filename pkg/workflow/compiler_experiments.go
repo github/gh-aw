@@ -87,7 +87,7 @@ func (c *compilation) generateExperimentSteps(data *WorkflowData) []string {
 
 	if storage == experiments.StorageBroker {
 		if data.Experiments.DryRunSuppressed {
-			steps := []string{initializeBrokerExperimentStateStep()}
+			steps := []string{initializeBrokerExperimentStateStep(nil)}
 			steps = append(steps, c.generatePickExperimentStep(data)...)
 			return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
 		}
@@ -413,19 +413,21 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 	}
 
 	experimentsLog.Printf("Building push_experiments_state job (branch=%s)", experimentsBranchName(data.WorkflowID))
+	prepared := c.buildPushExperimentsStateSteps(data)
 	return &Job{
 		Name:        pushExperimentsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		Steps:       c.buildPushExperimentsStateSteps(data),
+		Steps:       prepared.steps,
+		setup:       prepared.setup,
 	}, nil
 }
 
-func (c *compilation) buildPushExperimentsStateSteps(data *WorkflowData) []string {
-	var steps []string
-	steps = append(steps, c.buildPushExperimentsStateSetupSteps(data)...)
+func (c *compilation) buildPushExperimentsStateSteps(data *WorkflowData) preparedJobSteps {
+	setup := c.buildPushExperimentsStateSetupSteps(data)
+	steps := setup.steps
 	steps = append(steps, buildPushExperimentsStateCheckoutStep())
 	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
 	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
@@ -433,18 +435,18 @@ func (c *compilation) buildPushExperimentsStateSteps(data *WorkflowData) []strin
 	if c.GetActionMode().IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
-	return steps
+	return preparedJobSteps{steps: steps, setup: setup.requirements}
 }
 
-func (c *compilation) buildPushExperimentsStateSetupSteps(data *WorkflowData) []string {
+func (c *compilation) buildPushExperimentsStateSetupSteps(data *WorkflowData) setupResult {
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef == "" && !c.GetActionMode().IsScript() {
-		return nil
+		return setupResult{}
 	}
 	traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 	parentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-	steps := c.generateCheckoutActionsFolder(data)
-	return append(steps, c.generateSetupStepForJob(pushExperimentsStateJobName, data, setupActionRef, SetupActionDestination, false, traceID, parentSpanID, "")...)
+	checkout := c.generateCheckoutActionsFolder(data)
+	return c.generateSetupStepForJob(checkout, pushExperimentsStateJobName, data, setupActionRef, SetupActionDestination, false, traceID, parentSpanID, "")
 }
 
 func buildPushExperimentsStateCheckoutStep() string {

@@ -46,6 +46,29 @@ func FormatFieldError(p Payload, truncateValue bool) string {
 	return Format(fmt.Sprintf("Validation failed for field '%s'", p.Field), p, truncateValue)
 }
 
+// FieldError is a reusable error type that renders its Payload with
+// FormatFieldError (value truncation enabled). Packages embed it in their own
+// concrete error types to avoid re-implementing Error() and the constructor:
+//
+//	type ValidationError struct{ validationerror.FieldError }
+//
+// The embedded Payload keeps Field, Value, Reason, and Suggestion promoted, so
+// the concrete type still satisfies ValidationError.
+type FieldError struct {
+	Payload
+}
+
+// NewFieldError builds a FieldError from the common field/value/reason/suggestion
+// arguments.
+func NewFieldError(field, value, reason, suggestion string) FieldError {
+	return FieldError{Payload: NewPayload(field, value, reason, suggestion)}
+}
+
+// Error implements the error interface.
+func (e *FieldError) Error() string {
+	return FormatFieldError(e.Payload, true)
+}
+
 // ValidationField returns the name of the field that failed validation.
 func (p Payload) ValidationField() string { return p.Field }
 

@@ -83,6 +83,8 @@ pre-agent-steps:
     run: ./scripts/prepare-agent-context.sh
 ```
 
+Before the agent starts, gh-aw removes credential files left by supported Google Cloud, AWS, Azure and Docker login actions and by checkout with a deploy key. This applies to local and imported `jobs.agent.setup-steps`, `jobs.agent.pre-steps`, `pre-steps`, `steps` and `pre-agent-steps`. A login in `post-steps` does not trigger this cleanup. If a post-step needs those credentials, sign in again.
+
 ## Custom Post-Execution Steps (`post-steps:`)
 
 Add custom steps after agentic execution. Run after the AI engine completes regardless of success/failure (unless conditional expressions are used).
@@ -214,8 +216,8 @@ jobs:
 | `continue-on-error` | Allow the workflow to continue if this job fails |
 | `container` | Docker container to run steps in |
 | `services` | Service containers (e.g. databases) |
-| `setup-steps` | Steps injected immediately after the compiler-generated `actions/setup` step for that job (except `activation` and `pre_activation`, where compile fails) |
-| `pre-steps` | Steps injected after compiler setup steps and before checkout/`steps` in that job |
+| `setup-steps` | Run first on built-in jobs that allow them, before framework setup. Not allowed on `activation` or `pre_activation`. |
+| `pre-steps` | Run after framework setup on built-in jobs that have it, including admission on `activation` when enabled. In custom jobs, run before checkout and `steps`. |
 | `steps` | List of steps — supports complete GitHub Actions step specification |
 | `restore-memory` | Restore configured memory stores read-only before `pre-steps`/`steps` so deterministic jobs can read prior state |
 | `uses` | Reusable workflow to call |
