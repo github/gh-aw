@@ -341,6 +341,12 @@ fail the dispatcher budget. Replay is **not** dry-run: keep `staged: true` for p
 
 ### Credential routes
 
+The agent job selects credentials for the reads you enable. Staging a write
+does not disable those reads. If all writes using a credential are staged,
+the safe-output job skips that credential's token or broker setup. If staging
+depends on an input, the job keeps the permissions needed for live delivery
+but runs setup only when at least one write using that credential is live.
+
 Store secrets in **Settings > Secrets and variables > Actions**, or run `gh secret set NAME`
 to keep values out of shell history. Names below are declaration defaults, and only selected
 operations need them. Raw and bearer schemes store the bare token without an `Authorization`

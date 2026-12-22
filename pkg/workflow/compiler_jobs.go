@@ -321,6 +321,10 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
+	c.compileState.connectorRoutes = map[string]connectorJobRoutes{
+		"agent":       c.selectConnectorRoutes(data, "agent"),
+		"safe-output": c.selectConnectorRoutes(data, "safe-output"),
+	}
 
 	order := NewStepOrderTracker()
 	data, activation, err := c.buildInitialJobs(in, data, jobs, order)

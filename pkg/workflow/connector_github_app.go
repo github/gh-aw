@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -111,48 +110,78 @@ func connectorSecretExpression(config *WorkflowConnector, secret string) string 
 	return "${{ secrets." + secret + " }}"
 }
 
-func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) []string {
-	_, mintEnabled := connectorMintCondition(c, data, phase)
-	if !mintEnabled {
-		return nil
+type connectorRoute struct {
+	alias, name, secret string
+	condition, staged   string
+}
+
+type connectorJobRoutes struct {
+	apps, oidc, brokers []connectorRoute
+}
+
+func (c *compilation) routesForJob(data *WorkflowData, phase string) connectorJobRoutes {
+	if routes, ok := c.compileState.connectorRoutes[phase]; ok {
+		return routes
 	}
-	var steps []string
+	// Standalone step generation has no job build.
+	return c.selectConnectorRoutes(data, phase)
+}
+
+func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) connectorJobRoutes {
+	var routes connectorJobRoutes
 	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
 		config := data.Connectors.Resolved[alias]
-		var plan *connectors.Plan
-		if phase == "agent" {
-			plan = config.Agent
-		} else {
+		plan := config.Agent
+		if phase == "safe-output" {
 			plan = config.SafeOutputs
 		}
 		if plan == nil {
 			continue
 		}
-		for _, name := range sliceutil.SortedKeys(config.GitHubApps) {
+		secrets := plan.Secrets()
+		add := func(name string, target *[]connectorRoute) {
 			secret := connectorAppSecret(alias, name)
-			if !slices.Contains(plan.Secrets(), secret) {
-				continue
-			}
-			app := config.GitHubApps[name]
-			if app.Phase != phase {
-				continue
+			if !slices.Contains(secrets, secret) {
+				return
 			}
 			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
-			if !enabled {
-				continue
+			if enabled {
+				*target = append(*target, connectorRoute{alias, name, secret, condition, staged})
 			}
-			mint := c.buildGitHubAppTokenMintStepWithMeta(&app.GitHubAppConfig,
-				&Permissions{}, "${{ github.event.repository.name }}", "",
-				fmt.Sprintf("Mint connector GitHub App token %s/%s", alias, name), connectorAppStepID(secret))
-			if condition != "" {
-				mint = slices.Insert(mint, 2, condition)
-				mint = appendStepEnvAssignments(mint, []stepEnvAssignment{{
-					Name: "GH_AW_CONNECTOR_STAGED", Value: staged,
-				}})
+		}
+		for _, name := range sliceutil.SortedKeys(config.GitHubApps) {
+			if config.GitHubApps[name].Phase == phase {
+				add(name, &routes.apps)
 			}
-			steps = append(steps, mint...)
+		}
+		for _, name := range sliceutil.SortedKeys(config.OIDCTokens) {
+			if config.OIDCTokens[name].Phase == phase {
+				add(name, &routes.oidc)
+			}
+		}
+		for _, name := range sliceutil.SortedKeys(config.AzureOIDC) {
+			add(name, &routes.brokers)
 		}
 	}
-	steps = append(steps, c.connectorOIDCSteps(data, phase)...)
+	return routes
+}
+
+func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) []string {
+	routes := c.routesForJob(data, phase)
+	var steps []string
+	for _, route := range routes.apps {
+		app := data.Connectors.Resolved[route.alias].GitHubApps[route.name]
+		mint := c.buildGitHubAppTokenMintStepWithMeta(&app.GitHubAppConfig,
+			&Permissions{}, "${{ github.event.repository.name }}", "",
+			fmt.Sprintf("Mint connector GitHub App token %s/%s", route.alias, route.name), connectorAppStepID(route.secret))
+		if route.condition != "" {
+			mint = slices.Insert(mint, 2, route.condition)
+			mint = appendStepEnvAssignments(mint, []stepEnvAssignment{{
+				Name: "GH_AW_CONNECTOR_STAGED", Value: route.staged,
+			}})
+		}
+		steps = append(steps, mint...)
+	}
+	steps = append(steps, c.connectorOIDCSteps(data, routes.oidc)...)
 	return append(steps, c.connectorAzureBrokerSteps(data, phase, false)...)
 }
