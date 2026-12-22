@@ -11,6 +11,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var compilerWorkflowHelpersLog = logger.New("workflow:compiler_workflow_helpers")
@@ -21,21 +22,70 @@ func ContainsCheckout(customSteps string) bool {
 	return found
 }
 
-// customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
-func customCheckoutHasRootGoMod(customSteps string) bool {
-	return checkoutStepsHaveRootGoMod(customSteps, true)
+type agentCheckouts struct {
+	merged         checkout.Merged
+	trialDefault   *resolvedCheckout
+	defaultEmitted bool
+	rootHasGoMod   bool
 }
 
-func checkoutStepsHaveRootGoMod(checkoutSteps string, firstCheckoutOnly bool) bool {
-	steps := parseCheckoutSteps(checkoutSteps)
-	if len(steps) == 0 {
-		return false
+// Generated agent checkouts use cone mode, which keeps root files. Only
+// the last static checkout at the root determines which repository supplies them.
+func (cm *CheckoutManager) agentCheckouts(trial bool, trialRepo string) agentCheckouts {
+	selected := agentCheckouts{merged: cm.merged, defaultEmitted: !cm.skipDefaultCheckout}
+	if selected.defaultEmitted {
+		repo, ref := "", cm.defaultRefOverride
+		if trial {
+			repo = trialRepo
+			// Trial emits its own default inputs, but detection still owns its credentials.
+			selected.trialDefault = &resolvedCheckout{Target: checkout.Target{Repository: repo}, Token: resolveGitHubToken("")}
+			if override := cm.GetDefaultCheckoutOverride(); override != nil {
+				selected.trialDefault.DetectionToken, selected.trialDefault.DetectionApp = override.DetectionToken, override.DetectionApp
+				// Trial skips ordinary checkout options but still fetches additional refs.
+				if len(override.FetchRefs) > 0 {
+					selected.trialDefault.FetchDepth = override.FetchDepth
+				}
+			}
+		} else if override := cm.GetDefaultCheckoutOverride(); override != nil {
+			repo = override.RepositoryName()
+			if ref == "" {
+				ref = override.Ref
+			}
+		}
+		selected.rootHasGoMod = checkoutCanSupplyGoMod(repo, ref)
 	}
-	checkouts := collectCheckoutFields(steps)
-	hasRootGoMod := false
-	for _, step := range checkouts {
+	for _, entry := range cm.merged.Ordered {
+		if !entry.IsDefault() && !entry.Multi && filepath.Clean(entry.Path) == "." {
+			selected.rootHasGoMod = checkoutCanSupplyGoMod(entry.RepositoryName(), entry.Ref)
+		}
+	}
+	return selected
+}
+
+func checkoutCanSupplyGoMod(repository, ref string) bool {
+	repository = strings.Join(strings.Fields(repository), "")
+	return ref == "" && (repository == "" || repository == "${{github.repository}}")
+}
+
+// customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
+func customCheckoutHasRootGoMod(checkoutSteps string) bool {
+	steps := parseCheckoutSteps(checkoutSteps)
+	for i, step := range steps {
+		if !stepContainsCheckout(step) {
+			continue
+		}
+		// Concurrent checkouts cannot establish which root is present at setup.
+		if _, parallel := step["parallel"]; parallel {
+			return false
+		}
+		boundary := checkoutCompletionBoundary(steps, i)
+		for _, pending := range steps[i+1 : boundary+1] {
+			if stepContainsCheckout(pending) {
+				return false
+			}
+		}
 		with, _ := step["with"].(map[string]any)
-		path, _ := with["path"].(string)
+		checkoutPath, _ := with["path"].(string)
 		repository, _ := with["repository"].(string)
 		ref, _ := with["ref"].(string)
 		patterns, _ := with["sparse-checkout"].(string)
@@ -43,22 +93,13 @@ func checkoutStepsHaveRootGoMod(checkoutSteps string, firstCheckoutOnly bool) bo
 		if value, ok := with["sparse-checkout-cone-mode"].(bool); ok {
 			coneMode = strconv.FormatBool(value)
 		} else if with["sparse-checkout-cone-mode"] != nil && coneMode == "" {
-			coneMode = "invalid"
+			return false
 		}
-		condition := step["if"]
-		atRoot := path == "" || filepath.Clean(path) == "."
-		if atRoot || firstCheckoutOnly {
-			repository = strings.Join(strings.Fields(repository), "")
-			hasRootGoMod = atRoot &&
-				(repository == "" || repository == "${{github.repository}}") &&
-				condition == nil && ref == "" &&
-				sparseCheckoutIncludesRootGoMod(patterns, coneMode)
-		}
-		if firstCheckoutOnly {
-			break
-		}
+		return (checkoutPath == "" || filepath.Clean(checkoutPath) == ".") && step["if"] == nil &&
+			checkoutCanSupplyGoMod(repository, ref) &&
+			sparseCheckoutIncludesRootGoMod(patterns, coneMode)
 	}
-	return hasRootGoMod
+	return false
 }
 
 func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
@@ -183,22 +224,6 @@ func stepContainsCheckout(step map[string]any) bool {
 		}
 	}
 	return false
-}
-
-func collectCheckoutFields(steps []map[string]any) []map[string]any {
-	var result []map[string]any
-	for _, step := range steps {
-		if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
-			result = append(result, step)
-		}
-		children, _ := step["parallel"].([]any)
-		for _, raw := range children {
-			if child, ok := raw.(map[string]any); ok {
-				result = append(result, collectCheckoutFields([]map[string]any{child})...)
-			}
-		}
-	}
-	return result
 }
 
 func hasOpaqueStepEnvironment(customSteps string) bool {

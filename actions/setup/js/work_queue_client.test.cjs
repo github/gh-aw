@@ -32,6 +32,9 @@ describe("work_queue_client", () => {
       )
     ).rejects.toThrow("cancelled");
     expect(create.mock.calls.slice(-2).map(([options]) => options.openStore)).toEqual([pool.openStore, pool.openStore]);
+    const [first, second] = create.mock.calls.slice(-2).map(([options]) => options.ledger);
+    expect(first).toEqual({ previous: undefined });
+    expect(second).toBe(first);
     expect(pool.close).toHaveBeenCalledTimes(1);
   });
 

@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	yaml "github.com/goccy/go-yaml"
@@ -19,12 +20,8 @@ type detectionCheckout struct {
 
 // Describe the checkouts in agent execution order. Authored checkout actions are
 // replayed as checkouts, without copying arbitrary setup commands into detection.
-func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
-	sections, err := prepareDetectionCheckoutStepSections(data)
-	if err != nil {
-		return nil, err
-	}
-	merged := data.Checkout.Merge()
+func (selected agentCheckouts) workspaceCheckouts(sections detectionCheckoutStepSections) ([]detectionCheckout, error) {
+	merged := selected.merged
 	var entries []detectionCheckout
 	nextIndex := len(merged.Ordered)
 	addAuthored := func(section string) error {
@@ -36,7 +33,7 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 	if err := addAuthored(sections.preSteps); err != nil {
 		return nil, err
 	}
-	if c.shouldAddCheckoutStep(data) {
+	if selected.defaultEmitted {
 		entry := merged.Default()
 		index := nextIndex
 		if entry == nil {
@@ -44,6 +41,9 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 			nextIndex++
 		} else {
 			index = merged.DefaultIndex
+		}
+		if selected.trialDefault != nil {
+			entry = selected.trialDefault
 		}
 		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry})
 	}
@@ -57,7 +57,11 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 			return nil, err
 		}
 	}
-	workflowEnv := readWorkflowEnv(data.Env)
+	return entries, nil
+}
+
+func replayCheckouts(selected []detectionCheckout, workflowEnv *workflowEnvView) ([]detectionCheckout, error) {
+	entries := slices.Clone(selected)
 	for index := range entries {
 		checkout := &entries[index]
 		// Work on a copy: detection overrides must never affect capture, agent

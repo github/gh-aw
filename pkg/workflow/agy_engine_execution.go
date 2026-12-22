@@ -9,10 +9,10 @@ import (
 )
 
 func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	firewallEnabled := runFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
@@ -21,18 +21,15 @@ func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, p
 	engineCommand := fmt.Sprintf("%s %s %s", nodeRuntimeResolutionCommand,
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
 	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
-	env := e.buildExecutionEnv(workflowData, firewallEnabled)
-	step := []string{
-		"      - name: Execute experimental Agy CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
+	return engineExecution{
+		header:  executionHeader(workflowData, "Execute experimental Agy CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
 	}
-	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return []GitHubActionStep{
-		GitHubActionStep(FormatStepWithCommandAndEnv(step, wrapAgentExecutionCommand(command), filteredEnv)),
-	}
+}
+
+func (e *AgyEngine) executionBindings(data *EngineRun, _ actionPinServices) map[string]string {
+	return filteredExecutionEnv(data, e.buildExecutionEnv(data, runFirewallEnabled(data)), e.GetRequiredSecretNames(data))
 }
 
 func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engineCommand string, firewallEnabled bool, pins actionPinServices) string {

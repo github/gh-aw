@@ -262,7 +262,7 @@ Custom jobs can also depend on enabled post-agent maintenance jobs. For example,
 | Job | Step order |
 |---|---|
 | `pre_activation` | `jobs.pre_activation.setup-steps` is refused at compile time to prevent short-circuiting protections; use `jobs.pre_activation.pre-steps` and `jobs.pre_activation.steps` |
-| `activation` | `jobs.activation.setup-steps` is refused at compile time to prevent short-circuiting protections; use `jobs.activation.pre-steps` |
+| `activation` | `jobs.activation.setup-steps` is refused to protect activation checks. Use `jobs.activation.pre-steps` for early work. `jobs.activation.steps` runs before ambient folders are staged, or, without ambient folders, after prompt staging and immediately before artifact upload. Imported steps run before local steps. |
 | `agent` | `jobs.agent.setup-steps` → compiler setup checkout/setup → `jobs.agent.pre-steps` → runtime path setup → top-level `pre-steps` → checkout/token/runtime/custom/agent steps |
 | `safe_outputs` | `jobs.safe_outputs.setup-steps` → compiler setup checkout/setup → `jobs.safe_outputs.pre-steps` → safe-outputs downloads/prep → GitHub App token minting → safe-output handlers/finalization |
 | `conclusion` | Compiler-generated steps only; user `setup-steps`, `pre-steps`, and `steps` are rejected |

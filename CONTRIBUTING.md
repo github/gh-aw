@@ -936,6 +936,8 @@ The PR must document:
 
    The workflow will build the release binaries, push a new git tag, and then pause — waiting for a required manual step before publishing.
 
+   Do not use **Re-run jobs** to retry a release. The workflow rejects reruns to avoid creating another tag or repeating publication. Before starting a new release run, check whether the previous run already pushed a tag or published a prerelease.
+
 2. **Complete the sync in `github/gh-aw-actions`**
 
    While the workflow is paused at the `gh-aw-actions-release` environment gate, complete the required handoff in [`github/gh-aw-actions`](https://github.com/github/gh-aw-actions/actions/workflows/sync-actions.yml):

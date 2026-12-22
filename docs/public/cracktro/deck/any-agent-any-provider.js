@@ -207,7 +207,7 @@ window.CracktroDeck.slide({
       gulp *= 0.94 ** (dt / 16);
       core.style.setProperty("--gl", `${40 + gulp * 90}px`);
       shown += (tokens - shown) * Math.min(1, dt / 160);
-      tokN.textContent = "↓ " + Math.round(shown).toLocaleString("en-US") + " tokens";
+      tokN.textContent = "↓ " + window.CracktroMeasurements.format({ value: Math.round(shown) }) + " tokens";
     };
     return {
       group: "engineering",

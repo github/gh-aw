@@ -40,13 +40,18 @@ type preparedAgent struct {
 	data             *WorkflowData
 	engine           CodingAgentEngine
 	durablePlan      *DurableExecutionPlan
+	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
 	afterAgent       agentSteps
 	afterGatewayStop agentSteps
 }
 
-// generateMainJobSteps returns the post-installation inputs for the rest of the main job.
-func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) (*WorkflowData, error) {
+type agentResult struct {
+	data      *WorkflowData
+	checkouts []detectionCheckout
+}
+
+func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) (*agentResult, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections, err := prepareDetectionCheckoutStepSections(data)
 	if err != nil {
@@ -71,7 +76,8 @@ func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker
 	}
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
-	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(in.engineBinding, yaml, data, stepSections.customSteps, needsCheckout, bindings)
+	checkouts := checkoutMgr.agentCheckouts(c.trialMode, c.trialLogicalRepoSlug)
+	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(in.engineBinding, yaml, data, stepSections.customSteps, checkouts, bindings)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +99,14 @@ func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker
 	}
 
 	// Phase 4: Agent execution and immediate post-agent steps
-	yaml.WriteString(c.buildCaptureDetectionCheckoutStateStep(data))
+	result := &agentResult{data: data}
+	if needsDetectionCheckoutState(data) {
+		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
+		if err != nil {
+			return nil, err
+		}
+		yaml.WriteString(c.captureCheckoutStateStep(result.checkouts))
+	}
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig)
 	if err != nil {
 		return nil, err
@@ -104,5 +117,5 @@ func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker
 	if err := c.generatePostAgentCollectionAndUpload(order, yaml, data, agent.engine, artifactPaths, logFileFull, checkoutMgr); err != nil {
 		return nil, err
 	}
-	return data, nil
+	return result, nil
 }

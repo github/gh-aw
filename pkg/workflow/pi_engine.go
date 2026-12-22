@@ -332,10 +332,24 @@ func hasPiCustomAPITarget(data *EngineRun) bool {
 // The prompt is piped to Pi via stdin; streaming JSON events are written to
 // PiStreamingLogFile for post-run analysis and step summary rendering.
 func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *PiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	run, command, env := e.preparePiExecution(workflowData, logFile, pins)
+	return engineExecution{
+		header:  executionHeader(run, "Execute Pi CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     env,
+	}
+}
+
+func (e *PiEngine) executionBindings(data *EngineRun, pins actionPinServices) map[string]string {
+	_, _, env := e.preparePiExecution(data, constants.ThreatDetectionLogPath, pins)
+	return env
+}
+
+func (e *PiEngine) preparePiExecution(workflowData *EngineRun, logFile string, pins actionPinServices) (*EngineRun, string, map[string]string) {
 	modelCatalogDisabled := workflowData.EngineConfig() != nil && workflowData.EngineConfig().ModelCatalogDisabled
 	hasDeferredDefaultAlias := workflowData.Model() == "" && len(workflowData.ModelPolicy().Aliases[""]) > 0 && runFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model() == "" && !hasDeferredDefaultAlias {
@@ -385,8 +399,7 @@ func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pi
 	command := e.buildPiExecutionCommand(workflowData, logFile, piCommand, firewallEnabled, modelConfigured, profile, pins)
 	env := e.buildPiExecutionEnv(workflowData, profile, backend, firewallEnabled, modelConfigured, piModelsJSONSetup != "")
 	applyDurableExecutionEnv(env, workflowData)
-	step := e.buildPiExecutionStep(workflowData, command, env)
-	return []GitHubActionStep{step}
+	return workflowData, command, filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData))
 }
 
 func (e *PiEngine) buildPiArgs(workflowData *EngineRun) []string {
@@ -737,18 +750,6 @@ func applyPiModelEnv(env map[string]string, workflowData *EngineRun, modelConfig
 		env["GH_AW_PI_MODEL"] = workflowData.Model()
 		env["GH_AW_PI_NATIVE_PROVIDER"] = piExecutionProvider(workflowData)
 	}
-}
-
-func (e *PiEngine) buildPiExecutionStep(workflowData *EngineRun, command string, env map[string]string) GitHubActionStep {
-	stepLines := []string{
-		"      - name: Execute Pi CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
-	}
-	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
 }
 
 // PiStreamingLogFile is the path where Pi CLI writes its streaming JSONL event log.

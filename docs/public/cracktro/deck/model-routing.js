@@ -499,7 +499,7 @@ window.CracktroDeck.slide({
             cells[lit].className = `t${picks[lit]} hot`;
             if (wk === 1 && lit % 24 === 23) sfx.mr.day(Math.floor(lit / 24));
           }
-          runCount.textContent = ((wk - 1) * cells.length + lit).toLocaleString("en-US");
+          runCount.textContent = window.CracktroMeasurements.format({ value: (wk - 1) * cells.length + lit });
           if (lit === cells.length && e > 600 + cells.length * 35 + 2400) {
             weekNo.textContent = `week ${++wk}`;
             newWeek();

@@ -206,7 +206,8 @@ editing compiler, runtime, replay, schema, artifact, or consumer contracts.
 Decode each section once in its owner. Normalize shorthand and propagate
 errors. Read authored core fields directly from `WorkflowData` (for example,
 `WorkflowData.FrontmatterName`), trigger facts from `WorkflowData.Triggers` and resolved
-add-ons from `WorkflowData.Slices`. Engine, tools/MCP, safe outputs, connectors,
+add-ons at their authored paths (for example, `WorkflowData.Checkout`).
+Engine, tools/MCP, safe outputs, connectors,
 triggers and Actions settings stay in typed compiler subsystems, not slices.
 Normalize connectors on a copy before schema validation; expand them afterward.
 Never use the immutable `SourceDocument` as a fallback for effective settings.
@@ -241,6 +242,11 @@ shorthand form into one typed struct.
 
 
 ## Feature Slices
+
+Name the rule, when its inputs are valid, which callers stop deciding it
+and what old path disappears. Pass facts from another feature without
+importing it. Explain which host service or job ordering constraint keeps
+a new rule in the compiler root.
 
 Give each optional compiler feature one standalone owner package under
 `pkg/workflow/feature/<name>/`. Follow `pkg/workflow/feature/excludedenv` for

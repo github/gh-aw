@@ -216,13 +216,11 @@ func (e *ClaudeEngine) GetAgentManifestPathPrefixes() []string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Claude
 func (e *ClaudeEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
-
-	var steps []GitHubActionStep
 
 	// Model is always passed via the native ANTHROPIC_MODEL environment variable when configured.
 	// This avoids embedding the value directly in the shell command (which fails template injection
@@ -237,42 +235,21 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 	// Build the full command based on whether firewall is enabled
 	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile, pins)
 
-	// Build environment variables map
-	env := e.buildClaudeCommandEnv(workflowData)
-
-	// Generate the step for Claude CLI execution
-	var stepLines []string
-	stepLines = append(stepLines, "      - name: Execute Claude Code CLI")
-	stepLines = append(stepLines, "        id: agentic_execution")
-
-	// Add allowed tools comment before the run section.
-	// Reuse the already-computed allowedTools string (computed earlier for --allowed-tools flag)
-	// to avoid redundant allocations from calling computeAllowedClaudeToolsStringWithDynamicWorkflows twice.
-	if allowedToolsComment := e.generateAllowedToolsComment(allowedTools, "        "); allowedToolsComment != "" {
-		for line := range strings.SplitSeq(strings.TrimSuffix(allowedToolsComment, "\n"), "\n") {
-			stepLines = append(stepLines, strings.TrimSuffix(line, "\r"))
-		}
+	comment := e.generateAllowedToolsComment(allowedTools, "        ")
+	return engineExecution{
+		header:  executionHeader(workflowData, "Execute Claude Code CLI", comment),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
 	}
+}
 
-	// Add timeout at step level (GitHub Actions standard)
-	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
-
-	// Filter environment variables to only include allowed secrets.
-	// This is a security measure to prevent exposing unnecessary secrets to the AWF container.
+func (e *ClaudeEngine) executionBindings(workflowData *EngineRun, _ actionPinServices) map[string]string {
+	env := e.buildClaudeCommandEnv(workflowData)
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	if isDatabricksOIDC(workflowData) {
 		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
 	}
-	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-
-	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
-	// fallback expression that is always allowed when cli-proxy is enabled)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
-	steps = append(steps, GitHubActionStep(stepLines))
-	return steps
+	return filteredExecutionEnv(workflowData, env, allowedSecrets)
 }
 
 // buildClaudeCliArgs constructs the Claude CLI argument list and returns the args,

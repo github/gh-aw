@@ -11,13 +11,13 @@ import (
 )
 
 func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *BehaviorDefinedEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Execution == nil {
-		return nil
+		return engineExecution{}
 	}
 
 	exec := behavior.Execution
@@ -32,9 +32,9 @@ func (e *BehaviorDefinedEngine) getExecutionSteps(workflowData *EngineRun, logFi
 	}
 	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend, pins)
 	env := e.buildBehaviorDefinedExecutionEnv(exec, workflowData, firewallEnabled, backend)
-	steps := e.buildBehaviorDefinedSetupSteps()
-	steps = append(steps, e.buildBehaviorDefinedExecutionStep(exec, workflowData, command, env, backend))
-	return steps
+	launch := e.buildBehaviorDefinedExecutionStep(exec, workflowData, command, env, backend)
+	launch.setup = e.buildBehaviorDefinedSetupSteps()
+	return launch
 }
 
 func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() []GitHubActionStep {
@@ -189,16 +189,12 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecuti
 	env[exec.ModelEnvVarName] = modelVal
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *EngineRun, command string, env map[string]string, backend UniversalLLMBackend) GitHubActionStep {
-	stepLines := []string{
-		"      - name: " + exec.StepName,
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *EngineRun, command string, env map[string]string, backend UniversalLLMBackend) engineExecution {
+	return engineExecution{
+		header:  executionHeader(workflowData, exec.StepName, ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     filteredExecutionEnv(workflowData, env, e.getRequiredSecretNamesForBackend(workflowData, backend)),
 	}
-	filteredEnv := FilterEnvForSecrets(env, e.getRequiredSecretNamesForBackend(workflowData, backend))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
 }
 
 func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinition, workflowData *EngineRun) string {

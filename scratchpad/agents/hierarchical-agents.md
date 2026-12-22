@@ -371,7 +371,7 @@ Potential improvements to the hierarchical system:
 
 - [Campaign System](../docs/campaigns.md)
 - [Safe Outputs](../docs/safe-outputs.md)
-- [Workflow Development](../DEVGUIDE.md)
+- [Workflow Development](../../DEVGUIDE.md)
 - [Agent Design Patterns](../docs/agent-patterns.md)
 
 ## Conclusion

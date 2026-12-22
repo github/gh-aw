@@ -24,14 +24,14 @@ import (
 // It deduplicates runtime setup steps locally without mutating data.CustomSteps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
-func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps string, needsCheckout bool, bindings []*ExpressionMapping) (string, bool, error) {
-	runtimeSetupSteps, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps)
+func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps string, checkouts agentCheckouts, bindings []*ExpressionMapping) (string, bool, error) {
+	runtimeSetupSteps, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps, checkouts)
 	if err != nil {
 		return "", false, err
 	}
 
 	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
-	c.emitRuntimeSetupPrelude(yaml, data, needsCheckout, customStepsContainCheckout, runtimeSetupSteps)
+	c.emitRuntimeSetupPrelude(yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, runtimeSetupSteps)
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
 	// This must be created before custom steps so they can use the temp directory
@@ -87,7 +87,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	return effectiveCustomSteps, customStepsContainCheckout, c.generateAgentConnectorSteps(yaml, data)
 }
 
-func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps string) ([]GitHubActionStep, string, bool, error) {
+func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps string, checkouts agentCheckouts) ([]GitHubActionStep, string, bool, error) {
 	// Add automatic runtime setup steps if needed
 	// This detects runtimes from custom steps and MCP configs
 	runtimeRequirements := c.detectRuntimeRequirementsCached(data)
@@ -111,23 +111,13 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	}
 
 	// Prefer the repository's Go version unless the workflow specifies one.
-	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
-	var checkoutSteps strings.Builder
-	if c.shouldAddCheckoutStep(data) {
-		for _, step := range checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin) {
-			checkoutSteps.WriteString(step)
-		}
-	}
-	for _, step := range checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin) {
-		checkoutSteps.WriteString(step)
-	}
-	hasCheckout := checkoutStepsHaveRootGoMod(checkoutSteps.String(), false)
-	if ContainsCheckout(customSteps) && !c.shouldAddCheckoutStep(data) {
-		hasCheckout = customCheckoutHasRootGoMod(customSteps)
+	customStepsContainCheckout := ContainsCheckout(customSteps)
+	if customStepsContainCheckout && !checkouts.defaultEmitted {
+		checkouts.rootHasGoMod = customCheckoutHasRootGoMod(customSteps)
 	}
 	for i := range runtimeRequirements {
 		req := &runtimeRequirements[i]
-		if req.Runtime.ID == "go" && req.Version == "" && req.GoModFile == "" && c.gitRoot != "" && hasCheckout {
+		if req.Runtime.ID == "go" && req.Version == "" && req.GoModFile == "" && c.gitRoot != "" && checkouts.rootHasGoMod {
 			if info, err := os.Stat(filepath.Join(c.gitRoot, "go.mod")); err == nil && info.Mode().IsRegular() {
 				req.GoModFile = "go.mod"
 			}
@@ -137,14 +127,6 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	// Generate runtime setup steps (after filtering out user-customized ones)
 	runtimeSetupSteps := generateRuntimeSetupStepsWithPins(runtimeRequirements, data, c.pinServicesFor(engines))
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
-
-	// Determine whether the (post-deduplication) custom steps contain a checkout
-	// step. This check runs before sanitizeAndWarnCustomSteps is called inside
-	// addCustomStepsWithRuntimeInsertion, but that is safe: sanitization only
-	// rewrites ${{ }} expressions inside `run:` fields and never touches `uses:`
-	// values, so the checkout-detection result is identical before and after
-	// sanitization.
-	customStepsContainCheckout := customSteps != "" && ContainsCheckout(customSteps)
 
 	return runtimeSetupSteps, customSteps, customStepsContainCheckout, nil
 }

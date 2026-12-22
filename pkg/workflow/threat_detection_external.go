@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -714,18 +715,22 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	command := BuildAWFCommand(awfConfig)
 	command = injectComponentExecutionStartedInShellScript(command, "detection", detectionExecutionEvidencePath)
 
-	// Reuse the engine's own execution env block so the external detector path
-	// gets the same token/model/runtime environment configuration as the agent job.
-	var envLines []string
+	var env map[string]string
 	if importedHarness {
-		env := imported.externalDetectorExecutionEnv(threatDetectionData)
+		env = imported.externalDetectorExecutionEnv(threatDetectionData)
+	} else if provider, ok := engine.(builtinDetectorEnv); ok && reflect.TypeOf(engine) == reflect.TypeOf(builtin) {
+		// A registered adapter may embed a built-in but supply its own steps.
+		env = provider.executionBindings(threatDetectionData, pins)
+	}
+
+	var envLines []string
+	if env != nil {
 		envLines = append(envLines, "        env:")
 		for _, key := range sliceutil.SortedKeys(env) {
 			envLines = appendEnvVarLine(envLines, key, env[key])
 		}
-	} else if executionSteps := getEngineExecutionStepsWithPins(engine, threatDetectionData, constants.ThreatDetectionLogPath, pins); len(executionSteps) > 0 {
-		// Gemini emits a settings step before its execution step. Select the
-		// actual agent step instead of treating setup environment as runtime env.
+	} else if executionSteps := legacyDetectorSteps(engine, threatDetectionData, pins); len(executionSteps) > 0 {
+		// Adapters that only supply rendered steps may also emit setup steps.
 		for _, step := range executionSteps {
 			if strings.Contains(strings.Join(step, "\n"), "id: agentic_execution") {
 				envLines = extractStepEnvLines(step)
@@ -793,6 +798,19 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	return append(c.buildTokenBrokerRequestStep(threatDetectionData, executionCondition), steps...)
+}
+
+type builtinDetectorEnv interface {
+	executionBindings(*EngineRun, actionPinServices) map[string]string
+}
+
+func legacyDetectorSteps(engine CodingAgentEngine, run *EngineRun, pins actionPinServices) []GitHubActionStep {
+	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
+		return imported.prepareExecution(run, constants.ThreatDetectionLogPath, pins).steps(nil)
+	}
+	// A Go adapter embedding a built-in inherits its private pin-aware method,
+	// which would bypass the adapter's public override.
+	return engine.GetExecutionSteps(run, constants.ThreatDetectionLogPath)
 }
 
 // Use the typed execution definition, never a setup step or a key in its script.

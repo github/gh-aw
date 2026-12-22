@@ -536,7 +536,8 @@ type actionPinInstallEngine interface {
 }
 
 type actionPinExecEngine interface {
-	getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep
+	GetID() string
+	prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution
 }
 
 type mcpConfigEngine interface {
@@ -548,7 +549,7 @@ type actionPinPluginEngine interface {
 }
 
 type actionPinDurableEngine interface {
-	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error)
+	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error)
 }
 
 func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
@@ -556,13 +557,6 @@ func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *
 		return p.getInstallationSteps(workflowData, pins)
 	}
 	return engine.GetInstallationSteps(workflowData)
-}
-
-func getEngineExecutionStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
-	if p, ok := engine.(actionPinExecEngine); ok {
-		return p.getExecutionSteps(workflowData, logFile, pins)
-	}
-	return engine.GetExecutionSteps(workflowData, logFile)
 }
 
 func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
@@ -584,7 +578,7 @@ func getEnginePluginInstallationStepsWithPins(engine CodingAgentEngine, workflow
 
 func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
 	if p, ok := engine.(actionPinDurableEngine); ok {
-		return p.getDurableExecutionPlan(data, logFile, pins)
+		return p.getDurableExecutionPlan(data, logFile, pins, newMainLaunch(data))
 	}
 	return engine.GetDurableExecutionPlan(data, logFile)
 }

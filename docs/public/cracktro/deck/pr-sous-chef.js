@@ -253,7 +253,7 @@ window.CracktroDeck.slide({
       const x = 14 + i * 60,
         hh = (v * 54) / MAX;
       tl = [tl, svgElement("rect", { class: String(i === MONTHS.length - 1 ? "h" : ""), style: "--i:" + String(i), x: String(x), y: String(96 - hh), width: "38", height: String(hh), rx: "2" })];
-      tl = [tl, [svgElement("text", { class: "v", x: String(x + 19), y: String(90 - hh) }, v.toLocaleString("en-US")), svgElement("text", { class: "m", x: String(x + 19), y: "118" }, m)]];
+      tl = [tl, [svgElement("text", { class: "v", x: String(x + 19), y: String(90 - hh) }, window.CracktroMeasurements.format({ value: v })), svgElement("text", { class: "m", x: String(x + 19), y: "118" }, m)]];
     });
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     tlSvg.setAttribute("class", "dhm-tl ddm-tl");

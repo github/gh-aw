@@ -43,7 +43,7 @@ const CLAIM_EFFECT_KINDS = Object.freeze({ upload_asset: "upload_asset", create_
 
 /** @type {AsyncLocalStorage<ClaimExecution>} */
 const claimExecution = new AsyncLocalStorage();
-/** @type {AsyncLocalStorage<ReturnType<typeof import("./work_queue_git_store.cjs").createGitStorePool>>} */
+/** The Git store pool and the last ledger replay the runtimes of one Claim pass share. @type {AsyncLocalStorage<{openStore: ReturnType<typeof import("./work_queue_git_store.cjs").createGitStorePool>["openStore"], ledger: {previous: any}}>} */
 const claimStores = new AsyncLocalStorage();
 /** @type {AsyncLocalStorage<{identity: Record<string, string>, effects: Array<Record<string, any>>, discarded: boolean}>} */
 const claimEffectBatch = new AsyncLocalStorage();
@@ -114,9 +114,11 @@ async function clientToken(client) {
  */
 async function callAsync(module, name, request, { client, env = {} } = {}) {
   const token = await clientToken(client);
+  const pass = claimStores.getStore();
   const runtime = require("./work_queue_runtime.cjs").createRuntime({
     env: { ...process.env, ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) },
-    openStore: claimStores.getStore()?.openStore,
+    openStore: pass?.openStore,
+    ledger: pass?.ledger,
   });
   try {
     return plain(await handler(module, name)(runtime, strict(request)));
@@ -813,7 +815,7 @@ async function withClaimEffectClients(options, callback) {
   global.github = wrapClaimEffectClient(github, options);
   if (typeof getOctokit === "function") global.getOctokit = (...args) => wrapClaimEffectClient(getOctokit(...args), options);
   try {
-    return await claimStores.run(stores, callback);
+    return await claimStores.run({ openStore: stores.openStore, ledger: { previous: undefined } }, callback);
   } finally {
     global.github = github;
     global.getOctokit = getOctokit;

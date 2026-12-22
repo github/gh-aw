@@ -792,13 +792,13 @@ describe("routing.observation in the unified session", () => {
       fs.appendFileSync(path.join(invalidSourceRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord({ selection_source: "fallback" })}\n`);
       const invalidSourceEvents = collect(invalidSourceRoot);
       expect(verdicts(invalidSourceEvents).map(event => event.data)).toEqual([skip("pair_mismatch")]);
-      expect(sessionEvidence(invalidSourceEvents, invalidSourceDecls).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+      expect(sessionEvidence(invalidSourceEvents, { subAgentModels: invalidSourceDecls, warn: () => {} }).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
 
       const paddedRoleRoot = setupRun(invalidSourceDecls);
       fs.appendFileSync(path.join(paddedRoleRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord()}\n${subagentRecord({ role: " haiku-whoami", wire_model: "claude-opus-5" })}\n`);
       const paddedRoleEvents = collect(paddedRoleRoot);
       expect(verdicts(paddedRoleEvents).map(event => event.data)).toEqual([{ outcome: "success" }]);
-      expect(sessionEvidence(paddedRoleEvents, invalidSourceDecls).actualPair).toBeUndefined();
+      expect(sessionEvidence(paddedRoleEvents, { subAgentModels: invalidSourceDecls, warn: () => {} }).actualPair).toBeUndefined();
 
       // Publisher-namespaced wire IDs served on another provider match cleanly.
       const { resolveDeclaredSubAgentModels, matchesDeclaredSubAgent } = req("./routing_analytics.cjs");
@@ -962,7 +962,7 @@ describe("routing.observation in the unified session", () => {
       const content = fs.readFileSync(outputPath, "utf8");
       const events = [...readJsonlFile(outputPath, { strict: true })];
       expect(validateSession(content)).toBe(events.length);
-      return { events, evidence: sessionEvidence(events, undefined, () => {}) };
+      return { events, evidence: sessionEvidence(events, { warn: () => {} }) };
     };
 
     const clean = writeRun();

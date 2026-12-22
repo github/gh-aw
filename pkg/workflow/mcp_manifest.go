@@ -13,17 +13,7 @@ import (
 )
 
 func workQueueMCPToolNames(data *WorkflowData) []string {
-	tools := []string{"work_queue_read"}
-	if workQueueSubmitDisabled(data) {
-		return append(tools, "work_queue_claim_finish")
-	}
-	if workQueueRuntimeRole(data) != "observer" {
-		tools = append(tools, "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish")
-	}
-	if workQueueRuntimeRole(data) == "dispatcher" {
-		tools = append(tools, "work_queue_idle")
-	}
-	return tools
+	return data.EffectiveTools().WorkQueue.MCPToolNames(hasWorkQueueDispatchTargets(data))
 }
 
 // ManifestMCPDeclarations supplies mcp inspect with connection details that

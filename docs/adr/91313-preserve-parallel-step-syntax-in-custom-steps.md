@@ -1,7 +1,7 @@
 # ADR-91313: Preserve parallel step syntax and whole-expression env in custom steps
 
 - **Status**: Draft
-- **Date**: 2026-12-21
+- **Date**: 2026-12-22
 - **Pull Request**: #91313
 - **Linked Issue**: #91278
 
@@ -27,6 +27,7 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 7. Treat opaque environments as taint sources in lint and secret-leak analysis. When integrity guards are configured, reject opaque step environments because the compiler cannot determine whether they supply `GH_TOKEN` for proxy routing.
 8. Recurse through parallel children for checkout credential enforcement, credential-leaking action detection, post-step restrictions, template-injection checks, condition checks, taint analysis, scanner identities, and nested action pinning. Parallel sibling taint scopes are analyzed independently and merged only after the group.
 9. Keep checkouts sequential with respect to compiler-managed setup: background checkout requires an ID and a later matching `wait` or `wait-all`; checkout insertion helpers use the group or synchronization boundary. Apply the existing agent-job checkout credential policy recursively to nested steps; other sections retain their existing policy and checkout defaulting.
+10. Keep generated checkout selection, workspace capture, and detection owned by `agentCheckouts`. Inspect authored custom checkouts separately: the first checkout determines root `go.mod` availability at runtime setup, including boolean or quoted non-cone sparse-checkout inputs. Use the default Go version when a checkout is inside a parallel group or another checkout runs before the first background checkout's wait. A later synchronous checkout cannot move restoration ahead of pending checkout work.
 
 ## Alternatives Considered
 
@@ -42,7 +43,7 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 - Action pinning and lint checks now cover nested `uses:` steps, closing a gap where they could bypass checks.
 - Whole-expression `env:` works for ordinary steps.
 - Expression-valued timeouts and environments survive conversion without weakening validation; opaque environments retain conservative taint sources by flattening expression references into analyzer bindings.
-- Nested safety checks report source paths beneath `parallel` groups, and scanner identities remain attached to authored paths rather than flattened positions.
+- Nested safety checks report source paths beneath `parallel` groups. Positional lookup paths preserve dotted job IDs; stable scanner identities exclude numeric positions so unrelated insertions do not change finding identity.
 
 **Negative**
 
@@ -50,3 +51,4 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 - The additional traversal and validation add maintenance surface to compiler, lint, and schema code.
 - Sandboxed steps remain sequential. `env.*` references from `run` are rejected when `env` is opaque, and integrity-guarded workflows must use an environment mapping so the compiler can route `GH_TOKEN`.
 - Background checkouts require an explicit synchronization boundary; agent-job checkout credential validation applies equally to nested steps.
+- Windows steps that require compiler-injected environment bindings must use a mapping rather than an opaque environment. Activation hooks, safe jobs, and other sequential-only execution surfaces continue to reject parallel syntax at source.

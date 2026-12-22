@@ -47,7 +47,7 @@ window.CracktroDeck.slide({
       }
     const drifted = cells.filter(c => c.drift).length,
       stays = cells.filter(c => c.stay).length;
-    const approx = n => `≈${(Math.round(n / 100) * 100).toLocaleString("en-US")}`;
+    const approx = n => `≈${window.CracktroMeasurements.format({ value: Math.round(n / 100) * 100 })}`;
     const DRIFT = approx(drifted * PER),
       FIXED = approx((drifted - stays) * PER),
       HEALTHY = `${Math.round((1 - stays / cells.length) * 100)}%`;
@@ -88,7 +88,7 @@ window.CracktroDeck.slide({
         h("div", { class: "kicker" }, "gh cao · agentic workflows at fleet scale", h("span", { class: "sx-tag" }, "RESEARCH PROTOTYPE · ILLUSTRATIVE FLEET")),
         h("h2", {}, letters("At 128,701 repos you can't watch runs, "), letters("only aggregates", "l-grad"))
       ),
-      h("div", { class: "hyp-scale", style: "--i:0" }, h("b", {}, FLEET.toLocaleString("en-US")), h("span", {}, "repositories running agents"), tag()),
+      h("div", { class: "hyp-scale", style: "--i:0" }, h("b", {}, window.CracktroMeasurements.format({ value: FLEET })), h("span", {}, "repositories running agents"), tag()),
       cv,
       h("div", { class: "hyp-per" }, `1 square ≈ ${Math.round(PER)} repositories · amber outline = drifted`),
       strip,
@@ -152,7 +152,7 @@ window.CracktroDeck.slide({
         ctx.moveTo(wx + CELL + 4, wy + CELL / 2);
         ctx.lineTo(wx + CELL + 40, wy + CELL / 2);
         ctx.stroke();
-        const txt = `the runs you can watch: 1 of ${FLEET.toLocaleString("en-US")} repos`;
+        const txt = `the runs you can watch: 1 of ${window.CracktroMeasurements.format({ value: FLEET })} repos`;
         ctx.font = `600 17px ${mono()}`;
         const tw = ctx.measureText(txt).width;
         ctx.fillStyle = "#0d1117e6";
@@ -217,7 +217,7 @@ window.CracktroDeck.slide({
       }
     };
     const SAY = [
-      `A unit chart of an illustrative fleet: ${FLEET.toLocaleString("en-US")} repositories, one square for about ${Math.round(PER)}. One square is highlighted: the runs a person can watch.`,
+      `A unit chart of an illustrative fleet: ${window.CracktroMeasurements.format({ value: FLEET })} repositories, one square for about ${Math.round(PER)}. One square is highlighted: the runs a person can watch.`,
       "Packets flow from the squares into a muted strip of three stores: OpenTelemetry, an ops database and a session data lake.",
       `Monitoring arrives: one query over the stores outlines drifted squares in amber, ${DRIFT} repositories.`,
       `Evolution arrives: a fix campaign ripples out from the control repository and turns most amber squares teal, ${FIXED} fixed.`,

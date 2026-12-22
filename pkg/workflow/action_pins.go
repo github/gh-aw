@@ -166,6 +166,7 @@ type actionPinServices struct {
 	compiledVersion                      string
 	build                                *compilerBuild
 	allowedDomains                       *string
+	inlineRouting                        *inlineRouting
 	engineRegistry                       *EngineRegistry
 }
 

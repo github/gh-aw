@@ -159,7 +159,7 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 		}
 		if cm.unsignedPushRepositories[checkoutIndex] != "" {
 			token := dynamicCheckoutToken(entry, checkoutIndex, true, cm.pushToken)
-			lines = append(lines, renderCheckoutStepLines(entry, checkoutIndex, true, token, nil, getActionPin)...)
+			lines = append(lines, renderCheckoutStepLines(entry, checkoutIndex, true, token, getActionPin)...)
 			continue
 		}
 		lines = append(lines, generateCheckoutStepLines(entry, checkoutIndex, cm.keepCredentialsForPush, cm.pushToken, getActionPin)...)
@@ -496,49 +496,21 @@ func generateCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentia
 	if token == "" && keepCredentialsForPush {
 		token = pushToken
 	}
-	return renderCheckoutStepLines(entry, index, keepCredentialsForPush, token, nil, getActionPin)
+	return renderCheckoutStepLines(entry, index, keepCredentialsForPush, token, getActionPin)
 }
 
-func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentialsForPush bool, token string, sparseConeMode *bool, getActionPin func(string) string) []string {
+func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentialsForPush bool, token string, getActionPin func(string) string) []string {
 	checkoutManagerLog.Printf("Generating checkout step lines: index=%d, repo=%q, path=%q, ref=%q, appAuth=%v",
 		index, entry.Repository, entry.Path, entry.Ref, entry.GitHubApp != nil)
-	name := "Checkout " + checkoutStepName(entry.Target)
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "      - name: %s\n", name)
-	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/checkout"))
-	sb.WriteString("        with:\n")
-
-	fmt.Fprintf(&sb, "          persist-credentials: %t\n", keepCredentialsForPush || entry.CleanCreds)
-
-	if repo := entry.RepositoryName(); repo != "" {
-		fmt.Fprintf(&sb, "          repository: %s\n", repo)
-	}
-	if entry.Ref != "" {
-		writeCheckoutRef(&sb, entry.Ref)
-	}
-	if entry.Path != "" {
-		fmt.Fprintf(&sb, "          path: %s\n", entry.Path)
-	}
-	if token != "" {
-		fmt.Fprintf(&sb, "          token: %s\n", token)
-	}
-	writeCheckoutDepthAndSparse(&sb, entry, sparseConeMode)
-	if len(entry.SparsePatterns) > 0 {
-		// Prevent actions/checkout from adding --filter=blob:none when sparse-checkout
-		// is specified. Blobless clones require credentials for lazy blob fetches, but
-		// agent jobs intentionally do not retain git credentials after checkout, making
-		// offline git operations fail. Using blob:limit=1073741824 (1 GiB) effectively
-		// fetches all blobs up front on GitHub-hosted repos (GitHub rejects blobs > 100 MiB),
-		// while keeping the filter non-empty so actions/checkout won't substitute blob:none. The subsequent repair step then
-		// clears partial-clone markers entirely.
-		sb.WriteString("          filter: 'blob:limit=1073741824'\n")
-	}
-	writeCheckoutSubmodulesAndLFS(&sb, entry)
-
-	steps := []string{sb.String()}
+	action := renderCheckoutAction(entry, checkoutActionOptions{
+		name: "Checkout " + checkoutStepName(entry.Target), token: token,
+		persistCredentials: keepCredentialsForPush || entry.CleanCreds,
+	}, getActionPin)
+	var steps []string
 	if conditions.ContainsExpression(entry.Repository) {
-		steps = append([]string{generateSingleCheckoutValidationStep(entry, index, getActionPin)}, steps...)
+		steps = append(steps, generateSingleCheckoutValidationStep(entry, index, getActionPin))
 	}
+	steps = append(steps, action)
 	if len(entry.SparsePatterns) > 0 {
 		steps = append(steps, generateSparseCheckoutPartialCloneResetStep(entry.Path))
 	}
@@ -551,13 +523,59 @@ func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentials
 	return steps
 }
 
+type checkoutActionOptions struct {
+	name, token        string
+	persistCredentials bool
+	sparseConeMode     *bool
+}
+
+func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, getActionPin func(string) string) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "      - name: %s\n", opts.name)
+	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/checkout"))
+	sb.WriteString("        with:\n")
+
+	fmt.Fprintf(&sb, "          persist-credentials: %t\n", opts.persistCredentials)
+
+	if repo := entry.RepositoryName(); repo != "" {
+		fmt.Fprintf(&sb, "          repository: %s\n", repo)
+	}
+	if entry.Ref != "" {
+		writeCheckoutRef(&sb, entry.Ref)
+	}
+	if entry.Path != "" {
+		fmt.Fprintf(&sb, "          path: %s\n", entry.Path)
+	}
+	if opts.token != "" {
+		fmt.Fprintf(&sb, "          token: %s\n", opts.token)
+	}
+	writeCheckoutDepthAndSparse(&sb, entry, opts.sparseConeMode)
+	if len(entry.SparsePatterns) > 0 {
+		// Prevent actions/checkout from adding --filter=blob:none when sparse-checkout
+		// is specified. Blobless clones require credentials for lazy blob fetches, but
+		// agent jobs intentionally do not retain git credentials after checkout, making
+		// offline git operations fail. Using blob:limit=1073741824 (1 GiB) effectively
+		// fetches all blobs up front on GitHub-hosted repos (GitHub rejects blobs > 100 MiB),
+		// while keeping the filter non-empty so actions/checkout won't substitute blob:none. The subsequent repair step then
+		// clears partial-clone markers entirely.
+		sb.WriteString("          filter: 'blob:limit=1073741824'\n")
+	}
+	writeCheckoutSubmodulesAndLFS(&sb, entry)
+
+	return sb.String()
+}
+
 const checkoutCredentialsCleanupName = "Clean git credentials after checkout"
 const checkoutCredentialsCleanupRun = `bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh"
 bash "${RUNNER_TEMP}/gh-aw/actions/verify_git_credentials.sh"
 `
 
 func generateCheckoutCredentialsCleanupStep() string {
-	return "      - name: " + checkoutCredentialsCleanupName + "\n        run: |\n" +
+	return "      - name: " + checkoutCredentialsCleanupName + "\n" + checkoutCredentialsRunBlock()
+}
+
+func checkoutCredentialsRunBlock() string {
+	return "        run: |\n" +
 		"          " + strings.ReplaceAll(strings.TrimSuffix(checkoutCredentialsCleanupRun, "\n"), "\n", "\n          ") + "\n"
 }
 

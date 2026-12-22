@@ -1124,11 +1124,12 @@ async function effectResources(runtime, request) {
 async function executeClaimEffect(x, effect) {
   const { ADAPTERS } = require("./work_queue_adapters.cjs");
   if (!Object.hasOwn(ADAPTERS, effect.kind)) throw queueError("request_invalid", `unsupported Claim effect ${JSON.stringify(effect.kind)}`);
-  x.ledger = { previous: undefined };
+  const outer = x.ledger;
+  x.ledger = outer ?? { previous: undefined };
   try {
     return await ADAPTERS[effect.kind].execute(x, effect, effect.staged || isStagedMode(effect.config));
   } finally {
-    x.ledger = null;
+    x.ledger = outer;
   }
 }
 

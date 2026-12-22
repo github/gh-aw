@@ -1037,6 +1037,34 @@ Each AI engine follows a consistent pattern:
 - **Shared utilities**: `engine_helpers.go` contains common functionality
 - **Clear interfaces**: All engines implement common methods
 
+Built-in engines supply filtered execution bindings directly from the run
+for each role. Imported harnesses use their declared execution environment.
+Only legacy step-only adapters need the rendered launch step. A detector
+override uses its own provider settings and tool grants, not the main
+agent's, because it inspects output rather than continuing the agent's work.
+
+The bundled detector supplies its own model, authentication, and generated
+`GH_AW_GEMINI_BASE_CONFIG` through its run. Use the same filtering and
+override rules as the main launch. The main settings step writes
+`.gemini/settings.json` separately; never copy its environment into detection.
+
+For main execution, return an `engineExecution` from `prepareExecution`.
+Put Gemini's settings step in `setup` and keep the launch header, command
+and filtered environment separate. The main job adds start evidence and
+launch-only bindings before rendering that command. Append cleanup steps
+such as durable Copilot session capture afterwards. A failed settings step
+must leave the agent marked as not started, even if its script mentions
+`id: agentic_execution`. Public `GetExecutionSteps` uses `steps(nil)` to
+render without main-job additions.
+
+Use `executionHeader` for the launch name, tool comment and step timeout.
+For example, a 20-minute AWF budget can give the step 22 minutes for
+cleanup. Test that shared rule in `TestAWFStepAndJobTimeoutHeadroom`.
+Pass the engine's bindings and approved names to `filteredExecutionEnv`
+so gateway and CLI proxy bindings are added only after filtering.
+Provider arguments stay in the engine: test Claude's extra CLI arguments
+in `TestClaudeEngineArgsInjection`.
+
 **Key Files**:
 - `agentic_engine.go` - Base engine interface
 - `<engine>_engine.go` - Engine-specific implementation
@@ -1045,8 +1073,46 @@ Each AI engine follows a consistent pattern:
 
 #### 3. Compiler Architecture
 
+Pass GitHub App step options to the token generator instead of editing rendered
+YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
+coverage can choose its own ID without renaming a repository in the inputs.
+Review authentication tolerates failure of both owner resolution and issuance.
+Queue projection uses a fixed owner and tolerates issuance failure only.
+The conclusion job's `always()` and missing-key checks gate issuance, not
+owner resolution. Keep the warning conditional on a failed mint, not a skip.
+
+When steps arrive late, record a named `jobStepSlot` between complete steps
+in the builder. Use `insertStepsAtSlot` to check that the target is unique
+and valid and shift later slots and checkout origins together. For example,
+activation marks the gap before ambient staging or, without ambient folders,
+just before upload. Changing a display name no longer moves author steps.
+
+Safe outputs reserve the token slot after downloads and issue projection
+preparation, before queue controls and checkout. Fill it once handlers are
+known. Test the parsed step order with and without artifact staging. Adding
+a setup step should never require rebuilding setup to count YAML fragments.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
+
+Ordinary checkout and static threat detection share `renderCheckoutAction`,
+not a list of rendered steps. Add ordinary operations such as extra fetches
+in `renderCheckoutStepLines`. Detection uses the validated repository, path
+and recorded commit, then restores recorded refs and clears sparse markers
+in `restoreRefs`. It verifies credentials even after failure. Choose labels
+at the call site; never filter generated YAML by step name.
+
+For inline sub-agents the compiler supplies effective roles, provider and
+alias matches, runtime capabilities and image availability for each run.
+`pkg/workflow/subagentrouting` reserves explicit slots first, then admits
+automatic prompts before size aliases in filename order. With 17 eligible
+`auto` reviewers, one router starts, 16 prompts are staged, and all 17
+roles can use the router and be reported by name. Use the sidecar decision
+for images, the staged list for restore and launch, and the role map for
+declarations and warnings. Bind again for a fallback run or a different
+compiler: only that host may have the required image pins. Only the host stager sees
+expanded prompts, so it rechecks names, content and payload limits and
+handles empty automatic staging. AWF selects the models.
 
 ```mermaid
 graph LR
@@ -1066,11 +1132,18 @@ graph LR
   Engine, tools/MCP, safe outputs,
   connectors, triggers and GitHub Actions settings have their own compiler
   code. Normalize connectors before schema validation and expand them after.
-  Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
-  optional features. A builder should read `WorkflowData.Checkout`, not look up
+  Use `WorkflowData.Triggers` for event facts and read resolved settings at
+  their authored paths. A builder should read `WorkflowData.Checkout`, not look up
   `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
   settings. Engine, gateway, and inspection views are derived from those
   settings and the relevant feature slices.
+- **Checkout capture:** Extend the agent's workspace selection rather than
+  rebuilding it in detection. Compilation assigns keys in execution order
+  to top-level `pre-steps`, the emitted default, additional merged checkouts,
+  `steps` and `pre-agent-steps`. Keep repeated paths: a later checkout can
+  be skipped. Runtime capture uses outcomes to record actual occupants,
+  repositories and commits. Detection validates its own credentials and
+  replays those commits, not setup commands or agent credentials.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.
@@ -1094,7 +1167,7 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 | `importAccumulator` | 69 | 15 / 15 |
 
 `WorkflowData` now uses `TestWorkflowDataFieldOwnership` instead of a cap.
-Classify each field (including individual `Slices` members) as an authored
+Classify each field as an authored
 setting, provenance, or a derived value. For each execution key, record whether
 detection inherits, overrides, or excludes it in `TestDetectionExecutionDecisionCoverage`.
 When adding an authored key to an existing group, update the group's manifest
@@ -1129,6 +1202,13 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 - Comprehensive tests in `expressions_test.go`
 
 #### 5. Feature Slices
+
+Name the rule, when its inputs become valid, which callers can stop deciding
+it and which old path goes away. Pass a neighboring feature's facts without
+importing it. For a rule in the compiler root, explain which host service or
+job ordering constraint requires it. For example, the parser knows both an
+inline agent's filename and declared name; only the engine binding tells
+routing which name to use. Staging should not parse that Markdown again.
 
 Optional compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
 
