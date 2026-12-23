@@ -11,6 +11,7 @@ on:
       - 'docs/src/content/docs/index.mdx'
 permissions:
   contents: read
+  issues: read
   pull-requests: read
   copilot-requests: write
 model: router/economy
