@@ -59,7 +59,7 @@ func connectorAgentAdapter(config *WorkflowConnector) (map[string]any, error) {
 	}, nil
 }
 
-func (c *Compiler) expandWorkflowConnectors(frontmatter map[string]any, configs map[string]*WorkflowConnector) error {
+func (c *resolver) expandWorkflowConnectors(frontmatter map[string]any, configs map[string]*WorkflowConnector) error {
 	// Consume only connector grammar. Authored source remains in SourceDocument
 	// and frontmatter lines; downstream built-in processing sees native configs.
 	delete(frontmatter, "connectors")
@@ -98,7 +98,7 @@ func connectorCredentialEnvPrefix(alias string) string {
 	return connectorEnvPrefix(alias) + "SECRET_"
 }
 
-func (c *Compiler) expandConnectorSafeOutputs(frontmatter map[string]any, alias string, config *WorkflowConnector) error {
+func (c *resolver) expandConnectorSafeOutputs(frontmatter map[string]any, alias string, config *WorkflowConnector) error {
 	safeOutputs := connectorMap(frontmatter, "safe-outputs")
 	scripts := connectorMap(safeOutputs, "scripts")
 	env := connectorMap(safeOutputs, "env")
@@ -159,7 +159,7 @@ func (c *Compiler) expandConnectorSafeOutputs(frontmatter map[string]any, alias 
 	return nil
 }
 
-func (c *Compiler) attachConnectorInputSchemas(data *WorkflowData) error {
+func (c *resolver) attachConnectorInputSchemas(data *WorkflowData) error {
 	for alias, config := range data.Connectors.Resolved {
 		if config.SafeOutputs == nil {
 			continue
@@ -279,11 +279,11 @@ func connectorSafeOutputScript(planEnvName, operation, prefix string, secrets []
 	return script.String()
 }
 
-func (c *compilation) generateAgentConnectorSteps(yaml *strings.Builder, data *WorkflowData) error {
+func (c *compilation) generateAgentConnectorSteps(yaml *strings.Builder, data *WorkflowData, routes connectorRoutes) error {
 	if err := validateConnectorContextInputs(data); err != nil {
 		return err
 	}
-	yaml.WriteString(strings.Join(c.connectorGitHubAppSteps(data, "agent"), ""))
+	yaml.WriteString(strings.Join(c.connectorGitHubAppSteps(data, "agent", routes), ""))
 	return nil
 }
 

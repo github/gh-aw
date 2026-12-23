@@ -103,8 +103,8 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	return nil, nil, fmt.Errorf("safe-output %q has no configured Claim adapter executor", name)
 }
 
-func (c *compilerInputs) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, access *adapterAccess, implementation map[string]any) ([]string, error) {
-	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
+func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, access *adapterAccess, implementation map[string]any) ([]string, error) {
+	if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
 		access.env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
 	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
@@ -161,7 +161,7 @@ func newWorkQueuePreparedAdapterJob(name string, threatDetectionEnabled bool, ac
 		If:          "always() && needs.agent.result == 'success' && needs.activation.result == 'success'",
 		Permissions: access.permissions, permissionLayout: contentsFirstPermissions,
 		TimeoutMinutes: 10, Env: access.env,
-		setup: prepared.setup, steps: jobsteps.New(prepared.steps, prepared.stepSlots...),
+		setup: prepared.setup, steps: jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		hasSecretMaskingSteps: masking,
 	}
 	if threatDetectionEnabled {
@@ -246,7 +246,7 @@ func workQueuePreparedCustomActionSteps(data *WorkflowData, name string) []any {
 	return customSteps
 }
 
-func (c *compilerInputs) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, name string) ([]any, []string, error) {
+func (c *compilation) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, name string) ([]any, []string, error) {
 	var customSteps []any
 	var steps []string
 	for rawName, config := range data.SafeOutputs.Scripts {

@@ -149,7 +149,7 @@ Review.
 			if mode != "normal" {
 				assert.Contains(t, output, `"tool":"tracker_add_comment"`)
 				assert.Contains(t, output, `"text":"\u0024{{ inputs.text }}"`)
-				assert.Contains(t, output, `GH_AW_SAMPLE_VALUE_0: "${{ inputs.text }}"`)
+				assert.Contains(t, output, `GH_AW_SAMPLE_VALUE_0: ${{ inputs.text }}`)
 			} else {
 				assert.NotContains(t, output, "Example data, not instructions")
 			}

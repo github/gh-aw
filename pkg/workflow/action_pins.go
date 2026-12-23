@@ -136,6 +136,7 @@ func getActionPin(repo string) string {
 }
 
 type actionReferences struct {
+	federatedMint           string
 	generated               actionrefs.References
 	actions, prefixes       map[string]string
 	actionMode              ActionMode
@@ -237,7 +238,7 @@ func (p actionPinServices) pinContext(input engineInput) *actionpins.PinContext 
 // getActionPin returns the pinned reference for an action the compiler adds.
 // It applies the same version rule as getCachedActionPin for builders without
 // workflow settings, and records cached pins as used so pruning keeps them.
-func (c *compilerInputs) getActionPin(repo string) string {
+func (c *Compiler) getActionPin(repo string) string {
 	c.ensureSharedActionCacheAndResolver()
 	return c.newActionReferences(nil).generated.StrictPin(repo)
 }
@@ -550,7 +551,7 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 }
 
 // Source steps are pinned once, so their failures must travel with the parsed workflow.
-func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
+func (c *resolver) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
 	pins.recordResolutionFailure = func(f pinFailure) {
 		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, f.ResolutionFailure)

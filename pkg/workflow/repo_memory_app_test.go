@@ -228,7 +228,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 					Tools:          &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}},
 				}
 				c := newJobBuilderCompiler()
-				activation := strings.Join(c.buildActivationDailyAICGuardrailStep(data), "")
+				activation := strings.Join(c.buildActivationDailyAICGuardrailStep(new(appTokenOrigins), data), "")
 				job, err := c.buildPushRepoMemoryJob(data, false)
 				require.NoError(t, err)
 				push := strings.Join(job.stepFragments(), "")
@@ -449,7 +449,7 @@ func TestRepoMemoryGitHubAppClone(t *testing.T) {
 			memory.TargetRepo = target
 			memory.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 			var b strings.Builder
-			newJobBuilderCompiler().generateRepoMemorySteps(&b, &WorkflowData{
+			newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &b, &WorkflowData{
 				Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}},
 			}, "agent")
 			if target == "" {
@@ -474,7 +474,7 @@ func TestRepoMemoryGitHubAppOverridesAndFallback(t *testing.T) {
 		Owner: "installation", Repositories: []string{"one", "two"}, IgnoreIfMissing: true,
 	}
 	c := newJobBuilderCompiler()
-	mint := strings.Join(c.buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName), "")
+	mint := strings.Join(c.buildRepoMemoryAppTokenMintStep(new(appTokenOrigins), memory, PermissionWrite, pushRepoMemoryJobName), "")
 	assert.Contains(t, mint, "owner: installation")
 	assert.Contains(t, mint, "repositories: |-\n            one\n            two")
 	assert.Contains(t, mint, "if:")
@@ -496,7 +496,7 @@ func TestRepoMemoryGitHubAppExpressionTarget(t *testing.T) {
 		if level == PermissionRead {
 			targetID = "repo-memory-app-read-target-default"
 		}
-		mint := strings.Join(newJobBuilderCompiler().buildRepoMemoryAppTokenMintStep(memory, level, pushRepoMemoryJobName), "")
+		mint := strings.Join(newJobBuilderCompiler().buildRepoMemoryAppTokenMintStep(new(appTokenOrigins), memory, level, pushRepoMemoryJobName), "")
 		assert.Contains(t, mint, "GH_AW_TARGET_REPOSITORY: ${{ vars.MEMORY_REPO }}")
 		assert.Contains(t, mint, "repositories: ${{ steps."+targetID+".outputs.repository }}")
 		assert.Contains(t, mint, "owner: ${{ steps."+targetID+".outputs.owner }}")
@@ -531,7 +531,7 @@ func TestRepoMemoryGitHubAppDynamicTargetAuthorization(t *testing.T) {
 				AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true,
 				Owner: tc.owner, Repositories: tc.repositories,
 			}
-			mint := strings.Join(newJobBuilderCompiler().buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName), "")
+			mint := strings.Join(newJobBuilderCompiler().buildRepoMemoryAppTokenMintStep(new(appTokenOrigins), memory, PermissionWrite, pushRepoMemoryJobName), "")
 			var parsed struct {
 				Steps []struct {
 					Run string            `yaml:"run"`

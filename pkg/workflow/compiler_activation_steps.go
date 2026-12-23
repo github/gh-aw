@@ -14,7 +14,7 @@ import (
 
 // compiler_activation_steps contains activation job step generation helpers.
 
-func (c *compilerInputs) addActivationSecretValidationStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationSecretValidationStep(ctx *activationJobBuildContext) {
 	var stepIDs []string
 	if secretValidationStep := ctx.engine.GetSecretValidationStep(ctx.data); len(secretValidationStep) > 0 {
 		for _, line := range secretValidationStep {
@@ -56,7 +56,7 @@ func (c *compilerInputs) addActivationSecretValidationStep(ctx *activationJobBui
 // COPILOT_GITHUB_TOKEN, GH_AW_GITHUB_TOKEN, and GH_AW_GITHUB_MCP_SERVER_TOKEN are not
 // OAuth tokens. OAuth tokens (gho_...) are not suitable for automation as they are
 // typically over-provisioned.
-func (c *compilerInputs) addActivationOAuthTokenCheckStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationOAuthTokenCheckStep(ctx *activationJobBuildContext) {
 	var envLines []string
 
 	// Skip COPILOT_GITHUB_TOKEN when permissions.copilot-requests is write: in that
@@ -93,7 +93,7 @@ func (c *compilerInputs) addActivationOAuthTokenCheckStep(ctx *activationJobBuil
 	}
 }
 
-func (c *compilerInputs) addActivationCrossRepoGuidanceStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationCrossRepoGuidanceStep(ctx *activationJobBuildContext) {
 	if !needsActivationHostRepoCheckout(ctx.data) {
 		return
 	}
@@ -144,7 +144,7 @@ func (c *compilation) addActivationRepositoryAndOutputSteps(ctx *activationJobBu
 	return nil
 }
 
-func (c *compilerInputs) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
 	data := ctx.data
 	stageCopilotSDKAgents := data.Engine != nil && data.Engine.CopilotSDK
 	saveBase := c.shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
@@ -187,14 +187,14 @@ func (c *compilation) addActivationLockFileStep(ctx *activationJobBuildContext) 
 }
 
 func (c *compilation) addActivationVersionCheckStep(ctx *activationJobBuildContext) {
-	if !ctx.data.Triggers.ActivationChecks.UpdateCheckEnabled() || !c.release {
+	if !ctx.data.Triggers.ActivationChecks.UpdateCheckEnabled() || !c.settings.release {
 		return
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check compile-agentic version\n")
 	ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, ctx.data)
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	ctx.steps = append(ctx.steps, "        env:\n")
-	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_COMPILED_VERSION: \"%s\"\n", c.version))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_COMPILED_VERSION: \"%s\"\n", c.settings.version))
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_HAS_SAFE_OUTPUTS: \"%t\"\n", ctx.data.SafeOutputs != nil))
 	ctx.steps = append(ctx.steps, buildTemplatableBoolEnvVar("GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE", activationBlockedVersionReportAsIssueValue(ctx))...)
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", ctx.data.DisplayName))
@@ -277,7 +277,7 @@ func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildCont
 	return nil
 }
 
-func (c *compilerInputs) addActivationSkillUpgradeStep(ctx *activationJobBuildContext, condition string) {
+func (c *compilation) addActivationSkillUpgradeStep(ctx *activationJobBuildContext, condition string) {
 	ctx.steps = append(ctx.steps, "      - name: Upgrade gh CLI for frontmatter skills\n")
 	if condition != "" {
 		ctx.steps = append(ctx.steps, "        if: "+condition+"\n")
@@ -317,7 +317,7 @@ func (c *compilation) resolveFrontmatterSkillToken(ctx *activationJobBuildContex
 		return tokenExpr
 	}
 	stepID := fmt.Sprintf("frontmatter-skill-app-token-%d", stepNumber)
-	ctx.steps = append(ctx.steps, c.buildGitHubAppTokenMintStepForJob(
+	ctx.steps = append(ctx.steps, c.buildGitHubAppTokenMintStepForJob(&ctx.appTokens,
 		"activation",
 		skillRef.GitHubApp,
 		nil,

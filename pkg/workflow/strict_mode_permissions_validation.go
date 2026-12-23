@@ -18,7 +18,7 @@ import (
 )
 
 // validateStrictPermissions refuses write permissions in strict mode
-func (c *Compiler) validateStrictPermissions(frontmatter map[string]any) error {
+func (c *resolver) validateStrictPermissions(frontmatter map[string]any) error {
 	permissionsValue, exists := frontmatter["permissions"]
 	if !exists {
 		// No permissions specified is fine
@@ -42,7 +42,7 @@ func (c *Compiler) validateStrictPermissions(frontmatter map[string]any) error {
 }
 
 // validateStrictDeprecatedFields refuses deprecated fields in strict mode
-func (c *Compiler) validateStrictDeprecatedFields(frontmatter map[string]any) error {
+func (c *resolver) validateStrictDeprecatedFields(frontmatter map[string]any) error {
 	// Get the list of deprecated fields from the schema
 	deprecatedFields, err := parser.GetMainWorkflowDeprecatedFields()
 	if err != nil {
@@ -76,7 +76,7 @@ func (c *Compiler) validateStrictDeprecatedFields(frontmatter map[string]any) er
 // validateStrictDisableXPIA refuses use of the disable-xpia-prompt feature flag in strict mode.
 // Disabling XPIA (Cross-Prompt Injection Attack) protection removes the primary defense against
 // prompt-injection attacks in production workflows.
-func (c *Compiler) validateStrictDisableXPIA(features map[string]any) error {
+func (c *resolver) validateStrictDisableXPIA(features map[string]any) error {
 	if len(features) == 0 {
 		return nil
 	}
@@ -102,8 +102,8 @@ func (c *Compiler) validateStrictDisableXPIA(features map[string]any) error {
 // validateStrictFirewall requires firewall to be enabled in strict mode for copilot and codex engines
 // when network domains are provided (non-wildcard).
 // In strict mode, ALL engines (regardless of LLM gateway support) disallow sandbox.agent: false.
-func (c *compilerInputs) validateStrictFirewall(engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) error {
-	if !c.effectiveStrictMode() {
+func (c *operation) validateStrictFirewall(strict bool, engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) error {
+	if !strict {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping firewall validation")
 		return nil
 	}

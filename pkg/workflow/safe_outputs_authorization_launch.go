@@ -11,7 +11,7 @@ import (
 // Reusable-workflow jobs cannot contain steps. A separate job obtains a fresh
 // decision immediately before releasing the selected launch to Actions.
 func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, data *WorkflowData, workflowName string, callJob *Job) (*Job, error) {
-	if c.dryRunEffects().DisableCustomJobs || data.SafeOutputs.AuthorizationRequirements["call_workflow"] == nil {
+	if c.settings.dryRunEffects().DisableCustomJobs || data.SafeOutputs.AuthorizationRequirements["call_workflow"] == nil {
 		return nil, nil
 	}
 	cfg := data.SafeOutputs.CallWorkflow
@@ -49,7 +49,7 @@ func newCallWorkflowAuthorization(callJob *Job, runsOn string, permissions *Perm
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
 		Permissions: permissions, TimeoutMinutes: 5,
 		Env:     env,
-		steps:   jobsteps.New(prepared.steps, prepared.stepSlots...),
+		steps:   jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		Outputs: map[string]string{"authorized": "${{ steps.authorize_call_workflow.outputs.authorized }}"},
 	}
 	job.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"] = `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`

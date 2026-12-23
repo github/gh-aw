@@ -113,6 +113,7 @@ describe("buildSummary (contract 2)", () => {
       generation: GEN_A,
       scope: "copilot/cost/shared",
       observation: { outcome: ok ? "success" : "failure" },
+      environment: ok ? null : "NO",
       pair,
       cost: { credits: 12, model_credits: 10, tokens: [1000, 2000, 300, 400, null] },
       receipt: {
@@ -1214,6 +1215,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       scope: "copilot/cost/shared",
       level: "balanced",
       explore: { allowed: false, reason: "listing_incomplete", mode: "queued", turn: false, in_flight: 0 },
+      last_failure: null,
       incumbent: null,
       pairs: [],
     });

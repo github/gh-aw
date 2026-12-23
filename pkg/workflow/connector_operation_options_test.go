@@ -147,7 +147,7 @@ Review.
 	var mcp map[string]any
 	require.NoError(t, json.Unmarshal([]byte(mcpConfig), &mcp))
 	var lines []string
-	c.addHandlerManagerConfigEnvVar(&lines, data)
+	c.standaloneSteps().addHandlerManagerConfigEnvVar(&lines, data)
 	_, quoted, ok := strings.Cut(strings.TrimSpace(strings.Join(lines, "")), "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: ")
 	require.True(t, ok)
 	handlerJSON, err := strconv.Unquote(strings.TrimSpace(quoted))
@@ -217,7 +217,7 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 					if test.name == "global-expression" {
 						assert.Contains(t, data.SafeOutputs.Env[prefix+firstSecret], "inputs.global_stage")
 					}
-					steps := strings.Join(c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output"), "")
+					steps := strings.Join(c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output", c.standaloneSteps().bindConnectorRoutes(data)), "")
 					if route == "secret" {
 						assert.Empty(t, steps)
 						return
@@ -272,7 +272,7 @@ Review.
 	require.NoError(t, err)
 	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	assert.Empty(t, data.SafeOutputs.Env)
-	assert.Empty(t, c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output"))
+	assert.Empty(t, c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output", c.standaloneSteps().bindConnectorRoutes(data)))
 	assert.Equal(t, 3, data.SafeOutputs.Scripts["tracker-add-comment"].Max)
 	assert.Equal(t, 1, data.SafeOutputs.Scripts["tracker-update-issue"].Max)
 }

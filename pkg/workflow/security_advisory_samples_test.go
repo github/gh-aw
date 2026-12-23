@@ -93,7 +93,7 @@ func TestSecurityAdvisoryExperimentalWarnings(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var output bytes.Buffer
-			compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{SafeOutputs: tt.config}, &output)
+			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{SafeOutputs: tt.config}, &output)
 			if tt.want {
 				assert.Equal(t, 1, strings.Count(output.String(), warning))
 				assert.Equal(t, 1, compiler.BatchReport().WarningCount)
@@ -103,7 +103,7 @@ func TestSecurityAdvisoryExperimentalWarnings(t *testing.T) {
 			}
 			batch := NewFileCompiler(CompilerOptions{BatchMode: true})
 			output.Reset()
-			batch.emitExperimentalFeatureWarningsTo(&WorkflowData{SafeOutputs: tt.config}, &output)
+			batch.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{SafeOutputs: tt.config}, &output)
 			assert.Empty(t, output.String())
 			if tt.want {
 				assert.Equal(t, 1, batch.BatchReport().FeatureUsage[warning])

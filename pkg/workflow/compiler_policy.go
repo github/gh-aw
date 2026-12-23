@@ -29,14 +29,14 @@ func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveS
 }
 
 func (c *compilation) needsRoutingHash() bool {
-	return c.compileState.features.adaptive.Enabled && !c.useSamples && !c.dryRun
+	return c.compileState.features.adaptive.Enabled && !c.settings.useSamples && !c.settings.dryRun
 }
 
 // Bind the deadline against this source's prior lock for pre-activation and
 // the header. Dry-run narrowing later drops engine admission overrides, not
 // the admission checks themselves.
 func (c *compilation) bindRenderFeatures(data *WorkflowData, path string) (*WorkflowData, error) {
-	gates, _, err := c.bindRunGating(data.Triggers.RunGating, path)
+	gates, _, err := c.settings.bindRunGating(data.Triggers.RunGating, path)
 	if err != nil {
 		return nil, err
 	}
@@ -120,9 +120,12 @@ type buildSettings struct {
 	bound                bool
 }
 
-func (c *compilerInputs) bindBuildSettings(data *WorkflowData, file fileInputs) buildSettings {
+func (c *Compiler) bindBuildSettings(data *WorkflowData, file fileInputs) buildSettings {
 	settings := c.buildSettings
-	settings.split = settings.split || file.inheritedSplit
+	settings.split = file.split
+	if data.Document.Source != nil {
+		settings.split = data.WorkflowPolicy.Split
+	}
 	settings.workflowStrictMode = c.workflowStrict(data)
 	settings.useSamples = c.effectiveUseSamples(data)
 	settings.bound = true
@@ -141,7 +144,7 @@ func (c *buildSettings) dryRunEffects() dryRunEffects {
 	}
 }
 
-func (c *compilerInputs) hostStrictForced() bool {
+func (c *operation) hostStrictForced() bool {
 	if c == nil {
 		return false
 	}
@@ -152,11 +155,11 @@ func (c *compilerInputs) hostStrictForced() bool {
 	return err == nil && repoConfig != nil && repoConfig.Strict
 }
 
-func (c *compilerInputs) bindStrictMode(authoredStrict bool) bool {
+func (c *operation) bindStrictMode(authoredStrict bool) bool {
 	return c.hostStrictForced() || authoredStrict
 }
 
-func (c *compilerInputs) effectiveUseSamples(data *WorkflowData) bool {
+func (c *operation) effectiveUseSamples(data *WorkflowData) bool {
 	if c != nil && c.bound {
 		return c.useSamples
 	}
@@ -180,8 +183,8 @@ func effectiveSamplesFlag(data *WorkflowData, useSamples ...bool) bool {
 // applyCompileTimeSamplesPolicy returns a shallow copy of data with threat
 // detection disabled when host --use-samples is enabled on pre-parsed data,
 // leaving caller-owned WorkflowData untouched.
-func (c *compilerInputs) applyCompileTimeSamplesPolicy(data *WorkflowData) *WorkflowData {
-	if !c.effectiveUseSamples(data) || data == nil || data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
+func (c *compilation) applyCompileTimeSamplesPolicy(data *WorkflowData) *WorkflowData {
+	if !c.settings.effectiveUseSamples(data) || data == nil || data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return data
 	}
 	copied := *data

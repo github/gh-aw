@@ -362,7 +362,7 @@ func TestCheckoutActionsFolderDevModeHasRepository(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.actionMode = ActionModeDev
 
-	lines := compiler.generateCheckoutActionsFolder(nil)
+	lines := compiler.standaloneSteps().checkoutActionsFolder("", nil)
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, "repository: github/gh-aw") {
@@ -378,7 +378,7 @@ func TestCheckoutActionsFolderDevModeHasRepository(t *testing.T) {
 // git commands (e.g. fatal: --local can only be used inside a git repository).
 func TestRestoreActionsSetupStepHasCleanFalse(t *testing.T) {
 	compiler := NewCompiler(WithVersion("v1.0.0"))
-	step := compiler.generateRestoreActionsSetupStep()
+	step := compiler.standaloneSteps().generateRestoreActionsSetupStep()
 	if !strings.Contains(step, "clean: false") {
 		t.Error("Restore actions folder step should include 'clean: false' to avoid workspace cleanup removing .git")
 	}
@@ -394,7 +394,7 @@ func TestCheckoutActionsFolderDevModeAlwaysEmitsCheckout(t *testing.T) {
 			compiler := NewCompiler(WithVersion(version))
 			compiler.actionMode = ActionModeDev
 
-			lines := compiler.generateCheckoutActionsFolder(nil)
+			lines := compiler.standaloneSteps().checkoutActionsFolder("", nil)
 			if lines == nil {
 				t.Errorf("Dev mode should always emit checkout step (version=%q)", version)
 			}
@@ -431,7 +431,7 @@ func TestCheckoutActionsFolderActionModeNoCheckout(t *testing.T) {
 	compiler := NewCompiler(WithVersion("v1.2.3"))
 	compiler.actionMode = ActionModeAction
 
-	lines := compiler.generateCheckoutActionsFolder(nil)
+	lines := compiler.standaloneSteps().checkoutActionsFolder("", nil)
 	if len(lines) > 0 {
 		t.Error("Action mode should not generate a checkout step for actions folder")
 	}

@@ -24,22 +24,11 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 		return nil, errors.New("safe-outputs.upload-asset configuration is required")
 	}
 
-	var setup setupResult
-	// Add setup step to copy scripts
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		checkout := c.generateCheckoutActionsFolder(data)
-
-		// Publish assets job doesn't need project support
-		// Publish assets job depends on the agent job; reuse its trace ID so all jobs share one OTLP trace
-		publishTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		publishParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		setup = c.generateBoundSetupStep(in.engines, checkout, "upload_assets", data, setupActionRef, SetupActionDestination, false, publishTraceID, publishParentSpanID, "")
-	}
+	setup := c.workflowSetup(in.engines, data, jobSetup{jobName: "upload_assets", traceFrom: constants.ActivationJobName})
 
 	refs := c.jobRefs()
-	trial := c.effectiveTrial()
-	mode := c.GetActionMode()
+	trial := c.settings.effectiveTrial()
+	mode := c.settings.GetActionMode()
 	pre, env, err := prepareAssetSteps(refs, trial, in.markdownPath, data)
 	if err != nil {
 		return nil, err
@@ -71,9 +60,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 		CustomEnvVars: assetGitEnv(env, token), CustomToken: token,
 	}
 	parts = prepareAssetPublishing(refs, data, parts, script, brokered, actionRef)
-	job, origins := buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath))
-	c.compileState.wildcardAppTokenSteps.merge(origins)
-	return job, nil
+	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath)), nil
 }
 
 func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData) ([]string, []string, error) {

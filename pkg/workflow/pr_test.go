@@ -471,7 +471,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 				tt.data.PreAgentSteps = stepList{{"name": "Prepare extensions", "run": "echo prepare"}}
 				var yaml strings.Builder
 				compiler := newJobBuilderCompiler()
-				_, err := compiler.generateEngineInstallAndPreAgentSteps(compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
+				_, err := compiler.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
 				require.NoError(t, err)
 				steps := yaml.String()
 				const restoreStepName = "Restore agent config folders from base branch"
@@ -482,7 +482,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 					assert.Equal(t, 1, strings.Count(steps, restoreStepName))
 					restoreStep := extractWorkflowStepByName(t, steps, restoreStepName)
 					assert.Equal(t, tt.afterPRCheckout, strings.Contains(restoreStep, "if: steps.checkout-pr.outputs.checked_out == 'true'"))
-					folders, files := resolveAgentManifestPaths(compiler.engineRegistry, tt.data)
+					folders, files := resolveAgentManifestPaths(compiler.engines.engineRegistry, tt.data)
 					assert.Contains(t, restoreStep, `GH_AW_AGENT_FOLDERS: "`+strings.Join(folders, " ")+`"`)
 					assert.Contains(t, restoreStep, `GH_AW_AGENT_FILES: "`+strings.Join(files, " ")+`"`)
 					assert.Less(t, restore, strings.Index(steps, "Prepare extensions"))
@@ -500,12 +500,12 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 	engine := NewClaudeEngine()
 	engine.id = "dynamic-manifest-test"
 	compiler := newJobBuilderCompiler()
-	require.NoError(t, compiler.engineRegistry.Register(engine))
+	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: engine.GetID(), DynamicWorkflows: &enabled},
 	}
 	var yaml strings.Builder
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(compiler.builderInputs(), &yaml, data, data.Steps, data.PreAgentSteps, false, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), compiler.builderInputs(), &yaml, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
 	restoreStep := extractWorkflowStepByName(t, yaml.String(), "Restore agent config folders from base branch")
 	assert.Contains(t, restoreStep, `GH_AW_AGENT_FOLDERS: ".agents .claude .github"`)

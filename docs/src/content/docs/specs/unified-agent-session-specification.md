@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.23.0"
+version: "2.23.1"
 status: Draft
-publication_date: "2026-12-21"
+publication_date: "2026-12-22"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.23.0<br>
+**Version**: 2.23.1<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-21<br>
+**Publication Date**: 2026-12-22<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.23.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.23.1 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -612,16 +612,20 @@ indices; evals without attempt metadata are selected by run ID. Warning line
 numbers refer to original JSONL lines, including skipped blank or malformed
 lines; JSON result arrays do not supply file line numbers.
 
-An `eval.result` for `routing_quality` or `routing_environment` MAY carry
-`data.observations` only from the `eval` component in the `evals` phase
-with a matching run ID and attempt. The map MUST contain exactly `access`,
-`prereq`, `policy`, `delivery`, `recovered`, `gap`, `progress`, `limit` and
-`noop`. Each value is `YES` (shown), `NO` (not shown in this run's evidence),
-`UNKNOWN` (unreadable or contradictory) or `UNAVAILABLE` (refused).
-Collectors MUST omit incomplete or invalid maps and MUST NOT include
-question text, explanations or trace excerpts. Absence is not a negative
-answer. Only `data.answer` is graded; these [diagnostics](/gh-aw/reference/adaptive-routing/#reading-the-observations)
-MUST NOT create additional events, affect counts or guide model selection.
+For `routing_quality` or `routing_environment`, the judge records the
+grading answer in `eval.result` and omits `data.observations`. When run records
+settle a failure, the judge step records `routing_environment: NO` without
+`data.model` because it did not call a judge. An environment `NO` may include
+`data.recordedLimit` (`credits` or `other`) or the separate diagnostic
+`data.limitAnswer` (`YES`, `NO`, `UNKNOWN` or `UNAVAILABLE`) for the same attempt.
+Readers MUST accept older results with the observations map. Only `data.answer` is graded. Legacy
+observations MUST NOT create additional events, affect counts or guide model
+selection. Independently of the grade, the judge step MAY include
+`data.failureStreak` on the current attempt's evals `execution.result` from
+the third consecutive failure. It contains `failures` (including this run,
+at most 20), `excused` (failures outside the model's control) and `models`
+(distinct model IDs). It can be present without a verdict and MUST NOT
+imply evaluation, affect grading or counts, or guide model selection.
 
 **T-UAS-060 — Publication boundary.** Both persisted canonical agent events and
 the unified session MUST apply the artifact secret/add-mask policy before JSON
@@ -1625,7 +1629,8 @@ with no validation errors and no incomplete report. Rules apply in order:
    platform or mixed failures, a manager or setup crash, and missing or partial
    evidence. Report-only item failures do not affect the verdict.
 6. `failure` when the agent reported that it could not finish or exhausted its
-   prompt, the main conversation recorded a refusal or content filter and the run
+   prompt, the final main-agent response was cut off at the output-token limit
+   (even with a generic nonzero driver exit), the main conversation recorded a refusal or content filter and the run
    left no terminal output, the selected pair reached a step, token, credit,
    tool-denial, or confirmed agent time-budget limit (`agent_time_limit_exceeded`
    or protected `firewall.agent_runtime_outcome` with `outcome: "timed_out"`,
@@ -3306,6 +3311,13 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.23.1 - Draft (2026-12-22)
+
+- **Changed**: Clarified that budget and terminal-evidence failures can record
+  `routing_environment: NO` without `data.model` when no judge was called,
+  while unresolved failures continue to use the routing judge.
+- **Retained**: Serialization-format version 1 and all existing requirements.
 
 ### Version 2.23.0 - Draft (2026-12-21)
 

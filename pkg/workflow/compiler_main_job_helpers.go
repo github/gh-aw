@@ -19,7 +19,7 @@ import (
 // buildMainJobCondition computes the if-condition string for the main agent job.
 // When the activation job exists it clears or rewrites the condition appropriately,
 // and appends the daily-AIC-guardrail guard expression when configured.
-func (c *compilerInputs) buildMainJobCondition(data *WorkflowData, activationJobCreated bool) string {
+func (c *compilation) buildMainJobCondition(data *WorkflowData, activationJobCreated bool) string {
 	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
 
 	jobCondition := data.If
@@ -63,7 +63,7 @@ func (c *compilerInputs) buildMainJobCondition(data *WorkflowData, activationJob
 
 // buildMainJobDependencies builds the list of jobs that the main agent job depends on and
 // returns the engine.env content string so that callers can warn about built-in job references.
-func (c *compilerInputs) buildMainJobDependencies(data *WorkflowData, activationJobCreated bool) (depends []string, engineEnvContent string) {
+func (c *compilation) buildMainJobDependencies(data *WorkflowData, activationJobCreated bool) (depends []string, engineEnvContent string) {
 	if activationJobCreated {
 		depends = []string{string(constants.ActivationJobName)} // Depend on the activation job only if it exists
 	}
@@ -127,7 +127,7 @@ func (c *compilerInputs) buildMainJobDependencies(data *WorkflowData, activation
 // warnBuiltinJobEnvReferences emits a warning when engine.env values reference built-in
 // job names in needs expressions.  Built-in jobs are managed by the compiler and cannot be
 // added as direct agent dependencies, so such expressions silently evaluate to empty at runtime.
-func (c *compilerInputs) warnBuiltinJobEnvReferences(depends []string, engineEnvContent string) {
+func (c *compilation) warnBuiltinJobEnvReferences(depends []string, engineEnvContent string) {
 	if engineEnvContent == "" {
 		return
 	}
@@ -150,7 +150,7 @@ func (c *compilerInputs) warnBuiltinJobEnvReferences(depends []string, engineEnv
 					"this expression will silently evaluate to an empty string at runtime.",
 				builtinJobName,
 			)
-			c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+			c.settings.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 		}
 	}
 }
@@ -233,7 +233,7 @@ func (c engineBinding) addMainJobEngineErrorOutputs(outputs map[string]string, d
 }
 
 // buildMainJobOutputs builds the complete outputs map for the main agent job.
-func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *WorkflowData) map[string]string {
+func (c *compilation) buildMainJobOutputs(engines engineBinding, data *WorkflowData) map[string]string {
 	outputs := buildMainJobCoreOutputs(data)
 	if needsDetectionCheckoutState(data) {
 		outputs["checkout_state"] = "${{ steps.capture_checkout_state.outputs.state }}"
@@ -241,7 +241,7 @@ func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *Workfl
 	if checkoutError := dynamicCheckoutFailureOutput(data.Checkout.Entries); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
-	if data.EffectiveTools().LSP.StructuralDiffs && !c.effectiveUseSamples(data) {
+	if data.EffectiveTools().LSP.StructuralDiffs && !c.settings.effectiveUseSamples(data) {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
 	if workflowFirewallEnabled(data) {
@@ -294,7 +294,7 @@ func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *Workfl
 	}
 
 	engines.addMainJobEngineErrorOutputs(outputs, data)
-	addRepoMemoryBaseCommitOutputs(outputs, data)
+	addRepoMemoryOutputs(outputs, data)
 	if c.adaptiveRoutingActive(data) {
 		// Default to 'false' only when prepare was skipped (earlier agent step failed before AWF ran),
 		// while preserving empty output on a prepare failure so push_routing_history fails closed.
@@ -308,7 +308,7 @@ func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *Workfl
 }
 
 // buildMainJobEnv builds the job-level environment variable map for the main agent job.
-func (c *compilerInputs) buildMainJobEnv(data *WorkflowData) map[string]string { //nolint:largefunc // Existing environment assembly remains explicit.
+func (c *compilation) buildMainJobEnv(data *WorkflowData) map[string]string { //nolint:largefunc // Existing environment assembly remains explicit.
 	var env map[string]string
 	if data != nil && data.Engine != nil && data.Engine.Version != "" {
 		env = make(map[string]string)
@@ -407,7 +407,7 @@ func (c *compilerInputs) buildMainJobEnv(data *WorkflowData) map[string]string {
 // buildMainJobPermissions builds the final permissions for the main agent job.
 // It optionally adds contents: read for dev/script mode, then infers additional read
 // permissions from gh CLI commands found in all agent job step sections.
-func (c *compilerInputs) buildMainJobPermissions(data *WorkflowData, needsCheckout bool) (*Permissions, error) {
+func (c *compilation) buildMainJobPermissions(data *WorkflowData, needsCheckout bool) (*Permissions, error) {
 	permissions := data.Permissions.ForJob()
 	if needsCheckout || (data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled()) {
 		if level, exists := permissions.Get(PermissionContents); !exists || level == PermissionNone {

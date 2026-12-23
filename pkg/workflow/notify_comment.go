@@ -62,7 +62,7 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	conclusionPerms := computeConclusionJobPermissions(data)
 	if usesTokenBrokerSafeOutputs(data) {
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-		job.steps.Append(c.buildBrokerInvalidationStep(data)...)
+		job.steps.Append(jobsteps.LegacyText(c.buildBrokerInvalidationStep(data), nil))
 	}
 	job.Name = "conclusion"
 	job.If = RenderCondition(in.buildConclusionJobCondition(conditionData, mainJobName, safeOutputJobNames))
@@ -153,10 +153,12 @@ type conclusionReport struct {
 
 func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
-	prepared := c.buildConclusionSetupSteps(in.engines, data)
-	job := &Job{steps: jobsteps.New(prepared.steps), setup: prepared.setup, Outputs: map[string]string{}, Env: memory.jobEnv}
-	job.steps.Append(c.buildWorkQueueTerminationStep(data)...)
-	job.steps.Append(c.buildConclusionWorkQueueSummaryStep(data)...)
+	job := &Job{Outputs: map[string]string{}, Env: memory.jobEnv}
+	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
+	job.steps = jobsteps.LegacyText(prepared.steps, nil)
+	job.setup = prepared.setup
+	job.steps.Append(jobsteps.LegacyText(c.buildWorkQueueTerminationStep(&job.appTokens, data), nil))
+	job.steps.Append(jobsteps.LegacyText(c.buildConclusionWorkQueueSummaryStep(data), nil))
 	addReport := func(report conclusionReport, condition string) {
 		if report.step == nil {
 			return
@@ -165,7 +167,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		step.MainJobName = mainJobName
 		step.StepCondition = condition
 		job.steps.Reserve(jobsteps.Slot{Name: step.StepID, Before: job.steps.Len()})
-		job.steps.Append(c.buildGitHubScriptStepWithoutDownload(data, step)...)
+		job.steps.Append(jobsteps.LegacyText(c.buildGitHubScriptStepWithoutDownload(data, step), nil))
 		maps.Copy(job.Outputs, report.outputs)
 	}
 
@@ -174,7 +176,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data), workflowEnv)
 	participant := isWorkQueueParticipant(data)
 	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
-	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(data)
+	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(&job.appTokens, data)
 	if participant {
 		// Queue outputs and failure reports are settled only in their trusted Claim pass.
 		addReport(detection, "always()")
@@ -196,19 +198,19 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		addReport(incompleteConclusion(so.ReportIncomplete, metadata), condition)
 
 		messagesJSON := serializeConclusionMessagesJSON(data)
-		job.steps.Append(steeringTokenSteps...)
+		job.steps.Append(jobsteps.LegacyText(steeringTokenSteps, nil))
 		failure, err := c.buildAgentFailureStep(in, data, mainJobName, conclusionFailureInputs{
 			messagesJSON: messagesJSON, steeringToken: steeringToken, hasAddCommentJob: hasAddCommentJob, memory: memory,
 		})
 		if err != nil {
 			return nil, err
 		}
-		job.steps.Append(failure...)
+		job.steps.Append(jobsteps.LegacyText(failure, nil))
 		failedJobs, err := c.buildConclusionReportFailedJobsStep(in.markdownPath, data, mainJobName, hasAddCommentJob)
 		if err != nil {
 			return nil, err
 		}
-		job.steps.Append(failedJobs...)
+		job.steps.Append(jobsteps.LegacyText(failedJobs, nil))
 		if data.Triggers.ActivationFeedback.StatusComment.Started() {
 			comment, err := c.buildConclusionStatusComment(data, mainJobName, conclusionCommentInputs{
 				safeOutputJobNames: safeOutputJobNames, hasAddCommentJob: hasAddCommentJob, messagesJSON: messagesJSON,
@@ -217,15 +219,15 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 			if err != nil {
 				return nil, err
 			}
-			job.steps.Append(comment...)
+			job.steps.Append(jobsteps.LegacyText(comment, nil))
 		}
 	}
-	job.steps.Append(c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken)...)
-	steps, err := c.appendConclusionUsageSteps(nil, data, mainJobName)
+	job.steps.Append(jobsteps.LegacyText(c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken), nil))
+	steps, err := c.appendConclusionUsageSteps(&job.appTokens, nil, data, mainJobName)
 	if err != nil {
 		return nil, err
 	}
-	job.steps.Append(steps...)
+	job.steps.Append(jobsteps.LegacyText(steps, nil))
 	return job, nil
 }
 
@@ -260,7 +262,7 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 	}), nil
 }
 
-func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
+func (c *compilation) appendConclusionUsageSteps(appTokens *appTokenOrigins, steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
 	gradersEnv, err := graderEnvironment(&data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
@@ -280,7 +282,7 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 		usageEnv = append(usageEnv, "          GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: "+systemPromptAgentMode+"\n")
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data)
-	if !c.ghesArtifactCompat {
+	if !c.settings.ghesArtifactCompat {
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_UAS_FILE_NAME: %s%s\n", prefix, constants.UnifiedSessionArtifactName))
 	}
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
@@ -289,7 +291,7 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 	admission := c.compileState.features.admission
 	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.EffectiveTools().LSP.StructuralDiffs, data.StructuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
-	if !c.ghesArtifactCompat {
+	if !c.settings.ghesArtifactCompat {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
 	}
 	if admission {
@@ -298,10 +300,10 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 		}
 		steps = append(steps, c.buildConclusionAdmissionStep(data)...)
 	}
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	steps = append(steps, c.buildReactionCleanupSteps(data)...)
+	steps = append(steps, c.buildReactionCleanupSteps(appTokens, data)...)
 	return steps, nil
 }
 

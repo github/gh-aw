@@ -8,7 +8,7 @@ import (
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *Compiler) resolveActivationFeedback(
+func (c *resolver) resolveActivationFeedback(
 	workflowData *WorkflowData,
 	onMap map[string]any,
 	hasCommandTrigger bool,
@@ -136,7 +136,7 @@ func withReactionCleanupCondition(data *WorkflowData, condition conditions.Condi
 	return BuildOr(condition, BuildAnd(BuildFunctionCall("always"), hasReaction))
 }
 
-func (c *compilation) buildReactionCleanupSteps(data *WorkflowData) []string {
+func (c *compilation) buildReactionCleanupSteps(appTokens *appTokenOrigins, data *WorkflowData) []string {
 	if !reactionCleanupEnabled(data) {
 		return nil
 	}
@@ -144,7 +144,7 @@ func (c *compilation) buildReactionCleanupSteps(data *WorkflowData) []string {
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		permissions := tokenperms.New()
 		addReactionCleanupPermissions(data, permissions)
-		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
+		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(appTokens,
 			"conclusion", app, permissions, "",
 			"",
 			"Generate GitHub App token for reaction cleanup", "activation-app-token",

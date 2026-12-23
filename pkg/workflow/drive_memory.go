@@ -111,7 +111,7 @@ func (c *compilation) warnAuthoredDrivePermissions(job *Job, needed PermissionLe
 		missing = append(missing, "drives: "+string(needed))
 	}
 	if len(missing) > 0 {
-		c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", job.Name, strings.Join(missing, ", "))))
+		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", job.Name, strings.Join(missing, ", "))))
 	}
 }
 
@@ -344,7 +344,7 @@ func buildUpdateDriveMemoryJob(refs actionrefs.References, setup setupResult, dr
 		RunsOn:  "runs-on: ubuntu-latest",
 		If:      condition,
 		Needs:   []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
-		steps:   jobsteps.New(steps),
+		steps:   jobsteps.LegacyText(steps, nil),
 		setup:   setup.requirements,
 	}
 }

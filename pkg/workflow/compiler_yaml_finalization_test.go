@@ -32,7 +32,7 @@ Inspect the issue.
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	run := compiler.testBuild(t, data, compiler.inputsFor(path))
-	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engineBinding, path})
+	doc, err := run.prepareWorkflowYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path})
 	require.NoError(t, err)
 	require.Equal(t, 1, run.compileState.jobBodyRenderCount)
 
@@ -53,7 +53,7 @@ Inspect the issue.
 
 func TestYAMLFinalizationInventories(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repositoryPins.prefixes = map[string]string{"actions/": "mirror/actions-"}
+	compiler.settings.repositoryPins.prefixes = map[string]string{"actions/": "mirror/actions-"}
 	checkout := getActionPin("actions/checkout")
 	mapped := strings.Replace(checkout, "actions/", "mirror/actions-", 1)
 	doc := yamlFinalization{

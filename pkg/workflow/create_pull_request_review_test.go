@@ -47,7 +47,7 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			configJSON, err := safeoutputs.MarshalSafeOutputsConfig(map[string]any{"create_pull_request": handler})
 			require.NoError(t, err)
 			assert.Contains(t, string(configJSON), `"github-token":`+safeoutputs.WrapExpressionWithToJSON(expected))
-			steps := strings.Join(compiler.buildPreambleTokenSteps(data, map[string]string{}), "")
+			steps := strings.Join(compiler.buildPreambleTokenSteps(new(appTokenOrigins), data, map[string]string{}), "")
 			if useApp {
 				assert.Contains(t, steps, "id: create-pull-request-review-app-token")
 				assert.Contains(t, steps, "${{ vars.REVIEW_APP_ID }}")
@@ -133,7 +133,7 @@ func TestCreatePullRequestReviewMintTargets(t *testing.T) {
 			assert.Contains(t, steps, "permission-pull-requests: write")
 			assert.Contains(t, steps, "skip-token-revoke: false")
 			assert.Contains(t, steps, "create-pull-request-review-app-token.outputs.token")
-			reviewSteps := strings.Join(compiler.buildPreambleTokenSteps(data, map[string]string{}), "")
+			reviewSteps := strings.Join(compiler.buildPreambleTokenSteps(new(appTokenOrigins), data, map[string]string{}), "")
 			assert.Equal(t, strings.Count(reviewSteps, stepNameLinePrefix), strings.Count(reviewSteps, "continue-on-error: true"), "all review-only preparation steps must be nonfatal")
 			if tc.app.IgnoreIfMissing {
 				assert.Contains(t, reviewSteps, "if:")

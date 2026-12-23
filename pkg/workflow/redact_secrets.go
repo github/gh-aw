@@ -219,9 +219,11 @@ func writeSecretRedactionEnvironment(yaml *strings.Builder, secretReferences, dy
 		for suffix := 1; slices.Contains(secretReferences, name); suffix++ {
 			name = fmt.Sprintf("%s_%d", base, suffix)
 		}
-		yaml.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(escapedRefs, ","))
-		fields.add(yaml.Len(), "'\n", ","+name+"'\n          SECRET_"+name+": "+mintedToken+"\n")
-		yaml.WriteString("'\n")
+		yaml.WriteString("          GH_AW_SECRET_NAMES: ")
+		names := "'" + strings.Join(escapedRefs, ",") + "'"
+		fields.add(yaml.Len(), names, mintedToken)
+		fields[len(fields)-1].SecretName = name
+		yaml.WriteString(names + "\n")
 	}
 
 	for _, secretName := range secretReferences {
@@ -287,7 +289,7 @@ func secretMaskingSuccessCondition(data *WorkflowData) string {
 }
 
 // generateCustomSecretMaskingStep generates a custom secret masking step from configuration
-func (c *compilerInputs) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
+func (c *compilation) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
 	// Record the custom secret masking step for validation
 	stepName := "Custom secret masking"
 	if name, ok := step["name"].(string); ok {

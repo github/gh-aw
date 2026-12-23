@@ -563,7 +563,7 @@ Run the workflow.
 	yamlOutput, secrets, _, err := compiler.generateYAML(data, path)
 	require.NoError(t, err)
 	require.Contains(t, secrets, "DEPLOY_TOKEN")
-	require.Contains(t, yamlOutput, `GH_AW_DYNAMIC_SECRET_VALUE_0: "${{ secrets[vars.SECRET_NAME] }}"`)
+	require.Contains(t, yamlOutput, `GH_AW_DYNAMIC_SECRET_VALUE_0: ${{ secrets[vars.SECRET_NAME] }}`)
 	require.Contains(t, yamlOutput, "SECRET_DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}")
 	require.Contains(t, yamlOutput, `"dynamic_secret_references":["sha256:`)
 }

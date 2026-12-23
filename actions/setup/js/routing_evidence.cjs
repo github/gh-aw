@@ -96,8 +96,8 @@ function hasConfirmedThreat(events) {
   return detectionVerdict(results) === "threat";
 }
 
-/** @param {unknown[]} events @param {{id: string, attempt: number}} [run] */
-function routingJudgeAnswers(events, run) {
+/** @param {unknown[]} events @param {number | null} credits @param {{id: string, attempt: number}} [run] */
+function routingJudgeAnswers(events, credits = null, run) {
   // The collector checks attempts before emitting eval.result. Only workflow.info retains
   // the attempt, and a conflict must suppress diagnostics without changing the grade.
   const matchingSession =
@@ -106,13 +106,24 @@ function routingJudgeAnswers(events, run) {
       if (!isRecord(event) || event.type !== "workflow.info" || event.provenance?.component !== "workflow") return true;
       return String(event.data?.runId) === run.id && String(event.data?.runAttempt) === String(run.attempt);
     });
-  /** @type {Map<string, {answer: string, observations?: Record<string, string>}>} */
+  /** @type {Map<string, {answer: string, limit?: "credits" | "other", observations?: Record<string, string>}>} */
   const answers = new Map();
   for (const event of events) {
     if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
     const { id, answer, runId, observations } = event.data ?? {};
     if (!ROUTING_JUDGE_IDS.includes(id) || !["YES", "NO", "UNKNOWN"].includes(answer)) continue;
-    answers.set(id, { answer, observations: matchingSession && String(runId) === run.id ? routingJudgeObservations(id, observations) : undefined });
+    const matched = matchingSession && String(runId) === run.id;
+    let limit;
+    if (matched && id === ENVIRONMENT_ID && answer === "NO") {
+      const { recordedLimit, limitAnswer } = event.data;
+      if (recordedLimit === "credits" || recordedLimit === "other") limit = recordedLimit;
+      else if (limitAnswer === "YES") {
+        const config = events.find(item => isRecord(item) && item.type === "model.config" && item.provenance?.component === "workflow");
+        const cap = isRecord(config) && config.data?.maxAiCredits;
+        limit = Number.isSafeInteger(cap) && cap > 0 && credits !== null && credits * 5 >= cap * 4 ? "credits" : "other";
+      }
+    }
+    answers.set(id, { answer, limit, observations: matched ? routingJudgeObservations(id, observations) : undefined });
   }
   return answers;
 }
@@ -162,6 +173,12 @@ function isPreSelectionFailure({ events, routingEvents, usageEvents, routing }) 
   });
 }
 
+/** @param {unknown[]} events */
+function routingObservation(events) {
+  const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
+  return isRecord(verdict) ? validObservation(verdict.data) : null;
+}
+
 /**
  * What the run's session says about it: the routing verdict (contract 4), the pair AWF selected
  * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
@@ -175,8 +192,6 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
    * @returns {Record<string, any>[]}
    */
   const agentFirewallEvents = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event] : []));
-  // T-UAS-094: only the conclusion job's collector emits the verdict; any other source is dropped.
-  const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
   // routing_analytics attributes AWF's records by their raw field names.
   const routingEvents = agentFirewallEvents("firewall.model_routing");
   const usageEvents = agentFirewallEvents("firewall.token_usage");
@@ -199,11 +214,11 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
     : routingEvents.filter(event => isProtectedFirewallPath(event.provenance?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS) && event.data?.stage === "subagent_selection").map(event => event.data);
   const effectiveSubAgentModels = resolveDeclaredSubAgentModels(subAgentModels, protectedSubAgentSelections);
   const preSelectionFailure = isPreSelectionFailure({ events, routingEvents, usageEvents, routing });
-  let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
+  let observation = routingObservation(events);
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, effectiveSubAgentModels);
   const { cost, selectedConflict } = runCost(usage, routes, routing);
-  const answers = routingJudgeAnswers(events, run);
+  const answers = routingJudgeAnswers(events, cost.credits, run);
   const quality = answers.get(QUALITY_ID);
   const environment = answers.get(ENVIRONMENT_ID);
   const threatDetected = hasConfirmedThreat(events);
@@ -237,6 +252,7 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
     ...(fallbackTier ? { fallbackTier } : {}),
     ...(quality ? { quality: quality.answer } : {}),
     ...(environment ? { environment: environment.answer } : {}),
+    ...(observation?.outcome === "failure" && environment?.limit ? { limit: environment.limit } : {}),
     ...(observations ? { observations } : {}),
     ...(errors?.length ? { errors } : {}),
   };
@@ -359,4 +375,4 @@ function runCost(usage, routes, routing) {
   };
 }
 
-module.exports = { routingJudgeAnswers, sessionEvidence };
+module.exports = { hasConfirmedThreat, routingJudgeAnswers, routingObservation, sessionEvidence };

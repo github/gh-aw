@@ -83,7 +83,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
-		if steps := compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
+		if steps := compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
 			t.Fatalf("expected nil steps when firewall is disabled, got %v", steps)
 		}
 	})
@@ -98,7 +98,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
+		steps := strings.Join(compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
 		if !strings.Contains(steps, "Copy detection firewall logs") {
 			t.Fatalf("expected copy step to be present, got:\n%s", steps)
 		}
@@ -130,7 +130,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
+		steps := strings.Join(compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
 		if !strings.Contains(steps, `${RUNNER_TEMP}/gh-aw/sandbox/firewall/logs`) {
 			t.Fatalf("expected arc-dind logs source path under ${RUNNER_TEMP}/gh-aw, got:\n%s", steps)
 		}
@@ -292,7 +292,7 @@ func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 
 func TestThreatDetectionNetworkIsolation(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"defaults":["browsing.example"],"provider-domains":{"copilot":"api.githubcopilot.com","openai":"api.openai.com"}}}}`))
+	require.NoError(t, compiler.engines.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"defaults":["browsing.example"],"provider-domains":{"copilot":"api.githubcopilot.com","openai":"api.openai.com"}}}}`))
 	for _, engine := range []string{"copilot", "claude", "codex", "fixture-agent"} {
 		literalModel := "copilot/gpt-5.2"
 		if engine == "codex" {

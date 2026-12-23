@@ -181,14 +181,14 @@ func TestResolveSkipConditions(t *testing.T) {
 		}
 		data := &WorkflowData{Triggers: triggers.Summarize(frontmatter)}
 		data.Triggers.TriggerAccess.Roles = []string{"admin", "maintainer", "write"}
-		require.False(t, c.needsRoleCheck(data), "safe-only triggers should not need a role check without the search gate")
+		require.False(t, c.standaloneSteps().needsRoleCheck(data), "safe-only triggers should not need a role check without the search gate")
 		data.Triggers.SkipConditions = skipconditions.Config{
 			IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open", Max: 1},
 		}
-		assert.True(t, c.needsRoleCheck(data))
+		assert.True(t, c.standaloneSteps().needsRoleCheck(data))
 
 		data.Triggers.TriggerAccess.Roles = []string{"all"}
-		assert.False(t, c.needsRoleCheck(data))
+		assert.False(t, c.standaloneSteps().needsRoleCheck(data))
 	})
 }
 

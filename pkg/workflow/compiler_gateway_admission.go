@@ -11,7 +11,7 @@ import (
 
 const gatewayAdmissionJobName = "gateway_admission"
 
-func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addGatewayAdmissionJob(jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
@@ -21,13 +21,7 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 	if data.Document.FrontmatterHash == "" {
 		return errors.New("gateway workflow admission requires the compiler-generated frontmatter hash; compile the workflow from its Markdown source")
 	}
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" {
-		return errors.New("setup action reference is required for gateway workflow admission")
-	}
-	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
-	checkout := c.generateCheckoutActionsFolder(data)
-	setup := c.generateBoundSetupStep(engines, checkout, gatewayAdmissionJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")
+	setup := c.identitySetup(c.setupSource(data), data.DisplayName, data.WorkflowID, nil)
 	steps := setup.steps
 	steps = append(steps,
 		"      - name: Verify gateway workflow version\n",
@@ -54,8 +48,8 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_admission.cjs"),
 	)
-	if c.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
+	if c.settings.GetActionMode().IsScript() {
+		steps = append(steps, c.generateScriptModeCleanupStep(nil))
 	}
 	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
 }
@@ -70,7 +64,7 @@ func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
 		Needs:          []string{gatewayProvenanceJobName},
 		Permissions:    permissions,
 		TimeoutMinutes: 5,
-		steps:          jobsteps.New(prepared.steps),
+		steps:          jobsteps.LegacyText(prepared.steps, nil),
 		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},
 		Env: map[string]string{

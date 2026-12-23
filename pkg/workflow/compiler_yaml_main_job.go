@@ -48,22 +48,22 @@ type preparedAgent struct {
 }
 
 type agentResult struct {
-	storage                                   storageRequirements
-	data                                      *WorkflowData
-	checkouts                                 []detectionCheckout
-	routingStart, routingEnd, routingEnvStart int
+	storage                  storageRequirements
+	data                     *WorkflowData
+	checkouts                []detectionCheckout
+	routingStart, routingEnd int
 }
 
-func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]jobsteps.CheckoutStart) (*agentResult, error) {
+func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]jobsteps.CheckoutStart) (*agentResult, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections := prepareDetectionCheckoutStepSections(data)
 
 	// Phase 1: Initial setup, checkout, and repository imports
-	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(yaml, data, stepSections.preSteps, origins)
+	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(appTokens, yaml, data, stepSections.preSteps, origins)
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range c.buildCommentMemoryAppTokenMintStep(data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID) {
+	for _, line := range c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID) {
 		yaml.WriteString(line)
 	}
 	if err := c.generateLedgerProjectionStep(yaml, data); err != nil {
@@ -76,15 +76,15 @@ func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker
 	}
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
-	checkouts := checkoutMgr.agentCheckouts(c.trialMode, c.trialLogicalRepoSlug)
-	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(in.engineBinding, yaml, data, stepSections.customSteps, checkouts, bindings)
+	checkouts := checkoutMgr.agentCheckouts(c.settings.trialMode, c.settings.trialLogicalRepoSlug)
+	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(appTokens, in, yaml, data, stepSections.customSteps, checkouts, bindings)
 	if err != nil {
 		return nil, err
 	}
 	needsGitConfig := needsCheckout || customStepsContainCheckout
 
 	// Phase 3: Engine installation, MCP setup, and pre-agent preparation
-	agent, err := c.generateEngineInstallAndPreAgentSteps(in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig, agentJobNeeds)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}

@@ -21,6 +21,7 @@ func isBuiltinJobName(jobName string) bool {
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
 func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
+	var appTokens appTokenOrigins
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
@@ -30,18 +31,8 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		}
 		hasDependencyCaches = len(caches) > 0
 	}
-	var setup setupResult
-	var steps []string
-
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
-		checkout := c.generateCheckoutActionsFolder(data)
-		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		setup = c.generateBoundSetupStep(in.engineBinding, checkout, "agent", data, setupActionRef, SetupActionDestination, false, agentTraceID, agentParentSpanID, "")
-		steps = append(steps, setup.steps...)
-	}
+	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
+	steps := setup.steps
 	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
 	// These cannot be set in job-level env: because the runner context is not
 	// available there (only in step-level env: and run: blocks).
@@ -57,7 +48,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	var stepBuilder strings.Builder
 	var checkoutStarts []jobsteps.CheckoutStart
 	c.compileState.agentTokenFields = nil
-	result, err := c.generateMainJobSteps(in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
+	result, err := c.generateMainJobSteps(&appTokens, in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
@@ -66,22 +57,19 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	fields := c.compileState.agentTokenFields
 	for i := range fields {
 		fields[i].Fragment = len(steps)
-		if result.routingEnvStart > 0 && fields[i].Offset >= result.routingEnd {
-			fields[i].Fragment += 2
-			fields[i].Offset -= result.routingEnd
+		if result.routingEnd > result.routingStart && fields[i].Offset >= result.routingStart {
+			fields[i].Fragment++
+			fields[i].Offset -= result.routingStart
 		}
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].Fragment = len(steps)
 		}
-		// Checkouts precede routing. Isolate the prepare step so earlier token
-		// wiring cannot shift its late environment entry.
-		if result.routingEnvStart > 0 {
+		if result.routingEnd > result.routingStart {
 			steps = append(steps, stepsContent[:result.routingStart])
-			slots = append(slots, jobsteps.Slot{Name: prepareRoutingHistoryStepID, Before: len(steps), EnvStart: result.routingEnvStart})
-			steps = append(steps, stepsContent[result.routingStart:result.routingEnd])
-			stepsContent = stepsContent[result.routingEnd:]
+			slots = append(slots, jobsteps.Slot{Name: prepareRoutingHistoryStepID, Before: len(steps)})
+			stepsContent = stepsContent[result.routingStart:]
 		}
 		steps = append(steps, stepsContent)
 	}
@@ -100,13 +88,13 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
 	cacheMode := ""
-	if !c.ghesArtifactCompat && (c.dryRunEffects().ReadOnlyCacheMode || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
+	if !c.settings.ghesArtifactCompat && (c.settings.dryRunEffects().ReadOnlyCacheMode || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
 		// Restore-only actions alone do not restrict the job's scoped cache token.
 		// Dependency caches use the runner's trigger-scoped default instead:
 		// trusted events can save, while low-trust events retain read-only access.
@@ -114,9 +102,9 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.NewWithTokens(steps, fields, append(setup.preStepSlots(), slots...)...)
-	list.MarkCheckouts(checkoutStarts)
+	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...), Checkouts: checkoutStarts})
 	return &Job{
+		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
 		RunsOn:                c.indentYAMLLines(data.RunsOn, "    "),
@@ -135,6 +123,6 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 
 		Needs:                    depends,
 		Outputs:                  outputs,
-		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data)),
+		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data)),
 	}, result, nil
 }

@@ -136,7 +136,7 @@ func parseJob(id JobID, source *jobYAML) (*Job, error) {
 	}
 	job.Needs = needs
 	for _, fields := range source.Steps {
-		job.Steps = append(job.Steps, RawStep{Fields: fields})
+		job.Steps = append(job.Steps, AuthoredStep(fields))
 	}
 	if err := parseJobExpressions(job, source); err != nil {
 		return nil, err

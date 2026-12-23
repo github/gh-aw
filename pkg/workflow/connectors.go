@@ -73,10 +73,30 @@ func resolveConnectorSelection(registration ConnectorRegistration, service *conn
 	return selection, nil
 }
 
-func validateAzureFoundryIQSelection(selection connectors.Selection) error {
-	if slices.Contains(selection.HTTPMCP, "knowledge-base") &&
-		slices.Contains(selection.HTTPMCP, "knowledge-base-federated") {
-		return errors.New("select either knowledge-base or knowledge-base-federated, not both")
+// validateExclusiveConnectorServers rejects selecting two remote MCP servers
+// that reach the same URL where exactly one uses an azure-oidc credential: they
+// are alternative credential routes to one endpoint, and selecting both would
+// provision both credentials. Independent servers are unaffected, and the check
+// uses the declaration rather than server names, so renamed imports still match.
+func validateExclusiveConnectorServers(registration ConnectorRegistration, selection connectors.Selection) error {
+	if registration.Spec == nil {
+		return nil
+	}
+	servers := slices.Sorted(slices.Values(selection.HTTPMCP))
+	for i, first := range servers {
+		for _, second := range servers[i+1:] {
+			a, b := registration.Spec.HTTPMCP[first], registration.Spec.HTTPMCP[second]
+			_, aFederated := registration.AzureOIDC[a.Credential]
+			_, bFederated := registration.AzureOIDC[b.Credential]
+			if a.URL != b.URL || aFederated == bFederated {
+				continue
+			}
+			stored, federated := first, second
+			if aFederated {
+				stored, federated = second, first
+			}
+			return fmt.Errorf("select either %s or %s, not both", stored, federated)
+		}
 	}
 	return nil
 }
@@ -117,7 +137,7 @@ func resolveWorkflowConnector(service *connectors.Service, selection connectors.
 	return config, nil
 }
 
-func (c *Compiler) resolveWorkflowConnectors(frontmatter map[string]any) (map[string]*WorkflowConnector, error) {
+func (c *resolver) resolveWorkflowConnectors(frontmatter map[string]any) (map[string]*WorkflowConnector, error) {
 	registrations, hasRegistrations := frontmatter["connectors"].(map[string]any)
 	if !hasRegistrations {
 		return nil, nil
@@ -153,7 +173,7 @@ func (c *Compiler) resolveWorkflowConnectors(frontmatter map[string]any) (map[st
 		if err != nil {
 			return nil, fmt.Errorf("connectors.%s: %w", alias, err)
 		}
-		if err := validateAzureFoundryIQSelection(selection); err != nil {
+		if err := validateExclusiveConnectorServers(registration, selection); err != nil {
 			return nil, fmt.Errorf("connectors.%s.tools: %w", alias, err)
 		}
 		hasRuntimeSelection := len(selection.Triggers)+len(selection.MCP)+len(selection.HTTPMCP)+len(selection.Context)+len(selection.SafeOutputs) != 0

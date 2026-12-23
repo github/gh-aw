@@ -53,7 +53,7 @@ func TestCompilerStartBatch(t *testing.T) {
 	})
 
 	for batch := 1; batch <= 2; batch++ {
-		compiler.recordLowSeverityWarning("test.md", "warning")
+		compiler.standaloneSteps().recordLowSeverityWarning("test.md", "warning")
 		compiler.StartBatch()
 		require.Zero(t, compiler.BatchReport().WarningCount)
 		require.True(t, compiler.GetSharedActionPinWarnings()["session-warning"])
@@ -91,8 +91,10 @@ func TestCompilerLintCommitVerifierHost(t *testing.T) {
 			SetDefaultGHHost(tt.defaultHost)
 			compiler := NewCompiler(WithLint(true))
 			compiler.verifyAuthorization = tt.authorization
-			compiler.ghesArtifactCompat = tt.ghes
-			input := compiler.compilerLintInput(&WorkflowData{}, &actions.Workflow{}, "test.md")
+			compiler.ghesCompatFromCLI = tt.ghes
+			data := &WorkflowData{}
+			build := compiler.testBuild(t, data, compiler.inputsFor("test.md"))
+			input := build.compilerLintInput(data, &actions.Workflow{}, "test.md")
 			if tt.enabled {
 				assert.NotNil(t, input.CommitVerifier)
 			} else {
@@ -110,19 +112,20 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 	for _, strict := range []string{"true", "false"} {
 		t.Run(strict, func(t *testing.T) {
 			stub := &impostorAPI{}
-			compiler := newJobBuilderCompiler(WithLint(true))
-			compiler.GetSharedActionResolver().SetReachabilityForTesting(stub.call)
+			host := NewCompiler(WithLint(true))
+			host.GetSharedActionResolver().SetReachabilityForTesting(stub.call)
+			compiler := withTestJobs(host)
 			source := "---\nstrict: " + strict + "\npre-steps:\n" + ignore +
 				"  - uses: " + reachRepo + "@" + reachSHA + "\n---\nPrompt.\n"
 			document, err := aw.Parse(source)
 			require.NoError(t, err)
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, "test.md"))
-			baseline := compiler.BatchReport().WarningCount
+			baseline := compiler.settings.report.BatchReport().WarningCount
 			document, err = aw.Parse(strings.ReplaceAll(source, ignore, ""))
 			require.NoError(t, err)
-			compiler.ResetWarningCount()
+			compiler.settings.report.ResetWarningCount()
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, "test.md"), "impostor findings are warnings even in strict mode")
-			require.Equal(t, baseline+1, compiler.BatchReport().WarningCount)
+			require.Equal(t, baseline+1, compiler.settings.report.BatchReport().WarningCount)
 			require.Equal(t, []string{reachCmp, reachRefs}, stub.calls, "compiles in one batch share verification")
 		})
 	}

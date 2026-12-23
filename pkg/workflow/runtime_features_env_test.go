@@ -67,8 +67,8 @@ func TestBuildRenderedJobEnv_DoesNotAddRuntimeFeaturesForUsesJobs(t *testing.T) 
 
 func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{}, false, "", "test.lock.yml")
 	if err != nil {
@@ -105,8 +105,8 @@ func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 
 func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
@@ -129,8 +129,8 @@ func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflows(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	policy, err := resolveWorkflowPolicy(map[string]any{"strict": true}, nil)
 	if err != nil {
@@ -151,8 +151,8 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictness(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{}, false, "", "test.lock.yml")
 	if err != nil {
@@ -167,9 +167,9 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictn
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlagSet(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
-	compiler.strictMode = true
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
+	compiler.settings.strictMode = true
 
 	policy, err := resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
 	if err != nil {

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { BATCH, CLUSTER_SIZE, POOL, WORKER, alertFingerprint, buildCodeScanningPlan, clusterId, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster } from "./code_scanning_portfolio.cjs";
+import { inspect } from "node:util";
+import { BATCH, CLUSTER_SIZE, POOL, WORKER, alertFingerprint, buildCodeScanningPlan, clusterId, describeSelectedAlerts, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster } from "./code_scanning_portfolio.cjs";
 import { createRequire } from "node:module";
 import { sanitizeContent } from "./sanitize_content.cjs";
 
@@ -374,5 +375,41 @@ describe("code scanning work-queue portfolio", () => {
     expect(() => plan([])).toThrow(/No schedulable/);
     for (const id of ["0", "007", "github-actions[bot]"]) expect(() => buildCodeScanningPlan({ alerts: [alert(7)], pulls: [], works: [], repository, repositoryId: id })).toThrow(/identity/);
     expect(() => buildCodeScanningPlan({ alerts: [alert(7)], pulls: [], works: [], repository: "not-a-repo", repositoryId })).toThrow(/owner\/name/);
+  });
+
+  it("releases only the queued fingerprint's fields for unchanged open alerts and sets closed, deleted or moved alerts aside", async () => {
+    const repo = { owner: "owner", repo: "repo" };
+    const open = alert(1, { rule: "go/sql-injection", path: "db/q.go", line: 12, message: "x".repeat(400) });
+    open.rule = { ...open.rule, name: "SQL injection", description: "Private rule detail", tags: ["external/cwe/cwe-089"] };
+    const moved = alert(7, { path: "db/old.go" });
+    const alerts = { 1: open, 2: { ...alert(2), state: "dismissed" }, 3: { ...alert(3), state: "fixed" }, 7: alert(7, { path: "db/new.go" }) };
+    const github = {
+      rest: {
+        codeScanning: {
+          getAlert: async (/** @type {any} */ { owner, repo: name, alert_number }) => {
+            expect({ owner, repo: name }).toEqual(repo);
+            if (alert_number === 4) throw Object.assign(new Error("Not Found"), { status: 404 });
+            if (alert_number === 5) throw Object.assign(new Error("secret upstream detail"), { status: 503 });
+            return { data: alerts[alert_number] };
+          },
+        },
+      },
+    };
+    const member = (/** @type {number} */ number) => ({ number, severity: "high", fingerprint: alertFingerprint(number === 7 ? moved : (alerts[number] ?? alert(number))) });
+    const selection = { claim_handle: "h1", cluster_id: "c", tool: "CodeQL", ai_scan: false, rule_id: "go/sql-injection", alerts: [1, 2, 3, 4, 7].map(member), covered_alerts: [{ number: 6, pull_numbers: [9] }] };
+    const described = await describeSelectedAlerts(github, repo, selection);
+    expect(described).toMatchObject({ claim_handle: "h1", covered_alerts: [{ number: 6, pull_numbers: [9] }] });
+    expect(described.closed_alerts).toEqual([
+      { number: 2, state: "dismissed" },
+      { number: 3, state: "fixed" },
+      { number: 4, state: "missing" },
+      { number: 7, state: "changed" },
+    ]);
+    expect(described.alerts).toEqual([{ ...member(1), rule_id: "go/sql-injection", location: { path: "db/q.go", start_line: 12 }, message: "x".repeat(256) }]);
+    expect(JSON.stringify(described)).not.toContain("Private rule detail");
+    // Fails closed; github-script logs the thrown error, so it must not carry the upstream one.
+    const failure = await describeSelectedAlerts(github, repo, { ...selection, alerts: [member(5)] }).catch(error => error);
+    expect(failure.message).toBe("Code scanning alert #5 could not be read (HTTP 503)");
+    expect(inspect(failure)).not.toContain("secret upstream detail");
   });
 });

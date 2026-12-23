@@ -218,7 +218,7 @@ func validateConcurrentControlStep(kind string, fields map[string]any) error {
 			if err := ValidateRawStep(child); err != nil {
 				return fmt.Errorf("parallel[%d]: %w", i, err)
 			}
-			if _, err := options(RawStep{Fields: child}); err != nil {
+			if _, err := options(AuthoredStep(child)); err != nil {
 				return fmt.Errorf("parallel[%d]: %w", i, err)
 			}
 		}

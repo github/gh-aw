@@ -94,7 +94,7 @@ func TestValidateOnNeedsDependencyChains(t *testing.T) {
 			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		}
 
-		err := c.validateOnNeeds(data)
+		err := c.standaloneSteps().validateOnNeeds(data)
 		require.Error(t, err, "expected transitive chain validation error")
 		require.ErrorContains(t, err, `depends on "bootstrap"`, "error should identify problematic transitive dependency")
 		require.ErrorContains(t, err, "implicit needs: activation", "error should explain cycle-prone implicit activation dependency")
@@ -113,7 +113,7 @@ func TestValidateOnNeedsDependencyChains(t *testing.T) {
 			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher", "bootstrap"}}},
 		}
 
-		require.NoError(t, c.validateOnNeeds(data), "expected transitive chain to be valid when all dependencies are in on.needs")
+		require.NoError(t, c.standaloneSteps().validateOnNeeds(data), "expected transitive chain to be valid when all dependencies are in on.needs")
 	})
 }
 
@@ -138,7 +138,7 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, c.validateOnNeeds(data), "expected on.github-app needs expression to validate")
+		require.NoError(t, c.standaloneSteps().validateOnNeeds(data), "expected on.github-app needs expression to validate")
 	})
 
 	t.Run("rejects unknown needs expression in on.github-app", func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 			},
 		}
 
-		err := c.validateOnNeeds(data)
+		err := c.standaloneSteps().validateOnNeeds(data)
 		require.Error(t, err, "expected on.github-app validation error")
 		require.ErrorContains(t, err, `unknown job "missing_job"`, "error should identify unknown needs job")
 	})
@@ -180,7 +180,7 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 			},
 		}
 
-		err := c.validateOnNeeds(data)
+		err := c.standaloneSteps().validateOnNeeds(data)
 		require.Error(t, err, "expected on.github-app validation error")
 		require.ErrorContains(t, err, "on.github-app.client-id", "error field should use yaml key client-id")
 	})
@@ -215,7 +215,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 						"release": map[string]any{"needs": tt.needs, "outputs": map[string]any{"id": "value"}},
 					},
 				}
-				err := c.validateOnNeeds(data)
+				err := c.standaloneSteps().validateOnNeeds(data)
 				if tt.valid {
 					require.NoError(t, err)
 				} else {
@@ -244,7 +244,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 			},
 		}
 
-		err := c.validateOnNeeds(data)
+		err := c.standaloneSteps().validateOnNeeds(data)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "prompt references needs.select.*")
 		require.ErrorContains(t, err, "not available before activation")
@@ -271,7 +271,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, c.validateOnNeeds(data))
+		require.NoError(t, c.standaloneSteps().validateOnNeeds(data))
 	})
 
 	t.Run("allows no-explicit-needs runtime-import reference because activation auto-adds it", func(t *testing.T) {
@@ -291,7 +291,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, c.validateOnNeeds(data))
+		require.NoError(t, c.standaloneSteps().validateOnNeeds(data))
 	})
 
 	t.Run("allows no-explicit-needs reference from frontmatter import only", func(t *testing.T) {
@@ -310,6 +310,6 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, c.validateOnNeeds(data))
+		require.NoError(t, c.standaloneSteps().validateOnNeeds(data))
 	})
 }

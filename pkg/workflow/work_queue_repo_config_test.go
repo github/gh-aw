@@ -41,10 +41,10 @@ func awQueueDispatcherFixture() *WorkflowData {
 
 func compileAWQueuePolicy(t *testing.T, c *compilation, data *WorkflowData, path string) workqueue.PolicyEnv {
 	t.Helper()
-	bound, err := c.PrepareWorkQueuePolicy(data, path)
+	bound, err := c.prepareWorkQueuePolicy(data, path)
 	require.NoError(t, err)
 	c.compileState.features.queue = bound
-	require.NoError(t, c.validateWorkQueueTargets(data, path))
+	require.NoError(t, c.settings.validateWorkQueueTargets(data, path))
 	// The closed wire shape the JavaScript runtime reads (work_queue_runtime.cjs policy()).
 	var wire struct {
 		Version            int                          `json:"version"`
@@ -219,12 +219,14 @@ func TestAWQueueRejectsGlobalAndWorkflowIssueDefinitions(t *testing.T) {
 
 func TestAWQueueInvalidConfigDoesNotWarnAboutDefaults(t *testing.T) {
 	c, _ := awQueueCompilerFixture(t, `{"work_queue":{"concurrency":0}}`)
-	stderr := testutil.CaptureStderr(t, func() {
+	prepare := func() {
 		_, err := c.PrepareWorkQueuePolicy(awQueueDispatcherFixture(), "dispatcher.md")
 		require.Error(t, err)
-	})
+	}
+	stderr := testutil.CaptureStderr(t, prepare)
 	require.Contains(t, stderr, "invalid global work_queue configuration")
 	require.NotContains(t, stderr, "continue with defaults")
+	require.Empty(t, testutil.CaptureStderr(t, prepare), "cached errors must not repeat the diagnostic")
 }
 
 func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {

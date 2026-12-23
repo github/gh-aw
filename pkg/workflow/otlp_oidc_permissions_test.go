@@ -72,7 +72,7 @@ Review changes.
 	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentFailureOnly
 	build := c.testBuild(t, data, c.inputsFor(path))
 	jobs := NewJobManager()
-	_, err = build.buildJobs(jobs, data, jobInputs{build.engineBinding, path})
+	_, err = build.buildJobs(jobs, data, jobInputs{engineBinding: build.engines, markdownPath: path})
 	require.NoError(t, err)
 	for _, name := range []string{"activation", "agent", "conclusion", "safe_outputs", "upload_assets", "unlock", "restore", "isolated", "push_repo_memory", "update_cache_memory", commandFailureStatusJob} {
 		job, ok := jobs.GetJob(name)
@@ -89,9 +89,9 @@ Review changes.
 
 func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.actionMode = ActionModeDev
+	c.settings.actionMode = ActionModeDev
 	data := &WorkflowData{Observability: setupTestOIDC()}
-	setup := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+	setup := c.buildSafeOutputsSetupSteps(c.engines, data)
 	generated := &Job{Name: "safe_outputs"}
 	generated.addSetup(setup)
 	require.True(t, generated.setup.actionsCheckout)
@@ -103,12 +103,12 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	suppressed := *data
 	suppressed.Observability = data.Observability.DryRun()
 	mixed := &Job{Name: "agent"}
-	mixedSetup := c.buildSafeOutputsSetupSteps(c.engineBinding, &suppressed)
+	mixedSetup := c.buildSafeOutputsSetupSteps(c.engines, &suppressed)
 	mixed.addSetup(mixedSetup)
-	mixed.steps.Reserve(mixedSetup.preStepSlots()...)
+	mixed.steps.Reserve(preStepsAt(mixed.steps.Len())...)
 	require.Empty(t, mixed.setup)
 	requireSetupParity(t, mixed)
-	authored := &Job{Name: "custom", steps: jobsteps.New([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"})}
+	authored := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"}, nil)}
 	for _, job := range []*Job{generated, mixed, authored} {
 		require.NoError(t, c.jobManager.AddJob(job))
 	}
@@ -125,18 +125,18 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 		require.False(t, granted, job.Name)
 	}
 	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
-	app := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+	app := c.buildSafeOutputsSetupSteps(c.engines, data)
 	require.Contains(t, strings.Join(app.steps, ""), "create-github-app-token")
 	require.False(t, app.requirements.telemetryOIDC)
 	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.OTLP_CLIENT_ID }}", WorkloadFederation: true}
-	federated := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+	federated := c.buildSafeOutputsSetupSteps(c.engines, data)
 	require.Contains(t, strings.Join(federated.steps, ""), "create-github-app-token")
 	require.False(t, federated.requirements.telemetryOIDC, "App federation grants its own token independently of direct telemetry")
 }
 
 func TestOTLPGrantWithShorthandPermissions(t *testing.T) {
 	c := newJobBuilderCompiler()
-	setup := c.buildSafeOutputsSetupSteps(c.engineBinding, &WorkflowData{Observability: setupTestOIDC()})
+	setup := c.buildSafeOutputsSetupSteps(c.engines, &WorkflowData{Observability: setupTestOIDC()})
 	for _, shorthand := range []string{"none", "read-all", "write-all"} {
 		t.Run(shorthand, func(t *testing.T) {
 			jobs := NewJobManager()

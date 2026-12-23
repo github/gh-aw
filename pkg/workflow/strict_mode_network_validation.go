@@ -15,7 +15,7 @@ import (
 // Note: networkPermissions should never be nil at this point because the compiler orchestrator
 // applies defaults (Allowed: ["defaults"]) when no network configuration is specified in frontmatter.
 // This automatic default application means users don't need to explicitly declare network in strict mode.
-func (c *Compiler) validateStrictNetwork(networkPermissions *NetworkPermissions) error {
+func (c *resolver) validateStrictNetwork(networkPermissions *NetworkPermissions) error {
 	if err := network.ValidateStrict(networkPermissions); err != nil {
 		strictModeValidationLog.Printf("Network validation failed: %v", err)
 		return wrapNetworkValidationError(err)
@@ -25,7 +25,7 @@ func (c *Compiler) validateStrictNetwork(networkPermissions *NetworkPermissions)
 }
 
 // validateStrictMCPNetwork requires top-level network configuration when custom MCP servers use containers
-func (c *Compiler) validateStrictMCPNetwork(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
+func (c *resolver) validateStrictMCPNetwork(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
 	// Check mcp-servers section (new format)
 	mcpServersValue, exists := frontmatter["mcp-servers"]
 	if !exists {
@@ -76,7 +76,7 @@ func (c *Compiler) validateStrictMCPNetwork(frontmatter map[string]any, networkP
 }
 
 // validateStrictTools validates tools configuration in strict mode
-func (c *Compiler) validateStrictTools(frontmatter map[string]any) error {
+func (c *resolver) validateStrictTools(frontmatter map[string]any) error {
 	toolsValue, exists := frontmatter["tools"]
 	if !exists {
 		strictModeValidationLog.Print("No tools section, skipping strict tools validation")

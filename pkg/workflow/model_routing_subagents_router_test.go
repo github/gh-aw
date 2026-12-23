@@ -219,7 +219,7 @@ func TestInlineSubAgentRouterValues_CompiledEngines(t *testing.T) {
 			images := cfg["container"].(map[string]any)["images"].(map[string]any)
 			require.Contains(t, images, awfImageRoleRouter, "router image must be included for routed sub-agents")
 
-			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: ${{ runner.temp }}/awf-routing-subagents.json`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.wantProvider+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ENGINE_ID: "`+tc.wantEngineID+`"`)
 			require.Contains(t, compiled.lock, `\"patterns\":[]`, "routed sub-agent must emit empty compile-time attribution patterns")
@@ -519,7 +519,7 @@ func TestInlineSubAgentAutoModel_UnifiedRouterStaging(t *testing.T) {
 			images := cfg["container"].(map[string]any)["images"].(map[string]any)
 			require.Contains(t, images, awfImageRoleRouter, "router image must be included for auto-routed sub-agents")
 
-			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: ${{ runner.temp }}/awf-routing-subagents.json`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.wantProvider+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ENGINE_ID: "`+tc.wantEngineID+`"`)
 			stem := strings.Split(tc.subagentBlock, "`")[1]
@@ -629,7 +629,7 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 		source := routerValueBase + "model: gpt-5.4\nengine: copilot\nmodels:\n  large: [gpt-5.4]\n---\nMain.\n" + autoHelper
 		compiled := compileDefaultRoutingSource(t, source)
 		require.NoError(t, compiled.err)
-		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: ${{ runner.temp }}/awf-routing-subagents.json`)
 		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
 	})
 
@@ -657,8 +657,8 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 			"## agent: `auto-sibling`\n---\nmodel: auto\n---\nSummarize.\n"
 		compiled := compileDefaultRoutingSource(t, source)
 		require.NoError(t, compiled.err)
-		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: ${{ runner.temp }}/awf-routing-subagents.json`)
 		require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_AUTO")
-		require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING_DISABLED: 1")
+		require.Contains(t, compiled.lock, `GH_AW_MODEL_ROUTING_DISABLED: "1"`)
 	})
 }

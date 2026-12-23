@@ -133,7 +133,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	requireSelfHosted, runnerPolicyErr := compilerenv.ResolveRequireSelfHostedRunners()
 	c := &Compiler{
 		fileTracker: o.FileTracker,
-		compilerInputs: compilerInputs{
+		resolver: resolver{engineBinding: engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog}, operation: operation{
 			compilerServices: compilerServices{
 				runnerPolicyErr:          runnerPolicyErr,
 				configuredModelValidator: o.ConfiguredModelValidator,
@@ -162,12 +162,12 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 				trialLogicalRepoSlug: o.TrialLogicalRepoSlug,
 				split:                o.Split,
 			},
-			engineBinding:      engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
+
 			report:             diagnostics.Reporter{Sink: diagnostics.Sink{Writer: o.DiagnosticSink}},
 			ctx:                context.Background(),
 			workflowIdentifier: o.WorkflowIdentifier,
 			repositorySlug:     o.RepositorySlug,
-		},
+		}},
 	}
 	c.initLocalState(o.PriorManifests)
 	return c
@@ -178,7 +178,6 @@ func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
 	c.report.Batch = diagnostics.NewBatch()
 	c.report.ActionPinWarnings = make(map[string]bool)
 	c.report.PermissionWarningShown = make(map[string]string)
-	c.allowedDomainsCache = make(map[string]allowedDomain)
 	c.priorManifests = make(map[string]*lockmanifest.Manifest, len(prior))
 	maps.Copy(c.priorManifests, prior)
 }
@@ -186,7 +185,8 @@ func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
 // NewStringCompiler creates the non-publishing editor and Wasm host.
 func NewStringCompiler(identifier string) *Compiler {
 	compilerOptionsLog.Printf("Creating string compiler: identifier=%s", identifier)
-	c := NewFileCompiler(CompilerOptions{NoEmit: true, WorkflowIdentifier: identifier})
+	c := NewFileCompiler(CompilerOptions{NoEmit: true, ReadOnly: true, WorkflowIdentifier: identifier})
 	c.stringInput = true
+	c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
 	return c
 }
