@@ -35,6 +35,8 @@ func TestFormatWorkflowSteps(t *testing.T) {
         env:
           TEST: false
           PATH_LABEL: 'C:\it''s "here" 🔒' # keep
+          OWNER: 'James''
+            report'
 `
 	want := header + `      - name: Build
         id: build
@@ -49,6 +51,8 @@ func TestFormatWorkflowSteps(t *testing.T) {
         env:
           TEST: "false"
           PATH_LABEL: "C:\\it's \"here\" 🔒" # keep
+          OWNER: 'James''
+            report'
         with:
           count: "30"
           # label
