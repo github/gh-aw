@@ -503,6 +503,7 @@ SAFE_OUTPUTS_FILES=(
   "safe_output_names.cjs"
   "safe_outputs_config.cjs"
   "safe_output_redaction.cjs"
+  "safe_output_validator.cjs"
   "safe_outputs_config_redact.cjs"
   "safe_outputs_handlers.cjs"
   "staging_conflicts.cjs"

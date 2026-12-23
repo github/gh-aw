@@ -5,12 +5,24 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { ARTIFACT_NAME, DAY, MAX_OBSERVATION_GAP, loadPriorObservations, observationTempDirectory, observe, parseState, writeObservations } = require("./branch-gc-observations.cjs");
+const { ARTIFACT_NAME, DAY, MAX_OBSERVATION_GAP, loadPriorObservations, observationTempDirectory, observe, parseState, readRegularFile, writeObservations } = require("./branch-gc-observations.cjs");
 
 const now = Date.parse("2026-06-01T00:00:00Z");
 const sha = "a".repeat(40);
 const fingerprint = "b".repeat(64);
 const candidate = { name: "human/closed", sha, fingerprint, reason: "closed", notBefore: now - 30 * DAY };
+
+test("cleanup reads only regular files within the supplied size limit", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "branch-gc-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "state");
+  fs.writeFileSync(file, "data");
+  fs.symlinkSync(file, `${file}.link`);
+  assert.equal(readRegularFile(file, "invalid state", 4), "data");
+  assert.throws(() => readRegularFile(file, "invalid state", 3), /invalid state/);
+  assert.throws(() => readRegularFile(dir, "invalid state"), /invalid state/);
+  assert.throws(() => readRegularFile(`${file}.link`, "invalid state"), /invalid state/);
+});
 
 test("artifact downloads preserve configured temp directories and fall back to the platform default", () => {
   assert.equal(observationTempDirectory({ RUNNER_TEMP: "runner-temp", TMPDIR: "tmp-dir" }), "runner-temp");

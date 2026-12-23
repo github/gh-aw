@@ -16,6 +16,24 @@ function observationTempDirectory(env = process.env) {
   return env.RUNNER_TEMP || env.TMPDIR || os.tmpdir();
 }
 
+function readRegularFile(file, invalidMessage, maxBytes = Infinity) {
+  if (fs.constants.O_NOFOLLOW === undefined) throw new Error("Safe file reads require O_NOFOLLOW");
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  } catch (error) {
+    if (error.code === "ELOOP") throw new Error(invalidMessage);
+    throw error;
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > maxBytes) throw new Error(invalidMessage);
+    return fs.readFileSync(fd, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function downloadArtifact(runId, repository) {
   const temp = observationTempDirectory();
   const directory = fs.mkdtempSync(path.join(temp, "branch-gc-observations-"));
@@ -26,10 +44,7 @@ function downloadArtifact(runId, repository) {
     });
     const files = fs.readdirSync(directory);
     if (files.length !== 1 || files[0] !== STATE_FILE) throw new Error("Observation artifact must contain exactly observations.json");
-    const file = path.join(directory, STATE_FILE);
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.size > 16 * 1024 * 1024) throw new Error("Observation artifact has an invalid state file");
-    return fs.readFileSync(file, "utf8");
+    return readRegularFile(path.join(directory, STATE_FILE), "Observation artifact has an invalid state file", 16 * 1024 * 1024);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
@@ -201,4 +216,4 @@ function writeObservations(file, { repository, defaultBranch, runId, observedAt,
   if (outputFile) fs.appendFileSync(outputFile, "observations_written=true\n");
 }
 
-module.exports = { ARTIFACT_NAME, DAY, DEFAULT_OBSERVATION_DAYS, MAX_OBSERVATION_GAP, loadPriorObservations, observe, observationTempDirectory, parseState, writeObservations };
+module.exports = { ARTIFACT_NAME, DAY, DEFAULT_OBSERVATION_DAYS, MAX_OBSERVATION_GAP, loadPriorObservations, observe, observationTempDirectory, parseState, readRegularFile, writeObservations };

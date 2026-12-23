@@ -325,6 +325,7 @@ func formatMemoryError(ctx *workflowBuildContext, err error) error {
 
 type resolutionResults struct {
 	safeOutputs *safeOutputResult
+	agentSteps  *resolvedAgentSteps
 	jobs        jobSettings
 	env         model.WorkflowEnv
 	checkout    checkout.Resolved
@@ -350,6 +351,17 @@ type resolutionResults struct {
 func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowData {
 	if result := r.safeOutputs; result != nil {
 		data.SafeOutputs = result.config
+		return data
+	}
+	if s := r.agentSteps; s != nil {
+		data.Jobs = s.jobs
+		data.Steps = s.steps
+		data.PreSteps = s.preSteps
+		data.PreAgentSteps = s.preAgentSteps
+		data.PostSteps = s.postSteps
+		data.EnginePrerequisites = s.prerequisites
+		data.SandboxedInstallSection = s.sandbox.firstSandboxedSection()
+		data.SandboxedAgentStepCount = s.sandbox.count
 		return data
 	}
 	if t := r.triggers; t != nil {
@@ -569,21 +581,12 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {
 		return err
 	}
-	if err := c.processAndMergeSteps(ctx); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+	steps, err := c.resolveAgentSteps(ctx)
+	if err != nil {
+		return err
 	}
-	if err := c.processAndMergePreSteps(ctx); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	if err := c.processAndMergePreAgentSteps(ctx); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	if err := c.processAndMergePostSteps(ctx); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	ctx.workflowData.SandboxedInstallSection = ctx.sandboxedSteps.firstSandboxedSection()
-	ctx.workflowData.SandboxedAgentStepCount = ctx.sandboxedSteps.count
-	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
+	applyResolutionResults(ctx.workflowData, &resolutionResults{agentSteps: steps})
+	if err := c.extractAdditionalConfigurations(ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
 		return err
 	}
 	if err := c.resolveTokenBroker(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
@@ -685,9 +688,8 @@ func mergeWorkflowEnv(frontmatter map[string]any, importsResult *parser.ImportsR
 	return model.WorkflowEnv{Sources: envSources, YAML: renderTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")}, mergedEnvMap, nil
 }
 
-// extractAdditionalConfigurations extracts jobs and safe-outputs configurations
+// extractAdditionalConfigurations resolves safe outputs and dependent settings.
 func (c *resolver) extractAdditionalConfigurations(
-	frontmatter map[string]any,
 	markdownDir string,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
@@ -695,16 +697,6 @@ func (c *resolver) extractAdditionalConfigurations(
 	safeOutputs *SafeOutputsConfig,
 ) error {
 	orchestratorWorkflowLog.Print("Extracting additional configurations")
-
-	// Extract and process jobs and safe-outputs
-	workflowData.Jobs = c.extractJobsFromFrontmatter(frontmatter)
-
-	// Merge jobs from imported Markdown and YAML workflows
-	mergedJobs, err := c.mergeJobsFromImports(workflowData.Jobs, importsResult)
-	if err != nil {
-		return err
-	}
-	workflowData.Jobs = mergedJobs
 
 	result, err := c.resolveSafeOutputs(workflowData, markdownDir, markdown, importsResult, safeOutputs)
 	if err != nil {

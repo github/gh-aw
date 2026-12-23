@@ -6,7 +6,6 @@ window.CracktroDeck.slide({
     resetIndex();
     const VW = 1700,
       VH = 680;
-    const ico = aw.icon;
     const box = (id, x, y, icon, o = {}) => aw.box({ id, x, y, icon, evidence: o.evidence });
     const agent = (id, x, y, name, sub, o = {}) => [
       aw.agent({ id, x, y, evidence: o.evidence }),

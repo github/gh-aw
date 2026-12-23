@@ -608,6 +608,27 @@ describe("create_issue", () => {
       );
     });
 
+    it("filters only agent labels and still creates when none match", async () => {
+      const handler = await main({ labels: ["workflow"], allowed_labels: ["team-*"], max: 2 });
+      await handler({ title: "Mixed", labels: ["deploy", "team-api"] });
+      await handler({ title: "None", labels: ["deploy"] });
+      expect(mockGithub.rest.issues.create).toHaveBeenNthCalledWith(1, expect.objectContaining({ labels: ["workflow", "team-api"] }));
+      expect(mockGithub.rest.issues.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ labels: ["workflow"] }));
+    });
+
+    it("matches and reports the exact sanitized labels sent to GitHub", async () => {
+      const handler = await main({ allowed_labels: ["@bot", "-triage"] });
+      const result = await handler({ title: "Report", labels: ["@<bot", "-triage", "deploy"] });
+      expect(result.labelsAdded).toEqual(["@bot", "-triage"]);
+      expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ labels: result.labelsAdded }));
+    });
+
+    it("keeps only workflow labels for an explicit empty allowlist", async () => {
+      const handler = await main({ labels: ["workflow"], allowed_labels: [] });
+      await handler({ title: "Report", labels: ["bug"] });
+      expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ labels: ["workflow"] }));
+    });
+
     it("should merge message labels with config labels", async () => {
       const handler = await main({
         labels: ["config-label"],

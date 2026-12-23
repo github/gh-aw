@@ -23,8 +23,7 @@ window.CracktroDeck.slide({
       LAST = 5,
       FLEET = 128701;
     const ACC = "#56d4dd",
-      AMBER = "#d29922",
-      GREEN = "#3fb950";
+      AMBER = "#d29922";
     const PER = FLEET / (COLS * ROWS);
     const hash = (i, j) => {
       const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
