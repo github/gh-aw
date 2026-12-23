@@ -157,6 +157,8 @@ model AttributeNames {
   ghAwModelEffort: "gh-aw.model.effort";
   ghAwModelRequested: "gh-aw.model.requested";
   ghAwModelRoutingClassifierAic: "gh-aw.model_routing.classifier_aic";
+  ghAwModelRoutingClassifierAttempts: "gh-aw.model_routing.classifier_attempts";
+  ghAwModelRoutingClassifierModel: "gh-aw.model_routing.classifier_model";
   ghAwModelRoutingComplexity: "gh-aw.model_routing.complexity";
   ghAwModelRoutingDegraded: "gh-aw.model_routing.degraded";
   ghAwModelRoutingDeviatedRequests: "gh-aw.model_routing.deviated_requests";

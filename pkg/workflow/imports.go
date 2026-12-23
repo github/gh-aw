@@ -204,7 +204,7 @@ func (c *resolver) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			return nil, fmt.Errorf("cannot preserve imported safe-output authorization: %w", err)
 		}
 		importedConfig := c.extractSafeOutputsConfig(map[string]any{"safe-outputs": authorizationConfig})
-		if err := validateTokenBrokerGitHubConfig(&WorkflowData{SafeOutputs: importedConfig}); err != nil {
+		if err := validateSafeOutputTokenBroker(importedConfig); err != nil {
 			return nil, err
 		}
 		importedAuthorizationConfigs = append(importedAuthorizationConfigs, importedConfig)

@@ -5,6 +5,7 @@ const fs = require("fs");
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { matchesSimpleGlob } = require("./glob_pattern_helpers.cjs");
+const { getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 
 /**
  * Load and parse the safe outputs configuration from config.json
@@ -175,7 +176,35 @@ function validateMaxCount(envValue, configDefault, fallbackDefault = 1) {
   return { valid: true, value: parsed };
 }
 
+/**
+ * Match the exact values sent to GitHub. PR labels historically use trim only.
+ * @param {import("./types/handler-factory").HandlerConfig} config
+ * @param {unknown} requested
+ * @param {string} type
+ * @returns {string[]}
+ */
+function creationLabels(config, requested, type) {
+  const isPR = type === "create_pull_request";
+  const normalize = labels =>
+    labels
+      .filter(Boolean)
+      .map(label => (isPR ? String(label).trim() : sanitizeLabelContent(String(label)).slice(0, 64)))
+      .filter(Boolean);
+  const defaults = Array.isArray(config.labels) ? config.labels : (config.labels || "").split(",");
+  const agent = normalize(Array.isArray(requested) ? requested : []).filter(label => {
+    if (config.allowed_labels === undefined || config.allowed_labels.some(pattern => matchesSimpleGlob(label, pattern))) return true;
+    if (typeof core !== "undefined") core.info(`Skipping agent label ${JSON.stringify(label)} under allowed-labels`);
+    return false;
+  });
+  const labels = [...normalize(defaults), ...agent];
+  if (isPR && getEffectiveDetectionConclusion(process.env.GH_AW_DETECTION_CONCLUSION, process.env.GH_AW_DETECTION_REASON) === "warning" && !labels.includes("agentic-threat-detected")) {
+    labels.push("agentic-threat-detected");
+  }
+  return isPR ? labels : [...new Set(labels)];
+}
+
 module.exports = {
+  creationLabels,
   loadSafeOutputsConfig,
   getSafeOutputConfig,
   validateTitle,

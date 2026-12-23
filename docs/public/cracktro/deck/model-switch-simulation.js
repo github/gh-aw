@@ -4,7 +4,7 @@ window.CracktroDeck.slide({
   build: ({ contextSimulation, svgElement }) => {
     // Context economics: three illustrative simulations under Cost management. A stateless model re-reads its context every turn,
     // a prompt cache bills only the unchanged prefix at a discount, and a cache belongs to one model, so a mid-session switch re-reads everything.
-    const { card, plot, line, tag, hbars, ctxSlide } = contextSimulation;
+    const { card, plot, line, hbars, ctxSlide } = contextSimulation;
     const growth = card("Cumulative cost", "Three ways to finish the session", "switch vs stay");
     const total = card("Cost at turn 50", "Relative to 1k fresh large-model tokens", "handoff");
     const options = {

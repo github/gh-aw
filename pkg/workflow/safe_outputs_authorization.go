@@ -57,19 +57,14 @@ func validateRawSafeOutputAuthorizations(raw map[string]any) error {
 	return nil
 }
 
-func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
-	return resolveWorkflowSafeOutputAuthorizationsForMode(data, false)
-}
-
-func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun bool) error {
-	if err := safeoutputs.ResolveSafeOutputAuthorizationsForMode(data.SafeOutputs, dryRun); err != nil {
+func resolveWorkflowSafeOutputAuthorizationsForMode(config *SafeOutputsConfig, tools *ToolsConfig, dryRun bool) error {
+	if err := safeoutputs.ResolveSafeOutputAuthorizationsForMode(config, dryRun); err != nil {
 		return err
 	}
-	config := data.SafeOutputs
 	if config == nil {
 		return nil
 	}
-	for _, name := range workQueuePreparedAdapterNames(data) {
+	for _, name := range preparedAdapterNames(config, tools.WorkQueue.Enabled()) {
 		config.AuthorizationCoverage[name+":prepare_claim_adapter"] = config.AuthorizationCoverage[name]
 	}
 	if config.CallWorkflow != nil {
@@ -86,10 +81,10 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		config.AuthorizationCoverage[safeoutputs.RequestContinuationAdmitAuthorization] = coverage
 	}
 	internal := map[string]bool{
-		safeoutputs.CommentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
-		safeoutputs.LedgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo) != nil,
-		"ledger_append":                               data.EffectiveTools().Memory.Ledger.Enabled(),
-		safeoutputs.LedgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil,
+		safeoutputs.CommentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(tools.Memory.Comment, config.Footer, config.BodyFooter) != nil,
+		safeoutputs.LedgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(tools.Memory.Repo) != nil,
+		"ledger_append":                               tools.Memory.Ledger.Enabled(),
+		safeoutputs.LedgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(tools.Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {
 		if !enabled {
@@ -105,8 +100,8 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		config.AuthorizationRequirements[name] = &requirement
 		config.AuthorizationCoverage[name] = safeoutputs.AuthorizationExecutorManager
 		staged := safeoutputs.TemplatableBoolIsTrue(config.Staged)
-		if name == safeoutputs.CommentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
-			staged = staged || data.EffectiveTools().Memory.Comment.IsStaged()
+		if name == safeoutputs.CommentMemoryHandlerKey && tools.Memory.Comment != nil {
+			staged = staged || tools.Memory.Comment.IsStaged()
 		}
 		if staged {
 			config.AuthorizationCoverage[name] = safeoutputs.CoverageStaged
