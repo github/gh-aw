@@ -202,44 +202,40 @@ func checkFunction(info *types.Info, sig *types.Signature, body *ast.BlockStmt, 
 
 func narrower(info *types.Info, body *ast.BlockStmt, param *types.Var, kind string) string {
 	section := ""
-	for id, stack := range ast.PreorderStack(body, nil) {
+	whole := false
+	ast.PreorderStack(body, nil, func(id ast.Node, stack []ast.Node) bool {
 		ident, ok := id.(*ast.Ident)
-		if !ok || info.Uses[ident] != param {
-			continue
+		if whole || !ok || info.Uses[ident] != param {
+			return !whole
 		}
-		var expr ast.Expr = ident
-		for len(stack) > 0 {
-			parent := stack[len(stack)-1]
-			switch p := parent.(type) {
+		for {
+			switch stack[len(stack)-1].(type) {
 			case *ast.ParenExpr, *ast.StarExpr:
-				expr = p.(ast.Expr)
-			case *ast.BinaryExpr:
-				if info.TypeOf(p.X) == types.Typ[types.UntypedNil] || info.TypeOf(p.Y) == types.Typ[types.UntypedNil] {
-					break
-				}
-				return ""
-			case *ast.SelectorExpr:
-				sel := info.Selections[p]
-				if p.X != expr || sel == nil || sel.Kind() != types.FieldVal {
-					return ""
-				}
-				field := p.Sel.Name
-				if kind == "Workflow" {
-					if section != "" && section != field {
-						return ""
-					}
-				} else if !inputField(kind, field) {
-					return ""
-				}
-				section = field
-			default:
-				return ""
+				stack = stack[:len(stack)-1]
+				continue
 			}
-			if parent != expr {
-				break
-			}
-			stack = stack[:len(stack)-1]
+			break
 		}
+		parent := stack[len(stack)-1]
+		if cmp, ok := parent.(*ast.BinaryExpr); ok && (info.Types[cmp.X].IsNil() || info.Types[cmp.Y].IsNil()) {
+			return true
+		}
+		sel, ok := parent.(*ast.SelectorExpr)
+		if !ok || info.Selections[sel] == nil || info.Selections[sel].Kind() != types.FieldVal {
+			whole = true
+			return false
+		}
+		field := sel.Sel.Name
+		if kind == "Workflow" {
+			whole = section != "" && section != field
+		} else {
+			whole = !inputField(kind, field)
+		}
+		section = field
+		return !whole
+	})
+	if whole {
+		return ""
 	}
 	if section == "" {
 		return "drop unused " + kind + " input"
