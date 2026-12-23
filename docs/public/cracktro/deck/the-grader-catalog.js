@@ -744,7 +744,6 @@ window.CracktroDeck.slide({
       return [colX(k) + (i % WIDE) * P, BASE - C - Math.floor(i / WIDE) * P];
     };
     // schematic session strip: one tick per record, kinds in a plausible order (not a real run)
-    const KINDS = ["request", "tool", "step", "network", "retry", "compaction", "retrieval", "output"];
     const strip = h("div", { class: "gcat-strip", "aria-hidden": "true" }, h("span", { class: "gcat-sl" }, "one agent session, recorded (schematic)"));
     {
       let s = 7;

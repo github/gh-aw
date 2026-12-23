@@ -6,7 +6,6 @@ window.CracktroDeck.slide({
     resetIndex();
     const VW = 1800,
       VH = 600;
-    const ico = aw.icon;
     // illustrative pattern space: [strategy family, targets where a pattern worth a linter hides (x), the linters those patterns yield]
     const ROWS = [
       ["symbols", "...xx..x..", ["largefunc", "excessivefuncparams", "seenmapbool"]],

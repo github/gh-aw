@@ -7,8 +7,6 @@ window.CracktroDeck.slide({
     resetIndex();
     const VW = 1800,
       VH = 600;
-    const ico = aw.icon;
-    const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG, evidence });
     const user = (id, x, y, w, evidence) => aw.contributor({ id, x, y, w, clip: "ctClip", evidence });
     const lock = (x, y, s = 1) =>
