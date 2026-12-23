@@ -146,3 +146,5 @@
 {"id":"findings_reported_or_noop","question":"Were concurrency issues reported, or was noop used when all tools were thread-safe?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-21T09:23:38.343Z","runid":"50768076208"}
 {"id":"concurrency_analyzed","question":"Did the agent analyze safe-outputs MCP server tools for thread-safety and race conditions?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-22T09:22:28.392Z","runid":"51019417675"}
 {"id":"findings_reported_or_noop","question":"Were concurrency issues reported, or was noop used when all tools were thread-safe?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-22T09:22:28.392Z","runid":"51019417675"}
+{"id":"concurrency_analyzed","question":"Did the agent analyze safe-outputs MCP server tools for thread-safety and race conditions?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-23T09:19:48.113Z","runid":"51295052708"}
+{"id":"findings_reported_or_noop","question":"Were concurrency issues reported, or was noop used when all tools were thread-safe?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-23T09:19:48.113Z","runid":"51295052708"}
