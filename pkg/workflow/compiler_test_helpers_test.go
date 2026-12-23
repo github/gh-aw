@@ -343,6 +343,10 @@ func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Bu
 	b.WriteString(strings.Join(fragments, ""))
 }
 
+func testSetupSteps(setup setupResult) []string {
+	return testPrepared(preparedJobSteps{steps: setup.steps, stepSlots: setup.stepSlots})
+}
+
 func testPrepared(p preparedJobSteps) []string {
 	return testRenderedList(jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots}))
 }

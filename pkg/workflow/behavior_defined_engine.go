@@ -278,11 +278,15 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 		version = workflowData.EngineConfig().Version
 	}
 
+	stepName := install.StepName
+	if stepName == "" {
+		stepName = "Install " + install.PackageName
+	}
 	cooldownDays := resolveEngineCooldownDays(workflowData)
 	npmSteps := GenerateNpmInstallSteps(
 		install.PackageName,
 		version,
-		install.StepName,
+		stepName,
 		install.BinaryName,
 		NPMInstallOptions{
 			IncludeNodeSetup:  install.IncludeNodeSetup,
@@ -300,7 +304,7 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 		npmSteps = append(npmSteps, GenerateMicroVMNpmCLIInstallStep(
 			install.PackageName,
 			version,
-			install.StepName+" in microVM path",
+			stepName+" in microVM path",
 			binaryName,
 			install.PostInstallScripts,
 			true,

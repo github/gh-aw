@@ -57,7 +57,7 @@ func TestAuthorizationCoverageSetupPreservesStagedReport(t *testing.T) {
 				return
 			}
 			require.Equal(t, `"report"`, job.Env["GH_AW_WORKFLOW_ID"])
-			setup := authorizationExecutorSteps(t, compiler.buildSafeOutputsSetupSteps(compiler.engines, data).steps)
+			setup := authorizationExecutorSteps(t, testSetupSteps(compiler.buildSafeOutputsSetupSteps(compiler.engines, data)))
 			require.NotEmpty(t, setup)
 			require.Equal(t, setup, steps[:len(setup)])
 			require.LessOrEqual(t, len(setup), download)
