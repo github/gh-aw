@@ -2705,6 +2705,10 @@ If the `safe_outputs` job fails or is skipped — for example, due to a transien
 > [!NOTE]
 > The Agentic Maintenance workflow (`agentics-maintenance.yml`) is generated automatically when any workflow uses the `expires` field in `create-issue`, `create-discussion`, or `create-pull-request` safe outputs.
 
+Choose a completed run from the workflow repository's current default branch, such as a scheduled run or an `issues` event. Its commit must still be in that branch's history. Failed or cancelled runs qualify if the artifact is available. For SideRepoOps, choose the run in the workflow repository, not the target repository.
+
+Replay rejects other repositories, forks, pull requests, other branches, unfinished runs, and events whose origin cannot be confirmed. This excludes pushes, dispatches, issue comments, and `workflow_run` as **sources**. You can still dispatch Agentic Maintenance to replay an eligible run.
+
 To replay safe outputs:
 
 1. Go to your repository's **Actions** tab.
