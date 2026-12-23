@@ -14662,6 +14662,12 @@
       "description": "Mark the workflow as private, preventing it from being added to other repositories via 'gh aw add'. A workflow with private: true is not meant to be shared outside its repository.",
       "examples": [true, false]
     },
+    "split": {
+      "type": "boolean",
+      "default": false,
+      "description": "Compile the workflow in split reusable-workflow mode on every invocation.",
+      "examples": [true, false]
+    },
     "check-for-updates": {
       "type": "boolean",
       "default": true,
