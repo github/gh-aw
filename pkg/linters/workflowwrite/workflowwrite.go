@@ -139,8 +139,9 @@ func trackAddresses(info *types.Info, n ast.Node, aliases map[types.Object]bool)
 			return
 		}
 		// A reassignment in one branch cannot rule out aliases on other paths.
-		if sharedStorage(info.TypeOf(id)) && workflowField(info, rhs, aliases, true) {
-			aliases[info.ObjectOf(id)] = true
+		obj := info.ObjectOf(id)
+		if obj != nil && sharedStorage(obj.Type()) && workflowField(info, rhs, aliases, true) {
+			aliases[obj] = true
 		}
 	}
 	switch x := n.(type) {
