@@ -3929,6 +3929,14 @@ describe("sendJobConclusionSpan", () => {
     expect(attrs["gh-aw.model_routing.degraded"]).toBe(true);
     expect(attrs["gh-aw.model_routing.classifier_attempts"]).toBe(1);
     expect(attrs).not.toHaveProperty("gh-aw.model_routing.classifier_model");
+    const attemptsBySpan = mockFetch.mock.calls.map(([, { body }]) => {
+      const { name, attributes } = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans[0];
+      return [name, attributes.find(attr => attr.key === "gh-aw.model_routing.classifier_attempts")?.value];
+    });
+    expect(attemptsBySpan).toEqual([
+      ["gh-aw.agent.agent", { intValue: 1 }],
+      ["gh-aw.agent.conclusion", { intValue: 1 }],
+    ]);
     expect(attrs["gh-aw.model_routing.deviated_requests"]).toBe(1);
   });
 
