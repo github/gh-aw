@@ -107,8 +107,8 @@ func TestTopReviewWorkflowsHaveHeadAwarePRDataCacheKeys(t *testing.T) {
 	sentinelContent, err := os.ReadFile(sentinelWorkflowPath)
 	require.NoError(t, err, "Should read test-quality-sentinel workflow")
 	text := string(sentinelContent)
-	assert.Contains(t, text, "key: pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should isolate cache data by PR")
-	assert.Contains(t, text, "- pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should not restore old raw-diff caches")
+	assert.Contains(t, text, "key: pr-test-prefetch-v4-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should isolate cache data by PR")
+	assert.Contains(t, text, "- pr-test-prefetch-v4-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should not restore old raw-diff caches")
 	assert.Contains(t, text, "${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}", "Test Quality Sentinel should save refreshed cache revisions")
 	assert.Contains(t, text, "item_type == 'pull_request'", "Test Quality Sentinel should resolve centralized slash-command PR context")
 	assert.Contains(t, text, "pre-agent-steps:", "Test Quality Sentinel should validate evidence after cache restoration")
@@ -134,7 +134,9 @@ func TestSentinelPrefetchDiffEvidence(t *testing.T) {
 		"diff --git a/scripts/a test.test.cjs b/scripts/a test.test.cjs\n--- a/scripts/a test.test.cjs\n+++ b/scripts/a test.test.cjs\n@@ -1 +1 @@\n-old\n" +
 		"+  it(\"added behavioral test\", () => {\n+    expect(value).toThrow();\n+    vi.fn();\n+  });\n" +
 		"+  expect(outside);\n+\ttest('tabbed test', () => {\n+\t  expect(value);\n+\t});\n" +
-		"+test(\"unindented test\", () => {\n+  expect(value).rejects;\n+});\n+js behavior\n" +
+		"+test(\"unindented test\", () => {\n+  expect(value).rejects;\n+});\n" +
+		"+  it.each([\n+    [1],\n+  ])(\"parameterized test %s\", value => {\n+    expect(value).toBe(1);\n+  });\n" +
+		"+  test.each([1])(\"inline case %s\", value => {\n+    expect(value).toBe(1);\n+  });\n+js behavior\n" +
 		"diff --git a/docs/readme.md b/docs/readme.md\n--- a/docs/readme.md\n+++ b/docs/readme.md\n@@ -1 +1 @@\n-old\n+documentation\n"
 	const section = "diff --git a/pkg/example_test.go b/pkg/example_test.go\n"
 	for _, tc := range []struct {
@@ -267,9 +269,12 @@ esac
 					assert.Contains(t, actual, "1\t1\tscripts/a test.test.cjs\n")
 					assert.Contains(t, string(output), "Pre-fetched 2 test files")
 					assert.Contains(t, read("js-new-test-funcs.txt"), `+  it("added behavioral test", () => {`)
+					assert.Contains(t, read("js-new-test-funcs.txt"), `+  it.each([`)
 					assert.Equal(t, "added behavioral test assertions=1 errors=1 mocks=1\n"+
 						"tabbed test assertions=1 errors=0 mocks=0\n"+
-						"unindented test assertions=1 errors=1 mocks=0\n", read("js-test-stats.txt"))
+						"unindented test assertions=1 errors=1 mocks=0\n"+
+						"parameterized test %s assertions=1 errors=0 mocks=0\n"+
+						"inline case %s assertions=1 errors=0 mocks=0\n", read("js-test-stats.txt"))
 				}
 				assert.NotContains(t, actual, "+go behavior")
 				assert.NotContains(t, actual, "+js behavior")
