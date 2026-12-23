@@ -52,7 +52,7 @@ const ADAPTIVE_ROUTING_EXPLORE_REASONS = new Set([
   "summary_too_large",
   "summary_write_failed",
 ]);
-/** @typedef {{ status: string, mode: string, router_version: string, failure_code?: string, objective: string, task_type: string, scope: string, complexity: string, degraded?: boolean, classifier_aic?: number, classifier_model?: string, classifier_attempts?: number, model_list_attempts?: number, model_list_result?: string, deviated_requests?: number, selection_source?: string, fallback_reason?: string }} ModelRoutingSummary */
+/** @typedef {{ status: string, mode: string, router_version: string, failure_code?: string, objective: string, task_type: string, scope: string, complexity: string, degraded?: boolean, classifier_aic?: number, classifier_model?: string, classifier_attempts?: number, deviated_requests?: number, selection_source?: string, fallback_reason?: string }} ModelRoutingSummary */
 
 /** @param {unknown} value @returns {string} */
 function validateModelIdentifier(value) {
@@ -375,10 +375,6 @@ function resolveModelRoutingSummary({
   // The real session file does not exist yet when this span is sent, and the agent could write one, so trust only AWF's log here.
   const classifierModel = validateModelIdentifier(proxySelection?.classifier_model);
   const classifierAttempts = proxySelection?.classifier_attempts;
-  // A run that stopped before selecting a model has these on its failure record instead.
-  const modelList = proxySelection ?? proxyRecords.filter(record => record.stage === "failure").at(-1);
-  const modelListAttempts = modelList?.model_list_attempts;
-  const modelListResult = firstErrorIdentifier(modelList?.model_list_result);
   const selectionSource = firstAllowed(ROUTING_SELECTION_SOURCES, runnerRouting.selection_source, sessionRouting.selectionSource, sessionRouting.selection_source, selection.selectionSource, selection.selection_source);
   const fallbackReason = selectionSource === "fallback" ? firstErrorIdentifier(runnerRouting.fallback_reason, sessionRouting.fallbackReason, sessionRouting.fallback_reason, selection.fallbackReason, selection.fallback_reason) : "";
   /** @type {ModelRoutingSummary} */
@@ -398,8 +394,6 @@ function resolveModelRoutingSummary({
     ...(typeof classifierAic === "number" ? { classifier_aic: classifierAic } : {}),
     ...(classifierModel ? { classifier_model: classifierModel } : {}),
     ...(Number.isSafeInteger(classifierAttempts) && classifierAttempts >= 0 ? { classifier_attempts: classifierAttempts } : {}),
-    ...(Number.isSafeInteger(modelListAttempts) && modelListAttempts > 0 ? { model_list_attempts: modelListAttempts } : {}),
-    ...(modelListResult ? { model_list_result: modelListResult } : {}),
     ...(selectionSource ? { selection_source: selectionSource } : {}),
     ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
   };
@@ -442,6 +436,21 @@ function resolveRoutingSelectionProvenance({ ghAwDir = process.env.GH_AW_TMP_DIR
   if (!selectionSource) return null;
   const fallbackReason = selectionSource === "fallback" ? firstErrorIdentifier(proxySelection?.fallback_reason, proxySelection?.fallbackReason) : "";
   return { selection_source: selectionSource, ...(fallbackReason ? { fallback_reason: fallbackReason } : {}) };
+}
+
+/**
+ * Resolve how AWF's model list loaded, strictly from protected AWF logs, matching §10.3.2.
+ * A run that stopped before selecting a model has this on its failure record instead.
+ *
+ * @param {{ ghAwDir?: string, env?: Record<string, string | undefined> }} [options]
+ * @returns {{ attempts?: number, result?: string }}
+ */
+function resolveModelListTelemetry({ ghAwDir = process.env.GH_AW_TMP_DIR || "/tmp/gh-aw", env = process.env } = {}) {
+  const records = readFirewallProxyRecords(ghAwDir, PROTECTED_MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env);
+  const record = records.filter(({ stage }) => stage === "selection").at(-1) ?? records.filter(({ stage }) => stage === "failure").at(-1);
+  const attempts = record?.model_list_attempts;
+  const result = firstErrorIdentifier(record?.model_list_result);
+  return { ...(Number.isSafeInteger(attempts) && attempts > 0 ? { attempts } : {}), ...(result ? { result } : {}) };
 }
 
 /**
@@ -697,6 +706,7 @@ module.exports = {
   recordModelRouting,
   getModelRouting,
   resolveAdaptiveRoutingTelemetry,
+  resolveModelListTelemetry,
   resolveRoutingSelectionProvenance,
   resolveModelRoutingSummary,
   resolveRoutingObservation,
