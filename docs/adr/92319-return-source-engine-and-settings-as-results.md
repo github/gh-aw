@@ -1,7 +1,8 @@
 # ADR-92319: Return source, engine and basic settings as results
 
 **Date**: 2026-12-23
-**Status**: Draft
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **PR**: #92319
 
 ## Context
@@ -16,8 +17,6 @@ Forces:
 - Issue #92317 excludes triggers, jobs, steps, safe outputs, and defaults that combine several sections. Those stay in the current flow.
 - The linter allowlists (`pkg/linters/broadparam/exceptions.txt`, `pkg/linters/workflowwrite/writes.txt`) list functions that take broad inputs or write to `WorkflowData`. Those entries exist because of the old shape.
 
-Not inferable from PR evidence: whether any out-of-tree caller depends on the removed `resolve*` methods on `compiler` or `resolver`.
-
 ## Decision
 
 Resolve the source-only and independent settings in code that returns values and does not change the workflow.
@@ -26,7 +25,7 @@ Resolve the source-only and independent settings in code that returns values and
 - `resolveSettingsFeatures` returns a `*settingsFeatures` value. Its fields include `Observability`, `Plugins`, `Experiments`, and `DailyAICredits`. `resolveObservability` and similar functions now return values instead of writing to a workflow.
 - `resolveConnectorInferenceAuth` returns the inference auth provenance (or `nil`) instead of changing `data.Connectors`.
 - `applyResolutionResults` is the single place where these results are copied into `WorkflowData`.
-- Checks that run before the workflow is built take the values they need as explicit parameters. Examples are `validateCopilotWebToolsSupport(engine, cfg, model, tools)` and `validateProtectedSessionCaptureSandbox(engine, sandbox, network)`.
+- Early checks take explicit inputs, for example the sandbox and network for protected session capture. The external web-fetch capability hook keeps its existing engine-run input.
 - Later stages receive results as inputs, so a stage that uses a result too early does not compile.
 
 ## Alternatives Considered
@@ -38,8 +37,7 @@ Resolve the source-only and independent settings in code that returns values and
 
 Positive:
 - A setting exists only after the code that resolves it returns it. A later stage that needs it must take it as an input.
-- Validation takes explicit engine, model, network, and sandbox values. It no longer reads engine settings from a half-built workflow.
-- Lock files do not change. The PR reports that all 384 workflows recompile unchanged.
+- The converted checks use explicit engine, model, network, and sandbox values.
 - The linter allowlists lose entries for the old `resolve*` shapes, so the list of exceptions gets smaller.
 
 Negative:
@@ -47,3 +45,5 @@ Negative:
 - When several settings are invalid, the first diagnostic can change. The PR accepts this.
 - During the migration, the pipeline mixes the new value-returning stages with the older stages that still mutate `WorkflowData`.
 - Contributors must learn a new pattern for source-only settings. The PR adds a short guide to `DEVGUIDE.md` for this.
+
+Drafted by the Design Decision Gate and reviewed by the PR author.
