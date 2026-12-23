@@ -633,6 +633,56 @@ describe("work_queue_effects REST gate", () => {
       if (code !== "") expect(errorCode(error)).toBe(code);
     }, options);
   });
+
+  describe("Work effect_contract targets", () => {
+    const comment = { names: ["rest", "issues", "createComment"], url: "/repos/owner/repo/issues/7/comments", params: { owner: "owner", repo: "repo", issue_number: 7 }, body: { body: "x" } };
+    const selector = { repository: SCENARIO_REPOSITORY, repository_id: "1", kind: "pull_request", number: "7" };
+    /** @param {any} x @param {unknown} targets @param {Record<string, any>} call */
+    const boundGate = (x, targets, call) => {
+      const [member] = x.assignment.claims;
+      const assignment = { ...x.assignment, claims: [{ ...member, work: { ...member.work, effect_contract: { version: 1, targets } } }] };
+      return effects.effectGate(x.runtime, { assignment, protocol: "rest", method: "POST", ...call });
+    };
+
+    // Issue endpoints on a Pull Request resolve as kind pull_request, so one selector covers every stale-PR write.
+    it.each([
+      ["a comment through the Issue endpoint", comment],
+      ["labels through the Issue endpoint", { names: ["rest", "issues", "addLabels"], url: "/repos/owner/repo/issues/7/labels", params: { owner: "owner", repo: "repo", issue_number: 7 }, body: { labels: ["stale"] } }],
+      ["a close through the Pull Request endpoint", { names: ["rest", "pulls", "update"], method: "PATCH", url: "/repos/owner/repo/pulls/7", params: { owner: "owner", repo: "repo", pull_number: 7 }, body: { state: "closed" } }],
+    ])("allows %s on the bound Pull Request", async (_name, call) => {
+      await inClaimExecution(async x => {
+        expect((await boundGate(x, [selector], call)).targets).toEqual([pull]);
+      }, pullRequest({}));
+    });
+
+    it("lets a repository-only selector authorize any write in its repository", async () => {
+      await inClaimExecution(async x => {
+        const label = { names: ["rest", "issues", "createLabel"], url: "/repos/owner/repo/labels", body: { name: "stale" } };
+        expect((await boundGate(x, [{ repository: SCENARIO_REPOSITORY }], label)).targets).toEqual([repository]);
+      }, pullRequest({}));
+    });
+    it.each([
+      ["another Pull Request", [{ ...selector, number: "8" }], comment, "effect target lies outside the Work effect_contract targets"],
+      ["a repository-level write", [selector], { names: ["rest", "issues", "createLabel"], url: "/repos/owner/repo/labels", body: { name: "stale" } }, "effect target lies outside the Work effect_contract targets"],
+      ["an empty selector list", [], comment, "Work effect_contract targets must list 1 to 128 effect resource selectors"],
+      ["a non-string selector field", [{ ...selector, number: 7 }], comment, "effect target fields must be closed bounded nonempty identities"],
+    ])("refuses %s", async (_name, targets, call, message) => {
+      await inClaimExecution(async x => {
+        await expect(boundGate(x, targets, call)).rejects.toThrow(message);
+      }, pullRequest({}));
+    });
+
+    it.each([
+      ["an array contract", [{ targets: [selector] }]],
+      ["a misspelled targets key", { version: 1, target: [selector] }],
+    ])("refuses a write under %s", async (_name, contract) => {
+      await inClaimExecution(async x => {
+        const [member] = x.assignment.claims;
+        const assignment = { ...x.assignment, claims: [{ ...member, work: { ...member.work, effect_contract: contract } }] };
+        await expect(effects.effectGate(x.runtime, { assignment, protocol: "rest", method: "POST", ...comment })).rejects.toThrow("Work effect_contract must be an object of version, kind, no_writes, outputs and targets");
+      }, pullRequest({}));
+    });
+  });
 });
 
 // Claim clients call Octokit endpoints and GraphQL through the gate.
@@ -727,6 +777,20 @@ describe("work_queue_effects GraphQL gate", () => {
   const gate = (x, query, variables) => effects.effectGate(x.runtime, { assignment: x.assignment, protocol: "graphql", query, variables });
   /** @param {number} depth @returns {unknown} */
   const nested = depth => (depth === 0 ? 1 : { a: nested(depth - 1) });
+
+  it.each([
+    ["allows a node of a bound Issue", "7", null],
+    ["refuses a node outside the bound Issue", "8", "effect target lies outside the Work effect_contract targets"],
+  ])("%s under Work effect_contract targets", async (_name, number, message) => {
+    await inClaimExecution(async x => {
+      const [member] = x.assignment.claims;
+      const targets = [{ repository: SCENARIO_REPOSITORY, kind: "issue", number }];
+      const assignment = { ...x.assignment, claims: [{ ...member, work: { ...member.work, effect_contract: { version: 1, targets } } }] };
+      const result = effects.effectGate(x.runtime, { assignment, protocol: "graphql", query: mutation("addComment"), variables: { input: { subjectId: "I_7", body: "x" } } });
+      if (message === null) await expect(result).resolves.toEqual({ kind: "write", record, targets: [issue] });
+      else await expect(result).rejects.toThrow(message);
+    });
+  });
 
   it.each([
     ["a node", "addComment", { subjectId: "I_7", body: "x" }, { kind: "write", record, targets: [issue] }],
