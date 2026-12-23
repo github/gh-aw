@@ -26,11 +26,17 @@ const { parseReportMarkdown } = require("./report_markdown.cjs");
 /** @typedef {{type: "template", template: string, context: import("./report_markdown.cjs").ReportContext}} FooterTemplate */
 /** @typedef {string | FooterQuoteLine | FooterDiagnosticSections | FooterTemplate} FooterPart */
 
-/** @returns {[] | [FooterQuoteLine]} */
+/**
+ * Work and Claim attribution of this run. A native queue worker takes it from its
+ * trusted Claim execution. A workflow that drives the queue from its own jobs passes
+ * the IDs of the Claim it bound to the safe-outputs job (`safe-outputs.env`) as
+ * GH_AW_WORK_QUEUE_WORK_ID and GH_AW_WORK_QUEUE_CLAIM_ID; both must be nonempty.
+ * @returns {[] | [FooterQuoteLine]}
+ */
 function buildWorkQueueClaimFooter() {
   const handle = currentClaimHandle();
-  if (!handle) return [];
-  const { work_id, claim_id } = claimIdentity(handle);
+  const { work_id, claim_id } = handle ? claimIdentity(handle) : { work_id: process.env.GH_AW_WORK_QUEUE_WORK_ID, claim_id: process.env.GH_AW_WORK_QUEUE_CLAIM_ID };
+  if (!work_id || !claim_id) return [];
   return [
     {
       type: "quote_line",
