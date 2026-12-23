@@ -93,7 +93,7 @@ type AddOptions struct {
 	AddCopilotRequestsNonePermission bool
 	initializedFiles                 []addInitializedFile
 	addWizard                        *addWizardOptions
-	splitDeploy                      *splitDeployment
+	splitDeployments                 []*splitDeployment
 }
 
 type addWizardOptions struct {

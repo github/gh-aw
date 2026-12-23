@@ -138,8 +138,16 @@ function poolHistory(works) {
   return { byPull, stored, live };
 }
 
-function triageContract() {
-  return { version: 1, outputs: ["close_pull_request", "add_comment", "add_labels", "noop", "report_incomplete", "report_missing_tool", "report_missing_data"].map(type => ({ type, min: 0, max: 1 })) };
+/**
+ * Every write must land on the assigned pull request.
+ * @param {string} repository @param {string} repositoryId @param {number} number
+ */
+function triageContract(repository, repositoryId, number) {
+  return {
+    version: 1,
+    outputs: ["close_pull_request", "add_comment", "add_labels", "noop", "report_incomplete", "report_missing_tool", "report_missing_data"].map(type => ({ type, min: 0, max: 1 })),
+    targets: [{ repository, repository_id: repositoryId, kind: "pull_request", number: String(number) }],
+  };
 }
 
 /**
@@ -165,7 +173,7 @@ function pullNode(candidate, prior, repository, repositoryId) {
       // The worker fetches the pull request again; only its identity is stored.
       pull_request: { number, title },
       resource_scope: { version: 1, resources: [{ host: "github.com", repository, repository_id: repositoryId }] },
-      effect_contract: triageContract(),
+      effect_contract: triageContract(repository, repositoryId, number),
     },
     depends_on: [],
   };
