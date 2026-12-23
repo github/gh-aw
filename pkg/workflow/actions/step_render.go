@@ -23,7 +23,7 @@ func InsertStepEnv(step Step, env map[string]any, key, value, before string) (St
 	if before != "" {
 		at = slices.Index(order, before)
 	}
-	if _, exists := env[key]; exists || at < 0 || len(order) == 0 {
+	if _, exists := env[key]; exists || at < 0 || len(order) == 0 || opts.Env == nil {
 		return nil, fmt.Errorf("cannot insert step environment entry %q before %q", key, before)
 	}
 	opts.envOrder = slices.Insert(order, at, key)

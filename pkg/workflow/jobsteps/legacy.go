@@ -26,6 +26,7 @@ type legacyStep struct {
 	fields         []field
 	diagnosticName string
 	fragmentCount  int
+	leadingLines   int
 	node           ast.Node
 }
 
@@ -85,6 +86,12 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		starts[i] = lines[entry.GetToken().Position.Line-1]
 	}
 	starts[len(nodes)] = len(source)
+	// Keep checkout and diagnostic positions on the dash even when an
+	// insertion moves leading comments with the following step.
+	begins := starts
+	if len(slots) != 0 {
+		begins = slices.Clone(starts)
+	}
 	offsets := make([]int, len(fragments)+1)
 	for i, fragment := range fragments {
 		offsets[i+1] = offsets[i] + len(fragment)
@@ -107,6 +114,8 @@ func LegacyText(fragments []string, meta *Legacy) List {
 			position = 0
 		case source[at-1] != '\n':
 			slot.err = errors.New("not at a line boundary")
+		case !ok && position < len(nodes) && leadingComments(source[at:starts[position]], sequence.Entries[position].GetToken().Position.Column):
+			begins[position] = min(begins[position], at)
 		case !ok:
 			slot.err = errors.New("not between complete steps")
 		}
@@ -121,11 +130,12 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	}
 	list.steps = make([]step, 0, len(nodes))
 	for i, node := range nodes {
-		begin := starts[i]
+		begin := begins[i]
 		if i == 0 {
 			begin = 0
 		}
-		legacy := parseFields(source, lines, node, begin, starts[i+1], tokens)
+		legacy := parseFields(source, lines, node, begin, begins[i+1], tokens)
+		legacy.leadingLines = LineBreaks(source[begin:starts[i]])
 		fields := legacy.indexFields()
 		list.steps = append(list.steps, step{legacy: legacy, fields: fields})
 	}
@@ -173,6 +183,18 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	}
 	list.Reserve(slots...)
 	return list
+}
+
+func leadingComments(text string, column int) bool {
+	for line := range strings.Lines(text) {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if at := strings.IndexByte(line, '#'); at < 0 || at >= column || strings.TrimSpace(line[:at]) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 func unanchor(node ast.Node) ast.Node {

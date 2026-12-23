@@ -48,6 +48,13 @@ func (job *List) Reserve(slots ...Slot) {
 		for _, input := range slot.Steps {
 			steps.Append(Generated(input, nil))
 		}
+		if steps.err != nil {
+			slot.err = fmt.Errorf("step slot %q: %w", slot.Name, steps.err)
+			continue
+		}
+		for j := range steps.steps {
+			steps.steps[j].internal = slot.internal
+		}
 		if err := job.insert("", slot.Before, steps, i); err != nil {
 			slot.err = err
 			continue
@@ -94,6 +101,9 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 		if origins != nil {
 			if s.checkout {
 				origins[i] = line
+				if s.legacy != nil {
+					origins[i] += s.legacy.leadingLines
+				}
 			}
 			line += LineBreaks(text)
 		}
@@ -114,6 +124,9 @@ func (job *List) Position(name string) int {
 }
 
 func (job *List) Fill(name, slotName string, steps List) error {
+	if job.err != nil {
+		return job.err
+	}
 	at := -1
 	internal := false
 	for _, slot := range job.slots {

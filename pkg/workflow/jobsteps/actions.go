@@ -58,6 +58,9 @@ type GeneratedOptions struct {
 }
 
 func Generated(input actions.Step, opts *GeneratedOptions) List {
+	if _, raw := input.(actions.RawStep); raw {
+		return List{err: fmt.Errorf("cannot use an authored mapping as a generated step")}
+	}
 	fields, err := actions.PendingStepFields(input, "")
 	if err != nil {
 		return List{err: err}
