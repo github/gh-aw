@@ -1,9 +1,9 @@
 # ADR-92380: Return Custom Jobs and Agent Steps Together
 
 **Date**: 2026-12-23\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
-**Related**: PR #92380, issue #92376, ADR-92320 (read structured steps wherever a job's steps are read), ADR-92319, ADR-92336, ADR-92344 (same return-results series)
+**Related**: PR #92380, issue #92376, ADR-92336
 
 ## Context
 
@@ -29,13 +29,12 @@ Non-goals from the issue still hold: no change to where steps run, how hooks wor
 
 - **Keep the in-place writes and run checks after the last write.** This is the smallest change. Correctness would depend on call order, and every new check or group would have to remember to run after every writer. This is the ordering problem that issue #92376 reports.
 - **Return each group from its own function and assign it at each call site, with checks in each caller.** This removes the shared target pointers. The checks would still run per group, so no single point would see every group complete. Sandboxed-step state would still be shared across groups.
-- **Thread a shared mutable build context through every group.** This keeps the existing shape, but the hidden state is what makes call order matter.
 
 ## Consequences
 
 **Positive**
 
-- Checks on `steps` run only after all groups are merged, including imported steps and hook steps. This matches the acceptance criteria in issue #92376.
+- Checkout completion is checked on the merged `steps` list. Checks that inspect the assembled agent job see imported hooks alongside the authored sections. Source-specific validation still identifies the offending import.
 - The resolution result is a single value, so later checks can take the finished lists without depending on call order.
 - Tests call `mergeAgentSection` or `resolveAgentSteps` directly and assert on returned values instead of `WorkflowData` fields.
 - Lock files do not change, per the PR body (384 workflows recompiled).
@@ -43,7 +42,6 @@ Non-goals from the issue still hold: no change to where steps run, how hooks wor
 **Negative**
 
 - `applyResolutionResults` returns early when `agentSteps` is set, so other fields in the same `resolutionResults` value are skipped. Callers must not combine agent steps with other resolution fields in one call. The compiler does not enforce this.
-- The lint allowlists `pkg/linters/broadparam/exceptions.txt` and `pkg/linters/workflowwrite/writes.txt` lose entries for the removed functions. They must stay in sync with future renames.
-- Errors from each group are wrapped with `formatCompilerError` after the merge. A workflow with several errors may report a different one first, as the issue notes.
+- A workflow with several errors may report a different one first because jobs now merge before the agent step groups.
 
-Drafted by the Design Decision Gate from PR evidence. Pending author review.
+Drafted by the Design Decision Gate and reviewed by the PR author.
