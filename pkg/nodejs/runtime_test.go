@@ -450,6 +450,36 @@ func TestRelativeExecutablePath(t *testing.T) {
 	}
 }
 
+func TestHostPreservesExecutableSymlinkName(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("test executable uses a POSIX shell and symlinks")
+	}
+	nodePath, err := nodejs.Executable()
+	if err != nil {
+		t.Skipf("node unavailable: %v", err)
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "shim")
+	script := "#!/bin/sh\n[ \"${0##*/}\" = node ] || exit 1\nexec \"$NODE_TEST_EXEC\" \"$@\"\n"
+	if err := os.WriteFile(target, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "node")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NODE_TEST_EXEC", nodePath)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, executable := range []string{"", link} {
+		t.Run("executable="+executable, func(t *testing.T) {
+			rt := newTestRuntime(t, nodejs.Options{Executable: executable})
+			if _, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{}); err != nil {
+				t.Fatalf("call through node symlink: %v", err)
+			}
+		})
+	}
+}
+
 func TestRelativeTempDir(t *testing.T) {
 	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
 		t.Skip("TMPDIR is not used for temporary files on this platform")

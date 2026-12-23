@@ -507,8 +507,7 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 	nodePath = filepath.Join(nodeDir, nodeName)
-	nodePath, err = fileutil.ValidateExecutablePath(nodePath)
-	if err != nil {
+	if _, err := fileutil.ValidateExecutablePath(nodePath); err != nil {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 
@@ -530,14 +529,6 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 	}
 	hostPath := filepath.Join(staging, "host.cjs")
 	workerPath := filepath.Join(staging, "worker.cjs")
-	if _, err := fileutil.ValidateAbsolutePath(staging); err != nil {
-		_ = os.RemoveAll(staging)
-		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
-	}
-	if _, err := fileutil.ValidateAbsolutePath(hostPath); err != nil {
-		_ = os.RemoveAll(staging)
-		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
-	}
 	if err := os.WriteFile(hostPath, hostScript, stagedFilePerm); err != nil {
 		_ = os.RemoveAll(staging)
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
@@ -548,7 +539,7 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 	}
 
 	// #nosec G204 -- nodePath is the validated trusted override or the PATH-resolved node;
-	// hostPath and staging are validated absolute paths in a private temporary directory.
+	// hostPath and staging are derived from a validated absolute temporary directory.
 	// The arguments are passed directly without a shell.
 	cmd := exec.Command(nodePath, hostPath, staging)
 	cmd.Dir = staging

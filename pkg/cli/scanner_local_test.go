@@ -217,6 +217,31 @@ func TestPoutineRejectsInvalidRootForLocalAndDocker(t *testing.T) {
 	}
 }
 
+func TestPoutineRejectsInvalidRootBeforeLocalScanner(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test scanner uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	scanner := installTestScanner(t, dir, "poutine", "poutine 1.1.7")
+	called := filepath.Join(dir, "called")
+	script := "#!/bin/sh\nprintf called > \"$SCANNER_CALLED\"\nprintf 'poutine 1.1.7\\n'\n"
+	require.NoError(t, os.WriteFile(scanner, []byte(script), 0o755))
+	t.Setenv("PATH", dir)
+	t.Setenv("SCANNER_CALLED", called)
+	t.Setenv(localScannerTrustEnv, "true")
+	require.Equal(t, scanner, localScannerPath(context.Background(), "poutine"))
+	require.NoError(t, os.Remove(called))
+
+	for _, root := range []string{"relative/path", filepath.Join(t.TempDir(), "invalid\npath")} {
+		if _, _, err := buildPoutineCommand(root); err == nil {
+			t.Errorf("expected root %q to be rejected", root)
+		}
+		if _, err := os.Stat(called); !os.IsNotExist(err) {
+			t.Errorf("scanner invoked for invalid root %q: %v", root, err)
+		}
+	}
+}
+
 func TestLocalZizmorPassesUntrustedPathsAsArguments(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test scanner uses a POSIX shell")
