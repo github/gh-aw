@@ -52,6 +52,36 @@ func TestSanitizeRunStepExpressionsAdjacentSuffixes(t *testing.T) {
 	}
 }
 
+func TestSanitizeRunStepExpressionsQuotesUnquotedWords(t *testing.T) {
+	t.Parallel()
+	const name = "GH_AW_INPUTS_VALUE"
+	const value = "one  two *"
+	tests := []struct {
+		name     string
+		run      string
+		expected string
+		output   string
+	}{
+		{"bare argument", `printf '[%s]' ${{ inputs.value }}`, `printf '[%s]' "$` + name + `"`, "[" + value + "]"},
+		{"path component", `printf '[%s]' dir/${{ inputs.value }}/x`, `printf '[%s]' dir/"$` + name + `"/x`, "[dir/" + value + "/x]"},
+		{"double quoted unchanged", `printf '[%s]' "${{ inputs.value }}"`, `printf '[%s]' "$` + name + `"`, "[" + value + "]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			step, _, changed := sanitizeRunStepExpressions(map[string]any{"run": tt.run})
+			require.True(t, changed)
+			assert.Equal(t, tt.expected, step["run"])
+			command := exec.Command("bash", "-c", step["run"].(string))
+			command.Env = []string{"PATH=" + os.Getenv("PATH"), name + "=" + value}
+			command.Dir = t.TempDir()
+			output, err := command.CombinedOutput()
+			require.NoError(t, err, "%s", output)
+			assert.Equal(t, tt.output, string(output))
+		})
+	}
+}
+
 func TestSanitizeRunStepExpressionsPowerShellSpellingUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, shell := range []string{"pwsh", "powershell", "PwSh"} {
