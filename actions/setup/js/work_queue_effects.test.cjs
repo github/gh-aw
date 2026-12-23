@@ -644,9 +644,14 @@ describe("work_queue_effects REST gate", () => {
       return effects.effectGate(x.runtime, { assignment, protocol: "rest", method: "POST", ...call });
     };
 
-    it("allows a write to the bound Pull Request", async () => {
+    // Issue endpoints on a Pull Request resolve as kind pull_request, so one selector covers every stale-PR write.
+    it.each([
+      ["a comment through the Issue endpoint", comment],
+      ["labels through the Issue endpoint", { names: ["rest", "issues", "addLabels"], url: "/repos/owner/repo/issues/7/labels", params: { owner: "owner", repo: "repo", issue_number: 7 }, body: { labels: ["stale"] } }],
+      ["a close through the Pull Request endpoint", { names: ["rest", "pulls", "update"], method: "PATCH", url: "/repos/owner/repo/pulls/7", params: { owner: "owner", repo: "repo", pull_number: 7 }, body: { state: "closed" } }],
+    ])("allows %s on the bound Pull Request", async (_name, call) => {
       await inClaimExecution(async x => {
-        expect((await boundGate(x, [selector], comment)).targets).toEqual([pull]);
+        expect((await boundGate(x, [selector], call)).targets).toEqual([pull]);
       }, pullRequest({}));
     });
 
