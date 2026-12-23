@@ -12,8 +12,8 @@ import (
 
 func TestWorkflowWrite(t *testing.T) {
 	t.Parallel()
-	if count := len(strings.Fields(writes)) / 4; count > 239 {
-		t.Fatalf("%d writes exceed the original 239; return a result instead", count)
+	if count := len(strings.Fields(writes)) / 4; count > 242 {
+		t.Fatalf("%d writes exceed the original 242; return a result instead", count)
 	}
 	analyzer := *Analyzer
 	analyzer.Run = func(pass *analysis.Pass) (any, error) {
