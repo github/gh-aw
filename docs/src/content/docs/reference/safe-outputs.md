@@ -1372,9 +1372,11 @@ The agent calls `create_check_run` with the required fields:
 The `target` field controls which pull request the check run is attached to:
 
 - **omitted** — the handler resolves the head SHA from the triggering event payload (`pull_request.head.sha`, falling back to `GITHUB_SHA` / `context.sha`). No Pulls API call is made.
-- **`triggering`** — resolves the PR number from the event context, then fetches the current PR head SHA via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. The API call is intentional so the check run always references the most recent head even if the PR was force-pushed between the triggering event and handler execution.
+- **`triggering`** — resolves the PR number from the event context and fetches the PR via the Pulls API to validate it.
 - **`"*"`** — the agent must include `pull_request_number` (or any of the aliases `pr_number`, `pr`, `pull_number`) in each `create_check_run` call. The handler resolves the head SHA via the Pulls API.
 - **explicit PR number expression** (e.g. `"${{ github.event.inputs.pr }}"`) — resolves to the specified PR and fetches the head SHA via the Pulls API.
+
+For a target matching the triggering PR, the handler uses the event-captured head SHA (or the reviewed commit for review events). A later push leaves the check on the earlier commit, so the new head needs another run. A missing captured SHA fails closed. For `workflow_run`, a missing PR association also fails closed; other, non-triggering targets use the current API head and are not bound to an analyzed revision. PR-targeted checks fail closed when `checkout.pull-request-floating-head` is enabled because the selected checkout SHA is not available to the handler.
 
 When `target` is configured, the compiled workflow automatically adds the `pull-requests: read` permission required for PR head SHA resolution.
 

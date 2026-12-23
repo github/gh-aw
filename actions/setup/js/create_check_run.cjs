@@ -116,6 +116,12 @@ async function main(config = {}) {
     /** @type {any} */
     let resolvedPrNumber = null;
 
+    if (!isStaged && process.env.GH_AW_PULL_REQUEST_FLOATING_HEAD === "true" && (checkRunTarget || context.payload?.pull_request)) {
+      const msg = "create_check_run: cannot bind a check run to the analyzed revision with pull-request-floating-head enabled";
+      core.error(msg);
+      return { success: false, error: msg };
+    }
+
     if (checkRunTarget) {
       const targetResult = resolveTarget({
         targetConfig: checkRunTarget,
@@ -140,11 +146,7 @@ async function main(config = {}) {
 
       resolvedPrNumber = targetResult.number;
 
-      // Fetch the PR head SHA via the API to validate the PR. When the target is the
-      // triggering PR and the compiler captured its trigger-time head (GH_AW_HEAD_SHA), bind
-      // the check run to that analyzed commit so a commit pushed after analysis cannot receive
-      // the agent's result (TOCTOU). Otherwise fall back to the current head.
-      // Skipped in staged mode — there is nothing to attach a real check run to.
+      // Fetch the PR to validate it; use event revision evidence for a triggering PR.
       if (!isStaged) {
         try {
           const { data: pullRequest } = await withRetry(
@@ -162,12 +164,30 @@ async function main(config = {}) {
             core.error(msg);
             return { success: false, error: msg };
           }
-          const triggerHeadSha = (process.env.GH_AW_HEAD_SHA || "").trim();
-          const triggeringPrNumbers = [context.payload?.pull_request?.number, ...(context.payload?.workflow_run?.pull_requests || []).map(pr => pr?.number)];
-          if (triggerHeadSha && triggeringPrNumbers.some(n => Number(n) === Number(resolvedPrNumber))) {
-            headSha = triggerHeadSha;
-            if (triggerHeadSha !== currentHeadSha) {
-              core.info(`Using trigger-time head SHA ${triggerHeadSha} (PR #${resolvedPrNumber} head is now ${currentHeadSha})`);
+          const eventPr = context.payload?.pull_request;
+          const workflowRun = context.eventName === "workflow_run" ? context.payload?.workflow_run : null;
+          const runPrs = workflowRun?.pull_requests;
+          if (context.eventName === "workflow_run" && (!Array.isArray(runPrs) || !runPrs.some(pr => Number.isSafeInteger(pr?.number) && pr.number > 0))) {
+            const msg = "create_check_run: workflow_run has no trusted pull request association";
+            core.error(msg);
+            return { success: false, error: msg };
+          }
+          const isEventPr = eventPr?.number != null && Number(eventPr.number) === Number(resolvedPrNumber);
+          const isRunPr = Array.isArray(runPrs) && runPrs.some(pr => pr?.number != null && Number(pr.number) === Number(resolvedPrNumber));
+          if (isEventPr || isRunPr) {
+            if (isRunPr && !isEventPr) {
+              headSha = workflowRun?.head_sha || "";
+            } else if (context.eventName === "pull_request_review") {
+              headSha = context.payload?.review?.commit_id || "";
+            } else if (context.eventName === "pull_request_review_comment") {
+              headSha = context.payload?.comment?.commit_id || "";
+            } else {
+              headSha = eventPr?.head?.sha || "";
+            }
+            if (!headSha) {
+              const msg = `create_check_run: triggering pull request #${resolvedPrNumber} has no captured head SHA`;
+              core.error(msg);
+              return { success: false, error: msg };
             }
           } else {
             headSha = currentHeadSha;

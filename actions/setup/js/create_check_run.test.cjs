@@ -70,6 +70,8 @@ describe("create_check_run", () => {
     delete process.env.GITHUB_SHA;
     delete process.env.GITHUB_WORKFLOW;
     delete process.env.GH_AW_SAFE_OUTPUTS_STAGED;
+    delete process.env.GH_AW_HEAD_SHA;
+    delete process.env.GH_AW_PULL_REQUEST_FLOATING_HEAD;
   });
 
   afterEach(() => {
@@ -260,12 +262,11 @@ describe("create_check_run", () => {
         const result = await handler({ type: "create_check_run", conclusion: "success", title: "T", summary: "S" }, {});
 
         expect(result.success).toBe(true);
-        // Uses the API-fetched SHA (not the payload SHA) so it is always current
-        expect(capturedParams.head_sha).toBe("api-sha-99");
+        expect(capturedParams.head_sha).toBe("payload-sha-99");
       });
 
       it("binds to the trigger-time head SHA when the target is the triggering PR", async () => {
-        process.env.GH_AW_HEAD_SHA = "analyzed-sha-99";
+        process.env.GH_AW_HEAD_SHA = "wrong-event-sha";
         mockContext.eventName = "pull_request";
         mockContext.payload = { pull_request: { number: 99, head: { sha: "analyzed-sha-99" } } };
         mockGithub.rest.pulls = {
@@ -285,6 +286,91 @@ describe("create_check_run", () => {
 
         expect(result.success).toBe(true);
         expect(capturedParams.head_sha).toBe("analyzed-sha-99");
+      });
+
+      it("binds workflow_run checks to the associated run head", async () => {
+        process.env.GH_AW_HEAD_SHA = "run-sha";
+        mockContext.eventName = "workflow_run";
+        mockContext.payload = { workflow_run: { head_sha: "run-sha", pull_requests: [{ number: 99 }] } };
+        mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
+        let capturedParams;
+        mockGithub.rest.checks.create = makeChecksCreate(p => {
+          capturedParams = p;
+        });
+
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ target: "*" });
+        const result = await handler({ pull_request_number: 99, conclusion: "success", title: "T", summary: "S" }, {});
+        expect(result.success).toBe(true);
+        expect(capturedParams.head_sha).toBe("run-sha");
+      });
+
+      it.each(["pull_request_review", "pull_request_review_comment"])("uses the reviewed revision for %s", async eventName => {
+        mockContext.eventName = eventName;
+        mockContext.payload = { pull_request: { number: 99, head: { sha: "new-head" } }, review: { commit_id: "reviewed-sha" }, comment: { commit_id: "reviewed-sha" } };
+        mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
+        let capturedParams;
+        mockGithub.rest.checks.create = makeChecksCreate(p => {
+          capturedParams = p;
+        });
+
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ target: "triggering" });
+        const result = await handler({ conclusion: "success", title: "T", summary: "S" }, {});
+        expect(result.success).toBe(true);
+        expect(capturedParams.head_sha).toBe("reviewed-sha");
+      });
+
+      it.each(["*", "99"])("fails closed for workflow_run without a PR association (target %s)", async target => {
+        process.env.GH_AW_HEAD_SHA = "run-sha";
+        mockContext.eventName = "workflow_run";
+        mockContext.payload = { workflow_run: { head_sha: "run-sha", pull_requests: [] } };
+        mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
+        let called = false;
+        mockGithub.rest.checks.create = makeChecksCreate(() => {
+          called = true;
+        });
+
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ target });
+        const result = await handler({ pull_request_number: 99, conclusion: "success", title: "T", summary: "S" }, {});
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("no trusted pull request association");
+        expect(called).toBe(false);
+      });
+
+      it("fails closed when the triggering PR head is absent", async () => {
+        mockContext.eventName = "pull_request";
+        mockContext.payload = { pull_request: { number: 99 } };
+        mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
+        let called = false;
+        mockGithub.rest.checks.create = makeChecksCreate(() => {
+          called = true;
+        });
+
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ target: "triggering" });
+        const result = await handler({ conclusion: "success", title: "T", summary: "S" }, {});
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("no captured head SHA");
+        expect(called).toBe(false);
+      });
+
+      it.each([undefined, "triggering"])("fails closed for floating PR checkout (target %s)", async target => {
+        process.env.GH_AW_PULL_REQUEST_FLOATING_HEAD = "true";
+        mockContext.eventName = "pull_request";
+        mockContext.payload = { pull_request: { number: 99, head: { sha: "event-sha" } } };
+        let called = false;
+        mockGithub.rest.checks.create = makeChecksCreate(() => {
+          called = true;
+        });
+
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ target });
+        const result = await handler({ conclusion: "success", title: "T", summary: "S" }, {});
+        expect(result.success).toBe(false);
+        expect(result.error).toContain("pull-request-floating-head");
+        expect(called).toBe(false);
       });
 
       it("does not apply the trigger-time head SHA to a different target PR", async () => {
