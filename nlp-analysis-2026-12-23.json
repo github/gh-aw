@@ -1,0 +1,50 @@
+{
+ "date": "2026-12-23",
+ "window_days": 7,
+ "window_start": "2026-12-16T10:21:40Z",
+ "prs": 79,
+ "messages_collected": 1914,
+ "automation_excluded": 1103,
+ "conversation_nonempty": 543,
+ "messages_nlp": 533,
+ "scored_by_group": {
+  "copilot": 300,
+  "human": 233
+ },
+ "duplicates_removed": 8,
+ "unusable_after_cleaning": 2,
+ "avg": 0.038,
+ "median": 0.024,
+ "pos_pct": 38.3,
+ "neu_pct": 45.2,
+ "neg_pct": 16.5,
+ "copilot_avg": 0.041,
+ "human_avg": 0.033,
+ "stage_avg": {
+  "early": 0.049,
+  "mid": 0.014,
+  "late": 0.048
+ },
+ "top_topic": "fixed / verified / coverage (41.6%)",
+ "kmeans_k": 8,
+ "kmeans_silhouette": 0.071,
+ "top_keywords": [
+  "tests",
+  "workflow",
+  "test",
+  "focused",
+  "main"
+ ],
+ "prs_no_discussion": 16,
+ "prs_partial_access": 19,
+ "response_gap_median_h": {
+  "human_to_copilot": 0.29,
+  "copilot_to_human": 0.36
+ },
+ "comment_data": true,
+ "comment_source": "live pull_request_read; pre-fetched comment files were all empty (0/79)",
+ "sentiment_tool": "TextBlob",
+ "lemmatizer": false,
+ "run_id": "51306730489",
+ "charts_dir": "/tmp/gh-aw/agent/charts (python/charts read-only this run)"
+}
