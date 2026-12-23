@@ -249,7 +249,7 @@ func RunGHCombinedContext(ctx context.Context, spinnerMessage string, args ...st
 // and an explicit GitHub host.
 func RunGHContextWithHost(ctx context.Context, spinnerMessage string, host string, args ...string) ([]byte, error) {
 	cmd := ExecGHContext(ctx, args...)
-	SetGHHostEnv(cmd, host)
+	ForceGHHostEnv(cmd, host)
 
 	if tty.IsStderrTerminal() {
 		spinner := console.NewSpinner(spinnerMessage)
