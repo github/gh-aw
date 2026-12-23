@@ -30,12 +30,12 @@ const { parseReportMarkdown } = require("./report_markdown.cjs");
  * Work and Claim attribution of this run. A native queue worker takes it from its
  * trusted Claim execution. A workflow that drives the queue from its own jobs passes
  * the IDs of the Claim it bound to the safe-outputs job (`safe-outputs.env`) as
- * GH_AW_WORK_QUEUE_WORK_ID and GH_AW_WORK_QUEUE_CLAIM_ID; both must be nonempty.
+ * GH_AW_WORK_QUEUE_WORK_ID and GH_AW_WORK_QUEUE_CLAIM_ID; both must be nonblank.
  * @returns {[] | [FooterQuoteLine]}
  */
 function buildWorkQueueClaimFooter() {
   const handle = currentClaimHandle();
-  const { work_id, claim_id } = handle ? claimIdentity(handle) : { work_id: process.env.GH_AW_WORK_QUEUE_WORK_ID, claim_id: process.env.GH_AW_WORK_QUEUE_CLAIM_ID };
+  const { work_id, claim_id } = handle ? claimIdentity(handle) : { work_id: process.env.GH_AW_WORK_QUEUE_WORK_ID?.trim(), claim_id: process.env.GH_AW_WORK_QUEUE_CLAIM_ID?.trim() };
   if (!work_id || !claim_id) return [];
   return [
     {

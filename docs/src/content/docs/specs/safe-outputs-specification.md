@@ -2306,7 +2306,8 @@ Test Case 3: Preview Content
 **Requirement FA7**: Type-specific `footer` settings MUST override global settings.
 
 **Requirement FA8**: Outside a native Claim execution, when both
-`GH_AW_WORK_QUEUE_WORK_ID` and `GH_AW_WORK_QUEUE_CLAIM_ID` are nonempty,
+`GH_AW_WORK_QUEUE_WORK_ID` and `GH_AW_WORK_QUEUE_CLAIM_ID` are nonblank
+(nonempty after trimming surrounding whitespace),
 implementations MUST append one queue-attribution line to the footer in the
 following form:
 
@@ -2320,8 +2321,8 @@ MUST take precedence over `GH_AW_WORK_QUEUE_WORK_ID` and
 the native Work and Claim identifiers.
 
 **Requirement FA10**: Implementations MUST emit queue attribution only when both
-Work and Claim identifiers are nonempty. If either identifier is empty or
-unset, implementations MUST omit the queue-attribution line.
+Work and Claim identifiers are nonblank. If either identifier is empty,
+whitespace-only, or unset, implementations MUST omit the queue-attribution line.
 
 **Requirement FA11**: Queue attribution MUST remain subject to FA6. When
 `footer: false`, implementations MUST NOT emit Work or Claim attribution,
@@ -2379,7 +2380,8 @@ Test Case 5: Native Claim Precedence
 
 Test Case 6: Incomplete Queue Identity
 
-- Set only one of the two queue environment variables.
+- Set only one of the two queue environment variables, or set the other to
+  whitespace only.
 - Expected: No queue-attribution line is emitted.
 
 Test Case 7: Disabled Footer
@@ -9080,7 +9082,7 @@ safe-outputs:
 
 - **Added**: FA8–FA11 queue attribution semantics for driver-bound workers,
   including environment fallback outside native Claim execution, native Claim
-  precedence, paired nonempty-identifier validation, inert code-span rendering,
+  precedence, paired nonblank-identifier validation, inert code-span rendering,
   and preservation of `footer: false`.
 - **Preserved**: Existing FA1–FA7 footer placement, formatting, provenance,
   configuration precedence, and security obligations.
