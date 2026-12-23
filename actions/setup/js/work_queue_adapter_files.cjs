@@ -178,7 +178,7 @@ const sameLeaf = (a, b) => !!a && a.path === b.path && a.mode === b.mode && a.ty
 async function verifyMemoryRoot(x, [owner, repo], sha, expectedTree, entry) {
   const read = (/** @type {string} */ path) => {
     const get = () => rest(x.client, "GET", `/repos/${owner}/${repo}/git/${path}`);
-    return expectedTree ? effects().withGitVisibility(get) : get();
+    return expectedTree ? effects().withGitVisibility(get, undefined, effects().gitVisibilityLogger(x)) : get();
   };
   const commit = await read(`commits/${sha}`);
   const treeSHA = typeof commit?.tree?.sha === "string" ? commit.tree.sha : "";
@@ -284,12 +284,10 @@ async function executeGitTreeAdapter(x, effect, staged) {
     let created;
     if (memoryPath !== "") {
       await verifyMemoryRoot(x, target, commitSHA, treeSHA, /** @type {TreeLeaf} */ tree[0]);
-      await x.withBatch(async () => {
-        created = await call("createRef", { ref, sha: commitSHA });
-        if (!created || !refIsCommit(created, ref, commitSHA)) throw plainError(REF_DIFFERS);
-        const actual = await effects().withGitVisibility(() => readRef(x, target, ref.slice("refs/".length)));
-        if (!refIsCommit(actual, ref, commitSHA)) throw plainError(REF_DIFFERS);
-      });
+      created = await call("createRef", { ref, sha: commitSHA });
+      if (!created || !refIsCommit(created, ref, commitSHA)) throw plainError(REF_DIFFERS);
+      const actual = await effects().withGitVisibility(() => readRef(x, target, ref.slice("refs/".length)), undefined, effects().gitVisibilityLogger(x));
+      if (!refIsCommit(actual, ref, commitSHA)) throw plainError(REF_DIFFERS);
     } else {
       created = await call("createRef", { ref, sha: commitSHA });
     }

@@ -579,20 +579,31 @@ function apiRequestPath(env, requestURL) {
  * @template T
  * @param {(attempt: number) => Promise<T>} request
  * @param {string} [blobSHA] Omitted for readback GETs.
+ * @param {(status: number, retry: number, delay: number) => void} [onRetry]
  * @returns {Promise<T>}
  */
-async function withGitVisibility(request, blobSHA) {
+async function withGitVisibility(request, blobSHA, onRetry) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await request(attempt);
     } catch (error) {
       const message = /** @type {any} */ error?.data?.message;
+      // GitHub's observed 422 wording is deliberately matched exactly; unknown rejections fail closed.
       const retryable = blobSHA === undefined ? httpStatus(error) === 404 : httpStatus(error) === 422 && message === `tree.sha ${blobSHA} is not a valid blob`;
       if (!retryable || attempt >= 4) throw error;
-      await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+      const delay = 500 * 2 ** attempt;
+      onRetry?.(blobSHA === undefined ? 404 : 422, attempt + 1, delay);
+      await new Promise(resolve =>
+        setTimeout(function gitVisibilityRetry() {
+          resolve(undefined);
+        }, delay)
+      );
     }
   }
 }
+
+/** @param {ClaimExecution} x */
+const gitVisibilityLogger = x => (/** @type {number} */ status, /** @type {number} */ retry, /** @type {number} */ delay) => x.runtime.core.info(`Claim Git visibility retry: status ${status}, retry ${retry}, delay ${delay}ms`);
 
 /** Gates, records and performs one REST call, returning its data object (null for a body that is not an object). @param {ClaimExecution} x @param {RestEffectCall} call @param {string} [verifiedBlob] @returns {Promise<JSONObject | null>} */
 async function restWrite(x, call, verifiedBlob) {
@@ -603,7 +614,7 @@ async function restWrite(x, call, verifiedBlob) {
     if (retry) await gateREST(x, call);
     return rest(x.client, call.method, apiRequestPath(x.runtime.env, call.url), { body: call.body ?? undefined });
   };
-  const response = verifiedBlob && record?.kind === "git_tree" ? await withGitVisibility(send, verifiedBlob) : await send();
+  const response = verifiedBlob && record?.kind === "git_tree" ? await withGitVisibility(send, verifiedBlob, gitVisibilityLogger(x)) : await send();
   const data = plainObject(response) ? response : null;
   if (attempt && record) {
     const fields = data ?? {};
@@ -1201,6 +1212,7 @@ module.exports = {
   restWrite,
   restCall,
   withGitVisibility,
+  gitVisibilityLogger,
   mutationArguments,
   isGraphMutation,
   graphEffectIdentity,
