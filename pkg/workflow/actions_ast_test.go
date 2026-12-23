@@ -79,7 +79,7 @@ echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
 }
 
 func TestActionsASTGitHubScript(t *testing.T) {
-	step := actions.GitHubScript("actions/github-script@v9", "core.info(process.env.GH_AW_DEFAULT_ADMISSION_URL)\n")
+	step := actions.GitHubScript("actions/github-script@v9", "const url = process.env.GH_AW_DEFAULT_ADMISSION_URL\n\ncore.info(url)\n")
 	step.If = actions.Context("vars.GH_AW_DEFAULT_ADMISSION_URL != ''")
 	step.SetEnv("GH_AW_DEFAULT_ADMISSION_URL", actions.Variable("GH_AW_DEFAULT_ADMISSION_URL"))
 	step.SetEnv("GH_AW_DEFAULT_ADMISSION_AUDIENCE", actions.Variable("GH_AW_DEFAULT_ADMISSION_AUDIENCE"))
@@ -99,7 +99,9 @@ func TestActionsASTGitHubScript(t *testing.T) {
           ENGINE: "codex"
         with:
           script: |
-            core.info(process.env.GH_AW_DEFAULT_ADMISSION_URL)
+            const url = process.env.GH_AW_DEFAULT_ADMISSION_URL
+
+            core.info(url)
 `, out.String())
 	step.SetWith("script", actions.Literal("core.info('${{ github.actor }}')"))
 	require.ErrorContains(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}, renderGeneratedStep), "through env")

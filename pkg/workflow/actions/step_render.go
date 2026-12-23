@@ -73,7 +73,18 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 	if err := encoder.Encode([]*yaml.Node{node}); err != nil {
 		return "", fmt.Errorf("encoding generated step: %w", err)
 	}
-	return "      " + strings.ReplaceAll(strings.TrimSuffix(out.String(), "\n"), "\n", "\n      ") + "\n", nil
+	return indentStep(out.String()), nil
+}
+
+func indentStep(text string) string {
+	var out strings.Builder
+	for line := range strings.Lines(text) {
+		if line != "\n" {
+			out.WriteString("      ")
+		}
+		out.WriteString(line)
+	}
+	return out.String()
 }
 
 func orderedKeys(fields map[string]any, order []string) []string {
