@@ -114,8 +114,12 @@ type References struct{ Static, Dynamic []string }
 func ScanSecrets(text string) References {
 	return References{CollectSecretReferences(text), CollectDynamicSecretReferences(text)}
 }
-func (job *List) Secrets() References {
+func (job *List) Secrets(extra ...string) References {
 	var values strings.Builder
+	for _, text := range extra {
+		values.WriteString(text)
+		values.WriteByte('\n')
+	}
 	for _, s := range job.steps {
 		if s.legacy != nil {
 			for _, f := range s.legacy.fields {

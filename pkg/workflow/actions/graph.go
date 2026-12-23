@@ -327,10 +327,14 @@ func sortedOutputNames(values map[OutputName]Expression) []OutputName {
 // RenderExpression lowers an expression in a resolved workflow. Call Resolve
 // first so cross-job bindings and dependency validation have been completed.
 func RenderExpression(expr Expression, consumer JobID, resolved *Workflow, wrap bool) (string, error) {
+	return resolvedExpressions(consumer, resolved).format(expr, wrap)
+}
+
+func resolvedExpressions(consumer JobID, resolved *Workflow) expressionContext {
 	if resolved == nil {
-		return "", errors.New("rendering workflow expressions requires a resolved workflow")
+		return expressionContext{}
 	}
-	ctx := expressionContext{resolve: func(ref OutputRef) (string, error) {
+	return expressionContext{resolve: func(ref OutputRef) (string, error) {
 		if ref.Step != "" && ref.Job == consumer {
 			return stepOutput(ref.Step, ref.Name), nil
 		}
@@ -348,6 +352,12 @@ func RenderExpression(expr Expression, consumer JobID, resolved *Workflow, wrap 
 		}
 		return "", fmt.Errorf("unresolved workflow output reference %s/%s/%s", ref.Job, ref.Step, ref.Name)
 	}}
+}
+
+func (ctx expressionContext) format(expr Expression, wrap bool) (string, error) {
+	if ctx.resolve == nil {
+		return "", errors.New("rendering workflow expressions requires a resolved workflow")
+	}
 	if wrap {
 		return ctx.value(expr)
 	}

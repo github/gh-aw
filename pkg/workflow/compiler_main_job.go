@@ -53,14 +53,11 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = result.data
-	var slots []jobsteps.Slot
+	slots := setup.preStepSlots()
+	agentStart := len(steps)
 	fields := c.compileState.agentTokenFields
 	for i := range fields {
-		fields[i].Fragment = len(steps)
-		if result.routingEnd > result.routingStart && fields[i].Offset >= result.routingStart {
-			fields[i].Fragment++
-			fields[i].Offset -= result.routingStart
-		}
+		fields[i].TokenPosition = result.position(agentStart, fields[i].Offset)
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
@@ -102,7 +99,10 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...), Checkouts: checkoutStarts})
+	list, err := result.assemble(steps, agentStart, &jobsteps.Legacy{Tokens: fields, Slots: slots, Checkouts: checkoutStarts})
+	if err != nil {
+		return nil, nil, err
+	}
 	return &Job{
 		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),

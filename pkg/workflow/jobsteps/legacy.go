@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
 )
@@ -57,7 +58,8 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	if meta == nil {
 		meta = &Legacy{}
 	}
-	list := List{slots: slices.Clone(meta.Slots)}
+	var list List
+	slots := slices.Clone(meta.Slots)
 	source := strings.Join(fragments, "")
 	doc, err := parser.ParseBytes([]byte(source), 0)
 	if err != nil {
@@ -87,13 +89,17 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	for i, fragment := range fragments {
 		offsets[i+1] = offsets[i] + len(fragment)
 	}
-	for i := range list.slots {
-		slot := &list.slots[i]
+	for i := range slots {
+		slot := &slots[i]
 		if slot.Before < 0 || slot.Before > len(fragments) {
 			slot.err = fmt.Errorf("invalid fragment %d", slot.Before)
 			continue
 		}
-		at := offsets[slot.Before]
+		if slot.Offset < 0 || slot.Offset > offsets[min(slot.Before+1, len(fragments))]-offsets[slot.Before] {
+			slot.err = fmt.Errorf("invalid fragment offset %d", slot.Offset)
+			continue
+		}
+		at := offsets[slot.Before] + slot.Offset
 		position, ok := slices.BinarySearch(starts, at)
 		switch {
 		case at == 0:
@@ -164,6 +170,7 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	for _, token := range tokens {
 		return List{err: fmt.Errorf("expected default token field %q in fragment %d at offset %d", token.Fallback, token.Fragment, token.Offset)}
 	}
+	list.Reserve(slots...)
 	return list
 }
 
@@ -275,16 +282,33 @@ func parseFields(source string, lines []int, node ast.Node, begin, end int, toke
 	return s
 }
 
-type EnvEntry struct{ Key, Value, Before string }
+type EnvEntry struct{ Key, Value, Before, LegacyValue, StepID string }
 
 func (job *List) FillEnv(slotName string, entry EnvEntry, missingStep, missingEnv error) error {
 	at := job.Position(slotName)
+	if entry.StepID != "" {
+		for i, s := range job.steps {
+			if s.legacy == nil && s.fields["id"] == entry.StepID {
+				at = i
+				break
+			}
+		}
+	}
 	if at < 0 || at >= job.Len() {
 		return missingStep
 	}
 	s := &job.steps[at]
 	if s.legacy == nil {
-		return missingEnv
+		env, _ := s.fields["env"].(map[string]any)
+		updated, err := actions.InsertStepEnv(s.typed, env, entry.Key, entry.Value, entry.Before)
+		if err != nil {
+			return fmt.Errorf("%w: %w", missingEnv, err)
+		}
+		s.typed = updated
+		return nil
+	}
+	if entry.LegacyValue != "" {
+		entry.Value = entry.LegacyValue
 	}
 	for i, f := range s.legacy.fields {
 		if f.env && (entry.Before == "" || entry.Before == f.key) {

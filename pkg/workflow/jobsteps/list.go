@@ -21,18 +21,38 @@ type step struct {
 	typed    actions.Step
 	render   Renderer
 	checkout bool
+	tokens   map[string]TokenField
 }
 
 type Slot struct {
 	Name   string
 	Before int
+	Offset int // Within a legacy fragment, at a complete step boundary.
 	Steps  []actions.Step
 	err    error
 }
 
-func (job *List) Len() int              { return len(job.steps) }
-func (job *List) Err() error            { return job.err }
-func (job *List) Reserve(slots ...Slot) { job.slots = append(job.slots, slots...) }
+func (job *List) Len() int   { return len(job.steps) }
+func (job *List) Err() error { return job.err }
+func (job *List) Reserve(slots ...Slot) {
+	start := len(job.slots)
+	job.slots = append(job.slots, slots...)
+	for i := start; i < len(job.slots); i++ {
+		slot := &job.slots[i]
+		if len(slot.Steps) == 0 || slot.err != nil {
+			continue
+		}
+		var steps List
+		for _, input := range slot.Steps {
+			steps.Append(Generated(input, nil))
+		}
+		if err := job.Insert("", slot.Before, steps); err != nil {
+			slot.err = err
+			continue
+		}
+		slot.Steps = nil
+	}
+}
 
 func (job *List) Append(other List) {
 	if job.err != nil {
@@ -41,7 +61,7 @@ func (job *List) Append(other List) {
 	job.err = other.err
 	for _, slot := range other.slots {
 		slot.Before += job.Len()
-		job.Reserve(slot)
+		job.slots = append(job.slots, slot)
 	}
 	job.steps = append(job.steps, other.steps...)
 }
@@ -60,6 +80,9 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 		if s.legacy != nil {
 			text = s.legacy.yaml()
 		} else {
+			if s.render == nil {
+				return fmt.Errorf("step %d has not been lowered for rendering", i)
+			}
 			var err error
 			text, err = s.render(s.typed, s.fields)
 			if err != nil {

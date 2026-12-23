@@ -82,8 +82,8 @@ func lowerJobExpressions(fields map[string]any, job *Job, resolved *Workflow) er
 	return nil
 }
 
-func lowerInputs(values map[string]Expression, consumer JobID, resolved *Workflow) (map[string]any, error) {
-	result, err := lowerValues(values, consumer, resolved)
+func (ctx expressionContext) lowerInputs(values map[string]Expression) (map[string]any, error) {
+	result, err := ctx.lowerValues(values)
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // resolveActions bridges existing jobs to the typed graph. Existing YAML remains
@@ -67,6 +68,18 @@ func (jm *JobManager) resolveActions() error {
 	}
 	jm.jobs = lowered
 	return nil
+}
+
+func (job *Job) stepsForInspection() jobsteps.List {
+	if job.Actions == nil || len(job.Actions.Steps) == 0 {
+		return job.steps
+	}
+	var list jobsteps.List
+	list.Append(job.steps)
+	for _, input := range job.Actions.Steps {
+		list.Append(jobsteps.Generated(input, nil))
+	}
+	return list
 }
 
 func (job *Job) actionsContribution() *actions.Job {

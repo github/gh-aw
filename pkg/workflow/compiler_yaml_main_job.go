@@ -48,10 +48,49 @@ type preparedAgent struct {
 }
 
 type agentResult struct {
+	insertions               []agentInsertion
 	storage                  storageRequirements
 	data                     *WorkflowData
 	checkouts                []detectionCheckout
 	routingStart, routingEnd int
+}
+
+type agentInsertion struct {
+	name   string
+	offset int
+	steps  jobsteps.List
+}
+
+func (result *agentResult) position(start, offset int) jobsteps.TokenPosition {
+	if result.routingEnd > result.routingStart && offset >= result.routingStart {
+		return jobsteps.TokenPosition{Fragment: start + 1, Offset: offset - result.routingStart}
+	}
+	return jobsteps.TokenPosition{Fragment: start, Offset: offset}
+}
+
+func (result *agentResult) assemble(text []string, start int, meta *jobsteps.Legacy) (jobsteps.List, error) {
+	for _, insertion := range result.insertions {
+		at := result.position(start, insertion.offset)
+		meta.Slots = append(meta.Slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset})
+	}
+	list := jobsteps.LegacyText(text, meta)
+	for _, insertion := range result.insertions {
+		if err := list.Fill("agent", insertion.name, insertion.steps); err != nil {
+			return jobsteps.List{}, err
+		}
+	}
+	return list, list.Err()
+}
+
+func (result *agentResult) secrets(text string) jobsteps.References {
+	if len(result.insertions) == 0 {
+		return jobsteps.ScanSecrets(text)
+	}
+	var structured jobsteps.List
+	for _, insertion := range result.insertions {
+		structured.Append(insertion.steps)
+	}
+	return structured.Secrets(text)
 }
 
 func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]jobsteps.CheckoutStart) (*agentResult, error) {
