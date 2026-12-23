@@ -472,11 +472,13 @@ func TestIssueIntentRationaleMaxLength(t *testing.T) {
 }
 
 func TestValidationConfigUsesOnlyJSRecognizedFieldTypes(t *testing.T) {
-	// The JS validator only recognizes "array", not "[]string"; unknown types skip validation.
 	for typeName, config := range ValidationConfig {
 		for fieldName, field := range config.Fields {
-			if field.Type == "[]string" {
-				t.Errorf("%s.%s uses unsupported type %q; use \"array\" with ItemType", typeName, fieldName, field.Type)
+			switch field.Type {
+			case "", "string", "array", "boolean", "number", "object":
+				// Special validators such as IssueOrPRNumber can omit the type.
+			default:
+				t.Errorf("%s.%s uses unsupported type %q", typeName, fieldName, field.Type)
 			}
 		}
 	}
