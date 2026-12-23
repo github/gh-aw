@@ -64,11 +64,11 @@ safe-outputs:
   submit-pull-request-review:
     max: 1
 skills:
-- mattpocock/skills/diagnosing-bugs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/tdd@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/improve-codebase-architecture@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/grill-with-docs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/codebase-design@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
+- mattpocock/skills/diagnosing-bugs@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/tdd@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/improve-codebase-architecture@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/grill-with-docs@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/codebase-design@6634aff3416b6cd9cc6ac825ab68349096ff35eb
 # Raised from 15m: skill-driven PR reviews on larger diffs were hitting the
 # engine step's hard timeout mid-review (not a hang) - see #66819.
 timeout-minutes: 30
