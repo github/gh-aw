@@ -779,6 +779,20 @@ describe("work_queue_effects GraphQL gate", () => {
   const nested = depth => (depth === 0 ? 1 : { a: nested(depth - 1) });
 
   it.each([
+    ["allows a node of a bound Issue", "7", null],
+    ["refuses a node outside the bound Issue", "8", "effect target lies outside the Work effect_contract targets"],
+  ])("%s under Work effect_contract targets", async (_name, number, message) => {
+    await inClaimExecution(async x => {
+      const [member] = x.assignment.claims;
+      const targets = [{ repository: SCENARIO_REPOSITORY, kind: "issue", number }];
+      const assignment = { ...x.assignment, claims: [{ ...member, work: { ...member.work, effect_contract: { version: 1, targets } } }] };
+      const result = effects.effectGate(x.runtime, { assignment, protocol: "graphql", query: mutation("addComment"), variables: { input: { subjectId: "I_7", body: "x" } } });
+      if (message === null) await expect(result).resolves.toEqual({ kind: "write", record, targets: [issue] });
+      else await expect(result).rejects.toThrow(message);
+    });
+  });
+
+  it.each([
     ["a node", "addComment", { subjectId: "I_7", body: "x" }, { kind: "write", record, targets: [issue] }],
     ["repeated node IDs", "closeIssue", { issueIds: ["I_7", "I_7"], clientMutationId: "I_9" }, { kind: "write", record, targets: [issue] }],
     [
