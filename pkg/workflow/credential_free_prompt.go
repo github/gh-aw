@@ -161,8 +161,12 @@ func promptAction(source WorkflowStep, envNames []string, rewrite func(string) s
 	for _, key := range sliceutil.SortedKeys(source.Env) {
 		step.SetEnv(key, actions.Literal(rewrite(source.Env[key])))
 	}
+	script, ok := source.With["script"].(string)
+	if !ok {
+		return actions.ActionStep{}, fmt.Errorf("prompt step %q requires a script string", source.Name)
+	}
 	step.SetWith("github-token", actions.Literal(promptGitHubScriptToken))
-	step.SetWith("script", actions.Literal(source.With["script"].(string)))
+	step.SetWith("script", actions.Literal(script))
 	return step, nil
 }
 
