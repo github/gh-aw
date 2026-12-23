@@ -375,6 +375,16 @@ const mockCore = {
           expect(body).not.toContain("> > [!");
         });
 
+        it.each([
+          ["provider_unavailable", true],
+          ["Provider unavailable!", false],
+        ])("names the AWF model routing failure code %s only when well-formed", async (code, rendered) => {
+          const body = await renderAcceptedExplanations([{ type: "report_incomplete", reason: "agent_startup_failure", modelRoutingFailureCode: code }]);
+
+          expect(/AWF model routing failed \(provider\\?_unavailable\)/.test(body)).toBe(rendered);
+          expect(body.includes("AWF model routing failed")).toBe(rendered);
+        });
+
         it("omits the info section when there are no publishable explanations", async () => {
           const body = await renderAcceptedExplanations([
             { type: "noop", message: " " },

@@ -4,6 +4,7 @@
 const { createHash } = require("node:crypto");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { withRetry } = require("./error_recovery.cjs");
+const { parseInboundAwContext } = require("./aw_context.cjs");
 
 const MARKER = "gh-aw-review-snapshot";
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
@@ -24,6 +25,35 @@ function stripReviewSnapshotMarkers(body) {
 }
 
 /**
+ * The pull request head, base and state the centralized command router recorded in aw_context
+ * when it dispatched this run, shaped like an event's `pull_request`. A dispatch is the router's
+ * only under the rule checkout_pr_branch.cjs applies: GITHUB_TOKEN actor, Bot sender, and a
+ * command or label marker. A user's direct dispatch never binds: its inputs could name a commit
+ * pushed after the agent read the pull request.
+ * @param {any} runtime
+ */
+function routerSnapshot(runtime) {
+  if (runtime?.eventName !== "workflow_dispatch" || runtime.actor !== "github-actions[bot]" || runtime.payload?.sender?.type !== "Bot") return null;
+  /** @type {any} */
+  const aw = parseInboundAwContext(runtime.payload?.inputs?.aw_context);
+  const marked = [aw?.command_name, aw?.trigger_label].some(marker => typeof marker === "string" && marker.trim());
+  const snapshot = aw?.pr_snapshot;
+  const eventHeadSha = aw?.pr_head_sha;
+  if (
+    !marked ||
+    aw.item_type !== "pull_request" ||
+    aw.event_type === "issue_comment" ||
+    !["open", "closed"].includes(snapshot?.state) ||
+    !SHA.test(eventHeadSha) ||
+    !SHA.test(snapshot?.head_sha) ||
+    eventHeadSha.toLowerCase() !== snapshot.head_sha.toLowerCase() ||
+    !SHA.test(snapshot?.base_sha)
+  )
+    return null;
+  return { number: Number(aw.item_number), state: snapshot.state, head: { sha: eventHeadSha }, base: { sha: snapshot.base_sha } };
+}
+
+/**
  * Bind the policy to the GitHub event, not the handler's (possibly live) review
  * context, the agent output, or the merge commit configured for checkout.
  *
@@ -33,16 +63,38 @@ function stripReviewSnapshotMarkers(body) {
  * @param {Iterable<string>} configuredPins
  * @param {Partial<import("./error_recovery.cjs").RetryConfig>} readRetryConfig
  */
-function bindReviewSnapshot(client, runtime, target, configuredPins, readRetryConfig) {
-  const pr = runtime?.payload?.pull_request;
+async function bindReviewSnapshot(client, runtime, target, configuredPins, readRetryConfig) {
+  const dispatched = routerSnapshot(runtime);
+  const aw = parseInboundAwContext(runtime?.payload?.inputs?.aw_context);
+  const markedRouterDispatch =
+    runtime?.eventName === "workflow_dispatch" && runtime.actor === "github-actions[bot]" && runtime.payload?.sender?.type === "Bot" && [aw?.command_name, aw?.trigger_label].some(marker => typeof marker === "string" && marker.trim());
+  const revisionBoundDispatch = markedRouterDispatch && aw?.event_type !== "issue_comment";
   const slug = `${target.owner}/${target.repo}`.toLowerCase();
   const label = `${slug}#${target.pull_number}`;
+  const read = (request, operation) => withRetry(request, readRetryConfig, `${operation} ${label}`);
+  let pr = dispatched ?? runtime?.payload?.pull_request;
+  if (!dispatched && runtime?.eventName === "workflow_dispatch") {
+    if (revisionBoundDispatch) {
+      throw new ReviewSnapshotError(`Cannot verify review snapshot for ${label}: require-fresh-snapshot needs head and base SHAs from the triggering pull request`);
+    }
+    try {
+      const { data: live } = await read(() => client.rest.pulls.get({ ...target, headers: { "cache-control": "no-cache" } }), "pulls.get");
+      if (aw?.event_type === "issue_comment" && live?.state !== "open") {
+        throw new ReviewSnapshotError(`Stale review snapshot for ${label}: pull request is closed; review was not published`, "stale_review_snapshot");
+      }
+      pr = live;
+    } catch (error) {
+      if (error instanceof ReviewSnapshotError) throw error;
+      throw new ReviewSnapshotError(`Could not verify review snapshot for ${label}: ${getErrorMessage(error)}`);
+    }
+  }
   const head = pr?.head?.sha;
   const base = pr?.base?.sha;
   if (
-    !["pull_request", "pull_request_target"].includes(runtime?.eventName) ||
+    (!dispatched && !["pull_request", "pull_request_target", "workflow_dispatch"].includes(runtime?.eventName)) ||
     pr?.number !== target.pull_number ||
     slug !== `${runtime?.repo?.owner}/${runtime?.repo?.repo}`.toLowerCase() ||
+    !["open", "closed"].includes(pr?.state) ||
     typeof head !== "string" ||
     typeof base !== "string" ||
     !SHA.test(head) ||
@@ -68,7 +120,6 @@ function bindReviewSnapshot(client, runtime, target, configuredPins, readRetryCo
     .digest("hex");
   // GitHub review bodies preserve Markdown reference definitions, not HTML comments.
   const marker = `[${MARKER}]: #${digest}`;
-  const read = (request, operation) => withRetry(request, readRetryConfig, `${operation} ${label}`);
   let authenticatedLogin = "";
 
   async function assertFresh() {

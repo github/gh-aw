@@ -61,6 +61,9 @@ type OutputDecl struct {
 }
 
 type StepOptions struct {
+	Comment                  string
+	Before                   map[string]string // Field or entry, e.g. "uses" or "with.script".
+	envOrder                 []string
 	ID                       StepID
 	Name                     string
 	If                       Expression
@@ -73,6 +76,7 @@ type StepOptions struct {
 
 type RunStep struct {
 	StepOptions
+	RunComment       string
 	Run              string
 	Shell            string
 	WorkingDirectory string
@@ -80,8 +84,33 @@ type RunStep struct {
 
 type ActionStep struct {
 	StepOptions
-	Uses string
-	With map[string]Expression
+	withOrder []string
+	Uses      string
+	With      map[string]Expression
+}
+
+func (s *StepOptions) SetEnv(key string, value Expression) {
+	setEntry(&s.Env, &s.envOrder, key, value)
+}
+
+func (s *ActionStep) SetWith(key string, value Expression) {
+	setEntry(&s.With, &s.withOrder, key, value)
+}
+
+func setEntry(values *map[string]Expression, order *[]string, key string, value Expression) {
+	if *values == nil {
+		*values = make(map[string]Expression)
+	}
+	if _, exists := (*values)[key]; !exists {
+		*order = append(*order, key)
+	}
+	(*values)[key] = value
+}
+
+func GitHubScript(ref, script string) ActionStep {
+	step := ActionStep{Uses: ref}
+	step.SetWith("script", Literal(script))
+	return step
 }
 
 // RawStep is one complete authored step mapping, without a list marker.

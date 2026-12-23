@@ -96,6 +96,7 @@ func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if repo.name != "owner/repo" || repo.host != host {
 			t.Fatalf("repository = %#v, want owner/repo on %s", repo, host)
 		}
@@ -108,5 +109,20 @@ func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
 	}
 	if repo.host != "github.example.com" {
 		t.Fatalf("repository = %#v, want explicit repository host", repo)
+	}
+}
+
+func TestCompilerRepositoryFeaturesExplicitRepoBypassesCache(t *testing.T) {
+	t.Setenv("GH_REPO", "github.example.com/owner/repo")
+	t.Setenv("GH_HOST", "github.com")
+	currentRepositoryCache.Override(currentRepository{name: "other/repo", host: "github.com"}, nil)
+	t.Cleanup(currentRepositoryCache.Reset)
+
+	repo, err := NewCompiler(WithDefaultGHHost("")).standaloneSteps().currentRepositoryDetails()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.name != "owner/repo" || repo.host != "github.example.com" {
+		t.Fatalf("repository = %#v, want explicit repository and host", repo)
 	}
 }

@@ -198,6 +198,47 @@ describe("empty output outcome", () => {
     expect(buildEmptyOutputOutcome([], rootDir).reason).toBe("missing_terminal_safe_output");
   });
 
+  describe("AWF model routing failure before the agent starts", () => {
+    const writeNotStarted = () => fs.writeFileSync(path.join(rootDir, "agent_execution.json"), JSON.stringify({ version: 1, component: "agent", run_id: 38401428490, run_attempt: 1, state: "not_started" }));
+
+    beforeEach(() => {
+      fs.writeFileSync(path.join(rootDir, "agent_execution_exit_code.txt"), "78");
+      const logDir = path.join(rootDir, "sandbox/firewall/logs/api-proxy-logs");
+      fs.mkdirSync(logDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(logDir, "model-routing.jsonl"),
+        [
+          { timestamp: "2026-12-22T22:49:05.253Z", event: "model_routing", stage: "classification", attempt: 1, classifier_model: "github-copilot/microsoft-decision-1-1" },
+          { timestamp: "2026-12-22T22:49:05.667Z", event: "model_routing", stage: "failure", code: "provider_unavailable", detail: "Classifier execution was rejected with provider_unavailable" },
+        ]
+          .map(record => JSON.stringify(record))
+          .join("\n") + "\n"
+      );
+    });
+
+    it("reports a startup failure that names the routing code", () => {
+      writeNotStarted();
+      const outcome = buildEmptyOutputOutcome([], rootDir);
+      expect(outcome).toMatchObject({ reason: "agent_startup_failure", failureCause: "agent_startup_failure", driverExitCode: 78, modelRoutingFailureCode: "provider_unavailable" });
+      expect(outcome.details).toContain("AWF model routing failed before the agent started: provider_unavailable");
+      expect(outcome.details).not.toContain("Driver exit code");
+    });
+
+    it("keeps the driver failure without a not_started marker", () => {
+      const outcome = buildEmptyOutputOutcome([], rootDir);
+      expect(outcome).toMatchObject({ reason: "engine_driver_failure", driverExitCode: 78 });
+      expect(outcome).not.toHaveProperty("modelRoutingFailureCode");
+    });
+
+    it("does not override observed agent execution", () => {
+      writeNotStarted();
+      writeEvents([{ type: "assistant.message", data: { content: "observed answer" } }]);
+      const outcome = buildEmptyOutputOutcome([], rootDir);
+      expect(outcome.reason).not.toBe("agent_startup_failure");
+      expect(outcome).not.toHaveProperty("modelRoutingFailureCode");
+    });
+  });
+
   it.each(["malformed", "symlink"])("does not classify %s startup evidence", kind => {
     const file = path.join(rootDir, "agent_execution.json");
     if (kind === "malformed") fs.writeFileSync(file, "{");

@@ -72,7 +72,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Go for the gh-aw CLI build
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -648,12 +648,12 @@ steps:
       name: auditor-collection
       path: /tmp/gh-aw/auditor
   - name: Setup Go for focused regression tests
-    uses: actions/setup-go@v7.0.0
+    uses: actions/setup-go@v7.1.0
     with:
       go-version-file: go.mod
       cache: true
   - name: Setup Node.js for focused regression tests
-    uses: actions/setup-node@v7.1.0
+    uses: actions/setup-node@v7.2.0
     with:
       node-version: "24"
 imports:

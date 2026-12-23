@@ -53,6 +53,17 @@ network:
     - github
     - playwright
 tools:
+  lsp:
+    servers:
+      typescript:
+        command: typescript-language-server
+        args: ["--stdio"]
+        fileExtensions:
+          ".js": javascript
+          ".cjs": javascript
+          ".mjs": javascript
+          ".ts": typescript
+          ".tsx": typescriptreact
   agentic-workflows:
   web-fetch:
   cache-memory: true
@@ -66,16 +77,6 @@ tools:
     trusted-users:
       - pelikhan
   playwright:
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".js": javascript
-      ".cjs": javascript
-      ".mjs": javascript
-      ".ts": typescript
-      ".tsx": typescriptreact
 runtimes:
   go:
     version: "1.27.5"

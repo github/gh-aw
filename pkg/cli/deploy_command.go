@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -32,11 +33,13 @@ func NewDeployCommand(validateEngine func(string) error) *cobra.Command {
 
 By default, the command clones the target repository, updates existing workflows from source, adds the specified workflows, recompiles lock files with purge enabled, and opens a pull request.
 
-With --split, specify owner/repo/.github/workflows/name.md@ref. Deploy only a caller for the published reusable lock, without copying Markdown or recompiling target workflows. Compatible callers need no pull request. Use --split-events to select a subset of the published events for these targets.
+Repeat --repo or quote an organization pattern such as 'team/service-*'. Each repository gets at most one pull request. Use --json for events including created pull request URLs.
+
+Specify owner/repo/.github/workflows/name.md to deploy callers for published split workflows. The published lock and caller uses: reference default to the current Git branch. Set --split-ref for all unqualified sources or append @ref to pin an individual source. Compatible callers need no pull request. Use --split-events to select a subset of events common to all sources.
 
 The --create-pull-request flag and its hidden --pr alias do not control PR creation; one is required with --auto-merge.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/ci-doctor --repo owner/repo
-  ` + string(constants.CLIExtensionPrefix) + ` deploy --split owner/central/.github/workflows/triage.md@v1 --repo owner/app --split-events issues
+  ` + string(constants.CLIExtensionPrefix) + ` deploy owner/central/.github/workflows/triage.md@v1 --repo owner/app --split-events issues
   ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/repo-assist githubnext/agentics/ci-doctor --repo owner/repo --force
   ` + string(constants.CLIExtensionPrefix) + ` deploy ./my-workflow.md --repo owner/repo
   ` + string(constants.CLIExtensionPrefix) + ` deploy ./my-workflow.md --repo owner/repo --create-pull-request --auto-merge
@@ -49,21 +52,27 @@ The --create-pull-request flag and its hidden --pr alias do not control PR creat
 	}
 
 	registerDeployFlags(cmd)
+	addUpdateJSONLFlag(cmd)
 
 	return cmd
 }
 
 func runDeploy(ctx context.Context, targetRepo string, workflows []string, addOpts AddOptions, coolDown time.Duration) error {
-	outcome := "deployment_failed"
-	if split := addOpts.splitDeploy; split != nil {
-		defer func() { split.report(targetRepo, outcome) }()
+	var accessErr error
+	for _, split := range addOpts.splitDeployments {
 		if err := split.checkAccess(ctx, targetRepo); err != nil {
-			outcome = "reusable_workflow_inaccessible"
-			return fmt.Errorf("cannot deploy split caller to %s: %w", targetRepo, err)
+			split.report(targetRepo, "reusable_workflow_inaccessible")
+			accessErr = errors.Join(accessErr, err)
 		}
+	}
+	if accessErr != nil {
+		return fmt.Errorf("cannot deploy split caller to %s: %w", targetRepo, accessErr)
 	}
 	checkoutDir, originalDir, err := prepareDeployCheckout(ctx, targetRepo)
 	if err != nil {
+		for _, split := range addOpts.splitDeployments {
+			split.report(targetRepo, "deployment_failed")
+		}
 		return err
 	}
 	defer func() {
@@ -73,15 +82,14 @@ func runDeploy(ctx context.Context, targetRepo string, workflows []string, addOp
 	resolvedWorkflows := resolveDeployWorkflowSpecs(workflows, originalDir)
 
 	if err := os.Chdir(checkoutDir); err != nil {
+		for _, split := range addOpts.splitDeployments {
+			split.report(targetRepo, "deployment_failed")
+		}
 		return fmt.Errorf("failed to change directory to checkout %s: %w", checkoutDir, err)
 	}
 
-	if addOpts.splitDeploy != nil {
-		reason, err := deploySplitCaller(ctx, targetRepo, addOpts)
-		if err == nil {
-			outcome = reason
-		}
-		return err
+	if len(addOpts.splitDeployments) > 0 {
+		return deploySplitCallers(ctx, targetRepo, addOpts)
 	}
 
 	summary, err := newUpdatePRSummary(ctx, addOpts.WorkflowDir)
@@ -121,9 +129,10 @@ func validateDeployArgs(cmd *cobra.Command, args []string) error {
 }
 
 func registerDeployFlags(cmd *cobra.Command) {
-	cmd.Flags().Bool("split", false, "Deploy only a caller for a published reusable workflow at an explicit ref")
-	cmd.Flags().StringSlice("split-events", nil, "Comma-separated subset of published events for the caller (requires --split)")
-	cmd.Flags().StringP("repo", "r", "", "Target repository ([HOST/]owner/repo format). Required unless --org is provided")
+	cmd.Flags().String("split-ref", "", "Default source and caller ref for a split workflow source (defaults to the current Git branch; explicit @ref takes precedence)")
+	cmd.Flags().StringSlice("split-events", nil, "Comma-separated subset of published events for the split workflow caller")
+	cmd.Flags().StringArrayP("repo", "r", nil, "Target [HOST/]owner/repo or quoted 'owner/repo*' pattern (repeatable). Required unless --org is provided")
+	cmd.Flags().BoolP("json", "j", false, "Report deployment events and created pull request URLs as a JSON array on stdout")
 	cmd.Flags().StringP("name", "n", "", "Specify name for the added workflow (without .md extension)")
 	addEngineFlag(cmd)
 	cmd.Flags().BoolP("force", "f", false, "Overwrite existing workflow files without confirmation")
@@ -148,7 +157,7 @@ func registerDeployFlags(cmd *cobra.Command) {
 }
 
 func runDeployCommand(cmd *cobra.Command, workflows []string, validateEngine func(string) error) error {
-	targetRepo, _ := cmd.Flags().GetString("repo")
+	targets, _ := cmd.Flags().GetStringArray("repo")
 	targetOrg, _ := cmd.Flags().GetString("org")
 	repoGlobs, _ := cmd.Flags().GetStringSlice("repos")
 	yes, _ := cmd.Flags().GetBool("yes")
@@ -158,26 +167,26 @@ func runDeployCommand(cmd *cobra.Command, workflows []string, validateEngine fun
 		return err
 	}
 
-	if strings.TrimSpace(targetRepo) != "" && strings.TrimSpace(targetOrg) != "" {
+	if len(targets) > 0 && strings.TrimSpace(targetOrg) != "" {
 		return errors.New("cannot specify both --repo and --org")
 	}
 	if len(repoGlobs) > 0 && strings.TrimSpace(targetOrg) == "" {
 		return errors.New("--repos requires --org to be specified")
 	}
-	if strings.TrimSpace(targetRepo) == "" && strings.TrimSpace(targetOrg) == "" {
+	if len(targets) == 0 && strings.TrimSpace(targetOrg) == "" {
 		return errors.New("either --repo (owner/repo) or --org must be provided")
 	}
 
-	opts.splitDeploy, err = prepareSplitDeployment(cmd, workflows, targetRepo)
-	if err != nil {
-		return err
-	}
-
+	ctx := ctxutil.OrBackground(cmd.Context())
 	if strings.TrimSpace(targetOrg) != "" {
-		return runDeployForOrgFn(cmd.Context(), targetOrg, repoGlobs, workflows, opts, coolDown, yes, opts.Verbose)
+		opts.splitDeployments, err = prepareSplitDeployments(cmd, workflows, "")
+		if err != nil {
+			return err
+		}
+		return runDeployForOrgFn(ctx, targetOrg, repoGlobs, workflows, opts, coolDown, yes, opts.Verbose)
 	}
 
-	return runDeployFn(cmd.Context(), targetRepo, workflows, opts, coolDown)
+	return deployToRepos(ctx, cmd, targets, workflows, opts, coolDown)
 }
 
 func parseDeployCommandOptions(cmd *cobra.Command, workflows []string, validateEngine func(string) error) (AddOptions, time.Duration, error) {
