@@ -75,6 +75,24 @@ function assertDurableBytesWithinLimit(bytes) {
   }
 }
 
+function restoreTarget(files, relative) {
+  const [index, ...suffix] = relative.split("/");
+  return path.join(files[Number(index)], ...suffix);
+}
+
+// Flat checkpoint blobs can expand into a larger tree when restored.
+function assertRestoreBudget(root, files, entries) {
+  const objects = new Set();
+  for (const entry of entries) {
+    let target = path.relative(root, restoreTarget(files, entry.path));
+    while (target !== "." && target && !objects.has(target)) {
+      objects.add(target);
+      if (objects.size > MAX_DURABLE_FILESYSTEM_OBJECTS) throw new Error("Durable restore has too many filesystem objects");
+      target = path.dirname(target);
+    }
+  }
+}
+
 function hash(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -113,6 +131,7 @@ function stageFiles({ core, root = "/tmp/gh-aw/agent" }) {
     core.info("The engine did not produce durable session files");
     return;
   }
+  assertRestoreBudget(root, files, entries);
   const manifestBytes = Buffer.from(JSON.stringify({ version: 2, engine, files, entries }) + "\n");
   assertDurableBytesWithinLimit(totalBytes + manifestBytes.length);
   fs.writeFileSync(path.join(bundle, "manifest.json"), manifestBytes, { mode: 0o600 });
@@ -142,6 +161,7 @@ function readBundle(root, { checkSecrets = true } = {}) {
     }
     entries.set(entry.path, entry);
   }
+  assertRestoreBudget(root, config.files, manifest.entries);
   const blobs = new Map([...entries].map(([relative, entry]) => [hash(relative) + ".json", entry]));
   let count = 0;
   const bundleObjects = { count: 1 };
@@ -175,8 +195,7 @@ function readBundle(root, { checkSecrets = true } = {}) {
 function restoreFiles({ core, root = "/tmp/gh-aw/agent" }) {
   const { files, entries } = readBundle(root);
   const targets = [...entries.entries()].map(([relative, entry]) => {
-    const [index, ...suffix] = relative.split("/");
-    const target = path.join(files[Number(index)], ...suffix);
+    const target = restoreTarget(files, relative);
     noSymlinks(target, root);
     if (fs.existsSync(target) && !fs.lstatSync(target).isFile()) throw new Error("Durable restore destination must be a regular file");
     return { bytes: entry.bytes, target };

@@ -263,10 +263,12 @@ async function validateArchiveLimits(archivePath) {
 
   const listing = spawnSync("unzip", ["-Z", "-1", archivePath], { encoding: "utf8", timeout: ARCHIVE_COMMAND_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
   if (listing.error) throw listing.error;
-  const names = listing.stdout.trimEnd().split("\n");
+  const names = listing.stdout.replace(/\n$/, "").split("\n");
   if (listing.status !== 0 || names.length !== entries) throw new Error("unable to list artifact archive");
   const objects = new Set();
   for (const name of names) {
+    // Info-ZIP displays control characters with carets and may translate DOS separators.
+    if (name.includes("^") || name.includes("\\")) throw new Error("ambiguous artifact archive path");
     let prefix = "";
     for (const part of name.split("/")) {
       if (!part) continue;

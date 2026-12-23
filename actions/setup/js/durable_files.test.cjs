@@ -200,6 +200,17 @@ describe("engine-declared durable files", () => {
     expect(options.core.setOutput).not.toHaveBeenCalled();
   }, 60000);
 
+  it("counts restored parent directories before reading checkpoint blobs", () => {
+    const options = fixture();
+    stageFiles(options);
+    const file = path.join(options.bundle, "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    manifest.entries = Array.from({ length: 5000 }, (_, i) => ({ path: `0/dir-${i}/file` }));
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    expect(() => restoreFiles(options)).toThrow("Durable restore has too many filesystem objects");
+    expect(fs.readdirSync(options.sessions)).toEqual(["session.jsonl"]);
+  });
+
   it("ignores empty source directories when counting bundle objects", () => {
     const options = fixture();
     for (let index = 0; index < 9999; index++) fs.mkdirSync(path.join(options.sessions, `empty-${index}`));

@@ -287,6 +287,10 @@ describe("DefaultArtifactClient.downloadArtifact", () => {
     await expectArchiveLimit("5001 files, 0 bytes uncompressed", "too many filesystem objects", names.join("\n"));
   });
 
+  it.each(["folder^A/file", "folder\\file"])("rejects ambiguous archive listing %s", async name => {
+    await expectArchiveLimit("1 file, 0 bytes uncompressed", "ambiguous artifact archive path", name);
+  });
+
   it.each([
     ["redirect", 403, "artifact_redirect", 1],
     ["blob download", 403, "artifact_download", 1],
