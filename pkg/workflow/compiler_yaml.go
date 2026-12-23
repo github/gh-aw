@@ -464,7 +464,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		if err != nil {
 			return nil, err
 		}
-		c.warnSplitPortability(renderData, markdownPath)
+		c.settings.warnSplitPortability(renderData, markdownPath)
 	}
 	jobs := NewJobManager()
 	renderData, err = c.buildJobsAndValidate(jobs, renderData, in)
