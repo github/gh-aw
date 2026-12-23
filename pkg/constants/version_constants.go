@@ -93,7 +93,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.4.1"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.30.0"
+const DefaultFirewallVersion Version = "v0.30.2"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
