@@ -1155,6 +1155,14 @@ Queue projection uses a fixed owner and tolerates issuance failure only.
 The conclusion job's `always()` and missing-key checks gate issuance, not
 owner resolution. Keep the warning conditional on a failed mint, not a skip.
 
+Append a generated step between text contributions with
+`job.steps.Append(jobsteps.Generated(step, nil))`. Use `GeneratedOptions` to
+mark a compiler-owned checkout or the specific default-token environment
+entries, never infer ownership from an action name or matching value.
+In the agent buffer, append an `agentInsertion` to `result.insertions` at
+`yaml.Len()` between complete steps before redaction. The same list supplies
+secret references and fills that position without rendering intermediate YAML.
+
 When steps arrive late, reserve a named `jobsteps.Slot` between complete steps
 in the builder. Use `job.steps.Fill` to check that the target is unique
 and valid and shift later slots and checkout origins together. For example,

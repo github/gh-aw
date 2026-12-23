@@ -175,7 +175,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 
 		var parserStep strings.Builder
 		parserStep.WriteString("      - name: Configure secret\n        env:\n          VALUE: ${{ secrets.CAPTURE_TEST_SECRET }}\n")
-		newJobBuilderCompiler().generateLogParsing(&parserStep, &WorkflowData{}, protectedEngine)
+		newJobBuilderCompiler().generateLogParsing(&parserStep, &WorkflowData{}, protectedEngine, &agentResult{})
 		assert.Contains(t, parserStep.String(), "GH_AW_AGENT_OUTPUT: "+protectedSessionCaptureLogPath)
 		assert.Contains(t, parserStep.String(), "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
 		assert.Contains(t, parserStep.String(), "id: parse_agent_logs")

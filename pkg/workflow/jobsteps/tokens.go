@@ -40,12 +40,26 @@ func (job *List) HasFederatedMint(refs []string) bool {
 
 func (job *List) BindTokens() bool {
 	minted := false
-	for _, s := range job.steps {
+	for i := range job.steps {
+		s := &job.steps[i]
 		if s.fields["id"] == "create-token" && s.mint() != "" {
 			minted = true
 			continue
 		}
-		if !minted || s.legacy == nil {
+		if !minted {
+			continue
+		}
+		if s.legacy == nil {
+			env, _ := s.fields["env"].(map[string]any)
+			for key, token := range s.tokens {
+				if token.SecretName != "" {
+					env[key] = token.Fallback + "," + token.SecretName
+					env["SECRET_"+token.SecretName] = token.Minted
+				} else {
+					env[key] = token.Minted
+				}
+			}
+			s.tokens = nil
 			continue
 		}
 		for i, f := range slices.Backward(s.legacy.fields) {
