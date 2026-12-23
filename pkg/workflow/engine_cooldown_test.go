@@ -168,7 +168,7 @@ func TestCompileEngineCooldown(t *testing.T) {
 					require.NoError(t, err)
 					result, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 					require.NoError(t, err)
-					assert.Contains(t, string(result), "NPM_CONFIG_MIN_RELEASE_AGE: \""+value+"\"")
+					assert.Contains(t, string(result), `NPM_CONFIG_MIN_RELEASE_AGE: "`+value+`"`)
 				})
 			}
 		}
@@ -311,7 +311,7 @@ func TestCompileEngineCooldownImport(t *testing.T) {
 			require.NoError(t, err)
 			result, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			require.NoError(t, err)
-			assert.Contains(t, string(result), "NPM_CONFIG_MIN_RELEASE_AGE: \"0\"")
+			assert.Contains(t, string(result), `NPM_CONFIG_MIN_RELEASE_AGE: "0"`)
 		})
 	}
 }
