@@ -150,6 +150,30 @@ func nativeJobFields(job *Job) (map[string]any, error) {
 // LowerStep is also used by the compiler, retaining its existing
 // field ordering, action-pin comments, and runner-specific rendering.
 func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, error) {
+	fields, err := lowerStepForInspection(step, consumer, resolved)
+	if err != nil {
+		return nil, err
+	}
+	switch value := step.(type) {
+	case RunStep:
+		if strings.Contains(value.Run, "${{") {
+			return nil, errors.New("typed run steps must pass Actions expressions through env instead of interpolating them into scripts")
+		}
+	case ActionStep:
+		slug, _, _ := strings.Cut(value.Uses, "@")
+		if strings.EqualFold(slug, "actions/github-script") {
+			with, _ := fields["with"].(map[string]any)
+			for key, input := range with {
+				if strings.EqualFold(key, "script") && strings.Contains(fmt.Sprint(input), "${{") {
+					return nil, errors.New("typed GitHub script steps must pass Actions expressions through env")
+				}
+			}
+		}
+	}
+	return fields, nil
+}
+
+func lowerStepForInspection(step Step, consumer JobID, resolved *Workflow) (map[string]any, error) {
 	opts, err := options(step)
 	if err != nil {
 		return nil, err
@@ -167,9 +191,6 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 	case RunStep:
 		if value.Run == "" {
 			return nil, errors.New("run step requires a nonempty script")
-		}
-		if strings.Contains(value.Run, "${{") {
-			return nil, errors.New("typed run steps must pass Actions expressions through env instead of interpolating them into scripts")
 		}
 		fields["run"] = value.Run
 		if value.Shell != "" {

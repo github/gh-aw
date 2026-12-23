@@ -3,7 +3,6 @@ package jobsteps
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
@@ -84,17 +83,6 @@ func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, r
 		fields, err := actions.LowerStep(input, actions.JobID(name), resolved)
 		if err != nil {
 			return err
-		}
-		if action, ok := input.(actions.ActionStep); ok {
-			slug, _, _ := strings.Cut(action.Uses, "@")
-			if strings.EqualFold(slug, "actions/github-script") {
-				with, _ := fields["with"].(map[string]any)
-				for key, value := range with {
-					if strings.EqualFold(key, "script") && strings.Contains(fmt.Sprint(value), "${{") {
-						return fmt.Errorf("job %q must pass GitHub script expressions through env", name)
-					}
-				}
-			}
 		}
 		lowered.steps = append(lowered.steps, step{fields: fields, typed: input, render: render})
 	}
