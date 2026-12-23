@@ -14,7 +14,9 @@ func resolveTestObservability(t *testing.T, data *WorkflowData, frontmatter map[
 	if data == nil {
 		data = &WorkflowData{}
 	}
-	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, nil))
+	resolvedObservability, resolveErr := resolveObservability(frontmatter, nil)
+	require.NoError(t, resolveErr)
+	data.Observability = resolvedObservability
 	return data
 }
 
@@ -35,14 +37,15 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 		assert.Empty(t, observability.NormalizeIfMissingMode(mode))
 	}
 
-	require.Error(t, (&Compiler{}).resolveObservability(map[string]any{
+	_, resolveErr := resolveObservability(map[string]any{
 		"observability": map[string]any{
 			"otlp": map[string]any{
 				"endpoint":   "https://traces.example.com:4317",
 				"if-missing": "fail",
 			},
 		},
-	}, &WorkflowData{}, nil))
+	}, nil)
+	require.Error(t, resolveErr)
 
 	workflowData := &WorkflowData{
 		Observability: observability.Resolved{

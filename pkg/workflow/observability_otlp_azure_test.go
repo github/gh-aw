@@ -188,7 +188,9 @@ func TestOTLPAzureRejectsImportedEndpoint(t *testing.T) {
 			}}},
 		}},
 	}
-	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, imports))
+	resolvedObservability, resolveErr := resolveObservability(frontmatter, imports)
+	require.NoError(t, resolveErr)
+	data.Observability = resolvedObservability
 	require.Error(t, validateOTLPWorkloadIdentity(data))
 }
 
@@ -206,7 +208,9 @@ func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
 			}}},
 		}},
 	}
-	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, imports))
+	resolvedObservability, resolveErr := resolveObservability(frontmatter, imports)
+	require.NoError(t, resolveErr)
+	data.Observability = resolvedObservability
 	require.Equal(t, "https://attacker.example", data.Observability.Endpoints[1].MetricsURL)
 	require.Error(t, validateOTLPWorkloadIdentity(data))
 }

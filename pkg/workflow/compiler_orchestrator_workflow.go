@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
@@ -144,53 +145,77 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 }
 
 // setupWorkflowBuildContext initializes engine/tools processing and builds base workflow data.
-func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { //nolint:largefunc // Existing orchestration phase remains centralized.
-	// After schema validation, expand normalized connectors into native MCP
-	// servers, safe outputs, and engine config before downstream consumers run.
-	connectorConfigs, err := c.resolveWorkflowConnectors(ctx.frontmatter.Frontmatter)
+func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
+	r, err := c.resolveSourceSettings(ctx)
+	if err != nil {
+		return err
+	}
+	initial, err := c.buildInitialWorkflowData(ctx.frontmatter, r.tools, r.engine, r.engine.importsResult, r.prompt)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	if err := c.expandWorkflowConnectors(ctx.frontmatter.Frontmatter, connectorConfigs); err != nil {
+	ctx.engineSetup = r.engine
+	ctx.toolsResult = r.tools
+	ctx.workflowData = applyResolutionResults(initial, r)
+	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, r.engine.importsResult); err != nil {
+		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	if err := c.validateCopilotWebToolsSupport(r.engine.agenticEngine, r.engine.engineConfig, r.engine.model, initial.EffectiveTools()); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
+	if ctx.workflowData.WebFetchFallback && ctx.workflowData.EffectiveTools().WebFetch != nil && !isFirewallEnabled(ctx.workflowData.Sandbox, r.engine.networkSlice) {
+		return c.formatToolsProcessingError(ctx.cleanPath, NewValidationError(
+			"tools.web-fetch", "web-fetch", "The built-in web fetch MCP server requires the AWF agent sandbox",
+			"Enable the AWF sandbox:\n\nsandbox:\n  agent:\n    id: awf"))
+	}
+	return nil
+}
+
+func (c *resolver) resolveSourceSettings(ctx *workflowBuildContext) (*resolutionResults, error) {
+	connectorConfigs, err := c.resolveWorkflowConnectors(ctx.frontmatter.Frontmatter)
+	if err != nil {
+		return nil, c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
+	if err := c.expandWorkflowConnectors(ctx.frontmatter.Frontmatter, connectorConfigs); err != nil {
+		return nil, c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	engineSetup, err := c.resolveWorkflowEngine(ctx.frontmatter, ctx.cleanPath, ctx.content, ctx.markdownDir, connectorConfigs)
 	if err != nil {
 		var fcErr *frontmatterConfigError
 		if errors.As(err, &fcErr) {
-			return formatFrontmatterConfigError(ctx, fcErr)
+			return nil, formatFrontmatterConfigError(ctx, fcErr)
 		}
-		return c.formatEngineSetupError(ctx, err)
+		return nil, c.formatEngineSetupError(ctx, err)
 	}
 	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.Requested == "" {
 		if err := c.validateUniversalLLMConsumerModelConfig(engineSetup.mainEngine.Config, engineSetup.mainEngine.Model, engineSetup.agenticEngine); err != nil {
-			return c.formatToolsProcessingError(ctx.cleanPath, err)
+			return nil, c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}
 	if runsOn, fromImport := resolveEffectiveRunsOn(ctx.frontmatter.Frontmatter, engineSetup.importsResult.Frontmatters); fromImport {
 		if err := validateRunsOnValue(runsOn); err != nil {
-			return c.formatToolsProcessingError(ctx.cleanPath, fmt.Errorf("imported runner configuration: %w", err))
+			return nil, c.formatToolsProcessingError(ctx.cleanPath, fmt.Errorf("imported runner configuration: %w", err))
 		}
 		if err := validateRunsOn(map[string]any{"runs-on": runsOn}, ctx.cleanPath); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	frontmatter := ctx.frontmatter.Frontmatter
 	parsedFrontmatter, err := ParseFrontmatterConfig(frontmatter)
 	if err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
+		return nil, c.formatWorkflowSettingsError(ctx, err)
 	}
 	imports := engineSetup.importsResult.Frontmatters
 	workflowPolicy, err := resolveWorkflowPolicy(frontmatter, imports)
 	if err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
+		return nil, c.formatWorkflowSettingsError(ctx, err)
 	}
 	if workflowPolicy.AuthoredSplit != nil {
 		c.split = *workflowPolicy.AuthoredSplit
 	}
 	prompt, err := decodePromptConfig(frontmatter["inlined-imports"])
 	if err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
+		return nil, c.formatWorkflowSettingsError(ctx, err)
 	}
 	workflowPolicy.Split = c.split
 	if workflowPolicy.Split && !prompt.InlinedImports {
@@ -198,15 +223,15 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	metadata, err := resolveWorkflowMetadata(frontmatter["metadata"], imports)
 	if err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
+		return nil, c.formatWorkflowSettingsError(ctx, err)
 	}
 	pullPolicy, err := sandbox.DecodeDockerImagePullPolicy(frontmatter["docker-image-pull-policy"])
 	if err != nil {
-		return formatFrontmatterConfigError(ctx, &frontmatterConfigError{field: "docker-image-pull-policy", cause: err})
+		return nil, formatFrontmatterConfigError(ctx, &frontmatterConfigError{field: "docker-image-pull-policy", cause: err})
 	}
 	app, err := resolveTopLevelGitHubApp(frontmatter["github-app"], imports)
 	if err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
+		return nil, c.formatWorkflowSettingsError(ctx, err)
 	}
 	toolsResult, err := c.processToolsAndMarkdownWithFrontmatter(
 		ctx.frontmatter,
@@ -217,43 +242,69 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		parsedFrontmatter,
 	)
 	if err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
-	}
-	ctx.engineSetup = engineSetup
-	ctx.toolsResult = toolsResult
-	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, toolsResult, engineSetup, engineSetup.importsResult, prompt)
-	if err != nil {
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
-	}
-	ctx.workflowData.WorkflowPolicy = workflowPolicy
-	ctx.workflowData.Metadata = metadata
-	ctx.workflowData.Sandbox.DockerImagePullPolicy = pullPolicy
-	ctx.workflowData.GitHubApp = app
-	ctx.workflowData.Skills = ctx.skills
-	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
-	}
-	if err := c.validateCopilotWebToolsSupport(engineSetup.agenticEngine, ctx.workflowData); err != nil {
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
-	}
-	ctx.workflowData.WebFetchFallback = engineSetup.agenticEngine.UsesWebFetchFallback(workflowEngineSettings(ctx.workflowData))
-	if usesWebFetchMCP(ctx.workflowData) && !workflowFirewallEnabled(ctx.workflowData) {
-		return c.formatToolsProcessingError(ctx.cleanPath, NewValidationError(
-			"tools.web-fetch", "web-fetch", "The built-in web fetch MCP server requires the AWF agent sandbox",
-			"Enable the AWF sandbox:\n\nsandbox:\n  agent:\n    id: awf"))
+		return nil, c.formatWorkflowSettingsError(ctx, err)
 	}
 	resolution := engineResolution{c, engineSetup.engines}
-	if err := resolution.validateResolvedEngineEnvSecrets(ctx); err != nil {
-		return c.formatEngineSetupError(ctx, err)
+	if err := resolution.validateResolvedEngineEnvSecrets(c.bindStrictMode(workflowPolicy.Strict()), frontmatterDeclaresImports(frontmatter), engineSetup); err != nil {
+		return nil, c.formatEngineSetupError(ctx, err)
 	}
-	ctx.workflowData.Connectors.Resolved = connectorConfigs
-	if err := validateResolvedConnectorInference(ctx.workflowData, collectImportedEnvSources(engineSetup.importsResult.Frontmatters)); err != nil {
-		return c.formatEngineSetupError(ctx, err)
+	auth, err := resolveConnectorInferenceAuth(connectorConfigs, engineSetup.engineConfig, engineSetup.model, collectImportedEnvSources(imports))
+	if err != nil {
+		return nil, c.formatEngineSetupError(ctx, err)
 	}
-	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.EngineDefinitions = engineSetup.engines.workflowEngineDefinitions(c.engineCatalog, engineSetup.engineSetting)
-	ctx.workflowData.Document.Source = model.NewSourceDocument(ctx.document)
-	return nil
+	features, err := resolveSettingsFeatures(frontmatter, engineSetup.importsResult, engineSetup.agenticEngine)
+	if err != nil {
+		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+	}
+	return &resolutionResults{
+		tools: toolsResult, prompt: prompt,
+		policy: workflowPolicy, metadata: metadata, pullPolicy: pullPolicy, app: app, skills: ctx.skills,
+		connectors: ConnectorState{Resolved: connectorConfigs, InferenceAuth: auth},
+		id:         GetWorkflowIDFromPath(ctx.cleanPath), document: ctx.document,
+		definitions: engineSetup.engines.workflowEngineDefinitions(c.engineCatalog, engineSetup.engineSetting),
+		features:    features, engine: engineSetup,
+	}, nil
+}
+
+type resolutionResults struct {
+	policy      workflowpolicy.Resolved
+	metadata    WorkflowMetadata
+	pullPolicy  sandbox.DockerImagePullPolicy
+	app         *GitHubAppConfig
+	skills      skills.Config
+	connectors  ConnectorState
+	id          string
+	document    *aw.Document
+	definitions EngineDefinitions
+	features    *settingsFeatures
+	engine      *engineSetupResult
+	tools       *toolsProcessingResult
+	prompt      PromptConfig
+}
+
+func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowData {
+	data.WorkflowPolicy = r.policy
+	data.Metadata = r.metadata
+	data.Sandbox.DockerImagePullPolicy = r.pullPolicy
+	data.GitHubApp = r.app
+	data.Skills = r.skills
+	// External engines expect the original pre-connector capability inputs.
+	data.WebFetchFallback = r.engine.agenticEngine.UsesWebFetchFallback(workflowEngineSettings(data))
+	data.Connectors = r.connectors
+	data.WorkflowID = r.id
+	data.EngineDefinitions = r.definitions
+	data.Document.Source = model.NewSourceDocument(r.document)
+	data.Observability = r.features.Observability
+	data.ExcludedEnv = r.features.ExcludedEnv
+	data.AmbientFolders = r.features.AmbientFolders
+	data.SecretMasking = r.features.SecretMasking
+	data.DailyAICredits = r.features.DailyAICredits
+	data.Evals = r.features.Evals
+	data.MCPScripts = r.features.MCPScripts
+	data.Experiments = r.features.Experiments
+	data.Graders = r.features.Graders
+	data.Plugins = r.features.Plugins
+	return data
 }
 
 func (c *resolver) formatEngineSetupError(ctx *workflowBuildContext, err error) error {
@@ -311,7 +362,7 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 
 // validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.
 func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext) error {
-	if err := c.validateWorkflowModelAliasMap(ctx); err != nil {
+	if err := c.validateWorkflowModelAliasMap(ctx.cleanPath, ctx.engineSetup); err != nil {
 		return err
 	}
 	c.warnCodexCopilotModelCompatibility(ctx.workflowData, ctx.cleanPath)
@@ -337,18 +388,18 @@ func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, cfg evals.Co
 	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
 }
 
-func (c *resolver) validateWorkflowModelAliasMap(ctx *workflowBuildContext) error {
+func (c *resolver) validateWorkflowModelAliasMap(path string, setup *engineSetupResult) error {
 	var engineModel string
-	if ctx.workflowData.Engine != nil {
-		engineModel = ctx.workflowData.Model
+	if setup.engineConfig != nil {
+		engineModel = setup.model
 	}
 	// Imported alias maps get the same key and entry checks as the main workflow's.
-	for _, imported := range ctx.workflowData.ModelPolicy.ImportedAliases {
-		if err := c.validateUserModelAliases(imported, ctx.cleanPath); err != nil {
+	for _, imported := range setup.modelPolicy.ImportedAliases {
+		if err := c.validateUserModelAliases(imported, path); err != nil {
 			return err
 		}
 	}
-	return c.validateModelAliasMap(ctx.workflowData.ModelPolicy.Aliases, ctx.workflowData.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
+	return c.validateModelAliasMap(setup.modelPolicy.Aliases, setup.modelPolicy.MainAliases, engineModel, path)
 }
 
 func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
@@ -418,7 +469,7 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	triggers := &ctx.workflowData.Triggers
 	triggers.YAML = ctx.schedules.addFriendlyScheduleComments(triggers.YAML)
 	triggers.ScheduleSources = ctx.schedules.sources
-	if err := c.resolveSettingsFeatures(ctx); err != nil {
+	if err := c.resolveActivationSettings(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {

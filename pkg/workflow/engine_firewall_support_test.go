@@ -307,7 +307,7 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			compiler := NewCompiler(WithFailFast(false))
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateCopilotWebToolsSupport(tt.engine, &WorkflowData{Engine: tt.engineConfig, Tools: NewTools(tt.tools)})
+			err := compiler.validateCopilotWebToolsSupport(tt.engine, tt.engineConfig, "", NewTools(tt.tools))
 
 			if tt.wantErr {
 				require.Error(t, err)

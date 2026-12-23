@@ -274,51 +274,49 @@ func (c *resolver) validateConnectorInferenceConsumers(data *WorkflowData) error
 	return nil
 }
 
-func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources map[string]string) error {
-	data.Connectors.InferenceAuth = nil
+func resolveConnectorInferenceAuth(configs map[string]*WorkflowConnector, engine *EngineConfig, modelName string, importedEnvSources map[string]string) (*connectorInferenceAuthProvenance, error) {
 	var selected *ResolvedConnectorInference
-	for alias, config := range data.Connectors.Resolved {
+	for alias, config := range configs {
 		inference := config.Inference
 		if inference == nil {
 			continue
 		}
 		for key, source := range importedEnvSources {
 			if connectorInferenceEnvKey(key) {
-				return fmt.Errorf("environment variable %s from import %q conflicts with connector-owned inference", key, source)
+				return nil, fmt.Errorf("environment variable %s from import %q conflicts with connector-owned inference", key, source)
 			}
 		}
-		engine := data.Engine
-		if engine == nil || ResolveEngineID(data) != "copilot" {
-			return errors.New("connector inference requires the copilot engine after import merging")
+		if engine == nil || engine.ID != "copilot" {
+			return nil, errors.New("connector inference requires the copilot engine after import merging")
 		}
 		if engine.CopilotSDK {
-			return errors.New("engine.copilot-sdk cannot preserve the granted wire model for connector inference")
+			return nil, errors.New("engine.copilot-sdk cannot preserve the granted wire model for connector inference")
 		}
 		if engine.ModelRouting != nil || len(engine.FallbackModels) != 0 || engine.APITarget != "" || len(engine.Args) != 0 ||
 			engine.Config != "" || engine.IsInlineDefinition || engine.LLMProvider != "" || engine.Driver != "" ||
 			engine.InlineDriver != nil || engine.Command != "" || engine.HarnessScript != "" {
-			return errors.New("imported engine routing or provider overrides conflict with connector-owned inference")
+			return nil, errors.New("imported engine routing or provider overrides conflict with connector-owned inference")
 		}
-		if data.Model == "" || strings.Contains(data.Model, "${{") || isReservedRouterModelName(data.Model) {
-			return errors.New("connector inference requires explicit literal engine.model metadata, not a router or expression")
+		if modelName == "" || strings.Contains(modelName, "${{") || isReservedRouterModelName(modelName) {
+			return nil, errors.New("connector inference requires explicit literal engine.model metadata, not a router or expression")
 		}
 		expected := &EngineConfig{Env: map[string]string{}, Auth: inference.Auth}
 		maps.Copy(expected.Env, inference.Env)
 		engineconfig.ApplyAuthEnv(expected)
 		for key, value := range engine.Env {
 			if want, allowed := expected.Env[key]; connectorInferenceEnvKey(key) && (!allowed || want != value) {
-				return fmt.Errorf("imported engine environment %s conflicts with connector-owned inference", key)
+				return nil, fmt.Errorf("imported engine environment %s conflicts with connector-owned inference", key)
 			}
 		}
 		if (engine.Auth == nil) != (inference.Auth == nil) || (engine.Auth != nil && *engine.Auth != *inference.Auth) {
-			return errors.New("imported engine.auth conflicts with connector-owned inference")
+			return nil, errors.New("imported engine.auth conflicts with connector-owned inference")
 		}
 		if inference.Auth != nil && inference.AuthExpanded && inference.Selection.Connector == alias {
 			selected = inference
 		}
 	}
 	if selected != nil {
-		data.Connectors.InferenceAuth = &connectorInferenceAuthProvenance{Inference: selected, Auth: data.Engine.Auth}
+		return &connectorInferenceAuthProvenance{Inference: selected, Auth: engine.Auth}, nil
 	}
-	return nil
+	return nil, nil
 }

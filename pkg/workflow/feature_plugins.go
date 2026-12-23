@@ -8,22 +8,21 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 )
 
-func (c *resolver) resolvePlugins(
+func resolvePlugins(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 	engine CodingAgentEngine,
-) error {
+) (plugins.Config, error) {
 	mainCfg, err := decodeSection(frontmatter, plugins.FieldName, plugins.Decode)
 	if err != nil {
-		return err
+		return plugins.Config{}, err
 	}
 	var importedCfgs []plugins.Config
 	if importsResult != nil {
 		for _, imp := range importsResult.Frontmatters {
 			cfg, err := plugins.DecodeImport(imp.Frontmatter, imp.RelaxedRuntimeValidation)
 			if err != nil {
-				return fmt.Errorf("import %q: %w", imp.Path, err)
+				return plugins.Config{}, fmt.Errorf("import %q: %w", imp.Path, err)
 			}
 			if cfg.Enabled() {
 				importedCfgs = append(importedCfgs, cfg)
@@ -35,12 +34,7 @@ func (c *resolver) resolvePlugins(
 		opts.EngineID = engine.GetID()
 		opts.EngineSupports = engine.GetCapabilities().Plugins
 	}
-	resolved, err := plugins.Resolve(mainCfg, importedCfgs, opts)
-	if err != nil {
-		return err
-	}
-	workflowData.Plugins = resolved
-	return nil
+	return plugins.Resolve(mainCfg, importedCfgs, opts)
 }
 
 // CompileToYAML callers can supply or change plugins after parsing.

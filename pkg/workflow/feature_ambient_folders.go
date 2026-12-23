@@ -12,11 +12,10 @@ import (
 
 var ambientFoldersLog = logger.New("workflow:ambient_folders")
 
-func (c *resolver) resolveAmbientFolders(
+func resolveAmbientFolders(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
-) error {
+) (ambientfolders.Config, error) {
 	resolved, err := resolveImportedSection(
 		frontmatter,
 		importsResult,
@@ -25,11 +24,10 @@ func (c *resolver) resolveAmbientFolders(
 		ambientfolders.Resolve,
 	)
 	if err != nil {
-		return err
+		return ambientfolders.Config{}, err
 	}
-	workflowData.AmbientFolders = resolved
 	ambientFoldersLog.Printf("Resolved %d ambient folders", len(resolved.Folders))
-	return nil
+	return resolved, nil
 }
 
 func ambientFolders(data *WorkflowData) []string {

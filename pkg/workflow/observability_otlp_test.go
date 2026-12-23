@@ -857,7 +857,9 @@ func TestInjectOTLPConfig_OTLPEndpointField(t *testing.T) {
 				},
 			}},
 		}
-		require.NoError(t, c.resolveObservability(nil, wd, imports))
+		resolvedObservability, resolveErr := resolveObservability(nil, imports)
+		require.NoError(t, resolveErr)
+		wd.Observability = resolvedObservability
 		c.injectOTLPConfig(wd)
 		assert.Equal(t, "${{ secrets.GH_AW_OTEL_ENDPOINT }}", observabilityPrimaryEndpoint(wd).URL, "primary endpoint should be set from imported observability")
 		assert.Contains(t, wd.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT:", "env var should be injected")

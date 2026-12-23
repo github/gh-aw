@@ -37,7 +37,9 @@ func TestResolveExperimentsDoesNotMutateParserInput(t *testing.T) {
 	}
 
 	data := &WorkflowData{}
-	require.NoError(t, NewCompiler().resolveExperiments(frontmatter, data, importsResult))
+	resolvedExperiments, resolveErr := resolveExperiments(frontmatter, importsResult)
+	require.NoError(t, resolveErr)
+	data.Experiments = resolvedExperiments
 
 	assert.Equal(t, experiments.StorageBroker, data.Experiments.Storage)
 	assert.Equal(t, "https://shared.example/assign", data.Experiments.BrokerURL)

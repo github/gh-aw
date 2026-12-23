@@ -4,16 +4,76 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/graders"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 )
 
-// resolveSettingsFeatures resolves settings-only feature slices from the main
-// workflow and ordered imports before environment merging and trigger lowering.
-func (c *resolver) resolveSettingsFeatures(ctx *workflowBuildContext) error {
+type settingsFeatures struct {
+	Observability  observability.Resolved
+	ExcludedEnv    excludedenv.Config
+	AmbientFolders ambientfolders.Config
+	SecretMasking  secretmasking.Config
+	DailyAICredits dailyaicredits.Resolved
+	Evals          evals.Config
+	MCPScripts     mcpscripts.Config
+	Experiments    experiments.Config
+	Graders        graders.Resolved
+	Plugins        plugins.Config
+}
+
+func resolveSettingsFeatures(fm map[string]any, imports *parser.ImportsResult, engine CodingAgentEngine) (*settingsFeatures, error) {
+	var result settingsFeatures
+	var err error
+	if result.Observability, err = resolveObservability(fm, imports); err != nil {
+		return nil, err
+	}
+	result.ExcludedEnv, err = resolveImportedSectionValue(fm, imports, "excluded-env", excludedenv.Decode, excludedenv.Resolve)
+	if err != nil {
+		return nil, err
+	}
+	if result.AmbientFolders, err = resolveAmbientFolders(fm, imports); err != nil {
+		return nil, err
+	}
+	if result.SecretMasking, err = resolveSecretMasking(fm, imports); err != nil {
+		return nil, err
+	}
+	result.DailyAICredits, err = resolveImportedSectionValue(fm, imports, dailyaicredits.FieldName, dailyaicredits.Decode, dailyaicredits.Resolve)
+	if err != nil {
+		return nil, err
+	}
+	result.Evals, err = decodeSection(fm, evals.FieldName, evals.Decode)
+	if err != nil {
+		return nil, fmt.Errorf("invalid evals configuration: %w", err)
+	}
+	if err := validateProtectedSessionCaptureEvals(engine, result.Evals); err != nil {
+		return nil, err
+	}
+	result.MCPScripts, err = resolveImportedSectionValue(fm, imports, mcpscripts.FieldName, mcpscripts.Decode, mcpscripts.Resolve)
+	if err != nil {
+		return nil, err
+	}
+	if result.Experiments, err = resolveExperiments(fm, imports); err != nil {
+		return nil, err
+	}
+	result.Graders, err = resolveImportedSection(fm, imports, graders.FieldName, graders.Decode, graders.Resolve)
+	if err != nil {
+		return nil, fmt.Errorf("invalid graders configuration: %w", err)
+	}
+	if result.Plugins, err = resolvePlugins(fm, imports, engine); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) error {
 	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
@@ -29,74 +89,7 @@ func (c *resolver) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveRunGating(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
 		return err
 	}
-	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
-	excludedEnv, err := resolveImportedSectionValue(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		"excluded-env",
-		excludedenv.Decode,
-		excludedenv.Resolve,
-	)
-	if err != nil {
-		return err
-	}
-	ctx.workflowData.ExcludedEnv = excludedEnv
-	if err := c.resolveAmbientFolders(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
-	if err := c.resolveSecretMasking(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
-	dailyAICredits, err := resolveImportedSectionValue(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		dailyaicredits.FieldName,
-		dailyaicredits.Decode,
-		dailyaicredits.Resolve,
-	)
-	if err != nil {
-		return err
-	}
-	ctx.workflowData.DailyAICredits = dailyAICredits
 	if err := c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine); err != nil {
-		return err
-	}
-	evalsCfg, err := decodeSection(ctx.frontmatter.Frontmatter, evals.FieldName, evals.Decode)
-	if err != nil {
-		return fmt.Errorf("invalid evals configuration: %w", err)
-	}
-	if err := validateProtectedSessionCaptureEvals(ctx.engineSetup.agenticEngine, evalsCfg); err != nil {
-		return err
-	}
-	ctx.workflowData.Evals = evalsCfg
-	mcpScriptsCfg, err := resolveImportedSectionValue(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		mcpscripts.FieldName,
-		mcpscripts.Decode,
-		mcpscripts.Resolve,
-	)
-	if err != nil {
-		return err
-	}
-	ctx.workflowData.MCPScripts = mcpScriptsCfg
-	if err := c.resolveExperiments(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
-	gradersCfg, err := resolveImportedSection(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		graders.FieldName,
-		graders.Decode,
-		graders.Resolve,
-	)
-	if err != nil {
-		return fmt.Errorf("invalid graders configuration: %w", err)
-	}
-	ctx.workflowData.Graders = gradersCfg
-	if err := c.resolvePlugins(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult, ctx.engineSetup.agenticEngine); err != nil {
 		return err
 	}
 	return nil

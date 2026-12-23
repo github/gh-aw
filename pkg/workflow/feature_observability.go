@@ -22,11 +22,10 @@ const (
 	otlpWIFExchangeStepID = "exchange-otlp-workload-identity-token"
 )
 
-func (c *resolver) resolveObservability(
+func resolveObservability(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
-) error {
+) (observability.Resolved, error) {
 	var mainSection any
 	var rootMetadata map[string]any
 	if frontmatter != nil {
@@ -36,22 +35,16 @@ func (c *resolver) resolveObservability(
 
 	mainCfg, err := observability.Decode(mainSection)
 	if err != nil {
-		return err
+		return observability.Resolved{}, err
 	}
 	var importedCfgs []observability.Config
 	if mainCfg.State != observability.StateDisabled {
 		importedCfgs, err = decodeImportedSections(importsResult, "observability", decodeImportedObservability)
 		if err != nil {
-			return err
+			return observability.Resolved{}, err
 		}
 	}
-	resolved, err := observability.Resolve(mainCfg, importedCfgs, rootMetadata)
-	if err != nil {
-		return err
-	}
-
-	workflowData.Observability = resolved
-	return nil
+	return observability.Resolve(mainCfg, importedCfgs, rootMetadata)
 }
 
 func decodeImportedObservability(section any) (observability.Config, error) {
