@@ -7266,6 +7266,9 @@
             "timeout": {
               "type": "integer"
             },
+            "timeout_duration": {
+              "type": "string"
+            },
             "max_github_api_rate_limit": {
               "type": "integer"
             },
@@ -7337,6 +7340,9 @@
               },
               "timeout": {
                 "type": "integer"
+              },
+              "timeout_duration": {
+                "type": "string"
               },
               "max_github_api_rate_limit": {
                 "type": "integer"
