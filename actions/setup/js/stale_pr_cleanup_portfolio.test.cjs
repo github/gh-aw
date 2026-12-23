@@ -62,13 +62,22 @@ describe("buildStalePrCleanupPlan", () => {
       expect(node).toMatchObject({ graph_id: `stale-pr-cleanup:${number}`, pool: POOL, priority: 3, worker_profile: WORKER, depends_on: [] });
       expect(node).not.toHaveProperty("subject");
       expect(node).not.toHaveProperty("tracker");
-      expect(node.payload.pull_request.url).toBe(`https://github.com/owner/repo/pull/${number}`);
+      expect(node.payload.pull_request).toEqual({ number, title: `PR ${number}` });
     }
     expect(policyAllowsWorker(compiledPolicy, POOL, WORKER)).toBe(true);
+    expect(compiledPolicy.pools[POOL]).toMatchObject({ concurrency: BATCH, max_attempts: 2 });
     const queue = testLedger();
     queue.admit(result.nodes, compiledPolicy);
     expect(queue.works().map(entry => entry.graph_id)).toEqual(result.nodes.map(node => node.graph_id));
     expect(plan(candidates)).toEqual(result);
+  });
+
+  it("ranks pull requests with fewer earlier attempts first", () => {
+    const result = plan(
+      [candidate(1, { draft: true, updated_at: daysAgo(90) }), candidate(2, { updated_at: daysAgo(31) }), candidate(3, { updated_at: daysAgo(60) })],
+      [work(1, "completed", { work_id: "a" }), work(3, "completed", { work_id: "b" }), work(3, "cancelled", { work_id: "c" })]
+    );
+    expect(numbers(result)).toEqual([2, 1, 3]);
   });
 
   it("skips pull requests held by live Work and ignores other pools", () => {
@@ -95,15 +104,19 @@ describe("buildStalePrCleanupPlan", () => {
     expect(again.nodes[0].node_key).not.toBe(fresh.node_key);
   });
 
-  it("re-stages stored definitions verbatim when nothing is fresh", () => {
+  it("re-stages live stored definitions verbatim when nothing is fresh", () => {
     const works = Array.from({ length: BATCH + 2 }, (_, index) => work(index + 1, "available"));
     const result = plan(
       works.map(entry => candidate(entry.payload.pull_request.number)),
-      works
+      [work(99, "completed"), ...works]
     );
     expect(result.admitted).toBe(0);
     expect(result.nodes).toEqual(works.slice(0, BATCH).map(({ graph_id, node_key, pool, priority, worker_profile, payload, depends_on }) => ({ graph_id, node_key, pool, priority, worker_profile, payload, depends_on })));
+  });
+
+  it("fails when the backlog emptied and only terminal Work remains", () => {
     expect(() => plan([], [])).toThrow("No schedulable stale pull requests");
+    expect(() => plan([], [work(1, "completed"), work(2, "cancelled")])).toThrow("No schedulable stale pull requests");
   });
 
   it("rejects malformed input", () => {
@@ -119,7 +132,11 @@ describe("listStalePulls", () => {
   it("lists stale pull requests without exemption labels and stops at the first page with a fresh one", async () => {
     /** @param {number} number @param {number} days @param {Record<string, any>} [overrides] */
     const pull = (number, days, overrides = {}) => ({ number, id: 10 + number, title: `PR ${number}`, user: { login: "octocat", type: "User" }, draft: false, labels: [], updated_at: daysAgo(days), ...overrides });
-    const pages = [[pull(1, 50, { labels: [{ name: "Hold" }] }), pull(2, 45, { user: { login: "dependabot[bot]", type: "Bot" }, draft: true, labels: [{ name: "dependencies" }] })], [pull(3, 31), pull(4, 2, { user: null })], [pull(5, 1)]];
+    const pages = [
+      [pull(1, 50, { labels: [{ name: "Hold" }] }), pull(2, 45, { user: { login: "dependabot[bot]", type: "Bot" }, draft: true, labels: [{ name: "dependencies" }] })],
+      [pull(3, 31, { user: { login: "Copilot", type: "Bot" } }), pull(4, 2, { user: null })],
+      [pull(5, 1)],
+    ];
     let requested = 0;
     /** @type {any} */
     let parameters;
@@ -140,15 +157,14 @@ describe("listStalePulls", () => {
     const candidates = await listStalePulls(github, { owner: "owner", repo: "repo" }, NOW);
     expect(candidates.map(entry => entry.number)).toEqual([2, 3]);
     expect(candidates[0]).toEqual({ number: 2, id: 12, title: "PR 2", author: "dependabot[bot]", bot: true, draft: true, labels: ["dependencies"], updated_at: daysAgo(45) });
+    expect(candidates[1]).toMatchObject({ author: "Copilot", bot: false });
     expect(requested).toBe(2);
     expect(parameters).toEqual({ owner: "owner", repo: "repo", state: "open", sort: "updated", direction: "asc", per_page: 100 });
   });
 });
 
 describe("selectAssignedPull", () => {
-  const assignment = {
-    claims: [{ handle: "h1", work: { pull_request: { number: 42, title: "Stored title", author: "octocat", bot: false, draft: true, labels: ["a"], updated_at: daysAgo(40), url: "https://github.com/owner/repo/pull/42" } } }],
-  };
+  const assignment = { claims: [{ handle: "h1", work: { pull_request: { number: 42, title: "Stored title" } } }] };
   /** @param {Record<string, any>} [overrides] */
   const pull = (overrides = {}) => ({
     number: 42,
@@ -190,16 +206,8 @@ describe("selectAssignedPull", () => {
     expect(selectAssignedPull({ assignment, pull: pull(overrides), now: NOW })).toMatchObject({ eligible: false, reason });
   });
 
-  it("marks an unreadable pull request unavailable from the stored payload", () => {
-    expect(selectAssignedPull({ assignment, pull: null })).toMatchObject({
-      eligible: false,
-      reason: "unavailable",
-      title: "Stored title",
-      draft: true,
-      days_inactive: null,
-      mergeable_state: "unknown",
-      html_url: "https://github.com/owner/repo/pull/42",
-    });
+  it("marks an unreadable pull request unavailable with only its stored identity", () => {
+    expect(selectAssignedPull({ assignment, pull: null })).toEqual({ claim_handle: "h1", pull_number: 42, title: "Stored title", eligible: false, reason: "unavailable" });
     expect(selectAssignedPull({ assignment, pull: null, fetchError: "HTTP 404" }).reason).toBe("unavailable: HTTP 404");
     expect(() => selectAssignedPull({ assignment, pull: pull({ number: 43 }), now: NOW })).toThrow("#43");
   });
