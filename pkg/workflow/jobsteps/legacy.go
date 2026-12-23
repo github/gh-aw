@@ -144,6 +144,18 @@ func LegacyText(fragments []string, meta *Legacy) List {
 			s.diagnosticName = ExtractStepName(fragment)
 		}
 	}
+	// A structured insertion splits one agent buffer into two contributions.
+	// Count the following leader once, even for adjacent insertions.
+	for _, slot := range slots {
+		if slot.err != nil || slot.Offset == 0 || slot.Before >= len(nodes) {
+			continue
+		}
+		s := list.steps[slot.Before].legacy
+		if s.fragmentCount == 0 {
+			s.fragmentCount = 1
+			s.diagnosticName = ExtractStepName(source[starts[slot.Before]:starts[slot.Before+1]])
+		}
+	}
 	origins := meta.Checkouts
 	if meta.CheckoutFragments {
 		origins = slices.Clone(origins)
