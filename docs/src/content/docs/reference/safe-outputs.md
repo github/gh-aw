@@ -1499,7 +1499,7 @@ Agent calls `upload_artifact` with exactly one of `path` (file or directory) or 
 
 Source files must be inside the workspace or the upload staging directory (by default, `/tmp/gh-aw/safeoutputs/upload-artifacts/`). Workspace-relative paths such as `output/chart.png` are copied into staging automatically; absolute workspace paths are also accepted. Absolute paths elsewhere, including `/tmp/gh-aw/agent/`, are rejected with `path is outside allowed source roots`. Copy those files into the workspace before calling the tool. JSON path values are literal; shell variables are not expanded.
 
-`filters` selects files already in staging. Before checking `allowed-paths`, the uploader resolves each file's path relative to the staging directory, including files copied from the workspace. These patterns restrict uploads; they do not authorize additional source directories.
+`filters` selects files already in staging. The uploader resolves each file's path before matching `allowed-paths` patterns against the staging-relative path. This also applies to files copied from the workspace. These patterns restrict uploads; they do not authorize additional source directories.
 
 The repository's `artifact_retention_days` setting in `aw.json`, or the
 `GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS` Actions variable when that setting is

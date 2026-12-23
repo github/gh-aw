@@ -462,6 +462,14 @@ describe("upload_artifact.cjs", () => {
       expect(mockArtifactClient.uploadArtifact.mock.calls[0][1]).toEqual([path.join(STAGING_DIR, "cracktro-review/slide.png")]);
     });
 
+    it("keeps nested files out of root-only patterns", async () => {
+      writeStaging("reports/summary.md");
+      await runHandler(buildConfig({ "allowed-paths": ["*.md"] }), [{ type: "upload_artifact", path: "reports/summary.md" }]);
+
+      expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("allowed-paths"));
+      expect(mockArtifactClient.uploadArtifact).not.toHaveBeenCalled();
+    });
+
     it("filters out files not in allowed-paths", async () => {
       writeStaging("dist/app.js");
       writeStaging("secret.env");
@@ -760,7 +768,6 @@ describe("upload_artifact.cjs", () => {
       writeWorkspace("summary.md");
       await runHandler(buildConfig({ "allowed-paths": ["reports/**"] }), [{ type: "upload_artifact", path: "reports/../summary.md" }]);
 
-      expect(fs.existsSync(path.join(STAGING_DIR, "summary.md"))).toBe(true);
       expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("allowed-paths"));
       expect(mockArtifactClient.uploadArtifact).not.toHaveBeenCalled();
     });

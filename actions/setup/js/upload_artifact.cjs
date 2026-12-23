@@ -128,9 +128,10 @@ function resolveTemporaryArtifactId(message) {
  */
 function matchesAnyPattern(relPath, patterns, options) {
   if (patterns.length === 0) return false;
+  const globPath = relPath.split(path.sep).join("/");
   return patterns.some(pattern => {
     const regex = globPatternToRegex(pattern, options);
-    return regex.test(relPath);
+    return regex.test(globPath);
   });
 }
 
