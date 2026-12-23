@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-21",
+  "last_updated": "2026-12-23",
   "pending_tasks": [
+    {
+      "file": "cmd/gh-aw/main.go",
+      "created": "2026-12-23",
+      "status": "pending",
+      "issue": "Filed in 2026-12-23 issue (so_gu-Wd4U0QP6L), Task 1. compile --dry-run flag help (line 950) one ~120-word run-on; scanner flags lines 973-977 embed sha256 digests; line 311 'Unlike gh aw upgrade' sentence move next to --fix. Check main_help_text_test.go. Run make fmt. Consolidates the 2026-12-08, 2026-11-23 and 2026-11-12 main.go compile-help entries"
+    },
+    {
+      "file": ".github/workflows/test-quality-sentinel.md",
+      "created": "2026-12-23",
+      "status": "pending",
+      "issue": "Filed in 2026-12-23 issue (so_gu-Wd4U0QP6L), Task 2. Line 5 description says 'on every PR'; triggers are ready_for_review plus /review. Same as 2026-11-25 entry. Recompile after edit. /review also registered by security-review.md (maintainer to confirm overlap)"
+    },
     {
       "file": "pkg/workflow/docker_validation.go",
       "created": "2026-12-21",
