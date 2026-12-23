@@ -161,7 +161,8 @@ jobs:
 		}
 
 		workflowData := &WorkflowData{}
-		err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
+		var err error
+		workflowData.Triggers.RunGating, err = compiler.resolveRunGating(frontmatter, mdFile)
 		if err != nil {
 			t.Fatalf("resolveRunGating failed: %v", err)
 		}
@@ -189,7 +190,8 @@ jobs:
 		}
 
 		workflowData := &WorkflowData{}
-		err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
+		var err error
+		workflowData.Triggers.RunGating, err = compiler.resolveRunGating(frontmatter, mdFile)
 		if err != nil {
 			t.Fatalf("resolveRunGating failed: %v", err)
 		}
@@ -219,7 +221,8 @@ jobs:
 		}
 
 		workflowData := &WorkflowData{}
-		err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
+		var err error
+		workflowData.Triggers.RunGating, err = compiler.resolveRunGating(frontmatter, mdFile)
 		if err != nil {
 			t.Fatalf("resolveRunGating failed: %v", err)
 		}
@@ -247,7 +250,8 @@ func TestResolveRunGatingStopAfterGitHubExpression(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{}
-	err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
+	var err error
+	workflowData.Triggers.RunGating, err = compiler.resolveRunGating(frontmatter, mdFile)
 	if err != nil {
 		t.Fatalf("resolveRunGating failed: %v", err)
 	}

@@ -38,7 +38,8 @@ func TestResolveRunGatingCooldown(t *testing.T) {
 
 			c := NewCompiler()
 			data := &WorkflowData{}
-			err := c.resolveRunGating(frontmatter, data, filepath.Join(t.TempDir(), "cooldown.md"))
+			var err error
+			data.Triggers.RunGating, err = c.resolveRunGating(frontmatter, filepath.Join(t.TempDir(), "cooldown.md"))
 			if tt.errContains != "" {
 				require.ErrorContains(t, err, tt.errContains)
 				return

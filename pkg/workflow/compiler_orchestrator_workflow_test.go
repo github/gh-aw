@@ -205,8 +205,6 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// Verify all sections were extracted
-	assert.NotEmpty(t, workflowData.Triggers.YAML)
-	assert.Contains(t, workflowData.Triggers.YAML, "push")
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.Contains(t, workflowData.Permissions.RenderToYAML(), "contents")
 	assert.NotEmpty(t, workflowData.Concurrency)
@@ -215,8 +213,6 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	assert.Contains(t, workflowData.RunName, "Test Run")
 	assert.NotEmpty(t, workflowData.Env.YAML)
 	assert.Contains(t, workflowData.Env.YAML, "NODE_ENV")
-	assert.NotEmpty(t, workflowData.If)
-	assert.Contains(t, workflowData.If, "github.event_name")
 	assert.NotEmpty(t, workflowData.RunsOn)
 	assert.Contains(t, workflowData.RunsOn, "ubuntu-latest")
 	assert.NotEmpty(t, workflowData.Environment)
@@ -238,12 +234,10 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// All fields should be empty strings when not present
-	assert.Empty(t, workflowData.Triggers.YAML)
 	assert.Empty(t, workflowData.Permissions)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env.YAML)
-	assert.Empty(t, workflowData.If)
 	assert.Empty(t, workflowData.RunsOn)
 	assert.Empty(t, workflowData.Environment)
 	assert.Empty(t, workflowData.Container)
@@ -1473,6 +1467,20 @@ func TestExtractAdditionalConfigurations_WithMergedJobs(t *testing.T) {
 	assert.Contains(t, workflowData.Jobs, "imported-job")
 }
 
+func TestTriggerResultPreservesSourceAndConditionOrder(t *testing.T) {
+	fm := map[string]any{"on": map[string]any{
+		"pull_request": map[string]any{"draft": false, "types": []any{"opened"}},
+	}}
+	data := &WorkflowData{Triggers: triggers.Summarize(fm), If: "github.actor != 'bot'"}
+	data.Triggers.YAML = "on:\n  # Keep this comment\n  pull_request:"
+	result, err := NewCompiler().processOnSectionAndFilters(fm, data, "review.md")
+	require.NoError(t, err)
+	assert.False(t, result.commandGenerated)
+	assert.Equal(t, data.Triggers.YAML, result.summary.YAML)
+	assert.Equal(t, "github.actor != 'bot'", data.If)
+	assert.Regexp(t, `github.actor.*pull_request\.draft.*head\.repo.*pull_request\.stack`, result.condition)
+}
+
 // TestProcessOnSectionAndFilters_BasicFilters tests processOnSectionAndFilters with basic configuration
 func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "on-filters")
@@ -1491,7 +1499,7 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	// Basic validation that processing succeeded
@@ -1517,7 +1525,7 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	// Verify draft filter was processed
@@ -1543,7 +1551,7 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)
@@ -1568,7 +1576,7 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)
@@ -1993,7 +2001,6 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// Verify present sections were extracted
-	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, workflowData.Permissions)
 
 	// Verify missing sections are empty

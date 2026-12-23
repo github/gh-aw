@@ -9,10 +9,9 @@ import (
 // Frontmatter extraction helpers for workflow builder.
 
 // extractYAMLSections extracts YAML configuration sections from frontmatter
-func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
+func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
-	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
 	workflowData.Permissions = extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
@@ -20,13 +19,6 @@ func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData 
 	}
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
 	workflowData.Env.YAML = c.extractTopLevelYAMLSection(frontmatter, "env")
-
-	ifCondition, conclusionCondition, err := c.extractIfCondition(frontmatter)
-	if err != nil {
-		return err
-	}
-	workflowData.If = ifCondition
-	workflowData.Triggers.WorkflowRunFilter = conclusionCondition
 
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
 	if runsOn, ok := frontmatter["runs-on"]; ok {
@@ -38,7 +30,6 @@ func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowData.Environment = c.extractTopLevelYAMLSection(frontmatter, "environment")
 	workflowData.Container = c.extractTopLevelYAMLSection(frontmatter, "container")
 	workflowData.Cache = c.extractTopLevelYAMLSection(frontmatter, "cache")
-	return nil
 }
 
 // resolveEffectiveRunsOn returns the effective top-level runs-on value and whether it
