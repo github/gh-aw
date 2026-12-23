@@ -464,3 +464,65 @@ func TestSpec_PublicAPI_SelectTierRejectsExcludedAnalyzer(t *testing.T) {
 		})
 	}
 }
+
+// TestSpec_PublicAPI_SelectTierExcludedAnalyzersInert derives from Performance
+// tiers and profiling: excluded analyzers become inert stubs, retaining flags.
+func TestSpec_PublicAPI_SelectTierExcludedAnalyzersInert(t *testing.T) {
+	t.Parallel()
+	assert.True(t, linters.IsSlow("rawloginlib"),
+		"the README example places rawloginlib outside the fast tier")
+	for _, tier := range []string{linters.TierFast, linters.TierSlow} {
+		t.Run(tier, func(t *testing.T) {
+			t.Parallel()
+			selected, err := linters.SelectTier(tier, nil)
+			require.NoError(t, err, "select the documented %s tier", tier)
+			excludedCount := 0
+			for _, analyzer := range selected {
+				require.NotNil(t, analyzer, "selected analyzers must remain usable by an analysis driver")
+				if linters.IsSlow(analyzer.Name) == (tier == linters.TierSlow) {
+					continue
+				}
+				excludedCount++
+				t.Run(analyzer.Name, func(t *testing.T) {
+					require.NotNil(t, analyzer.Run, "the excluded analyzer must expose an inert Run")
+					var diagnostics []analysis.Diagnostic
+					pass := &analysis.Pass{
+						Analyzer: analyzer,
+						Report: func(diagnostic analysis.Diagnostic) {
+							diagnostics = append(diagnostics, diagnostic)
+						},
+					}
+					_, err := analyzer.Run(pass)
+					require.NoError(t, err, "excluded analyzer %s must run as an inert stub", analyzer.Name)
+					assert.Empty(t, diagnostics, "excluded analyzer %s must not report diagnostics", analyzer.Name)
+				})
+			}
+			assert.Positive(t, excludedCount, "the %s tier must exclude analyzers from the other tier", tier)
+		})
+	}
+}
+
+// TestSpec_Constants_PerformanceHotThreshold derives from Coverage-aware perf
+// gating: allocation/performance analyzers expose hot-threshold, defaulting to 1.
+func TestSpec_Constants_PerformanceHotThreshold(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		analyzer *analysis.Analyzer
+	}{
+		{name: "appendbytestring", analyzer: appendbytestring.Analyzer},
+		{name: "appendoneelement", analyzer: appendoneelement.Analyzer},
+		{name: "bytesbufferstring", analyzer: bytesbufferstring.Analyzer},
+		{name: "bytescomparestring", analyzer: bytescomparestring.Analyzer},
+		{name: "stringsconcatloop", analyzer: stringsconcatloop.Analyzer},
+		{name: "regexpmatchstringinfunction", analyzer: regexpmatchstringinfunction.Analyzer},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			threshold := tt.analyzer.Flags.Lookup("hot-threshold")
+			require.NotNil(t, threshold, "%s must expose the documented hot-threshold flag", tt.name)
+			assert.Equal(t, "1", threshold.DefValue,
+				"%s must default to findings on any recorded execution", tt.name)
+		})
+	}
+}

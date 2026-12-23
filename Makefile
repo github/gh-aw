@@ -1018,7 +1018,7 @@ patch-github-actions-schema:
 			pkg/workflow/schemas/github-workflow.json > "$$tmpfile" && \
 		mv "$$tmpfile" pkg/workflow/schemas/github-workflow.json
 	@tmpfile=$$(mktemp) && \
-		jq '.definitions.normalJob.properties["cancel-timeout-minutes"] //= {"$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes", "description": "Maximum time to wait for a job to cancel before forcefully terminating it", "oneOf": [{"type": "number"}, {"$ref": "#/definitions/expressionSyntax"}]} | (.definitions.snapshot.oneOf[] | select(.type? == "object").properties.if) //= {"description": "Condition for creating or updating the image", "anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string"}]}' \
+		jq '.definitions.normalJob.properties["cancel-timeout-minutes"] //= {"$$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes", "description": "Maximum time to wait for a job to cancel before forcefully terminating it", "oneOf": [{"type": "number"}, {"$$ref": "#/definitions/expressionSyntax"}]} | (.definitions.snapshot.oneOf[] | select(.type? == "object").properties.if) //= {"description": "Condition for creating or updating the image", "anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string"}]}' \
 			pkg/workflow/schemas/github-workflow.json > "$$tmpfile" && \
 		mv "$$tmpfile" pkg/workflow/schemas/github-workflow.json
 	@cd actions/setup/js && npm run format:schema >/dev/null 2>&1

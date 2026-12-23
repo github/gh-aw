@@ -158,6 +158,32 @@ func TestSpec_PublicAPI_ValidateAbsolutePath(t *testing.T) {
 	}
 }
 
+// TestSpec_PublicAPI_ValidateAbsolutePathControlCharacters derives from Public
+// API / Behavioral contracts: paths containing any unicode.IsControl character
+// must be rejected, including non-ASCII control characters.
+func TestSpec_PublicAPI_ValidateAbsolutePathControlCharacters(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		control string
+	}{
+		{name: "NUL", control: "\x00"},
+		{name: "tab", control: "\t"},
+		{name: "newline", control: "\n"},
+		{name: "carriage return", control: "\r"},
+		{name: "delete", control: "\x7f"},
+		{name: "Unicode next line", control: "\u0085"},
+		{name: "Unicode application program command", control: "\u009f"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "before"+tt.control+"after")
+			_, err := fileutil.ValidateAbsolutePath(path)
+			assert.Error(t, err, "absolute paths containing %s must be rejected", tt.name)
+		})
+	}
+}
+
 // TestSpec_PublicAPI_ResolvePathWithinBase covers the Public API contract for
 // ancestor symlinks, absolute results, containment, and nonexistent suffixes.
 func TestSpec_PublicAPI_ResolvePathWithinBase(t *testing.T) {
@@ -335,6 +361,33 @@ func TestSpec_PublicAPI_FileExists(t *testing.T) {
 		t.Parallel()
 		assert.False(t, fileutil.FileExists(filepath.Join(dir, "nonexistent.txt")), "FileExists should return false for non-existent path")
 	})
+}
+
+// TestSpec_PublicAPI_FileExistsSymlinks derives from Public API / Functions:
+// FileExists follows symlinks and accepts existing entries that are not directories.
+func TestSpec_PublicAPI_FileExistsSymlinks(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.txt")
+	require.NoError(t, os.WriteFile(file, []byte("specification fixture"), 0o600),
+		"create the regular file target")
+	for _, tt := range []struct {
+		name   string
+		target string
+		want   bool
+	}{
+		{name: "file target", target: file, want: true},
+		{name: "directory target", target: dir, want: false},
+		{name: "missing target", target: filepath.Join(dir, "missing.txt"), want: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			link := filepath.Join(t.TempDir(), "link")
+			require.NoError(t, os.Symlink(tt.target, link), "create the %s symlink", tt.name)
+			assert.Equal(t, tt.want, fileutil.FileExists(link),
+				"FileExists must follow the symlink and classify its %s", tt.name)
+		})
+	}
 }
 
 // TestSpec_PublicAPI_DirExists validates the documented behavior:
