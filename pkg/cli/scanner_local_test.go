@@ -147,6 +147,7 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+
 	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	zizmor := installTestScanner(t, dir, "zizmor", "zizmor 1.33.1")
@@ -200,6 +201,19 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	zizmorCmd, _, zizmorArgs, err = buildZizmorCommand([]string{filepath.Join(gitRoot, "README.md")})
 	if err != nil || zizmorCmd.Path != docker || !strings.Contains(strings.Join(zizmorArgs, " "), ZizmorImage) {
 		t.Fatalf("docker zizmor command: %v, %v, %v", zizmorCmd, zizmorArgs, err)
+	}
+}
+
+func TestPoutineRejectsInvalidRootForLocalAndDocker(t *testing.T) {
+	for _, trustLocal := range []string{"true", "false"} {
+		t.Run(trustLocal, func(t *testing.T) {
+			t.Setenv(localScannerTrustEnv, trustLocal)
+			for _, root := range []string{"relative/path", filepath.Join(t.TempDir(), "invalid\npath")} {
+				if _, _, err := buildPoutineCommand(root); err == nil {
+					t.Errorf("expected root %q to be rejected", root)
+				}
+			}
+		})
 	}
 }
 

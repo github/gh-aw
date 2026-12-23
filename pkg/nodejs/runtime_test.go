@@ -484,6 +484,29 @@ func TestRelativeTempDir(t *testing.T) {
 	}
 }
 
+func TestHostRejectsTempPathWithControlCharacters(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("TMPDIR is not used for temporary files on this platform")
+	}
+	requireNode(t)
+	tempDir := filepath.Join(t.TempDir(), "invalid\npath")
+	if err := os.Mkdir(tempDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tempDir)
+	rt := newTestRuntime(t, nodejs.Options{})
+	if _, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{}); err == nil {
+		t.Fatal("expected a temporary path with control characters to be rejected")
+	}
+	entries, err := os.ReadDir(tempDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("unexpected staging files: %v", entries)
+	}
+}
+
 func TestHostLaunchKeepsTempPathInArguments(t *testing.T) {
 	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
 		t.Skip("test executable uses a POSIX shell")

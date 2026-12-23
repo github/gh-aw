@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/wireshape"
 )
@@ -506,6 +507,10 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 	nodePath = filepath.Join(nodeDir, nodeName)
+	nodePath, err = fileutil.ValidateExecutablePath(nodePath)
+	if err != nil {
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
 
 	tempDir, err := filepath.EvalSymlinks(os.TempDir())
 	if err != nil {
@@ -515,12 +520,24 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 	if err != nil {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
+	tempDir, err = fileutil.ValidateAbsolutePath(tempDir)
+	if err != nil {
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
 	staging, err := os.MkdirTemp(tempDir, "gh-aw-nodejs-")
 	if err != nil {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 	hostPath := filepath.Join(staging, "host.cjs")
 	workerPath := filepath.Join(staging, "worker.cjs")
+	if _, err := fileutil.ValidateAbsolutePath(staging); err != nil {
+		_ = os.RemoveAll(staging)
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
+	if _, err := fileutil.ValidateAbsolutePath(hostPath); err != nil {
+		_ = os.RemoveAll(staging)
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
 	if err := os.WriteFile(hostPath, hostScript, stagedFilePerm); err != nil {
 		_ = os.RemoveAll(staging)
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
@@ -530,8 +547,8 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 
-	// #nosec G204 -- nodePath is selected by the trusted caller or resolved from PATH;
-	// hostPath and staging are absolute paths created in a private temporary directory.
+	// #nosec G204 -- nodePath is the validated trusted override or the PATH-resolved node;
+	// hostPath and staging are validated absolute paths in a private temporary directory.
 	// The arguments are passed directly without a shell.
 	cmd := exec.Command(nodePath, hostPath, staging)
 	cmd.Dir = staging

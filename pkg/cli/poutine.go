@@ -188,11 +188,15 @@ func withPoutineFindings(err error, stdout string) error {
 // buildPoutineCommand uses a compatible local binary when available, falling
 // back to the pinned Docker image otherwise.
 func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
-	args := []string{"analyze_local", ".", "--format", "json", "--quiet"}
+	gitRoot, err := fileutil.ValidateAbsolutePath(gitRoot)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid git root: %w", err)
+	}
 	if localPath := localScannerPath(context.Background(), "poutine"); localPath != "" {
-		cmd := exec.Command(localPath, args...)
+		// The scanner name is allowlisted by localScannerPath; the command grammar is fixed.
+		cmd := exec.Command(localPath, "analyze_local", ".", "--format", "json", "--quiet")
 		cmd.Dir = gitRoot
-		return cmd, append([]string{localPath}, args...), nil
+		return cmd, cmd.Args, nil
 	}
 
 	volumeMount, err := buildDockerVolumeMount(gitRoot, "/workdir")
@@ -207,19 +211,12 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("docker command not found: %w", err)
 	}
-	dockerArgs := []string{
-		"run",
-		"--rm",
-		"-v", volumeMount,
-		"-w", "/workdir",
-		poutineImageRef,
-	}
-	dockerArgs = append(dockerArgs, args...)
 	// #nosec G204 -- gitRoot comes from git rev-parse, the mount and image
-	// are validated above, and exec.Command does not invoke a shell.
-	cmd := exec.Command(dockerPath, dockerArgs...)
+	// are validated above, docker is resolved by its fixed name, and the grammar is fixed.
+	cmd := exec.Command(dockerPath, "run", "--rm", "-v", volumeMount, "-w", "/workdir",
+		poutineImageRef, "analyze_local", ".", "--format", "json", "--quiet")
 	cmd.Dir = gitRoot
-	return cmd, append([]string{dockerPath}, dockerArgs...), nil
+	return cmd, cmd.Args, nil
 }
 
 // runPoutineOnFile runs the poutine security scanner on a single .lock.yml file using Docker

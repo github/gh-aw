@@ -588,6 +588,24 @@ printf "%s\n" "$@" > "$GH_AW_TEST_UV_ARGS_FILE"
 	}
 }
 
+func TestValidateUvPackagesWithExecutable_RejectsMetacharactersBeforeExec(t *testing.T) {
+	dir := t.TempDir()
+	argsFile := filepath.Join(dir, "args")
+	uvPath := filepath.Join(dir, "uv")
+	if err := os.WriteFile(uvPath, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$GH_AW_TEST_UV_ARGS_FILE\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GH_AW_TEST_UV_ARGS_FILE", argsFile)
+	for _, pkg := range []string{"pkg;whoami", "pkg$(whoami)", "pkg`whoami`", "pkg\nname", " --option"} {
+		if err := NewCompiler().standaloneSteps().validateUvPackagesWithExecutable([]string{pkg}, uvPath); err == nil {
+			t.Errorf("expected package %q to be rejected", pkg)
+		}
+	}
+	if _, err := os.Stat(argsFile); !os.IsNotExist(err) {
+		t.Fatalf("invalid packages must not invoke uv; stat error = %v", err)
+	}
+}
+
 func TestValidateUvPackagesWithExecutable_RejectsUnvalidatedExecutablePath(t *testing.T) {
 	tempDir := t.TempDir()
 	argsFile := filepath.Join(tempDir, "uv-args.txt")
@@ -598,6 +616,7 @@ printf "%s\n" "$@" > "$GH_AW_TEST_UV_ARGS_FILE"
 	if err := os.WriteFile(uvPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("failed to write fake uv executable: %v", err)
 	}
+
 	t.Setenv("GH_AW_TEST_UV_ARGS_FILE", argsFile)
 	t.Chdir(tempDir)
 
