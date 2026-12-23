@@ -1,0 +1,262 @@
+// Package broadparam keeps compiler helpers dependent on just the inputs they use.
+package broadparam
+
+import (
+	_ "embed"
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+
+	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
+)
+
+const workflow = "github.com/github/gh-aw/pkg/workflow"
+
+//go:embed exceptions.txt
+var exceptions string
+
+var Analyzer = analyzerutil.New("broadparam", "pass only the compiler inputs or workflow section a helper needs", run)
+
+var listFailures bool
+
+func init() {
+	Analyzer.Flags.BoolVar(&listFailures, "list", false, "also report recorded functions that can be narrowed now")
+}
+
+func run(pass *analysis.Pass) (any, error) {
+	pkg := pass.Pkg.Path()
+	if pkg == workflow || strings.HasPrefix(pkg, workflow+"/") {
+		check(pass, exceptions, listFailures)
+	}
+	return nil, nil
+}
+
+func check(pass *analysis.Pass, baseline string, list bool) {
+	dir := strings.TrimPrefix(strings.TrimPrefix(pass.Pkg.Path(), workflow), "/")
+	left := make(map[string]bool)
+	for line := range strings.Lines(baseline) {
+		left[strings.TrimSpace(line)] = true
+	}
+	interfaces := interfaceMethods(pass.TypesInfo)
+	for _, file := range pass.Files {
+		name := filepath.Base(pass.Fset.PositionFor(file.Pos(), false).Filename)
+		if strings.HasSuffix(name, "_test.go") || ast.IsGenerated(file) {
+			continue
+		}
+		prefix := path.Join(dir, name) + " "
+		record := func(pos token.Pos, symbol, reason string) {
+			key := prefix + symbol
+			pass.Reportf(pos, "BASELINE %s", key)
+			known := left[key]
+			delete(left, key)
+			if reason != "" && (!known || list) {
+				pass.Reportf(pos, "%s: %s", key, reason)
+			}
+		}
+		owner := "package"
+		literal := 0
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				sig := pass.TypesInfo.Defs[x.Name].Type().(*types.Signature)
+				owner = x.Name.Name
+				if recv := sig.Recv(); recv != nil {
+					owner = strings.TrimPrefix(types.TypeString(recv.Type(), types.RelativeTo(pass.Pkg)), "*") + "." + owner
+				}
+				literal = 0
+				if x.Body != nil {
+					checkFunction(pass.TypesInfo, sig, x.Body, implements(sig, x.Name.Name, interfaces), func(reason string) {
+						record(x.Pos(), owner, reason)
+					})
+				}
+			case *ast.FuncLit:
+				literal++
+				sig := pass.TypesInfo.TypeOf(x).(*types.Signature)
+				checkFunction(pass.TypesInfo, sig, x.Body, false, func(reason string) {
+					record(x.Pos(), fmt.Sprintf("%s.func%d", owner, literal), reason)
+				})
+			case *ast.TypeSpec:
+				if x.Assign.IsValid() {
+					break
+				}
+				if s, ok := pass.TypesInfo.TypeOf(x.Type).Underlying().(*types.Struct); ok {
+					for field := range s.Fields() {
+						if storesBroad(field.Type()) {
+							record(x.Pos(), x.Name.Name+"."+field.Name(), "store only the required inputs, not "+field.Type().String())
+						}
+					}
+				}
+			}
+			return true
+		})
+		// Native and wasm builds see different files.
+		for key := range left {
+			if strings.HasPrefix(key, prefix) {
+				pass.Reportf(file.Pos(), "remove stale broadparam exception: %s", key)
+			}
+		}
+	}
+}
+
+func broad(t types.Type) string {
+	t = types.Unalias(t)
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return ""
+	}
+	name := named.Obj().Name()
+	switch named.Obj().Pkg().Path() {
+	case workflow:
+		switch name {
+		case "Compiler", "resolver", "compilation", "operation":
+			return name
+		}
+	case workflow + "/model":
+		if name == "Workflow" {
+			return name
+		}
+	}
+	return ""
+}
+
+func storesBroad(t types.Type) bool {
+	if broad(t) != "" {
+		return true
+	}
+	switch v := types.Unalias(t).(type) {
+	case *types.Struct:
+		for f := range v.Fields() {
+			if storesBroad(f.Type()) {
+				return true
+			}
+		}
+	case *types.Map:
+		return storesBroad(v.Key()) || storesBroad(v.Elem())
+	case interface{ Elem() types.Type }:
+		return storesBroad(v.Elem())
+	}
+	return false
+}
+
+func interfaceMethods(info *types.Info) map[string][]*types.Interface {
+	methods := make(map[string][]*types.Interface)
+	seen := make(map[*types.Interface]bool)
+	for _, tv := range info.Types {
+		iface, ok := tv.Type.Underlying().(*types.Interface)
+		if !ok || seen[iface] || !iface.IsMethodSet() {
+			continue
+		}
+		seen[iface] = true
+		for m := range iface.Methods() {
+			methods[m.Name()] = append(methods[m.Name()], iface)
+		}
+	}
+	return methods
+}
+
+func implements(sig *types.Signature, name string, methods map[string][]*types.Interface) bool {
+	if r := sig.Recv(); r != nil {
+		for _, iface := range methods[name] {
+			if types.Implements(r.Type(), iface) || types.Implements(types.NewPointer(r.Type()), iface) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func checkFunction(info *types.Info, sig *types.Signature, body *ast.BlockStmt, required bool, record func(string)) {
+	var reasons []string
+	found := false
+	check := func(v *types.Var) {
+		kind := broad(v.Type())
+		if kind == "" {
+			return
+		}
+		found = true
+		if !required {
+			if reason := narrower(info, body, v, kind); reason != "" {
+				reasons = append(reasons, reason)
+			}
+		}
+	}
+	if sig.Recv() != nil {
+		check(sig.Recv())
+	}
+	for v := range sig.Params().Variables() {
+		check(v)
+	}
+	if found {
+		record(strings.Join(reasons, "; "))
+	}
+}
+
+func narrower(info *types.Info, body *ast.BlockStmt, param *types.Var, kind string) string {
+	section := ""
+	for id, stack := range ast.PreorderStack(body, nil) {
+		ident, ok := id.(*ast.Ident)
+		if !ok || info.Uses[ident] != param {
+			continue
+		}
+		var expr ast.Expr = ident
+		for len(stack) > 0 {
+			parent := stack[len(stack)-1]
+			switch p := parent.(type) {
+			case *ast.ParenExpr, *ast.StarExpr:
+				expr = p.(ast.Expr)
+			case *ast.BinaryExpr:
+				if info.TypeOf(p.X) == types.Typ[types.UntypedNil] || info.TypeOf(p.Y) == types.Typ[types.UntypedNil] {
+					break
+				}
+				return ""
+			case *ast.SelectorExpr:
+				sel := info.Selections[p]
+				if p.X != expr || sel == nil || sel.Kind() != types.FieldVal {
+					return ""
+				}
+				field := p.Sel.Name
+				if kind == "Workflow" {
+					if section != "" && section != field {
+						return ""
+					}
+				} else if !inputField(kind, field) {
+					return ""
+				}
+				section = field
+			default:
+				return ""
+			}
+			if parent != expr {
+				break
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+	if section == "" {
+		return "drop unused " + kind + " input"
+	}
+	if kind == "Workflow" {
+		return "pass " + section + " instead of the whole workflow"
+	}
+	return "pass settings, action references, engines, reporter or file inputs instead of " + kind
+}
+
+func inputField(kind, field string) bool {
+	if kind == "compilation" {
+		return field == "settings" || field == "engines" || field == "refs"
+	}
+	switch field {
+	case "worker", "priorManifests", "fileTracker", "activeImports", "workflowReads":
+		return false
+	}
+	return true
+}

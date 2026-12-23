@@ -93,6 +93,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/sprintferrorsnew"
 	"github.com/github/gh-aw/pkg/linters/sprintfint"
 	"github.com/github/gh-aw/pkg/linters/ssljson"
+	"github.com/github/gh-aw/pkg/linters/broadparam"
 	"github.com/github/gh-aw/pkg/linters/stepyaml"
 	"github.com/github/gh-aw/pkg/linters/strconvparseignorederror"
 	"github.com/github/gh-aw/pkg/linters/stringbytesroundtrip"
@@ -136,7 +137,7 @@ type docAnalyzer struct {
 }
 
 // documentedAnalyzers returns the analyzer subpackages documented in the README
-// "Public API > Subpackages" table. The README documents 107 analyzer
+// "Public API > Subpackages" table. The README documents 108 analyzer
 // subpackages (the non-analyzer `internal` helper subpackage is excluded because
 // it exposes no Analyzer).
 //
@@ -226,6 +227,7 @@ func documentedAnalyzers() []docAnalyzer {
 		{"slicemakezerolength", slicemakezerolength.Analyzer},
 		{"sortbasicslices", sortbasicslices.Analyzer},
 		{"sortslice", sortslice.Analyzer},
+		{"broadparam", broadparam.Analyzer},
 		{"stepyaml", stepyaml.Analyzer},
 		{"splitindexzero", splitindexzero.Analyzer},
 		{"splitlinesonnewline", splitlinesonnewline.Analyzer},

@@ -84,6 +84,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/sprintferrorsnew"
 	"github.com/github/gh-aw/pkg/linters/sprintfint"
 	"github.com/github/gh-aw/pkg/linters/ssljson"
+	"github.com/github/gh-aw/pkg/linters/broadparam"
 	"github.com/github/gh-aw/pkg/linters/stepyaml"
 	"github.com/github/gh-aw/pkg/linters/strconvparseignorederror"
 	"github.com/github/gh-aw/pkg/linters/stringbytesroundtrip"
@@ -193,6 +194,7 @@ var allAnalyzers = []*analysis.Analyzer{
 	slicemakezerolength.Analyzer,
 	sortbasicslices.Analyzer,
 	sortslice.Analyzer,
+	broadparam.Analyzer,
 	stepyaml.Analyzer,
 	splitindexzero.Analyzer,
 	splitlinesonnewline.Analyzer,
