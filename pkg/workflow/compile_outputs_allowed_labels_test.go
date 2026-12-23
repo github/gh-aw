@@ -254,6 +254,16 @@ This workflow tests that allowed-labels are passed to safe output jobs.
 	require.Equal(t, []any{"report"}, handlers["create_discussion"]["allowed_labels"])
 	require.Equal(t, []any{"automated"}, handlers["create_pull_request"]["allowed_labels"])
 	require.Equal(t, "Ideas", handlers["close_discussion"]["required_category"])
+
+	empty := strings.NewReplacer("[bug, enhancement]", "[]", "[report]", "[]", "[automated]", "[]").Replace(testContent)
+	require.NoError(t, os.WriteFile(testFile, []byte(empty), 0644))
+	require.NoError(t, compiler.CompileWorkflow(testFile))
+	lockBytes, err = os.ReadFile(lockFile)
+	require.NoError(t, err)
+	handlers = extractHandlerConfig(t, string(lockBytes))
+	for _, action := range []string{"create_issue", "create_discussion", "create_pull_request"} {
+		require.Equal(t, []any{}, handlers[action]["allowed_labels"], action)
+	}
 }
 
 func TestAllowedLabelsInSafeOutputsConfig(t *testing.T) {

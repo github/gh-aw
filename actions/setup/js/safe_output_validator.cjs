@@ -183,11 +183,13 @@ function validateMaxCount(envValue, configDefault, fallbackDefault = 1) {
  */
 function filterAgentLabels(labels, allowedLabels) {
   if (!Array.isArray(labels)) return [];
-  if (!allowedLabels?.length) return labels;
+  if (allowedLabels === undefined) return labels;
 
   return labels.flatMap(label => {
-    const result = validateLabels([label], allowedLabels);
-    if (result.value) return result.value;
+    if (allowedLabels.length) {
+      const result = validateLabels([label], allowedLabels);
+      if (result.value) return result.value;
+    }
     core.info(`Skipping agent label ${JSON.stringify(sanitizeLabelContent(String(label)))} under allowed-labels`);
     return [];
   });

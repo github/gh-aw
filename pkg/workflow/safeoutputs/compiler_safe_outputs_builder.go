@@ -116,6 +116,14 @@ func (b *handlerConfigBuilder) AddStringSlice(key string, value []string) *handl
 	return b
 }
 
+// An explicit empty creation allowlist permits no agent labels; omission allows any.
+func (b *handlerConfigBuilder) AddCreateAllowedLabels(labels []string) *handlerConfigBuilder {
+	if labels != nil {
+		b.config["allowed_labels"] = labels
+	}
+	return b
+}
+
 // AddMapSlice adds a slice of string maps field only if the slice is not empty.
 // Useful for structured list fields such as allowed-transitions.
 func (b *handlerConfigBuilder) AddMapSlice(key string, value []map[string]string) *handlerConfigBuilder {

@@ -23,7 +23,7 @@ var createDiscussionHandler = staticSafeOutput[model.CreateDiscussionsConfig]{
 			AddIfNotEmpty("title_prefix", c.TitlePrefix).
 			AddIfPositive("min_body_length", c.MinBodyLength).
 			AddStringSlice("labels", c.Labels).
-			AddStringSlice("allowed_labels", c.AllowedLabels).
+			AddCreateAllowedLabels(c.AllowedLabels).
 			AddStringSlice("allowed_repos", c.AllowedRepos).
 			// entity-specific env key name per shared CloseOlderConfig field (see the create_issue handler in safe_outputs_handler_registry_issues.go)
 			AddTemplatableBool("close_older_discussions", c.Enabled).

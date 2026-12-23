@@ -2986,7 +2986,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 2. **Temporary ID Resolution**: References to temporary IDs in issue bodies MUST be recognized in ordinary Markdown form and in Markdown-escaped or partially escaped forms, including `#aw_track1`, `\#aw_track1`, `#aw\_track1`, and `\#aw\_track1`. Implementations MUST remove only backslash escapes immediately preceding `#` or `_` for lookup and replacement, then replace resolved references with the actual resource numbers. Unresolved references and malformed identifiers MUST remain unchanged. Implementations MUST require a complete valid identifier and MUST NOT replace a valid prefix within a longer or malformed identifier.
 3. **Parent Linking**: When `parent` specified, tasklist entry added to parent issue.
 4. **Label Validation**: Labels must exist in repository; non-existent labels cause failure.
-4a. **Agent Label Filtering**: When `allowed-labels` is non-empty, each agent-supplied label MUST be evaluated independently against the configured exact names and simple glob patterns. Matching labels MUST be retained; unmatched labels MUST be logged and skipped. An item MUST continue processing, including when no agent-supplied labels match. Workflow-configured labels and labels added by the framework MUST remain unaffected. When `allowed-labels` is omitted or empty, agent-supplied labels MUST retain the prior unrestricted behavior. The same filtering MUST apply to staged previews.
+4a. **Agent Label Filtering**: When `allowed-labels` is configured, each agent-supplied label MUST be evaluated independently against the configured exact names and simple glob patterns. Matching labels MUST be retained; unmatched labels MUST be logged and skipped. Creation MUST continue even when no agent labels match. Workflow and framework labels MUST remain unaffected. An empty list permits no agent labels; omission permits any. The same filtering MUST apply to staged previews.
 5. **Issue Field Validation**: Field names/values must match configured repository issue fields; invalid values return actionable errors.
 6. **Cross-Repository**: The effective issue repository MUST match the default `target-repo` or a pattern in `allowed-repos`.
 7. **Temporary ID collision norm**: A temporary ID (`aw_*`) is workflow-run scoped and MUST map to exactly one created object. Reusing the same temporary ID for a different target object in the same run MUST be rejected as ambiguous (`E005`). Reuse that references the same previously-created object is allowed and MUST resolve deterministically to the first mapping.
@@ -3012,7 +3012,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 - `close-older-issues`: Close previous workflow issues
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
-- `allowed-labels`: Optional exact-name and simple-glob allowlist applied only to agent-supplied labels; omitted or empty means unrestricted agent labels
+- `allowed-labels`: Optional exact-name and simple-glob allowlist applied only to agent-supplied labels
 - `footer`: Footer override
 - `staged`: Staged mode override
 
@@ -3408,7 +3408,7 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 15. **Transport Integrity**: Patch/bundle application and publication MUST satisfy the shared [transport integrity requirements](#patch-and-bundle-transport-integrity-requirements).
 16. **Bundle Git Operations**: Bundle inspection and prerequisite recovery MUST satisfy [BGO-001–003 and BGO-008](#bundle-git-operations-and-validation-baselines). Optional unsigned push baselines (BGO-004–007) apply only to `push_to_pull_request_branch`.
 17. **Review-First Merge Gate**: Auto-merge MUST satisfy [WTD4](#105-warn-mode-threat-detection-failure-policy) for both detection caution and protected-files `request-review` requirements, regardless of whether `REQUEST_CHANGES` succeeds. A failed required `REQUEST_CHANGES` review, including rejection because the authenticated bot authored the pull request, MUST leave auto-merge disabled and emit guidance requiring an independent reviewer. Implementations MUST NOT downgrade the only blocking review to `COMMENT` and continue into auto-merge.
-18. **Agent Label Filtering**: When `allowed-labels` is non-empty, each agent-supplied label MUST be evaluated independently against the configured exact names and simple glob patterns. Matching labels MUST be retained; unmatched labels MUST be logged and skipped. Pull request creation MUST continue even when no agent-supplied labels match. Workflow-configured labels and labels added by the framework, including threat-detection labels, MUST remain unaffected. When `allowed-labels` is omitted or empty, agent-supplied labels MUST retain the prior unrestricted behavior. Staged previews MUST report the filtered label set. If pull request creation uses a configured fallback issue, the fallback MUST apply the same filtering to agent-supplied labels.
+18. **Agent Label Filtering**: Apply the same `allowed-labels` rules as `create_issue`, including for agent labels carried over to fallback issues. Framework labels, including threat-detection labels, MUST remain unaffected. Staged previews MUST report the filtered label set.
 
 **Configuration Parameters**:
 
@@ -4098,7 +4098,6 @@ authoritative credential, resource, typed-input, staging, and migration contract
 - `footer`: Footer override
 - `staged`: Staged mode override
 - `allow-body`: Controls whether the agent MAY include a closing comment body. When set to `false`, the handler MUST NOT post a closing comment; any `body` field emitted by the agent SHALL be discarded and the implementation MUST log a warning if a non-empty value was discarded. The `body` field MUST be removed from the MCP tool's `required` array at compile time and the tool description MUST be amended with the constraint "Closing comments are disabled: do not include a body field." Defaults to `true`.
-- `required-category`: Optional exact category ID, or case-insensitive category name or slug that MUST match before closing
 
 **Security Requirements**:
 
@@ -4265,7 +4264,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
 4. **Cross-Repository**: When `target-repo` is configured, creates in that repository (must be in `allowed-repos`).
 5. **Temporary ID Support**: Supports `temporary_id` field for referencing before creation.
 6. **Body Length Guard**: When `min-body-length` is configured, discussion creation is rejected if the body is shorter than the configured minimum.
-7. **Agent Label Filtering**: When `allowed-labels` is non-empty, each agent-supplied label MUST be evaluated independently against the configured exact names and simple glob patterns. Matching labels MUST be retained; unmatched labels MUST be logged and skipped. Discussion creation MUST continue even when no agent-supplied labels match. Workflow-configured labels and labels added by the framework MUST remain unaffected. When `allowed-labels` is omitted or empty, agent-supplied labels MUST retain the prior unrestricted behavior. Staged previews MUST report the filtered label set.
+7. **Agent Label Filtering**: Apply the same `allowed-labels` rules as `create_issue`. Staged previews MUST report the filtered label set.
 
 **Configuration Parameters**:
 
@@ -4431,12 +4430,13 @@ Conformance tests MUST cover both handlers, fixed/default/explicit-triggering/wi
 5. **Cross-Repository**: When `target-repo` is configured, operates on that repository (must be in `allowed-repos`).
 6. **Body Suppression**: When `allow-body` is `false`, the handler MUST NOT post a closing comment. Any `body` value provided by the agent SHALL be discarded before the close operation is executed. The implementation MUST log a warning if a non-empty `body` value was discarded.
 7. **Required Category**: When `required-category` is configured, the handler MUST resolve the discussion category and require either an exact category ID match or a case-insensitive match against the category name or slug. A mismatch MUST fail before posting a closing comment or changing discussion state, including in staged mode. The handler MUST obtain the category ID, name, and slug when validating the requirement.
-8. **Pre-Authorization Preview**: When `required-category` is configured, the safe-output manager MUST perform this read-only category validation before external authorization. A failed validation MUST prevent authorization and mutation.
+8. **Staged Preview**: When `required-category` is configured, a protected staged preview MUST validate the category without requesting external authorization or mutating the discussion.
 
 **Configuration Parameters**:
 
 - `max`: Operation limit (default: 1)
 - `target`: `"triggering"` (default), a fixed discussion number, or `"*"` for agent-selected discussions
+- `required-category`: Optional exact category ID, or case-insensitive category name or slug that MUST match before closing
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
 - `footer`: Footer override
@@ -4449,7 +4449,7 @@ Conformance tests MUST cover both handlers, fixed/default/explicit-triggering/wi
 - Discussion number MUST be validated as a positive integer belonging to the target repository
 - Cross-repository targets MUST be validated against the `allowed-repos` allowlist
 - The `reason` field MUST be validated against the allowed enum values before submission
-- When `required-category` is configured, category validation MUST occur before commenting, closing, or external authorization
+- When `required-category` is configured, category validation MUST occur before commenting or closing
 - Category mismatch MUST fail closed and MUST NOT cause a closing comment or discussion mutation
 
 **Required Permissions**:
@@ -9098,7 +9098,7 @@ safe-outputs:
   create-pull-request fallback-issue behavior.
 - **Added**: `close_discussion.required-category` semantics requiring an exact
   category ID or case-insensitive category name/slug match before commenting or
-  closing, including staged validation and read-only pre-authorization checks.
+  closing, including read-only staged validation.
 - **Preserved**: Existing target authorization, sanitization, repository
   authorization, permission, staging, and failure-handling requirements.
 

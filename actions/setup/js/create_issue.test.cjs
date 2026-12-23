@@ -616,6 +616,12 @@ describe("create_issue", () => {
       expect(mockGithub.rest.issues.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ labels: ["workflow"] }));
     });
 
+    it("keeps only workflow labels for an explicit empty allowlist", async () => {
+      const handler = await main({ labels: ["workflow"], allowed_labels: [] });
+      await handler({ title: "Report", labels: ["bug"] });
+      expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ labels: ["workflow"] }));
+    });
+
     it("should merge message labels with config labels", async () => {
       const handler = await main({
         labels: ["config-label"],

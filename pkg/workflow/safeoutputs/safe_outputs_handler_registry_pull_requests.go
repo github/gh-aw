@@ -444,7 +444,7 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *model.SafeOutputsConfig, c *m
 		AddIfNotEmpty("title_prefix", c.TitlePrefix).
 		AddIfNotEmpty("body_footer", c.BodyFooter).
 		AddTemplatableStringSlice("labels", c.Labels).
-		AddStringSlice("allowed_labels", c.AllowedLabels).
+		AddCreateAllowedLabels(c.AllowedLabels).
 		AddStringSlice("fallback_labels", c.FallbackLabels).
 		AddTemplatableStringSlice("reviewers", c.Reviewers).
 		AddTemplatableStringSlice("team_reviewers", c.TeamReviewers).

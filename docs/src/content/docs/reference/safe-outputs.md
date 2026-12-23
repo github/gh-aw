@@ -290,7 +290,7 @@ In [staged mode](#staged-mode), no steering issue is created because staged runs
 
 ### Issue Creation (`create-issue:`)
 
-For `create-issue`, `create-discussion`, and `create-pull-request`, `allowed-labels` limits only labels requested by the agent. Names and patterns such as `team-*` are supported. The action logs and skips unmatched labels, but still creates the item even if none match. Workflow labels and labels added by gh-aw are always kept. The same filter applies to staged previews and to agent labels carried over to a fallback issue. Omit `allowed-labels` to allow any agent label.
+For `create-issue`, `create-discussion`, and `create-pull-request`, `allowed-labels` limits only labels requested by the agent. Names and patterns such as `team-*` are supported. The action logs and skips unmatched labels, but still creates the item even if none match. Workflow labels and labels added by gh-aw are always kept. The same filter applies to staged previews and to agent labels carried over to a fallback issue. Omit `allowed-labels` to allow any agent label, or set `allowed-labels: []` to allow none.
 
 Creates GitHub issues based on workflow output.
 
