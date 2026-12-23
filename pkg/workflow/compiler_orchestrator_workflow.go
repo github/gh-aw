@@ -324,6 +324,7 @@ func formatMemoryError(ctx *workflowBuildContext, err error) error {
 }
 
 type resolutionResults struct {
+	safeOutputs *safeOutputResult
 	jobs        jobSettings
 	env         model.WorkflowEnv
 	checkout    checkout.Resolved
@@ -347,6 +348,10 @@ type resolutionResults struct {
 }
 
 func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowData {
+	if result := r.safeOutputs; result != nil {
+		data.SafeOutputs = result.config
+		return data
+	}
 	if t := r.triggers; t != nil {
 		data.Triggers = t.summary
 		data.If = t.condition
@@ -681,7 +686,7 @@ func mergeWorkflowEnv(frontmatter map[string]any, importsResult *parser.ImportsR
 }
 
 // extractAdditionalConfigurations extracts jobs and safe-outputs configurations
-func (c *resolver) extractAdditionalConfigurations( //nolint:largefunc // Existing orchestration phase remains centralized; this change only adds SDK validation state.
+func (c *resolver) extractAdditionalConfigurations(
 	frontmatter map[string]any,
 	markdownDir string,
 	workflowData *WorkflowData,
@@ -701,101 +706,11 @@ func (c *resolver) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	}
 	workflowData.Jobs = mergedJobs
 
-	// Use the already extracted output configuration
-	workflowData.SafeOutputs = safeOutputs
-
-	// Reuse the already-decoded top-level safe-jobs when merging imported/included jobs.
-	var topSafeJobs map[string]*SafeJobConfig
-	if workflowData.SafeOutputs != nil {
-		topSafeJobs = workflowData.SafeOutputs.Jobs
-	}
-
-	// Process @include directives to extract additional safe-outputs configurations
-	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.getSharedImportCache())
+	result, err := c.resolveSafeOutputs(workflowData, markdownDir, markdown, importsResult, safeOutputs)
 	if err != nil {
-		return fmt.Errorf("failed to expand includes for safe-outputs: %w", err)
-	}
-
-	// Combine imported safe-outputs with included safe-outputs
-	var allSafeOutputsConfigs []string
-	if importsResult != nil {
-		allSafeOutputsConfigs = append(allSafeOutputsConfigs, ExtractImportedSafeOutputs(importsResult.Frontmatters)...)
-	}
-	if len(includedSafeOutputsConfigs) > 0 {
-		allSafeOutputsConfigs = append(allSafeOutputsConfigs, includedSafeOutputsConfigs...)
-	}
-
-	// Merge safe-jobs from all safe-outputs configurations (imported and included)
-	includedSafeJobs, err := c.mergeSafeJobsFromIncludedConfigs(topSafeJobs, allSafeOutputsConfigs)
-	if err != nil {
-		return fmt.Errorf("failed to merge safe-jobs from includes: %w", err)
-	}
-
-	// Merge app configuration from included safe-outputs configurations
-	includedApp, err := c.mergeAppFromIncludedConfigs(workflowData.SafeOutputs, allSafeOutputsConfigs)
-	if err != nil {
-		return fmt.Errorf("failed to merge app from includes: %w", err)
-	}
-
-	// Ensure SafeOutputs exists and populate the Jobs field with merged jobs
-	if workflowData.SafeOutputs == nil && len(includedSafeJobs) > 0 {
-		workflowData.SafeOutputs = &SafeOutputsConfig{}
-	}
-	// Always use the merged includedSafeJobs as it contains both main and imported jobs
-	if workflowData.SafeOutputs != nil && len(includedSafeJobs) > 0 {
-		workflowData.SafeOutputs.Jobs = includedSafeJobs
-	}
-
-	// Populate the App field if it's not set in the top-level workflow but is in an included config
-	if workflowData.SafeOutputs != nil && !workflowData.SafeOutputs.TokenBroker && workflowData.SafeOutputs.GitHubApp == nil && includedApp != nil {
-		workflowData.SafeOutputs.GitHubApp = includedApp
-	}
-
-	mergedSafeOutputs, err := c.MergeSafeOutputs(workflowData.SafeOutputs, allSafeOutputsConfigs, nil)
-	if err != nil {
-		return fmt.Errorf("failed to merge safe-outputs from imports: %w", err)
-	}
-	workflowData.SafeOutputs = mergedSafeOutputs
-	if err := c.attachConnectorInputSchemas(workflowData); err != nil {
 		return err
 	}
-	if workflowData.SafeOutputs == nil && workflowData.EffectiveTools().Memory.Ledger != nil && workflowData.EffectiveTools().Memory.Ledger.Enabled() {
-		workflowData.SafeOutputs = &SafeOutputsConfig{}
-	}
-
-	// Apply default threat detection when safe-outputs came entirely from imports/includes
-	// (i.e. the main frontmatter has no safe-outputs: section). In this case the merge
-	// produces a non-nil SafeOutputs but leaves ThreatDetection nil, which would suppress
-	// the detection gate on the safe_outputs job. Mirroring the behaviour of
-	// extractSafeOutputsConfig for direct frontmatter declarations, we enable detection by
-	// default unless any imported config explicitly sets threat-detection: false.
-	if safeOutputs == nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection == nil {
-		if !isThreatDetectionExplicitlyDisabledInConfigs(allSafeOutputsConfigs) {
-			orchestratorWorkflowLog.Print("Applying default threat-detection for safe-outputs assembled from imports/includes")
-			workflowData.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
-		}
-	}
-
-	// Force-disable threat detection during parse only for authored/imported
-	// features.samples: true; host --use-samples is bound at compile time so
-	// parsed WorkflowData remains reusable by non-samples compilers.
-	if workflowData.WorkflowPolicy.SamplesEnabled() && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
-		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled")
-		workflowData.SafeOutputs.ThreatDetection = nil
-	}
-
-	// Auto-inject create-issues if safe-outputs is configured but has no non-builtin outputs.
-	// This ensures every workflow with safe-outputs has at least one meaningful action handler.
-	applyDefaultCreateIssue(workflowData)
-	if err := resolveDraftIssueStatus(workflowData); err != nil {
-		return err
-	}
-	if err := c.applyRepoSafeOutputAuthorization(workflowData); err != nil {
-		return err
-	}
-	if err := resolveWorkflowSafeOutputAuthorizationsForMode(workflowData, c.dryRun); err != nil {
-		return err
-	}
+	applyResolutionResults(workflowData, &resolutionResults{safeOutputs: result})
 
 	// Apply the top-level github-app as a fallback for all nested github-app token minting operations.
 	// This runs last so that all section-specific configurations have been resolved first.
@@ -819,6 +734,97 @@ func (c *resolver) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	}
 
 	return nil
+}
+
+type safeOutputResult struct {
+	config *SafeOutputsConfig
+}
+
+func (c *resolver) resolveSafeOutputs(data *WorkflowData, markdownDir, markdown string, importsResult *parser.ImportsResult, safeOutputs *SafeOutputsConfig) (*safeOutputResult, error) {
+	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.getSharedImportCache())
+	if err != nil {
+		return nil, fmt.Errorf("failed to expand includes for safe-outputs: %w", err)
+	}
+
+	// Combine imported safe-outputs with included safe-outputs
+	var allSafeOutputsConfigs []string
+	if importsResult != nil {
+		allSafeOutputsConfigs = ExtractImportedSafeOutputs(importsResult.Frontmatters)
+	}
+	allSafeOutputsConfigs = append(allSafeOutputsConfigs, includedSafeOutputsConfigs...)
+	outputs, err := c.mergeSafeOutputSettings(safeOutputs, allSafeOutputsConfigs)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.attachConnectorInputSchemas(outputs, data.Connectors.Resolved); err != nil {
+		return nil, err
+	}
+	tools := data.EffectiveTools()
+	if outputs == nil && tools.Memory.Ledger != nil && tools.Memory.Ledger.Enabled() {
+		outputs = &SafeOutputsConfig{}
+	}
+
+	// Apply default threat detection when safe-outputs came entirely from imports/includes
+	// (i.e. the main frontmatter has no safe-outputs: section). In this case the merge
+	// produces a non-nil SafeOutputs but leaves ThreatDetection nil, which would suppress
+	// the detection gate on the safe_outputs job. Mirroring the behaviour of
+	// extractSafeOutputsConfig for direct frontmatter declarations, we enable detection by
+	// default unless any imported config explicitly sets threat-detection: false.
+	if safeOutputs == nil && outputs != nil && outputs.ThreatDetection == nil {
+		if !isThreatDetectionExplicitlyDisabledInConfigs(allSafeOutputsConfigs) {
+			orchestratorWorkflowLog.Print("Applying default threat-detection for safe-outputs assembled from imports/includes")
+			outputs.ThreatDetection = &ThreatDetectionConfig{}
+		}
+	}
+
+	// Force-disable threat detection during parse only for authored/imported
+	// features.samples: true; host --use-samples is bound at compile time so
+	// parsed WorkflowData remains reusable by non-samples compilers.
+	if data.WorkflowPolicy.SamplesEnabled() && outputs != nil && outputs.ThreatDetection != nil {
+		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled")
+		outputs.ThreatDetection = nil
+	}
+
+	outputs = applyDefaultCreateIssue(outputs, data.WorkflowID, tools)
+	if err := resolveDraftIssueStatus(outputs, data.WorkflowPolicy.MainFeatures); err != nil {
+		return nil, err
+	}
+	if err := c.applyRepoSafeOutputAuthorization(outputs); err != nil {
+		return nil, err
+	}
+	if err := resolveWorkflowSafeOutputAuthorizationsForMode(outputs, tools, c.dryRun); err != nil {
+		return nil, err
+	}
+	return &safeOutputResult{config: outputs}, nil
+}
+
+func (c *resolver) mergeSafeOutputSettings(outputs *SafeOutputsConfig, configs []string) (*SafeOutputsConfig, error) {
+	var topJobs map[string]*SafeJobConfig
+	if outputs != nil {
+		topJobs = outputs.Jobs
+	}
+	jobs, err := c.mergeSafeJobsFromIncludedConfigs(topJobs, configs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to merge safe-jobs from includes: %w", err)
+	}
+	app, err := c.mergeAppFromIncludedConfigs(outputs, configs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to merge app from includes: %w", err)
+	}
+	if len(jobs) > 0 {
+		if outputs == nil {
+			outputs = &SafeOutputsConfig{}
+		}
+		outputs.Jobs = jobs
+	}
+	if outputs != nil && !outputs.TokenBroker && outputs.GitHubApp == nil {
+		outputs.GitHubApp = app
+	}
+	merged, err := c.MergeSafeOutputs(outputs, configs, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to merge safe-outputs from imports: %w", err)
+	}
+	return merged, nil
 }
 
 func ensureOnMap(frontmatter map[string]any) map[string]any {

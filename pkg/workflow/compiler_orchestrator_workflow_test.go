@@ -1400,6 +1400,27 @@ func TestMergeJobsFromImports_EmptyEntries(t *testing.T) {
 	assert.Contains(t, result, "job-2")
 }
 
+func TestResolveSafeOutputsBeforeAssembly(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{WorkflowID: "triage"}
+	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{
+		{Frontmatter: map[string]any{"safe-outputs": map[string]any{"create-pull-request": map[string]any{}}}},
+	}}
+	result, err := compiler.resolveSafeOutputs(data, t.TempDir(), "", imports, nil)
+	require.NoError(t, err)
+	require.Nil(t, data.SafeOutputs)
+	require.NotNil(t, result.config)
+	assert.NotNil(t, result.config.CreatePullRequests)
+	assert.NotNil(t, result.config.ThreatDetection)
+	assert.Nil(t, result.config.CreateIssues)
+
+	defaults, err := compiler.resolveSafeOutputs(data, t.TempDir(), "", nil, nil)
+	require.NoError(t, err)
+	require.Nil(t, data.SafeOutputs)
+	require.NotNil(t, defaults.config.CreateIssues)
+	assert.Equal(t, "[triage]", defaults.config.CreateIssues.TitlePrefix)
+}
+
 // TestExtractAdditionalConfigurations_WithSafeOutputs tests safe-outputs extraction
 func TestExtractAdditionalConfigurations_WithSafeOutputs(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "safe-outputs-config")

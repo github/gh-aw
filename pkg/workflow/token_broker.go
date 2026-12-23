@@ -97,7 +97,14 @@ func validateTokenBrokerGitHubConfig(data *WorkflowData) error {
 			return fmt.Errorf("tools.github.token-broker: true requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 		}
 	}
-	if usesTokenBrokerSafeOutputs(data) && (data.SafeOutputs.GitHubApp != nil || data.SafeOutputs.GitHubToken != "") {
+	if data == nil {
+		return nil
+	}
+	return validateSafeOutputTokenBroker(data.SafeOutputs)
+}
+
+func validateSafeOutputTokenBroker(outputs *SafeOutputsConfig) error {
+	if outputs != nil && outputs.TokenBroker && (outputs.GitHubApp != nil || outputs.GitHubToken != "") {
 		return errors.New("safe-outputs.token-broker: true is mutually exclusive with github-app and github-token; choose one credential source")
 	}
 	return nil

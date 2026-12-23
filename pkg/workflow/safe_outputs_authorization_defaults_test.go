@@ -92,13 +92,11 @@ func TestSafeOutputAuthorizationRepoStagingAndValidation(t *testing.T) {
 	compiler.repoConfig = &RepoConfig{SafeOutputAuthorization: &SafeOutputAuthorization{FromEnvironment: true}}
 	config := authorizationTestConfig(t, map[string]any{"staged": true, "add-comment": map[string]any{}})
 	data := &WorkflowData{SafeOutputs: config}
-	require.NoError(t, compiler.applyRepoSafeOutputAuthorization(data))
+	require.NoError(t, compiler.applyRepoSafeOutputAuthorization(config))
 	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 	require.Equal(t, "staged", config.AuthorizationCoverage["add_comment"])
 	require.NotContains(t, safeoutputs.ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
-	empty := &WorkflowData{}
-	require.NoError(t, compiler.applyRepoSafeOutputAuthorization(empty))
-	require.Nil(t, empty.SafeOutputs, "repository policy must not enable outputs")
+	require.NoError(t, compiler.applyRepoSafeOutputAuthorization(nil))
 	for _, raw := range []string{"false", "null", `"true"`, `{}`, `{"endpoint":"http://insecure.example","audience":"a"}`, `{"endpoint":"https://example.test","audience":"a","from_environment":true}`} {
 		document := []byte(`{"safe_output_authorization":` + raw + `}`)
 		var config RepoConfig
