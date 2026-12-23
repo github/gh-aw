@@ -21,7 +21,7 @@ const safeOutputsConfigLine = lock.match(/^\s+GH_AW_SAFE_OUTPUTS_CONFIG: (".+")$
 const handlerConfigLine = lock.match(/^\s+GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: (".+")$/m);
 const compiledCloseConfig = JSON.parse(JSON.parse(handlerConfigLine[1])).close_issue;
 const configLine = lock.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: (".+")$/m);
-const config = parseCopilotSDKToolConfig(JSON.parse(configLine[1]));
+const config = parseCopilotSDKToolConfig(configLine ? JSON.parse(configLine[1]) : undefined);
 const onPermission = buildCopilotSDKPermissionHandler(config.permissions, () => {
   throw new Error("The scanner must not rely on unrestricted permission approval");
 });
