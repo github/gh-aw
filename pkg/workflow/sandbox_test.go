@@ -362,8 +362,8 @@ func TestEnsureCacheMemoryWritePaths(t *testing.T) {
 		},
 	}
 
-	applySandboxCacheMemoryWritePaths(data, cacheMemoryConfig)
-	applySandboxCacheMemoryWritePaths(data, cacheMemoryConfig)
+	data.Sandbox = data.Sandbox.WithAllowWritePaths(memoryWritePaths(cacheMemoryConfig, nil)...)
+	data.Sandbox = data.Sandbox.WithAllowWritePaths(memoryWritePaths(cacheMemoryConfig, nil)...)
 
 	require.NotNil(t, data.Sandbox.Agent.Config)
 	require.NotNil(t, data.Sandbox.Agent.Config.Filesystem)
@@ -393,8 +393,8 @@ func TestEnsureRepoMemoryWritePaths(t *testing.T) {
 		},
 	}
 
-	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
-	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
+	data.Sandbox = data.Sandbox.WithAllowWritePaths(memoryWritePaths(nil, repoMemoryConfig)...)
+	data.Sandbox = data.Sandbox.WithAllowWritePaths(memoryWritePaths(nil, repoMemoryConfig)...)
 
 	require.NotNil(t, data.Sandbox.Agent.Config)
 	require.NotNil(t, data.Sandbox.Agent.Config.Filesystem)
@@ -420,7 +420,7 @@ func TestEnsureRepoMemoryWritePathsSkipsNonCloudHypervisorRuntime(t *testing.T) 
 		Memories: []RepoMemoryEntry{{ID: "default"}},
 	}
 
-	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
+	data.Sandbox = data.Sandbox.WithAllowWritePaths(memoryWritePaths(nil, repoMemoryConfig)...)
 
 	if data.Sandbox.Agent.Config != nil && data.Sandbox.Agent.Config.Filesystem != nil {
 		assert.NotContains(t, data.Sandbox.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/default")
@@ -441,7 +441,7 @@ func TestEnsureRepoMemoryWritePathsLeavesLedgerStorageReadOnly(t *testing.T) {
 		},
 	}
 
-	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
+	data.Sandbox = data.Sandbox.WithAllowWritePaths(memoryWritePaths(nil, repoMemoryConfig)...)
 
 	require.NotNil(t, data.Sandbox.Agent.Config)
 	require.NotNil(t, data.Sandbox.Agent.Config.Filesystem)

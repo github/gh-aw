@@ -89,6 +89,14 @@ type EngineRun struct {
 	tokenBroker                                               tokenbroker.Resolved
 }
 
+// ProviderSettings supplies provider hooks with the authored engine before workflow assembly.
+func ProviderSettings(host Host, config *model.EngineConfig, definition *model.EngineDefinition, name string, aliases map[string][]string) *EngineRun {
+	return &EngineRun{
+		phase: "agent", host: host, engineConfig: config, engineDefinition: definition,
+		model: name, modelPolicy: modelpolicy.Resolved{Aliases: aliases}, promptPath: constants.AwPromptsFile,
+	}
+}
+
 func NewMain(data *model.Workflow, opts MainOptions) *EngineRun {
 	r := MainSettings(data, snapshot(opts))
 	if r == nil {

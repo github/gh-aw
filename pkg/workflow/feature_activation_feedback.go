@@ -8,21 +8,15 @@ import (
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *resolver) resolveActivationFeedback(
-	workflowData *WorkflowData,
+func resolveActivationFeedback(
 	onMap map[string]any,
 	hasCommandTrigger bool,
-) error {
+) (activationfeedback.Config, error) {
 	cfg, err := activationfeedback.Decode(onMap)
 	if err != nil {
-		return err
+		return activationfeedback.Config{}, err
 	}
-	resolved, err := activationfeedback.Resolve(cfg, hasCommandTrigger)
-	if err != nil {
-		return err
-	}
-	workflowData.Triggers.ActivationFeedback = resolved
-	return nil
+	return activationfeedback.Resolve(cfg, hasCommandTrigger)
 }
 
 func (c *compilation) addActivationStatusCommentStep(ctx *activationJobBuildContext) error {

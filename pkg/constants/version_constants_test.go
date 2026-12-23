@@ -32,10 +32,10 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		got  Version
 		want Version
 	}{
-		{"Claude Code", DefaultClaudeCodeVersion, "2.1.347"},
+		{"Claude Code", DefaultClaudeCodeVersion, "2.1.348"},
 		{"Copilot CLI", DefaultCopilotVersion, "1.0.115"},
 		{"Copilot SDK", DefaultCopilotSDKVersion, "1.0.16"},
-		{"Codex", DefaultCodexVersion, "0.177.4"},
+		{"Codex", DefaultCodexVersion, "0.178.0"},
 		{"Gemini CLI", DefaultGeminiVersion, "0.64.0"},
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
 		{"Pi CLI", DefaultPiVersion, "1.10.0"},
@@ -46,6 +46,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Adaptive routing", AWFAdaptiveRoutingMinVersion, "v0.29.24"},
 		{"Sub-agent model routing", AWFSubagentModelRoutingMinVersion, "v0.29.25"},
 		{"OpenAI WIF", AWFOpenAIWIFMinVersion, "v0.29.21"},
+		{"Claude Azure OIDC", AWFClaudeAzureOIDCMinVersion, "v0.29.26"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},
 		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.6.0"},

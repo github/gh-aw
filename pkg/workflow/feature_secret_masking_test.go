@@ -17,7 +17,6 @@ import (
 
 func TestResolveSecretMasking(t *testing.T) {
 	t.Run("merges main steps first followed by imports in order", func(t *testing.T) {
-		c := NewCompiler()
 		data := &WorkflowData{}
 		frontmatter := map[string]any{
 			"secret-masking": map[string]any{
@@ -52,7 +51,9 @@ func TestResolveSecretMasking(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, c.resolveSecretMasking(frontmatter, data, imports))
+		resolvedSecretMasking, resolveErr := resolveSecretMasking(frontmatter, imports)
+		require.NoError(t, resolveErr)
+		data.SecretMasking = resolvedSecretMasking
 		steps := secretMaskingSteps(data)
 		require.Len(t, steps, 4)
 		assert.Equal(t, "Main mask", steps[0]["name"])
@@ -63,8 +64,6 @@ func TestResolveSecretMasking(t *testing.T) {
 	})
 
 	t.Run("rejects malformed imported secret-masking naming the import", func(t *testing.T) {
-		c := NewCompiler()
-		data := &WorkflowData{}
 		imports := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
 				{
@@ -78,15 +77,13 @@ func TestResolveSecretMasking(t *testing.T) {
 			},
 		}
 
-		err := c.resolveSecretMasking(nil, data, imports)
+		_, err := resolveSecretMasking(nil, imports)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), `import "shared/bad-masking.md":`)
 		assert.Contains(t, err.Error(), "secret-masking.steps must be a list of objects")
 	})
 
 	t.Run("validates per-import step placement with 0-based indices", func(t *testing.T) {
-		c := NewCompiler()
-		data := &WorkflowData{}
 		frontmatter := map[string]any{
 			"secret-masking": map[string]any{
 				"steps": []any{
@@ -110,7 +107,7 @@ func TestResolveSecretMasking(t *testing.T) {
 			},
 		}
 
-		err := c.resolveSecretMasking(frontmatter, data, imports)
+		_, err := resolveSecretMasking(frontmatter, imports)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), `import "shared/sandboxed.md": secret-masking.steps[0]`)
 		assert.Contains(t, err.Error(), "would run without AWF")

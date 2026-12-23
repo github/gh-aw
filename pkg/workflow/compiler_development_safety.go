@@ -237,7 +237,8 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 		if value.CanInterface() {
 			// The exported-field walk below cannot see a job's private steps.
 			if job, ok := value.Interface().(Job); ok {
-				addPaths(job.steps.InterpolationReferences())
+				steps := job.stepsForInspection()
+				addPaths(steps.InterpolationReferences())
 			}
 			if ref, ok := value.Interface().(actions.OutputRef); ok && ref.Step == "" {
 				add(string(ref.Job), string(ref.Name))

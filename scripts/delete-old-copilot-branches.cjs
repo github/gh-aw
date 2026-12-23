@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
-const { DAY, DEFAULT_OBSERVATION_DAYS, loadPriorObservations, observe, writeObservations } = require("./branch-gc-observations.cjs");
+const { DAY, DEFAULT_OBSERVATION_DAYS, loadPriorObservations, observe, readRegularFile, writeObservations } = require("./branch-gc-observations.cjs");
 const { normalizeBranchName } = require("../actions/setup/js/normalize_branch_name.cjs");
 
 const BRANCH_FIELDS = `
@@ -181,9 +181,7 @@ function discoverStateRoots(checkout) {
   const names = new Set(STATE_BRANCHES);
   const prefixes = new Set(STATE_PREFIXES);
   for (const file of files) {
-    const fullPath = path.join(directory, file);
-    if (!fs.lstatSync(fullPath).isFile()) throw new Error(`Workflow configuration is not a regular file: ${file}`);
-    const text = fs.readFileSync(fullPath, "utf8");
+    const text = readRegularFile(path.join(directory, file), `Workflow configuration is not a regular file: ${file}`);
     let envIndent = -1;
     let childIndent = -1;
     let scalarIndent = -1;

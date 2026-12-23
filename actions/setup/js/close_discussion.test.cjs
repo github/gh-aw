@@ -60,7 +60,7 @@ describe("close_discussion", () => {
               id: "D_kwDOTest123",
               title: "Test Discussion",
               closed: false,
-              category: { name: "General" },
+              category: { id: "DC_Ab", name: "General", slug: "general-chat" },
               url: "https://github.com/owner/repo/discussions/42",
               labels: {
                 nodes: [{ name: "help-wanted" }],
@@ -268,6 +268,26 @@ describe("close_discussion", () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain("Max count of 2 reached");
       expect(mockCore.warnings.some(msg => msg.includes("max count of 2 reached"))).toBe(true);
+    });
+
+    it.each(["GENERAL", "General-Chat", "DC_Ab"])("accepts required category %s", async required_category => {
+      const handler = await main({ required_category });
+      expect((await handler({}, {})).success).toBe(true);
+    });
+
+    it.each([false, true])("rejects a category mismatch before commenting or closing (staged: %s)", async staged => {
+      const graphql = mockGithub.graphql;
+      const calls = [];
+      mockGithub.graphql = async (query, variables) => {
+        calls.push(query);
+        return graphql(query, variables);
+      };
+      const handler = await main({ staged, required_category: "DC_ab" });
+      const result = await handler({ body: "Closing" }, {});
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("required category");
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatch(/category\s*\{\s*id\s+name\s+slug\s*\}/);
     });
 
     it("should validate required labels", async () => {

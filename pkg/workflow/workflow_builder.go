@@ -61,11 +61,27 @@ func (c *resolver) buildInitialWorkflowData(
 	prompt.PromptMarkdown = toolsResult.promptMarkdown
 	prompt.MarkdownContent = toolsResult.markdownContent
 
-	workflowData := &WorkflowData{
-		Triggers:    summary,
-		DisplayName: toolsResult.workflowName,
-		Name:        parsedFrontmatter.Name,
-		Emoji:       parsedFrontmatter.Emoji,
+	var timeoutMinutes, concurrency string
+	if timeout := parsedFrontmatter.TimeoutMinutes; timeout != nil && *timeout != "" {
+		timeoutMinutes = "timeout-minutes: " + timeout.String()
+	}
+	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
+		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {
+			concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
+		}
+	}
+	if err := wrapModelPolicyError(engineSetup.modelDiagnostics.Policy); err != nil {
+		return nil, err
+	}
+	c.emitModelPolicyWarnings(engineSetup.modelDiagnostics.Warnings)
+
+	return &WorkflowData{
+		TimeoutMinutes: timeoutMinutes,
+		Concurrency:    concurrency,
+		Triggers:       summary,
+		DisplayName:    toolsResult.workflowName,
+		Name:           parsedFrontmatter.Name,
+		Emoji:          parsedFrontmatter.Emoji,
 		Document: WorkflowDocument{
 			FrontmatterYAML:           strings.Join(result.FrontmatterLines, "\n"),
 			ResolvedFrontmatterYAML:   result.ResolvedYAML,
@@ -104,24 +120,7 @@ func (c *resolver) buildInitialWorkflowData(
 		ModelPolicy:                 engineSetup.modelPolicy,
 		Budgets:                     engineSetup.budgetsSlice,
 		Runtimes:                    toolsResult.runtimes,
-	}
-
-	if timeout := parsedFrontmatter.TimeoutMinutes; timeout != nil && *timeout != "" {
-		workflowData.TimeoutMinutes = "timeout-minutes: " + timeout.String()
-	}
-
-	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
-		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {
-			workflowData.Concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
-		}
-	}
-
-	if err := wrapModelPolicyError(engineSetup.modelDiagnostics.Policy); err != nil {
-		return nil, err
-	}
-	c.emitModelPolicyWarnings(engineSetup.modelDiagnostics.Warnings)
-
-	return workflowData, nil
+	}, nil
 }
 
 func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {

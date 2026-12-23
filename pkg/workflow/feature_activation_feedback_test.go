@@ -14,7 +14,9 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 	t.Run("command trigger defaults reaction to eyes and status-comment to enabled", func(t *testing.T) {
 		data := &WorkflowData{}
 		on := map[string]any{"slash_command": "review"}
-		require.NoError(t, NewCompiler().resolveActivationFeedback(data, on, true))
+		var err error
+		data.Triggers.ActivationFeedback, err = resolveActivationFeedback(on, true)
+		require.NoError(t, err)
 		assert.Equal(t, activationfeedback.Config{
 			Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 			StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
@@ -24,7 +26,9 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 	t.Run("explicit none disables command trigger reaction default while keeping status-comment", func(t *testing.T) {
 		data := &WorkflowData{}
 		on := map[string]any{"slash_command": "review", "reaction": "none"}
-		require.NoError(t, NewCompiler().resolveActivationFeedback(data, on, true))
+		var err error
+		data.Triggers.ActivationFeedback, err = resolveActivationFeedback(on, true)
+		require.NoError(t, err)
 		assert.Equal(t, activationfeedback.ReactionConfig{Type: activationfeedback.ReactionNone}, data.Triggers.ActivationFeedback.Reaction)
 		assert.False(t, data.Triggers.ActivationFeedback.Reaction.Active())
 		assert.True(t, data.Triggers.ActivationFeedback.StatusComment.Started())
@@ -39,7 +43,9 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 				"remove-on-complete": true,
 			},
 		}
-		require.NoError(t, NewCompiler().resolveActivationFeedback(data, on, false))
+		var err error
+		data.Triggers.ActivationFeedback, err = resolveActivationFeedback(on, false)
+		require.NoError(t, err)
 		assert.Equal(t, activationfeedback.ReactionConfig{
 			Type:                 activationfeedback.ReactionHeart,
 			RemoveOnComplete:     true,
@@ -54,14 +60,17 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 	t.Run("explicit null reaction is an error", func(t *testing.T) {
 		data := &WorkflowData{}
 		on := map[string]any{"reaction": nil}
-		err := NewCompiler().resolveActivationFeedback(data, on, false)
+		var err error
+		data.Triggers.ActivationFeedback, err = resolveActivationFeedback(on, false)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "reaction has type <nil>")
 	})
 
 	t.Run("scalar on section leaves activation feedback unconfigured", func(t *testing.T) {
 		data := &WorkflowData{}
-		require.NoError(t, NewCompiler().resolveActivationFeedback(data, nil, false))
+		var err error
+		data.Triggers.ActivationFeedback, err = resolveActivationFeedback(nil, false)
+		require.NoError(t, err)
 		assert.Equal(t, activationfeedback.Config{}, data.Triggers.ActivationFeedback)
 	})
 }

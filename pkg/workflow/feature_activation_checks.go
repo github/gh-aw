@@ -10,8 +10,8 @@ var activationChecksLog = logger.New("workflow:activation_checks")
 
 func (c *resolver) resolveActivationChecks(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
-) error {
+	strict bool,
+) (activationchecks.Config, error) {
 	var checkForUpdates any
 	var onMap map[string]any
 	if frontmatter != nil {
@@ -20,18 +20,17 @@ func (c *resolver) resolveActivationChecks(
 	}
 	cfg, err := activationchecks.Decode(checkForUpdates, onMap)
 	if err != nil {
-		return err
+		return activationchecks.Config{}, err
 	}
-	resolved, warning, err := activationchecks.Resolve(cfg, c.workflowStrict(workflowData))
+	resolved, warning, err := activationchecks.Resolve(cfg, strict)
 	if err != nil {
-		return err
+		return activationchecks.Config{}, err
 	}
 	if warning != "" {
 		activationChecksLog.Print("check-for-updates: false detected in non-strict mode")
 		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
-	workflowData.Triggers.ActivationChecks = resolved
-	return nil
+	return resolved, nil
 }
 
 func (c *compilation) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {

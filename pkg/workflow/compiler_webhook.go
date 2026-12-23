@@ -1,61 +1,54 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/triggers"
-
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 )
 
-func (c *resolver) processWebhookTriggers(frontmatter map[string]any, data *WorkflowData) (map[string]any, error) {
+func (c *resolver) processWebhookTriggers(frontmatter map[string]any, id string, connectors map[string]*WorkflowConnector, roles []string) (map[string]any, []WebhookSubscription, error) {
 	if on, ok := frontmatter["on"].(map[string]any); ok {
 		if _, gateway := on["gateway-dispatch"]; gateway {
-			if err := c.requireWebhookTriggers(data.Triggers.TriggerAccess.Roles); err != nil {
-				return nil, err
+			if err := c.requireWebhookTriggers(roles); err != nil {
+				return nil, nil, err
 			}
 		}
 	}
-	connectorSubscriptions, err := connectorWebhookSubscriptions(data.Connectors.Resolved, data.WorkflowID)
+	connectorSubscriptions, err := connectorWebhookSubscriptions(connectors, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	on, ok := frontmatter["on"].(map[string]any)
 	if !ok {
-		return frontmatter, nil
+		return frontmatter, nil, nil
 	}
 	nativeOn := any(on)
 	if len(connectorSubscriptions) > 0 {
-		nativeOn, err = withoutConnectorGatewaySelections(on, data.Connectors.Resolved)
+		nativeOn, err = withoutConnectorGatewaySelections(on, connectors)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	subscriptions, err := ParseWebhookSubscriptions(nativeOn, data.WorkflowID)
+	subscriptions, err := ParseWebhookSubscriptions(nativeOn, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	subscriptions = append(subscriptions, connectorSubscriptions...)
 	if len(subscriptions) == 0 {
-		return frontmatter, nil
+		return frontmatter, nil, nil
 	}
 
 	// Preserve source frontmatter for metadata and hashing; only lower the trigger copy.
 	frontmatter = maps.Clone(frontmatter)
 	on = maps.Clone(on)
-	if err := c.requireWebhookTriggers(data.Triggers.TriggerAccess.Roles); err != nil {
-		return nil, err
+	if err := c.requireWebhookTriggers(roles); err != nil {
+		return nil, nil, err
 	}
 	delete(on, "gateway-dispatch")
-	data.Connectors.WebhookSubscriptions = subscriptions
-	on["repository_dispatch"] = map[string]any{"types": []string{WebhookDispatchEventType(data.WorkflowID)}}
+	on["repository_dispatch"] = map[string]any{"types": []string{WebhookDispatchEventType(id)}}
 	frontmatter["on"] = on
-	displayOn := maps.Clone(on)
-	addDisplayImportedSkipSearchGates(displayOn, data)
-	data.Triggers.YAML = c.extractTopLevelYAMLSection(map[string]any{"on": displayOn}, "on")
-	data.Triggers.Names = triggers.Names(on)
-	return frontmatter, nil
+	return frontmatter, subscriptions, nil
 }
 
 func withoutConnectorGatewaySelections(on map[string]any, connectors map[string]*WorkflowConnector) (map[string]any, error) {

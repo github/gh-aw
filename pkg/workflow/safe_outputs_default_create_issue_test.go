@@ -235,7 +235,7 @@ func TestAutoInjectCreateIssue(t *testing.T) {
 			}
 
 			// Simulate the auto-injection logic
-			applyDefaultCreateIssue(workflowData)
+			workflowData.SafeOutputs = applyDefaultCreateIssue(workflowData.SafeOutputs, workflowData.WorkflowID, workflowData.EffectiveTools())
 
 			if !tt.expectInjection {
 				// If no injection expected, check the original state is preserved
@@ -287,7 +287,7 @@ func TestAutoInjectCreateIssueWithVariousWorkflowIDs(t *testing.T) {
 				},
 			}
 
-			applyDefaultCreateIssue(workflowData)
+			workflowData.SafeOutputs = applyDefaultCreateIssue(workflowData.SafeOutputs, workflowData.WorkflowID, workflowData.EffectiveTools())
 
 			require.NotNil(t, workflowData.SafeOutputs.CreateIssues, "create-issues should be injected")
 			assert.Equal(t, []string{wfID}, workflowData.SafeOutputs.CreateIssues.Labels,

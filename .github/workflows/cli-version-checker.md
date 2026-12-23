@@ -280,24 +280,18 @@ curl -sI \
 ```
 Replace the `scope` repository slug and the tag as appropriate for each image.
 
-**GHCR images** (zizmor, poutine, runner-guard):
+**GHCR images** (zizmor, poutine, runner-guard): use the anonymous registry API with the selected repository and exact tag (no added `v` prefix). Request the whole release index, never a platform or config digest.
 ```bash
-# Use docker manifest inspect (no auth required for public GHCR images)
-docker manifest inspect "ghcr.io/zizmorcore/zizmor:v1.0.0" --verbose 2>/dev/null \
-  | jq -r 'if type == "array" then .[0].Descriptor.digest else .config.digest end'
-```
-If `docker` is unavailable, fall back to the GHCR anonymous API:
-```bash
-TOKEN=$(curl -s "https://ghcr.io/token?scope=repository:zizmorcore/zizmor:pull&service=ghcr.io" | jq -r .token)
-curl -sI \
-  -H "Authorization: ******" \
-  -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
-  -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json" \
-  "https://ghcr.io/v2/zizmorcore/zizmor/manifests/v1.0.0" \
-  | grep -i "Docker-Content-Digest:" | awk '{print $2}' | tr -d '\r'
+repo=zizmorcore/zizmor
+tag=1.33.1
+TOKEN=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull&service=ghcr.io" | jq -er .token) &&
+curl -fsSI \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+  "https://ghcr.io/v2/${repo}/manifests/${tag}"
 ```
 
-**CRITICAL**: Always record the digest as `sha256:<hex>`. This is the value that goes after `@` in the image reference.
+For GHCR, require a successful response with one of the two requested index or manifest list content types. For every registry, use only the tag response's `Docker-Content-Digest` (`sha256:` followed by 64 lowercase hex digits). If lookup fails or the required headers are missing or invalid, leave both tag and digest unchanged for that image, report the blocker with `report_incomplete`, and continue checking other images.
 
 ### Comparing and Updating docker_images.go
 
@@ -313,7 +307,7 @@ Compare each fetched digest with the `@sha256:...` value in `./pkg/cli/docker_im
   ```
 - **Images currently tagged `:latest`**: replace `latest` with the latest stable release tag that passed the cooldown and pin its digest, e.g.:
   ```
-  ZizmorImage = "ghcr.io/zizmorcore/zizmor:v1.0.0@sha256:<digest>"
+  ZizmorImage = "ghcr.io/zizmorcore/zizmor:1.33.1@sha256:<digest>"
   ```
 
 ### Docker Image Update Process

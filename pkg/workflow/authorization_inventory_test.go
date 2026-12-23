@@ -107,7 +107,8 @@ func TestAuthorizationCompilerRejectsUncontrolledInputs(t *testing.T) {
 			_, _, _, err = compiler.CompileAuthorizationSnapshot(path)
 			require.ErrorContains(t, err, "absolute")
 		} else {
-			err := compiler.resolveRunGating(map[string]any{"on": map[string]any{"stop-after": stop}}, data, path)
+			var err error
+			data.Triggers.RunGating, err = compiler.resolveRunGating(map[string]any{"on": map[string]any{"stop-after": stop}}, path)
 			require.NoError(t, err)
 			require.Equal(t, stop, data.Triggers.RunGating.StopAfter)
 		}

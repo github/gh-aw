@@ -261,13 +261,13 @@ func (c *resolver) validateUniversalLLMConsumerModelConfig(engineConfig *EngineC
 
 // validateCopilotWebToolsSupport uses the resolved engine configuration so imported
 // SDK settings are honored. Native web tools are unavailable in offline BYOK mode.
-func (c *resolver) validateCopilotWebToolsSupport(engine CodingAgentEngine, data *WorkflowData) error {
-	claudeOnCopilot := engine.GetID() == string(constants.ClaudeEngine) && claudeUsesCopilotInference(data)
+func validateCopilotWebToolsSupport(engine CodingAgentEngine, cfg *EngineConfig, name string, tools *Tools) error {
+	claudeOnCopilot := engine.GetID() == string(constants.ClaudeEngine) && providerForModel(cfg, name, LLMProviderAnthropic) == LLMProviderGitHub
 	if engine.GetID() != string(constants.CopilotEngine) && !claudeOnCopilot {
 		return nil
 	}
 
-	if data.EffectiveTools().WebSearch == nil {
+	if tools.WebSearch == nil {
 		return nil
 	}
 	message := "Copilot's native 'web-search' tool is unavailable because offline BYOK mode disables web tools (COPILOT_OFFLINE=true)"

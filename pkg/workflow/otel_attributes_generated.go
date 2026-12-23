@@ -150,6 +150,8 @@ const (
 	OTelAttrGhAwModelEffort                          = "gh-aw.model.effort"
 	OTelAttrGhAwModelRequested                       = "gh-aw.model.requested"
 	OTelAttrGhAwModelRoutingClassifierAic            = "gh-aw.model_routing.classifier_aic"
+	OTelAttrGhAwModelRoutingClassifierAttempts       = "gh-aw.model_routing.classifier_attempts"
+	OTelAttrGhAwModelRoutingClassifierModel          = "gh-aw.model_routing.classifier_model"
 	OTelAttrGhAwModelRoutingComplexity               = "gh-aw.model_routing.complexity"
 	OTelAttrGhAwModelRoutingDegraded                 = "gh-aw.model_routing.degraded"
 	OTelAttrGhAwModelRoutingDeviatedRequests         = "gh-aw.model_routing.deviated_requests"
@@ -365,6 +367,8 @@ var otelAttributeNamesByValue = map[string]string{
 	"gh-aw.model.effort":                             "gh-aw.model.effort",
 	"gh-aw.model.requested":                          "gh-aw.model.requested",
 	"gh-aw.model_routing.classifier_aic":             "gh-aw.model_routing.classifier_aic",
+	"gh-aw.model_routing.classifier_attempts":        "gh-aw.model_routing.classifier_attempts",
+	"gh-aw.model_routing.classifier_model":           "gh-aw.model_routing.classifier_model",
 	"gh-aw.model_routing.complexity":                 "gh-aw.model_routing.complexity",
 	"gh-aw.model_routing.degraded":                   "gh-aw.model_routing.degraded",
 	"gh-aw.model_routing.deviated_requests":          "gh-aw.model_routing.deviated_requests",

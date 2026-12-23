@@ -30,8 +30,7 @@ env:
 }
 
 func TestMergeWorkflowEnvValidatesUnresolvableImportedEnv(t *testing.T) {
-	compiler := NewCompiler(WithNoEmit(true))
-	workflowData := &WorkflowData{}
+
 	importsResult := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{
 			{
@@ -41,7 +40,7 @@ func TestMergeWorkflowEnvValidatesUnresolvableImportedEnv(t *testing.T) {
 		},
 	}
 
-	err := compiler.mergeWorkflowEnv(map[string]any{}, workflowData, importsResult)
+	_, _, err := mergeWorkflowEnv(map[string]any{}, importsResult)
 	require.Error(t, err)
 	var validationErr *WorkflowValidationError
 	require.ErrorAs(t, err, &validationErr)
@@ -51,8 +50,7 @@ func TestMergeWorkflowEnvValidatesUnresolvableImportedEnv(t *testing.T) {
 }
 
 func TestMergeWorkflowEnvValidatesRawImportedRunnerContext(t *testing.T) {
-	compiler := NewCompiler(WithNoEmit(true))
-	workflowData := &WorkflowData{}
+
 	importsResult := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{
 			{
@@ -62,7 +60,7 @@ func TestMergeWorkflowEnvValidatesRawImportedRunnerContext(t *testing.T) {
 		},
 	}
 
-	err := compiler.mergeWorkflowEnv(map[string]any{}, workflowData, importsResult)
+	_, _, err := mergeWorkflowEnv(map[string]any{}, importsResult)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "env.PLAYWRIGHT_BROWSERS_PATH")
 	assert.Contains(t, err.Error(), "unavailable outside jobs: runner")

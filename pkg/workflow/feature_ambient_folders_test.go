@@ -20,7 +20,6 @@ func TestResolveAmbientFolders(t *testing.T) {
 	t.Run("merges ordered imports first then main with deduplication", func(t *testing.T) {
 		t.Parallel()
 
-		c := NewCompiler()
 		data := &WorkflowData{}
 		frontmatter := map[string]any{
 			"ambient-folders": []any{".github/agents", "src/context"},
@@ -38,7 +37,9 @@ func TestResolveAmbientFolders(t *testing.T) {
 			},
 		}
 
-		require.NoError(t, c.resolveAmbientFolders(frontmatter, data, imports))
+		resolvedAmbientFolders, resolveErr := resolveAmbientFolders(frontmatter, imports)
+		require.NoError(t, resolveErr)
+		data.AmbientFolders = resolvedAmbientFolders
 		assert.Equal(t, ambientfolders.Config{
 			Folders: []string{".squad", ".github/agents", ".config/agents", "src/context"},
 		}, data.AmbientFolders)
@@ -47,8 +48,6 @@ func TestResolveAmbientFolders(t *testing.T) {
 	t.Run("wraps wrong-type import error with import path", func(t *testing.T) {
 		t.Parallel()
 
-		c := NewCompiler()
-		data := &WorkflowData{}
 		imports := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
 				{
@@ -58,7 +57,7 @@ func TestResolveAmbientFolders(t *testing.T) {
 			},
 		}
 
-		err := c.resolveAmbientFolders(nil, data, imports)
+		_, err := resolveAmbientFolders(nil, imports)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), `import "shared/bad-type.md"`)
 		assert.Contains(t, err.Error(), "ambient-folders has an unsupported type")

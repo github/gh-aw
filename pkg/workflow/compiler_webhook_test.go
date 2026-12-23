@@ -132,7 +132,7 @@ func TestWebhookTriggerLoweringPreservesSource(t *testing.T) {
 		Triggers:   TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
 	}
 	compiler := newWebhookCompiler()
-	lowered, err := compiler.processWebhookTriggers(frontmatter, data)
+	lowered, subscriptions, err := compiler.processWebhookTriggers(frontmatter, data.WorkflowID, data.Connectors.Resolved, data.Triggers.TriggerAccess.Roles)
 	require.NoError(t, err)
 	after, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
@@ -147,9 +147,9 @@ func TestWebhookTriggerLoweringPreservesSource(t *testing.T) {
 	assert.NotContains(t, lowered["on"], "dependabot-alerts")
 	assert.NotContains(t, lowered["on"], "projects-item")
 	assert.NotContains(t, lowered["on"], "security-alert")
-	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
-	assert.Equal(t, "dependabot_alert", data.Connectors.WebhookSubscriptions[0].Event)
-	assert.Equal(t, "projects_v2_item", data.Connectors.WebhookSubscriptions[1].Event)
+	require.Len(t, subscriptions, 2)
+	assert.Equal(t, "dependabot_alert", subscriptions[0].Event)
+	assert.Equal(t, "projects_v2_item", subscriptions[1].Event)
 }
 
 func TestGatewayDispatchRequiresSubscriptions(t *testing.T) {
@@ -408,10 +408,7 @@ func TestGatewayDispatchRejectsOtherTriggers(t *testing.T) {
 				require.Error(t, err)
 				var frontmatter map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte("on:\n  "+trigger+"\n  gateway-dispatch:\n    projects-items: {project_id: PVT_example}\n"), &frontmatter))
-				_, err = newWebhookCompiler().processWebhookTriggers(frontmatter, &WorkflowData{
-					WorkflowID: "webhook-test",
-					Triggers:   TriggerSummary{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
-				})
+				_, _, err = newWebhookCompiler().processWebhookTriggers(frontmatter, "webhook-test", nil, triggeraccess.DefaultRoles())
 				require.ErrorContains(t, err, "on.gateway-dispatch is exclusive")
 			})
 		}

@@ -16,8 +16,7 @@ window.CracktroDeck.slide({
     };
     const DROP = [2, 7, 10],
       RED = [1, 5, 9],
-      N = 12,
-      KEPT = N - DROP.length;
+      N = 12;
     const svg = s("svg", { class: "lake-svg", viewBox: "0 0 1700 540", role: "img" });
     const zone = (x, w, t, sub, extra = "") => {
       const g = s("g", { class: `lake-zone ${extra}` });

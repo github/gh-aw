@@ -3899,6 +3899,8 @@ describe("sendJobConclusionSpan", () => {
           objective: { goal: "cost" },
           labels: { task_type: "fix", scope: "local", task_complexity: "medium" },
           degraded_classification: true,
+          classifier_model: null,
+          classifier_attempts: 1,
         }),
         JSON.stringify({ _schema: "model-routing/v0.28.49", stage: "request", routed: "deviated", deviations: ["effort"] }),
       ].join("\n")
@@ -3925,6 +3927,16 @@ describe("sendJobConclusionSpan", () => {
     expect(attrs["gh-aw.model_routing.scope"]).toBe("local");
     expect(attrs["gh-aw.model_routing.complexity"]).toBe("medium");
     expect(attrs["gh-aw.model_routing.degraded"]).toBe(true);
+    expect(attrs["gh-aw.model_routing.classifier_attempts"]).toBe(1);
+    expect(attrs).not.toHaveProperty("gh-aw.model_routing.classifier_model");
+    const attemptsBySpan = mockFetch.mock.calls.map(([, { body }]) => {
+      const { name, attributes } = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans[0];
+      return [name, attributes.find(attr => attr.key === "gh-aw.model_routing.classifier_attempts")?.value];
+    });
+    expect(attemptsBySpan).toEqual([
+      ["gh-aw.agent.agent", { intValue: 1 }],
+      ["gh-aw.agent.conclusion", { intValue: 1 }],
+    ]);
     expect(attrs["gh-aw.model_routing.deviated_requests"]).toBe(1);
   });
 
@@ -3977,6 +3989,9 @@ describe("sendJobConclusionSpan", () => {
         .map(JSON.stringify)
         .join("\n")
     );
+    const proxyRoutingPath = path.join(process.env.GH_AW_TMP_DIR, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl");
+    originalMkdirSync(path.dirname(proxyRoutingPath), { recursive: true });
+    nodeFs.writeFileSync(proxyRoutingPath, JSON.stringify({ _schema: "model-routing/v0.30.2", stage: "selection", classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }));
 
     try {
       await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs: 1_700_000_000_000 });
@@ -3996,6 +4011,8 @@ describe("sendJobConclusionSpan", () => {
       "gh-aw.model_routing.complexity": "medium",
       "gh-aw.model_routing.degraded": false,
       "gh-aw.model_routing.classifier_aic": 0.04,
+      "gh-aw.model_routing.classifier_model": "github-copilot/claude-haiku-5.5",
+      "gh-aw.model_routing.classifier_attempts": 2,
       "gh-aw.model_routing.deviated_requests": 1,
     });
     expect(span.attributes.find(attr => attr.key === "gh-aw.model_routing.classifier_aic").value).toEqual({ doubleValue: 0.04 });

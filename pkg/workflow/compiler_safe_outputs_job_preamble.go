@@ -85,7 +85,8 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		claimArtifacts := isWorkQueueWorker(data)
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
-			fields := c.writeTrackedSecretRedactionStep(order, &redaction, job.steps.Secrets(), data, nil)
+			sources := job.stepsForInspection()
+			fields := c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(), data, nil)
 			job.steps.Append(jobsteps.LegacyText([]string{redaction.String()}, &jobsteps.Legacy{Tokens: fields}))
 			hasMasks = hasSecretMaskingSteps(data)
 		}

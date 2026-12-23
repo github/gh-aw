@@ -383,7 +383,6 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 }
 
 func TestActivationGitHubTokenExtraction(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("extracts_github_token_from_on_section", func(t *testing.T) {
 		frontmatter := map[string]any{
@@ -394,7 +393,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		assert.Equal(t, "${{ secrets.MY_TOKEN }}", data.Triggers.ActivationCredentials.GitHubToken, "Should extract github-token from on section")
 	})
 
@@ -406,7 +407,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		assert.Empty(t, data.Triggers.ActivationCredentials.GitHubToken, "Should return empty string when github-token not set")
 	})
 
@@ -422,7 +425,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		app := data.Triggers.ActivationCredentials.GitHubApp
 		require.NotNil(t, app, "Should extract github-app from on section")
 		assert.Equal(t, "${{ vars.APP_ID }}", app.AppID, "App ID should match")
@@ -437,7 +442,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		assert.Nil(t, data.Triggers.ActivationCredentials.GitHubApp, "Should return nil when github-app not set")
 	})
 }
