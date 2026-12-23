@@ -147,7 +147,8 @@ func trackAddresses(info *types.Info, n ast.Node, aliases map[types.Object]bool)
 			return
 		}
 		_, copiedStruct := obj.Type().Underlying().(*types.Struct)
-		if (copiedStruct || sharedStorage(obj.Type())) && workflowField(info, rhs, aliases, true) {
+		_, field := ast.Unparen(rhs).(*ast.SelectorExpr)
+		if (copiedStruct && field || sharedStorage(obj.Type())) && workflowField(info, rhs, aliases, true) {
 			aliases[obj] = true
 		}
 	}
