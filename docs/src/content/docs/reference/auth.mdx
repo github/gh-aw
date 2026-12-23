@@ -255,7 +255,7 @@ engine:
     azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
     azure-scope: ${{ vars.AI_GATEWAY_SCOPE }}
   env:
-    ANTHROPIC_BASE_URL: ${{ vars.AI_GATEWAY_BASE_URL }}
+    ANTHROPIC_BASE_URL: https://gateway.example.com
 network:
   allowed:
     - defaults
@@ -263,7 +263,7 @@ network:
     - login.microsoftonline.com
 ```
 
-Set `AI_GATEWAY_BASE_URL` to the trusted gateway URL and replace `gateway.example.com` with its host. Compilation requires an explicit `engine.env.ANTHROPIC_BASE_URL` because AWF does not bind Azure OIDC to the default Anthropic endpoint. Set `AI_GATEWAY_SCOPE` to the target API's scope. The Entra application needs access to that API and a federated credential matching the workflow's GitHub OIDC issuer, subject, and audience.
+Set `ANTHROPIC_BASE_URL` to the trusted gateway's literal HTTPS URL; expressions are not supported because the compiler validates the target before enabling keyless authentication. A path in the URL is preserved when routing requests. AWF does not bind Azure OIDC to the default Anthropic endpoint. Set `AI_GATEWAY_SCOPE` to the target API's scope. The Entra application needs access to that API and a federated credential matching the workflow's GitHub OIDC issuer, subject, and audience.
 
 Threat detection that inherits the engine and Anthropic fallback models use the same authentication. Other fallback providers still require their own credentials.
 

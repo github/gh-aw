@@ -248,6 +248,9 @@ func (e *ClaudeEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 	if isDatabricksOIDC(workflowData) {
 		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
 	}
+	if isAzureOIDCWithAWF(workflowData) {
+		allowedSecrets = append(allowedSecrets, "AWF_AUTH_AZURE_TENANT_ID", "AWF_AUTH_AZURE_CLIENT_ID")
+	}
 	return filteredExecutionEnv(workflowData, env, allowedSecrets)
 }
 

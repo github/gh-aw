@@ -19,9 +19,15 @@ func hasAnthropicTarget(input engineInput) bool {
 }
 
 func isAnthropicAzureOIDC(input engineInput) bool {
-	return isAzureOIDCWithAWF(input) && hasAnthropicTarget(input)
+	workflowData := engineSettings(input)
+	return isAzureOIDCWithAWF(workflowData) && hasAnthropicTarget(workflowData)
 }
 
 func anthropicUsesOIDC(input engineInput) bool {
-	return isAnthropicWIF(input) || isDatabricksOIDC(input) || isAnthropicAzureOIDC(input)
+	workflowData := engineSettings(input)
+	if workflowData == nil || workflowData.EngineConfig() == nil ||
+		workflowData.EngineConfig().ID != "claude" {
+		return false
+	}
+	return isAnthropicWIF(workflowData) || isDatabricksOIDC(workflowData) || isAnthropicAzureOIDC(workflowData)
 }

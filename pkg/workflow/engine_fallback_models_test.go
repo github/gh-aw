@@ -83,6 +83,23 @@ func TestPiAzureOIDCFallbackDoesNotRequireOpenAIKey(t *testing.T) {
 	require.NotContains(t, env, "OPENAI_API_KEY")
 }
 
+func TestCodexAzureOIDCFallbackStillRequiresAnthropicKey(t *testing.T) {
+	data := &WorkflowData{
+		Model: "gpt-5.4",
+		Engine: &EngineConfig{
+			ID: "codex", FallbackModels: []string{"anthropic/claude-sonnet-4-6"},
+			Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "azure", AzureTenantID: "tenant", AzureClientID: "client"},
+			Env:  map[string]string{"ANTHROPIC_BASE_URL": "https://gateway.example.com"},
+		},
+		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}
+
+	require.Contains(t, fallbackProviderSecretNames(data), "ANTHROPIC_API_KEY")
+	env := map[string]string{}
+	applyFallbackProviderEnv(env, NewMainEngineRun(data))
+	require.Contains(t, env, "ANTHROPIC_API_KEY")
+}
+
 func TestEngineFallbackModelsValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
