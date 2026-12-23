@@ -1509,6 +1509,8 @@ Source files must be inside the workspace or the upload staging directory (by de
 
 `filters` selects files already in staging. The uploader resolves each file's path before matching `allowed-paths` patterns against the staging-relative path. This also applies to files copied from the workspace. These patterns restrict uploads; they do not authorize additional source directories.
 
+The agent job transfers the staging directory only when the collector accepts a request that uses staging. The temporary artifact can include other files staged alongside that request. The downstream job applies file selection, `allowed-paths`, and authorization checks before final publication.
+
 The repository's `artifact_retention_days` setting in `aw.json`, or the
 `GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS` Actions variable when that setting is
 absent, overrides this output's `retention-days`. See
