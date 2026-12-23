@@ -51,9 +51,9 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 				StepName:    "Create Issue",
 				StepID:      "create_issue",
 				MainJobName: "agent",
-				CustomEnvVars: []string{
-					"          GH_AW_ISSUE_TITLE_PREFIX: \"[bot] \"\n",
-					"          GH_AW_ISSUE_LABELS: \"automation,ai\"\n",
+				CustomEnvVars: scriptEnv{
+					{"GH_AW_ISSUE_TITLE_PREFIX", "[bot] "},
+					{"GH_AW_ISSUE_LABELS", "automation,ai"},
 				},
 				Script:      "const issue = true;",
 				CustomToken: "",
@@ -94,8 +94,8 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 				"- name: Process Output",
 				"id: process",
 				"GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}",
-				"CUSTOM_VAR_1: value1",
-				"CUSTOM_VAR_2: value2",
+				`CUSTOM_VAR_1: "value1"`,
+				`CUSTOM_VAR_2: "value2"`,
 			},
 		},
 		{
@@ -121,10 +121,9 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.buildGitHubScriptStep(tt.workflowData, tt.config)
-
-			// Convert steps slice to a single string for easier searching
-			stepsStr := strings.Join(steps, "")
+			asset := assetAction{env: safeOutputEnv(tt.workflowData.SafeOutputs, nil)}
+			steps := buildGitHubScriptStep(compiler.references().generated, asset, tt.config)
+			stepsStr := renderedSharedSteps(steps)
 
 			// Verify expected strings are present in the output
 			for _, expected := range tt.expectedInSteps {
@@ -169,18 +168,16 @@ func TestBuildGitHubScriptStepMaintainsOrder(t *testing.T) {
 	}
 
 	config := GitHubScriptStepConfig{
-		StepName:    "Test Step",
-		StepID:      "test",
-		MainJobName: "main",
-		CustomEnvVars: []string{
-			"          CUSTOM_VAR: custom_value\n",
-		},
-		Script:      "const test = 1;",
-		CustomToken: "",
+		StepName:      "Test Step",
+		StepID:        "test",
+		MainJobName:   "main",
+		CustomEnvVars: scriptEnv{{"CUSTOM_VAR", "custom_value"}},
+		Script:        "const test = 1;",
+		CustomToken:   "",
 	}
 
-	steps := compiler.buildGitHubScriptStep(workflowData, config)
-	stepsStr := strings.Join(steps, "")
+	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{env: safeOutputEnv(workflowData.SafeOutputs, nil)}, config)
+	stepsStr := renderedSharedSteps(steps)
 
 	// Verify GH_AW_AGENT_OUTPUT comes first (after env: line)
 	agentOutputIdx := strings.Index(stepsStr, "GH_AW_AGENT_OUTPUT")
@@ -399,7 +396,7 @@ func TestBuildWorkflowMetadataEnvVars(t *testing.T) {
 			expected: []string{
 				"          GH_AW_WORKFLOW_NAME: \"Issue Triage\"\n",
 				"          GH_AW_WORKFLOW_SOURCE: \"owner/repo/workflows/triage.md@main\"\n",
-				"          GH_AW_WORKFLOW_SOURCE_URL: \"${{ github.server_url }}/owner/repo/blob/main/workflows/triage.md\"\n",
+				"          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/owner/repo/blob/main/workflows/triage.md\n",
 			},
 		},
 		{
@@ -409,7 +406,7 @@ func TestBuildWorkflowMetadataEnvVars(t *testing.T) {
 			expected: []string{
 				"          GH_AW_WORKFLOW_NAME: \"CI Helper\"\n",
 				"          GH_AW_WORKFLOW_SOURCE: \"org/project/ci/helper.md\"\n",
-				"          GH_AW_WORKFLOW_SOURCE_URL: \"${{ github.server_url }}/org/project/blob/main/ci/helper.md\"\n",
+				"          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/org/project/blob/main/ci/helper.md\n",
 			},
 		},
 		{
@@ -419,7 +416,7 @@ func TestBuildWorkflowMetadataEnvVars(t *testing.T) {
 			expected: []string{
 				"          GH_AW_WORKFLOW_NAME: \"\"\n",
 				"          GH_AW_WORKFLOW_SOURCE: \"owner/repo/workflow.md\"\n",
-				"          GH_AW_WORKFLOW_SOURCE_URL: \"${{ github.server_url }}/owner/repo/blob/main/workflow.md\"\n",
+				"          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/owner/repo/blob/main/workflow.md\n",
 			},
 		},
 		{
@@ -437,7 +434,7 @@ func TestBuildWorkflowMetadataEnvVars(t *testing.T) {
 			localSourceURL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/linter-miner.md",
 			expected: []string{
 				"          GH_AW_WORKFLOW_NAME: \"Linter Miner\"\n",
-				"          GH_AW_WORKFLOW_SOURCE_URL: \"${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/linter-miner.md\"\n",
+				"          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/linter-miner.md\n",
 			},
 		},
 		{
@@ -448,14 +445,14 @@ func TestBuildWorkflowMetadataEnvVars(t *testing.T) {
 			expected: []string{
 				"          GH_AW_WORKFLOW_NAME: \"CI Helper\"\n",
 				"          GH_AW_WORKFLOW_SOURCE: \"owner/repo/workflows/ci.md@main\"\n",
-				"          GH_AW_WORKFLOW_SOURCE_URL: \"${{ github.server_url }}/owner/repo/blob/main/workflows/ci.md\"\n",
+				"          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/owner/repo/blob/main/workflows/ci.md\n",
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := buildWorkflowMetadataEnvVars(tt.workflowName, tt.workflowSource, tt.localSourceURL)
+			result := buildWorkflowMetadataEnvVars(tt.workflowName, tt.workflowSource, tt.localSourceURL).lines()
 
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d env vars, got %d", len(tt.expected), len(result))
@@ -555,7 +552,7 @@ func TestBuildSafeOutputJobEnvVars(t *testing.T) {
 				tt.trialLogicalRepoSlug,
 				staged,
 				tt.targetRepoSlug,
-			)
+			).lines()
 
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d env vars, got %d", len(tt.expected), len(result))
@@ -644,7 +641,7 @@ func TestBuildEngineMetadataEnvVars(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := buildEngineMetadataEnvVars(tt.engineConfig, tt.model, "agent")
+			result := buildEngineMetadataEnvVars(tt.engineConfig, tt.model, "agent").lines()
 
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d env vars, got %d", len(tt.expected), len(result))
@@ -708,7 +705,7 @@ func TestEnginesUseSameHelperLogic(t *testing.T) {
 // and the hardcoded path is reliable.
 func TestBuildAgentOutputDownloadSteps(t *testing.T) {
 	steps := buildAgentOutputDownloadSteps("", getActionPin)
-	stepsStr := strings.Join(steps, "")
+	stepsStr := renderedSharedSteps(steps)
 
 	// Verify expected steps are present
 	expectedComponents := []string{
@@ -788,8 +785,8 @@ func TestBuildGitHubScriptStepNoWorkingDirectory(t *testing.T) {
 		CustomToken: "",
 	}
 
-	steps := compiler.buildGitHubScriptStep(workflowData, config)
-	stepsStr := strings.Join(steps, "")
+	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{env: safeOutputEnv(workflowData.SafeOutputs, nil)}, config)
+	stepsStr := renderedSharedSteps(steps)
 
 	// Verify that working-directory is NOT present
 	// working-directory is only valid for run: steps, not for actions/github-script
@@ -826,8 +823,8 @@ func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
 		Script:      "console.log('test');",
 	}
 
-	steps := compiler.buildGitHubScriptStep(workflowData, config)
-	stepsStr := strings.Join(steps, "")
+	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{prefix: artifactPrefixExprForAgentDownstreamJob(workflowData)}, config)
+	stepsStr := renderedSharedSteps(steps)
 
 	// In workflow_call context, the download must reference needs.agent (not needs.activation)
 	// because buildSafeOutputJob-based jobs depend on agent, not activation.
@@ -858,8 +855,8 @@ func TestBuildGitHubScriptStepNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 		Script:      "console.log('test');",
 	}
 
-	steps := compiler.buildGitHubScriptStep(workflowData, config)
-	stepsStr := strings.Join(steps, "")
+	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{prefix: artifactPrefixExprForAgentDownstreamJob(workflowData)}, config)
+	stepsStr := renderedSharedSteps(steps)
 
 	// In non-workflow_call context, no artifact prefix should be used
 	if strings.Contains(stepsStr, "artifact_prefix") {

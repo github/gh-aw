@@ -134,7 +134,7 @@ Test protected publication.
 				assert.Contains(t, parserStep, "        if: always() && steps.agentic_execution.outcome != 'skipped'\n")
 				assert.Less(t, parserPosition, redactionPosition)
 				assert.Less(t, parserPosition, ingestPosition)
-				assert.Contains(t, parserStep, "GH_AW_SECRET_NAMES: 'CAPTURE_GLOBAL_SECRET,CAPTURE_TEST_SECRET,")
+				assert.Contains(t, parserStep, "GH_AW_SECRET_NAMES: \"CAPTURE_GLOBAL_SECRET,CAPTURE_TEST_SECRET,")
 				assert.Contains(t, parserStep, "SECRET_CAPTURE_TEST_SECRET: ${{ secrets.CAPTURE_TEST_SECRET }}")
 				assert.Contains(t, parserStep, "SECRET_CAPTURE_GLOBAL_SECRET: ${{ secrets.CAPTURE_GLOBAL_SECRET }}")
 				assert.Contains(t, ingestStep, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
@@ -156,12 +156,12 @@ Test protected publication.
 }
 
 func TestArtifactDownloadSingleArtifactUsesExactName(t *testing.T) {
-	steps := strings.Join(buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	steps := renderedSharedSteps(buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: "detection",
 		DownloadPath: "/tmp/gh-aw/threat-detection/",
 		StepName:     "Download detection artifact",
 		StepID:       "download-detection-artifact",
-	}, getActionPin), "")
+	}, getActionPin))
 
 	assert.Contains(t, steps, "name: detection", "single-artifact downloads should use exact names to avoid ambiguous multi-match merges")
 	assert.NotContains(t, steps, "pattern: detection", "single-artifact downloads should not use pattern matching")
@@ -169,12 +169,12 @@ func TestArtifactDownloadSingleArtifactUsesExactName(t *testing.T) {
 }
 
 func TestArtifactDownloadFallbackUsesPatternWhenSupported(t *testing.T) {
-	steps := strings.Join(buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	steps := renderedSharedSteps(buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:     "agent",
 		FallbackArtifact: "agent-output-fallback",
 		DownloadPath:     "/tmp/gh-aw/",
 		StepName:         "Download agent output artifact",
-	}, getActionPin), "")
+	}, getActionPin))
 
 	assert.Contains(t, steps, `pattern: "{agent,agent-output-fallback}"`, "fallback downloads should intentionally match both candidate artifact names")
 	assert.Contains(t, steps, "merge-multiple: true", "fallback downloads should merge both candidate artifact contents")
@@ -182,14 +182,14 @@ func TestArtifactDownloadFallbackUsesPatternWhenSupported(t *testing.T) {
 }
 
 func TestArtifactDownloadFallbackUsesNameWithDownloadArtifactV3(t *testing.T) {
-	steps := strings.Join(buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	steps := renderedSharedSteps(buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:     "agent",
 		FallbackArtifact: "agent-output-fallback",
 		DownloadPath:     "/tmp/gh-aw/",
 		StepName:         "Download agent output artifact",
 	}, func(string) string {
 		return "actions/download-artifact@a9bc5e6ef2cb54c177f32aa5726adaa15e7e2d59 # v3.1.0"
-	}), "")
+	}))
 
 	assert.Contains(t, steps, "name: agent\n", "download-artifact v3 only supports exact name downloads")
 	assert.NotContains(t, steps, "pattern:", "download-artifact v3 should not receive unsupported pattern input")

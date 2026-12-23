@@ -147,7 +147,9 @@ func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, err
 }
 
 func (c *compilation) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
-	c.addBoundHandlerManagerConfigEnvVar(c.engines, steps, data)
+	if config := c.addBoundHandlerManagerConfigEnvVar(c.engines, data); config != "" {
+		*steps = append(*steps, formatYAMLEnv("          ", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", config))
+	}
 }
 
 func (c *jobBuilder) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
@@ -345,6 +347,29 @@ func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory R
 	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
 }
 
+func renderedSharedSteps(steps []actions.Step) string {
+	var out strings.Builder
+	for _, step := range steps {
+		out.WriteString(renderedSharedStep(step))
+	}
+	return out.String()
+}
+
+func (env scriptEnv) rendered() string {
+	step := actions.RunStep{Run: "true"}
+	for _, entry := range env {
+		step.SetEnv(entry.key, actions.Literal(entry.value))
+	}
+	step.Name = "Test environment"
+	_, fields, _ := strings.Cut(renderedSharedStep(step), "        env:\n")
+	fields, _, _ = strings.Cut(fields, "        run:")
+	return fields
+}
+
+func (env scriptEnv) lines() []string {
+	return strings.SplitAfter(env.rendered(), "\n")[:len(env)]
+}
+
 func renderedSharedStep(step actions.Step) string {
 	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
 	if err != nil {
@@ -406,4 +431,53 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 		data = &WorkflowData{}
 	}
 	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
+}
+
+func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, content string, data *WorkflowData, plan *DurableExecutionPlan) {
+	steps := c.writeSecretRedactionStep(order, jobsteps.ScanSecrets(content), data, plan)
+	out.WriteString(renderedSharedStep(steps.step))
+	out.WriteString(steps.hooks)
+}
+
+func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, content string, data *WorkflowData, plan *DurableExecutionPlan) {
+	steps := c.writeSecretRedactionStep(order, jobsteps.ScanSecrets(content), data, plan)
+	out.WriteString(renderedSharedStep(steps.step))
+	out.WriteString(steps.hooks)
+	out.WriteString(renderedSharedStep(steps.guard))
+}
+
+func generateRecoveryEnvelopeValidationStep(out *strings.Builder, id, target string, data *WorkflowData, pin func(string) string) {
+	out.WriteString(renderedSharedStep(recoveryValidationStep(id, target, secretMaskingSuccessCondition(data), pin("actions/github-script"))))
+}
+
+func writeMemoryTestSteps(out *strings.Builder, result *agentResult, text string) {
+	start := 0
+	for _, insertion := range result.insertions {
+		out.WriteString(text[start:insertion.offset])
+		out.WriteString(strings.Join((&Job{steps: insertion.steps}).stepFragments(), ""))
+		start = insertion.offset
+	}
+	out.WriteString(text[start:])
+}
+
+func testRepoMemoryArtifactUpload(out *strings.Builder, data *WorkflowData, pin func(string) string) {
+	var result agentResult
+	var text strings.Builder
+	generateRepoMemoryArtifactUpload(&result, &text, data, pin)
+	writeMemoryTestSteps(out, &result, text.String())
+}
+
+func testCacheMemoryArtifactUpload(out *strings.Builder, data *WorkflowData, pin func(string) string) {
+	var result agentResult
+	var text strings.Builder
+	generateCacheMemoryArtifactUpload(&result, &text, data, pin)
+	writeMemoryTestSteps(out, &result, text.String())
+}
+
+func testDriveMemoryPersistence(out *strings.Builder, data *WorkflowData, pin func(string) string) bool {
+	var result agentResult
+	var text strings.Builder
+	commits := generateDriveMemoryPersistence(&result, &text, data, pin)
+	writeMemoryTestSteps(out, &result, text.String())
+	return commits
 }

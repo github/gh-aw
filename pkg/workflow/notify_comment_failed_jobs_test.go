@@ -19,7 +19,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	render := func() string {
 		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.settings.markdownPath, data, "agent", false)
 		require.NoError(t, err)
-		return strings.Join(steps, "")
+		return renderedSharedStep(steps)
 	}
 	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
 	data.ModelPolicy.AdaptiveSetting.Enabled = true

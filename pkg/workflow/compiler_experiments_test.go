@@ -516,7 +516,7 @@ func TestBuildExperimentArtifactDownloadStep_Generated(t *testing.T) {
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
-	joined := strings.Join(steps, "")
+	joined := renderedSharedSteps(steps)
 	assert.Contains(t, joined, "Download experiment artifact", "should include download step name")
 	assert.Contains(t, joined, "experiment", "should reference experiment artifact")
 	assert.Contains(t, joined, experimentsCacheDir, "should download to experiments cache dir")
@@ -532,7 +532,7 @@ func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated")
-	joined := strings.Join(steps, "")
+	joined := renderedSharedSteps(steps)
 	// Artifact name should include the sanitized workflow ID as prefix.
 	assert.Contains(t, joined, "          name: smokecopilot-experiment\n", "artifact name should include sanitized workflow ID")
 	assert.NotContains(t, joined, "          pattern: smokecopilot-experiment\n", "single-artifact downloads should avoid ambiguous pattern matching")

@@ -103,7 +103,7 @@ func TestGenerateRepoMemoryArtifactUpload(t *testing.T) {
 			}
 
 			var builder strings.Builder
-			generateRepoMemoryArtifactUpload(&builder, data, getActionPin)
+			testRepoMemoryArtifactUpload(&builder, data, getActionPin)
 			output := builder.String()
 
 			sanitizeName := "Sanitize " + tt.wantSanitizeLabel + " filenames (" + tt.memory.ID + ")"
@@ -164,7 +164,7 @@ func TestRepoMemoryFilterStepGatesUpload(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
 	var builder strings.Builder
-	generateRepoMemoryArtifactUpload(&builder, data, getActionPin)
+	testRepoMemoryArtifactUpload(&builder, data, getActionPin)
 	output := builder.String()
 
 	filterStepID := repoMemoryFilterStepID("default")
@@ -232,7 +232,7 @@ func TestRepoMemoryNoFilterStepWhenNoFilterConfigured(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 
 	var builder strings.Builder
-	generateRepoMemoryArtifactUpload(&builder, data, getActionPin)
+	testRepoMemoryArtifactUpload(&builder, data, getActionPin)
 	output := builder.String()
 
 	assert.NotContains(t, output, "Filter repo-memory files (default)", "No filter step should be emitted")
@@ -449,7 +449,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	assert.NotContains(t, restoreYAML, "continue-on-error")
 
 	var upload strings.Builder
-	generateRepoMemoryArtifactUpload(&upload, data, getActionPin)
+	testRepoMemoryArtifactUpload(&upload, data, getActionPin)
 	uploadYAML := upload.String()
 	assert.Contains(t, uploadYAML, "Validate repo-memory domain content (default)")
 	assert.Contains(t, uploadYAML, "VALIDATION_SCRIPT_B64:")

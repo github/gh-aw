@@ -231,7 +231,7 @@ func TestGenerateDriveMemorySteps(t *testing.T) {
 	assert.Contains(t, setupYAML, "GH_AW_MIN_INTEGRITY: none")
 
 	var persist strings.Builder
-	generateDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
+	testDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
 	persistYAML := persist.String()
 	assert.Contains(t, persistYAML, "actions/gh-drives-preview/commit@")
 	assert.Contains(t, persistYAML, "if: success()")
@@ -265,7 +265,7 @@ func TestDriveMemoryPersistenceWithoutValidationUsesDefaultSuccessCondition(t *t
 	}
 
 	var persist strings.Builder
-	generateDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
+	testDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
 
 	assert.Contains(t, persist.String(), "Commit drive-memory file share (default)")
 	assert.Contains(t, persist.String(), "actions/gh-drives-preview/commit@test-pin")
@@ -322,7 +322,7 @@ func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	assert.Contains(t, validationYAML, "id: "+driveMemoryValidationStepID("schema"))
 
 	var persist strings.Builder
-	generateDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
+	testDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
 	assert.Contains(t, persist.String(), "steps."+driveMemoryValidationStepID("default")+".outcome == 'success'")
 	assert.Contains(t, persist.String(), "steps."+driveMemoryValidationStepID("schema")+".outcome == 'success'")
 }
@@ -631,7 +631,7 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	assert.Contains(t, setup.String(), "write: false")
 
 	var upload strings.Builder
-	generateDriveMemoryPersistence(&upload, data, getActionPin)
+	testDriveMemoryPersistence(&upload, data, getActionPin)
 	assert.Contains(t, upload.String(), "name: drive-memory")
 	assert.Contains(t, upload.String(), "include-hidden-files: true")
 
