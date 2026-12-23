@@ -57,9 +57,12 @@ func check(pass *analysis.Pass, baseline string) error {
 					continue
 				}
 			}
+			// Deferred closures can capture pointers assigned later in the body.
 			aliases := make(map[types.Object]bool)
 			for n := range ast.Preorder(decl) {
 				trackAddresses(pass.TypesInfo, n, aliases)
+			}
+			for n := range ast.Preorder(decl) {
 				for _, dst := range destinations(pass.TypesInfo, n, mutators) {
 					_, call := n.(*ast.CallExpr)
 					if !workflowField(pass.TypesInfo, dst, aliases, call) {
@@ -140,7 +143,11 @@ func trackAddresses(info *types.Info, n ast.Node, aliases map[types.Object]bool)
 		}
 		// A reassignment in one branch cannot rule out aliases on other paths.
 		obj := info.ObjectOf(id)
-		if obj != nil && sharedStorage(obj.Type()) && workflowField(info, rhs, aliases, true) {
+		if obj == nil {
+			return
+		}
+		_, copiedStruct := obj.Type().Underlying().(*types.Struct)
+		if (copiedStruct || sharedStorage(obj.Type())) && workflowField(info, rhs, aliases, true) {
 			aliases[obj] = true
 		}
 	}
@@ -193,7 +200,16 @@ func destinations(info *types.Info, n ast.Node, mutators map[*types.Func][]int) 
 		}
 		if mutators != nil {
 			var args []ast.Expr
-			for _, i := range mutators[typeutil.StaticCallee(info, x)] {
+			fn := typeutil.StaticCallee(info, x)
+			for _, i := range mutators[fn] {
+				variadic := fn.Signature().Variadic() && i == fn.Signature().Params().Len()-1
+				if methodExpression(info, x) {
+					i++
+				}
+				if variadic && i < len(x.Args) {
+					args = append(args, x.Args[i:]...)
+					continue
+				}
 				if i < len(x.Args) {
 					args = append(args, x.Args[i])
 				}
@@ -204,12 +220,20 @@ func destinations(info *types.Info, n ast.Node, mutators map[*types.Func][]int) 
 	return nil
 }
 
+func methodExpression(info *types.Info, call *ast.CallExpr) bool {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	return ok && info.Selections[sel] != nil && info.Selections[sel].Kind() == types.MethodExpr
+}
+
 func methodReceiver(info *types.Info, call *ast.CallExpr, name string) ast.Expr {
 	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 	if !ok {
 		return nil
 	}
 	if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.FullName() == name {
+		if methodExpression(info, call) {
+			return call.Args[0]
+		}
 		return sel.X
 	}
 	return nil
@@ -271,11 +295,12 @@ func writeRoot(info *types.Info, dst ast.Expr, indirect bool) (types.Object, boo
 		default:
 			return nil, false
 		}
-		indirect = true
 		t := info.TypeOf(dst)
 		if t == nil {
 			return nil, false
 		}
+		// A copied struct shares its reference fields, not its scalar fields.
+		indirect = indirect || sharedStorage(t)
 
 		if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
 			t = ptr.Elem()

@@ -2,9 +2,25 @@
 
 package workflow // want "remove 1 stale workflowwrite exception.*removed.go"
 
-import "github.com/github/gh-aw/pkg/workflow/model"
+import (
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
+)
 
 type WorkflowData = model.Workflow
+
+func setSecond(ps ...*string) { *ps[1] = "" }
+
+func captured(w *WorkflowData) {
+	var p *string
+	defer func() { *p = "" }() // want "return a result"
+	p = &w.Name
+	cfg := w.Network
+	cfg.Enabled = false
+	cfg.Allowed[0] = ""                                   // want "return a result"
+	setSecond(new(string), &w.Name)                       // want "return a result"
+	(*permission.Permissions).Set(w.Permissions, "write") // want "return a result"
+}
 
 func nested(w *WorkflowData) {
 	job, ok := w.Jobs["build"].(map[string]any)
