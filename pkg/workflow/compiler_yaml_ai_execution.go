@@ -394,20 +394,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
-	// Configure git credentials for agentic workflows.
-	// Git credential configuration requires a .git directory in the workspace, which is only
-	// present when the repository was checked out. Skip these steps when checkout is disabled
-	// and no custom steps perform a checkout, since git remote set-url origin would fail
-	// with "fatal: not a git repository" otherwise.
-	compilerYamlLog.Printf("Git credential configuration needed: %t", needsGitConfig)
-	if needsGitConfig {
-		gitConfigSteps := c.generateGitConfigurationStepsForData(data)
-		for _, line := range gitConfigSteps {
-			yaml.WriteString(line)
-		}
-	}
-
+func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Add step to checkout PR branch if the event is pull_request
 	c.generatePRReadyForReviewCheckout(yaml, data)
 
@@ -662,11 +649,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// When current: true targets a subdirectory, target that path so the step succeeds
 	// even if a pre-agent step removed the workspace-root git repository.
 	if needsGitConfig {
-		gitConfigStepsAfterAgent := c.generateGitConfigurationStepsForData(data)
-		gitConfigStepsAfterAgent[0] = "      - name: Configure Git credentials after agent execution\n"
-		for _, line := range gitConfigStepsAfterAgent {
-			yaml.WriteString(line)
-		}
+		step := gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout)
+		step.Name = "Configure Git credentials after agent execution"
+		result.insert(yaml, "git-after-agent", step)
 	}
 
 	// Collect firewall logs BEFORE secret redaction so secrets in logs can be redacted

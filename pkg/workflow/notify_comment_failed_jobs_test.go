@@ -95,7 +95,8 @@ func TestConclusionJobResultsEnvironmentExcludesOutputs(t *testing.T) {
 	require.NoError(t, compiler.jobManager.ensureConclusionIsLastJob(false))
 
 	var rendered strings.Builder
-	compiler.jobManager.WriteJobsYAML(&rendered)
+	job.steps = job.loweredTestSteps()
+	require.NoError(t, compiler.jobManager.WriteJobsYAML(&rendered))
 	var workflow struct {
 		Jobs map[string]struct {
 			Env map[string]string `yaml:"env"`

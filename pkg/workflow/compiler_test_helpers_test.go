@@ -351,3 +351,10 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 	}
 	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
 }
+
+func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) []string {
+	if data == nil {
+		data = &WorkflowData{}
+	}
+	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
+}

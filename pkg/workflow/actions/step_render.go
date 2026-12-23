@@ -178,7 +178,7 @@ func stepScalar(value any, field string) (*yaml.Node, error) {
 		switch {
 		case field == "run" && strings.HasPrefix(text, `"`):
 			node.Style = yaml.SingleQuotedStyle
-		case field == "env" && !strings.Contains(text, "${{") || needsStepQuotes(text):
+		case field == "working-directory" && !strings.Contains(text, "${{"), field == "env" && !strings.Contains(text, "${{") || needsStepQuotes(text):
 			node.Style = yaml.DoubleQuotedStyle
 			if field == "with" {
 				plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}

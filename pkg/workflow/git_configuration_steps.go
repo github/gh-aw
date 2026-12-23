@@ -12,94 +12,56 @@ import (
 
 var gitConfigStepsLog = logger.New("workflow:git_configuration_steps")
 
-// generateGitConfigurationStepsForData generates git credential setup with awareness of the
-// workflow's checkout configuration. When a checkout is marked current: true and is located
-// in a subdirectory, the generated step targets that subdirectory via working-directory so
-// that git operations succeed even when the workspace root is no longer a git repository
-// (for example, after a pre-agent step that removes the private control-plane checkout).
-// Falls back to the standard workspace-root step when no current-checkout subdirectory is
-// configured.
-func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) []string {
-	token := "${{ github.token }}"
-
-	if data == nil || len(data.Checkout.Entries) == 0 {
-		return c.generateGitConfigurationStepsWithToken(token, "")
-	}
-
-	merged := data.Checkout.Merge()
+// gitConfigurationStep checks the effective checkout identity before configuring
+// credentials. A runtime path may resolve to the workspace root.
+func gitConfigurationStep(trial trialPolicy, entries checkout.Resolved) actions.RunStep {
+	merged := entries.Merge()
 	workspace := merged.Workspace()
-	if workspace.CurrentPath == "" {
-		// No current checkout in a subdirectory — use the standard workspace-root behaviour.
-		rootRepo := workspace.RootRepository
-		if c.settings.trialMode && !workspace.HasExternalRoot {
-			rootRepo = c.settings.trialLogicalRepoSlug
-		}
-		steps := c.generateGitConfigurationStepsWithToken(token, rootRepo)
-		candidates := runtimeRootCandidates(merged)
-		if len(candidates) == 0 {
-			return steps
-		}
-		steps = steps[:len(steps)-1]
-		steps = append(steps, runtimeRootEnvironmentLines(candidates)...)
-		return append(steps, runtimeRootCredentialCommandLines(nil, candidates)...)
+	repo := workspace.RootRepository
+	if workspace.CurrentPath != "" {
+		repo = workspace.CurrentRepository
+	} else if trial.Enabled && (!workspace.HasExternalRoot || repo == "") {
+		repo = trial.LogicalRepo
 	}
-	return generateCurrentCheckoutGitConfigurationSteps(merged, token, workspace)
-}
-
-func generateCurrentCheckoutGitConfigurationSteps(merged checkout.Merged, token string, workspace checkout.Workspace) []string {
-	currentPath, currentRepo := workspace.CurrentPath, workspace.CurrentRepository
-	// current: true checkout is in a subdirectory. Emit the step with a working-directory
-	// so configure_git_credentials.sh runs from that directory. This ensures that
-	// `git remote set-url origin` targets the correct git repository even when the
-	// workspace root no longer contains a .git directory.
-	repoNameValue := "${{ github.repository }}"
-	if currentRepo != "" {
-		repoNameValue = fmt.Sprintf("%q", currentRepo)
-		gitConfigStepsLog.Print("Generating git config steps for current checkout: explicit_repository=true")
-	} else {
-		gitConfigStepsLog.Print("Generating git config steps for current checkout: explicit_repository=false")
+	if repo == "" {
+		repo = "${{ github.repository }}"
 	}
-
-	steps := []string{
-		"      - name: Configure Git credentials\n",
-		fmt.Sprintf("        working-directory: %q\n", currentPath),
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_GIT_REPOSITORY: %s\n", repoNameValue),
-		"          GITHUB_SERVER_URL: ${{ github.server_url }}\n",
-		// SECURITY: token moved to env mapping so the shell treats it as data,
-		// not syntax. Prevents shell injection if token value contains metacharacters.
-		fmt.Sprintf("          GITHUB_TOKEN: %s\n", token),
-		"        run: bash \"${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh\"\n",
+	step := actions.RunStep{
+		WorkingDirectory: workspace.CurrentPath,
+		Run:              `bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"`,
 	}
-	if !strings.Contains(currentPath, "${{") {
-		return steps
+	step.Name = "Configure Git credentials"
+	step.SetEnv("GH_AW_GIT_REPOSITORY", actions.Literal(repo))
+	step.SetEnv("GITHUB_SERVER_URL", actions.Literal("${{ github.server_url }}"))
+	step.SetEnv("GITHUB_TOKEN", actions.Literal("${{ github.token }}"))
+	if workspace.CurrentPath != "" && !strings.Contains(workspace.CurrentPath, "${{") {
+		return step
 	}
 	candidates := runtimeRootCandidates(merged)
-	steps = steps[:len(steps)-1]
-	steps = append(steps, runtimeRootEnvironmentLines(candidates)...)
-	steps = append(steps,
-		"        run: |\n",
-		"          GH_AW_WORKSPACE_DIRECTORY=$(cd -- \"$GITHUB_WORKSPACE\" && pwd -P)\n",
-		"          if [ \"$(pwd -P)\" = \"$GH_AW_WORKSPACE_DIRECTORY\" ]; then\n",
-	)
-	steps = append(steps, runtimeRootIdentityLines(candidates)...)
-	return append(steps,
-		"          fi\n",
-		"          bash \"${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh\"\n",
-	)
+	if len(candidates) == 0 {
+		return step
+	}
+	for _, candidate := range candidates {
+		step.SetEnv(candidate.envVarName, actions.Literal(candidate.repository))
+		step.SetEnv(candidate.pathEnvVarName, actions.Literal(candidate.path))
+	}
+	var script strings.Builder
+	if workspace.CurrentPath != "" {
+		script.WriteString(`GH_AW_WORKSPACE_DIRECTORY=$(cd -- "$GITHUB_WORKSPACE" && pwd -P)
+if [ "$(pwd -P)" = "$GH_AW_WORKSPACE_DIRECTORY" ]; then
+`)
+	}
+	for _, line := range strings.SplitAfterSeq(strings.Join(runtimeRootIdentityLines(candidates), ""), "\n") {
+		script.WriteString(strings.TrimPrefix(line, "          "))
+	}
+	if workspace.CurrentPath != "" {
+		script.WriteString("fi\n")
+	}
+	step.Run = script.String() + step.Run + "\n"
+	return step
 }
 
-// generateGitConfigurationStepsWithToken generates git credential setup with a custom token
-// and optional target repository for cross-repo operations
-// Parameters:
-//   - token: GitHub token to use for authentication
-//   - targetRepoSlug: optional target repository (e.g., "org/repo") for cross-repo operations
-//     If empty, uses the trial logical repository or source repository (github.repository)
-//     If set, verifies that the checkout matches the target repository
-func (c *compilation) generateGitConfigurationStepsWithToken(token string, targetRepoSlug string) []string {
-	return generateGitConfigurationStepsWithToken(c.settings.effectiveTrial(), token, targetRepoSlug)
-}
-
+// The asset job still supplies explicitly single-quoted empty credentials.
 func generateGitConfigurationStepsWithToken(trial trialPolicy, token, targetRepoSlug string) []string {
 	// An explicit checkout identity takes precedence over the trial fallback.
 	repoNameValue := "${{ github.repository }}"
@@ -128,7 +90,7 @@ func generateGitConfigurationStepsWithToken(trial trialPolicy, token, targetRepo
 }
 
 // getGitIdentityEnvVars returns a map of git identity environment variables.
-// These mirror the values set by generateGitConfigurationStepsForData so that git commits
+// These mirror the values set by gitConfigurationStep so that git commits
 // work correctly inside the AWF sandbox container, which cannot read the host-side
 // ~/.gitconfig written by "Configure Git credentials".
 //

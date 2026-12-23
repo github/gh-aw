@@ -132,7 +132,11 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	needsGitConfig := needsCheckout || customStepsContainCheckout
 
 	// Phase 3: Engine installation, MCP setup, and pre-agent preparation
-	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig, agentJobNeeds)
+	result := &agentResult{storage: storageRequirements{drive: driveAccess}}
+	if needsGitConfig {
+		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
+	}
+	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +151,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	}
 
 	// Phase 4: Agent execution and immediate post-agent steps
-	result := &agentResult{data: data, storage: storageRequirements{drive: driveAccess}}
+	result.data = data
 	if needsDetectionCheckoutState(data) {
 		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
 		if err != nil {

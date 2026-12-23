@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -133,7 +134,8 @@ func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) state
 	checkoutStep.WriteString("          persist-credentials: false\n")
 	checkoutStep.WriteString("          sparse-checkout: .\n")
 	steps = append(steps, checkoutStep.String())
-	setup.steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
+	setup.steps = steps
+	setup.slots = append(setup.slots, generatedAt(len(steps), gitConfigurationStep(trialPolicy{}, checkout.Resolved{})))
 	return setup
 }
 
