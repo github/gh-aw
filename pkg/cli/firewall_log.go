@@ -28,7 +28,8 @@ const unknownDomain = "(unknown)"
 
 // Pre-compiled regexes for firewall log parsing (performance optimization)
 var (
-	firewallLogFieldSplitter = regexp.MustCompile(`(?:[^\s"]+|"[^"]*")+`)
+	firewallLogFieldSplitter    = regexp.MustCompile(`(?:[^\s"]+|"[^"]*")+`)
+	firewallLogTimestampPattern = regexp.MustCompile(`^\d+(\.\d+)?$`)
 
 	// agentLogAllowDomainsPattern matches Codex CLI firewall warning lines that suggest
 	// adding a blocked domain to the allow-list.
@@ -179,7 +180,7 @@ func parseFirewallLogLine(line string) *FirewallLogEntry {
 	// Only validate timestamp (essential for log format detection)
 	// This matches the JavaScript parser behavior which only validates timestamp
 	timestamp := fields[0]
-	if matched, _ := regexp.MatchString(`^\d+(\.\d+)?$`, timestamp); !matched {
+	if !firewallLogTimestampPattern.MatchString(timestamp) {
 		return nil
 	}
 

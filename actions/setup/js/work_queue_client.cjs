@@ -318,6 +318,7 @@ async function assertClaimAuthorized(message, options = {}) {
     }
     if (MODULES.claim().writesProhibited(scope.assignment.claims[0].work)) throw scopeError("Work effect_contract prohibits resource writes");
     if (options.resource === undefined) throw scopeError("resource effects require an independently resolved target");
+    MODULES.claim().assertContractTarget(process.env, scope.assignment.claims[0].work, options.resource);
   }
   const proof = await authorize({
     github: options.github || global.github,
