@@ -221,40 +221,51 @@ describe("DefaultArtifactClient.downloadArtifact", () => {
     ).rejects.toThrow("missing redirect location");
   });
 
-  async function expectArchiveLimit(summary, message) {
+  async function downloadZip(bytes, Client = DefaultArtifactClient) {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(makeFetchResponse(302, "", { location: "https://storage.example.com/artifact.zip" }))
+        .mockResolvedValueOnce(new Response(bytes, { headers: { "content-type": "application/zip" } }))
+    );
+    return new Client().downloadArtifact(1, {
+      path: tmpDir,
+      findBy: { token: "tok", repositoryOwner: "owner", repositoryName: "repo" },
+    });
+  }
+
+  it("extracts a real archive with shared parent directories", async () => {
+    fs.mkdirSync(path.join(tmpDir, "nested"));
+    fs.writeFileSync(path.join(tmpDir, "nested", "one"), "x");
+    fs.writeFileSync(path.join(tmpDir, "nested", "two"), "second");
+    const zip = childProcess.execFileSync("zip", ["-q", "-r", "-", "nested"], { cwd: tmpDir });
+    fs.rmSync(path.join(tmpDir, "nested"), { recursive: true });
+    await downloadZip(zip);
+    expect(fs.readFileSync(path.join(tmpDir, "nested", "two"), "utf8")).toBe("second");
+  });
+
+  it("rejects inconsistent expanded sizes before writing any files", async () => {
+    const zip = childProcess.execFileSync("zip", ["-q", "-", "-"], { input: Buffer.alloc(256 * 1024) });
+    const central = zip.lastIndexOf(Buffer.from("PK\x01\x02"));
+    expect(central).toBeGreaterThan(0);
+    zip.writeUInt32LE(1, central + 24);
+    await expect(downloadZip(zip)).rejects.toThrow("uncompressed size mismatch");
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  async function expectArchiveLimit(summary, message, listing = "") {
     const spawnSyncSpy = vi.spyOn(childProcess, "spawnSync").mockImplementation((command, args) => {
       if (args[0] === "-v") return { status: 0, stdout: "", stderr: "" };
-      if (args[0] === "-Z") return { status: 0, stdout: summary, stderr: "" };
+      if (args[0] === "-Z") return { status: 0, stdout: args[1] === "-t" ? summary : listing, stderr: "" };
       throw new Error(`unexpected spawnSync call: ${command} ${args.join(" ")}`);
     });
-    const mockFetch = vi
-      .fn()
-      .mockResolvedValueOnce(makeFetchResponse(302, "", { location: "https://storage.example.com/artifact.zip" }))
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Headers({ "content-type": "application/zip" }),
-        body: new ReadableStream({
-          start(controller) {
-            controller.enqueue(new Uint8Array([1, 2, 3]));
-            controller.close();
-          },
-        }),
-      });
-    vi.stubGlobal("fetch", mockFetch);
-
     const modulePath = req.resolve("./artifact_client.cjs");
     const cachedModule = req.cache[modulePath];
     delete req.cache[modulePath];
     try {
       const { DefaultArtifactClient: SpiedArtifactClient } = req("./artifact_client.cjs");
-      const client = new SpiedArtifactClient();
-      await expect(
-        client.downloadArtifact(1, {
-          path: tmpDir,
-          findBy: { token: "tok", repositoryOwner: "owner", repositoryName: "repo" },
-        })
-      ).rejects.toThrow(message);
+      await expect(downloadZip(new Uint8Array([1, 2, 3]), SpiedArtifactClient)).rejects.toThrow(message);
       expect(spawnSyncSpy.mock.calls.some(([, args]) => args.includes("-d"))).toBe(false);
     } finally {
       delete req.cache[modulePath];
@@ -269,6 +280,11 @@ describe("DefaultArtifactClient.downloadArtifact", () => {
 
   it("rejects zip archives with too much uncompressed data before extracting", async () => {
     await expectArchiveLimit("2 files, 2147483648 bytes uncompressed, 90 bytes compressed:  99.9%", "too large when uncompressed");
+  });
+
+  it("counts implicit directories against the object limit", async () => {
+    const names = Array.from({ length: 5001 }, (_, i) => `${i}/file`);
+    await expectArchiveLimit("5001 files, 0 bytes uncompressed", "too many filesystem objects", names.join("\n"));
   });
 
   it.each([
