@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/wireshape"
 )
@@ -506,12 +507,19 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 	nodePath = filepath.Join(nodeDir, nodeName)
+	if _, err := fileutil.ValidateExecutablePath(nodePath); err != nil {
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
 
 	tempDir, err := filepath.EvalSymlinks(os.TempDir())
 	if err != nil {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 	tempDir, err = filepath.Abs(tempDir)
+	if err != nil {
+		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
+	}
+	tempDir, err = fileutil.ValidateAbsolutePath(tempDir)
 	if err != nil {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
@@ -530,8 +538,8 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 
-	// #nosec G204 -- nodePath is selected by the trusted caller or resolved from PATH;
-	// hostPath and staging are absolute paths created in a private temporary directory.
+	// #nosec G204 -- nodePath is the validated trusted override or the PATH-resolved node;
+	// hostPath and staging are derived from a validated absolute temporary directory.
 	// The arguments are passed directly without a shell.
 	cmd := exec.Command(nodePath, hostPath, staging)
 	cmd.Dir = staging

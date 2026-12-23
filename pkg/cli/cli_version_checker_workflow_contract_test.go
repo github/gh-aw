@@ -37,7 +37,7 @@ func TestCLIVersionCheckerProvisionsGoLinter(t *testing.T) {
 	source, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "cli-version-checker.md"))
 	require.NoError(t, err)
 	workflow := string(source)
-	require.Contains(t, workflow, "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5")
+	require.Contains(t, workflow, "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0")
 	require.Contains(t, workflow, `export GOPATH="${RUNNER_TOOL_CACHE:?}/gh-aw-golangci-lint"`)
 	require.Contains(t, workflow, "make install-golangci-lint")
 	require.Contains(t, workflow, `test -x "$GOPATH/bin/golangci-lint"`)
