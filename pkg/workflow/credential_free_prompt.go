@@ -167,11 +167,18 @@ func promptAction(source WorkflowStep, envNames []string, rewrite func(string) s
 }
 
 // Prompt modules receive no authenticated API client or inherited credentials.
-func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string) error {
+func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string, multiline ...WorkflowStep) error {
 	var steps []WorkflowStep
 	comments := yaml.CommentMap{}
 	if err := yaml.UnmarshalWithOptions([]byte(content), &steps, yaml.CommentToMap(comments)); err != nil {
 		return fmt.Errorf("parse generated prompt steps: %w", err)
+	}
+	for _, step := range multiline {
+		if ref, comment, found := strings.Cut(step.Uses, " # "); found {
+			step.Uses = ref
+			comments[fmt.Sprintf("$[%d].uses", len(steps))] = []*yaml.Comment{yaml.LineComment(" " + comment)}
+		}
+		steps = append(steps, step)
 	}
 	for i := range steps {
 		step := &steps[i]

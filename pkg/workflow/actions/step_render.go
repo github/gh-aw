@@ -133,10 +133,12 @@ func formatStepScalars(lines []string, node *yaml.Node) {
 		if child.Style&yaml.LiteralStyle != 0 {
 			// Leading blank lines alone don't require an indentation indicator.
 			first := strings.TrimLeft(child.Value, "\n")
-			if first != "" && first[0] != ' ' && first[0] != '\t' {
+			if strings.HasPrefix(child.Value, "\n") && first != "" && first[0] != ' ' && first[0] != '\t' {
 				line := lines[child.Line-1]
 				start := len(string([]rune(line)[:child.Column-1]))
-				lines[child.Line-1] = line[:start] + strings.Replace(line[start:], "|2", "|", 1)
+				if strings.HasPrefix(line[start:], "|2") {
+					lines[child.Line-1] = line[:start+1] + line[start+2:]
+				}
 			}
 			continue
 		}

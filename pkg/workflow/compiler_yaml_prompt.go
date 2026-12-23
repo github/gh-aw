@@ -144,26 +144,20 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		ref := getCachedActionPinWithPins("actions/github-script", data, c.pinServicesFor(in.engineBinding))
 		output.actions = append(output.actions, placeholderStep(ref, allExpressionMappings))
 	}
-	// The original encoder preserves separators after leading-blank literal
-	// blocks based on the surrounding prompt. Keep those actions together.
+	// Preserve the original literal block layout alongside the prompt content.
+	var multiline []WorkflowStep
 	if sliceutil.Any(output.actions, func(step WorkflowStep) bool {
 		for _, value := range step.Env {
-			if strings.HasPrefix(value, "\n") {
+			if strings.Contains(value, "\n") {
 				return true
 			}
 		}
 		return false
 	}) {
-		encoded, err := marshalYAMLWithOptions(output.actions, DefaultMarshalOptions...)
-		if err != nil {
-			return nil, fmt.Errorf("encode multiline prompt actions: %w", err)
-		}
-		for line := range strings.Lines(string(encoded)) {
-			yaml.WriteString("      " + line)
-		}
+		multiline = output.actions
 		output.actions = nil
 	}
-	if err := writeCredentialFreePromptSteps(&output.before, yaml.String(), output.envNames, promptContent); err != nil {
+	if err := writeCredentialFreePromptSteps(&output.before, yaml.String(), output.envNames, promptContent, multiline...); err != nil {
 		return nil, err
 	}
 	yaml.Reset()

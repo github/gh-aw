@@ -37,6 +37,7 @@ func TestRenderStepLeadingBlankLines(t *testing.T) {
 	} {
 		step := RunStep{Run: "echo ok"}
 		step.SetEnv("TEXT", Literal(tc.value))
+		step.Run = "echo '|2'\necho done\n"
 		fields, err := LowerStep(step, "", &Workflow{})
 		if err != nil {
 			t.Fatal(err)
@@ -45,11 +46,14 @@ func TestRenderStepLeadingBlankLines(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var decoded []struct{ Env map[string]string }
+		var decoded []struct {
+			Env map[string]string
+			Run string
+		}
 		if err := yaml.Unmarshal([]byte(text), &decoded); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(text, "TEXT: "+tc.header+"\n") || decoded[0].Env["TEXT"] != tc.value {
+		if !strings.Contains(text, "TEXT: "+tc.header+"\n") || decoded[0].Env["TEXT"] != tc.value || decoded[0].Run != step.Run {
 			t.Errorf("bad block layout or value for %q: %s", tc.value, text)
 		}
 	}

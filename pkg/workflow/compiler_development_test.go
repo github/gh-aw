@@ -94,7 +94,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	steps.Reset()
 	generateCacheMemoryGitCommitSteps(&steps, result)
 	generateDriveMemoryGitCommitSteps(&steps, result)
-	testDriveMemoryPersistence(&steps, result, compiler.getActionPin)
+	generateDriveMemoryPersistence(&steps, result, compiler.getActionPin)
 	assert.Empty(t, steps.String())
 	assert.Equal(t, activationfeedback.ReactionEyes, data.Triggers.ActivationFeedback.Reaction.Type)
 	assert.True(t, data.Triggers.ActivationFeedback.StatusComment.Started())
@@ -277,7 +277,7 @@ func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 		steps.Reset()
 		generateCacheMemoryGitCommitSteps(&steps, dryData)
 		generateDriveMemoryGitCommitSteps(&steps, dryData)
-		testDriveMemoryPersistence(&steps, dryData, getActionPin)
+		generateDriveMemoryPersistence(&steps, dryData, getActionPin)
 		assert.Empty(t, steps.String())
 	}
 }
