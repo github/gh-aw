@@ -150,9 +150,6 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
 		host := generateGHESHostConfigurationStep(container)
-		if defaults {
-			host.WorkingDirectory = "${{ github.workspace }}"
-		}
 		result.stepSlots = []jobsteps.Slot{{Before: len(result.steps), Steps: []actions.Step{host}}}
 		var scaffold []string
 		addScaffold := func(setup setupResult, lines []string) {
@@ -184,7 +181,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		}
 
 		if defaults {
-			scaffold = isolateCustomJobRunSteps(scaffold, container)
+			scaffold = isolateCustomJobRunSteps(scaffold, result.stepSlots, container)
 		}
 		result.steps = append(result.steps, scaffold...)
 		result.steps = append(result.steps, preSteps...)
@@ -195,11 +192,26 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 }
 
 // isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.
-func isolateCustomJobRunSteps(chunks []string, container bool) []string {
+func isolateCustomJobRunSteps(chunks []string, slots []jobsteps.Slot, container bool) []string {
 	lines := strings.SplitAfter(strings.Join(chunks, ""), "\n")
 	shell := "bash"
 	if container {
 		shell = "sh"
+	}
+	for _, slot := range slots {
+		for i, step := range slot.Steps {
+			run, ok := step.(actions.RunStep)
+			if !ok {
+				continue
+			}
+			if run.Shell == "" {
+				run.Shell = shell
+			}
+			if run.WorkingDirectory == "" {
+				run.WorkingDirectory = "${{ github.workspace }}"
+			}
+			slot.Steps[i] = run
+		}
 	}
 	var result []string
 	for start := 0; start < len(lines); {
