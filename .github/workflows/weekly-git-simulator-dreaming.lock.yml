@@ -558,7 +558,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          python-version: "3.11"
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
@@ -620,13 +620,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.2 --rootless
       - name: Install Claude Code CLI
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @anthropic-ai/claude-code@2.1.348
       - name: Determine automatic lockdown mode for GitHub MCP Server
         id: determine-automatic-lockdown
@@ -2357,11 +2357,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install Claude Code CLI
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @anthropic-ai/claude-code@2.1.348
       - name: Execute threat detection with AWF
         id: detection_agentic_execution

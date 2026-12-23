@@ -969,7 +969,7 @@ jobs:
         id: wsl_setup_node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Setup Node.js in WSL
         env:
@@ -984,8 +984,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'WSL could not install the pinned Linux Node.js runtime.' }
       - name: Install Codex CLI
         env:
-          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -2896,12 +2896,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install Codex CLI
         env:
-          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @openai/codex@0.178.0
       - name: Prepare Codex config for threat-detect
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'

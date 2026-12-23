@@ -730,7 +730,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
@@ -784,7 +784,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Grant runner access to KVM
         if: runner.environment == 'github-hosted'
@@ -801,11 +801,11 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.2
       - name: Install Claude Code CLI
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @anthropic-ai/claude-code@2.1.348
       - name: Install Claude Code CLI in microVM path
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: |
           mkdir -p "${RUNNER_TEMP}/gh-aw/engine-cli/bin"
           npm install --prefix "${RUNNER_TEMP}/gh-aw/engine-cli" @anthropic-ai/claude-code@2.1.348
@@ -2602,11 +2602,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install Claude Code CLI
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @anthropic-ai/claude-code@2.1.348
       - name: Execute threat detection with AWF
         id: detection_agentic_execution

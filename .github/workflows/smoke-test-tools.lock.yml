@@ -695,7 +695,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '8.0'
+          dotnet-version: "8.0"
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -715,17 +715,17 @@ jobs:
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          java-version: '21'
+          java-version: "21"
           distribution: temurin
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          python-version: "3.11"
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
@@ -767,14 +767,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.2 --rootless
       - name: Install Pi CLI
         env:
-          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @earendil-works/pi-coding-agent@1.10.0
       - name: Record Pi package location
         run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.
@@ -783,7 +783,7 @@ jobs:
       - name: Install Playwright CLI
         timeout-minutes: 10
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @playwright/cli@0.1.26
       - name: Install Playwright browsers
         timeout-minutes: 10
@@ -2343,12 +2343,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install Pi CLI
         env:
-          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @earendil-works/pi-coding-agent@1.10.0
       - name: Record Pi package location
         run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.
