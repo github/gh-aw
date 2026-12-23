@@ -440,6 +440,13 @@ describe("upload_artifact.cjs", () => {
   });
 
   describe("allowed-paths policy", () => {
+    it.each(["reports/summary.md", "reports/./summary.md", "./reports"])("matches the resolved staging path for %s", async requested => {
+      writeStaging("reports/summary.md");
+      await runHandler(buildConfig({ "allowed-paths": ["reports/summary.md"] }), [{ type: "upload_artifact", path: requested }]);
+
+      expect(mockArtifactClient.uploadArtifact.mock.calls[0][1]).toEqual([path.join(STAGING_DIR, "reports/summary.md")]);
+    });
+
     it("publishes Daily Cracktro screenshots using its staging-relative policy", async () => {
       const source = fs.readFileSync(path.join(__dirname, "../../../.github/workflows/daily-cracktro-maintainer.md"), "utf8");
       const policy = source.match(/allowed-paths: \[("[^"]+")\]/);
@@ -748,6 +755,15 @@ describe("upload_artifact.cjs", () => {
       fs.mkdirSync(path.dirname(fullPath), { recursive: true });
       fs.writeFileSync(fullPath, content);
     }
+
+    it("checks the staged destination of a workspace file against allowed-paths", async () => {
+      writeWorkspace("summary.md");
+      await runHandler(buildConfig({ "allowed-paths": ["reports/**"] }), [{ type: "upload_artifact", path: "reports/../summary.md" }]);
+
+      expect(fs.existsSync(path.join(STAGING_DIR, "summary.md"))).toBe(true);
+      expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("allowed-paths"));
+      expect(mockArtifactClient.uploadArtifact).not.toHaveBeenCalled();
+    });
 
     it("auto-copies a file from an absolute path", async () => {
       const absFile = path.join(WORKSPACE_DIR, "report.json");
