@@ -20,7 +20,8 @@ const { validateCollectedArtifactOutput } = require("./safe_outputs_append.cjs")
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
 const PR_REVIEW_OUTPUT_TYPES = new Set(["create_pull_request_review_comment", "submit_pull_request_review"]);
 
-async function main() {
+/** @param {string[]} stagingTypes */
+async function main(stagingTypes = []) {
   try {
     const fs = require("fs");
     const claimHandle = currentClaimHandle();
@@ -496,9 +497,6 @@ async function main() {
     const outputTypes = Array.from(new Set(parsedItems.map(item => item.type)));
     safeInfo(`output_types: ${outputTypes.join(", ")}`);
     core.setOutput("output_types", outputTypes.join(","));
-    // Detection and download still need the full list, including rejected queue records.
-    const acceptedTypes = new Set(parsedItems.filter(item => !Object.hasOwn(item, "_claimScopeError")).map(item => item.type));
-    core.setOutput("accepted_output_types", Array.from(acceptedTypes).join(","));
 
     // Check if any patch or bundle files exist for detection job conditional
     // Patches are named aw-{branch}.patch (format-patch transport, one per branch)
@@ -555,6 +553,8 @@ async function main() {
     } else {
       core.setOutput("has_patch", hasPatch ? "true" : "false");
     }
+    // Actions string comparisons ignore case. Match exact names here without changing output_types for detection or download.
+    return parsedItems.some(item => !Object.hasOwn(item, "_claimScopeError") && stagingTypes.includes(item.type));
   } catch (error) {
     const errorMsg = getErrorMessage(error);
     safeError(`Failed to ingest agent output: ${errorMsg}`);
@@ -564,7 +564,6 @@ async function main() {
     // Set outputs to empty/false even on error to ensure they are always defined
     core.setOutput("output", "");
     core.setOutput("output_types", "");
-    core.setOutput("accepted_output_types", "");
     core.setOutput("has_patch", "false");
     core.setFailed(neutralizeWorkflowCommands(`${ERR_API}: Agent output ingestion failed: ${errorMsg}`));
     throw error;

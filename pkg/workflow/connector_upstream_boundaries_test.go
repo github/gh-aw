@@ -57,9 +57,8 @@ func TestConnectorArtifactUploadRequiresCompletedRedaction(t *testing.T) {
 			require.Contains(t, step.If, "steps."+id+".outcome == 'success'")
 			outcomes["steps."+id+".outcome"] = "success"
 		}
-		const acceptedTypes = "steps.collect_output.outputs.accepted_output_types"
-		stagingTypes := safeOutputsArtifactStagingTypes(data.SafeOutputs)
-		outcomes[acceptedTypes] = strings.Join(stagingTypes, ",")
+		const requested = "steps.collect_output.outputs.staging_requested"
+		outcomes[requested] = "true"
 		condition, err := conditions.ParseExpression(step.If)
 		require.NoError(t, err)
 		require.True(t, evaluateRedactionUploadGate(t, condition, outcomes))
@@ -72,9 +71,9 @@ func TestConnectorArtifactUploadRequiresCompletedRedaction(t *testing.T) {
 			outcomes[property] = "success"
 		}
 		if step.Name == "Upload upload-artifact staging" {
-			for _, types := range []string{"", stagingTypes[0] + "_metadata"} {
-				outcomes[acceptedTypes] = types
-				require.False(t, evaluateRedactionUploadGate(t, condition, outcomes), "expected an exact accepted staging type")
+			for _, value := range []string{"", "false"} {
+				outcomes[requested] = value
+				require.False(t, evaluateRedactionUploadGate(t, condition, outcomes), "expected an accepted staging request")
 			}
 		}
 	}

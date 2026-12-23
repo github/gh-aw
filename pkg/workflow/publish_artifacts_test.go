@@ -53,8 +53,11 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		assert.Contains(t, result, "safe-outputs-upload-artifacts", "should reference staging artifact name")
 		assert.Contains(t, result, artifactStagingDirExpr, "should reference staging directory")
 		assert.Contains(t, result, "if: always()", "should have always() condition")
-		assert.Contains(t, result, "contains(format(',{0},', steps.collect_output.outputs.accepted_output_types), ',upload_artifact,')", "should only upload for an accepted upload_artifact request")
-		assert.NotContains(t, result, ",upload_artifact_metadata,", "a non-staging output with an overlapping name must not open the gate")
+		assert.Contains(t, result, "steps.collect_output.outputs.staging_requested == 'true'")
+		b.Reset()
+		assert.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&b, data, false))
+		assert.Contains(t, b.String(), `await main(["upload_artifact"])`)
+		assert.Contains(t, b.String(), "typeof requested !== 'boolean'")
 	})
 
 	t.Run("generates nothing when UploadArtifact is nil", func(t *testing.T) {

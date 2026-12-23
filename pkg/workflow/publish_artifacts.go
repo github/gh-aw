@@ -40,15 +40,9 @@ func generateSafeOutputsArtifactStagingUpload(builder *strings.Builder, data *Wo
 
 	prefix := artifactPrefixExprForDownstreamJob(data)
 
-	// The collector gates temporary transfer; final file authorization stays downstream.
-	var outputTypeChecks []string
-	for _, outputType := range safeOutputsArtifactStagingTypes(data.SafeOutputs) {
-		outputTypeChecks = append(outputTypeChecks, fmt.Sprintf("contains(format(',{0},', steps.collect_output.outputs.accepted_output_types), ',%s,')", outputType))
-	}
-
 	builder.WriteString("      # Upload safe-outputs upload-artifact staging for the upload_artifact job\n")
 	builder.WriteString("      - name: Upload upload-artifact staging\n")
-	builder.WriteString("        if: always() && " + secretRedactionSuccessCondition(data) + " && (" + strings.Join(outputTypeChecks, " || ") + ")\n")
+	builder.WriteString("        if: always() && " + secretRedactionSuccessCondition(data) + " && steps.collect_output.outputs.staging_requested == 'true'\n")
 	fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/upload-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("        with:\n")
 	fmt.Fprintf(builder, "          name: %s%s\n", prefix, SafeOutputsUploadArtifactStagingArtifactName) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

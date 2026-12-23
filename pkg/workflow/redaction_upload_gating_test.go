@@ -184,23 +184,9 @@ func evaluateRedactionUploadGate(t *testing.T, node conditions.ConditionNode, ou
 	switch node := node.(type) {
 	case *conditions.AndNode:
 		return evaluateRedactionUploadGate(t, node.Left, outcomes) && evaluateRedactionUploadGate(t, node.Right, outcomes)
-	case *conditions.OrNode:
-		return evaluateRedactionUploadGate(t, node.Left, outcomes) || evaluateRedactionUploadGate(t, node.Right, outcomes)
 	case *conditions.ExpressionNode:
 		if node.Expression == "always()" {
 			return true
-		}
-		expression := strings.TrimSpace(node.Expression)
-		if strings.HasPrefix(expression, "(") && strings.HasSuffix(expression, ")") {
-			expression = strings.TrimSpace(expression[1 : len(expression)-1])
-		}
-		const outputTypesPrefix = "contains(format(',{0},', steps.collect_output.outputs.accepted_output_types), '"
-		if argument, ok := strings.CutPrefix(expression, outputTypesPrefix); ok {
-			outputType, found := strings.CutSuffix(argument, "')")
-			require.True(t, found, "unexpected output type check: %s", expression)
-			outputTypes, found := outcomes["steps.collect_output.outputs.accepted_output_types"]
-			require.True(t, found, "output type check requires accepted_output_types")
-			return strings.Contains(","+outputTypes+",", outputType)
 		}
 		property, expected, comparison := strings.Cut(node.Expression, " == '")
 		require.True(t, comparison, "unexpected comparison: %s", node.Expression)
