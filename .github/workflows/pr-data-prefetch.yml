@@ -36,9 +36,9 @@ jobs:
         id: pr-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          key: pr-prefetch-v3-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.event.pull_request.base.sha }}
           restore-keys: |
-            pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
+            pr-prefetch-v3-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.event.pull_request.base.sha }}-
           path: /tmp/gh-aw/agent
 
       - name: Pre-fetch PR diff and review comments
@@ -46,6 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_DIFF_MAX_LINES: "3000"
         run: |
@@ -58,8 +59,8 @@ jobs:
           rm -f /tmp/gh-aw/agent/pr-data-head-sha.txt
           if [ -n "$PR_HEAD_SHA" ] && [ "$PR_HEAD_SHA" = "$CACHE_HEAD_SHA" ] && \
             [ -f /tmp/gh-aw/agent/pr-diff.patch ] && \
-            jq -e --arg sha "$PR_HEAD_SHA" --argjson number "$PR_NUMBER" \
-              '.headRefOid == $sha and .number == $number and (.files | type == "array")' \
+            jq -e --arg sha "$PR_HEAD_SHA" --arg base "$PR_BASE_SHA" --argjson number "$PR_NUMBER" \
+              '.headRefOid == $sha and .baseRefOid == $base and .number == $number and (.files | type == "array")' \
               /tmp/gh-aw/agent/pr-meta.json >/dev/null 2>&1; then
             jq '.files' /tmp/gh-aw/agent/pr-meta.json > /tmp/gh-aw/agent/pr-files.json.tmp
             echo "Cache hit: using pre-fetched PR diff and files for head ${PR_HEAD_SHA}"
@@ -73,13 +74,18 @@ jobs:
               exit 1
             fi
             # The files endpoint is live, so do not label a newer diff with the event SHA.
-            if ! CURRENT_HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
-              --json headRefOid --jq '.headRefOid'); then
-              echo "::error::Failed to verify the current head for PR #${PR_NUMBER}" >&2
+            if ! CURRENT_PR_SHAS=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --json headRefOid,baseRefOid --jq '[.headRefOid, .baseRefOid] | @tsv'); then
+              echo "::error::Failed to verify the current head and base for PR #${PR_NUMBER}" >&2
               exit 1
             fi
+            IFS=$'\t' read -r CURRENT_HEAD_SHA CURRENT_BASE_SHA <<< "$CURRENT_PR_SHAS"
             if [ "$CURRENT_HEAD_SHA" != "$PR_HEAD_SHA" ]; then
               echo "::error::PR #${PR_NUMBER} head changed while fetching files; refusing to cache data for head ${PR_HEAD_SHA}" >&2
+              exit 1
+            fi
+            if [ "$CURRENT_BASE_SHA" != "$PR_BASE_SHA" ]; then
+              echo "::error::PR #${PR_NUMBER} base changed while fetching files; refusing to cache data for base ${PR_BASE_SHA}" >&2
               exit 1
             fi
             jq 'add // []' /tmp/gh-aw/agent/pr-diff.full > /tmp/gh-aw/agent/pr-files.raw.tmp
@@ -91,10 +97,11 @@ jobs:
             rm -f /tmp/gh-aw/agent/pr-diff.full /tmp/gh-aw/agent/pr-diff.err /tmp/gh-aw/agent/pr-files.raw.tmp
           fi
           LINES=$(wc -l < /tmp/gh-aw/agent/pr-diff.patch)
-          if ! jq -e --arg sha "$PR_HEAD_SHA" --argjson number "$PR_NUMBER" \
+          if ! jq -e --arg sha "$PR_HEAD_SHA" --arg base "$PR_BASE_SHA" --argjson number "$PR_NUMBER" \
             --slurpfile files /tmp/gh-aw/agent/pr-files.json.tmp \
-            '.pull_request | select(.number == $number and .head.sha == $sha) |
+            '.pull_request | select(.number == $number and .head.sha == $sha and .base.sha == $base) |
               {number, title, body, headRefName: .head.ref, headRefOid: .head.sha,
+               baseRefOid: .base.sha,
                additions, deletions, changedFiles: .changed_files, files: $files[0]}' \
             "$GITHUB_EVENT_PATH" > /tmp/gh-aw/agent/pr-meta.json.tmp; then
             echo "::error::Event payload did not match PR #${PR_NUMBER} at head ${PR_HEAD_SHA}" >&2
@@ -119,5 +126,5 @@ jobs:
       - name: Save PR data to cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: pr-prefetch-v3-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.event.pull_request.base.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: /tmp/gh-aw/agent

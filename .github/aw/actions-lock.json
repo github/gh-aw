@@ -43,11 +43,6 @@
       "version": "v7.0.1",
       "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1"
     },
-    "actions/create-github-app-token@v3.3.0": {
-      "repo": "actions/create-github-app-token",
-      "version": "v3.3.0",
-      "sha": "64ab729a6294000f5aa4a4bc0b73d1f32bc45510"
-    },
     "actions/create-github-app-token@v3.4.0": {
       "repo": "actions/create-github-app-token",
       "version": "v3.4.0",
@@ -83,11 +78,6 @@
       "version": "v6.1.0",
       "sha": "0f4a354dd5547a28c70b7853dbd95d5b67886e73"
     },
-    "actions/setup-go@v7.0.0": {
-      "repo": "actions/setup-go",
-      "version": "v7.0.0",
-      "sha": "b7ad1dad31e06c5925ef5d2fc7ad053ef454303e"
-    },
     "actions/setup-go@v7.1.0": {
       "repo": "actions/setup-go",
       "version": "v7.1.0",
@@ -97,11 +87,6 @@
       "repo": "actions/setup-java",
       "version": "v6.3.0",
       "sha": "d1374f8ac74474200d16ef8ecee22c7ae7a51880"
-    },
-    "actions/setup-node@v7.1.0": {
-      "repo": "actions/setup-node",
-      "version": "v7.1.0",
-      "sha": "949feb2413d6458794dcd2491c4babbbce0c15c1"
     },
     "actions/setup-node@v7.2.0": {
       "repo": "actions/setup-node",
@@ -123,20 +108,15 @@
       "version": "v1.4.4",
       "sha": "2b21a77928be8d5168c2b9581a67f2adbebacc52"
     },
-    "anchore/sbom-action@v0.24.3": {
+    "anchore/sbom-action@v0.24.4": {
       "repo": "anchore/sbom-action",
-      "version": "v0.24.3",
-      "sha": "66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c"
+      "version": "v0.24.4",
+      "sha": "dfcb83b97731532d72be422cbc51ee64adb6fd56"
     },
-    "astral-sh/setup-uv@v10.4.0": {
+    "astral-sh/setup-uv@v10.4.2": {
       "repo": "astral-sh/setup-uv",
-      "version": "v10.4.0",
-      "sha": "1db35dd8eee11c5894872e0b383ae6c406cf738d"
-    },
-    "astral-sh/setup-uv@v10.4.1": {
-      "repo": "astral-sh/setup-uv",
-      "version": "v10.4.1",
-      "sha": "2a39bcff78b189a5800d31cfcf0205c7a3e8381e"
+      "version": "v10.4.2",
+      "sha": "36300bab3f61b84e19f32b6bd26b7897f3c7e951"
     },
     "denoland/setup-deno@v2.0.5": {
       "repo": "denoland/setup-deno",
@@ -168,30 +148,30 @@
       "version": "v1.24.1",
       "sha": "54075bcc5e249e4758d363f27d099f55d843f124"
     },
-    "github/codeql-action/upload-sarif@v4.39.5": {
+    "github/codeql-action/upload-sarif@v4.39.7": {
       "repo": "github/codeql-action/upload-sarif",
-      "version": "v4.39.5",
-      "sha": "915412ff23e8b7659517e607487dbeae018f2934"
+      "version": "v4.39.7",
+      "sha": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
     },
     "github/stale-repos@v9.1.1": {
       "repo": "github/stale-repos",
       "version": "v9.1.1",
       "sha": "07243c72d78533a27c0e37a93bfa87275fca4aa1"
     },
-    "haskell-actions/setup@v2.12.1": {
+    "haskell-actions/setup@v2.13.1": {
       "repo": "haskell-actions/setup",
-      "version": "v2.12.1",
-      "sha": "0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d"
+      "version": "v2.13.1",
+      "sha": "9f3ac506801e8cf9661c4418b85eac599d33e426"
     },
     "oven-sh/setup-bun@v2.2.0": {
       "repo": "oven-sh/setup-bun",
       "version": "v2.2.0",
       "sha": "0c5077e51419868618aeaa5fe8019c62421857d6"
     },
-    "ruby/setup-ruby@v1.346.0": {
+    "ruby/setup-ruby@v1.349.0": {
       "repo": "ruby/setup-ruby",
-      "version": "v1.346.0",
-      "sha": "13841a643d859a0b8166ebb0211afbf488121be4"
+      "version": "v1.349.0",
+      "sha": "d04e0ade5751d863a3a446549819cebffb0a6973"
     },
     "safedep/pmg@v1": {
       "repo": "safedep/pmg",
@@ -200,11 +180,6 @@
     }
   },
   "containers": {
-    "busybox:latest": {
-      "image": "busybox:latest",
-      "digest": "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
-      "pinned_image": "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
-    },
     "ghcr.io/github/gh-aw-firewall/agent-act:0.29.10": {
       "image": "ghcr.io/github/gh-aw-firewall/agent-act:0.29.10",
       "digest": "sha256:6cf021fb54a0d16e274a518bfbcfcd6637f3db1f05a62b44f5a2f5615c24692d",
@@ -2105,66 +2080,6 @@
       "digest": "sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f",
       "pinned_image": "ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f"
     },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.10": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.10",
-      "digest": "sha256:629ddcd68a48ab02e7db8af527d2756c6db563b00c1d31d8aa8fcbac96f01c59",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.10@sha256:629ddcd68a48ab02e7db8af527d2756c6db563b00c1d31d8aa8fcbac96f01c59"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.11": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.11",
-      "digest": "sha256:0d7e6b64b3d13b2afed8988be5bf961d0dc65eb74989939df1f2d612eac3f9e3",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.11@sha256:0d7e6b64b3d13b2afed8988be5bf961d0dc65eb74989939df1f2d612eac3f9e3"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.12": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.12",
-      "digest": "sha256:3223d0c575227d859f18f390e70f17fcbef81db6ef2c7949a1fac4b04cd201dc",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.12@sha256:3223d0c575227d859f18f390e70f17fcbef81db6ef2c7949a1fac4b04cd201dc"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.13": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.13",
-      "digest": "sha256:2953d56723730e0f47258ae5538828eccf9881c092dfda5183c73519f1569dcf",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.13@sha256:2953d56723730e0f47258ae5538828eccf9881c092dfda5183c73519f1569dcf"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.14": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.14",
-      "digest": "sha256:716b41d53a20660e945c351c08140380430d65d98d3263596e45114c29fa7a43",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.14@sha256:716b41d53a20660e945c351c08140380430d65d98d3263596e45114c29fa7a43"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.15": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.15",
-      "digest": "sha256:3f6567e6db31d820e43031fa17a745e5a056fd074604192a884ac12a443ff5c1",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.15@sha256:3f6567e6db31d820e43031fa17a745e5a056fd074604192a884ac12a443ff5c1"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.16": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.16",
-      "digest": "sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.16@sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.17": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.17",
-      "digest": "sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.17@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.18": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.18",
-      "digest": "sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.18@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.19": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.19",
-      "digest": "sha256:b50ac3fb997d50d5cb077ec828ce48d1ab9b1053ff85f91682ae46c7c6777343",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.19@sha256:b50ac3fb997d50d5cb077ec828ce48d1ab9b1053ff85f91682ae46c7c6777343"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.20": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.20",
-      "digest": "sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43"
-    },
-    "ghcr.io/github/gh-aw-mcpg:v0.5.21": {
-      "image": "ghcr.io/github/gh-aw-mcpg:v0.5.21",
-      "digest": "sha256:356c8bc3afc73379fe8aa4bc56d60c79ea97f8562130c3f7d457380aaa22e562",
-      "pinned_image": "ghcr.io/github/gh-aw-mcpg:v0.5.21@sha256:356c8bc3afc73379fe8aa4bc56d60c79ea97f8562130c3f7d457380aaa22e562"
-    },
     "ghcr.io/github/gh-aw-mcpg:v0.6.0": {
       "image": "ghcr.io/github/gh-aw-mcpg:v0.6.0",
       "digest": "sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630",
@@ -2174,11 +2089,6 @@
       "image": "ghcr.io/github/gh-aw-node",
       "digest": "sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f",
       "pinned_image": "ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"
-    },
-    "ghcr.io/github/github-mcp-server:v2.3.0": {
-      "image": "ghcr.io/github/github-mcp-server:v2.3.0",
-      "digest": "sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6",
-      "pinned_image": "ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"
     },
     "ghcr.io/github/github-mcp-server:v2.4.1": {
       "image": "ghcr.io/github/github-mcp-server:v2.4.1",
