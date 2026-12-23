@@ -89,9 +89,6 @@ func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) error {
 	if err := c.resolveRunGating(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
 		return err
 	}
-	if err := c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine); err != nil {
-		return err
-	}
 	return nil
 }
 

@@ -43,6 +43,21 @@ func (c *compilation) indentYAMLLines(yamlContent, indent string) string {
 
 // extractTopLevelYAMLSection extracts a top-level YAML section from frontmatter
 func (c *resolver) extractTopLevelYAMLSection(frontmatter map[string]any, key string) string {
+	yamlStr := renderTopLevelYAMLSection(frontmatter, key)
+	if yamlStr == "" {
+		return ""
+	}
+	// Special handling for "on" section - comment out draft and fork fields from pull_request
+	if key == "on" {
+		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
+		// Add zizmor ignore comment if workflow_run trigger is present
+		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
+	}
+
+	return yamlStr
+}
+
+func renderTopLevelYAMLSection(frontmatter map[string]any, key string) string {
 	value, exists := frontmatter[key]
 	if !exists {
 		return ""
@@ -111,13 +126,6 @@ func (c *resolver) extractTopLevelYAMLSection(frontmatter map[string]any, key st
 	// Don't unquote "on" key as it's a YAML boolean keyword and must remain quoted
 	if key != "on" {
 		yamlStr = UnquoteYAMLKey(yamlStr, key)
-	}
-
-	// Special handling for "on" section - comment out draft and fork fields from pull_request
-	if key == "on" {
-		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
-		// Add zizmor ignore comment if workflow_run trigger is present
-		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
 	}
 
 	return yamlStr

@@ -110,39 +110,31 @@ func extractMemorySection(tools map[string]any) memory.Section {
 	}
 }
 
-func (c *resolver) resolveMemory(tools map[string]any, markdownDir string, workflowData *WorkflowData) error {
+func (reads *workflowReadRecorder) resolveMemory(tools map[string]any, markdownDir, workflowID string, ledgerCheckout bool) (memory.Config, error) {
 	decoded, err := memory.Decode(extractMemorySection(tools))
 	if err != nil {
-		return wrapMemoryValidationError(err)
+		return memory.Config{}, wrapMemoryValidationError(err)
 	}
 
 	// File I/O for external ledger schema files stays in the compiler adapter.
-	if err := c.resolveLedgerSchemas(decoded.Ledger, markdownDir); err != nil {
-		return err
+	if err := reads.resolveLedgerSchemas(decoded.Ledger, markdownDir); err != nil {
+		return memory.Config{}, err
 	}
 
 	// Cross-feature checkout/permissions validation stays in the compiler adapter
 	// and runs before comment-backed ledger resolution to preserve error precedence.
-	if decoded.Ledger.Enabled() {
-		if workflowData.Checkout.Disabled || workflowData.Checkout.SkipDefault || workflowData.Permissions.IsExplicitEmpty() {
-			return errors.New("tools.ledger requires the workflow repository checkout and contents: read permission")
-		}
+	if decoded.Ledger.Enabled() && !ledgerCheckout {
+		return memory.Config{}, errors.New("tools.ledger requires the workflow repository checkout and contents: read permission")
 	}
 
 	resolved, err := memory.Resolve(decoded, memory.ResolveOptions{
-		WorkflowID: workflowData.WorkflowID,
+		WorkflowID: workflowID,
 	})
 	if err != nil {
-		return wrapMemoryValidationError(err)
+		return memory.Config{}, wrapMemoryValidationError(err)
 	}
 
-	workflowData.Tools = workflowData.EffectiveTools()
-	workflowData.Tools.Memory = resolved
-
-	// Cross-feature sandbox allowWrite path additions stay in the compiler adapter.
-	applySandboxCacheMemoryWritePaths(workflowData, resolved.Cache)
-	applySandboxRepoMemoryWritePaths(workflowData, resolved.Repo)
-	return nil
+	return resolved, nil
 }
 
 func wrapMemoryValidationError(err error) error {

@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"maps"
 	"slices"
 	"strings"
@@ -89,14 +90,14 @@ func collectImportedServices(importsResult *parser.ImportsResult) map[string]any
 }
 
 // processAndMergeServices handles the merging of imported services with main workflow services
-func (c *resolver) processAndMergeServices(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) {
+func processAndMergeServices(report *diagnostics.Reporter, frontmatter map[string]any, importsResult *parser.ImportsResult) (string, string) {
 	workflowImportMergeLog.Print("Processing and merging services")
 
-	workflowData.Services = c.extractTopLevelYAMLSection(frontmatter, "services")
+	services := renderTopLevelYAMLSection(frontmatter, "services")
 
 	if importedServices := collectImportedServices(importsResult); len(importedServices) > 0 {
 		target := importedServices
-		if workflowData.Services != "" {
+		if services != "" {
 			if mainServices, ok := frontmatter["services"].(map[string]any); ok {
 				// Main workflow services take precedence over imported services.
 				maps.Copy(target, mainServices)
@@ -111,23 +112,24 @@ func (c *resolver) processAndMergeServices(frontmatter map[string]any, workflowD
 			servicesWrapper := map[string]any{"services": target}
 			servicesYAML, err := marshalYAMLWithOptions(servicesWrapper, append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))...)
 			if err == nil {
-				workflowData.Services = string(servicesYAML)
+				services = string(servicesYAML)
 			}
 		}
 	}
 
 	// Extract service port expressions for AWF --allow-host-service-ports
-	if workflowData.Services != "" {
-		expressions, warnings := ExtractServicePortExpressions(workflowData.Services)
-		workflowData.ServicePortExpressions = expressions
+	if services != "" {
+		expressions, warnings := ExtractServicePortExpressions(services)
 		for _, w := range warnings {
 			workflowImportMergeLog.Printf("Warning: %s", w)
-			c.emitCountedWarning(console.FormatWarningMessage(w))
+			report.Warning(console.FormatWarningMessage(w))
 		}
 		if expressions != "" {
 			workflowImportMergeLog.Printf("Extracted service port expressions: %s", expressions)
 		}
+		return services, expressions
 	}
+	return services, ""
 }
 
 // mergeJobsFromImports merges jobs from Markdown and YAML workflow imports with main workflow jobs.

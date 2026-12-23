@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -13,13 +15,11 @@ func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
 	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
-	workflowData.Permissions = extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
 		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
 	}
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
-	workflowData.Env.YAML = c.extractTopLevelYAMLSection(frontmatter, "env")
 
 	ifCondition, conclusionCondition, err := c.extractIfCondition(frontmatter)
 	if err != nil {
@@ -27,18 +27,37 @@ func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData 
 	}
 	workflowData.If = ifCondition
 	workflowData.Triggers.WorkflowRunFilter = conclusionCondition
+	return nil
+}
 
-	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
-	if runsOn, ok := frontmatter["runs-on"]; ok {
-		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)
+type jobSettings struct {
+	Permissions                          *Permissions
+	RunsOn, AgentImageRunner, RunsOnSlim string
+	Environment, Container, Cache        string
+	Services, ServicePortExpressions     string
+}
+
+func resolveJobSettings(report *diagnostics.Reporter, frontmatter map[string]any, imports *parser.ImportsResult) (jobSettings, error) {
+	cache, err := mergeImportedCaches(frontmatter, imports.Frontmatters)
+	if err != nil {
+		return jobSettings{}, fmt.Errorf("failed to merge cache from imports: %w", err)
+	}
+	settings := jobSettings{
+		Permissions: extractPermissions(frontmatter),
+		Environment: renderTopLevelYAMLSection(frontmatter, "environment"),
+		Container:   renderTopLevelYAMLSection(frontmatter, "container"),
+		Cache:       cache,
+	}
+	runsOn, imported := resolveEffectiveRunsOn(frontmatter, imports.Frontmatters)
+	if _, local := frontmatter["runs-on"]; imported || local {
+		settings.RunsOn = renderTopLevelYAMLSection(map[string]any{"runs-on": runsOn}, "runs-on")
+		settings.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)
 	}
 	if v, ok := frontmatter["runs-on-slim"]; ok && !isEmptyRunsOnValue(v) {
-		workflowData.RunsOnSlim = c.extractTopLevelYAMLSection(map[string]any{"runs-on": v}, "runs-on")
+		settings.RunsOnSlim = renderTopLevelYAMLSection(map[string]any{"runs-on": v}, "runs-on")
 	}
-	workflowData.Environment = c.extractTopLevelYAMLSection(frontmatter, "environment")
-	workflowData.Container = c.extractTopLevelYAMLSection(frontmatter, "container")
-	workflowData.Cache = c.extractTopLevelYAMLSection(frontmatter, "cache")
-	return nil
+	settings.Services, settings.ServicePortExpressions = processAndMergeServices(report, frontmatter, imports)
+	return settings, nil
 }
 
 // resolveEffectiveRunsOn returns the effective top-level runs-on value and whether it

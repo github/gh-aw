@@ -202,29 +202,33 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 		},
 	}
 
-	compiler.extractYAMLSections(frontmatter, workflowData)
+	require.NoError(t, compiler.extractYAMLSections(frontmatter, workflowData))
+	env, _, err := mergeWorkflowEnv(frontmatter, nil)
+	require.NoError(t, err)
+	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
+	require.NoError(t, err)
 
 	// Verify all sections were extracted
 	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.Contains(t, workflowData.Triggers.YAML, "push")
-	assert.NotEmpty(t, workflowData.Permissions)
-	assert.Contains(t, workflowData.Permissions.RenderToYAML(), "contents")
+	assert.NotEmpty(t, jobs.Permissions)
+	assert.Contains(t, jobs.Permissions.RenderToYAML(), "contents")
 	assert.NotEmpty(t, workflowData.Concurrency)
 	assert.Contains(t, workflowData.Concurrency, "group")
 	assert.NotEmpty(t, workflowData.RunName)
 	assert.Contains(t, workflowData.RunName, "Test Run")
-	assert.NotEmpty(t, workflowData.Env.YAML)
-	assert.Contains(t, workflowData.Env.YAML, "NODE_ENV")
+	assert.NotEmpty(t, env.YAML)
+	assert.Contains(t, env.YAML, "NODE_ENV")
 	assert.NotEmpty(t, workflowData.If)
 	assert.Contains(t, workflowData.If, "github.event_name")
-	assert.NotEmpty(t, workflowData.RunsOn)
-	assert.Contains(t, workflowData.RunsOn, "ubuntu-latest")
-	assert.NotEmpty(t, workflowData.Environment)
-	assert.Contains(t, workflowData.Environment, "production")
-	assert.NotEmpty(t, workflowData.Container)
-	assert.Contains(t, workflowData.Container, "node:18")
-	assert.NotEmpty(t, workflowData.Cache)
-	assert.Contains(t, workflowData.Cache, "runner.os")
+	assert.NotEmpty(t, jobs.RunsOn)
+	assert.Contains(t, jobs.RunsOn, "ubuntu-latest")
+	assert.NotEmpty(t, jobs.Environment)
+	assert.Contains(t, jobs.Environment, "production")
+	assert.NotEmpty(t, jobs.Container)
+	assert.Contains(t, jobs.Container, "node:18")
+	assert.NotEmpty(t, jobs.Cache)
+	assert.Contains(t, jobs.Cache, "runner.os")
 }
 
 // TestExtractYAMLSections_MissingSections tests extraction when sections are missing
@@ -235,19 +239,23 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	// Empty frontmatter
 	frontmatter := map[string]any{}
 
-	compiler.extractYAMLSections(frontmatter, workflowData)
+	require.NoError(t, compiler.extractYAMLSections(frontmatter, workflowData))
+	env, _, err := mergeWorkflowEnv(frontmatter, nil)
+	require.NoError(t, err)
+	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
+	require.NoError(t, err)
 
 	// All fields should be empty strings when not present
 	assert.Empty(t, workflowData.Triggers.YAML)
-	assert.Empty(t, workflowData.Permissions)
+	assert.Empty(t, jobs.Permissions)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
-	assert.Empty(t, workflowData.Env.YAML)
+	assert.Empty(t, env.YAML)
 	assert.Empty(t, workflowData.If)
-	assert.Empty(t, workflowData.RunsOn)
-	assert.Empty(t, workflowData.Environment)
-	assert.Empty(t, workflowData.Container)
-	assert.Empty(t, workflowData.Cache)
+	assert.Empty(t, jobs.RunsOn)
+	assert.Empty(t, jobs.Environment)
+	assert.Empty(t, jobs.Container)
+	assert.Empty(t, jobs.Cache)
 }
 
 func TestExtractYAMLSections_EmptyRunsOnSlimTreatedAsUnset(t *testing.T) {
@@ -277,14 +285,15 @@ func TestExtractYAMLSections_EmptyRunsOnSlimTreatedAsUnset(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{}
+
 			frontmatter := map[string]any{
 				"runs-on-slim": tt.value,
 			}
 
-			compiler.extractYAMLSections(frontmatter, workflowData)
+			jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
+			require.NoError(t, err)
 
-			assert.Empty(t, workflowData.RunsOnSlim)
+			assert.Empty(t, jobs.RunsOnSlim)
 		})
 	}
 }
@@ -329,14 +338,15 @@ func TestExtractYAMLSections_NonEmptyRunsOnSlimRenderedSnippet(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{}
+
 			frontmatter := map[string]any{
 				"runs-on-slim": tt.value,
 			}
 
-			compiler.extractYAMLSections(frontmatter, workflowData)
+			jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
+			require.NoError(t, err)
 
-			assert.Equal(t, tt.expectedSnippet, workflowData.RunsOnSlim)
+			assert.Equal(t, tt.expectedSnippet, jobs.RunsOnSlim)
 		})
 	}
 }
@@ -472,8 +482,7 @@ func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
 }
 
 func TestMergeWorkflowEnv_MainWorkflowWinsEnvSources(t *testing.T) {
-	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
+
 	frontmatter := map[string]any{
 		"env": map[string]any{
 			"MAIN_ONLY": "1",
@@ -493,17 +502,17 @@ func TestMergeWorkflowEnv_MainWorkflowWinsEnvSources(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.mergeWorkflowEnv(frontmatter, workflowData, importsResult))
+	env, _, err := mergeWorkflowEnv(frontmatter, importsResult)
+	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"MAIN_ONLY":   "(main workflow)",
 		"IMPORT_ONLY": "imports/shared.md",
 		"BOTH":        "(main workflow)",
-	}, workflowData.Env.Sources)
+	}, env.Sources)
 }
 
 func TestMergeWorkflowEnv_MainOnlyEnvSourcesTracksPresentKeys(t *testing.T) {
-	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
+
 	frontmatter := map[string]any{
 		"env": map[string]any{
 			"FOO": "1",
@@ -511,16 +520,16 @@ func TestMergeWorkflowEnv_MainOnlyEnvSourcesTracksPresentKeys(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.mergeWorkflowEnv(frontmatter, workflowData, nil))
+	env, _, err := mergeWorkflowEnv(frontmatter, nil)
+	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"FOO": "(main workflow)",
 		"BAR": "(main workflow)",
-	}, workflowData.Env.Sources)
+	}, env.Sources)
 }
 
 func TestMergeWorkflowEnv_InlinesImportedEnvReferences(t *testing.T) {
-	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
+
 	importsResult := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{
 			{
@@ -535,11 +544,11 @@ func TestMergeWorkflowEnv_InlinesImportedEnvReferences(t *testing.T) {
 		},
 	}
 
-	err := compiler.mergeWorkflowEnv(map[string]any{}, workflowData, importsResult)
+	env, _, err := mergeWorkflowEnv(map[string]any{}, importsResult)
 	require.NoError(t, err)
-	assert.Contains(t, workflowData.Env.YAML, "SAFE_OUTPUT_REPO: ${{ (github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview') == 'review' && (github.event.inputs.safe_output_repo || vars.CENTRAL_AGENTIC_OPS_REVIEW_REPO || '') || '' }}")
-	assert.NotContains(t, workflowData.Env.YAML, "env.REVIEW_OUTPUT_REPO")
-	assert.Equal(t, "shared/control.md", workflowData.Env.Sources["SAFE_OUTPUT_REPO"])
+	assert.Contains(t, env.YAML, "SAFE_OUTPUT_REPO: ${{ (github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview') == 'review' && (github.event.inputs.safe_output_repo || vars.CENTRAL_AGENTIC_OPS_REVIEW_REPO || '') || '' }}")
+	assert.NotContains(t, env.YAML, "env.REVIEW_OUTPUT_REPO")
+	assert.Equal(t, "shared/control.md", env.Sources["SAFE_OUTPUT_REPO"])
 }
 
 // TestProcessAndMergeSteps_NoSteps tests processAndMergeSteps with no steps
@@ -879,19 +888,17 @@ func TestProcessAndMergePreAgentSteps_WithImportedPreAgentSteps(t *testing.T) {
 // TestProcessAndMergeServices_NoServices tests processAndMergeServices with no services
 func TestProcessAndMergeServices_NoServices(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
+	services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
 
-	assert.Empty(t, workflowData.Services)
+	assert.Empty(t, services)
 }
 
 // TestProcessAndMergeServices_MainServicesOnly tests processAndMergeServices with only main workflow services
 func TestProcessAndMergeServices_MainServicesOnly(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"services": map[string]any{
@@ -905,17 +912,16 @@ func TestProcessAndMergeServices_MainServicesOnly(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
+	services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
 
-	assert.NotEmpty(t, workflowData.Services)
-	assert.Contains(t, workflowData.Services, "postgres")
-	assert.Contains(t, workflowData.Services, "postgres:14")
+	assert.NotEmpty(t, services)
+	assert.Contains(t, services, "postgres")
+	assert.Contains(t, services, "postgres:14")
 }
 
 // TestProcessAndMergeServices_WithImportedServices tests service merging with imported services
 func TestProcessAndMergeServices_WithImportedServices(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"services": map[string]any{
@@ -944,20 +950,19 @@ func TestProcessAndMergeServices_WithImportedServices(t *testing.T) {
 		},
 	}
 
-	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
+	services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
 
-	assert.NotEmpty(t, workflowData.Services)
+	assert.NotEmpty(t, services)
 	// Main workflow postgres should take precedence
-	assert.Contains(t, workflowData.Services, "postgres:14")
-	assert.NotContains(t, workflowData.Services, "postgres:13")
+	assert.Contains(t, services, "postgres:14")
+	assert.NotContains(t, services, "postgres:13")
 	// Imported redis should be included
-	assert.Contains(t, workflowData.Services, "redis")
+	assert.Contains(t, services, "redis")
 }
 
 // TestProcessAndMergeServices_ImportedServicesOnly tests processAndMergeServices with only imported services
 func TestProcessAndMergeServices_ImportedServicesOnly(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{} // No main services
 
 	importsResult := &parser.ImportsResult{
@@ -974,11 +979,11 @@ func TestProcessAndMergeServices_ImportedServicesOnly(t *testing.T) {
 		},
 	}
 
-	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
+	services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
 
-	assert.NotEmpty(t, workflowData.Services)
-	assert.Contains(t, workflowData.Services, "redis")
-	assert.Contains(t, workflowData.Services, "redis:7")
+	assert.NotEmpty(t, services)
+	assert.Contains(t, services, "redis")
+	assert.Contains(t, services, "redis:7")
 }
 
 // TestMergeJobsFromImports_NoImportedJobs tests mergeJobsFromImports with no imported jobs
@@ -1407,7 +1412,6 @@ func TestExtractAdditionalConfigurations_WithSafeOutputs(t *testing.T) {
 	compiler := NewCompiler()
 
 	frontmatter := map[string]any{}
-	tools := map[string]any{}
 
 	safeOutputs := &SafeOutputsConfig{
 		CreateIssues: &CreateIssuesConfig{},
@@ -1419,7 +1423,6 @@ func TestExtractAdditionalConfigurations_WithSafeOutputs(t *testing.T) {
 
 	err := compiler.extractAdditionalConfigurations(
 		frontmatter,
-		tools,
 		tmpDir,
 		workflowData,
 		importsResult,
@@ -1443,7 +1446,6 @@ func TestExtractAdditionalConfigurations_WithMergedJobs(t *testing.T) {
 		},
 	}
 
-	tools := map[string]any{}
 	workflowData := &WorkflowData{}
 
 	importsResult := &parser.ImportsResult{
@@ -1459,7 +1461,6 @@ func TestExtractAdditionalConfigurations_WithMergedJobs(t *testing.T) {
 
 	err := compiler.extractAdditionalConfigurations(
 		frontmatter,
-		tools,
 		tmpDir,
 		workflowData,
 		importsResult,
@@ -1990,21 +1991,25 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 		// Missing: network, concurrency, run-name, env, if, runs-on, environment, container, cache
 	}
 
-	compiler.extractYAMLSections(frontmatter, workflowData)
+	require.NoError(t, compiler.extractYAMLSections(frontmatter, workflowData))
+	env, _, err := mergeWorkflowEnv(frontmatter, nil)
+	require.NoError(t, err)
+	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
+	require.NoError(t, err)
 
 	// Verify present sections were extracted
 	assert.NotEmpty(t, workflowData.Triggers.YAML)
-	assert.NotEmpty(t, workflowData.Permissions)
+	assert.NotEmpty(t, jobs.Permissions)
 
 	// Verify missing sections are empty
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
-	assert.Empty(t, workflowData.Env.YAML)
+	assert.Empty(t, env.YAML)
 	assert.Empty(t, workflowData.If)
-	assert.Empty(t, workflowData.RunsOn)
-	assert.Empty(t, workflowData.Environment)
-	assert.Empty(t, workflowData.Container)
-	assert.Empty(t, workflowData.Cache)
+	assert.Empty(t, jobs.RunsOn)
+	assert.Empty(t, jobs.Environment)
+	assert.Empty(t, jobs.Container)
+	assert.Empty(t, jobs.Cache)
 }
 
 // TestMergeJobsFromImports_PreservesJobOrder tests job merge preserves main job definitions
@@ -2084,7 +2089,6 @@ func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 // TestProcessAndMergeServices_EmptyImportedServices tests handling of empty imported services
 func TestProcessAndMergeServices_EmptyImportedServices(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"services": map[string]any{
@@ -2094,11 +2098,11 @@ func TestProcessAndMergeServices_EmptyImportedServices(t *testing.T) {
 
 	importsResult := &parser.ImportsResult{}
 
-	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
+	services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
 
 	// Should only have main services
-	assert.NotEmpty(t, workflowData.Services)
-	assert.Contains(t, workflowData.Services, "postgres")
+	assert.NotEmpty(t, services)
+	assert.Contains(t, services, "postgres")
 }
 
 // TestBuildInitialWorkflowData_FieldMapping tests correct field mapping in buildInitialWorkflowData
