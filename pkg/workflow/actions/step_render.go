@@ -29,7 +29,10 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			if key == "with" {
 				order = action.withOrder
 			}
-			entries := value.(map[string]any)
+			entries, ok := value.(map[string]any)
+			if !ok {
+				return "", fmt.Errorf("step %s must be a mapping", key)
+			}
 			child.Kind = yaml.MappingNode
 			for _, name := range orderedKeys(entries, order) {
 				entry, err := stepScalar(entries[name], key == "env")
@@ -44,7 +47,11 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			case "uses":
 				value, comment, _ = strings.Cut(action.Uses, " # ")
 			case "if":
-				value = conditions.StripExpressionWrapper(value.(string))
+				condition, ok := value.(string)
+				if !ok {
+					return "", fmt.Errorf("step condition must be a string")
+				}
+				value = conditions.StripExpressionWrapper(condition)
 			case "run":
 				comment = run.RunComment
 			}
