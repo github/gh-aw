@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { compiledDispatcherPolicy, policyAllowsWorker, testLedger } = require("./work_queue_client.test_helpers.cjs");
 const repository = "owner/repo";
 const repositoryId = "7";
-const compiledPolicy = compiledDispatcherPolicy("scooby-doo-dispatcher", repository);
+const compiledPolicy = compiledDispatcherPolicy("scooby-doo-producer", repository);
 
 /**
  * @param {number} number
