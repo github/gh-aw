@@ -7,7 +7,6 @@ window.CracktroDeck.slide({
     resetIndex();
     const VW = 1620,
       VH = 620;
-    const ico = aw.icon;
     let g = svgElement("defs", {}, ...deckChildren(aw.arrow("attP", "#ab7df8")));
     // [x, run, agent, trigger, what it does, safe output]
     const RUNS = [
