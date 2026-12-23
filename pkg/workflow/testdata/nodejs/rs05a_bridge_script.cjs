@@ -91,6 +91,7 @@ global.github = {
         records.pullCalls.push({ owner: String(args.owner), repo: String(args.repo), pull_number: Number(args.pull_number) });
         return {
           data: {
+            number: Number(args.pull_number),
             state: "open",
             commits: Number(scenario.commitCount || 1),
             head: {
@@ -99,6 +100,7 @@ global.github = {
               repo: { full_name: scenario.headRepoFullName || "test-owner/test-repo", owner: { login: "test-owner" } },
             },
             base: {
+              sha: "2222222222222222222222222222222222222222",
               ref: "main",
               repo: { full_name: scenario.baseRepoFullName || "test-owner/test-repo", owner: { login: "test-owner" } },
             },
