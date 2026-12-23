@@ -210,7 +210,7 @@ async function main(config = {}) {
    * @param {Object} resolvedTemporaryIds - Map of temporary IDs to {repo, number}
    * @returns {Promise<Object>} Result with success/error status
    */
-  return async function handleCloseDiscussion(item, resolvedTemporaryIds) {
+  async function processDiscussion(item, resolvedTemporaryIds, preview) {
     // Check if we've hit the max limit
     if (processedCount >= maxCount) {
       core.warning(`Skipping close_discussion: max count of ${maxCount} reached`);
@@ -283,7 +283,7 @@ async function main(config = {}) {
       }
 
       // If in staged mode, preview the close without executing it
-      if (isStaged) {
+      if (preview) {
         logStagedPreviewInfo(`Would close discussion #${discussionNumber}`);
         return {
           success: true,
@@ -344,7 +344,10 @@ async function main(config = {}) {
         error: errorMessage,
       };
     }
-  };
+  }
+  const handleCloseDiscussion = (item, resolvedTemporaryIds) => processDiscussion(item, resolvedTemporaryIds, isStaged);
+  handleCloseDiscussion.validatePreview = (item, resolvedTemporaryIds) => processDiscussion(item, resolvedTemporaryIds, true);
+  return handleCloseDiscussion;
 }
 
 module.exports = { main };

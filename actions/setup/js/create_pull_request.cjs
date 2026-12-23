@@ -1428,7 +1428,9 @@ async function main(config = {}) {
         // issue/comment thread and the workflow operator knows exactly how to fix it.
         const rawFallbackTitle = pullRequestItem.title?.trim() || "Agent Output";
         const fallbackTitle = applyTitlePrefix(sanitizeTitle(rawFallbackTitle, titlePrefix), titlePrefix);
-        const fallbackLabels = mergeFallbackIssueLabels(configFallbackLabels.length > 0 ? configFallbackLabels : envLabels);
+        // Without an allowlist this early fallback historically used only workflow labels.
+        const defaultLabels = config.allowed_labels?.length ? labels : envLabels;
+        const fallbackLabels = mergeFallbackIssueLabels(configFallbackLabels.length > 0 ? configFallbackLabels : defaultLabels);
         const fallbackTemplatePath = getPromptPath("e003_file_limit_fallback.md");
         const fallbackBody = buildFallbackIssueBlocks(fallbackTemplatePath, {
           error_message: errorMessage,

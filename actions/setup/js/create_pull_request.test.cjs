@@ -6157,8 +6157,8 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     const patchPath = canonicalPatchPath("data/refresh");
     fs.writeFileSync(patchPath, buildOversizedPatch(101));
     const { main } = require("./create_pull_request.cjs");
-    const handler = await main({});
-    const result = await handler({ title: "Data refresh PR", body: "Daily update", branch: "data/refresh" }, {});
+    const handler = await main({ allowed_labels: ["bug"] });
+    const result = await handler({ title: "Data refresh PR", body: "Daily update", branch: "data/refresh", labels: ["bug", "deploy"] }, {});
 
     expect(result.success).toBe(true);
     expect(result.fallback_used).toBe(true);
@@ -6167,6 +6167,7 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     // A fallback issue should have been created
     expect(global.github.rest.issues.create).toHaveBeenCalledTimes(1);
     const issueCall = global.github.rest.issues.create.mock.calls[0][0];
+    expect(issueCall.labels).toEqual(["agentic-workflows", "bug"]);
 
     // The body should contain the E003 error message and the actionable fix
     expect(issueCall.body).toContain("E003");

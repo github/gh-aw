@@ -740,7 +740,7 @@ async function loadHandlers(config, prReviewBufferRegistry, resolvedAllowedMenti
       }
       return executable(...args);
     };
-    if (READ_ONLY_PREVIEW_VALIDATION_TYPES.has(type)) {
+    if (READ_ONLY_PREVIEW_VALIDATION_TYPES.has(type) || (type === "close_discussion" && config[type].required_category)) {
       handler.validatePreview = async (...args) => {
         if (!executable) {
           const initialized = await initializeHandlers(config, prReviewBufferRegistry, resolvedAllowedMentionAliases, activationCommentLinks, type);
