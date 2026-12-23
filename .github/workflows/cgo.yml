@@ -292,6 +292,10 @@ jobs:
       if: github.event_name == 'pull_request' && needs.front-door-decision.result == 'success' && needs.front-door-decision.outputs.suite_ids && !contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lint-go-custom')
       run: make lint-stepyaml lint-broadparam BASE_REF=HEAD^
 
+    - name: Check browser-only compiler inputs in all workflow packages
+      if: github.event_name == 'pull_request'
+      run: GOOS=js GOARCH=wasm make lint-broadparam BASE_REF=HEAD^
+
     - name: Report Go cache status
       run: |
         if [ "${{ steps.setup-go.outputs.cache-hit }}" == "true" ]; then

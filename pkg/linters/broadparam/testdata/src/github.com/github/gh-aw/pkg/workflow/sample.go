@@ -18,6 +18,9 @@ func (reporter) warn() {}
 type hidden struct{ alias }                // want "store only"
 type nested struct{ data []*WorkflowData } // want "store only"
 type wrapped struct{ op operation }        // want "store only"
+type compilerList []*Compiler              // want "store only"
+type holder struct{ inputs compilerList }  // want "store only"
+type recursive []recursive
 
 //nolint:broadparam
 func unused(*Compiler) {} // want "drop unused Compiler"
@@ -31,7 +34,10 @@ func (c *compilation) state() int  { return c.compileState }
 func tools(w *WorkflowData) bool { // want "pass Tools"
 	return w != nil && w.Tools != "" && (*w).Tools != "none"
 }
-func forward(w *WorkflowData) { tools(w) }
+func forward(w *WorkflowData)         { tools(w) }
+func copyName(w *WorkflowData) string { x := w; return x.Name }      // want "pass Name"
+func copyCompiler(c *Compiler)        { var x = c; x.report.warn() } // want "instead of Compiler"
+func forwardCopy(w *WorkflowData)     { x := w; tools(x) }
 
 var literal = func(w WorkflowData) string { return w.Name } // want "pass Name"
 func existing(c *Compiler)                                  { c.report.warn() }

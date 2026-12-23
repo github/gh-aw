@@ -90,12 +90,15 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 				if x.Assign.IsValid() {
 					break
 				}
-				if s, ok := pass.TypesInfo.TypeOf(x.Type).Underlying().(*types.Struct); ok {
+				t := pass.TypesInfo.TypeOf(x.Type)
+				if s, ok := t.Underlying().(*types.Struct); ok {
 					for field := range s.Fields() {
-						if storesBroad(field.Type()) {
+						if storesBroad(field.Type(), make(map[types.Type]bool)) {
 							record(x.Pos(), x.Name.Name+"."+field.Name(), "store only the required inputs, not "+field.Type().String())
 						}
 					}
+				} else if storesBroad(t, make(map[types.Type]bool)) {
+					record(x.Pos(), x.Name.Name, "store only the required inputs, not "+t.String())
 				}
 			}
 			return true
@@ -133,21 +136,30 @@ func broad(t types.Type) string {
 	return ""
 }
 
-func storesBroad(t types.Type) bool {
+func storesBroad(t types.Type, seen map[types.Type]bool) bool {
 	if broad(t) != "" {
 		return true
 	}
-	switch v := types.Unalias(t).(type) {
+	t = types.Unalias(t)
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch v := t.(type) {
+	case *types.Named:
+		// Named structs are checked at their own declaration.
+		_, isStruct := v.Underlying().(*types.Struct)
+		return !isStruct && storesBroad(v.Underlying(), seen)
 	case *types.Struct:
 		for f := range v.Fields() {
-			if storesBroad(f.Type()) {
+			if storesBroad(f.Type(), seen) {
 				return true
 			}
 		}
 	case *types.Map:
-		return storesBroad(v.Key()) || storesBroad(v.Elem())
+		return storesBroad(v.Key(), seen) || storesBroad(v.Elem(), seen)
 	case interface{ Elem() types.Type }:
-		return storesBroad(v.Elem())
+		return storesBroad(v.Elem(), seen)
 	}
 	return false
 }
@@ -211,9 +223,10 @@ func checkFunction(info *types.Info, sig *types.Signature, body *ast.BlockStmt, 
 func narrower(info *types.Info, body *ast.BlockStmt, param *types.Var, kind string) string {
 	section := ""
 	whole := false
+	aliases := map[types.Object]bool{param: true}
 	ast.PreorderStack(body, nil, func(id ast.Node, stack []ast.Node) bool {
 		ident, ok := id.(*ast.Ident)
-		if whole || !ok || info.Uses[ident] != param {
+		if whole || !ok || !aliases[info.Uses[ident]] {
 			return !whole
 		}
 		for {
@@ -225,6 +238,22 @@ func narrower(info *types.Info, body *ast.BlockStmt, param *types.Var, kind stri
 			break
 		}
 		parent := stack[len(stack)-1]
+		// Only follow new locals. A later reassignment is itself a whole-value use.
+		var local *ast.Ident
+		switch p := parent.(type) {
+		case *ast.AssignStmt:
+			if p.Tok == token.DEFINE && len(p.Lhs) == 1 {
+				local, _ = p.Lhs[0].(*ast.Ident)
+			}
+		case *ast.ValueSpec:
+			if len(p.Names) == 1 {
+				local = p.Names[0]
+			}
+		}
+		if obj := info.Defs[local]; obj != nil && broad(obj.Type()) == kind {
+			aliases[obj] = true
+			return true
+		}
 		if cmp, ok := parent.(*ast.BinaryExpr); ok && (info.Types[cmp.X].IsNil() || info.Types[cmp.Y].IsNil()) {
 			return true
 		}
