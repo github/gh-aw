@@ -177,6 +177,9 @@ func (c *compilation) validateRepositoryFeatures(workflowData *WorkflowData) err
 func (c *compilation) currentRepositoryDetails() (currentRepository, error) {
 	host := ghcli.RequestHost(c.settings.requestContext())
 	if host == "" {
+		if lookupProcessEnv("GH_REPO") != "" {
+			return getCurrentRepositoryUncached()
+		}
 		return getCurrentRepositoryDetails()
 	}
 	repo, err := getCurrentRepositoryUncached()

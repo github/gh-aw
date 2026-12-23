@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -62,6 +63,37 @@ func TestSplitDecisionSurvivesLockChange(t *testing.T) {
 	require.Equal(t, header.SplitMetadata, metadata.SplitMetadata)
 }
 
+func TestSplitFrontmatterOverridesLock(t *testing.T) {
+	t.Chdir(t.TempDir())
+	lock := compileSplitFixture(t, "v1.0.0", "  workflow_dispatch:", "", "Run.")
+	for _, tc := range []struct {
+		name, value string
+		wantSplit   bool
+	}{
+		{name: "enabled", value: "true", wantSplit: true},
+		{name: "disabled", value: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile("doctor.lock.yml", lock, 0o600))
+			require.NoError(t, os.WriteFile("doctor.md", []byte("---\nsplit: "+tc.value+"\non: workflow_dispatch\nengine: copilot\n---\nRun.\n"), 0o600))
+			c := NewFileCompiler(CompilerOptions{Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+			data, err := c.ParseWorkflowFile("doctor.md")
+			require.NoError(t, err)
+			require.Equal(t, tc.wantSplit, data.Prompt.InlinedImportsForced)
+			rendered, err := c.CompileToYAML(data, "doctor.md")
+			require.NoError(t, err)
+			header, err := ReadLockMetadataHeader(strings.NewReader(rendered))
+			require.NoError(t, err)
+			if tc.wantSplit {
+				require.NotNil(t, header)
+				require.NotNil(t, header.SplitMetadata)
+			} else if header != nil {
+				require.Nil(t, header.SplitMetadata)
+			}
+		})
+	}
+}
+
 func TestSplitFleet(t *testing.T) {
 	const events = "  push:\n    branches: [main]\n  workflow_dispatch:"
 	callee := compileSplitFixture(t, "v1.0.0", events, "", "Private instructions.")
@@ -108,7 +140,7 @@ func TestSplitRejectsWorkflowCall(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "shared.md")
 		require.NoError(t, os.WriteFile(path, []byte("---\non: "+triggers+"\n---\n# Shared\nReview."), 0600))
 		opts := CompilerOptions{Split: true, Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"}
-		require.ErrorContains(t, NewFileCompiler(opts).CompileWorkflow(path), "--split generates its own on.workflow_call")
+		require.ErrorContains(t, NewFileCompiler(opts).CompileWorkflow(path), "split: true generates its own on.workflow_call")
 		require.NoFileExists(t, filepath.Join(filepath.Dir(path), "shared.lock.yml"))
 		opts.Split = false
 		require.NoError(t, NewFileCompiler(opts).CompileWorkflow(path))
@@ -122,7 +154,6 @@ func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
 		{"model-routing.adaptive", "model-routing:\n  adaptive: true", ""},
 		{"model-routing.adaptive", "", `{"model_routing":{"adaptive":true}}`},
 		{"safe-outputs.request-continuation.route: dispatch", "safe-outputs:\n  request-continuation:\n    route: dispatch\n    workflow: follow-up", ""},
-		{"pre-steps", "pre-steps:\n  - run: echo prepare", ""},
 		{"tools.work-queue", "tools:\n  work-queue:\n    worker: true", ""},
 		{"GitHub Enterprise Server compatibility mode", "", `{"ghes":true}`},
 	} {
@@ -148,6 +179,52 @@ func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
 	}
 }
 
+func TestSplitSkillsStayCentral(t *testing.T) {
+	const pinned = "example/skills/review@0123456789012345678901234567890123456789"
+	var callee []byte
+	stderr := testutil.CaptureStderr(t, func() {
+		callee = compileSplitFixture(t, "v1.0.0", "  workflow_dispatch:", "skills:\n  - "+pinned+"\n  - skills/local\n", "Review.")
+	})
+	require.Contains(t, stderr, "local skills in the caller's checkout")
+	caller := fixtureCaller(t, callee, "v1")
+	for _, ref := range []string{pinned, "skills/local"} {
+		require.Contains(t, string(callee), ref)
+		require.NotContains(t, string(caller), ref)
+	}
+}
+
+func TestSplitStepsWarnAndStayCentral(t *testing.T) {
+	var callee []byte
+	stderr := testutil.CaptureStderr(t, func() {
+		callee = compileSplitFixture(t, "v1.0.0", `  push:
+    branches: [main]`, `pre-steps:
+  - run: echo split-before
+steps:
+  - run: echo split-setup
+pre-agent-steps:
+  - run: echo split-prepare
+post-steps:
+  - run: echo split-post
+jobs:
+  custom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo split-custom
+  agent:
+    pre-steps:
+      - run: echo split-hook
+`, "Review.")
+	})
+	require.Contains(t, stderr, "Split workflow steps (jobs.agent.pre-steps, jobs.custom.steps, post-steps, pre-agent-steps, pre-steps, steps)")
+	caller := fixtureCaller(t, callee, "v1")
+	for _, marker := range []string{"before", "setup", "prepare", "post", "hook", "custom"} {
+		require.Contains(t, string(callee), "echo split-"+marker)
+		require.NotContains(t, string(caller), "echo split-"+marker)
+	}
+}
+
 func TestSplitSlashCommand(t *testing.T) {
 	callee := compileSplitFixture(t, "v1.0.0", "  slash_command:\n    name: inspect", "", "Review.")
 	caller := fixtureCaller(t, callee, "v1", "issue_comment")
@@ -155,6 +232,32 @@ func TestSplitSlashCommand(t *testing.T) {
 	require.NotContains(t, string(caller), "check_membership")
 	require.Contains(t, string(callee), "check_membership")
 	require.Contains(t, string(callee), "check_command_position")
+}
+
+func TestSplitCentralizedSlashCommand(t *testing.T) {
+	callee := compileSplitFixture(t, "v1.0.0", `  pull_request:
+    types: [ready_for_review]
+  slash_command:
+    strategy: centralized
+    name: review
+    events: [pull_request_comment, pull_request_review_comment]`, "", "Review.")
+	var doc struct {
+		On map[string]any `yaml:"on"`
+	}
+	require.NoError(t, yaml.Unmarshal(callee, &doc))
+	require.Len(t, doc.On, 1)
+	require.Contains(t, doc.On, "workflow_call")
+	require.Contains(t, string(callee), "check_membership")
+	require.Contains(t, string(callee), "check_command_position")
+
+	caller := fixtureCaller(t, callee, "v1")
+	doc.On = nil
+	require.NoError(t, yaml.Unmarshal(caller, &doc))
+	require.Len(t, doc.On, 3)
+	require.Contains(t, doc.On, "pull_request")
+	require.Contains(t, doc.On, "issue_comment")
+	require.Contains(t, doc.On, "pull_request_review_comment")
+	require.NotContains(t, doc.On, "workflow_dispatch")
 }
 
 func TestSplitTypedContract(t *testing.T) {

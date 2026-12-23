@@ -1,6 +1,6 @@
 // Package linters is a namespace for gh-aw's custom Go analysis linters.
 //
-// All 110 active analyzers:
+// All 111 active analyzers:
 //
 //   - appendbytestring — flags append(b, []byte(s)...) calls where s is a string that can be simplified to append(b, s...)
 //   - appendoneelement — flags append(s, []T{x}...) calls where a single-element slice literal is spread and can be simplified to append(s, x)
@@ -79,6 +79,7 @@
 //   - splitindexzero — flags strings.SplitN(s, sep, 2)[0] calls that allocate a slice to read only the first segment; use strings.Cut
 //   - broadparam — requires narrow compiler and workflow inputs
 //   - stepyaml — rejects new hand-written compiler steps and job settings
+//   - workflowwrite — rejects writes to resolved workflow fields
 //   - splitlinesonnewline — flags strings.Split calls using a newline separator that can retain carriage returns on CRLF input or produce a trailing empty element
 //   - sprintferrdot — flags redundant .Error() calls on error values passed to fmt format functions
 //   - sprintferrorsnew — flags errors.New(fmt.Sprintf(...)) calls that should use fmt.Errorf instead

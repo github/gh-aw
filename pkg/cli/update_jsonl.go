@@ -16,7 +16,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// updateJSONLEvent is the versioned public update/upgrade event contract.
+// updateJSONLEvent is the versioned public update/upgrade/deploy event contract.
 // File events contain hashes, never file contents or diffs.
 type updateJSONLEvent struct {
 	SchemaVersion int      `json:"schema_version"`
@@ -129,9 +129,11 @@ func (r *updateJSONLReporter) recordError(err error) {
 // Wrap RunE rather than redirecting stdout. All human diagnostics retain their
 // existing stderr destination, including when a machine-output write fails.
 func addUpdateJSONLFlag(cmd *cobra.Command) {
-	cmd.Flags().Bool("jsonl", false, "Report update results as versioned JSON Lines on stdout")
-	cmd.Flags().Bool("jsonl-continuation", false, "Continue a JSON Lines upgrade after relaunch")
-	_ = cmd.Flags().MarkHidden("jsonl-continuation")
+	cmd.Flags().Bool("jsonl", false, "Report command results as versioned JSON Lines on stdout")
+	if cmd.Name() != "deploy" {
+		cmd.Flags().Bool("jsonl-continuation", false, "Continue a JSON Lines upgrade after relaunch")
+		_ = cmd.Flags().MarkHidden("jsonl-continuation")
+	}
 	state := &updateJSONLCommand{run: cmd.RunE, validateArgs: cmd.Args}
 	cmd.Args, cmd.RunE = state.args, state.execute
 }
@@ -142,13 +144,17 @@ type updateJSONLCommand struct {
 	usageAfterError *bool
 }
 
+func updateEventJSON(cmd *cobra.Command) bool {
+	return (cmd.Name() == "update" || cmd.Name() == "deploy") && cmd.Flags().Lookup("json") != nil && cmd.Flags().Lookup("json").Value.String() == "true"
+}
+
 func (s *updateJSONLCommand) args(cmd *cobra.Command, args []string) error {
 	if s.usageAfterError != nil {
 		cmd.SilenceUsage = *s.usageAfterError
 		s.usageAfterError = nil
 	}
 	jsonl, _ := cmd.Flags().GetBool("jsonl")
-	jsonOutput := cmd.Name() == "update" && cmd.Flags().Lookup("json") != nil && cmd.Flags().Lookup("json").Value.String() == "true"
+	jsonOutput := updateEventJSON(cmd)
 	if !jsonl && !jsonOutput && s.validateArgs != nil {
 		return s.validateArgs(cmd, args)
 	}
@@ -157,7 +163,7 @@ func (s *updateJSONLCommand) args(cmd *cobra.Command, args []string) error {
 
 func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr error) {
 	jsonl, _ := cmd.Flags().GetBool("jsonl")
-	jsonOutput := cmd.Name() == "update" && cmd.Flags().Lookup("json") != nil && cmd.Flags().Lookup("json").Value.String() == "true"
+	jsonOutput := updateEventJSON(cmd)
 	enabled := jsonl || jsonOutput
 	continuation, _ := cmd.Flags().GetBool("jsonl-continuation")
 	if !enabled {
@@ -172,8 +178,10 @@ func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr 
 	worker, _ := cmd.Flags().GetBool("rollout-worker")
 	reporter := &updateJSONLReporter{writer: updateJSONLWriter(cmd), command: cmd.Name(), worker: worker, json: jsonOutput}
 	ctx := context.WithValue(cmd.Context(), updateJSONLKey{}, reporter)
-	if repo, _ := cmd.Flags().GetString("repo"); repo != "" {
-		ctx = withUpdateRepository(ctx, repo)
+	if cmd.Name() != "deploy" {
+		if repo, _ := cmd.Flags().GetString("repo"); repo != "" {
+			ctx = withUpdateRepository(ctx, repo)
+		}
 	}
 	cmd.SetContext(ctx)
 	defer func() { runErr = reporter.complete(ctx, continuation, runErr) }()
@@ -186,7 +194,7 @@ func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr 
 		return errors.New("--jsonl cannot be combined with --json")
 	}
 	incompatible := []string{"interactive", "audit"}
-	if cmd.Name() != "update" {
+	if cmd.Name() == "upgrade" {
 		incompatible = append(incompatible, "json")
 	}
 	for _, name := range incompatible {
@@ -242,9 +250,11 @@ func (r *updateJSONLReporter) complete(ctx context.Context, continuation bool, r
 		result.Events = r.events
 		runErr = errors.Join(runErr, emitOrgRolloutResult(result))
 	} else if !continuation {
-		runErr = errors.Join(runErr, emitUpdateEvent(ctx, updateJSONLEvent{
-			Event: "command_completed", Status: status, Error: message, ChangedFiles: &r.changed,
-		}))
+		completed := updateJSONLEvent{Event: "command_completed", Status: status, Error: message}
+		if r.command != "deploy" {
+			completed.ChangedFiles = &r.changed
+		}
+		runErr = errors.Join(runErr, emitUpdateEvent(ctx, completed))
 		if r.json && r.err == nil {
 			data, err := json.Marshal(r.events)
 			if err == nil {

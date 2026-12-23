@@ -633,7 +633,7 @@ func containerPinNormalOutput(output string) string {
 }
 
 func TestUpdateContainerPins_BuiltinImagesUseCompilerPins(t *testing.T) {
-	const builtinImage = constants.DefaultMCPGatewayContainer + ":" + string(constants.DefaultMCPGatewayVersion)
+	const builtinImage = "ghcr.io/github/gh-aw-mcpg:v0.6.0"
 	const otherImage = "ghcr.io/example/tool:1.0"
 	embedded, ok := actionpins.GetContainerPin(builtinImage)
 	require.True(t, ok, "test requires an embedded compiler pin for %s", builtinImage)

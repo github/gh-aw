@@ -25,11 +25,13 @@ func runDeployForOrg(ctx context.Context, org string, repoGlobs []string, workfl
 	return runCommandForOrg(ctx, org, repoGlobs, orgRunCallbacks{
 		AutoYes: yes,
 		SearchFn: func(ctx context.Context, org string, verbose bool) ([]string, error) {
-			if split := addOpts.splitDeploy; split != nil {
+			if len(addOpts.splitDeployments) > 0 {
 				// Initial consumers need not have any existing agentic workflows.
 				repos, err := listSplitTargets(ctx, org)
 				return slices.DeleteFunc(repos, func(repo string) bool {
-					return strings.EqualFold(repo, split.repo)
+					return slices.ContainsFunc(addOpts.splitDeployments, func(split *splitDeployment) bool {
+						return strings.EqualFold(repo, split.repo)
+					})
 				}), err
 			}
 			return searchOrgDeployReposFn(ctx, org, verbose)

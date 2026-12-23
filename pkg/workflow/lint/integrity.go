@@ -65,7 +65,7 @@ func checkActionPins(ctx context.Context, input Input) ([]Diagnostic, error) {
 				return diagnostics, errors.Join(append(failures, err)...)
 			}
 			stepPath := fmt.Sprintf("%s.steps[%d]", path, index)
-			fields, err := actions.LowerStep(step, job.ID, input.Workflow)
+			fields, err := actions.StepForInspection(step, job.ID, input.Workflow)
 			if err != nil {
 				// Lowering errors can contain authored values; expose only the
 				// location and remediation at the lint boundary.
@@ -76,7 +76,7 @@ func checkActionPins(ctx context.Context, input Input) ([]Diagnostic, error) {
 			for step := range entry.WithParallel() {
 				uses, ok := step.Fields["uses"].(string)
 				if !ok {
-					continue // LowerStep has already validated any uses field.
+					continue
 				}
 				stepSeverity := severity
 				if _, generated := input.GeneratedActionRefs[uses]; generated {

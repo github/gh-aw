@@ -181,6 +181,16 @@ func TestGitHubCLIHostPrecedence(t *testing.T) {
 	assert.Equal(t, "explicit.example.com", GitHubCLIHost())
 }
 
+func TestRequestHostTargetPrecedence(t *testing.T) {
+	t.Setenv("GH_HOST", "enterprise.example.com")
+	defaultCtx := WithHost(context.Background(), "default.example.com")
+	assert.Equal(t, "enterprise.example.com", RequestHost(defaultCtx))
+
+	targetCtx := WithTargetHost(defaultCtx, "github.com")
+	assert.Equal(t, "github.com", RequestHost(targetCtx))
+	assert.Equal(t, "github.com", RequestHost(WithHost(targetCtx, "other.example.com")))
+}
+
 func TestExecGH(t *testing.T) {
 	tests := []struct {
 		name          string
