@@ -6,7 +6,7 @@ sidebar:
   order: 1365
 version: "2.24.0"
 status: Draft
-publication_date: "2026-12-22"
+publication_date: "2026-12-23"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -16,7 +16,7 @@ editors:
 
 **Version**: 2.24.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-22<br>
+**Publication Date**: 2026-12-23<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
