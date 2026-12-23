@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -31,29 +32,37 @@ const (
 	MCPServerHTTPTimeout = 30 * time.Minute // Timeout for HTTP server session
 )
 
-// headerRoundTripper is a custom http.RoundTripper that adds custom headers to all requests
+// headerRoundTripper adds workflow headers only at the configured MCP origin.
 type headerRoundTripper struct {
 	base    http.RoundTripper
+	origin  *url.URL
 	headers map[string]string
 }
 
-// RoundTrip implements http.RoundTripper interface
-func (h *headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	// Clone the request to avoid modifying the original
-	reqCopy := req.Clone(req.Context())
+func mcpOriginPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
+}
 
-	// Add custom headers if any are configured
-	if h.headers != nil {
-		for key, value := range h.headers {
-			reqCopy.Header.Set(key, value)
-		}
+func (h *headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != h.origin.Scheme || !strings.EqualFold(req.URL.Hostname(), h.origin.Hostname()) || mcpOriginPort(req.URL) != mcpOriginPort(h.origin) {
+		return h.base.RoundTrip(req)
 	}
 
-	// Use the base transport to perform the request
+	// Keep injected headers out of the original request used to build redirects.
+	reqCopy := req.Clone(req.Context())
+	for key, value := range h.headers {
+		reqCopy.Header.Set(key, value)
+	}
 	return h.base.RoundTrip(reqCopy)
 }
 
-func newMCPInspectHTTPClient(headers map[string]string) *http.Client {
+func newMCPInspectHTTPClient(origin *url.URL, headers map[string]string) *http.Client {
 	baseTransport := http.DefaultTransport
 	if baseTransport == nil {
 		baseTransport = &http.Transport{}
@@ -62,6 +71,7 @@ func newMCPInspectHTTPClient(headers map[string]string) *http.Client {
 	return &http.Client{
 		Transport: &headerRoundTripper{
 			base:    baseTransport,
+			origin:  origin,
 			headers: headers,
 		},
 		Timeout: MCPServerHTTPTimeout,
@@ -231,8 +241,11 @@ func connectHTTPMCPServer(ctx context.Context, config parser.RegistryMCPServerCo
 
 	// Add custom headers if provided
 	if len(config.Headers) > 0 {
-		// Create a custom HTTP client with header injection and a bounded request duration.
-		transport.HTTPClient = newMCPInspectHTTPClient(config.Headers)
+		origin, err := url.Parse(config.URL)
+		if err != nil {
+			return nil, fmt.Errorf("invalid MCP server URL: %w", err)
+		}
+		transport.HTTPClient = newMCPInspectHTTPClient(origin, config.Headers)
 	}
 
 	// Create a timeout context for connection

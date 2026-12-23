@@ -68,19 +68,17 @@ func TestHeaderRoundTripper(t *testing.T) {
 			// Use a private transport so parallel tests closing idle connections on http.DefaultTransport can't break this request
 			base := http.DefaultTransport.(*http.Transport).Clone()
 			defer base.CloseIdleConnections()
-			client := &http.Client{
-				Transport: &headerRoundTripper{
-					base:    base,
-					headers: tt.headers,
-				},
-			}
-
 			// Make a request
 			req, err := http.NewRequest("GET", server.URL, nil)
 			if err != nil {
 				t.Fatalf("Failed to create request: %v", err)
 			}
 
+			client := &http.Client{Transport: &headerRoundTripper{
+				base:    base,
+				origin:  req.URL,
+				headers: tt.headers,
+			}}
 			resp, err := client.Do(req)
 			if err != nil {
 				t.Fatalf("Failed to make request: %v", err)

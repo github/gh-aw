@@ -1,13 +1,14 @@
 package cli
 
 import (
+	"net/url"
 	"testing"
 )
 
 func TestNewMCPInspectHTTPClient(t *testing.T) {
 	t.Parallel()
 	headers := map[string]string{"X-Test": "value"}
-	client := newMCPInspectHTTPClient(headers)
+	client := newMCPInspectHTTPClient(&url.URL{Scheme: "https", Host: "mcp.example.com"}, headers)
 
 	if client.Timeout != MCPServerHTTPTimeout {
 		t.Errorf("client timeout = %s, want %s", client.Timeout, MCPServerHTTPTimeout)
