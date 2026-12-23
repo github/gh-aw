@@ -1026,6 +1026,12 @@ those patterns or assume the compiler enforces these boundaries yet.
 | Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
 
+For a source-only setting, follow `DailyAICredits` in [resolveSettingsFeatures](pkg/workflow/feature_slices.go).
+Decode the main value and ordered imports with `resolveImportedSectionValue` (or
+`resolveImportedSection` if merging can fail). Return the typed value in `settingsFeatures`,
+pass it directly to dependent checks, and copy it into the workflow only in
+[applyResolutionResults](pkg/workflow/compiler_orchestrator_workflow.go).
+
 Use the pinned action reference when building a GitHub script step. `SetEnv`
 and `SetWith` keep insertion order. Pass comment text without the `#`:
 

@@ -407,7 +407,9 @@ func TestResolveObservability_MergesResourceAttributesWithMainPrecedence(t *test
 		},
 	}
 
-	require.NoError(t, NewCompiler().resolveObservability(frontmatter, workflowData, importsResult))
+	resolvedObservability, resolveErr := resolveObservability(frontmatter, importsResult)
+	require.NoError(t, resolveErr)
+	workflowData.Observability = resolvedObservability
 
 	assert.Equal(t, map[string]string{
 		"shared.key":      "from-main",
@@ -455,7 +457,9 @@ func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
 		workflowData: workflowData,
 	}
 	compiler := NewCompiler()
-	require.NoError(t, compiler.resolveSettingsFeatures(ctx))
+	features, err := resolveSettingsFeatures(mainFM, ctx.engineSetup.importsResult, nil)
+	require.NoError(t, err)
+	workflowData.Observability = features.Observability
 	require.NoError(t, compiler.mergeImportedWorkflowConfiguration(ctx))
 
 	assert.Equal(t, map[string]string{"catalogue.version": "root-version"}, workflowData.Observability.Attributes)

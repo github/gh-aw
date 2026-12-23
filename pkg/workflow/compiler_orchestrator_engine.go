@@ -671,7 +671,7 @@ func (c *resolver) runPostEngineValidations(
 	if err := validateMaxToolCallsConfig(engineConfig, budgetsSlice, agenticEngine); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
-	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Sandbox: sandboxSlice, Network: networkSlice}); err != nil {
+	if err := validateProtectedSessionCaptureSandbox(agenticEngine, sandboxSlice, networkSlice); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
 	if err := validateEngineCooldown(engineConfig); err != nil {
@@ -706,26 +706,30 @@ func (c *resolver) runPostEngineValidations(
 	return networkSlice, sandboxSlice, nil
 }
 
-func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, data *WorkflowData) error {
+func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, cfg SandboxConfig, net network.Config) error {
 	behaviorEngine, ok := engine.(*BehaviorDefinedEngine)
 	if !ok || !behaviorEngine.protectedSessionCaptureEnabled() {
 		return nil
 	}
-	return validateNativeSessionCapture(data)
+	return validateSessionCaptureRuntime(cfg, net)
 }
 
 func validateNativeSessionCapture(input engineInput) error {
-	data := engineSettings(input)
-	if isFirewallDisabledBySandboxAgent(data) {
+	return validateSessionCaptureRuntime(firewallSettings(input))
+}
+
+func validateSessionCaptureRuntime(cfg SandboxConfig, net network.Config) error {
+	if cfg.AgentDisabled() {
 		return errors.New("protected-session-capture requires sandbox.agent to be enabled")
 	}
-	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFProtectedCommandOutputMinVersion) {
+	if !awfVersionAtLeast(effectiveFirewallConfig(cfg, net), constants.AWFProtectedCommandOutputMinVersion) {
 		return fmt.Errorf("protected-session-capture requires AWF %s or newer; update sandbox.agent.version", constants.AWFProtectedCommandOutputMinVersion)
 	}
-	if isCloudHypervisorRuntime(data) || isNVXRuntime(data) {
+	runtime := activeSandboxProfile(cfg.Agent).Runtime
+	if runtime == AgentRuntimeCloudHypervisor || runtime == AgentRuntimeNVX {
 		return errors.New("protected-session-capture requires a Docker runtime; AWF native command output capture does not support microVM runtimes")
 	}
-	if agent := getAgentConfig(data); agent != nil {
+	if agent := cfg.Agent; agent != nil {
 		for _, arg := range agent.Args {
 			flag, _, _ := strings.Cut(arg, "=")
 			switch flag {

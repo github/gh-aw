@@ -5,11 +5,10 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 )
 
-func (c *resolver) resolveSecretMasking(
+func resolveSecretMasking(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
-) error {
+) (secretmasking.Config, error) {
 	resolved, err := resolveImportedSectionValue(
 		frontmatter,
 		importsResult,
@@ -18,13 +17,12 @@ func (c *resolver) resolveSecretMasking(
 		secretmasking.Resolve,
 	)
 	if err != nil {
-		return err
+		return secretmasking.Config{}, err
 	}
-	workflowData.SecretMasking = resolved
 	if len(resolved.Steps) > 0 {
 		secretMaskingLog.Printf("Resolved secret-masking with %d total steps", len(resolved.Steps))
 	}
-	return nil
+	return resolved, nil
 }
 
 func decodeSecretMaskingWithPlacement(section any) (secretmasking.Config, error) {

@@ -202,43 +202,39 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 		engine       CodingAgentEngine
 		engineConfig *EngineConfig
 		tools        map[string]any
-		strictMode   bool
 		wantErr      bool
-		wantWarnings int
 		errContains  []string
 	}
 	tests := []testCase{
 		{
-			name:   "non-strict web-fetch can use the MCP fallback",
+			name:   "web-fetch can use the MCP fallback",
 			engine: NewCopilotEngine(),
 			tools:  map[string]any{"web-fetch": nil},
 		},
 		{
-			name:        "non-strict web-search is rejected",
+			name:        "web-search is rejected",
 			engine:      NewCopilotEngine(),
 			tools:       map[string]any{"web-search": map[string]any{}},
 			wantErr:     true,
 			errContains: []string{"tools.web-search", "offline BYOK mode", "MCP server"},
 		},
 		{
-			name:        "non-strict enabled tools produce errors",
+			name:        "enabled tools produce errors",
 			engine:      NewCopilotEngine(),
 			tools:       map[string]any{"web-fetch": true, "web-search": true},
 			wantErr:     true,
 			errContains: []string{"tools.web-search"},
 		},
 		{
-			name:       "strict web-fetch can use the MCP fallback",
-			engine:     NewCopilotEngine(),
-			tools:      map[string]any{"web-fetch": true},
-			strictMode: true,
+			name:   "explicit web-fetch can use the MCP fallback",
+			engine: NewCopilotEngine(),
+			tools:  map[string]any{"web-fetch": true},
 		},
 		{
-			name:       "strict enabled tools produce errors",
-			engine:     NewCopilotEngine(),
-			tools:      map[string]any{"web-fetch": nil, "web-search": true},
-			strictMode: true,
-			wantErr:    true,
+			name:    "implicit fetch and enabled search produce errors",
+			engine:  NewCopilotEngine(),
+			tools:   map[string]any{"web-fetch": nil, "web-search": true},
+			wantErr: true,
 			errContains: []string{
 				"tools.web-search",
 				"offline BYOK mode",
@@ -252,27 +248,23 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			engine:       NewCopilotEngine(),
 			engineConfig: &EngineConfig{Version: "1.0.86"},
 			tools:        map[string]any{"web-search": true},
-			strictMode:   true,
 			wantErr:      true,
 			errContains:  []string{"tools.web-search", "offline BYOK mode"},
 		},
 		{
-			name:       "disabled tools are allowed",
-			engine:     NewCopilotEngine(),
-			tools:      map[string]any{"web-fetch": false, "web-search": false},
-			strictMode: true,
+			name:   "disabled tools are allowed",
+			engine: NewCopilotEngine(),
+			tools:  map[string]any{"web-fetch": false, "web-search": false},
 		},
 		{
-			name:       "unrelated tools are allowed",
-			engine:     NewCopilotEngine(),
-			tools:      map[string]any{"github": nil, "bash": []any{"git"}},
-			strictMode: true,
+			name:   "unrelated tools are allowed",
+			engine: NewCopilotEngine(),
+			tools:  map[string]any{"github": nil, "bash": []any{"git"}},
 		},
 		{
 			name:        "tools are rejected without network restrictions",
 			engine:      NewCopilotEngine(),
 			tools:       map[string]any{"web-fetch": nil, "web-search": nil},
-			strictMode:  true,
 			wantErr:     true,
 			errContains: []string{"tools.web-search"},
 		},
@@ -281,7 +273,6 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			engine:       NewCopilotEngine(),
 			engineConfig: &EngineConfig{CopilotSDK: true},
 			tools:        map[string]any{"web-fetch": nil},
-			strictMode:   true,
 		},
 		{
 			name:         "SDK native search remains unavailable",
@@ -295,19 +286,15 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 
 	for _, engine := range []CodingAgentEngine{NewCodexEngine(), NewPiEngine(), NewClaudeEngine()} {
 		tests = append(tests, testCase{
-			name:       "web tools with " + engine.GetID() + " are allowed",
-			engine:     engine,
-			tools:      map[string]any{"web-fetch": nil, "web-search": nil},
-			strictMode: true,
+			name:   "web tools with " + engine.GetID() + " are allowed",
+			engine: engine,
+			tools:  map[string]any{"web-fetch": nil, "web-search": nil},
 		})
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithFailFast(false))
-			compiler.strictMode = tt.strictMode
-
-			err := compiler.validateCopilotWebToolsSupport(tt.engine, &WorkflowData{Engine: tt.engineConfig, Tools: NewTools(tt.tools)})
+			err := validateCopilotWebToolsSupport(tt.engine, tt.engineConfig, "", NewTools(tt.tools))
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -317,7 +304,6 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.wantWarnings, compiler.BatchReport().WarningCount)
 		})
 	}
 }

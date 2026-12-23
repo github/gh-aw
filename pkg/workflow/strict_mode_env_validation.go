@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -104,14 +105,9 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 		// defaulting of engineConfig.ID does not alter the authored allowlist lookup.
 		authoredConfig := *mainEngine.Config
 		authoredConfig.ID = mainEngine.Setting
-		data := &WorkflowData{
-			Engine:            &authoredConfig,
-			Model:             mainEngine.Model,
-			EngineDefinitions: EngineDefinitions{ByID: c.engines.engineCatalog.definitions},
-			ModelPolicy:       modelpolicy.Resolved{Aliases: models},
-		}
+		run := agentrun.ProviderSettings(c.enginePins().runHost(), &authoredConfig, c.engines.engineCatalog.definitions[authoredConfig.ID], mainEngine.Model, models)
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.Setting)
-		for _, name := range fallbackProviderSecretNames(c.enginePins().settings(data)) {
+		for _, name := range fallbackProviderSecretNames(run) {
 			if allowedEnvVarKeys == nil {
 				allowedEnvVarKeys = make(map[string]struct{})
 			}
@@ -121,12 +117,11 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 	return c.validateEnvSecretsMap(strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
-func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
-	strict := c.workflowStrict(ctx.workflowData)
-	cfg := ctx.workflowData.Engine
-	if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
+func (c engineResolution) validateResolvedEngineEnvSecrets(strict, hasImports bool, setup *engineSetupResult) error {
+	cfg := setup.engineConfig
+	if hasImports || (cfg != nil && len(cfg.FallbackModels) > 0) {
 		// Top-level env was already checked before imports were merged.
-		if err := c.validateEngineEnvSecrets(strict, ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
+		if err := c.validateEngineEnvSecrets(strict, setup.mainEngine, setup.modelPolicy.Aliases); err != nil {
 			return err
 		}
 	}
@@ -135,7 +130,7 @@ func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildCon
 		if err != nil {
 			return fmt.Errorf("invalid expression in 'engine.env' section: %w", err)
 		}
-		if strict && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
+		if strict && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(effectiveFirewallConfig(setup.sandboxSlice.WithDefaults(cfg.ID), setup.networkSlice)) {
 			return fmt.Errorf("strict mode: secret configuration in 'engine.env' requires AWF %s or newer to keep secrets out of the agent container. Set sandbox.agent.version to %s or newer", constants.AWFExcludeEnvMinVersion, constants.AWFExcludeEnvMinVersion)
 		}
 	}
