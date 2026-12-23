@@ -2,6 +2,7 @@
 name: Daily Agentic Workflow Health
 description: Check recent agentic workflow runs in the caller repository and record a read-only health summary.
 intent: Help maintainers spot recurring agentic workflow failures without creating duplicate issues or changing workflows.
+split: true
 on:
   schedule: daily
 permissions:

@@ -262,9 +262,13 @@ func finishOrgRolloutWorker(ctx context.Context, repo string, existing []orgRoll
 // The existing code search has a 1,000-file ceiling, not a 1,000-repository
 // ceiling. Fall back to the full repository inventory when that ceiling is hit.
 func listOrgRolloutRepos(ctx context.Context, org string) ([]string, error) {
+	return listOrgRolloutReposForHost(ctx, org, getHostFromOriginRemote())
+}
+
+func listOrgRolloutReposForHost(ctx context.Context, org, host string) ([]string, error) {
 	var repos []string
 	for page := 1; ; page++ {
-		output, err := orgRolloutAPIFn(ctx, getHostFromOriginRemote(), "Listing organization repositories...",
+		output, err := orgRolloutAPIFn(ctx, host, "Listing organization repositories...",
 			fmt.Sprintf("/orgs/%s/repos?type=all&per_page=100&page=%d", org, page))
 		if err != nil {
 			return nil, err
