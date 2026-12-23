@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestHasSafeOutputsEnabledWithUploadArtifact(t *testing.T) {
@@ -55,7 +56,7 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		assert.Contains(t, result, "if: always()", "should have always() condition")
 		assert.Contains(t, result, "steps.collect_output.outputs.staging_requested == 'true'")
 		b.Reset()
-		assert.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&b, data, false))
+		require.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&b, data, false))
 		assert.Contains(t, b.String(), `await main(["upload_artifact"])`)
 		assert.Contains(t, b.String(), "typeof requested !== 'boolean'")
 	})
