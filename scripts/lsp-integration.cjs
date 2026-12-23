@@ -314,8 +314,13 @@ function extractMcpServer(lock, server) {
 /** @param {...string} parts */
 function stateDir(...parts) {
   const base = process.env.GH_AW_LSP_INTEGRATION_STATE || path.join(process.env.RUNNER_TEMP || os.tmpdir(), "lsp-integration");
+  fs.mkdirSync(base, { recursive: true, mode: 0o700 });
+  const stat = fs.lstatSync(base);
+  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) {
+    throw new Error(`LSP integration state must be a private directory owned by the current user: ${base}`);
+  }
   const dir = path.join(base, ...parts);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+  if (parts.length) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
@@ -344,7 +349,7 @@ function compileFixture(language, mode) {
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   const options = { agent: "", structural: "    agent: false\n    structural-diffs: true\n", mcp: "    agent: false\n    mcp: true\n" }[mode];
   const source = `---\non: workflow_dispatch\nstrict: false\nengine: copilot\npermissions:\n  copilot-requests: write\ntools:\n  lsp:\n    languages: [${language}]\n${options}---\nLSP integration fixture.\n`;
-  fs.writeFileSync(path.join(dir, ".github", "workflows", `${name}.md`), source);
+  fs.writeFileSync(path.join(dir, ".github", "workflows", `${name}.md`), source, { mode: 0o600 });
   execFileSync(ghAwBinary(), ["compile", name], { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
   return fs.readFileSync(lock, "utf8");
 }
@@ -1088,5 +1093,6 @@ module.exports = {
   selectForEvent,
   selectLanguages,
   shellCommand,
+  stateDir,
   testNamePattern,
 };
