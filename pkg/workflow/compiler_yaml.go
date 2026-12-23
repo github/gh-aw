@@ -57,7 +57,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 		// Keep both run strings and environment entries below runner limits.
 		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA_FILE", Value: activationMetadataFile}
 		// Chunks precede even setup, with shell before run in existing locks.
-		chunks = jobsteps.Slot{Name: "activation-metadata-chunks", FieldOrder: []string{"name", "shell", "run"}}
+		chunks = jobsteps.Slot{Name: "activation-metadata-chunks"}
 		for offset := 0; offset < len(payload); offset += activationMetadataChunkSize {
 			chunk := payload[offset:min(offset+activationMetadataChunkSize, len(payload))]
 			redirect := ">>"
@@ -78,7 +78,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 	}
 	// Literal metadata writes have no references. Keep them outside the graph and duplicate-name checks.
 	if len(chunks.Steps) > 0 {
-		if err := activation.steps.LowerSlot(activation.Name, chunks, nil, convertStepToYAML); err != nil {
+		if err := activation.steps.LowerSlot(activation.Name, chunks, nil, renderGeneratedStep); err != nil {
 			return fmt.Errorf("lowering activation metadata: %w", err)
 		}
 	}

@@ -32,7 +32,7 @@ func executionPolicyBlocks(ctx context.Context, input Input) ([]aw.ExecutionBloc
 				return blocks, errors.Join(append(failures, err)...)
 			}
 			path := fmt.Sprintf("%s.steps[%d]", block.Path, index)
-			fields, err := actions.LowerStep(step, job.ID, input.Workflow)
+			fields, err := actions.StepForInspection(step, job.ID, input.Workflow)
 			if err != nil {
 				failures = append(failures, fmt.Errorf("cannot inspect execution policy at %s: invalid Actions step; correct the step before linting", path))
 				continue
