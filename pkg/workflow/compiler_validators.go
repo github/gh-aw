@@ -807,11 +807,17 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateDatabricksOIDC(workflowData); err != nil {
 		return err
 	}
+	if err := validateClaudeAzureOIDC(workflowData, "engine"); err != nil {
+		return err
+	}
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := engines.getThreatDetectionEngineID(workflowData)
 		detectionData := c.detectorAuthRun(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
+			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
+		}
+		if err := validateClaudeAzureOIDC(detectionData, "safe-outputs.threat-detection.engine"); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -1094,6 +1100,113 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 		return fmt.Errorf("engine.auth with provider=azure requires the following fields: %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
+	data := engineSettings(input)
+	if data == nil || data.EngineConfig() == nil {
+		return nil
+	}
+	config := data.EngineConfig()
+	auth := config.Auth
+	if config.ID != "claude" || auth == nil || auth.Type != "github-oidc" || auth.Provider != "azure" {
+		return nil
+	}
+	if !runFirewallEnabled(data) {
+		return nil
+	}
+	if NewClaudeEngine().ResolveLLMProvider(data) != LLMProviderAnthropic {
+		if !slices.Contains(fallbackModelProviders(input), LLMProviderAnthropic) {
+			return nil
+		}
+	}
+
+	var missing []string
+	if auth.AzureTenantID == "" {
+		missing = append(missing, "azure-tenant-id")
+	}
+	if auth.AzureClientID == "" {
+		missing = append(missing, "azure-client-id")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s.auth with provider=azure requires the following fields: %s", engineConfigPath, strings.Join(missing, ", "))
+	}
+	expectedAuthEnv := []struct {
+		key   string
+		value string
+	}{
+		{"AWF_AUTH_TYPE", auth.Type},
+		{"AWF_AUTH_PROVIDER", auth.Provider},
+		{"AWF_AUTH_AZURE_TENANT_ID", auth.AzureTenantID},
+		{"AWF_AUTH_AZURE_CLIENT_ID", auth.AzureClientID},
+	}
+	for _, entry := range expectedAuthEnv {
+		if value, ok := config.Env[entry.key]; ok && value != entry.value {
+			return fmt.Errorf("%s.env.%s must match %s.auth", engineConfigPath, entry.key, engineConfigPath)
+		}
+	}
+
+	if agent := getAgentConfig(data); agent != nil {
+		for _, key := range []string{
+			"AWF_AUTH_TYPE", "AWF_AUTH_PROVIDER", "AWF_AUTH_AZURE_TENANT_ID",
+			"AWF_AUTH_AZURE_CLIENT_ID", "AWF_AUTH_AZURE_SCOPE", "AWF_AUTH_AZURE_CLOUD",
+			"ANTHROPIC_BASE_URL", "OPENAI_BASE_URL",
+		} {
+			if _, ok := agent.Env[key]; ok {
+				return fmt.Errorf("sandbox.agent.env.%s cannot override Claude Azure OIDC configuration; use engine.env", key)
+			}
+		}
+	}
+
+	if err := validateClaudeAzureOIDCTargets(engineConfigPath, config.Env["ANTHROPIC_BASE_URL"], config.Env["OPENAI_BASE_URL"]); err != nil {
+		return err
+	}
+	for _, arg := range customAWFArgs(data) {
+		name, _, _ := strings.Cut(arg, "=")
+		switch name {
+		case "--config", "--anthropic-api-target", "--anthropic-api-base-path", "--openai-api-target":
+			return fmt.Errorf("%s cannot be used with Claude Azure OIDC; configure API targets through engine.env", name)
+		}
+	}
+
+	return validateAWFFeatureVersion(input, engineConfigPath+".auth", "Claude Azure OIDC", string(constants.AWFClaudeAzureOIDCMinVersion))
+}
+
+func validateClaudeAzureOIDCTargets(engineConfigPath, anthropicBaseURL, openaiBaseURL string) error {
+	anthropicBaseURLPath := engineConfigPath + ".env.ANTHROPIC_BASE_URL"
+	openaiBaseURLPath := engineConfigPath + ".env.OPENAI_BASE_URL"
+	anthropicTarget, err := validateLiteralHTTPSAPITarget(anthropicBaseURLPath, anthropicBaseURL)
+	if err != nil {
+		return err
+	}
+	if strings.EqualFold(strings.TrimSuffix(anthropicTarget.Hostname(), "."), "api.anthropic.com") {
+		return fmt.Errorf("%s must point to an Entra-protected gateway, not api.anthropic.com", anthropicBaseURLPath)
+	}
+	if openaiBaseURL == "" {
+		return nil
+	}
+	openaiTarget, err := validateLiteralHTTPSAPITarget(openaiBaseURLPath, openaiBaseURL)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(anthropicTarget.Hostname(), openaiTarget.Hostname()) || httpsPort(anthropicTarget) != httpsPort(openaiTarget) {
+		return fmt.Errorf("%s must use the same HTTPS origin as %s for Claude Azure OIDC", openaiBaseURLPath, anthropicBaseURLPath)
+	}
+	return nil
+}
+
+func validateLiteralHTTPSAPITarget(field, value string) (*url.URL, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, fmt.Errorf("%s is required and must be a literal HTTPS gateway URL for Claude Azure OIDC", field)
+	}
+	if strings.Contains(value, "${{") || strings.ContainsAny(value, "`\\\r\n") {
+		return nil, fmt.Errorf("%s must be a literal HTTPS URL; expressions are not supported for Claude Azure OIDC", field)
+	}
+	target, err := parseDatabricksHTTPSURL(value)
+	if err != nil || target.RawQuery != "" || target.ForceQuery || target.Fragment != "" || strings.Contains(value, "#") {
+		return nil, fmt.Errorf("%s must be a literal HTTPS URL without credentials, query, or fragment", field)
+	}
+	return target, nil
 }
 
 // emitSamplesCoverageWarnings warns when samples replay is active but one or

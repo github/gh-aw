@@ -202,7 +202,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, scriptsSummary string) {
 	// Parse agent logs for GITHUB_STEP_SUMMARY
 	if protectedSessionCaptureParserID(engine) == "" {
-		c.generateLogParsing(yaml, data, engine)
+		c.generateLogParsing(yaml, data, engine, nil)
 	}
 
 	yaml.WriteString(scriptsSummary)

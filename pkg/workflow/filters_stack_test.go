@@ -9,7 +9,6 @@ import (
 )
 
 func TestApplyPullRequestStackFilter_DefaultMaxStack(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -19,7 +18,9 @@ func TestApplyPullRequestStackFilter_DefaultMaxStack(t *testing.T) {
 		},
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Contains(t, workflowData.If, "github.event.pull_request.stack == null")
 	// max-stack: 1 (default) uses equality (== size) rather than arithmetic (+ N > size)
@@ -29,7 +30,6 @@ func TestApplyPullRequestStackFilter_DefaultMaxStack(t *testing.T) {
 }
 
 func TestApplyPullRequestStackFilter_ConfiguredMaxStack(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -40,7 +40,9 @@ func TestApplyPullRequestStackFilter_ConfiguredMaxStack(t *testing.T) {
 		},
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	// For max-stack: N > 1, the arithmetic check must be in a PreStep, not in job-level if:
 	assert.Empty(t, workflowData.If, "job-level if should not contain arithmetic for max-stack > 1")
@@ -52,7 +54,6 @@ func TestApplyPullRequestStackFilter_ConfiguredMaxStack(t *testing.T) {
 }
 
 func TestApplyPullRequestStackFilter_ConfiguredMaxStackInArrayTriggerForm(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{
 		"on": []any{
@@ -65,14 +66,15 @@ func TestApplyPullRequestStackFilter_ConfiguredMaxStackInArrayTriggerForm(t *tes
 		},
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Empty(t, workflowData.If, "job-level if should not contain arithmetic for max-stack > 1")
 	assert.Contains(t, generatedPreSteps(workflowData), "Stack position gate (max-stack: 2)")
 }
 
 func TestApplyPullRequestStackFilter_Disabled(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{If: "github.actor != 'dependabot[bot]'"}
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -83,20 +85,23 @@ func TestApplyPullRequestStackFilter_Disabled(t *testing.T) {
 		},
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Equal(t, "github.actor != 'dependabot[bot]'", workflowData.If)
 	assert.Empty(t, workflowData.PreSteps)
 }
 
 func TestApplyPullRequestStackFilter_SimplePullRequestTrigger(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{
 		"on": "pull_request",
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	// String trigger form — max-stack defaults to 1, so equality expression is used
 	assert.Contains(t, workflowData.If, "github.event.pull_request.stack.position == github.event.pull_request.stack.size")
@@ -104,13 +109,14 @@ func TestApplyPullRequestStackFilter_SimplePullRequestTrigger(t *testing.T) {
 }
 
 func TestApplyPullRequestStackFilter_SimplePullRequestReviewTrigger(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{
 		"on": "pull_request_review",
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Contains(t, workflowData.If, "github.event_name != 'pull_request_review'")
 	assert.Contains(t, workflowData.If, "github.event.pull_request.stack.position == github.event.pull_request.stack.size")
@@ -118,7 +124,6 @@ func TestApplyPullRequestStackFilter_SimplePullRequestReviewTrigger(t *testing.T
 }
 
 func TestApplyPullRequestStackFilter_PullRequestReviewConfiguredMaxStack(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -129,7 +134,9 @@ func TestApplyPullRequestStackFilter_PullRequestReviewConfiguredMaxStack(t *test
 		},
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Empty(t, workflowData.If, "job-level if should not contain arithmetic for max-stack > 1")
 	preSteps := generatedPreSteps(workflowData)
@@ -142,7 +149,6 @@ func TestApplyPullRequestStackFilter_PullRequestReviewConfiguredMaxStack(t *test
 }
 
 func TestApplyPullRequestStackFilter_NoPullRequestTrigger(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{If: "github.actor != 'dependabot[bot]'"}
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -152,14 +158,15 @@ func TestApplyPullRequestStackFilter_NoPullRequestTrigger(t *testing.T) {
 		},
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Equal(t, "github.actor != 'dependabot[bot]'", workflowData.If)
 	assert.Empty(t, workflowData.PreSteps)
 }
 
 func TestApplyPullRequestStackFilter_ExistingPreStepsAppended(t *testing.T) {
-	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		PreSteps: testSteps(t, "pre-steps:\n- name: existing-step\n  run: |\n    echo hello\n"),
 	}
@@ -172,7 +179,9 @@ func TestApplyPullRequestStackFilter_ExistingPreStepsAppended(t *testing.T) {
 		},
 	}
 
-	compiler.applyPullRequestStackFilter(workflowData, frontmatter)
+	part, limit := pullRequestStackFilter(frontmatter)
+	workflowData.Triggers.PullRequestMaxStack = limit
+	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Contains(t, testSection(t, "steps", workflowData.PreSteps), "existing-step")
 	assert.NotContains(t, testSection(t, "steps", workflowData.PreSteps), "Stack position gate")

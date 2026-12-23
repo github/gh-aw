@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -18,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
 
@@ -296,6 +298,13 @@ func (c *resolver) resolveSourceSettings(ctx *workflowBuildContext) (*resolution
 	}, nil
 }
 
+type triggerResult struct {
+	summary          TriggerSummary
+	condition        string
+	subscriptions    []WebhookSubscription
+	commandGenerated bool
+}
+
 func formatMemoryError(ctx *workflowBuildContext, err error) error {
 	var validationErr *WorkflowValidationError
 	if errors.As(err, &validationErr) && strings.HasPrefix(validationErr.Field, "tools.repo-memory") {
@@ -321,6 +330,7 @@ type resolutionResults struct {
 	memory      memory.Config
 	sandbox     sandbox.Config
 	decision    skipifdecision.Config
+	triggers    *triggerResult
 	policy      workflowpolicy.Resolved
 	metadata    WorkflowMetadata
 	pullPolicy  sandbox.DockerImagePullPolicy
@@ -337,6 +347,12 @@ type resolutionResults struct {
 }
 
 func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowData {
+	if t := r.triggers; t != nil {
+		data.Triggers = t.summary
+		data.If = t.condition
+		data.Connectors.WebhookSubscriptions = t.subscriptions
+		return data
+	}
 	data.WorkflowPolicy = r.policy
 	data.Metadata = r.metadata
 	data.Sandbox.DockerImagePullPolicy = r.pullPolicy
@@ -538,15 +554,13 @@ func (c *resolver) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 
 // populateWorkflowBuildContext merges imported configuration and finalizes workflow data.
 func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error {
-	if err := c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
+	c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData)
+	activation, err := c.resolveActivationSettings(ctx)
+	if err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	triggers := &ctx.workflowData.Triggers
-	triggers.YAML = ctx.schedules.addFriendlyScheduleComments(triggers.YAML)
-	triggers.ScheduleSources = ctx.schedules.sources
-	if err := c.resolveActivationSettings(ctx); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
+	// Credential fallbacks and token resolution need the imported activation settings.
+	applyResolutionResults(ctx.workflowData, &resolutionResults{triggers: activation})
 	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {
 		return err
 	}
@@ -570,7 +584,12 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.resolveTokenBroker(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
+	resolved, err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath)
+	if err != nil {
+		return err
+	}
+	applyResolutionResults(ctx.workflowData, &resolutionResults{triggers: resolved})
+	if err := c.applyDefaults(ctx.workflowData, resolved.commandGenerated); err != nil {
 		return err
 	}
 	if err := validateRouterModelValuePlacement(ctx.workflowData); err != nil {
@@ -819,53 +838,48 @@ func ensureOnMap(frontmatter map[string]any) map[string]any {
 	return nil
 }
 
-// processOnSectionAndFilters processes the on section configuration and applies various filters
-func (c *resolver) processOnSectionAndFilters( //nolint:largefunc // Existing orchestration phase remains centralized; unrelated to SDK tool catalog changes.
-	frontmatter map[string]any,
-	workflowData *WorkflowData,
-	cleanPath string,
-) error {
-	orchestratorWorkflowLog.Print("Processing on section and filters")
-
+func (c *resolver) processOnSectionAndFilters(frontmatter map[string]any, data *WorkflowData, path string) (*triggerResult, error) {
+	t := data.Triggers
 	var err error
-	workflowData.Triggers.IssueStatusFilter, err = extractIssueStatusFilter(frontmatter)
+	t.IssueStatusFilter, err = extractIssueStatusFilter(frontmatter)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	frontmatter, err = c.processWebhookTriggers(frontmatter, workflowData)
+	frontmatter, subscriptions, err := c.processWebhookTriggers(frontmatter, data.WorkflowID, data.Connectors.Resolved, t.TriggerAccess.Roles)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	// Parse the "on" section for command triggers, reactions, and other events
-	if err := c.parseOnSection(frontmatter, workflowData, cleanPath); err != nil {
-		return err
+	if len(subscriptions) > 0 {
+		on := triggerMapping(frontmatter["on"])
+		display := maps.Clone(on)
+		addDisplayImportedSkipSearchGates(display, t.SkipConditions)
+		t.YAML = c.extractTopLevelYAMLSection(map[string]any{"on": display}, "on")
+		t.Names = triggers.Names(on)
 	}
-
-	// Apply defaults
-	if err := c.applyDefaults(workflowData, cleanPath); err != nil {
-		return err
+	t, err = c.parseOnSection(frontmatter, t, path)
+	if err != nil {
+		return nil, err
 	}
-
-	// Apply pull request draft filter if specified
+	result, err := c.resolveTriggerDefaults(t, data.If)
+	if err != nil {
+		return nil, err
+	}
+	result.subscriptions = subscriptions
 	onMap := triggerMapping(frontmatter["on"])
-	c.applyPullRequestDraftFilter(workflowData, onMap)
-
-	// Apply pull request fork filter if specified
-	c.applyPullRequestForkFilter(workflowData, onMap)
-
-	// Apply pull request stack filter (default: latest stacked PR only)
-	c.applyPullRequestStackFilter(workflowData, frontmatter)
-
-	// Inline slash commands can add labeled to existing event types. Their
-	// filters were captured from the merged events during command lowering.
-	if !workflowData.Triggers.Commands.Slash.Enabled() {
-		workflowData.Triggers.LabelFilters = decodeLabelFilters(onMap)
+	// Inline commands capture filters from merged events during lowering.
+	if !t.Commands.Slash.Enabled() {
+		result.summary.LabelFilters = decodeLabelFilters(onMap)
 	}
-	c.applyLabelFilter(workflowData)
-
-	// Resolve activation hooks (on.steps, on.permissions, on.restore-memory, on.needs)
-	// after workflow steps have run so action pinning sees the same shared cache state
-	// and parse errors retain their exact diagnostic format.
-	return c.resolveActivationHooks(frontmatter, workflowData)
+	stack, limit := pullRequestStackFilter(frontmatter)
+	result.summary.PullRequestMaxStack = limit
+	result.condition = combineTriggerConditions(result.condition, pullRequestDraftFilter(onMap))
+	result.condition = combineTriggerConditions(result.condition, pullRequestForkFilter(onMap)...)
+	result.condition = combineTriggerConditions(result.condition, stack)
+	result.condition = combineTriggerConditions(result.condition, labelFilterConditions(result.summary.LabelFilters)...)
+	// Pin after workflow steps so the shared action cache is populated.
+	result.summary.ActivationHooks, err = c.resolveActivationHooks(frontmatter, data)
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }

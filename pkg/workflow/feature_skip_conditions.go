@@ -15,38 +15,32 @@ import (
 
 var skipConditionsLog = logger.New("workflow:skip_conditions")
 
-func (c *resolver) resolveSkipConditions(
+func resolveSkipConditions(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
-) error {
+) (skipconditions.Config, error) {
 	on, present := frontmatter["on"]
 	mainCfg, err := skipconditions.Decode(on)
 	if err != nil {
-		return err
+		return skipconditions.Config{}, err
 	}
 	importedCfgs, err := decodeImportedOnMappings(importsResult, func(onMap map[string]any) (skipconditions.Config, error) {
 		return skipconditions.Decode(onMap)
 	})
 	if err != nil {
-		return err
+		return skipconditions.Config{}, err
 	}
 	_, mapping := on.(map[string]any)
 	resolved := skipconditions.Resolve(mainCfg, importedCfgs, !present || mapping)
-	workflowData.Triggers.SkipConditions = resolved
 	logResolvedSkipConditions(resolved)
-	return nil
+	return resolved, nil
 }
 
 // addDisplayImportedSkipSearchGates populates a caller-owned trigger render map
 // with resolved skip-if-match and skip-if-no-match entries absent from onMap,
 // so trigger YAML cleanup renders them as comments where they appear today
 // without mutating authored frontmatter or feeding any decoder.
-func addDisplayImportedSkipSearchGates(onMap map[string]any, data *WorkflowData) {
-	if data == nil || onMap == nil {
-		return
-	}
-	s := data.Triggers.SkipConditions
+func addDisplayImportedSkipSearchGates(onMap map[string]any, s skipconditions.Config) {
 	if _, exists := onMap["skip-if-match"]; !exists && s.IfMatch != nil {
 		onMap["skip-if-match"] = formatDisplaySkipSearchGate(s.IfMatch.Query, "max", s.IfMatch.Max, s.IfMatch.Scope)
 	}
@@ -100,8 +94,7 @@ func skipConditionsRequirePreActivationJob(data *WorkflowData) bool {
 	return s.IfMatch != nil || s.IfNoMatch != nil || len(s.Roles) > 0 || len(s.Bots) > 0 || len(s.AuthorAssociations) > 0
 }
 
-func hasSkipConditionsSearchGate(data *WorkflowData) bool {
-	s := data.Triggers.SkipConditions
+func hasSkipConditionsSearchGate(s skipconditions.Config) bool {
 	return s.IfMatch != nil || s.IfNoMatch != nil
 }
 
@@ -110,7 +103,7 @@ func hasSkipAuthorAssociations(data *WorkflowData) bool {
 }
 
 func applySkipConditionsPreActivationPermissions(data *WorkflowData, perms *Permissions) *Permissions {
-	if !hasSkipConditionsSearchGate(data) {
+	if !hasSkipConditionsSearchGate(data.Triggers.SkipConditions) {
 		return perms
 	}
 	if perms == nil {

@@ -73,23 +73,33 @@ func resolveSettingsFeatures(fm map[string]any, imports *parser.ImportsResult, e
 	return &result, nil
 }
 
-func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) error {
-	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
+func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) (*triggerResult, error) {
+	fm := ctx.frontmatter.Frontmatter
+	imports := ctx.engineSetup.importsResult
+	t := ctx.workflowData.Triggers
+	t.YAML = ctx.schedules.addFriendlyScheduleComments(c.extractTopLevelYAMLSection(fm, "on"))
+	t.ScheduleSources = ctx.schedules.sources
+	condition, conclusion, err := c.extractIfCondition(fm)
+	if err != nil {
+		return nil, err
 	}
-	if err := c.resolveTriggerAccess(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
+	t.WorkflowRunFilter = conclusion
+	if t.SkipConditions, err = resolveSkipConditions(fm, imports); err != nil {
+		return nil, err
 	}
-	if err := c.resolveActivationCredentials(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
+	if t.TriggerAccess, err = resolveTriggerAccess(fm, imports); err != nil {
+		return nil, err
 	}
-	if err := c.resolveActivationChecks(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
-		return err
+	if t.ActivationCredentials, err = resolveActivationCredentials(fm, imports); err != nil {
+		return nil, err
 	}
-	if err := c.resolveRunGating(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
-		return err
+	if t.ActivationChecks, err = c.resolveActivationChecks(fm, c.workflowStrict(ctx.workflowData)); err != nil {
+		return nil, err
 	}
-	return nil
+	if t.RunGating, err = c.resolveRunGating(fm, ctx.cleanPath); err != nil {
+		return nil, err
+	}
+	return &triggerResult{summary: t, condition: condition}, nil
 }
 
 // decodeSection looks up sectionKey in frontmatter (passing nil when

@@ -39,7 +39,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
 	// and any skip-if check is present. Both checks share the same minted token.
-	if hasSkipConditionsSearchGate(data) && data.Triggers.ActivationCredentials.GitHubApp != nil {
+	if hasSkipConditionsSearchGate(data.Triggers.SkipConditions) && data.Triggers.ActivationCredentials.GitHubApp != nil {
 		steps = append(steps, c.buildPreActivationAppTokenMintStep(&appTokens, data.Triggers.ActivationCredentials.GitHubApp)...)
 	}
 

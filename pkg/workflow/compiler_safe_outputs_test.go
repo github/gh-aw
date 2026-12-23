@@ -309,7 +309,8 @@ func TestParseOnSection(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Compiler{}
-			err := c.parseOnSection(tt.frontmatter, tt.workflowData, tt.markdownPath)
+			var err error
+			tt.workflowData.Triggers, err = c.parseOnSection(tt.frontmatter, tt.workflowData.Triggers, tt.markdownPath)
 
 			if tt.expectedError {
 				require.Error(t, err, "Expected an error but got none")
@@ -838,7 +839,9 @@ func TestParseOnSectionReaction(t *testing.T) {
 		{"slash_command": map[string]any{}, "reaction": "heart"},
 	} {
 		data := &WorkflowData{}
-		require.NoError(t, NewCompiler().parseOnSection(map[string]any{"on": on}, data, "test.md"))
+		var err error
+		data.Triggers, err = NewCompiler().parseOnSection(map[string]any{"on": on}, data.Triggers, "test.md")
+		require.NoError(t, err)
 		assert.Equal(t, activationfeedback.ReactionType(on["reaction"].(string)), data.Triggers.ActivationFeedback.Reaction.Type)
 	}
 }
@@ -1087,7 +1090,8 @@ func TestParseOnSectionReactionMapFormat(t *testing.T) {
 		"on": onMap,
 	}
 
-	err := c.parseOnSection(frontmatter, workflowData, "/path/to/test.md")
+	var err error
+	workflowData.Triggers, err = c.parseOnSection(frontmatter, workflowData.Triggers, "/path/to/test.md")
 	require.NoError(t, err, "reaction map format should be accepted")
 	assert.Equal(t, activationfeedback.ReactionHeart, workflowData.Triggers.ActivationFeedback.Reaction.Type, "reaction type should be parsed from reaction.type")
 	assert.True(t, workflowData.Triggers.ActivationFeedback.Reaction.IncludesIssues(), "reaction issues target should default to true")

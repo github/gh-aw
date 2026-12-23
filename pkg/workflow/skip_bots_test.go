@@ -212,7 +212,6 @@ This workflow has both skip-roles and skip-bots.
 
 // TestExtractSkipBots tests the extractSkipBots function
 func TestExtractSkipBots(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name        string
@@ -307,7 +306,8 @@ func TestExtractSkipBots(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{}
-			err := compiler.resolveSkipConditions(tt.frontmatter, data, nil)
+			var err error
+			data.Triggers.SkipConditions, err = resolveSkipConditions(tt.frontmatter, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, data.Triggers.SkipConditions.Bots, "resolved skip-bots mismatch")
 		})

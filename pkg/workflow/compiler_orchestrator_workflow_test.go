@@ -202,15 +202,13 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, compiler.extractYAMLSections(frontmatter, workflowData))
+	compiler.extractYAMLSections(frontmatter, workflowData)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
 	require.NoError(t, err)
 
 	// Verify all sections were extracted
-	assert.NotEmpty(t, workflowData.Triggers.YAML)
-	assert.Contains(t, workflowData.Triggers.YAML, "push")
 	assert.NotEmpty(t, jobs.Permissions)
 	assert.Contains(t, jobs.Permissions.RenderToYAML(), "contents")
 	assert.NotEmpty(t, workflowData.Concurrency)
@@ -219,8 +217,6 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	assert.Contains(t, workflowData.RunName, "Test Run")
 	assert.NotEmpty(t, env.YAML)
 	assert.Contains(t, env.YAML, "NODE_ENV")
-	assert.NotEmpty(t, workflowData.If)
-	assert.Contains(t, workflowData.If, "github.event_name")
 	assert.NotEmpty(t, jobs.RunsOn)
 	assert.Contains(t, jobs.RunsOn, "ubuntu-latest")
 	assert.NotEmpty(t, jobs.Environment)
@@ -239,19 +235,17 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	// Empty frontmatter
 	frontmatter := map[string]any{}
 
-	require.NoError(t, compiler.extractYAMLSections(frontmatter, workflowData))
+	compiler.extractYAMLSections(frontmatter, workflowData)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
 	require.NoError(t, err)
 
 	// All fields should be empty strings when not present
-	assert.Empty(t, workflowData.Triggers.YAML)
 	assert.Empty(t, jobs.Permissions)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, env.YAML)
-	assert.Empty(t, workflowData.If)
 	assert.Empty(t, jobs.RunsOn)
 	assert.Empty(t, jobs.Environment)
 	assert.Empty(t, jobs.Container)
@@ -1474,6 +1468,20 @@ func TestExtractAdditionalConfigurations_WithMergedJobs(t *testing.T) {
 	assert.Contains(t, workflowData.Jobs, "imported-job")
 }
 
+func TestTriggerResultPreservesSourceAndConditionOrder(t *testing.T) {
+	fm := map[string]any{"on": map[string]any{
+		"pull_request": map[string]any{"draft": false, "types": []any{"opened"}},
+	}}
+	data := &WorkflowData{Triggers: triggers.Summarize(fm), If: "github.actor != 'bot'"}
+	data.Triggers.YAML = "on:\n  # Keep this comment\n  pull_request:"
+	result, err := NewCompiler().processOnSectionAndFilters(fm, data, "review.md")
+	require.NoError(t, err)
+	assert.False(t, result.commandGenerated)
+	assert.Equal(t, data.Triggers.YAML, result.summary.YAML)
+	assert.Equal(t, "github.actor != 'bot'", data.If)
+	assert.Regexp(t, `github.actor.*pull_request\.draft.*head\.repo.*pull_request\.stack`, result.condition)
+}
+
 // TestProcessOnSectionAndFilters_BasicFilters tests processOnSectionAndFilters with basic configuration
 func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "on-filters")
@@ -1492,7 +1500,7 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	// Basic validation that processing succeeded
@@ -1518,7 +1526,7 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	// Verify draft filter was processed
@@ -1544,7 +1552,7 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)
@@ -1569,7 +1577,7 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)
@@ -1991,21 +1999,19 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 		// Missing: network, concurrency, run-name, env, if, runs-on, environment, container, cache
 	}
 
-	require.NoError(t, compiler.extractYAMLSections(frontmatter, workflowData))
+	compiler.extractYAMLSections(frontmatter, workflowData)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
 	require.NoError(t, err)
 
 	// Verify present sections were extracted
-	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, jobs.Permissions)
 
 	// Verify missing sections are empty
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, env.YAML)
-	assert.Empty(t, workflowData.If)
 	assert.Empty(t, jobs.RunsOn)
 	assert.Empty(t, jobs.Environment)
 	assert.Empty(t, jobs.Container)

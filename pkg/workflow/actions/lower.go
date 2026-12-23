@@ -34,7 +34,7 @@ func lowerWorkflow(input *Workflow, lowerStep func(Step, JobID, *Workflow) (map[
 		}
 	}
 	if len(resolved.Env) > 0 {
-		env, err := lowerValues(resolved.Env, "", resolved)
+		env, err := resolvedExpressions("", resolved).lowerValues(resolved.Env)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +94,7 @@ func lowerJobWithStep(job *Job, resolved *Workflow, lowerStep func(Step, JobID, 
 		fields["if"] = "${{ " + value + " }}"
 	}
 	if len(job.Env) > 0 {
-		env, err := lowerValues(job.Env, job.ID, resolved)
+		env, err := resolvedExpressions(job.ID, resolved).lowerValues(job.Env)
 		if err != nil {
 			return nil, err
 		}
@@ -176,6 +176,25 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 // StepForInspection retains interpolated scripts for lint and taint analysis.
 // Use LowerStep for executable output.
 func StepForInspection(step Step, consumer JobID, resolved *Workflow) (map[string]any, error) {
+	return resolvedExpressions(consumer, resolved).stepFields(step)
+}
+
+// PendingStepFields exposes inputs before cross-job output aliases are assigned.
+// Only LowerStep can produce executable fields.
+func PendingStepFields(step Step, consumer JobID) (map[string]any, error) {
+	ctx := expressionContext{resolve: func(ref OutputRef) (string, error) {
+		if ref.Step != "" {
+			if ref.Job == consumer {
+				return stepOutput(ref.Step, ref.Name), nil
+			}
+			return jobOutput(ref.Job, generatedOutputName(ref)), nil
+		}
+		return jobOutput(ref.Job, ref.Name), nil
+	}}
+	return ctx.stepFields(step)
+}
+
+func (ctx expressionContext) stepFields(step Step) (map[string]any, error) {
 	opts, err := options(step)
 	if err != nil {
 		return nil, err
@@ -207,7 +226,7 @@ func StepForInspection(step Step, consumer JobID, resolved *Workflow) (map[strin
 		}
 		fields["uses"] = value.Uses
 		if len(value.With) > 0 {
-			with, err := lowerInputs(value.With, consumer, resolved)
+			with, err := ctx.lowerInputs(value.With)
 			if err != nil {
 				return nil, err
 			}
@@ -219,15 +238,15 @@ func StepForInspection(step Step, consumer JobID, resolved *Workflow) (map[strin
 		}
 		return maps.Clone(value.Fields), nil
 	}
-	if err := lowerStepOptions(fields, opts, consumer, resolved); err != nil {
+	if err := ctx.lowerStepOptions(fields, opts); err != nil {
 		return nil, err
 	}
 	return fields, nil
 }
 
-func lowerStepOptions(fields map[string]any, opts StepOptions, consumer JobID, resolved *Workflow) error {
+func (ctx expressionContext) lowerStepOptions(fields map[string]any, opts StepOptions) error {
 	if opts.TimeoutMinutesExpression != nil {
-		value, err := RenderExpression(opts.TimeoutMinutesExpression, consumer, resolved, true)
+		value, err := ctx.format(opts.TimeoutMinutesExpression, true)
 		if err != nil {
 			return err
 		}
@@ -240,21 +259,21 @@ func lowerStepOptions(fields map[string]any, opts StepOptions, consumer JobID, r
 		fields["name"] = opts.Name
 	}
 	if opts.If != nil {
-		value, err := RenderExpression(opts.If, consumer, resolved, false)
+		value, err := ctx.format(opts.If, false)
 		if err != nil {
 			return err
 		}
 		fields["if"] = "${{ " + value + " }}"
 	}
 	if len(opts.Env) > 0 {
-		env, err := lowerValues(opts.Env, consumer, resolved)
+		env, err := ctx.lowerValues(opts.Env)
 		if err != nil {
 			return err
 		}
 		fields["env"] = env
 	}
 	if opts.ContinueOnError != nil {
-		value, err := RenderExpression(opts.ContinueOnError, consumer, resolved, true)
+		value, err := ctx.format(opts.ContinueOnError, true)
 		if err != nil {
 			return err
 		}
@@ -281,10 +300,10 @@ func optionalMap(value map[string]any) any {
 	return value
 }
 
-func lowerValues(values map[string]Expression, consumer JobID, resolved *Workflow) (map[string]any, error) {
+func (ctx expressionContext) lowerValues(values map[string]Expression) (map[string]any, error) {
 	result := make(map[string]any, len(values))
 	for _, key := range sortedKeys(values) {
-		value, err := RenderExpression(values[key], consumer, resolved, true)
+		value, err := ctx.format(values[key], true)
 		if err != nil {
 			return nil, fmt.Errorf("workflow value %q: %w", key, err)
 		}

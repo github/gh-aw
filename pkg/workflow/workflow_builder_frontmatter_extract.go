@@ -11,23 +11,14 @@ import (
 // Frontmatter extraction helpers for workflow builder.
 
 // extractYAMLSections extracts YAML configuration sections from frontmatter
-func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
+func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
-	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
 		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
 	}
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
-
-	ifCondition, conclusionCondition, err := c.extractIfCondition(frontmatter)
-	if err != nil {
-		return err
-	}
-	workflowData.If = ifCondition
-	workflowData.Triggers.WorkflowRunFilter = conclusionCondition
-	return nil
 }
 
 type jobSettings struct {

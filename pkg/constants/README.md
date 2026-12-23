@@ -120,7 +120,7 @@ surface; consumers should use the named values rather than duplicate paths.
 `AWFCloudHypervisorCommand`, `AWFCloudHypervisorFilesystemAllowWriteMinVersion`,
 `AWFCloudHypervisorMinVersion`, `AWFCloudHypervisorModelRoutingMinVersion`,
 `AWFCloudHypervisorPrimaryEnclaveMinVersion`,
-`AWFDatabricksOIDCMinVersion`, `AWFModelRoutingFallbackMinVersion`,
+`AWFClaudeAzureOIDCMinVersion`, `AWFDatabricksOIDCMinVersion`, `AWFModelRoutingFallbackMinVersion`,
 `AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
 `AWFCopilotProviderHostAllowlistMinVersion`,
 `AWFConfigFilePath`,
@@ -146,6 +146,7 @@ surface; consumers should use the named values rather than duplicate paths.
 |--------------|-------|----------|
 | `AWFPrivateHostSocketDirsMinVersion` | `v0.29.21` | First AWF release that verifies private host socket isolation. |
 | `AWFDatabricksOIDCMinVersion` | `v0.29.21` | First AWF release supporting Databricks OIDC and static authentication schemes. |
+| `AWFClaudeAzureOIDCMinVersion` | `v0.29.26` | First AWF release supporting Claude Azure OIDC routing. |
 | `AWFModelRoutingFallbackMinVersion` | `v0.29.21` | First AWF release supporting deterministic eligible-model fallback and routing endpoint filtering. |
 | `AWFRoutingSupportedEffortsMinVersion` | `v0.29.22` | First AWF release accepting `apiProxy.routing.supportedEfforts` and `allowNoEffort`. |
 | `AWFAdaptiveRoutingMinVersion` | `v0.29.24` | First AWF release running the simplified adaptive selector with the `last_ok` incumbent guard and minimal `v: 2` summaries. |

@@ -46,6 +46,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Adaptive routing", AWFAdaptiveRoutingMinVersion, "v0.29.24"},
 		{"Sub-agent model routing", AWFSubagentModelRoutingMinVersion, "v0.29.25"},
 		{"OpenAI WIF", AWFOpenAIWIFMinVersion, "v0.29.21"},
+		{"Claude Azure OIDC", AWFClaudeAzureOIDCMinVersion, "v0.29.26"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},
 		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.6.0"},
