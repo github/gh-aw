@@ -50,12 +50,12 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 		return fmt.Errorf("activation Markdown metadata exceeds the %d-byte limit; reduce the workflow's agent metadata", maxActivationMetadataBytes)
 	}
 	var chunks jobsteps.Slot
-	var env string
+	var env jobsteps.EnvEntry
 	if len(payload) <= activationMetadataChunkSize {
-		env = "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
+		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: "'" + payload + "'"}
 	} else {
 		// Keep both run strings and environment entries below runner limits.
-		env = "          GH_AW_INFO_MARKDOWN_METADATA_FILE: " + activationMetadataFile + "\n"
+		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA_FILE", Value: activationMetadataFile}
 		// Chunks precede even setup, with shell before run in existing locks.
 		chunks = jobsteps.Slot{Name: "activation-metadata-chunks", FieldOrder: []string{"name", "shell", "run"}}
 		for offset := 0; offset < len(payload); offset += activationMetadataChunkSize {
@@ -229,7 +229,7 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	yaml.WriteString("\n\n")
 }
 
-func (c *compilation) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) checkoutPositions {
+func (c *compilation) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) (checkoutPositions, error) {
 	c.compileState.jobBodyRenderCount++
 	// Add env section if present
 	if data.Env.YAML != "" {
@@ -474,13 +474,6 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	if err := jobs.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return nil, err
 	}
-	if c.settings.lint {
-		for _, job := range jobs.ordered {
-			if err := job.steps.IndexCheckoutOrigins(job.Name); err != nil {
-				return nil, err
-			}
-		}
-	}
 	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, renderData, c.pinServices())
 	if err != nil {
 		return nil, err
@@ -495,13 +488,17 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
-	checkouts := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
+	checkouts, err := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
+	if err != nil {
+		return nil, err
+	}
 	effects := c.settings.dryRunEffects()
 	return &yamlFinalization{
 		split: split,
 		data:  renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
 		checkouts:      checkouts,
+		appTokens:      jobs.appTokenOrigins(),
 		inventory:      c.compileState.headerInventory(renderData, *fullMetadata),
 		header:         c.headerInputs(renderData),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
@@ -541,6 +538,7 @@ type yamlFinalization struct {
 	trial          bool
 	pins           *actionpins.PinContext
 	checkouts      checkoutPositions
+	appTokens      appTokenOrigins
 }
 
 func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []string, error) {

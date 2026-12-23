@@ -1021,10 +1021,17 @@ those patterns or assume the compiler enforces these boundaries yet.
 
 | Rule | Before | After |
 |---|---|---|
-| Build steps as data | Join lines to write a metadata chunk step. | Set `Name` in `actions.StepOptions` and `Shell` and `Run` on `actions.RunStep`. Let the [job builder](pkg/workflow/compiler_yaml.go) place it in `jobsteps.Slot.Steps`. |
+| Build steps as data | Join lines to write a metadata chunk step. | Put an `actions.RunStep` or `actions.ActionStep` in `jobsteps.Slot.Steps` and reserve it at `job.steps.Len()` in the [job builder](pkg/workflow/compiler_yaml.go). Pass script expressions through `Env`. Only unconverted producers use `jobsteps.LegacyText`; never use authored mappings for generated steps. |
 | Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
 | Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
+
+For a new job, ask [workflowSetup](pkg/workflow/compiler_yaml_step_generation.go)
+for setup with a `jobSetup` naming the job and, if needed, its upstream trace
+job and artifact client. Use the returned steps and permission requirements
+together. For an isolated job, use `identitySetup` with the setup source and
+only the allowed workflow name and ID. It does not inherit telemetry credentials.
+Pass the connector routes selected in `buildJobs` through the job inputs.
 
 Resolve authored settings and imports in their owner before consumers read
 them. Keep build-specific choices out of the shared source. For an ordinary

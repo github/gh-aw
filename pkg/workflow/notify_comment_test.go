@@ -68,7 +68,7 @@ func TestConclusionReportSlots(t *testing.T) {
 		at := job.steps.Position(id)
 		require.GreaterOrEqual(t, at, 0, id)
 		require.Greater(t, at, last)
-		require.Equal(t, "        id: "+id+"\n", job.stepFragments()[at+1])
+		require.Contains(t, job.stepFragments()[at], "        id: "+id+"\n")
 		last = at
 	}
 }

@@ -959,27 +959,27 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 	}{
 		{
 			name:       "empty setup steps returns original",
-			steps:      []string{"step1", "step2"},
+			steps:      []string{"- run: step1\n", "- run: step2\n"},
 			setupSteps: nil,
 		},
 		{
 			name:        "setup steps prepended before existing steps",
-			steps:       []string{"step1", "step2"},
-			setupSteps:  []string{"setup1"},
-			expectFirst: "setup1",
+			steps:       []string{"- run: step1\n", "- run: step2\n"},
+			setupSteps:  []string{"- run: setup1\n"},
+			expectFirst: "- run: setup1\n",
 		},
 		{
 			name:        "setup steps with empty original",
 			steps:       nil,
-			setupSteps:  []string{"setup1"},
-			expectFirst: "setup1",
+			setupSteps:  []string{"- run: setup1\n"},
+			expectFirst: "- run: setup1\n",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			job := Job{steps: jobsteps.New(tt.steps)}
-			require.NoError(t, job.steps.Insert(job.Name, 0, tt.setupSteps))
+			job := Job{steps: jobsteps.LegacyText(tt.steps, nil)}
+			require.NoError(t, job.steps.Insert(job.Name, 0, jobsteps.LegacyText(tt.setupSteps, nil)))
 			result := job.stepFragments()
 			if len(tt.setupSteps) == 0 {
 				assert.Equal(t, tt.steps, result)
@@ -999,23 +999,23 @@ func TestInsertStepsAtSlot(t *testing.T) {
 	steps := []string{"- name: Generate\n", "  run: &cmd echo prompt\n", "- name: 'Renamed'\n  run: *cmd\n"}
 	slot := jobsteps.Slot{Name: activationContentSlot, Before: 2}
 	for _, slots := range [][]jobsteps.Slot{nil, {slot, slot}, {{Name: slot.Name, Before: 1}}, {{Name: slot.Name, Before: -1}}, {{Name: slot.Name, Before: 4}}} {
-		job := Job{steps: jobsteps.New(slices.Clone(steps), slots...)}
-		require.ErrorContains(t, job.steps.Fill(job.Name, slot.Name, []string{"- run: echo user\n"}), slot.Name)
-		require.Equal(t, steps, job.stepFragments())
+		job := Job{steps: jobsteps.LegacyText(slices.Clone(steps), &jobsteps.Legacy{Slots: slots})}
+		require.ErrorContains(t, job.steps.Fill(job.Name, slot.Name, jobsteps.LegacyText([]string{"- run: echo user\n"}, nil)), slot.Name)
+		require.Equal(t, strings.Join(steps, ""), strings.Join(job.stepFragments(), ""))
 	}
-	job := Job{steps: jobsteps.New(steps, slot)}
-	require.NoError(t, job.steps.Insert(job.Name, 0, []string{"- run: echo earlier\n"}))
-	require.NoError(t, job.steps.Fill(job.Name, slot.Name, []string{"- run: echo user\n"}))
-	require.Equal(t, "- run: echo user\n", job.stepFragments()[3])
+	job := Job{steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: []jobsteps.Slot{slot}})}
+	require.NoError(t, job.steps.Insert(job.Name, 0, jobsteps.LegacyText([]string{"- run: echo earlier\n"}, nil)))
+	require.NoError(t, job.steps.Fill(job.Name, slot.Name, jobsteps.LegacyText([]string{"- run: echo user\n"}, nil)))
+	require.Equal(t, "- run: echo user\n", job.stepFragments()[2])
 }
 
 func TestInsertStepsAtSlotEnd(t *testing.T) {
-	job := Job{steps: jobsteps.New([]string{"- run: echo existing"}, jobsteps.Slot{Name: "end", Before: 1})}
+	job := Job{steps: jobsteps.LegacyText([]string{"- run: echo existing"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "end", Before: 1}}})}
 	user := []string{"- run: echo user\n"}
-	require.ErrorContains(t, job.steps.Fill(job.Name, "end", user), "line boundary")
+	require.ErrorContains(t, job.steps.Fill(job.Name, "end", jobsteps.LegacyText(user, nil)), "line boundary")
 	require.Equal(t, []string{"- run: echo existing"}, job.stepFragments())
-	job.steps = jobsteps.New([]string{"- run: echo existing\n"}, jobsteps.Slot{Name: "end", Before: 1})
-	require.NoError(t, job.steps.Fill(job.Name, "end", user))
+	job.steps = jobsteps.LegacyText([]string{"- run: echo existing\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "end", Before: 1}}})
+	require.NoError(t, job.steps.Fill(job.Name, "end", jobsteps.LegacyText(user, nil)))
 	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.stepFragments(), ""))
 }
 

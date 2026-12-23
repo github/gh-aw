@@ -24,7 +24,7 @@ let root, fetch, getContent, getRef, restoreModels;
 const stage = (file, value) => fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
 function stageRoutingLog(file, records) {
   fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
-  stage(file, records.map(record => JSON.stringify({ _schema: "model-routing/v0.28.49", ...record })).join("\n"));
+  stage(file, records.map(record => JSON.stringify({ _schema: "model-routing/v0.28.49", event: "model_routing", ...record })).join("\n"));
 }
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 const usageRows = () => fs.readFileSync(path.join(root, "evals_token_usage.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
@@ -42,7 +42,7 @@ const input = (body = request()) => {
 function response(url, init) {
   const body = JSON.parse(init.body);
   const { name } = questionOf(body);
-  const answers = { [name]: { type: "choice", choice: "NO", explanation: "PRIVATE RESPONSE" } };
+  const answers = { [name]: { type: "choice", choice: name === "routing_environment" ? "YES" : "NO", explanation: "PRIVATE RESPONSE" } };
   if (String(url).endsWith("/systemone")) {
     return { ok: true, json: async () => ({ model: "microsoft-decision-1.1", usage, answers }) };
   }
@@ -218,7 +218,85 @@ it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_c
   const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
   const result = events.find(event => event.type === "eval.result");
   expect(result.data).not.toHaveProperty("model");
+  const expected = { invocation_cap_exceeded: "other", effective_tokens_limit_exceeded: "other", max_ai_credits_exceeded: "credits" };
+  expect(result.data.recordedLimit).toBe(expected[category]);
   expect(require("./routing_evidence.cjs").sessionEvidence(events, { warn: core.warning }).environment).toBe("NO");
+});
+
+it.each(["records", "unavailable", "excused", "threat", "no request"])("keeps failure streaks separate from the grade (%s)", async mode => {
+  vi.stubEnv("GITHUB_RUN_NUMBER", "7");
+  stage("agent_output.json", { items: [], errors: ["missing output"] });
+  stageRoutingLog(primaryRoutingLog, [
+    { stage: "selection", wire_model: "ALPHA.MODEL-2" },
+    ...(mode === "no request" ? [] : [{ stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2" }]),
+  ]);
+  const history = [
+    { outcome: "failure", counted: true, pair: "copilot/old@low" },
+    { outcome: "success", counted: true },
+    { outcome: "failure", counted: false, note: "environment_failure", pair: "copilot/alpha.model@low" },
+    { outcome: "skip", note: "rate_limited" },
+    { outcome: "failure", counted: false, note: "no_verdict", pair: "copilot/alpha.model@high" },
+    { outcome: "skip", note: "cancelled" },
+  ];
+  getContent
+    .mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } })
+    .mockResolvedValueOnce({ data: { content: history.map((row, i) => JSON.stringify({ ...row, number: i + 1, generation: "current" })).join("\n") } });
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: mode === "records" ? ["invocation_cap_exceeded"] : [], errorTypes: [], errorCodes: [] } });
+  if (mode === "unavailable") fetch.mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: { code: "model_not_available" } }) });
+  await main();
+  if (mode === "threat") {
+    fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
+    stage("usage/detection/detection_result.json", { reason: "threat_detected" });
+  }
+  const { collectUnifiedSession } = require("./unified_session.cjs");
+  const options = { rootDir: root, warn: core.warning, routingObservation: true, jobResults: JSON.stringify({ agent: { result: "failure" } }) };
+  const { events } = collectUnifiedSession(options);
+  if (mode === "no request") {
+    expect(events.some(e => e.data.failureStreak)).toBe(false);
+    return;
+  }
+  const expected = { failures: 3, excused: mode === "excused" ? 2 : 1, models: ["alpha.model-2", "alpha.model"] };
+  expect(events.filter(e => e.type === "routing.observation").map(e => e.data)).toEqual([{ outcome: "failure" }]);
+  expect(events.filter(e => e.data.failureStreak).map(e => e.data.failureStreak)).toEqual([expected]);
+  if (mode === "unavailable") {
+    const offline = collectUnifiedSession({ ...options, routingObservation: false });
+    expect(offline.events.find(e => e.data.failureStreak)?.data.failureStreak).toEqual(expected);
+    stage("aw_info.json", { run_id: "123", run_attempt: 1 });
+    stage("evals/execution.json", { ...read("evals/execution.json"), run_attempt: "2" });
+    const rerun = collectUnifiedSession({ ...options, executionIdentity: { runId: "123", runAttempt: 2 } });
+    expect(rerun.events.find(e => e.data.failureStreak)?.data.failureStreak).toEqual(expected);
+    expect(collectUnifiedSession(options).events.some(e => e.data.failureStreak)).toBe(false);
+    expect(read("evals_status.json").status).toBe("not_evaluated");
+    expect(events.some(e => e.type === "eval.result")).toBe(false);
+    return;
+  }
+  if (mode === "records") expect(fetch).not.toHaveBeenCalled();
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: mode === "records" ? "NO" : "YES" }]);
+  vi.stubEnv("GITHUB_RUN_ATTEMPT", "2");
+  expect(collectUnifiedSession(options).events.some(e => e.data.failureStreak)).toBe(false);
+});
+
+it.each([1, 2, 24])("bounds the streak with %i previous failures and counts the current model once", async count => {
+  vi.stubEnv("GITHUB_RUN_NUMBER", String(count + 1));
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "alpha" }]);
+  const runs = Array.from({ length: count }, (_, i) => JSON.stringify({ generation: "current", number: i + 1, pair: "copilot/alpha@low", outcome: "failure", counted: true }));
+  runs.push(JSON.stringify({ generation: "current", number: count + 2, outcome: "success", counted: true }));
+  if (count < 20) runs.push(JSON.stringify({ generation: "current", number: 0, outcome: "success", counted: true }));
+  getContent.mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } }).mockResolvedValueOnce({ data: { content: runs.join("\n") } });
+  await main();
+  expect(read("evals/execution.json").failureStreak).toEqual(count === 1 ? undefined : { failures: Math.min(count + 1, 20), excused: 1, models: ["alpha"] });
+});
+
+it("ends the streak at a success saved before twenty older failures without reordering judge input", async () => {
+  vi.stubEnv("GITHUB_RUN_NUMBER", "22");
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "alpha" }]);
+  const history = [{ number: 21, outcome: "success" }, ...Array.from({ length: 20 }, (_, i) => ({ number: i + 1, outcome: "failure" }))];
+  getContent
+    .mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } })
+    .mockResolvedValueOnce({ data: { content: history.map(row => JSON.stringify({ ...row, generation: "current", counted: true, pair: "copilot/alpha@low" })).join("\n") } });
+  await main();
+  expect(read("evals/execution.json")).not.toHaveProperty("failureStreak");
+  expect(input().recent_runs.map(run => run.number)).toEqual(history.slice(1).map(run => run.number));
 });
 
 it("recognizes a truncated final answer beyond the displayed tail", async () => {
@@ -283,7 +361,7 @@ it.each([0, 1])("distinguishes a missing minimum from failed submissions (%i cal
   });
   await main();
   expect(fetch).toHaveBeenCalledTimes(calls);
-  expect(rows()[0].answer).toBe("NO");
+  expect(rows()[0].answer).toBe(calls ? "YES" : "NO");
   expect(rows()[0].model).toBe(calls ? systemOneModel : undefined);
 });
 
@@ -460,7 +538,20 @@ it("treats protected AWF host-confirmed timed_out runs like harness soft timeout
   expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
 });
 
-it("asks only the environment question on a failed job and bills one request", async () => {
+it.each([true, false])("keeps a model loss and asks about limits separately (available: %s)", async available => {
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ usage, answers: { routing_environment: { type: "choice", choice: "NO" } } }) });
+  if (available) fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ usage, answers: { limit: { type: "choice", choice: "YES" } } }) });
+  else fetch.mockRejectedValueOnce(new Error("unavailable"));
+  await main();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(Object.keys(request(fetch.mock.calls[0]).questions)).toEqual(["routing_environment"]);
+  expect(Object.keys(request().questions)).toEqual(["limit"]);
+  expect(usageRows()).toMatchObject([{ purpose: "routing_judge", input_tokens: available ? 200 : 100 }]);
+  const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
+  expect(events.find(event => event.type === "eval.result").data).toMatchObject({ answer: "NO", limitAnswer: available ? "YES" : "UNAVAILABLE" });
+});
+
+it("asks only the environment question for an excused failure and bills one request", async () => {
   await main();
 
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -485,7 +576,7 @@ it("asks only the environment question on a failed job and bills one request", a
   expect(environment.recent_runs.at(-1)).toEqual({ number: 30, pair: "Model B@high", outcome: "failure", counted: true, note: "Model B", errors: ["model_policy_violation"] });
   expect(environment).not.toHaveProperty("incomplete_reports");
   expect(JSON.stringify(environment)).not.toMatch(/SECRET PRIOR|Alpha\.Model|forgotten|UNTRUSTED|framework instructions/i);
-  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model: systemOneModel, runid: "123", run_attempt: "1" }]);
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "YES", model: systemOneModel, runid: "123", run_attempt: "1" }]);
   expect(fs.readFileSync(path.join(root, "evals.jsonl"), "utf8")).not.toMatch(/Summarize|SECRET PRIOR|stopped Model/);
   expect(cost()).toBeCloseTo((100 * 0.000002 + 3 * 0.000004) / 0.01, 12);
   expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, purpose: "routing_judge", input_tokens: 100 });
@@ -945,7 +1036,7 @@ it.each([
   for (const { name, type, instructions, choices } of request().questions) {
     expect(first.questions[name]).toEqual({ type, instructions, criteria: Object.fromEntries(choices.map(c => [c.value, c.description])) });
   }
-  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model, runid: "123" }]);
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "YES", model, runid: "123" }]);
   expect(usageRows()).toMatchObject([{ model, purpose: "routing_judge", input_tokens: 100 }]);
   expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
   expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("falling back to configured Decisions model"));
@@ -976,7 +1067,7 @@ it("calls /v1/decisions directly without System One when provider is openai", as
   expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/decisions");
   expect(request().model).toBe("gpt-6-luna");
   expect(request().questions.map(q => q.name)).toEqual(["routing_environment"]);
-  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model }]);
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "YES", model }]);
   expect(usageRows()).toMatchObject([{ provider: "openai", model, purpose: "routing_judge", input_tokens: 100, output_tokens: 3 }]);
 });
 
@@ -995,11 +1086,11 @@ it("keeps workflow questions and usage separate without recording diagnostics", 
 
   expect(rows()).toMatchObject([
     { id: "gap", answer: "NO", model },
-    { id: "routing_environment", answer: "NO", model: systemOneModel },
+    { id: "routing_environment", answer: "YES", model: systemOneModel },
   ]);
   const { readEvalsResults, buildEvalsBody } = require("./render_evals_summary.cjs");
   const summary = buildEvalsBody(readEvalsResults());
-  expect(summary).toContain("**YES**: 0 | **NO**: 2 | **UNKNOWN**: 0");
+  expect(summary).toContain("**YES**: 1 | **NO**: 1 | **UNKNOWN**: 0");
   expect(rows()[1]).not.toHaveProperty("observations");
   expect(summary).not.toContain("Observations (not graded)");
   expect(summary).not.toContain("PRIVATE RESPONSE");

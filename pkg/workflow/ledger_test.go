@@ -352,7 +352,7 @@ func TestCommentMemoryFederatedAppTokensAreJobLocal(t *testing.T) {
 	}}}
 	compiler := newJobBuilderCompiler()
 
-	agentMint := strings.Join(compiler.buildCommentMemoryAppTokenMintStep(data, "agent", commentMemoryAgentAppTokenStepID), "")
+	agentMint := strings.Join(compiler.buildCommentMemoryAppTokenMintStep(new(appTokenOrigins), data, "agent", commentMemoryAgentAppTokenStepID), "")
 	require.Contains(t, agentMint, "id: "+commentMemoryAgentAppTokenStepID)
 	require.Contains(t, agentMint, "owner: octo")
 	require.Contains(t, agentMint, "repositories: private")

@@ -29,8 +29,8 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 			var baseline string
 			for _, fragments := range [][]string{setup.steps, {strings.Join(setup.steps, "")}} {
 				setup.steps = fragments
-				job.steps = jobsteps.New(fragments, setup.preStepSlots()...)
-				job.steps.Append("      - name: Work\n        run: echo work\n")
+				job.steps = jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: setup.preStepSlots()})
+				job.steps.Append(jobsteps.LegacyText([]string{"      - name: Work\n        run: echo work\n"}, nil))
 
 				require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
 				output := strings.Join(job.stepFragments(), "")
@@ -45,7 +45,7 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 				}
 				baseline = output
 			}
-			job.steps = jobsteps.New(job.stepFragments())
+			job.steps = jobsteps.LegacyText(job.stepFragments(), nil)
 			require.ErrorContains(t, c.applyBuiltinJobPreSteps(c.jobManager, data), "missing step slot")
 		})
 	}

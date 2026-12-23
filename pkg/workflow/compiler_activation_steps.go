@@ -317,7 +317,7 @@ func (c *compilation) resolveFrontmatterSkillToken(ctx *activationJobBuildContex
 		return tokenExpr
 	}
 	stepID := fmt.Sprintf("frontmatter-skill-app-token-%d", stepNumber)
-	ctx.steps = append(ctx.steps, c.buildGitHubAppTokenMintStepForJob(
+	ctx.steps = append(ctx.steps, c.buildGitHubAppTokenMintStepForJob(&ctx.appTokens,
 		"activation",
 		skillRef.GitHubApp,
 		nil,

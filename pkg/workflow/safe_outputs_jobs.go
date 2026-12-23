@@ -44,23 +44,24 @@ type singleOutputSteps struct {
 	origins                       appTokenOrigins
 }
 
-func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config SafeOutputJobConfig, parts singleOutputSteps, env map[string]string) (*Job, appTokenOrigins) {
+func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config SafeOutputJobConfig, parts singleOutputSteps, env map[string]string) *Job {
 	steps := append(setup.steps, parts.pre...)
 	steps = append(steps, parts.token...)
 	steps = append(steps, parts.git...)
 	steps = append(steps, parts.script...)
 	steps = append(steps, parts.post...)
 	return &Job{
+		appTokens:      parts.origins,
 		Name:           config.JobName,
 		If:             RenderCondition(config.Condition),
 		RunsOn:         placement.runsOn,
 		Environment:    placement.environment,
 		Permissions:    config.Permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(steps, setup.preStepSlots()...),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
 		setup:          setup.requirements,
 		Outputs:        config.Outputs,
 		Needs:          config.Needs,
 		Env:            env,
-	}, parts.origins
+	}
 }

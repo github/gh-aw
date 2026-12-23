@@ -232,13 +232,12 @@ This workflow has file validation.
 	}
 	lockFile := string(lockContent)
 
-	// Check for file size validation environment variable
-	if !strings.Contains(lockFile, "MAX_FILE_SIZE: 524288") {
+	env := stepEnv(t, lockJobs(t, lockFile)[pushRepoMemoryJobName], "push_repo_memory_default")
+	if env["MAX_FILE_SIZE"] != "524288" {
 		t.Error("Expected file size validation in push step")
 	}
 
-	// Check for file count validation environment variable
-	if !strings.Contains(lockFile, "MAX_FILE_COUNT: 50") {
+	if env["MAX_FILE_COUNT"] != "50" {
 		t.Error("Expected file count validation in push step")
 	}
 

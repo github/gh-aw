@@ -361,12 +361,12 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
 	}}
 	build := c.testBuild(t, data, c.inputsFor(path))
-	in := jobInputs{build.engines, path}
+	in := jobInputs{engineBinding: build.engines, markdownPath: path}
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 
 	// Fail after generating the agent, retaining the first graph and its steps.
 	first, firstOrder := NewJobManager(), NewStepOrderTracker()
-	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: jobsteps.New([]string{"      - run: echo existing\n"})}
+	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: jobsteps.LegacyText([]string{"      - run: echo existing\n"}, nil)}
 	require.NoError(t, first.AddJob(existing))
 	_, _, err = build.buildInitialJobs(in, data, first, firstOrder)
 	require.ErrorContains(t, err, "job 'agent' already exists")

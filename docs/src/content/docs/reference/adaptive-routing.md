@@ -151,7 +151,9 @@ gh aw routing status issue-triage
 gh aw routing status issue-triage --json --since 2026-12-01T00:00:00Z
 ```
 
-Older histories may still show diagnostic answers in summaries and status. These answers do not affect grading or model selection. New runs record only the quality or environment answer.
+Each scope shows the latest graded failure (`last_failure` in JSON): the model and effort (`pair`), its `limit`, and whether the preceding graded run also failed without exhausting credits (`repeated`). A success, workflow edit, reset or 60 days clears it. Uncounted runs leave it unchanged. Each counted loss keeps its own limit in `runs.jsonl` even after the latest failure clears. The router receives these facts but does not yet use them to select a model.
+
+Credit exhaustion is `credits`. Calls, turns, time and output length are `other`. Too many denied commands and rejected passes have no limit (`null`). Only when the environment judge answers `NO` without a recorded stop does a separate request ask whether the agent stopped to conserve its own allowance. A `YES` means `credits` at or above 80% of the run's credit cap, otherwise `other`. Any other answer or an unavailable judge leaves the limit empty without changing the grade. The unified session keeps the answer on the environment result. Older diagnostic answers remain readable but do not affect grading or model selection.
 
 In `--json` output, `gh aw routing status <workflow> --json` exports top-level `mode` (`live`, `observe`, or empty), `unexplained_paused`, `save_coverage_pending`, `latest_selection_reason`, and a `window` object covering the current generation above `reset_after_run` (or runs recorded at or after `--since` when specified). Because history timestamps reflect save time on the history branch, `--since` is a coarse filter; callers that need strict executing-revision isolation after a tier-only edit still verify each run's revision separately.
 
@@ -170,7 +172,9 @@ When the agent job fails with adaptive routing enabled, the failure issue uses t
 - `YES`: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix." The run is not counted against the model, and the failure likely comes from the workflow, repository, permissions, or an external outage rather than model quality.
 - `NO`: "Adaptive routing classified this as a model failure."
 
-An `UNKNOWN` answer, no answer, or a failure after a succeeding agent job adds nothing to the failure issue, and the judge's own words are never copied into the issue.
+An `UNKNOWN` answer or no answer adds no grade. The judge's own words are never copied into the issue. Failures after a successful agent job get no routing note.
+
+From the third consecutive failure, the note also lists the models tried and how many failures were outside the model's control, even without a verdict. It looks back at most 20 runs including this one. A success ends the streak. Cancellations, outages and rate limits skipped by routing don't count or end it. If every failure was excused or multiple models failed, the note suggests checking the workflow itself. Unavailable history leaves the note unchanged.
 
 ## Verify an adaptive routing rollout
 

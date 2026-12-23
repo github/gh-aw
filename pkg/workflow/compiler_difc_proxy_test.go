@@ -1144,7 +1144,7 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 		},
 	}
 
-	steps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(data)
+	steps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)
 	require.NotEmpty(t, steps)
 	stepYAML := strings.Join(steps, "")
 	assert.NotContains(t, stepYAML, "if: ${{")
@@ -1156,7 +1156,7 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 	}), "the removed features.cli-proxy flag must not enable GitHub CLI mode")
 
 	data.Network.Firewall.Enabled = false
-	disabledSteps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(data)
+	disabledSteps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)
 	assert.Contains(t, strings.Join(disabledSteps, ""), "if: ${{", "skip fail-closed override when no CLI proxy starts")
 }
 

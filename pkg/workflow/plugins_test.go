@@ -313,7 +313,7 @@ func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 	}
 	var generated strings.Builder
 
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
 
 	output := generated.String()
@@ -615,7 +615,7 @@ func TestGeneratePluginAuthTokenSteps(t *testing.T) {
 	t.Run("no steps without any github-app plugin", func(t *testing.T) {
 		data := &WorkflowData{Plugins: testPlugins("octo-org/agent-plugin@main")}
 		data.Plugins.References[0].GitHubToken = "${{ secrets.MY_TOKEN }}"
-		assert.Empty(t, compiler.generatePluginAuthTokenSteps(data))
+		assert.Empty(t, compiler.generatePluginAuthTokenSteps(new(appTokenOrigins), data))
 	})
 
 	t.Run("mints a token for each github-app plugin", func(t *testing.T) {
@@ -624,7 +624,7 @@ func TestGeneratePluginAuthTokenSteps(t *testing.T) {
 			AppID:      "${{ vars.PLUGIN_APP_CLIENT_ID }}",
 			PrivateKey: "${{ secrets.PLUGIN_APP_PRIVATE_KEY }}",
 		}
-		steps := compiler.generatePluginAuthTokenSteps(data)
+		steps := compiler.generatePluginAuthTokenSteps(new(appTokenOrigins), data)
 		require.NotEmpty(t, steps)
 		joined := strings.Join(steps[len(steps)-1], "\n")
 		assert.Contains(t, joined, "id: plugin-app-token-0")

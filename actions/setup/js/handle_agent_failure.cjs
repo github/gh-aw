@@ -55,6 +55,7 @@ const { createEventLookups, isRecord } = require("./grader_session.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { hasConfirmedThreat, routingJudgeAnswers, routingObservation } = require("./routing_evidence.cjs");
+const { routingFailureStreak } = require("./routing_judge_observations.cjs");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
@@ -435,7 +436,8 @@ function readUnifiedFailureEvents() {
       if (process.env.GH_AW_UNIFIED_SESSION || !missing) throw error;
       // The conclusion job reports failures before the usage artifact step writes the
       // session file, so collect the downloaded agent artifacts in memory instead.
-      events = collectUnifiedSession({ rootDir: root, warn: () => {}, routingObservation: true, expectedAgentRuntimeInvocationId: process.env.GH_AW_AWF_RUNTIME_INVOCATION_ID }).events;
+      const executionIdentity = { runId: process.env.GITHUB_RUN_ID, runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) };
+      events = collectUnifiedSession({ rootDir: root, executionIdentity, warn: () => {}, routingObservation: true, expectedAgentRuntimeInvocationId: process.env.GH_AW_AWF_RUNTIME_INVOCATION_ID }).events;
     }
     validateSessionFileHeader(events);
     return events;
@@ -554,7 +556,15 @@ function buildAdaptiveRoutingContext(events, agentConclusion = "") {
   const outcome = routingObservation(events)?.outcome;
   if (outcome === "skip") return [];
   const answer = outcome === "failure" && hasConfirmedThreat(events) ? "NO" : routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID)?.answer;
-  const sentence = answer && Object.hasOwn(ROUTING_JUDGE_FAILURE_NOTES, answer) ? ROUTING_JUDGE_FAILURE_NOTES[answer] : "";
+  let sentence = answer && Object.hasOwn(ROUTING_JUDGE_FAILURE_NOTES, answer) ? ROUTING_JUDGE_FAILURE_NOTES[answer] : "";
+  const execution = events.find(event => isRecord(event) && event.type === "execution.result" && event.provenance?.component === "execution" && event.provenance?.phase === "evals");
+  const streak = isRecord(execution) && routingFailureStreak(execution.data?.failureStreak);
+  if (streak) {
+    const { failures, excused, models } = streak;
+    const advice = (excused === failures || models.length >= 2) && answer !== "YES" ? " The workflow itself probably needs a fix." : "";
+    const summary = `This workflow failed ${failures} runs in a row on ${models.length} ${models.length === 1 ? "model" : "models"} (${models.join(", ")}). ${excused} ${excused === 1 ? "failure was" : "failures were"} outside the model's control.${advice}`;
+    sentence = [sentence, summary].filter(Boolean).join(" ");
+  }
   if (!sentence) return [];
   return [{ type: "alert", kind: "NOTE", children: [{ type: "paragraph", children: [{ type: "text", value: sentence, agentTainted: false }], agentTainted: false }], agentTainted: false }];
 }

@@ -253,14 +253,14 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
 	job := &Job{
 		Name: "activation",
-		steps: jobsteps.New([]string{
+		steps: jobsteps.LegacyText([]string{
 			"      - name: Setup\n        id: setup\n        run: echo setup\n",
 			header + "          ENGINE: copilot\n        run: echo info\n",
-		}, []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}, {Name: activationRunInfoSlot, Before: 1, EnvStart: len(header)}}...),
+		}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}, {Name: activationRunInfoSlot, Before: 1}}}),
 	}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
-	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, []string{authored}))
+	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText([]string{authored}, nil)))
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
 	require.Equal(t, authored, job.stepFragments()[1])
@@ -309,7 +309,7 @@ func TestCompilerMarkdownMetadataStaysWithPreparedDocument(t *testing.T) {
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\nReview.\n", path)
 	require.NoError(t, err)
 	run := compiler.testBuild(t, data, compiler.inputsFor(path))
-	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engines, path})
+	doc, err := run.prepareWorkflowYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path})
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(file, []byte("---\nmodel: replacement\n---\nReview.\n"), 0o600))

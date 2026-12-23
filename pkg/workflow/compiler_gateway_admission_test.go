@@ -137,7 +137,8 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 
 			data := &WorkflowData{
 				DisplayName: "configured",
-				WorkflowID:  "configured",
+				WorkflowID:  "gateway-source",
+				Engine:      &EngineConfig{ID: "copilot"},
 				Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64)},
 				Connectors:  ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
 				Observability: observability.Resolved{
@@ -147,12 +148,15 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 				},
 			}
 
-			require.NoError(t, compiler.addGatewayAdmissionJob(compiler.engines, compiler.jobManager, data))
+			require.NoError(t, compiler.addGatewayAdmissionJob(compiler.jobManager, data))
 			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			job, exists := compiler.jobManager.GetJob(gatewayAdmissionJobName)
 			require.True(t, exists)
 			requireSetupParity(t, job)
 			steps := strings.Join(job.stepFragments(), "")
+			assert.Contains(t, steps, `GH_AW_SETUP_WORKFLOW_NAME: "configured"`)
+			assert.Contains(t, steps, "gateway-source.lock.yml")
+			assert.NotContains(t, steps, "GH_AW_INFO_ENGINE_ID")
 			assert.NotContains(t, steps, "mint-otlp-oidc-token")
 			assert.NotContains(t, steps, "https://example.com/collector")
 			assert.NotContains(t, steps, "create-github-app-token")
@@ -168,7 +172,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 
 func TestGatewayAdmissionRequiresCompiledFrontmatterHash(t *testing.T) {
 	compiler := withTestJobs(newWebhookCompiler())
-	err := compiler.addGatewayAdmissionJob(compiler.engines, compiler.jobManager, &WorkflowData{
+	err := compiler.addGatewayAdmissionJob(compiler.jobManager, &WorkflowData{
 		WorkflowID: "missing-hash",
 		Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
 	})

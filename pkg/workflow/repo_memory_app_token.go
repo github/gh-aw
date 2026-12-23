@@ -62,9 +62,9 @@ func repoMemoryAppToken(memory RepoMemoryEntry, level PermissionLevel) string {
 	return fmt.Sprintf("${{ steps.%s.outputs.token }}", repoMemoryAppTokenStepID(memory, level))
 }
 
-func (c *compilation) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []string {
+func (c *compilation) buildRepoMemoryAppTokenMintStep(appTokens *appTokenOrigins, memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []string {
 	steps, tokens := repoMemoryMint(memory, level, jobName, c.federatedAppTokenPin, conditions...)
-	c.compileState.wildcardAppTokenSteps.merge(tokens)
+	appTokens.merge(tokens)
 	return steps
 }
 
