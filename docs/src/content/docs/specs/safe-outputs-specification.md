@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.45.0<br>
+**Version**: 1.45.1<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-23<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -7220,7 +7220,7 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 
 **Operational Semantics**:
 
-1. **SHA Resolution**: When `target` is configured, the handler resolves the target pull request number via the shared target resolution logic, then fetches the current PR head SHA via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. The API fetch is intentional even when the event payload carries a SHA (e.g. `target: "triggering"` on a `pull_request` event) so that the check run always references the most recent head in the event of a force push between the triggering event and handler execution.
+1. **SHA Resolution**: When `target` is configured, the handler resolves the target pull request number via the shared target resolution logic and fetches the pull request via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. This fetch is REQUIRED to validate the target and obtain the current head SHA. If `GH_AW_HEAD_SHA` is nonempty and the resolved pull request number matches `context.payload.pull_request.number` or a number in `context.payload.workflow_run.pull_requests`, the handler uses `GH_AW_HEAD_SHA` as the check run's `head_sha`. Otherwise, it uses the fetched current PR head SHA. The compiler provides `GH_AW_HEAD_SHA` only for scalar or mapping-form `workflow_run`, `pull_request`, or `pull_request_target` triggers; list-form triggers and other trigger types do not provide it. The handler MUST NOT substitute an event-payload SHA for either the captured SHA or the fetched current SHA.
 2. **Fallback SHA** (no `target`): The handler uses `pull_request.head.sha` from the event payload when present (avoids the ephemeral merge commit SHA produced by `pull_request` events), falling back to `GITHUB_SHA`, then `context.sha`.
 3. **Check Run Creation**: Issues `POST /repos/{owner}/{repo}/check-runs` with status `completed` and the resolved `head_sha`. The check run name is taken from frontmatter configuration, defaulting to the workflow name (with `(Result)` suffix to avoid collapsing into the workflow's own check suite entry in compact UI views).
 4. **Staged Mode**: In staged mode the handler logs a preview message with the resolved PR number (when `target` is set) and returns without calling the Checks API or the Pulls API.
@@ -7244,7 +7244,7 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 - Config-level `output.title` and `output.summary` fallbacks MUST be sanitized and bounded identically to agent-supplied values.
 - The check run MUST be created only in the current repository; cross-repository targets are not supported.
 - Pull request targeting MUST follow the standard target rules. Agent-supplied `pull_request_number` (and its aliases) MUST be honored only when `target` is `"*"`.
-- When `target` is configured, the head SHA MUST be fetched from the Pulls API at execution time rather than trusted from the event payload.
+- When `target` is configured, the handler MUST fetch the target pull request from the Pulls API at execution time. If `GH_AW_HEAD_SHA` is nonempty and the resolved target matches a triggering pull request identified by the event context, the handler MUST use that captured trigger-time SHA for the check run; otherwise, it MUST use the fetched current PR head SHA. The handler MUST NOT trust an event-payload SHA as a substitute.
 - In staged mode the handler MUST NOT call the Checks API or the Pulls API.
 
 **Required Permissions**:
@@ -9077,6 +9077,11 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.45.1** (2026-12-23):
+
+- **Fixed**: Section 7.3 `create_check_run` now specifies trigger-time SHA pinning when a nonempty `GH_AW_HEAD_SHA` identifies the resolved triggering pull request, while retaining Pulls API validation and live-head fallback for other targets or absent captured SHA.
+- **Preserved**: Existing target `"*"` and explicit-target semantics, staged-mode behavior, permission requirements, and all existing security obligations.
 
 **Version 1.45.0** (2026-12-23):
 
