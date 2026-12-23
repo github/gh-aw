@@ -44,7 +44,6 @@ func applyDefaults(ctx *workflowBuildContext, commandGenerated bool) (*resolvedD
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	d := &resolvedDefaults{
-		concurrency:   GenerateConcurrencyConfig(data, commandGenerated),
 		discriminator: data.ConcurrencyJobDiscriminator,
 		runName:       data.RunName, timeout: data.TimeoutMinutes, runsOn: data.RunsOn,
 		permissions: data.Permissions, tools: data.EffectiveTools(),
@@ -74,6 +73,8 @@ func applyDefaults(ctx *workflowBuildContext, commandGenerated bool) (*resolvedD
 	}
 	// Only a declared GitHub tool inherits the App, not the implicit read-only tool.
 	d.applyTopLevelGitHubAppFallbacks(data.GitHubApp)
+	// Bot isolation depends on the effective safe-output credentials.
+	d.concurrency = GenerateConcurrencyConfig(data, commandGenerated)
 	d.broker = tokenbroker.Resolve(cfg, d.tools.GitHub != nil && d.tools.GitHub.TokenBroker, usesTokenBrokerSafeOutputs(data))
 	applyToolsDefaults(d.tools, d.outputs, isSandboxEnabled(&data.Sandbox, &data.Network))
 	return d, nil
