@@ -195,8 +195,8 @@ func evaluateRedactionUploadGate(t *testing.T, node conditions.ConditionNode, ou
 			expression = strings.TrimSpace(expression[1 : len(expression)-1])
 		}
 		const outputTypesPrefix = "contains(format(',{0},', steps.collect_output.outputs.output_types), '"
-		if strings.HasPrefix(expression, outputTypesPrefix) {
-			outputType, found := strings.CutSuffix(strings.TrimPrefix(expression, outputTypesPrefix), "')")
+		if argument, ok := strings.CutPrefix(expression, outputTypesPrefix); ok {
+			outputType, found := strings.CutSuffix(argument, "')")
 			require.True(t, found, "unexpected output type check: %s", expression)
 			outputTypes, found := outcomes["steps.collect_output.outputs.output_types"]
 			require.True(t, found, "output type check requires output_types")
