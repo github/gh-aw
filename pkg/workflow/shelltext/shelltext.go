@@ -129,6 +129,10 @@ func UnquotedExpressionStarts(content string) map[int]struct{} {
 	skipped := make(map[*syntax.Word]struct{})
 	skipDescendantWords := func(node syntax.Node) {
 		syntax.Walk(node, func(child syntax.Node) bool {
+			switch child.(type) {
+			case *syntax.CmdSubst, *syntax.ProcSubst:
+				return false
+			}
 			if word, ok := child.(*syntax.Word); ok {
 				skipped[word] = struct{}{}
 			}
@@ -138,24 +142,61 @@ func UnquotedExpressionStarts(content string) map[int]struct{} {
 	syntax.Walk(file, func(node syntax.Node) bool {
 		switch node := node.(type) {
 		case *syntax.Redirect:
+			if node.Op == syntax.Hdoc || node.Op == syntax.DashHdoc {
+				skipped[node.Word] = struct{}{}
+			}
 			if node.Hdoc != nil {
 				skipped[node.Hdoc] = struct{}{}
 			}
 		case *syntax.ArithmExp, *syntax.ArithmCmd, *syntax.CStyleLoop:
 			skipDescendantWords(node)
+		case *syntax.CaseItem:
+			for _, pattern := range node.Patterns {
+				skipDescendantWords(pattern)
+			}
+		case *syntax.BinaryTest:
+			switch node.Op {
+			case syntax.TsMatchShort, syntax.TsMatch, syntax.TsNoMatch, syntax.TsReMatch:
+				skipDescendantWords(node.Y)
+			}
+		case *syntax.ParamExp:
+			if node.Repl != nil && node.Repl.Orig != nil {
+				skipDescendantWords(node.Repl.Orig)
+			}
+			if node.Exp != nil && node.Exp.Word != nil {
+				switch node.Exp.Op {
+				case syntax.RemSmallPrefix, syntax.RemLargePrefix, syntax.RemSmallSuffix, syntax.RemLargeSuffix:
+					skipDescendantWords(node.Exp.Word)
+				}
+			}
 		case *syntax.Word:
 			if _, skip := skipped[node]; skip {
 				return true
 			}
 			for _, part := range node.Parts {
-				lit, ok := part.(*syntax.Lit)
-				if !ok {
+				var lit *syntax.Lit
+				switch part := part.(type) {
+				case *syntax.Lit:
+					lit = part
+				case *syntax.ParamExp:
+					if part.Short {
+						lit = part.Param
+					}
+				}
+				if lit == nil {
 					continue
 				}
 				litStart, litEnd := int(lit.Pos().Offset()), int(lit.End().Offset())
 				for _, expression := range expressions {
 					if len(expression) >= 2 && litStart < expression[1] && expression[0] < litEnd { //nolint:uncheckedsliceindex // The guard requires the complete match offset pair.
-						starts[expression[0]] = struct{}{} //nolint:uncheckedsliceindex // The guard requires the complete match offset pair.
+						start := expression[0] //nolint:uncheckedsliceindex // The guard requires the complete match offset pair.
+						backslashes := 0
+						for i := start - 1; i >= 0 && content[i] == '\\'; i-- {
+							backslashes++
+						}
+						if backslashes%2 == 0 {
+							starts[start] = struct{}{}
+						}
 					}
 				}
 			}
