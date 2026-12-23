@@ -34,7 +34,7 @@ func TestMCPInspectHeaderRedirects(t *testing.T) {
 			if hops[i].send {
 				require.Equal(t, value, r.Header.Get(key))
 			} else {
-				require.False(t, r.Header.Has(key), "%s at %s", key, r.URL)
+				require.Empty(t, r.Header.Values(key), "%s at %s", key, r.URL)
 			}
 		}
 		i++
