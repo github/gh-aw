@@ -12,58 +12,56 @@ var auditLog = logger.New("cli:audit")
 
 // AuditOptions contains shared options for audit and audit-diff execution.
 type AuditOptions struct {
-	Owner              string
-	Repo               string
-	Hostname           string
-	OutputDir          string
-	Verbose            bool
-	Parse              bool
-	JSONOutput         bool
-	Attempt            int
-	JobID              int64
-	StepNumber         int
-	Format             string
-	ArtifactSets       []string
-	ExperimentFilter   string
-	VariantFilter      string
-	RuntimeFilter      string
-	EvalsOnly          bool
-	Group              bool
-	NoBaseline         bool
-	Search             string
-	SearchLimit        int
-	Models             bool
-	Delivery           bool
-	Adoption           bool
-	DependencyEvidence bool
+	Owner            string
+	Repo             string
+	Hostname         string
+	OutputDir        string
+	Verbose          bool
+	Parse            bool
+	JSONOutput       bool
+	Attempt          int
+	JobID            int64
+	StepNumber       int
+	Format           string
+	ArtifactSets     []string
+	ExperimentFilter string
+	VariantFilter    string
+	RuntimeFilter    string
+	EvalsOnly        bool
+	Group            bool
+	NoBaseline       bool
+	Search           string
+	SearchLimit      int
+	Models           bool
+	Delivery         bool
+	Adoption         bool
 }
 
 type auditRunConfig struct {
-	runID              int64
-	owner              string
-	repo               string
-	hostname           string
-	outputDir          string
-	verbose            bool
-	parse              bool
-	jsonOutput         bool
-	attempt            int
-	jobID              int64
-	stepNumber         int
-	artifactFilter     []string
-	includeWorkQueue   bool
-	experimentFilter   string
-	variantFilter      string
-	runtimeFilter      string
-	evalsOnly          bool
-	group              bool
-	noBaseline         bool
-	search             string
-	searchLimit        int
-	models             bool
-	delivery           bool
-	adoption           bool
-	dependencyEvidence bool
+	runID            int64
+	owner            string
+	repo             string
+	hostname         string
+	outputDir        string
+	verbose          bool
+	parse            bool
+	jsonOutput       bool
+	attempt          int
+	jobID            int64
+	stepNumber       int
+	artifactFilter   []string
+	includeWorkQueue bool
+	experimentFilter string
+	variantFilter    string
+	runtimeFilter    string
+	evalsOnly        bool
+	group            bool
+	noBaseline       bool
+	search           string
+	searchLimit      int
+	models           bool
+	delivery         bool
+	adoption         bool
 	// evalsArtifactRequested is true when evals were requested via --evals or
 	// explicit --artifacts evals, and is used to trigger legacy dedicated-evals
 	// fallback behavior for older runs.

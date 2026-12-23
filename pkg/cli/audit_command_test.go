@@ -286,7 +286,7 @@ func TestRegisterAuditCommandFlags(t *testing.T) {
 	assert.Nil(t, cmd.Flags().Lookup("dependency-evidence"))
 }
 
-func TestSingleAuditOptionsEnableDependencyEvidence(t *testing.T) {
+func TestSingleAuditOptionsPreserveScope(t *testing.T) {
 	for _, input := range []string{
 		"https://github.com/owner/repo/actions/runs/123",
 		"https://github.com/owner/repo/actions/runs/123/job/456",
@@ -295,7 +295,6 @@ func TestSingleAuditOptionsEnableDependencyEvidence(t *testing.T) {
 		components, err := parser.ParseRunURLExtended(input)
 		require.NoError(t, err)
 		opts := singleAuditOptions(components, auditCommandOptions{})
-		assert.True(t, opts.DependencyEvidence)
 		assert.Equal(t, components.JobID, opts.JobID)
 		assert.Equal(t, components.StepNumber, opts.StepNumber)
 	}

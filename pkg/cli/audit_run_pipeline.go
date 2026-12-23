@@ -45,7 +45,7 @@ func AuditWorkflowRun(ctx context.Context, runID int64, opts AuditOptions) (skip
 	announceAuditRun(cfg)
 	if cfg.jobID > 0 {
 		observations, err := auditJobWithDependencyEvidence(ctx, cfg, auditJobRun, CollectAuditDependencyEvidence)
-		if cfg.dependencyEvidence {
+		if !cfg.group {
 			if cfg.jsonOutput {
 				if err != nil {
 					if errors.Is(err, context.DeadlineExceeded) {
@@ -94,7 +94,7 @@ func AuditWorkflowRun(ctx context.Context, runID int64, opts AuditOptions) (skip
 	if err := exportAuditBOM(ctx, cfg); err != nil {
 		return false, renderIncompleteAuditIfTimedOut(cfg, run, results, "report", err)
 	}
-	err = renderAuditReport(ctx, processedRun, results.metrics, results.mcpToolUsage, cfg.auditOptions())
+	err = renderAuditReportForRun(ctx, processedRun, results.metrics, results.mcpToolUsage, cfg)
 	if err != nil {
 		return false, renderIncompleteAuditIfTimedOut(cfg, run, results, "report", err)
 	}
@@ -113,12 +113,12 @@ func prepareDependencyEvidenceRunAttempt(ctx context.Context, cfg *auditRunConfi
 type auditRunMetadataFetcher func(context.Context, int64, string, string, string, bool) (WorkflowRun, error)
 
 func prepareDependencyEvidenceRunAttemptWithMetadata(ctx context.Context, cfg *auditRunConfig, fetch auditRunMetadataFetcher) error {
-	if !cfg.dependencyEvidence || cfg.jobID > 0 {
+	if cfg.group || cfg.jobID > 0 {
 		return nil
 	}
 	currentRun, err := fetch(ctx, cfg.runID, cfg.owner, cfg.repo, cfg.hostname, cfg.verbose)
 	if err != nil {
-		return fmt.Errorf("unable to verify the current attempt for dependency evidence: %w", err)
+		return fmt.Errorf("unable to verify the current attempt for dependency evidence: %w", errors.Join(err, ctx.Err()))
 	}
 	if currentRun.Attempt <= 0 {
 		return errors.New("unable to verify the current attempt for dependency evidence")
@@ -138,7 +138,7 @@ func auditJobWithDependencyEvidence(
 	collectEvidence func(context.Context, AuditDependencyEvidenceConfig) ([]AuditDependencyObservation, error),
 ) ([]AuditDependencyObservation, error) {
 	jobErr := auditJob(ctx, cfg.jobOptions())
-	if !cfg.dependencyEvidence {
+	if cfg.group {
 		return nil, jobErr
 	}
 
@@ -217,9 +217,6 @@ func renderIncompleteAuditJSON(
 }
 
 func newAuditRunConfig(runID int64, opts AuditOptions) (auditRunConfig, error) {
-	if opts.DependencyEvidence && opts.Group {
-		return auditRunConfig{}, errors.New("dependency evidence requires a single run without --group")
-	}
 	if opts.Delivery || opts.Adoption {
 		if opts.Group || opts.JobID > 0 {
 			return auditRunConfig{}, errors.New("--delivery and --adoption require a single run without --group or job selection")
@@ -276,7 +273,6 @@ func newAuditRunConfig(runID int64, opts AuditOptions) (auditRunConfig, error) {
 		models:                 opts.Models,
 		delivery:               opts.Delivery,
 		adoption:               opts.Adoption,
-		dependencyEvidence:     opts.DependencyEvidence,
 		evalsArtifactRequested: isEvalsArtifactRequested(opts.EvalsOnly, opts.ArtifactSets),
 	}, nil
 }
@@ -349,23 +345,22 @@ func (cfg auditRunConfig) jobOptions() auditJobRunOptions {
 
 func (cfg auditRunConfig) auditOptions() AuditOptions {
 	return AuditOptions{
-		Owner:              cfg.owner,
-		Repo:               cfg.repo,
-		Hostname:           cfg.hostname,
-		Attempt:            cfg.attempt,
-		OutputDir:          cfg.outputDir,
-		Verbose:            cfg.verbose,
-		Parse:              cfg.parse,
-		JSONOutput:         cfg.jsonOutput,
-		EvalsOnly:          cfg.evalsOnly,
-		Group:              cfg.group,
-		NoBaseline:         cfg.noBaseline,
-		Search:             cfg.search,
-		SearchLimit:        cfg.searchLimit,
-		Models:             cfg.models,
-		Delivery:           cfg.delivery,
-		Adoption:           cfg.adoption,
-		DependencyEvidence: cfg.dependencyEvidence,
+		Owner:       cfg.owner,
+		Repo:        cfg.repo,
+		Hostname:    cfg.hostname,
+		Attempt:     cfg.attempt,
+		OutputDir:   cfg.outputDir,
+		Verbose:     cfg.verbose,
+		Parse:       cfg.parse,
+		JSONOutput:  cfg.jsonOutput,
+		EvalsOnly:   cfg.evalsOnly,
+		Group:       cfg.group,
+		NoBaseline:  cfg.noBaseline,
+		Search:      cfg.search,
+		SearchLimit: cfg.searchLimit,
+		Models:      cfg.models,
+		Delivery:    cfg.delivery,
+		Adoption:    cfg.adoption,
 	}
 }
 
@@ -407,7 +402,7 @@ func renderCachedAuditIfAvailableWithConfig(ctx context.Context, cfg *auditRunCo
 	if !ok {
 		return false, false, nil
 	}
-	if cfg.dependencyEvidence {
+	if !cfg.group {
 		current, err := cachedDependencyEvidenceAttemptIsCurrent(ctx, cfg, summary, fetchWorkflowRunMetadata)
 		if err != nil {
 			return false, false, err
@@ -461,7 +456,14 @@ func renderCachedAuditIfAvailableWithConfig(ctx context.Context, cfg *auditRunCo
 	if err := verifyDependencyEvidenceRunAttempt(ctx, *cfg); err != nil {
 		return false, false, err
 	}
-	return true, false, renderAuditReport(ctx, processedRun, summary.Metrics, summary.MCPToolUsage, cfg.auditOptions())
+	return true, false, renderAuditReportForRun(ctx, processedRun, summary.Metrics, summary.MCPToolUsage, *cfg)
+}
+
+func renderAuditReportForRun(ctx context.Context, run ProcessedRun, metrics LogMetrics, usage *MCPToolUsageData, cfg auditRunConfig) error {
+	if cfg.group {
+		return renderAuditReport(ctx, run, metrics, usage, cfg.auditOptions())
+	}
+	return renderAuditReportWithCollector(ctx, run, metrics, usage, cfg.auditOptions(), CollectAuditDependencyEvidence)
 }
 
 func cachedDependencyEvidenceAttemptIsCurrent(
@@ -491,12 +493,12 @@ func verifyDependencyEvidenceRunAttempt(ctx context.Context, cfg auditRunConfig)
 }
 
 func verifyDependencyEvidenceRunAttemptWithMetadata(ctx context.Context, cfg auditRunConfig, fetch auditRunMetadataFetcher) error {
-	if !cfg.dependencyEvidence || cfg.jobID > 0 {
+	if cfg.group || cfg.jobID > 0 {
 		return nil
 	}
 	currentRun, err := fetch(ctx, cfg.runID, cfg.owner, cfg.repo, cfg.hostname, cfg.verbose)
 	if err != nil {
-		return fmt.Errorf("unable to verify the current attempt for dependency evidence: %w", err)
+		return fmt.Errorf("unable to verify the current attempt for dependency evidence: %w", errors.Join(err, ctx.Err()))
 	}
 	if currentRun.Attempt <= 0 {
 		return errors.New("unable to verify the current attempt for dependency evidence")
@@ -643,7 +645,7 @@ func prepareAuditWorkflowRun(ctx context.Context, cfg auditRunConfig) (WorkflowR
 	if err != nil {
 		return WorkflowRun{}, err
 	}
-	if cfg.dependencyEvidence && cfg.jobID == 0 && cfg.attempt > 0 && run.Attempt != cfg.attempt {
+	if !cfg.group && cfg.jobID == 0 && cfg.attempt > 0 && run.Attempt != cfg.attempt {
 		return run, fmt.Errorf("workflow run attempt changed from %d to %d while preparing dependency evidence; retry the audit", cfg.attempt, run.Attempt)
 	}
 	if !useLocalCache {

@@ -517,12 +517,8 @@ func TestAuditBOMCachedNoSessionAndScope(t *testing.T) {
 
 func TestAuditBOMFullCachedAuditExportsWithoutJobsOrAI(t *testing.T) {
 	root := t.TempDir()
-	writeCachedAuditRunFixture(t, root, 42, nil)
-	binDir := t.TempDir()
-	calls := filepath.Join(binDir, "calls")
-	require.NoError(t, os.WriteFile(filepath.Join(binDir, "gh"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$AUDIT_BOM_GH_CALLS\"\nexit 1\n"), 0o700))
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("AUDIT_BOM_GH_CALLS", calls)
+	writeCachedAuditRunFixture(t, root, 42, nil, true)
+	calls := installAuditEvidenceFakeGH(t, 42, "owner", "repo")
 	var auditErr error
 	output := captureAuditGroupStdout(t, func() {
 		var skipped bool
@@ -532,10 +528,11 @@ func TestAuditBOMFullCachedAuditExportsWithoutJobsOrAI(t *testing.T) {
 		require.False(t, skipped)
 	})
 	require.NoError(t, auditErr)
-	require.FileExists(t, filepath.Join(root, "run-42", auditOBOMName))
+	require.FileExists(t, filepath.Join(root, "run-42", "attempt-1", auditOBOMName))
 	require.Contains(t, output, auditOBOMName, "cached JSON report must discover the companion")
-	_, err := os.Stat(calls)
-	require.ErrorIs(t, err, os.ErrNotExist, "cache export must not invoke jobs, AI, or missing-session retrieval")
+	commands, err := os.ReadFile(calls)
+	require.NoError(t, err)
+	require.NotContains(t, string(commands), "run download", "cache export must not download missing sessions")
 }
 
 func TestAuditBOMRejectsConflictingAndForeignSessions(t *testing.T) {

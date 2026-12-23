@@ -18,6 +18,10 @@ import (
 // It is called both when serving from a cached run summary and after a fresh processing pass,
 // ensuring that the two paths produce identical output.
 func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics LogMetrics, mcpToolUsage *MCPToolUsageData, opts AuditOptions) error {
+	return renderAuditReportWithCollector(ctx, processedRun, metrics, mcpToolUsage, opts, nil)
+}
+
+func renderAuditReportWithCollector(ctx context.Context, processedRun ProcessedRun, metrics LogMetrics, mcpToolUsage *MCPToolUsageData, opts AuditOptions, collect func(context.Context, AuditDependencyEvidenceConfig) ([]AuditDependencyObservation, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -60,8 +64,8 @@ func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics L
 	}
 	auditData.DependencyEvidence = nil
 	var evidenceErr error
-	if opts.DependencyEvidence {
-		observations, err := CollectAuditDependencyEvidence(ctx, AuditDependencyEvidenceConfig{
+	if collect != nil {
+		observations, err := collect(ctx, AuditDependencyEvidenceConfig{
 			Hostname: opts.Hostname, Owner: opts.Owner, Repo: opts.Repo,
 			RunID: runID, Attempt: processedRun.Run.Attempt,
 		})

@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,27 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func installAuditEvidenceFakeGH(t *testing.T, runID int64, owner, repo string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fake gh is not supported on Windows")
+	}
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	script := fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$*" >> %q
+case "$*" in
+  *actions/runs/%d/attempts/1/jobs*) echo '{"total_count":0,"jobs":[]}' ;;
+  *"--method GET"*actions/runs/%d*) echo '{"id":%d,"run_attempt":1,"workflow_id":7,"path":".github/workflows/test.lock.yml","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"full_name":"%s/%s"}}' ;;
+  *actions/runs/%d*) echo '{"databaseId":%d,"attempt":1,"status":"completed","conclusion":"success"}' ;;
+  *) exit 1 ;;
+esac
+`, calls, runID, runID, runID, owner, repo, runID, runID)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return calls
+}
 
 func TestNewAuditRunConfig(t *testing.T) {
 	t.Parallel()
@@ -65,14 +88,15 @@ func TestNewAuditRunConfig(t *testing.T) {
 
 	t.Run("dependency evidence scope", func(t *testing.T) {
 		t.Parallel()
-		cfg, err := newAuditRunConfig(1, AuditOptions{DependencyEvidence: true, JobID: 2, StepNumber: 3})
+		cfg, err := newAuditRunConfig(1, AuditOptions{JobID: 2, StepNumber: 3})
 		require.NoError(t, err)
-		assert.True(t, cfg.auditOptions().DependencyEvidence)
-		cfg, err = newAuditRunConfig(1, AuditOptions{Attempt: 3, DependencyEvidence: true})
+		assert.Equal(t, int64(2), cfg.jobID)
+		assert.Equal(t, 3, cfg.stepNumber)
+		cfg, err = newAuditRunConfig(1, AuditOptions{Attempt: 3})
 		require.NoError(t, err)
 		assert.Equal(t, 3, cfg.attempt)
-		_, err = newAuditRunConfig(1, AuditOptions{DependencyEvidence: true, Group: true})
-		require.Error(t, err)
+		_, err = newAuditRunConfig(1, AuditOptions{Group: true})
+		require.NoError(t, err)
 	})
 }
 
@@ -148,7 +172,7 @@ func TestAuditJobWithDependencyEvidenceCollectsAfterLegacyLogFailure(t *testing.
 	jobErr := errors.New("legacy job logs unavailable")
 	evidenceErr := errors.New("evidence collection incomplete")
 	cfg := auditRunConfig{
-		runID: 42, jobID: 11, attempt: 3, dependencyEvidence: true,
+		runID: 42, jobID: 11, attempt: 3,
 		owner: "octo", repo: "repo", hostname: "github.example.com",
 	}
 	jobCalled, evidenceCalled := false, false
@@ -175,7 +199,7 @@ func TestAuditJobWithDependencyEvidenceCollectsAfterLegacyLogFailure(t *testing.
 }
 
 func TestAuditJobWithDependencyEvidenceNormalizesNilObservations(t *testing.T) {
-	cfg := auditRunConfig{runID: 42, jobID: 11, dependencyEvidence: true}
+	cfg := auditRunConfig{runID: 42, jobID: 11}
 	observations, err := auditJobWithDependencyEvidence(
 		context.Background(),
 		cfg,
@@ -197,16 +221,26 @@ func TestPrepareDependencyEvidenceRunAttemptScopesCurrentRunAndRejectsHistorical
 	}
 
 	t.Run("accepts explicit current attempt", func(t *testing.T) {
-		cfg := auditRunConfig{runID: 42, outputDir: baseDir, attempt: 3, dependencyEvidence: true}
+		cfg := auditRunConfig{runID: 42, outputDir: baseDir, attempt: 3}
 		require.NoError(t, prepareDependencyEvidenceRunAttemptWithMetadata(context.Background(), &cfg, fetch))
 		assert.Equal(t, 3, cfg.attempt)
 		assert.Equal(t, filepath.Join(baseDir, "attempt-3"), cfg.outputDir)
 	})
 
 	t.Run("rejects historical full-run attempt", func(t *testing.T) {
-		cfg := auditRunConfig{runID: 42, outputDir: baseDir, attempt: 2, dependencyEvidence: true}
+		cfg := auditRunConfig{runID: 42, outputDir: baseDir, attempt: 2}
 		err := prepareDependencyEvidenceRunAttemptWithMetadata(context.Background(), &cfg, fetch)
 		require.ErrorContains(t, err, "does not support historical full-run attempt 2")
+		assert.Equal(t, baseDir, cfg.outputDir)
+	})
+
+	t.Run("grouped audit skips metadata", func(t *testing.T) {
+		cfg := auditRunConfig{runID: 42, outputDir: baseDir, group: true}
+		require.NoError(t, prepareDependencyEvidenceRunAttemptWithMetadata(context.Background(), &cfg,
+			func(context.Context, int64, string, string, string, bool) (WorkflowRun, error) {
+				t.Fatal("grouped audit must not fetch dependency evidence metadata")
+				return WorkflowRun{}, nil
+			}))
 		assert.Equal(t, baseDir, cfg.outputDir)
 	})
 }
@@ -216,7 +250,7 @@ func TestCachedDependencyEvidenceAttemptRejectsStaleScopedCacheWithoutRemovingDa
 	userFile := filepath.Join(runDir, "keep-me.txt")
 	require.NoError(t, os.WriteFile(userFile, []byte("user data"), 0o600))
 	summary := &RunSummary{RunAnalysis: RunAnalysis{Run: WorkflowRun{DatabaseID: 42, Attempt: 2}}}
-	cfg := auditRunConfig{runID: 42, attempt: 3, outputDir: runDir, dependencyEvidence: true}
+	cfg := auditRunConfig{runID: 42, attempt: 3, outputDir: runDir}
 	fetch := func(_ context.Context, _ int64, _, _, _ string, _ bool) (WorkflowRun, error) {
 		return WorkflowRun{DatabaseID: 42, Attempt: 3}, nil
 	}
@@ -230,7 +264,7 @@ func TestCachedDependencyEvidenceAttemptRejectsStaleScopedCacheWithoutRemovingDa
 
 func TestCachedDependencyEvidenceAttemptRejectsAttemptRace(t *testing.T) {
 	summary := &RunSummary{RunAnalysis: RunAnalysis{Run: WorkflowRun{Attempt: 3}}}
-	cfg := auditRunConfig{runID: 42, attempt: 3, dependencyEvidence: true}
+	cfg := auditRunConfig{runID: 42, attempt: 3}
 	fetch := func(_ context.Context, _ int64, _, _, _ string, _ bool) (WorkflowRun, error) {
 		return WorkflowRun{Attempt: 4}, nil
 	}
@@ -242,7 +276,7 @@ func TestCachedDependencyEvidenceAttemptRejectsAttemptRace(t *testing.T) {
 }
 
 func TestVerifyDependencyEvidenceAttemptRejectsChangeAfterDownload(t *testing.T) {
-	cfg := auditRunConfig{runID: 42, attempt: 3, dependencyEvidence: true}
+	cfg := auditRunConfig{runID: 42, attempt: 3}
 	fetch := func(_ context.Context, _ int64, _, _, _ string, _ bool) (WorkflowRun, error) {
 		return WorkflowRun{Attempt: 4}, nil
 	}
