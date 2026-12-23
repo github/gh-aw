@@ -32,7 +32,7 @@ tools:
     - "*"
 steps:
   - name: Setup Node.js for the ESLint factory pre-check
-    uses: actions/setup-node@v7.1.0
+    uses: actions/setup-node@v7.2.0
     with:
       node-version: "24"
   - name: Run ESLint factory pre-check

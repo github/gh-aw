@@ -15,7 +15,7 @@ network:
     - github
     - node
 skills:
-  - cathrynlavery/diagram-design/skills/diagram-design@648c2a597839301e06df1e7434a08bde9f42eed3
+  - cathrynlavery/diagram-design/skills/diagram-design@aadb0331b392a43329d6bae45f5976e22a519a24
 runtimes:
   node:
     version: "24"

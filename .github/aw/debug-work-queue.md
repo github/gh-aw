@@ -84,7 +84,7 @@ Never propose raising limits or deadlines to hide failing Work.
 
 Queue writers are generated `wq-<pool>.yml` dispatchers,
 `agentics-maintenance.yml` and `agentic-workqueue.yml` (tracker Issue events;
-`skipped` is normal). Agentic `*-dispatcher` workflows are producers: they only
+`skipped` is normal). Agentic `*-dispatcher` and `*-producer` workflows are producers: they only
 submit Work, so their failures cut intake, not scheduling.
 
 ```bash
