@@ -130,11 +130,24 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	}
 	// Duplicate diagnostics historically cover only fragment leaders. Do not
 	// start rejecting repeated names inside a multi-step producer block.
-	for i, fragment := range fragments {
+	// A structured insertion splits one agent buffer into two contributions.
+	// Bound both name scans so an unnamed leader cannot borrow a later name.
+	boundaries := offsets
+	for _, slot := range slots {
+		if slot.err != nil || slot.Offset == 0 || slot.Before >= len(nodes) {
+			continue
+		}
+		offset := starts[slot.Before]
+		if i, found := slices.BinarySearch(boundaries, offset); !found {
+			boundaries = slices.Insert(boundaries, i, offset)
+		}
+	}
+	for i, offset := range boundaries[:len(boundaries)-1] {
 		if len(nodes) == 0 {
 			break
 		}
-		pos, ok := slices.BinarySearch(starts, offsets[i])
+		fragment := source[offset:boundaries[i+1]]
+		pos, ok := slices.BinarySearch(starts, offset)
 		if !ok || pos == len(nodes) {
 			pos = max(0, pos-1)
 		}
@@ -142,18 +155,6 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		s.fragmentCount++
 		if strings.HasPrefix(strings.TrimSpace(fragment), "-") {
 			s.diagnosticName = ExtractStepName(fragment)
-		}
-	}
-	// A structured insertion splits one agent buffer into two contributions.
-	// Count the following leader once, even for adjacent insertions.
-	for _, slot := range slots {
-		if slot.err != nil || slot.Offset == 0 || slot.Before >= len(nodes) {
-			continue
-		}
-		s := list.steps[slot.Before].legacy
-		if s.fragmentCount == 0 {
-			s.fragmentCount = 1
-			s.diagnosticName = ExtractStepName(source[starts[slot.Before]:starts[slot.Before+1]])
 		}
 	}
 	origins := meta.Checkouts

@@ -43,6 +43,16 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 	}
 }
 
+func TestActionsASTAgentInsertionBoundsUnnamedStep(t *testing.T) {
+	const first = "      - run: echo setup\n"
+	const last = "      - name: Deploy\n        run: echo done\n"
+	result := agentResult{insertions: []agentInsertion{{"middle", len(first), jobsteps.Generated(actions.RunStep{Run: "echo middle"}, nil)}}}
+	list := jobsteps.LegacyText([]string{first + last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	require.NoError(t, result.fillSteps(&list))
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+}
+
 func TestActionsASTMixedTokenReaders(t *testing.T) {
 	const fallback = "${{ secrets.GITHUB_TOKEN }}"
 	const mint = "      - id: create-token\n        uses: actions/create-github-app-token@v3\n"
