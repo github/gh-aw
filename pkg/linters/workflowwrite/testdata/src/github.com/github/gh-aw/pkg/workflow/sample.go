@@ -4,6 +4,22 @@ import "github.com/github/gh-aw/pkg/workflow/model"
 
 type WorkflowData = model.Workflow
 
+func nested(w *WorkflowData) {
+	job, ok := w.Jobs["build"].(map[string]any)
+	if ok {
+		delete(job, "tools") // want "return a result"
+	}
+	for _, step := range w.PreSteps {
+		delete(step, "run") // want "return a result"
+	}
+	labels := w.Labels[:0]
+	labels = append(labels, "changed") // want "return a result"
+	w.Permissions.Set("write")         // want "return a result"
+	w.EffectiveTools().Bash = nil      // want "return a result"
+	tools := w.EffectiveTools()
+	tools.Bash = nil // want "return a result"
+}
+
 func update(t *struct{ YAML string }) { t.YAML = "" }
 
 func shared(w *WorkflowData, fallback bool) {

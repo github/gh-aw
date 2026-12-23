@@ -150,7 +150,12 @@ func trackAddresses(info *types.Info, n ast.Node, aliases map[types.Object]bool)
 			for i, lhs := range x.Lhs {
 				record(lhs, x.Rhs[i])
 			}
+		} else if len(x.Lhs) == 2 && len(x.Rhs) == 1 {
+			record(x.Lhs[0], x.Rhs[0])
 		}
+	case *ast.RangeStmt:
+		record(x.Key, x.X)
+		record(x.Value, x.X)
 	case *ast.ValueSpec:
 		if len(x.Names) == len(x.Values) {
 			for i, id := range x.Names {
@@ -171,6 +176,9 @@ func destinations(info *types.Info, n ast.Node, mutators map[*types.Func][]int) 
 			return []ast.Expr{x.Key, x.Value}
 		}
 	case *ast.CallExpr:
+		if receiver := methodReceiver(info, x, "(*"+workflow+"/model/permission.Permissions).Set"); receiver != nil {
+			return []ast.Expr{receiver}
+		}
 		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
 			if b, ok := info.Uses[id].(*types.Builtin); ok {
 				switch b.Name() {
@@ -192,6 +200,17 @@ func destinations(info *types.Info, n ast.Node, mutators map[*types.Func][]int) 
 			}
 			return args
 		}
+	}
+	return nil
+}
+
+func methodReceiver(info *types.Info, call *ast.CallExpr, name string) ast.Expr {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.FullName() == name {
+		return sel.X
 	}
 	return nil
 }
@@ -239,6 +258,14 @@ func writeRoot(info *types.Info, dst ast.Expr, indirect bool) (types.Object, boo
 			dst = x.X
 		case *ast.SliceExpr:
 			dst = x.X
+		case *ast.TypeAssertExpr:
+			dst = x.X
+		case *ast.CallExpr:
+			// EffectiveTools returns the workflow's Tools pointer when set.
+			dst = methodReceiver(info, x, "(*"+workflow+"/model.Workflow).EffectiveTools")
+			if dst == nil {
+				return nil, false
+			}
 		case *ast.UnaryExpr:
 			dst = x.X
 		default:
