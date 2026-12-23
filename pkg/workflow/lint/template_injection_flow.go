@@ -62,20 +62,9 @@ func outputFlowInput(ctx context.Context, input Input) (Input, bool, error) {
 		for _, job := range input.Workflow.Jobs {
 			hasTransport = hasTransport || len(job.Outputs) > 0
 			for _, step := range job.Steps {
-				// Lint must inspect typed run interpolation even though the
-				// emitter rejects it. Lower options without emitting that text.
-				run, typed := step.(actions.RunStep)
-				if typed {
-					placeholder := run
-					placeholder.Run = "true"
-					step = placeholder
-				}
-				fields, err := actions.LowerStep(step, job.ID, input.Workflow)
+				fields, err := actions.StepForInspection(step, job.ID, input.Workflow)
 				if err != nil {
 					return input, false, errors.New("cannot inspect output transport: correct the Actions step before linting")
-				}
-				if typed {
-					fields["run"] = run.Run
 				}
 				hasTransport = hasTransport || hasOutputTransport(fields)
 			}

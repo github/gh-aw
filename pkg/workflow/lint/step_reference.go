@@ -72,7 +72,7 @@ func stepReferenceBlocks(ctx context.Context, input Input) ([]aw.ExecutionBlock,
 		}
 		return complete, nil
 	}
-	root, err := actions.Lower(input.Workflow)
+	root, err := actions.WorkflowForInspection(input.Workflow)
 	if err != nil {
 		return nil, errors.New("step-reference requires a valid Actions graph; correct jobs and steps before linting")
 	}

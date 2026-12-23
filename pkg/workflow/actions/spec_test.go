@@ -69,6 +69,18 @@ func TestSpec_PublicAPI_OriginalSource(t *testing.T) {
 // TestSpec_PublicAPI_SourceForInspection follows README.md / Public API:
 // inspection retains parsed syntax and accepts script interpolation in typed
 // steps that executable emission rejects. These strings are only serialized.
+func TestGitHubScriptInspectionOnly(t *testing.T) {
+	step := actions.GitHubScript("actions/github-script@v9", "core.info('${{ github.actor }}')")
+	workflow := &actions.Workflow{On: "push", Jobs: []*actions.Job{{
+		ID: "build", RunsOn: "ubuntu-latest", Steps: []actions.Step{step},
+	}}}
+	_, err := actions.Emit(workflow)
+	require.ErrorContains(t, err, "through env")
+	source, err := actions.SourceForInspection(workflow)
+	require.NoError(t, err)
+	require.Contains(t, source, "${{ github.actor }}")
+}
+
 func TestSpec_PublicAPI_SourceForInspection(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

@@ -239,7 +239,7 @@ test("compiled workflow lock YAML does not dilute shared-file grouping", async (
   assert.deepEqual(result.selected_batch_dependencies[0].manifest_files, [".github/workflows/package.json"]);
   assert.match(
     workflow,
-    /create-pull-request:\n\s+title-prefix: "\[dependabot-burner\] "\n\s+expires: "3d"\n\s+labels: \[automation, dependencies, dependabot\]\n\s+reviewers: \[copilot\]\n\s+protected-files: request_review\n\s+exclude-lock-yml: true/
+    /create-pull-request:\n\s+title-prefix: "\[dependabot-burner\] "\n\s+expires: "3d"\n\s+labels: \[automation, dependencies, dependabot\]\n\s+reviewers: \[copilot\]\n\s+protected-files: request-review\n\s+exclude-lock-yml: true/
   );
 });
 

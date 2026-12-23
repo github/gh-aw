@@ -87,6 +87,7 @@ type LogsDownloadOptions struct {
 	cachedJSONLCache       *cachedLogsJSONLCache
 	cachedJSONLSourcePaths []string
 	cachedJSONLWildcard    bool
+	remoteWorkflowIDs      func() (map[int64]struct{}, error)
 	collectionStats        *logsCollectionStats
 	jsonlStream            *logsJSONLStream
 }

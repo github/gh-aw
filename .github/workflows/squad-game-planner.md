@@ -34,7 +34,7 @@ safe-outputs:
     allowed-statuses: [Todo]
     group: true
     max: 12
-    expires: 1
+    expires: 1d
     close-older-issues: true
     close-older-key: squad-game-planner
 pre-agent-steps:

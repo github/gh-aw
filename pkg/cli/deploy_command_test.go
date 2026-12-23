@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -84,6 +87,65 @@ func TestNewDeployCommand_RequiresRepoFlag(t *testing.T) {
 	err := runDeployCommand(cmd, []string{"githubnext/agentics/ci-doctor"}, func(string) error { return nil })
 	require.Error(t, err)
 	require.ErrorContains(t, err, "either --repo (owner/repo) or --org must be provided")
+}
+
+func TestDeployRepoBatchJSON(t *testing.T) {
+	t.Setenv("GH_HOST", "github.com")
+	calls := 0
+	stubRolloutAPI(t, func(_ context.Context, host, _ string, args ...string) ([]byte, error) {
+		calls++
+		require.Equal(t, "github.com", host)
+		require.Contains(t, args[0], "/orgs/octo/repos?")
+		return []byte(`[{"full_name":"octo/app"},{"full_name":"octo/api"},{"full_name":"octo/archive","archived":true},{"full_name":"other/app"}]`), nil
+	})
+	old := runDeployFn
+	t.Cleanup(func() { runDeployFn = old })
+	var targets []string
+	runDeployFn = func(ctx context.Context, repo string, _ []string, _ AddOptions, _ time.Duration) error {
+		targets = append(targets, repo)
+		if repo == "octo/api" {
+			return errors.New("denied")
+		}
+		return emitUpdateEvent(ctx, updateJSONLEvent{Event: "pull_request", Status: "created", URL: "https://github.com/" + repo + "/pull/1"})
+	}
+	var out bytes.Buffer
+	cmd := NewDeployCommand(func(string) error { return nil })
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"review", "--json", "-r", "octo/app", "--repo", "OCTO/a*", "--repo", "octo/ap?", "-r", "other/site"})
+	require.ErrorContains(t, cmd.Execute(), "octo/api: denied")
+	require.Equal(t, 1, calls)
+	require.Equal(t, []string{"octo/app", "octo/api", "other/site"}, targets)
+	var events []updateJSONLEvent
+	require.NoError(t, json.Unmarshal(out.Bytes(), &events))
+	require.Len(t, events, 7)
+	require.Equal(t, "deploy", events[1].Command)
+	require.Equal(t, "octo/app", events[1].Repository)
+	require.Equal(t, "https://github.com/octo/app/pull/1", events[1].URL)
+	require.Equal(t, "failed", events[3].Status)
+	require.Equal(t, "other/site", events[4].Repository)
+	require.Equal(t, "error", events[6].Status)
+}
+
+func TestDeployRepoExplicitHostOverridesEnvironment(t *testing.T) {
+	t.Setenv("GH_HOST", "enterprise.example.com")
+	old := runDeployFn
+	t.Cleanup(func() { runDeployFn = old })
+	runDeployFn = func(ctx context.Context, repo string, _ []string, _ AddOptions, _ time.Duration) error {
+		require.Equal(t, "github.com/octo/app", repo)
+		require.Equal(t, "github.com", ghcli.RequestHost(ctx))
+		return nil
+	}
+	cmd := NewDeployCommand(func(string) error { return nil })
+	cmd.SetArgs([]string{"review", "--repo", "github.com/octo/app"})
+	require.NoError(t, cmd.Execute())
+}
+
+func TestDeployRejectsInvalidBatchBeforeApplying(t *testing.T) {
+	for _, target := range []string{"octo/[", "*/repo", "host/octo/*", "octo/..", ""} {
+		repos, err := resolveDeployRepos(t.Context(), []string{"octo/app", target}, "github.com", nil)
+		require.ErrorContains(t, err, "--repo")
+		require.Empty(t, repos)
+	}
 }
 
 func TestRunDeployCommand_RejectsRepoAndOrgTogether(t *testing.T) {

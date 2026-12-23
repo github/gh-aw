@@ -99,7 +99,7 @@ func visitWorkflowActionUses(ctx context.Context, workflow *actions.Workflow, re
 		}
 		for index, step := range job.Steps {
 			// Malformed steps are reported by action-pin; skip them here.
-			fields, err := actions.LowerStep(step, job.ID, workflow)
+			fields, err := actions.StepForInspection(step, job.ID, workflow)
 			if err != nil {
 				continue
 			}

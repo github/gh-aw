@@ -326,6 +326,12 @@ The agent stages one line for its Claim in `work-queue.finish.jsonl`; `claim_han
 
 A Claim-scoped safe output MAY be applied only when its Claim is `open`, its Dispatch is `bound` to the current run and attempt, the Claim's finish intent is `completed`, and every target repository equals the profile's `effect_scope`. Otherwise it MUST be rejected (`E004`, `work_queue_effect_scope_denied`) or suppressed. Each applied effect appends `{"claim_handle","kind","resource"}` to `/tmp/gh-aw/work-queue.effects.jsonl`. Each configured prepared or script Claim adapter compiles to exactly one isolated, read-only preparation job (`work_queue_prepare_<name>_0`), whose artifact the trusted job downloads by its exact artifact ID; it prepares the sole member or stays inactive.
 
+A Work payload MAY carry an `effect_contract` that narrows its Claim's outputs further. When present it MUST be an object whose fields are among `version`, `kind`, `no_writes`, `outputs` and `targets`; otherwise every resource effect is rejected (`claim_scope_invalid`).
+
+- `outputs`: the Claim-scoped output types the Work declares, as `[{"type","min","max"}]`; a batch containing an undeclared type is refused before any handler runs.
+- `kind: "none"` or `no_writes: true`: every resource effect is rejected (`claim_scope_invalid`).
+- `targets`: 1–128 effect resource selectors, each a closed object over the effect resource fields (`repository` required; `repository_id`, `resource_id` and `number` positive decimal strings; `kind` `issue` or `pull_request`). When present, every independently resolved effect target MUST carry each field of at least one selector with the same value; otherwise, or when `targets` is malformed, the effect is rejected (`claim_scope_invalid`). A selector binds only the fields it names: `{"repository":"owner/repo"}` authorizes every write in that repository. For example, `[{"repository":"owner/repo","kind":"pull_request","number":"42"}]` binds comments, labels and state changes to pull request 42.
+
 ### 12.4 Finish
 
 After safe outputs are processed, the worker publishes one `finish` commit for its Dispatch. If its Claim is open:

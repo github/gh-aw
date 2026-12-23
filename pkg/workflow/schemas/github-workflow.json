@@ -484,13 +484,24 @@
             "image-name": {
               "type": "string"
             },
-            "if": {
-              "type": "string"
-            },
             "version": {
               "$comment": "https://docs.github.com/en/actions/how-tos/manage-runners/larger-runners/use-custom-images#specifying-a-version-in-your-workflow",
               "type": "string",
               "pattern": "^\\d+(\\.\\d+|\\*)?$"
+            },
+            "if": {
+              "description": "Condition for creating or updating the image",
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
             }
           },
           "required": ["image-name"]
@@ -900,9 +911,6 @@
         "snapshot": {
           "$ref": "#/definitions/snapshot"
         },
-        "cancel-timeout-minutes": {
-          "oneOf": [{ "type": "number" }, { "$ref": "#/definitions/expressionSyntax" }]
-        },
         "permissions": {
           "$ref": "#/definitions/permissions"
         },
@@ -1112,6 +1120,18 @@
             },
             {
               "$ref": "#/definitions/concurrency"
+            }
+          ]
+        },
+        "cancel-timeout-minutes": {
+          "$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes",
+          "description": "Maximum time to wait for a job to cancel before forcefully terminating it",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/expressionSyntax"
             }
           ]
         }

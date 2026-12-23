@@ -154,6 +154,50 @@ func TestListWorkflowRunsPopulatesCacheIdentity(t *testing.T) {
 	assert.Contains(t, string(argsLog), "--repo github/gh-aw")
 }
 
+func TestListWorkflowRunsDiscoversRemoteAgenticWorkflows(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "gh"), []byte(`#!/bin/sh
+case "$*" in
+  'api --paginate --slurp repos/owner/repo/actions/workflows?per_page=100 --hostname ghe.example.com')
+    if [ "$FAIL_DISCOVERY" = 1 ]; then
+      echo 'HTTP 403' >&2
+      exit 1
+    fi
+    echo '[{"workflows":[{"id":11,"name":"Daily report","path":".github/workflows/ci.yml"}]},{"workflows":[{"id":22,"name":"Daily report","path":".github/workflows/report.lock.yml"}]}]'
+    ;;
+  'run list '*)
+    case "$*" in *workflowDatabaseId*' --repo ghe.example.com/owner/repo') ;; *) exit 2 ;; esac
+    echo '[{"databaseId":42,"workflowDatabaseId":22,"workflowName":"Daily report"},{"databaseId":41,"workflowDatabaseId":11,"workflowName":"Daily report","createdAt":"2026-01-01T00:00:00Z"}]'
+    ;;
+  *) exit 2 ;;
+esac
+`), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAIL_DISCOVERY", "0")
+
+	var oldestID int64
+	var oldestCreatedAt time.Time
+	opts := ListWorkflowRunsOptions{
+		Context:                t.Context(),
+		RepoOverride:           "ghe.example.com/owner/repo",
+		OldestFetchedRunID:     &oldestID,
+		OldestFetchedCreatedAt: &oldestCreatedAt,
+	}
+	runs, total, err := listWorkflowRunsWithPagination(opts)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, int64(42), runs[0].DatabaseID)
+	assert.Equal(t, 2, total, "pagination counts runs before agentic filtering")
+	assert.Equal(t, int64(41), oldestID)
+	assert.Equal(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), oldestCreatedAt)
+
+	t.Setenv("FAIL_DISCOVERY", "1")
+	_, _, err = listWorkflowRunsWithPagination(opts)
+	require.ErrorContains(t, err, "failed to discover agentic workflows in ghe.example.com/owner/repo")
+	require.ErrorContains(t, err, "HTTP 403")
+}
+
 func TestListWorkflowRunsIgnoresStderrNoiseOnSuccess(t *testing.T) {
 	fakeBinDir := testutil.TempDir(t, "fake-gh-*")
 	fakeGH := filepath.Join(fakeBinDir, "gh")

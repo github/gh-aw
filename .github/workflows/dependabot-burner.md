@@ -62,7 +62,7 @@ safe-outputs:
     expires: "3d"
     labels: [automation, dependencies, dependabot]
     reviewers: [copilot]
-    protected-files: request_review
+    protected-files: request-review
     exclude-lock-yml: true
 timeout-minutes: 30
 imports:

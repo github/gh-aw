@@ -54,7 +54,7 @@ steps:
       done < /tmp/gh-aw/agent/candidates.txt
       echo "Pre-selected $(wc -l < /tmp/gh-aw/agent/candidates.txt) candidate workflows"
   - name: Set up Go
-    uses: actions/setup-go@v7.0.0
+    uses: actions/setup-go@v7.1.0
     with:
       go-version-file: go.mod
       cache: true

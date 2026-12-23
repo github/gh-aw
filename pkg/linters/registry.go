@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/appendoneelement"
 	"github.com/github/gh-aw/pkg/linters/blankassigncomma"
 	"github.com/github/gh-aw/pkg/linters/blankassignedcleanuperror"
+	"github.com/github/gh-aw/pkg/linters/broadparam"
 	"github.com/github/gh-aw/pkg/linters/bufferresetbeforereuse"
 	"github.com/github/gh-aw/pkg/linters/bufioscannererunchecked"
 	"github.com/github/gh-aw/pkg/linters/bytesbufferstring"
@@ -110,6 +111,7 @@ import (
 	walkdirignoredeerror "github.com/github/gh-aw/pkg/linters/walk-dir-ignored-error"
 	"github.com/github/gh-aw/pkg/linters/walkfuncerrshadow"
 	"github.com/github/gh-aw/pkg/linters/wgdonenotdeferred"
+	"github.com/github/gh-aw/pkg/linters/workflowwrite"
 	"github.com/github/gh-aw/pkg/linters/writebytestring"
 	"github.com/github/gh-aw/pkg/linters/writefilepublicpermsensitive"
 )
@@ -193,7 +195,9 @@ var allAnalyzers = []*analysis.Analyzer{
 	slicemakezerolength.Analyzer,
 	sortbasicslices.Analyzer,
 	sortslice.Analyzer,
+	broadparam.Analyzer,
 	stepyaml.Analyzer,
+	workflowwrite.Analyzer,
 	splitindexzero.Analyzer,
 	splitlinesonnewline.Analyzer,
 	sprintferrdot.Analyzer,

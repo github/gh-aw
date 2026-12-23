@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 )
 
@@ -577,6 +578,9 @@ func runMaintenanceCheckoutCommand(ctx context.Context, cmd *exec.Cmd) ([]byte, 
 	rollout := orgRolloutFromContext(ctx)
 	configureMaintenanceCheckoutProcess(cmd, rollout != nil && rollout.worker)
 	cmd.Env = append(cmd.Environ(), "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never", "SSH_ASKPASS_REQUIRE=never")
+	if cmd.Path == "gh" || strings.HasSuffix(cmd.Path, "/gh") {
+		ghcli.ForceGHHostEnv(cmd, ghcli.RequestHost(ctx))
+	}
 	cmd.Stdin = nil
 	cmd.WaitDelay = 5 * time.Second
 	var output bytes.Buffer
