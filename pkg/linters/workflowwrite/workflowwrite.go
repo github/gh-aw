@@ -182,6 +182,23 @@ func destinations(info *types.Info, n ast.Node, mutators map[*types.Func][]int) 
 	return nil
 }
 
+func promotedWorkflowField(sel *types.Selection) bool {
+	if sel == nil || len(sel.Index()) < 2 || sel.Kind() != types.FieldVal {
+		return false
+	}
+	field := sel.Obj()
+	pkg := field.Pkg()
+	if pkg == nil || pkg.Path() != workflow+"/model" {
+		return false
+	}
+	obj := pkg.Scope().Lookup("Workflow")
+	if obj == nil {
+		return false
+	}
+	member, _, _ := types.LookupFieldOrMethod(obj.Type(), true, pkg, field.Name())
+	return member == field
+}
+
 // Follow the destination, not its index or RHS. Type identity covers aliases,
 // local copies and pointers without depending on the variable's spelling.
 func workflowField(info *types.Info, dst ast.Expr, aliases map[types.Object]bool, indirect bool) bool {
@@ -211,22 +228,6 @@ func workflowField(info *types.Info, dst ast.Expr, aliases map[types.Object]bool
 			return false
 		}
 
-		func promotedWorkflowField(sel *types.Selection) bool {
-			if sel == nil || len(sel.Index()) < 2 || sel.Kind() != types.FieldVal {
-				return false
-			}
-			field := sel.Obj()
-			pkg := field.Pkg()
-			if pkg == nil || pkg.Path() != workflow+"/model" {
-				return false
-			}
-			obj := pkg.Scope().Lookup("Workflow")
-			if obj == nil {
-				return false
-			}
-			member, _, _ := types.LookupFieldOrMethod(obj.Type(), true, pkg, field.Name())
-			return member == field
-		}
 		if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
 			t = ptr.Elem()
 		}
