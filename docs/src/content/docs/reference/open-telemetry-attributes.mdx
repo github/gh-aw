@@ -174,7 +174,7 @@ Token and harness retry attributes appear only on the span that owns the job's t
 
 ## Model-routing attributes
 
-These attributes are emitted when model routing is active, on the agent job's conclusion span and, when present, its dedicated agent span. Values are selected from agent-provenance routing records, with routing metadata and proxy-log fallbacks when the unified session file is unavailable.
+These attributes are emitted when model routing is active, on the agent job's conclusion span and, when present, its dedicated agent span. Values are selected from agent-provenance routing records, with routing metadata and proxy-log fallbacks when the unified session file is unavailable. The classifier model and attempt count come only from the AWF proxy log.
 
 <table>
   <thead>

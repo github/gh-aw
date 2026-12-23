@@ -3959,8 +3959,6 @@ describe("sendJobConclusionSpan", () => {
             stage: "selection",
             objective: { goal: "cost" },
             labels: { task_type: "fix", scope: "local", task_complexity: "medium" },
-            classifierModel: "github-copilot/claude-haiku-5.5",
-            classifierAttempts: 2,
             degraded_classification: false,
             degraded_reason: "not for telemetry",
             selected_id: "not-for-telemetry",
@@ -3983,6 +3981,9 @@ describe("sendJobConclusionSpan", () => {
         .map(JSON.stringify)
         .join("\n")
     );
+    const proxyRoutingPath = path.join(process.env.GH_AW_TMP_DIR, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl");
+    originalMkdirSync(path.dirname(proxyRoutingPath), { recursive: true });
+    nodeFs.writeFileSync(proxyRoutingPath, JSON.stringify({ _schema: "model-routing/v0.30.2", stage: "selection", classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }));
 
     try {
       await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs: 1_700_000_000_000 });

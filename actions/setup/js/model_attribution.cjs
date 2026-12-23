@@ -372,8 +372,9 @@ function resolveModelRoutingSummary({
   const objective = selection.objective?.goal ?? selection.objective?.Goal;
   const labels = selection.labels ?? {};
   const classifierAic = classifierAIC(sessionEvents);
-  const classifierModel = firstValidated(selection.classifierModel, selection.classifier_model);
-  const classifierAttempts = selection.classifierAttempts ?? selection.classifier_attempts;
+  // The real session file does not exist yet when this span is sent, and the agent could write one, so trust only AWF's log here.
+  const classifierModel = validateModelIdentifier(proxySelection?.classifier_model);
+  const classifierAttempts = proxySelection?.classifier_attempts;
   const selectionSource = firstAllowed(ROUTING_SELECTION_SOURCES, runnerRouting.selection_source, sessionRouting.selectionSource, sessionRouting.selection_source, selection.selectionSource, selection.selection_source);
   const fallbackReason = selectionSource === "fallback" ? firstErrorIdentifier(runnerRouting.fallback_reason, sessionRouting.fallbackReason, sessionRouting.fallback_reason, selection.fallbackReason, selection.fallback_reason) : "";
   /** @type {ModelRoutingSummary} */

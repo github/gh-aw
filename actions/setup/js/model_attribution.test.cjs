@@ -556,22 +556,19 @@ describe("resolveModelRoutingSummary", () => {
     ["no classifier call", { classifier_model: null, classifier_attempts: 0 }, { classifier_attempts: 0 }],
     ["invalid values", { classifier_model: "claude haiku\n", classifier_attempts: "2" }, {}],
     ["missing values", {}, {}],
-  ])("reports %s from the proxy log and the session file", (_name, fields, expected) => {
+  ])("reports %s from AWF's log and ignores the session file", (_name, fields, expected) => {
     const root = createRoot();
     const infoPath = path.join(root, "aw_info.json");
     const sessionPath = path.join(root, "usage/aw_session.jsonl");
-    const classifierFields = () => {
-      const summary = resolveModelRoutingSummary({ sessionPath, infoPath, ghAwDir: root });
-      return Object.fromEntries(Object.entries(summary).filter(([key]) => key.startsWith("classifier_")));
-    };
     try {
       fs.writeFileSync(infoPath, JSON.stringify({ model_routing: { status: "selected" } }));
       writeJSONL(path.join(root, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl"), [{ _schema: "model-routing/v0.30.2", stage: "selection", ...fields }]);
-      expect(classifierFields()).toEqual(expected);
+      writeJSONL(sessionPath, [
+        { type: "firewall.model_routing", data: { schema: "model-routing/v0.30.2", stage: "selection", classifierModel: "forged-by-agent", classifierAttempts: 9 }, provenance: { component: "firewall", phase: "agent" } },
+      ]);
 
-      const { classifier_model: classifierModel, classifier_attempts: classifierAttempts } = fields;
-      writeJSONL(sessionPath, [{ type: "firewall.model_routing", data: { schema: "model-routing/v0.30.2", stage: "selection", classifierModel, classifierAttempts }, provenance: { component: "firewall", phase: "agent" } }]);
-      expect(classifierFields()).toEqual(expected);
+      const summary = resolveModelRoutingSummary({ sessionPath, infoPath, ghAwDir: root, env: {} });
+      expect(Object.fromEntries(Object.entries(summary).filter(([key]) => key.startsWith("classifier_")))).toEqual(expected);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
