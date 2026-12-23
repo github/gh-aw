@@ -102,19 +102,20 @@ func pointerWriters(pass *analysis.Pass) map[*types.Func][]int {
 			if !ok {
 				continue
 			}
-			params := fn.Signature().Params()
+			params := make(map[types.Object]int)
+			for i := range fn.Signature().Params().Len() {
+				param := fn.Signature().Params().At(i)
+				if sharedStorage(param.Type()) {
+					params[param] = i
+				}
+			}
 			for n := range ast.Preorder(f.Body) {
 				for _, dst := range destinations(pass.TypesInfo, n, nil) {
-					star, ok := ast.Unparen(dst).(*ast.StarExpr)
-					if !ok {
-						continue
-					}
-					if id, ok := ast.Unparen(star.X).(*ast.Ident); ok {
-						for i := range params.Len() {
-							if params.At(i) == pass.TypesInfo.Uses[id] {
-								writers[fn] = append(writers[fn], i)
-							}
-						}
+					_, call := n.(*ast.CallExpr)
+					root, _ := writeRoot(pass.TypesInfo, dst, call)
+					if i, ok := params[root]; ok {
+						writers[fn] = append(writers[fn], i)
+						delete(params, root)
 					}
 				}
 			}
@@ -123,14 +124,23 @@ func pointerWriters(pass *analysis.Pass) map[*types.Func][]int {
 	return writers
 }
 
+func sharedStorage(t types.Type) bool {
+	switch t.Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Slice:
+		return true
+	}
+	return false
+}
+
 func trackAddresses(info *types.Info, n ast.Node, aliases map[types.Object]bool) {
 	record := func(lhs, rhs ast.Expr) {
 		id, ok := lhs.(*ast.Ident)
 		if !ok || id.Name == "_" {
 			return
 		}
-		if _, ok := types.Unalias(info.TypeOf(id)).(*types.Pointer); ok {
-			aliases[info.ObjectOf(id)] = workflowField(info, rhs, aliases, true)
+		// A reassignment in one branch cannot rule out aliases on other paths.
+		if sharedStorage(info.TypeOf(id)) && workflowField(info, rhs, aliases, true) {
+			aliases[info.ObjectOf(id)] = true
 		}
 	}
 	switch x := n.(type) {
@@ -205,13 +215,21 @@ func promotedWorkflowField(sel *types.Selection) bool {
 // Follow the destination, not its index or RHS. Type identity covers aliases,
 // local copies and pointers without depending on the variable's spelling.
 func workflowField(info *types.Info, dst ast.Expr, aliases map[types.Object]bool, indirect bool) bool {
+	root, direct := writeRoot(info, dst, indirect)
+	return direct || aliases[root]
+}
+
+func writeRoot(info *types.Info, dst ast.Expr, indirect bool) (types.Object, bool) {
 	for dst != nil {
 		switch x := ast.Unparen(dst).(type) {
 		case *ast.Ident:
-			return indirect && aliases[info.ObjectOf(x)]
+			if indirect {
+				return info.ObjectOf(x), false
+			}
+			return nil, false
 		case *ast.SelectorExpr:
 			if promotedWorkflowField(info.Selections[x]) {
-				return true
+				return nil, true
 			}
 			dst = x.X
 		case *ast.StarExpr:
@@ -223,12 +241,12 @@ func workflowField(info *types.Info, dst ast.Expr, aliases map[types.Object]bool
 		case *ast.UnaryExpr:
 			dst = x.X
 		default:
-			return false
+			return nil, false
 		}
 		indirect = true
 		t := info.TypeOf(dst)
 		if t == nil {
-			return false
+			return nil, false
 		}
 
 		if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
@@ -237,9 +255,9 @@ func workflowField(info *types.Info, dst ast.Expr, aliases map[types.Object]bool
 		if named, ok := types.Unalias(t).(*types.Named); ok {
 			obj := named.Obj()
 			if obj.Name() == "Workflow" && obj.Pkg() != nil && obj.Pkg().Path() == workflow+"/model" {
-				return true
+				return nil, true
 			}
 		}
 	}
-	return false
+	return nil, false
 }

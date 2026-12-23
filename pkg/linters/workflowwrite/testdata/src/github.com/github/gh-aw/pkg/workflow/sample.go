@@ -4,6 +4,21 @@ import "github.com/github/gh-aw/pkg/workflow/model"
 
 type WorkflowData = model.Workflow
 
+func update(t *struct{ YAML string }) { t.YAML = "" }
+
+func shared(w *WorkflowData, fallback bool) {
+	p := &w.Name
+	if fallback {
+		p = new(string)
+	}
+	*p = ""            // want "return a result"
+	update(&w.Trigger) // want "return a result"
+	m := w.Tools
+	clear(m) // want "return a result"
+	labels := w.Labels
+	_ = append(labels[:0], "new") // want "return a result"
+}
+
 func set(p *string)         { *p = "new" }
 func read(p *string) string { return *p }
 
