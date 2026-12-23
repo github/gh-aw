@@ -11,7 +11,7 @@ import (
 
 func TestMCPInspectHeaderRedirects(t *testing.T) {
 	t.Parallel()
-	const endpoint = "https://mcp.example.com/api"
+	const endpoint = "https://%CF%83.example.com/api"
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, endpoint, nil)
 	require.NoError(t, err)
 	headers := map[string]string{"Authorization": "Bearer test", "X-Custom": "value"}
@@ -21,10 +21,11 @@ func TestMCPInspectHeaderRedirects(t *testing.T) {
 		send bool
 	}{
 		{endpoint, true},
-		{"https://MCP.example.com:443/api/", true},
+		{"https://XN--4XA.example.com:0443/api/", true},
+		{"https://%CF%82.example.com/api", false},
 		{"https://other.example.com/api", false},
-		{"https://mcp.example.com:8443/api", false},
-		{"http://mcp.example.com:443/api", false},
+		{"https://%CF%83.example.com:8443/api", false},
+		{"http://%CF%83.example.com:443/api", false},
 		{endpoint, true},
 	}
 	i := 0

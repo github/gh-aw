@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/net/idna"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -41,7 +42,7 @@ type headerRoundTripper struct {
 
 func mcpOriginPort(u *url.URL) string {
 	if port := u.Port(); port != "" {
-		return port
+		return strings.TrimLeft(port, "0")
 	}
 	if u.Scheme == "https" {
 		return "443"
@@ -49,8 +50,24 @@ func mcpOriginPort(u *url.URL) string {
 	return "80"
 }
 
+func sameMCPOrigin(a, b *url.URL) bool {
+	if a.Scheme != b.Scheme || mcpOriginPort(a) != mcpOriginPort(b) {
+		return false
+	}
+	if a.Hostname() == b.Hostname() {
+		return true
+	}
+	// Match net/http's DNS lookup rules, not Unicode case folding.
+	left, err := idna.Lookup.ToASCII(a.Hostname())
+	if err != nil {
+		return false
+	}
+	right, err := idna.Lookup.ToASCII(b.Hostname())
+	return err == nil && left == right
+}
+
 func (h *headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Scheme != h.origin.Scheme || !strings.EqualFold(req.URL.Hostname(), h.origin.Hostname()) || mcpOriginPort(req.URL) != mcpOriginPort(h.origin) {
+	if !sameMCPOrigin(req.URL, h.origin) {
 		return h.base.RoundTrip(req)
 	}
 
