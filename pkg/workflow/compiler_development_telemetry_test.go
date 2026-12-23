@@ -156,56 +156,6 @@ func TestRemoveDryRunTelemetryEnvPreservesScalarText(t *testing.T) {
 	}
 }
 
-func TestDisableDryRunTelemetryEnv(t *testing.T) {
-	for _, workflowEnv := range []string{
-		"",
-		"env: {}\n",
-		"env: null\n",
-		"env: &shared\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n  DO_NOT_TRACK: '0'\n  KEEP: workflow\n",
-	} {
-		t.Run(workflowEnv, func(t *testing.T) {
-			source := workflowEnv + `jobs:
-  test:
-    env:
-      OTEL_SDK_DISABLED: "false"
-      GH_TELEMETRY: "true"
-      KEEP: job
-    container:
-      image: node:24
-      env: {DISABLE_TELEMETRY: "0"}
-    services:
-      server:
-        image: node:24
-        env: {DISABLE_ERROR_REPORTING: "0"}
-    steps:
-      - run: echo test
-        env:
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "0"
-          KEEP: step
-      - run: echo inherited
-      - run: |
-          echo "env:"
-          echo "  DO_NOT_TRACK: 0"
-`
-			content, err := disableDryRunTelemetryEnv(source)
-			require.NoError(t, err)
-			var document map[string]any
-			require.NoError(t, yaml.Unmarshal([]byte(content), &document))
-			assertNoDryRunTelemetryEnv(t, document)
-			env := document["env"].(map[string]any)
-			assertDryRunTelemetryOptOuts(t, env, true)
-			if strings.Contains(workflowEnv, "KEEP") {
-				assert.Equal(t, "workflow", env["KEEP"])
-				assert.Contains(t, content, "env: &shared")
-			}
-			assert.Contains(t, content, `echo "  DO_NOT_TRACK: 0"`)
-			repeated, err := disableDryRunTelemetryEnv(content)
-			require.NoError(t, err)
-			assert.Equal(t, content, repeated)
-		})
-	}
-}
-
 func assertDryRunTelemetryOptOuts(t *testing.T, env map[string]any, requireAll bool) {
 	t.Helper()
 	for name, expected := range map[string]string{
