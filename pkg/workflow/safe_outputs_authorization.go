@@ -57,10 +57,6 @@ func validateRawSafeOutputAuthorizations(raw map[string]any) error {
 	return nil
 }
 
-func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
-	return resolveWorkflowSafeOutputAuthorizationsForMode(data.SafeOutputs, data.EffectiveTools(), false)
-}
-
 func resolveWorkflowSafeOutputAuthorizationsForMode(config *SafeOutputsConfig, tools *ToolsConfig, dryRun bool) error {
 	if err := safeoutputs.ResolveSafeOutputAuthorizationsForMode(config, dryRun); err != nil {
 		return err
