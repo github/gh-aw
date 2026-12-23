@@ -28,9 +28,9 @@ func TestGenerateNpmInstallSteps_IgnoreScriptsByDefault(t *testing.T) {
 	require.Len(t, steps, 1, "Expected 1 install step")
 	installStep := strings.Join(steps[0], "\n")
 
-	assert.Contains(t, installStep, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'", "Expected install scripts disabled by default")
+	assert.Contains(t, installStep, "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"", "Expected install scripts disabled by default")
 	assert.Contains(t, installStep, "npm install -g @anthropic-ai/claude-code@latest")
-	assert.Contains(t, installStep, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
+	assert.Contains(t, installStep, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")
 }
 
 func TestGenerateNpmInstallSteps_RunInstallScriptsEnabled(t *testing.T) {
@@ -52,7 +52,7 @@ func TestGenerateNpmInstallSteps_RunInstallScriptsEnabled(t *testing.T) {
 	assert.NotContains(t, installStep, "--ignore-scripts", "Expected no --ignore-scripts flag when runInstallScripts=true")
 	assert.NotContains(t, installStep, "NPM_CONFIG_IGNORE_SCRIPTS")
 	assert.Contains(t, installStep, "npm install -g @anthropic-ai/claude-code@latest")
-	assert.Contains(t, installStep, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
+	assert.Contains(t, installStep, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")
 }
 
 func TestGenerateNpmInstallStepsWithScope_LocalInstall(t *testing.T) {
@@ -86,7 +86,7 @@ func TestGenerateNpmInstallSteps_GlobalScriptProtection(t *testing.T) {
 				})
 				require.Len(t, steps, 1)
 				step := strings.Join(steps[0], "\n")
-				assert.Contains(t, step, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+				assert.Contains(t, step, "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
 				assert.NotContains(t, step, "--ignore-scripts")
 				if conditions.ExpressionPattern.MatchString(version) {
 					assert.Contains(t, step, `npm install -g example-cli@"${ENGINE_VERSION}"`)
@@ -95,7 +95,7 @@ func TestGenerateNpmInstallSteps_GlobalScriptProtection(t *testing.T) {
 					assert.Contains(t, step, "run: npm install -g example-cli@"+version)
 				}
 				if cooldown {
-					assert.Contains(t, step, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
+					assert.Contains(t, step, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")
 				} else {
 					assert.NotContains(t, step, "NPM_CONFIG_MIN_RELEASE_AGE")
 				}

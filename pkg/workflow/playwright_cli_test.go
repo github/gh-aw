@@ -19,7 +19,7 @@ func TestGeneratePlaywrightCLIInstallSteps_DefaultVersionUsesCooldown(t *testing
 
 	installStep := strings.Join(steps[0], "\n")
 	assert.Contains(t, installStep, "npm install -g @playwright/cli@"+string(constants.DefaultPlaywrightCLIVersion))
-	assert.Contains(t, installStep, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
+	assert.Contains(t, installStep, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")
 	assert.Contains(t, installStep, "timeout-minutes: 10")
 
 	browserStep := strings.Join(steps[1], "\n")
@@ -60,7 +60,7 @@ func TestPlaywrightCLIInstallUsesBuilderOptions(t *testing.T) {
 			require.True(t, found, "expected Playwright CLI install step")
 			install, _, _ = strings.Cut(install, "\n      - name:")
 			if tt.cooldown == nil {
-				assert.Contains(t, install, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
+				assert.Contains(t, install, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")
 			} else {
 				assert.NotContains(t, install, "NPM_CONFIG_MIN_RELEASE_AGE")
 			}

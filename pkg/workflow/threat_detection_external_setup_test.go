@@ -37,7 +37,7 @@ func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
 	}, true, &WorkflowData{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "22"}}}}, actionPinServices{})
 	require.Len(t, steps, 2)
 	require.Equal(t, node[0], steps[0].lines[0])
-	require.Contains(t, steps[0].lines, "          node-version: '22'")
+	require.Contains(t, steps[0].lines, "          node-version: \"22\"")
 	require.Contains(t, steps[1].lines, "      - name: Other")
 }
 

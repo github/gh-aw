@@ -176,8 +176,8 @@ Test workflow with runtime overrides applied to steps.
 	if !strings.Contains(lockStr, "uses: actions/setup-node@") { // SHA varies
 		t.Error("Expected setup-node action in lock file")
 	}
-	if !strings.Contains(lockStr, "node-version: '22'") {
-		t.Error("Expected node-version: '22' in lock file")
+	if !strings.Contains(lockStr, "node-version: \"22\"") {
+		t.Error("Expected node-version: \"22\" in lock file")
 	}
 }
 
@@ -235,8 +235,8 @@ Test workflow with custom setup action.
 	if !strings.Contains(lockStr, "custom/setup-node@v5") {
 		t.Error("Expected custom/setup-node@v5 action in lock file")
 	}
-	if !strings.Contains(lockStr, "node-version: '22'") {
-		t.Error("Expected node-version: '22' in lock file")
+	if !strings.Contains(lockStr, "node-version: \"22\"") {
+		t.Error("Expected node-version: \"22\" in lock file")
 	}
 }
 

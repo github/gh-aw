@@ -425,7 +425,7 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			expectedVersion := "node-version: '" + tt.version + "'"
+			expectedVersion := "node-version: \"" + tt.version + "\""
 			if strings.Count(tt.version, ".") > 1 {
 				expectedVersion = "node-version: " + tt.version
 			}

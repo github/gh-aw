@@ -344,7 +344,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Bun",
 				"oven-sh/setup-bun@",
-				"bun-version: '1.1'",
+				"bun-version: \"1.1\"",
 			},
 		},
 		{
@@ -356,7 +356,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Node.js",
 				"actions/setup-node@",
-				"node-version: '24'",
+				"node-version: \"24\"",
 			},
 		},
 		{
@@ -368,7 +368,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Python",
 				"actions/setup-python@",
-				"python-version: '3.11'",
+				"python-version: \"3.11\"",
 			},
 		},
 		{
@@ -391,7 +391,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup .NET",
 				"actions/setup-dotnet@",
-				"dotnet-version: '8.0'",
+				"dotnet-version: \"8.0\"",
 			},
 		},
 		{
@@ -403,7 +403,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Java",
 				"actions/setup-java@",
-				"java-version: '21'",
+				"java-version: \"21\"",
 				"distribution: temurin",
 			},
 		},
@@ -416,7 +416,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Elixir",
 				"erlef/setup-beam@",
-				"elixir-version: '1.17'",
+				"elixir-version: \"1.17\"",
 				"Capture ERLANG_HOME for AWF chroot mode",
 			},
 		},
@@ -429,7 +429,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Haskell",
 				"haskell-actions/setup@",
-				"ghc-version: '9.10'",
+				"ghc-version: \"9.10\"",
 			},
 		},
 		{
@@ -451,7 +451,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			},
 			expectSteps: 1,
 			checkContent: []string{
-				"node-version: '24'",
+				"node-version: \"24\"",
 			},
 		},
 		{
@@ -463,7 +463,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Go",
 				"actions/setup-go@",
-				"go-version: '1.22'",
+				"go-version: \"1.22\"",
 				"cache: false",
 				"Capture GOROOT for AWF chroot mode",
 			},
@@ -585,7 +585,7 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				assert.Contains(t, resolver.GetUsedCacheKeys(), formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion))
 			}
 			assert.Contains(t, steps[0], "        uses: "+wantPin)
-			assert.Contains(t, steps[0], "          python-version: '3.12'")
+			assert.Contains(t, steps[0], "          python-version: \"3.12\"")
 			if tt.failResolve {
 				assert.NotEmpty(t, failures)
 				assert.Contains(t, resolver.GetUsedCacheKeys(), formatActionCacheKey(runtime.ActionRepo, latest.Version))
@@ -647,7 +647,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "22"}}
 			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins)
 			require.NotEmpty(t, steps)
-			assert.Contains(t, steps[0], "          node-version: '22'")
+			assert.Contains(t, steps[0], "          node-version: \"22\"")
 			return steps[0]
 		}},
 		{name: "existing installation step", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
@@ -704,8 +704,8 @@ func TestGenerateRuntimeSetupSteps_MergesAndSortsRuntimeExtraFields(t *testing.T
 	assert.Contains(t, content, "cache-dependency-path: frontend/package-lock.json")
 	assert.Contains(t, content, "package-manager-cache: true")
 	assert.NotContains(t, content, "package-manager-cache: false")
-	assert.Less(t, strings.Index(content, "node-version: '24'"), strings.Index(content, "cache-dependency-path: frontend/package-lock.json"))
-	assert.Less(t, strings.Index(content, "node-version: '24'"), strings.Index(content, "package-manager-cache: true"))
+	assert.Less(t, strings.Index(content, "node-version: \"24\""), strings.Index(content, "cache-dependency-path: frontend/package-lock.json"))
+	assert.Less(t, strings.Index(content, "node-version: \"24\""), strings.Index(content, "package-manager-cache: true"))
 	assert.Less(t, strings.Index(content, "cache-dependency-path: frontend/package-lock.json"), strings.Index(content, "package-manager-cache: true"))
 }
 
@@ -766,7 +766,7 @@ func TestGenerateRuntimeSetupSteps_UVWithoutVersionRendersRuntimeExtraWithFields
 
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "with:")
-	assert.Contains(t, content, "python-version: '3.12'")
+	assert.Contains(t, content, "python-version: \"3.12\"")
 }
 
 // Helper functions
@@ -991,7 +991,7 @@ func TestDeduplicatePreservesUserNodeVersionFile(t *testing.T) {
 	}
 
 	// The engine default node-version should not be added.
-	if strings.Contains(deduplicatedSteps, "node-version: '24'") {
+	if strings.Contains(deduplicatedSteps, "node-version: \"24\"") {
 		t.Error("Expected default node-version not to be injected when user specifies node-version-file")
 	}
 }
@@ -1033,7 +1033,7 @@ func TestGenerateRuntimeSetupStepsWithIfCondition(t *testing.T) {
 			checkContent: []string{
 				"Setup Go",
 				"actions/setup-go@",
-				"go-version: '1.25'",
+				"go-version: \"1.25\"",
 				"if: hashFiles('go.mod') != ''",
 			},
 		},
@@ -1066,7 +1066,7 @@ func TestGenerateRuntimeSetupStepsWithIfCondition(t *testing.T) {
 			checkContent: []string{
 				"Setup Python",
 				"actions/setup-python@",
-				"python-version: '3.11'",
+				"python-version: \"3.11\"",
 				"if: hashFiles('requirements.txt') != '' || hashFiles('pyproject.toml') != ''",
 			},
 		},
@@ -1083,7 +1083,7 @@ func TestGenerateRuntimeSetupStepsWithIfCondition(t *testing.T) {
 			checkContent: []string{
 				"Setup Node.js",
 				"actions/setup-node@",
-				"node-version: '24'",
+				"node-version: \"24\"",
 				"if: hashFiles('package.json') != ''",
 			},
 		},

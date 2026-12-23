@@ -54,7 +54,7 @@ func TestOpenCodeSampleInstallationAndCapabilities(t *testing.T) {
 	}
 	steps := strings.Join(flattenSteps(engine.GetInstallationSteps(NewMainEngineRun(data))), "\n")
 	assert.Contains(t, steps, "@opencode/cli@"+def.Version)
-	assert.Contains(t, steps, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
+	assert.Contains(t, steps, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")
 	assert.Contains(t, steps, "opencode --version")
 	assert.NotContains(t, steps, "--ignore-scripts")
 	assert.Contains(t, engine.GetMCPConfigAdapterFilename(), "opencode_mcp_config_adapter.cjs")

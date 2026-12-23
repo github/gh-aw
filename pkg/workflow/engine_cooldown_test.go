@@ -122,7 +122,7 @@ func TestEngineCooldownInstalls(t *testing.T) {
 						content := strings.Join(step, "\n")
 						if strings.Contains(content, "npm install ") {
 							installs++
-							assert.Contains(t, content, fmt.Sprintf("NPM_CONFIG_MIN_RELEASE_AGE: '%d'", days))
+							assert.Contains(t, content, fmt.Sprintf("NPM_CONFIG_MIN_RELEASE_AGE: \"%d\"", days))
 							if strings.Contains(version, "${{") {
 								assert.Contains(t, content, `@"${ENGINE_VERSION}"`)
 								assert.Contains(t, content, "ENGINE_VERSION: "+version)
@@ -168,7 +168,7 @@ func TestCompileEngineCooldown(t *testing.T) {
 					require.NoError(t, err)
 					result, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 					require.NoError(t, err)
-					assert.Contains(t, string(result), "NPM_CONFIG_MIN_RELEASE_AGE: '"+value+"'")
+					assert.Contains(t, string(result), "NPM_CONFIG_MIN_RELEASE_AGE: \""+value+"\"")
 				})
 			}
 		}
@@ -311,7 +311,7 @@ func TestCompileEngineCooldownImport(t *testing.T) {
 			require.NoError(t, err)
 			result, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			require.NoError(t, err)
-			assert.Contains(t, string(result), "NPM_CONFIG_MIN_RELEASE_AGE: '0'")
+			assert.Contains(t, string(result), "NPM_CONFIG_MIN_RELEASE_AGE: \"0\"")
 		})
 	}
 }

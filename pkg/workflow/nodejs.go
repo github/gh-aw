@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -335,38 +336,26 @@ func GenerateMicroVMNpmCLIInstallStep(packageName, version, stepName, commandNam
 		ignoreScriptsFlag = ""
 	}
 
-	var installCommand string
-	var installStep GitHubActionStep
-	if conditions.ExpressionPattern.MatchString(version) {
-		installCommand = fmt.Sprintf(`npm install %s--prefix "${RUNNER_TEMP}/gh-aw/engine-cli" %s@"${ENGINE_VERSION}"`, ignoreScriptsFlag, packageName)
-		installStep = GitHubActionStep{
-			"      - name: " + stepName,
-			"        run: |",
-			"          mkdir -p \"${RUNNER_TEMP}/gh-aw/engine-cli/bin\"",
-		}
-	} else {
-		installCommand = fmt.Sprintf(`npm install %s--prefix "${RUNNER_TEMP}/gh-aw/engine-cli" %s@%s`, ignoreScriptsFlag, packageName, version)
-		installStep = GitHubActionStep{
-			"      - name: " + stepName,
-			"        run: |",
-			"          mkdir -p \"${RUNNER_TEMP}/gh-aw/engine-cli/bin\"",
-		}
+	var step actions.RunStep
+	step.Name = stepName
+	version = npmInstallVersion(&step, version)
+	if cooldownEnabled {
+		step.SetEnv("NPM_CONFIG_MIN_RELEASE_AGE", actions.Literal(strconv.Itoa(days)))
 	}
+	step.Run = fmt.Sprintf(`mkdir -p "${RUNNER_TEMP}/gh-aw/engine-cli/bin"
+npm install %s--prefix "${RUNNER_TEMP}/gh-aw/engine-cli" %s@%s
+ln -sf "../node_modules/.bin/%s" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/%s"
+`, ignoreScriptsFlag, packageName, version, commandName, commandName)
+	return workflowyaml.EngineStep(step)
+}
 
-	installStep = append(installStep,
-		"          "+installCommand,
-		fmt.Sprintf(`          ln -sf "../node_modules/.bin/%s" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/%s"`, commandName, commandName),
-	)
-	if conditions.ExpressionPattern.MatchString(version) || cooldownEnabled {
-		installStep = append(installStep, "        env:")
-		if conditions.ExpressionPattern.MatchString(version) {
-			installStep = append(installStep, "          ENGINE_VERSION: "+version)
-		}
-		if cooldownEnabled {
-			installStep = append(installStep, fmt.Sprintf("          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", days))
-		}
+func npmInstallVersion(step *actions.RunStep, version string) string {
+	if !conditions.ExpressionPattern.MatchString(version) {
+		return version
 	}
-	return installStep
+	// Keep workflow expressions out of the shell source.
+	step.SetEnv("ENGINE_VERSION", actions.Literal(version))
+	return `"${ENGINE_VERSION}"`
 }
 
 // GetMicroVMNpmCLIPathSetup returns the PATH export needed for npm CLIs that were
@@ -407,36 +396,17 @@ func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPr
 		ignoreScriptsFlag = ""
 	}
 
-	var installCmd string
-	if conditions.ExpressionPattern.MatchString(version) {
-		// Version is a GitHub Actions expression (e.g. ${{ inputs.engine-version }}).
-		// Pass it via an env var instead of direct shell interpolation to prevent injection:
-		// if the expression evaluates to a malicious string, it would otherwise be
-		// substituted verbatim into the shell command before the shell parses it.
-		nodejsLog.Printf("Version contains GitHub Actions expression, using env var for injection safety: %s", version)
-		installCmd = fmt.Sprintf(`npm install %s%s%s@"${ENGINE_VERSION}"`, ignoreScriptsFlag, globalFlag, packageName)
-	} else {
-		installCmd = fmt.Sprintf("npm install %s%s%s@%s", ignoreScriptsFlag, globalFlag, packageName, version)
+	var step actions.RunStep
+	step.Name = stepName
+	if ignoreScriptsEnv {
+		step.SetEnv("NPM_CONFIG_IGNORE_SCRIPTS", actions.Literal("true"))
 	}
-	installStep := GitHubActionStep{
-		"      - name: " + stepName,
-		"        run: " + installCmd,
+	version = npmInstallVersion(&step, version)
+	step.Run = fmt.Sprintf("npm install %s%s%s@%s", ignoreScriptsFlag, globalFlag, packageName, version)
+	if cooldownEnabled {
+		step.SetEnv("NPM_CONFIG_MIN_RELEASE_AGE", actions.Literal(strconv.Itoa(days)))
 	}
-	if conditions.ExpressionPattern.MatchString(version) || cooldownEnabled || ignoreScriptsEnv {
-		installStep = append(installStep, "        env:")
-		if ignoreScriptsEnv {
-			installStep = append(installStep, "          NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
-		}
-		if conditions.ExpressionPattern.MatchString(version) {
-			installStep = append(installStep, "          ENGINE_VERSION: "+version)
-		}
-		if cooldownEnabled {
-			installStep = append(installStep, fmt.Sprintf("          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", days))
-		}
-	}
-	steps = append(steps, installStep)
-
-	return steps
+	return append(steps, workflowyaml.EngineStep(step))
 }
 
 func npmInstallCooldownDays(options NPMInstallOptions) (int, bool) {
