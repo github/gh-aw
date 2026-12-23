@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"maps"
 	"slices"
 	"strings"
@@ -478,47 +479,21 @@ func conclusionMayCreateIssue(data *WorkflowData) bool {
 // experiments (experimentArtifactName is non-empty), and the evals artifact when the
 // evals job exists. Grader results need no dedicated download because the
 // conclusion job already downloads the unified agent artifact, which contains them.
-func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experimentArtifactName string, pinAction func(string) string) []string {
-	safeOutputsItemsArtifactName := prefix + constants.SafeOutputItemsArtifactName.String()
-	safeOutputsDownloadAction := pinAction("actions/download-artifact")
-	steps := []string{
-		"      - name: Download Safe Outputs Items Manifest\n",
-		"        id: download-safe-outputs-manifest\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", safeOutputsDownloadAction),
-		"        with:\n",
+func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experimentArtifactName string, pinAction func(string) string) []actions.Step {
+	download := func(name, id, artifact, dir string) actions.Step {
+		step := mergedArtifactDownload(name, artifact, dir, pinAction("actions/download-artifact"))
+		step.ID = id
+		step.If = actions.Context("always()")
+		return step
 	}
-	steps = append(steps, downloadArtifactInputLines(safeOutputsItemsArtifactName, safeOutputsDownloadAction)...)
-	steps = append(steps, "          path: /tmp/gh-aw/\n")
+	steps := []actions.Step{download("Download Safe Outputs Items Manifest", "download-safe-outputs-manifest", prefix+constants.SafeOutputItemsArtifactName.String(), "/tmp/gh-aw/")}
 	if experimentArtifactName != "" {
-		experimentDownloadAction := pinAction("actions/download-artifact")
-		steps = append(steps,
-			"      - name: Download experiment artifact\n",
-			"        id: download-experiment-artifact\n",
-			"        if: always()\n",
-			"        continue-on-error: true\n",
-			fmt.Sprintf("        uses: %s\n", experimentDownloadAction),
-			"        with:\n",
-		)
-		steps = append(steps, downloadArtifactInputLines(experimentArtifactName, experimentDownloadAction)...)
-		steps = append(steps, fmt.Sprintf("          path: %s/\n", experimentsCacheDir))
+		steps = append(steps, download("Download experiment artifact", "download-experiment-artifact", experimentArtifactName, experimentsCacheDir+"/"))
 	}
-	if !hasEvals {
-		return steps
+	if hasEvals {
+		steps = append(steps, download("Download evals artifact", "download-evals-artifact", prefix+constants.EvalsArtifactName.String(), "/tmp/gh-aw/evals/"))
 	}
-	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
-	evalsDownloadAction := pinAction("actions/download-artifact")
-	steps = append(steps,
-		"      - name: Download evals artifact\n",
-		"        id: download-evals-artifact\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", evalsDownloadAction),
-		"        with:\n",
-	)
-	steps = append(steps, downloadArtifactInputLines(evalsArtifactName, evalsDownloadAction)...)
-	return append(steps, "          path: /tmp/gh-aw/evals/\n")
+	return steps
 }
 
 // buildUsageArtifactUploadSteps creates steps that collect and upload a compact usage artifact.

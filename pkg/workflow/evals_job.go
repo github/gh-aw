@@ -138,16 +138,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, prefix, branch string, adaptive bool) *Job {
 	steps := setup.steps
 	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
-	downloadAction := refs.StrictPin("actions/download-artifact")
-	steps = append(steps,
-		"      - name: Download evals artifact\n",
-		fmt.Sprintf("        uses: %s\n", downloadAction),
-		"        continue-on-error: true\n",
-		"        with:\n",
-	)
-	steps = append(steps, downloadArtifactInputLines(evalsArtifactName, downloadAction)...)
-	steps = append(steps, fmt.Sprintf("          path: %s\n", evalsStateDir))
-
+	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download evals artifact", evalsArtifactName, evalsStateDir, refs.StrictPin("actions/download-artifact"))))
 	steps = append(steps, buildPushEvalsStateScript(refs, branch)...)
 
 	evalsFinished := BuildNotEquals(

@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -112,12 +113,16 @@ func downloadArtifactSupportsPattern(actionRef string) bool {
 	return !strings.HasPrefix(version, "v3") && !strings.Contains(version, "# v3.")
 }
 
-func downloadArtifactInputLines(artifactName, actionRef string) []string {
-	if downloadArtifactSupportsPattern(actionRef) {
-		return []string{
-			fmt.Sprintf("          pattern: %s\n", artifactName),
-			"          merge-multiple: true\n",
-		}
+func mergedArtifactDownload(name, artifact, dir, ref string) actions.ActionStep {
+	step := actions.ActionStep{Uses: ref}
+	step.Name = name
+	step.ContinueOnError = actions.Boolean(true)
+	if downloadArtifactSupportsPattern(ref) {
+		step.SetWith("pattern", actions.Literal(artifact))
+		step.SetWith("merge-multiple", actions.Boolean(true))
+	} else {
+		step.SetWith("name", actions.Literal(artifact))
 	}
-	return []string{fmt.Sprintf("          name: %s\n", artifactName)}
+	step.SetWith("path", actions.Literal(dir))
+	return step
 }

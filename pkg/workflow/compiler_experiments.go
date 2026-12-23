@@ -420,7 +420,8 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 }
 
 func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, artifact, branch string) *Job {
-	steps := append(setup.steps, buildPushExperimentsStateDownloadStep(refs, artifact))
+	steps := setup.steps
+	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download experiment artifact", artifact, experimentsCacheDir, refs.StrictPin("actions/download-artifact"))))
 	steps = append(steps, buildPushExperimentsStateScriptStep(refs, branch))
 	return &Job{
 		Name:        pushExperimentsStateJobName,
@@ -431,20 +432,6 @@ func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetu
 		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)}),
 		setup:       setup.requirements,
 	}
-}
-
-func buildPushExperimentsStateDownloadStep(refs actionrefs.References, artifactName string) string {
-	downloadAction := refs.StrictPin("actions/download-artifact")
-	var downloadStep strings.Builder
-	downloadStep.WriteString("      - name: Download experiment artifact\n")
-	downloadStep.WriteString("        uses: " + downloadAction + "\n")
-	downloadStep.WriteString("        continue-on-error: true\n")
-	downloadStep.WriteString("        with:\n")
-	for _, line := range downloadArtifactInputLines(artifactName, downloadAction) {
-		downloadStep.WriteString(line)
-	}
-	downloadStep.WriteString("          path: " + experimentsCacheDir + "\n")
-	return downloadStep.String()
 }
 
 func buildPushExperimentsStateScriptStep(refs actionrefs.References, branchName string) string {

@@ -197,12 +197,12 @@ func TestArtifactDownloadFallbackUsesNameWithDownloadArtifactV3(t *testing.T) {
 }
 
 func TestDownloadArtifactInputLinesUsePatternOnlyWhenSupported(t *testing.T) {
-	v4Lines := strings.Join(downloadArtifactInputLines("evals", "actions/download-artifact@abc123 # v4.3.0"), "")
+	v4Lines := renderedSharedStep(mergedArtifactDownload("Download evals", "evals", "out", "actions/download-artifact@abc123 # v4.3.0"))
 	assert.Contains(t, v4Lines, "pattern: evals")
 	assert.Contains(t, v4Lines, "merge-multiple: true")
 	assert.NotContains(t, v4Lines, "name: evals")
 
-	v3Lines := strings.Join(downloadArtifactInputLines("evals", "actions/download-artifact@abc123 # v3.1.0"), "")
+	v3Lines := renderedSharedStep(mergedArtifactDownload("Download evals", "evals", "out", "actions/download-artifact@abc123 # v3.1.0"))
 	assert.Contains(t, v3Lines, "name: evals")
 	assert.NotContains(t, v3Lines, "pattern: evals")
 	assert.NotContains(t, v3Lines, "merge-multiple: true")
