@@ -1544,7 +1544,7 @@ jobs:
           fi
       # Upload safe-outputs upload-artifact staging for the upload_artifact job
       - name: Upload upload-artifact staging
-        if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && (contains(format(',{0},', steps.collect_output.outputs.output_types), ',upload_artifact,'))
+        if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && (contains(format(',{0},', steps.collect_output.outputs.accepted_output_types), ',upload_artifact,'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: safe-outputs-upload-artifacts
