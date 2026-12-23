@@ -147,7 +147,7 @@ describe("main", () => {
 
     expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("must belong to the workflow repository"));
     expect(mockGithub.rest.issues.createComment).toHaveBeenCalledOnce();
-    expect(mockGithub.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("Safe outputs failed") }));
+    expect(mockGithub.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("Failed to apply safe outputs from run") }));
     expect(mockGithub.rest.issues.removeLabel).not.toHaveBeenCalled();
   });
 
