@@ -1,0 +1,45 @@
+package workflow // want "remove stale broadparam exception: sample.go narrowed" "remove stale broadparam exception: sample.go removed"
+
+import "github.com/github/gh-aw/pkg/workflow/model"
+
+type WorkflowData = model.Workflow
+type Compiler struct {
+	report reporter
+	worker int
+}
+type alias = *Compiler
+type operation struct{ report reporter }
+type resolver struct{ markdownPath string }
+type compilation struct{ refs, engines, settings, compileState int }
+type reporter struct{}
+
+func (reporter) warn() {}
+
+type hidden struct{ alias }                // want "store only"
+type nested struct{ data []*WorkflowData } // want "store only"
+type wrapped struct{ op operation }        // want "store only"
+
+//nolint:broadparam
+func unused(*Compiler) {} // want "drop unused Compiler"
+func closure(c alias) func() { // want "reporter or file inputs instead of Compiler"
+	return func() { c.report.warn() }
+}
+func bound(op *operation) func()   { return op.report.warn }                  // want "instead of operation"
+func file(r resolver) string       { return r.markdownPath }                  // want "instead of resolver"
+func (c *compilation) narrow() int { return c.refs + c.engines + c.settings } // want "instead of compilation"
+func (c *compilation) state() int  { return c.compileState }
+func tools(w *WorkflowData) bool { // want "pass Tools"
+	return w != nil && w.Tools != "" && (*w).Tools != "none"
+}
+func forward(w *WorkflowData) { tools(w) }
+
+var literal = func(w WorkflowData) string { return w.Name } // want "pass Name"
+func existing(c *Compiler)                                  { c.report.warn() }
+func stillNeeded(c *Compiler) int                           { return c.worker }
+func narrowed()                                             {}
+
+type engine interface{ Execute(*WorkflowData) }
+type runner struct{}
+
+func (runner) Execute(w *WorkflowData) { _ = w.Tools }
+func (runner) Other(w *WorkflowData)   { _ = w.Tools } // want "pass Tools"

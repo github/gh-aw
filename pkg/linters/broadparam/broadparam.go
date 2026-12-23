@@ -52,7 +52,6 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 		prefix := path.Join(dir, name) + " "
 		record := func(pos token.Pos, symbol, reason string) {
 			key := prefix + symbol
-			pass.Reportf(pos, "BASELINE %s", key)
 			known := left[key]
 			delete(left, key)
 			if reason != "" && (!known || list) {
@@ -64,7 +63,10 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.FuncDecl:
-				sig := pass.TypesInfo.Defs[x.Name].Type().(*types.Signature)
+				sig, ok := pass.TypesInfo.Defs[x.Name].Type().(*types.Signature)
+				if !ok {
+					return false
+				}
 				owner = x.Name.Name
 				if recv := sig.Recv(); recv != nil {
 					owner = strings.TrimPrefix(types.TypeString(recv.Type(), types.RelativeTo(pass.Pkg)), "*") + "." + owner
@@ -77,7 +79,10 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 				}
 			case *ast.FuncLit:
 				literal++
-				sig := pass.TypesInfo.TypeOf(x).(*types.Signature)
+				sig, ok := pass.TypesInfo.TypeOf(x).(*types.Signature)
+				if !ok {
+					return false
+				}
 				checkFunction(pass.TypesInfo, sig, x.Body, false, func(reason string) {
 					record(x.Pos(), fmt.Sprintf("%s.func%d", owner, literal), reason)
 				})
@@ -151,6 +156,9 @@ func interfaceMethods(info *types.Info) map[string][]*types.Interface {
 	methods := make(map[string][]*types.Interface)
 	seen := make(map[*types.Interface]bool)
 	for _, tv := range info.Types {
+		if tv.Type == nil || !tv.IsType() {
+			continue
+		}
 		iface, ok := tv.Type.Underlying().(*types.Interface)
 		if !ok || seen[iface] || !iface.IsMethodSet() {
 			continue

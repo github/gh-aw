@@ -85,6 +85,8 @@ The method names mentioned in analyzer descriptions (such as `Err`, `Flush`, `Re
 - `sortbasicslices` — reports `sort.Strings`, `sort.Ints`, and `sort.Float64s` calls that can be replaced with `slices.Sort`.
 - `sortslice` — reports `sort.Slice` / `sort.SliceStable` calls that should use `slices.SortFunc` / `slices.SortStableFunc`.
 - `splitindexzero` — reports `strings.SplitN(s, sep, 2)[0]` calls that allocate a slice to read only the first segment; use `strings.Cut`.
+- `broadparam` — in `pkg/workflow` and its subpackages, drop unused compiler, resolver, build, operation and workflow inputs (including receivers). Pass the reporter for a warning, or the tools for a helper that only reads tools. Pass settings, action references, engines or file inputs directly instead of their owner. Do not store broad inputs in a new type. Interface methods can keep their required signature.
+  Run `make lint-broadparam` or `make lint`. [The baseline](broadparam/exceptions.txt) records existing functions even when they need the whole input today, so narrowing a callee does not force a chain of edits. Remove the reported entry when a function disappears or loses its last broad input. Never add entries. `//nolint` has no effect. To see which recorded functions fail now, run `make golint-custom LINTER_FLAGS="-broadparam -broadparam.list -test=false" LINTER_PACKAGES=./pkg/workflow/...`.
 - `stepyaml` — in `pkg/workflow`, build generated steps with `actions.ActionStep` or `actions.RunStep` and set job fields directly. Do not pass generated steps through the authored-step reader or the external engine adapter. Run `make lint-stepyaml` for this check alone or `make lint` for all checks. When migrating an old writer, remove the exact stale entries reported in [steps.txt](stepyaml/steps.txt) or [jobs.txt](stepyaml/jobs.txt), one per occurrence. Do not add entries; `//nolint` has no effect.
 - `splitlines-on-newline` — reports `strings.Split(s, "\n")` calls that can retain carriage returns on CRLF input or produce a trailing empty element.
 - `sprintferrdot` — reports redundant `.Error()` calls on error values passed to `fmt` format functions where the fmt package calls `.Error()` automatically.
@@ -307,6 +309,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `sortbasicslices` | Custom `go/analysis` analyzer that flags `sort.Strings`, `sort.Ints`, and `sort.Float64s` calls that can be replaced with `slices.Sort` |
 | `sortslice` | Custom `go/analysis` analyzer that flags `sort.Slice` / `sort.SliceStable` calls that should use `slices.SortFunc` / `slices.SortStableFunc` |
 | `splitindexzero` | Custom `go/analysis` analyzer that flags `strings.SplitN(s, sep, 2)[0]` calls that allocate a slice to read only the first segment |
+| `broadparam` | Rejects unnecessarily broad compiler and workflow inputs |
 | `stepyaml` | Rejects hand-written workflow steps and job settings in the compiler |
 | `splitlines-on-newline` (`splitlinesonnewline`) | Custom `go/analysis` analyzer that flags `strings.Split` calls using a newline separator |
 | `sprintferrdot` | Custom `go/analysis` analyzer that flags redundant `.Error()` calls on error values passed to `fmt` format functions |
