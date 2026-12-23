@@ -1,10 +1,35 @@
 package actions
 
 import (
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 )
+
+func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
+	const header = "name: test\njobs:\n  test:\n    steps:\n"
+	for _, value := range []string{"Security Review Agent 🔒", `C:\temp\file`, `say "hello"`, `literal \U0001F512 and "🔒"`} {
+		formatted, err := FormatStepSections(header + "      - name: Test\n        env:\n          LABEL: " + value + "\n        run: echo ok\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		step := RunStep{Run: "echo ok"}
+		step.Name = "Test"
+		step.SetEnv("LABEL", Literal(value))
+		fields, err := LowerStep(step, "", &Workflow{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := RenderStep(step, fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := strings.TrimPrefix(formatted, header); got != want {
+			t.Errorf("value %q: got %q, want %q", value, got, want)
+		}
+	}
+}
 
 func TestGeneratedStepScalarQuotes(t *testing.T) {
 	for _, tc := range []struct {
