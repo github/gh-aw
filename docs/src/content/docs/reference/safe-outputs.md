@@ -1375,10 +1375,14 @@ The agent calls `create_check_run` with the required fields:
 
 The `target` field controls which pull request the check run is attached to:
 
-- **omitted** — the handler resolves the head SHA from the triggering event payload (`pull_request.head.sha`, falling back to `GITHUB_SHA` / `context.sha`). No Pulls API call is made.
-- **`triggering`** — resolves the PR number from the event context, then fetches the current PR head SHA via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. The API call is intentional so the check run always references the most recent head even if the PR was force-pushed between the triggering event and handler execution.
+- **omitted** — the handler uses the captured PR revision, including the reviewed commit for review events. Without a `pull_request` payload it uses `GITHUB_SHA` or `context.sha`. No Pulls API call is made.
+- **`triggering`** — resolves the PR number from the event context and fetches the PR via the Pulls API to validate it.
 - **`"*"`** — the agent must include `pull_request_number` (or any of the aliases `pr_number`, `pr`, `pull_number`) in each `create_check_run` call. The handler resolves the head SHA via the Pulls API.
 - **explicit PR number expression** (e.g. `"${{ github.event.inputs.pr }}"`) — resolves to the specified PR and fetches the head SHA via the Pulls API.
+
+For a target matching the triggering PR, the handler uses the event-captured head SHA (or the reviewed commit for review events). A later push leaves the check on the earlier commit, so the new head needs another run. A missing captured SHA fails closed. For `workflow_run`, every configured target fails closed if the PR association is missing. Otherwise, non-triggering targets use the current API head and are not bound to an analyzed revision. Checks with a PR target or a PR event payload fail closed when `checkout.pull-request-floating-head` is enabled because the selected checkout SHA is not available to the handler.
+
+For a centrally dispatched PR target, the handler requires a matching trusted router snapshot. An issue comment on a PR identifies the PR but not a revision, so a check targeting that PR is not published.
 
 When `target` is configured, the compiled workflow automatically adds the `pull-requests: read` permission required for PR head SHA resolution.
 
