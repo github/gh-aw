@@ -299,6 +299,14 @@ If no workflows are specified, all Markdown files in .github/workflows will be c
 
 ` + cli.WorkflowIDExplanation + `
 
+Dry-run compilation validates workflows without authorizing execution. It:
+  - Enforces strict validation, shellcheck, and model checks; rejects existing and added medium-or-higher scanner findings. Low-severity findings and zizmor secrets-outside-env findings are ignored.
+  - Keeps Docker-based scanners opt-in and reports dry-run gate and scanner coverage.
+  - Disables custom jobs and compiler-managed GitHub mutations, stages safe outputs, and records dry_run in aw_info.json.
+  - Omits authored steps and post-steps from emitted locks so separate dispatch cannot execute them.
+  - Rejects pre-steps, pre-agent-steps, on.steps, mcp-scripts, custom MCP servers, and authored OIDC permissions.
+  - Does not verify agent shell commands or custom credentials.
+
 The --dependabot flag generates dependency manifests when dependencies are detected:
   - For npm: Creates package.json and package-lock.json (requires npm in PATH)
   - For Python: Creates requirements.txt for pip packages
@@ -307,8 +315,6 @@ The --dependabot flag generates dependency manifests when dependencies are detec
   - Use --force to overwrite existing dependabot.yml
   - Cannot be used with specific workflow files or custom --dir
   - Only processes workflows in the default .github/workflows directory
-
-Unlike gh aw upgrade, gh aw compile only applies codemods when you opt in with --fix.
 
 Action mode controls how gh-aw action scripts are referenced in compiled workflows.
 Three flags govern this. --gh-aw-ref is mutually exclusive with the other two;
@@ -947,7 +953,7 @@ func configureCompileBuildFlags() {
 	compileCmd.Flags().Bool("no-logo", false, "Omit the ASCII logo from generated workflow headers")
 	compileCmd.Flags().Bool("purge", false, "Delete .lock.yml files that were not regenerated during compilation (only when no specific files are provided)")
 	compileCmd.Flags().Bool("strict", false, "Override frontmatter to enforce strict mode validation for all workflows (enforces action pinning, network config, safe-outputs, disallows write permissions and deprecated fields). Note: Workflows default to strict mode unless frontmatter sets strict: false")
-	compileCmd.Flags().Bool("dry-run", false, "Compile with strict validation, shellcheck, and model checks; reject existing and added medium-or-higher scanner findings; ignore low severity and zizmor secrets-outside-env; Docker-based scanners are opt-in; report gate/scanner coverage; disable custom jobs and compiler-managed GitHub mutations, stage safe outputs, and record dry_run in aw_info.json; omit authored steps and post-steps from emitted locks so separate dispatch cannot execute them; reject pre-steps, pre-agent-steps, on.steps, mcp-scripts, custom MCP servers, and authored OIDC permissions; agent shell commands and custom credentials remain unverified; does not authorize execution, upload, or dispatch workflows")
+	compileCmd.Flags().Bool("dry-run", false, "Validate for a dry run with strict validation, shellcheck, and model checks; reject existing or added medium-or-higher scanner findings. Disable custom jobs and compiler-managed GitHub mutations; stage safe outputs. It does not authorize execution, upload, or dispatch.")
 	compileCmd.Flags().Bool("allow-experimental", false, "Record explicit acceptance of nonblocking experimental-feature notices during dry-run compilation; validation errors, added actionable findings, and scanner failures remain fatal")
 	compileCmd.Flags().String("environment", "", "Override the environment on every generated job; fails for reusable-workflow caller jobs, which cannot declare an environment")
 	compileCmd.Flags().Bool("require-self-hosted-runners", false, "Fail compilation unless every generated workflow job selects a self-hosted runner")
@@ -970,15 +976,15 @@ func configureCompileToolFlags() {
 	compileCmd.Flags().Bool("poutine", false, "Run poutine security scanner on generated .lock.yml files")
 	compileCmd.Flags().Bool("actionlint", false, "Run actionlint linter on generated .lock.yml files")
 	compileCmd.Flags().Bool("no-lint", false, "Disable default built-in Actions/AW AST linting (compiler validation remains enabled)")
-	compileCmd.Flags().Bool("runner-guard", false, "Run runner-guard taint analysis scanner on generated .lock.yml files (uses Docker image "+cli.RunnerGuardImage+")")
-	compileCmd.Flags().Bool("syft", false, "Run syft SBOM scanner on container images (compatible local binary or Docker image "+cli.SyftImage+")")
-	compileCmd.Flags().Bool("grype", false, "Run grype vulnerability scanner on container images (compatible local binary or Docker image "+cli.GrypeImage+")")
-	compileCmd.Flags().Bool("grant", false, "Run grant license scanner on container images (compatible local binary or Docker image "+cli.GrantImage+")")
-	compileCmd.Flags().Bool("yamllint", false, "Run yamllint YAML linter on generated .lock.yml files (uses Docker image "+cli.YamllintImage+")")
+	compileCmd.Flags().Bool("runner-guard", false, "Run runner-guard taint analysis on generated .lock.yml files (uses a pinned Docker image)")
+	compileCmd.Flags().Bool("syft", false, "Run syft SBOM scanner on container images (uses a pinned Docker image if no compatible local binary is found)")
+	compileCmd.Flags().Bool("grype", false, "Run grype vulnerability scanner on container images (uses a pinned Docker image if no compatible local binary is found)")
+	compileCmd.Flags().Bool("grant", false, "Run grant license scanner on container images (uses a pinned Docker image if no compatible local binary is found)")
+	compileCmd.Flags().Bool("yamllint", false, "Run yamllint YAML linter on generated .lock.yml files (uses a pinned Docker image)")
 	compileCmd.Flags().Bool("shellcheck", false, "Run shellcheck linting of run step scripts")
 	compileCmd.Flags().Bool("no-shellcheck", false, "Deprecated: shellcheck is now opt-in via --shellcheck; this flag is a no-op and will be removed in a future release")
 	_ = compileCmd.Flags().MarkDeprecated("no-shellcheck", "shellcheck is now opt-in; use --shellcheck to enable it. This flag has no effect and will be removed in a future release")
-	compileCmd.Flags().Bool("fix", false, "Apply automatic codemod fixes to workflows before compiling")
+	compileCmd.Flags().Bool("fix", false, "Apply automatic codemod fixes to workflows before compiling. Unlike `gh aw upgrade`, `gh aw compile` applies codemods only when this flag is set")
 	compileCmd.Flags().BoolP("json", "j", false, "Output results in JSON format")
 	compileCmd.Flags().Bool("show-all", false, "Display all compilation errors instead of only the highest-priority subset (default: top 5)")
 	compileCmd.Flags().Bool("stats", false, "Display statistics table sorted by workflow file size (shows jobs, steps, scripts, and shells)")
