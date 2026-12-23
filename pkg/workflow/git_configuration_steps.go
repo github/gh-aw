@@ -51,7 +51,7 @@ func gitConfigurationStep(trial trialPolicy, entries checkout.Resolved) actions.
 if [ "$(pwd -P)" = "$GH_AW_WORKSPACE_DIRECTORY" ]; then
 `)
 	}
-	for _, line := range strings.SplitAfterSeq(strings.Join(runtimeRootIdentityLines(candidates), ""), "\n") {
+	for line := range strings.SplitAfterSeq(strings.Join(runtimeRootIdentityLines(candidates), ""), "\n") {
 		script.WriteString(strings.TrimPrefix(line, "          "))
 	}
 	if workspace.CurrentPath != "" {
