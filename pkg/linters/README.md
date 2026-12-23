@@ -85,6 +85,7 @@ The method names mentioned in analyzer descriptions (such as `Err`, `Flush`, `Re
 - `sortbasicslices` — reports `sort.Strings`, `sort.Ints`, and `sort.Float64s` calls that can be replaced with `slices.Sort`.
 - `sortslice` — reports `sort.Slice` / `sort.SliceStable` calls that should use `slices.SortFunc` / `slices.SortStableFunc`.
 - `splitindexzero` — reports `strings.SplitN(s, sep, 2)[0]` calls that allocate a slice to read only the first segment; use `strings.Cut`.
+- `workflowwrite` — treat `model.Workflow` in `pkg/workflow` and its subpackages as read-only, including pointers and copies. Return the values a stage computes instead. Only the package functions `assembleWorkflow` and `bindWorkflow` may prepare a workflow, plus `applyResolutionResults` temporarily for copying stage results during resolution. Run `make lint-workflowwrite` or `make lint`. Delete the exact stale entries reported in [writes.txt](workflowwrite/writes.txt), one per occurrence. Never add entries or use `//nolint`; suppression comments have no effect.
 - `stepyaml` — in `pkg/workflow`, build generated steps with `actions.ActionStep` or `actions.RunStep` and set job fields directly. Do not pass generated steps through the authored-step reader or the external engine adapter. Run `make lint-stepyaml` for this check alone or `make lint` for all checks. When migrating an old writer, remove the exact stale entries reported in [steps.txt](stepyaml/steps.txt) or [jobs.txt](stepyaml/jobs.txt), one per occurrence. Do not add entries; `//nolint` has no effect.
 - `splitlines-on-newline` — reports `strings.Split(s, "\n")` calls that can retain carriage returns on CRLF input or produce a trailing empty element.
 - `sprintferrdot` — reports redundant `.Error()` calls on error values passed to `fmt` format functions where the fmt package calls `.Error()` automatically.
@@ -308,6 +309,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `sortslice` | Custom `go/analysis` analyzer that flags `sort.Slice` / `sort.SliceStable` calls that should use `slices.SortFunc` / `slices.SortStableFunc` |
 | `splitindexzero` | Custom `go/analysis` analyzer that flags `strings.SplitN(s, sep, 2)[0]` calls that allocate a slice to read only the first segment |
 | `stepyaml` | Rejects hand-written workflow steps and job settings in the compiler |
+| `workflowwrite` | Rejects changes to resolved workflow fields |
 | `splitlines-on-newline` (`splitlinesonnewline`) | Custom `go/analysis` analyzer that flags `strings.Split` calls using a newline separator |
 | `sprintferrdot` | Custom `go/analysis` analyzer that flags redundant `.Error()` calls on error values passed to `fmt` format functions |
 | `sprintferrorsnew` | Custom `go/analysis` analyzer that flags `errors.New(fmt.Sprintf(...))` calls that should use `fmt.Errorf` instead |

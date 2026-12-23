@@ -78,6 +78,7 @@
 //   - sortslice — flags sort.Slice / sort.SliceStable calls that should use slices.SortFunc / slices.SortStableFunc
 //   - splitindexzero — flags strings.SplitN(s, sep, 2)[0] calls that allocate a slice to read only the first segment; use strings.Cut
 //   - stepyaml — rejects new hand-written compiler steps and job settings
+//   - workflowwrite — rejects writes to resolved workflow fields
 //   - splitlinesonnewline — flags strings.Split calls using a newline separator that can retain carriage returns on CRLF input or produce a trailing empty element
 //   - sprintferrdot — flags redundant .Error() calls on error values passed to fmt format functions
 //   - sprintferrorsnew — flags errors.New(fmt.Sprintf(...)) calls that should use fmt.Errorf instead
