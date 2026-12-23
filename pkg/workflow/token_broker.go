@@ -149,7 +149,9 @@ func (refs jobActionRefs) buildGitHubBrokerTokenStep(stepID string) []actions.St
 }
 
 func brokerStep(pin, name, id, condition, script string) []actions.Step {
-	step := actions.GitHubScript(pin, "const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');\n"+script)
+	step := actions.GitHubScript(pin, `const path = require('path');
+const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+`+script)
 	step.StepOptions = installHeader(name, condition)
 	step.ID = actions.StepID(id)
 	step.SetEnv(tokenBrokerURLEnv, actions.Literal(tokenBrokerURLExpression))

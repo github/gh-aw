@@ -70,7 +70,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 		Env  map[string]string `yaml:"env"`
 		With map[string]string `yaml:"with"`
 	}
-	assembled := testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.generated})
+	assembled := testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots})
 	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(assembled, "")), &activation))
 	require.Len(t, activation, 3)
 	require.Equal(t, "work-queue-activation-broker-token", activation[0].ID)

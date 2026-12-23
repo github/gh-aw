@@ -98,7 +98,7 @@ func TestTokenBrokerHelperPaths(t *testing.T) {
 		compiler.jobRefs().buildGitHubBrokerTokenStep("broker-token"),
 	} {
 		script := workflowyaml.SharedSteps(steps...)
-		assert.Contains(t, script, "require(path.join(actionsDir, 'token_broker.cjs'))")
+		assertStepOrderInSection(t, script, "const path = require('path');", "const actionsDir = path.join(", "require(path.join(actionsDir, 'token_broker.cjs'))")
 		assert.NotContains(t, script, "/setup/js/token_broker.cjs")
 	}
 }

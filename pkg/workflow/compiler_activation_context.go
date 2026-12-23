@@ -24,11 +24,8 @@ type activationJobBuildContext struct {
 	workflowRunRepoSafety  string
 	lockFilename           string
 	steps                  []string
-	generated              []jobsteps.Slot
+	stepSlots              []jobsteps.Slot
 	setup                  setupRequirements
-	runInfoSlot            jobsteps.Slot
-	preStepsSlot           jobsteps.Slot
-	contentSlot            jobsteps.Slot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool
@@ -57,7 +54,11 @@ type activationJobBuildContext struct {
 // defaulting to the repository-wide default engine when frontmatter leaves it unset.
 // This keeps skill installation and activation artifact uploads on the same engine-specific directory.
 func (ctx *activationJobBuildContext) addGenerated(steps ...actions.Step) {
-	ctx.generated = append(ctx.generated, jobsteps.Slot{Before: len(ctx.steps), Steps: steps})
+	ctx.stepSlots = append(ctx.stepSlots, jobsteps.Slot{Before: len(ctx.steps), Steps: steps})
+}
+
+func (ctx *activationJobBuildContext) reserve(name string) {
+	ctx.stepSlots = append(ctx.stepSlots, jobsteps.Slot{Name: name, Before: len(ctx.steps)})
 }
 
 func resolveActivationEngineID(workflowData *WorkflowData) string {
@@ -154,7 +155,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 		request.artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
 	setup := c.workflowSetup(ctx.inputs.engineBinding, ctx.data, request)
-	ctx.generated = append(ctx.generated, setup.slotsAt(len(ctx.steps))...)
+	ctx.stepSlots = append(ctx.stepSlots, setup.slotsAt(len(ctx.steps))...)
 	ctx.steps = append(ctx.steps, setup.steps...)
 	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
@@ -163,7 +164,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 	if err := c.addActivationAdmissionStep(ctx); err != nil {
 		return err
 	}
-	ctx.preStepsSlot = jobsteps.Slot{Name: builtinPreStepsSlot, Before: len(ctx.steps)}
+	ctx.reserve(builtinPreStepsSlot)
 	c.addActivationWorkflowCallResolutionSteps(ctx)
 	return nil
 }
@@ -229,7 +230,7 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 	}
 	var awInfoYAML strings.Builder
 	c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.runInfoSlot = jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps)}
+	ctx.reserve(activationRunInfoSlot)
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"

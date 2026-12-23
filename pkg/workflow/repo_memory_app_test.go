@@ -233,7 +233,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 				activation := func() string {
 					ctx := new(activationJobBuildContext)
 					body := c.buildActivationDailyAICGuardrailStep(ctx, data)
-					return strings.Join(testRenderedList(jobsteps.LegacyText(body, &jobsteps.Legacy{Slots: ctx.generated})), "")
+					return strings.Join(testRenderedList(jobsteps.LegacyText(body, &jobsteps.Legacy{Slots: ctx.stepSlots})), "")
 				}()
 				job, err := c.buildPushRepoMemoryJob(data, false)
 				require.NoError(t, err)

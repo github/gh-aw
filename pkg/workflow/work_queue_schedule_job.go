@@ -69,7 +69,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
-	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.stepSlots}))
 }
 
 func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
@@ -82,7 +82,7 @@ func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
 		Name:           workQueueScheduleJobName,
 		RunsOn:         runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.LegacyText(prepared.steps, nil),
+		steps:          jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		setup:          prepared.setup,
 		TimeoutMinutes: 5,
 	}
