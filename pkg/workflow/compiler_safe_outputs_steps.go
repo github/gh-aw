@@ -523,7 +523,7 @@ func (c *compilation) addSafeOutputDomainEnvVars(data *WorkflowData) (scriptEnv,
 		env.add("GH_AW_ALLOWED_DOMAINS", domainsStr)
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.URLs != "" {
-		env.add("GH_AW_SAFE_OUTPUTS_URLS", data.SafeOutputs.URLs)
+		env.add("GH_AW_SAFE_OUTPUTS_URLS", string(data.SafeOutputs.URLs))
 	}
 	// Pass GitHub server/API URLs so buildAllowedDomains() can add GHES domains dynamically
 	env.add("GITHUB_SERVER_URL", "${{ github.server_url }}")
