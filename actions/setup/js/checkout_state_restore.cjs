@@ -7,8 +7,12 @@ const { execGitFileSync } = require("./git_helpers.cjs");
  * @param {import('./checkout_state.cjs').CheckoutState} entry
  * @param {string | undefined} token
  * @param {number} depth
+ * @param {string} [eventRepository] when set, bind replay to the event checkout
  */
-function restoreRefs(entry, token, depth) {
+function restoreRefs(entry, token, depth, eventRepository) {
+  if (eventRepository !== undefined && (entry.path !== "." || !eventRepository || entry.repository.toLowerCase() !== eventRepository.toLowerCase())) {
+    throw new Error("Recorded default checkout does not match the workflow repository and workspace root");
+  }
   const { workspacePath } = require("./checkout_dynamic.cjs");
   const workspace = process.env.GITHUB_WORKSPACE;
   const runnerTemp = process.env.RUNNER_TEMP;
@@ -45,6 +49,16 @@ function restoreRefs(entry, token, depth) {
       maxBuffer: 128 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     });
+  const remote = `${server.origin}/${eventRepository ?? entry.repository}.git`;
+  /** @param {string} sha @param {"commit" | "object"} type */
+  function ensureObject(sha, type) {
+    try {
+      git(["cat-file", "-e", `${sha}^{${type}}`]);
+    } catch {
+      git(["fetch", "--no-tags", "--no-recurse-submodules", ...(depth ? [`--depth=${depth}`] : []), remote, sha]);
+      git(["cat-file", "-e", `${sha}^{${type}}`]);
+    }
+  }
   try {
     // Sparse checkout must stay usable offline; do not allow later lazy fetches.
     for (const key of ["remote.origin.promisor", "remote.origin.partialclonefilter"]) {
@@ -54,16 +68,15 @@ function restoreRefs(entry, token, depth) {
         if (!(error instanceof Error && "status" in error && error.status === 5)) throw error;
       }
     }
+    // The detector only needs objects for offline bundle inspection. Preserve
+    // the event worktree even if trusted agent preparation switched its HEAD.
+    if (eventRepository !== undefined) ensureObject(entry.sha, "commit");
     for (const ref of entry.refs || []) {
       git(["check-ref-format", ref.name]);
       // A detached checkout may already contain the object. Update locally when
       // possible, and fetch only immutable missing objects at the configured depth.
-      try {
-        git(["cat-file", "-e", `${ref.sha}^{object}`]);
-      } catch {
-        git(["fetch", "--no-tags", "--no-recurse-submodules", ...(depth ? [`--depth=${depth}`] : []), `${server.origin}/${entry.repository}.git`, ref.sha]);
-      }
-      git(["update-ref", "--no-deref", ref.name, ref.sha]);
+      ensureObject(ref.sha, "object");
+      if (eventRepository === undefined) git(["update-ref", "--no-deref", ref.name, ref.sha]);
     }
   } catch {
     // Git failures can contain headers; leave details to missing-input diagnostics.

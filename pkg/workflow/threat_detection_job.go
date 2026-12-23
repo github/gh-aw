@@ -121,7 +121,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
-	detectionStepsContent := c.assembleDetectionSteps(engines, data, prompt, hasSetup, steps...)
+	detectionStepsContent, detectionStepSlots := c.assembleDetectionSteps(engines, data, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs
@@ -276,6 +276,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		environment = "environment: " + data.SafeOutputs.ThreatDetection.Environment
 	}
 
+	stepSlots := setup.preStepSlots()
+	stepSlots = append(stepSlots, detectionStepSlots...)
 	job := &Job{
 		appTokens:   appTokens,
 		Name:        string(constants.DetectionJobName),
@@ -284,7 +286,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		RunsOn:      c.indentYAMLLines(runsOn, "    "),
 		Environment: c.indentYAMLLines(environment, "    "),
 		Permissions: perms,
-		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: stepSlots}),
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,

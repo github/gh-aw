@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	yamlparser "github.com/goccy/go-yaml"
@@ -410,12 +411,19 @@ func (c *compilation) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool
 
 // Bundled setup starts with the main Node pin before merged overrides are
 // applied. Keep this installation-only input out of detector network grants.
-func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) installation {
+func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) (installation, []actions.Step) {
 	if version := data.Runtimes.Main["node"].Version; version != "" {
 		detector = detector.WithInstallNode(version)
 	}
-	steps := getEngineInstallationStepsWithPins(engine, detector, pins)
-	return detectorInstallation(steps, engineRequiresNodeHarness(engine), data, pins)
+	var steps installation
+	var typedSteps []actions.Step
+	lockedPi := usesLockedPiDetector(data, detector)
+	if lockedPi {
+		typedSteps = append(typedSteps, lockedPiDetectorInstallStep(detector))
+	} else {
+		steps = getEngineInstallationStepsWithPins(engine, detector, pins)
+	}
+	return detectorInstallation(steps, engineRequiresNodeHarness(engine) || lockedPi, data, pins), typedSteps
 }
 
 func detectorInstallation(steps installation, needsNode bool, data *WorkflowData, pins actionPinServices) installation {
@@ -441,28 +449,28 @@ func detectorInstallation(steps installation, needsNode bool, data *WorkflowData
 
 // installDetectorEngine installs the selected detection
 // engine in the external detector path so threat-detect can invoke the engine binary.
-func (c *compilation) installDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []string {
+func (c *compilation) installDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) ([]string, []actions.Step) {
 	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		threatLog.Printf("Failed to resolve detection engine %q for external detector installation: %v (compilation will continue without engine install steps; threat-detect will only succeed if the engine binary is already available at runtime)", engineID, err)
-		return nil
+		return nil, nil
 	}
 
 	pins := c.pinServicesFor(engines)
 	threatDetectionData := engines.externalDetectorSetupData(data, engineID, pins)
 
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engineID) {
-		return c.buildImportedDetectorInstallation(data, threatDetectionData, imported, pins)
+		return c.buildImportedDetectorInstallation(data, threatDetectionData, imported, pins), nil
 	}
 
-	installSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
+	installSteps, typedSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(threatDetectionData)
 	if arcDind && installSteps.hasNode() {
 		c.generateArcDindToolCacheRedirectStep(&yaml, "")
 	}
 	c.emitRuntimeSetupSteps(&yaml, installSteps, arcDind)
-	return []string{yaml.String()}
+	return []string{yaml.String()}, typedSteps
 }
 
 func (c engineBinding) externalDetectorSetupData(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
@@ -591,6 +599,12 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 
 	// The bundled harness still needs npm-installed engine CLIs inside the AWF chroot.
 	npmPathSetup := GetNpmBinPathSetup()
+	lockedPi := usesLockedPiDetector(data, threatDetectionData)
+	if lockedPi {
+		piPackageRoot := piDetectionProjectDir + "/node_modules/" + piNpmPackageName
+		npmPathSetup += fmt.Sprintf(` && export GH_AW_PI_PACKAGE_ROOT="%s" PATH="%s/node_modules/.bin:$PATH"`,
+			piPackageRoot, piDetectionProjectDir)
+	}
 	if _, python := data.EnginePrerequisites[engineID].Runtimes["python"]; importedHarness && python {
 		// Prefer the interpreter selected by setup-python. A system python3
 		// earlier on PATH may use a different minor-version user site or ABI.
@@ -717,6 +731,9 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	if c.hasExternalDetectorAWFInstallStep(data) {
 		// Never run a missing or unverified AWF binary after a failed installation.
 		executionCondition += " && steps." + detectionAWFInstallStepID + ".outcome == 'success'"
+	}
+	if lockedPi {
+		executionCondition += " && steps." + detectionPiInstallStepID + ".outcome == 'success'"
 	}
 	steps := []string{
 		"      - name: " + constants.ThreatDetectionExecutionStepName + "\n",

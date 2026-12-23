@@ -229,7 +229,7 @@ else
 fi
 
 # Stage only the locked npm projects, not the maintainer's registry settings.
-for project in typescript-lsp yaml-lsp; do
+for project in typescript-lsp yaml-lsp pi-detection; do
   create_dir "${DESTINATION}/${project}"
   for filename in package.json package-lock.json; do
     cp "${SCRIPT_DIR}/${project}/${filename}" "${DESTINATION}/${project}/${filename}"

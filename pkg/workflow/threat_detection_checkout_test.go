@@ -239,13 +239,42 @@ Make a change.
 	for _, step := range jobs["detection"].Steps {
 		inputs, _ := step["with"].(map[string]any)
 		ref, _ := inputs["ref"].(string)
-		if strings.Contains(ref, "steps.detection_checkout_state.outputs.state") && inputs["sparse-checkout"] != nil {
+		if step["name"] == "Checkout repository (gh-aw default)" && ref == "" && inputs["sparse-checkout"] != nil {
 			require.Contains(t, inputs["sparse-checkout"], "name: Clear partial clone markers")
 			require.Equal(t, true, step["continue-on-error"])
 			return
 		}
 	}
 	t.Fatal("missing sparse replay checkout")
+}
+
+func TestDetectionDefaultCheckoutUsesEventRevision(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, `---
+on: issues
+engine: copilot
+permissions:
+  contents: read
+safe-outputs:
+  create-pull-request:
+---
+Make a change.
+`)
+	detection := extractJobSection(lock, "detection")
+	var jobs map[string]struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(detection), &jobs))
+	for _, step := range jobs["detection"].Steps {
+		if step["name"] != "Checkout repository (gh-aw default)" {
+			continue
+		}
+		require.Equal(t, map[string]any{"persist-credentials": false}, step["with"])
+		require.Contains(t, step["if"], "needs.agent.outputs.has_patch == 'true'")
+		require.NotContains(t, detection, ".root[0].repository")
+		require.NotContains(t, detection, ".root[0].path")
+		return
+	}
+	t.Fatal("missing event checkout in detection job")
 }
 
 func TestDetectionReusesConfiguredCheckouts(t *testing.T) {

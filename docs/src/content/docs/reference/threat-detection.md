@@ -379,13 +379,15 @@ Replace `vendor/model` with the provider's model ID. `model-catalog: false` pass
 
 Pi detection runs a fresh SDK session with the detector's prompt and reporting tool. Main-agent prompts, sessions, skills, and custom drivers are not reused. Omit the detection engine override to inherit Pi automatically.
 
+With the default Pi version and no configured command override or extensions, detection installs the SDK from an integrity-verified dependency lock shipped with the setup action. An explicitly different Pi version, command override, or configured extensions still uses the engine's installation steps.
+
 ### Verdicts and compatibility
 
 Newly compiled AI detection jobs use only the bundled detector. Its reporting tool writes structured verdict files; conclusion validates those files before publishing detection outputs. Missing or malformed verdicts are detection failures, never clean results.
 
 The bundled detector inspects at most four Git bundles. If there are more bundles, or the replayed checkouts cannot supply a prerequisite commit for an incremental bundle, the detector fails without issuing a verdict. The configured `continue-on-error` policy still determines how safe outputs are handled.
 
-When the agent produces a patch, detection tries to restore each recorded checkout. Skipped checkouts are not replayed. If preparation of a runtime repository list fails, detection skips the local checkout action and its finalization step. Restoration is best effort, but credential verification runs even after failure and must succeed before the detector runs.
+When the agent produces a patch, detection checks out the workflow repository at the event SHA for the default checkout. It fetches any missing recorded base objects by SHA from that same repository without switching the worktree. Explicit checkout targets still replay the recorded checkout, and skipped checkouts are not replayed. If preparation of a runtime repository list fails, detection skips the local checkout action and its finalization step. Restoration is best effort, but credential verification runs even after failure and must succeed before the detector runs.
 
 Checkout replay uses independent job credentials. If the agent's checkout token comes from a step output, configure `checkout.detection-github-token` or `checkout.detection-github-app` without changing agent or safe-output authentication. See [Threat Detection Checkout Authentication](/gh-aw/reference/checkout/#threat-detection-checkout-authentication) for scope, environment expressions, and migration examples.
 

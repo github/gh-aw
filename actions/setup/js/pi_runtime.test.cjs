@@ -378,6 +378,25 @@ describe("Pi runtime configuration", () => {
     expect(preparePiRuntime({ settings: { defaultThinkingLevel: "max" } }).settings.defaultThinkingLevel).toBe("high");
   });
 
+  it("verifies max effort using the locked detector project's CLI and SDK", () => {
+    const projectDir = path.join(dir, "gh-aw/engine-cli/pi-detection");
+    const binDir = path.join(projectDir, "node_modules/.bin");
+    const packageRoot = path.join(projectDir, "node_modules/@earendil-works/pi-coding-agent");
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.mkdirSync(path.join(packageRoot, "dist"), { recursive: true });
+    const executable = path.join(binDir, "pi");
+    const sdkEntry = path.join(packageRoot, "dist/index.js");
+    fs.writeFileSync(executable, "#!/bin/sh\nprintf '1.10.0\\n'\n", { mode: 0o700 });
+    fs.writeFileSync(sdkEntry, "");
+    vi.stubEnv("GH_AW_PI_COMMAND", "pi");
+    vi.stubEnv("GH_AW_PI_PACKAGE_ROOT", packageRoot);
+    vi.stubEnv("PATH", `${binDir}${path.delimiter}${process.env.PATH}`);
+
+    expect(preparePiRuntime({ settings: { defaultThinkingLevel: "max" } }).settings.defaultThinkingLevel).toBe("max");
+    expect(resolvePiExecutable()).toBe(fs.realpathSync(executable));
+    expect(resolvePiPackageFile("dist/index.js")).toBe(sdkEntry);
+  });
+
   it("uses only gateway-authorized MCP servers and preserves scoped headers", () => {
     fs.mkdirSync(path.join(dir, "gh-aw/mcp-config"), { recursive: true });
     fs.writeFileSync(path.join(dir, "gh-aw/mcp-config/mcp-servers.json"), JSON.stringify({ mcpServers: { safeoutputs: { url: "http://gateway/mcp/safeoutputs", headers: { Authorization: "gateway-session-token" } } } }));

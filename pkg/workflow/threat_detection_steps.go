@@ -12,16 +12,18 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
-func (c *compilation) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *compilation) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) ([]string, []jobsteps.Slot) { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
-		return nil
+		return nil, nil
 	}
 
 	var steps []string
+	var typedSlots []jobsteps.Slot
 
 	// Comment separator
 	steps = append(steps, "      # --- Threat Detection ---\n")
@@ -71,7 +73,15 @@ func (c *compilation) assembleDetectionSteps(engines engineBinding, data *Workfl
 		steps = append(steps, c.buildInstallAWFForExternalDetectorStep(data)...)
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
-		steps = append(steps, c.installDetectorEngine(engines, data, engineID)...)
+		installSteps, typedInstallSteps := c.installDetectorEngine(engines, data, engineID)
+		steps = append(steps, installSteps...)
+		if len(typedInstallSteps) > 0 {
+			typedSlots = append(typedSlots, jobsteps.Slot{
+				Name:   "locked-pi-detector-install",
+				Before: len(precedingSteps) + len(steps),
+				Steps:  typedInstallSteps,
+			})
+		}
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
 		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, engineID)...)
@@ -127,7 +137,7 @@ func (c *compilation) assembleDetectionSteps(engines engineBinding, data *Workfl
 	steps = append(steps, publicationSteps...)
 
 	threatLog.Printf("Generated %d detection job step lines", len(steps))
-	return steps
+	return steps, typedSlots
 }
 
 const detectionSkippedCondition = "always() && steps.detection_guard.outputs.run_detection == 'false'"

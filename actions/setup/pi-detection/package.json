@@ -1,0 +1,11 @@
+{
+  "name": "gh-aw-pi-detection",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  },
+  "overrides": {
+    "semver": "7.8.6"
+  }
+}

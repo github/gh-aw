@@ -78,7 +78,8 @@ const DefaultAgyVersion Version = "1.3.6"
 
 const AgyDefaultModel = "gemini-3.8-flash-medium"
 
-// DefaultPiVersion is the default version of the Pi CLI
+// DefaultPiVersion is the default version of the Pi CLI. Update the locked
+// detector project in actions/setup/pi-detection when changing this pin.
 const DefaultPiVersion Version = "1.10.0"
 
 // DefaultGitHubMCPServerVersion is the default version of the GitHub MCP server Docker image

@@ -3,16 +3,94 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPiDetectorLockedInstallPreservesVersionSelection(t *testing.T) {
+	var manifest struct {
+		Dependencies map[string]string
+	}
+	require.NoError(t, json.Unmarshal(setup.PiDetectionManifest, &manifest))
+	var lock struct {
+		Packages map[string]struct {
+			Version   string
+			Resolved  string
+			Integrity string
+			Link      bool
+		}
+	}
+	require.NoError(t, json.Unmarshal(setup.PiDetectionLock, &lock))
+	pin := string(constants.DefaultPiVersion)
+	require.Equal(t, pin, manifest.Dependencies[piNpmPackageName])
+	require.Equal(t, pin, lock.Packages["node_modules/"+piNpmPackageName].Version)
+	for name, pkg := range lock.Packages {
+		if name != "" {
+			require.False(t, pkg.Link, name)
+			require.Regexp(t, `^https://registry\.npmjs\.org/(?:@[\w.-]+/)?[\w.-]+/-/[\w.+-]+\.tgz$`, pkg.Resolved, name)
+			require.Regexp(t, `^sha512-[A-Za-z0-9+/]{86}==$`, pkg.Integrity, name)
+		}
+	}
+	c := newJobBuilderCompiler()
+	for _, test := range []struct {
+		name       string
+		version    string
+		command    string
+		extensions []string
+		wantLocked bool
+	}{
+		{name: "default", wantLocked: true},
+		{name: "pinned default", version: pin, wantLocked: true},
+		{name: "alternate version", version: "1.9.0"},
+		{name: "command override", command: "custom-pi"},
+		{name: "configured extensions", extensions: []string{"example-extension"}},
+	} {
+		data := &WorkflowData{
+			Engine:      &EngineConfig{ID: "pi", Version: test.version, Command: test.command, Extensions: test.extensions},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		steps := strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), "")
+		if test.wantLocked {
+			require.Contains(t, steps, fmt.Sprintf(`install_pi_detection.sh" %x %x`, sha256.Sum256(setup.PiDetectionManifest), sha256.Sum256(setup.PiDetectionLock)))
+			require.NotContains(t, steps, "npm install")
+			require.Contains(t, steps, "id: "+detectionPiInstallStepID)
+			require.Contains(t, steps, "setup-node@")
+			require.Less(t, strings.Index(steps, "setup-node@"), strings.Index(steps, "install_pi_detection.sh"))
+
+			execution := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+			require.Contains(t, execution, "steps."+detectionPiInstallStepID+".outcome == 'success'")
+			require.Contains(t, execution, `GH_AW_PI_PACKAGE_ROOT="`+piDetectionProjectDir+`/node_modules/`+piNpmPackageName+`"`)
+			require.Contains(t, execution, `PATH="`+piDetectionProjectDir+`/node_modules/.bin:$PATH"`)
+			if test.name == "default" {
+				job, err := c.assembleDetectionJob(c.engines, data, activationResult{hasActivation: true}, nil)
+				require.NoError(t, err)
+				require.NotNil(t, job)
+				require.True(t, job.steps.HasTypedSteps())
+				require.NoError(t, job.steps.Lower(job.Name, nil, nil, renderGeneratedStep))
+				var rendered strings.Builder
+				require.NoError(t, job.steps.WriteYAML(&rendered))
+				setupIndex := strings.Index(rendered.String(), "- name: Setup Node.js")
+				installIndex := strings.Index(rendered.String(), "id: "+detectionPiInstallStepID)
+				require.NotEqual(t, -1, setupIndex)
+				require.NotEqual(t, -1, installIndex)
+				require.Less(t, setupIndex, installIndex)
+			}
+		} else {
+			require.Contains(t, steps, piNpmPackageName+"@"+test.version)
+			require.NotContains(t, steps, "install_pi_detection.sh")
+		}
+	}
+}
 
 func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
 	data := &WorkflowData{
