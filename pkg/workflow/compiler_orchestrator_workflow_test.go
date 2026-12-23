@@ -1414,6 +1414,14 @@ func TestResolveSafeOutputsBeforeAssembly(t *testing.T) {
 	assert.NotNil(t, result.config.ThreatDetection)
 	assert.Nil(t, result.config.CreateIssues)
 
+	local := compiler.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{"add-comment": map[string]any{}}})
+	combined, err := compiler.resolveSafeOutputs(data, t.TempDir(), "", imports, local)
+	require.NoError(t, err)
+	require.NotNil(t, combined.config)
+	assert.NotNil(t, combined.config.AddComments)
+	assert.NotNil(t, combined.config.CreatePullRequests)
+	assert.Nil(t, combined.config.CreateIssues)
+
 	defaults, err := compiler.resolveSafeOutputs(data, t.TempDir(), "", nil, nil)
 	require.NoError(t, err)
 	require.Nil(t, data.SafeOutputs)
