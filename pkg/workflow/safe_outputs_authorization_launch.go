@@ -49,7 +49,7 @@ func newCallWorkflowAuthorization(callJob *Job, runsOn string, permissions *Perm
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
 		Permissions: permissions, TimeoutMinutes: 5,
 		Env:     env,
-		steps:   jobsteps.New(prepared.steps, prepared.stepSlots...),
+		steps:   jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		Outputs: map[string]string{"authorized": "${{ steps.authorize_call_workflow.outputs.authorized }}"},
 	}
 	job.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"] = `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`

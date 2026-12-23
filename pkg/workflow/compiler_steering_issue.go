@@ -28,7 +28,7 @@ func steeringIssueFallbackToken(data *WorkflowData) string {
 	return resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken)
 }
 
-func (c *compilation) buildSteeringIssueTokenSteps(data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]string, string) {
+func (c *compilation) buildSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]string, string) {
 	token := steeringIssueFallbackToken(data)
 	if app == nil {
 		return nil, token
@@ -36,7 +36,7 @@ func (c *compilation) buildSteeringIssueTokenSteps(data *WorkflowData, jobName s
 
 	var steps []string
 	if stepName != "" {
-		steps = c.buildGitHubAppTokenMintStepForJob(jobName, app, permissions, "", "", stepName, stepID)
+		steps = c.buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, permissions, "", "", stepName, stepID)
 	}
 	appToken := fmt.Sprintf("${{ steps.%s.outputs.token }}", stepID)
 	if app.ShouldIgnoreMissingKey() {
@@ -51,7 +51,7 @@ func (c *compilation) addActivationSteeringIssueStep(ctx *activationJobBuildCont
 	}
 
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
-	tokenSteps, token := c.buildSteeringIssueTokenSteps(
+	tokenSteps, token := c.buildSteeringIssueTokenSteps(&ctx.appTokens,
 		ctx.data,
 		"activation",
 		steeringIssueApp(ctx.data),
@@ -100,7 +100,7 @@ func (c *compilation) addActivationSteeringIssueStep(ctx *activationJobBuildCont
 	ctx.outputs["steering_issue_url"] = "${{ steps.create-steering-issue.outputs.issue_url }}"
 }
 
-func (c *compilation) buildConclusionSteeringIssueTokenSteps(data *WorkflowData) ([]string, string) {
+func (c *compilation) buildConclusionSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData) ([]string, string) {
 	if !isSteeringIssueEnabled(data) {
 		return nil, ""
 	}
@@ -108,7 +108,7 @@ func (c *compilation) buildConclusionSteeringIssueTokenSteps(data *WorkflowData)
 	app := steeringIssueApp(data)
 	stepID := "safe-outputs-app-token"
 	stepName := ""
-	return c.buildSteeringIssueTokenSteps(data, "conclusion", app, tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
+	return c.buildSteeringIssueTokenSteps(appTokens, data, "conclusion", app, tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
 }
 
 func (c *compilation) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobName, token string) []string {

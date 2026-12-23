@@ -93,8 +93,8 @@ func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
 	var agentSteps, preActivationSteps strings.Builder
-	compiler.generateRepoMemorySteps(&agentSteps, data, "agent")
-	compiler.generateRepoMemorySteps(&preActivationSteps, data, "pre_activation")
+	compiler.generateRepoMemorySteps(new(appTokenOrigins), &agentSteps, data, "agent")
+	compiler.generateRepoMemorySteps(new(appTokenOrigins), &preActivationSteps, data, "pre_activation")
 	outputs := compiler.buildMainJobOutputs(compiler.engines, data)
 
 	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
@@ -104,6 +104,31 @@ func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 		assert.Contains(t, step, "REPO_MEMORY_BASE_COMMIT: ${{ needs.agent.outputs.repo_memory_base_commit_"+memory.ID+" }}", "Push step should receive the cloned commit")
 	}
 	assert.NotContains(t, preActivationSteps.String(), "id: clone_repo_memory_", "Only the agent job's clone records the starting commit")
+}
+
+func TestRepoMemoryEmptyUploadSkipsPersistence(t *testing.T) {
+	stores := []RepoMemoryEntry{
+		{ID: "default", BranchName: "memory/default", FileGlob: []string{"town.json"}},
+		{ID: "notes", BranchName: "memory/notes"},
+	}
+	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: stores}}}}
+	compiler := newJobBuilderCompiler()
+	var agentSteps strings.Builder
+	generateRepoMemoryArtifactUpload(&agentSteps, data, getActionPin)
+	outputs := compiler.buildMainJobOutputs(compiler.engines, data)
+	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
+	require.NoError(t, err)
+	require.NotNil(t, pushJob)
+	pushSteps := strings.Join(pushJob.stepFragments(), "")
+
+	for _, store := range stores {
+		id := store.ID
+		assert.Contains(t, agentSteps.String(), "- name: Upload repo-memory artifact ("+id+")\n        id: upload_repo_memory_"+id+"\n")
+		assert.Equal(t, "${{ steps.upload_repo_memory_"+id+".outcome == 'success' && steps.upload_repo_memory_"+id+".outputs.artifact-id == '' }}", outputs["repo_memory_empty_upload_"+id])
+		gate := "needs.agent.outputs.repo_memory_empty_upload_" + id + " != 'true'"
+		assert.Contains(t, pushSteps, "- name: Download repo-memory artifact ("+id+")\n        if: "+gate+"\n")
+		assert.Contains(t, pushSteps, "id: push_repo_memory_"+id+"\n        if: ${{ always() && "+gate+" }}\n")
+	}
 }
 
 func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
@@ -136,6 +161,7 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 				if memory.ID == tc.writerID {
 					assert.Contains(t, step, "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER: ${{ steps.daily-aic-repo-memory-reset.outcome == 'success' }}",
 						"Only a successfully sanitized daily AIC writer may bypass persistence filters")
+					assert.NotContains(t, step, "repo_memory_empty_upload_", "The trusted ledger can write even when the agent uploads nothing")
 				} else {
 					assert.NotContains(t, step, "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER",
 						"Other memories must retain their configured persistence filters")

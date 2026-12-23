@@ -380,6 +380,44 @@ func TestAppendExperimentRunAddsAssignmentToBaseline(t *testing.T) {
 	}, state.Counts)
 }
 
+func TestParseExperimentStateJSONLCountsOnlyActiveAssignments(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		record string
+		want   map[string]map[string]int
+	}{
+		{
+			name:   "gated experiment beside an active one",
+			record: `{"run_id":"42","timestamp":"2026-01-01T00:00:00.000Z","assignments":{"style":"concise","planning":"shallow"},"active_assignments":{"planning":"shallow"}}`,
+			want:   map[string]map[string]int{"planning": {"shallow": 1}},
+		},
+		{
+			name:   "every experiment gated",
+			record: `{"run_id":"42","timestamp":"2026-01-01T00:00:00.000Z","assignments":{"style":"concise"},"active_assignments":{}}`,
+			want:   map[string]map[string]int{},
+		},
+		{
+			name:   "legacy record without active assignments",
+			record: `{"run_id":"42","timestamp":"2026-01-01T00:00:00.000Z","assignments":{"style":"concise"}}`,
+			want:   map[string]map[string]int{"style": {"concise": 1}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			state := parseExperimentState([]byte(tt.record))
+			assert.Equal(t, tt.want, state.Counts)
+			require.Len(t, state.Runs, 1)
+			assert.Equal(t, "concise", state.Runs[0].Assignments["style"], "run history should keep gated assignments")
+
+			record, err := json.Marshal(state.Runs[0])
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, parseExperimentState(record).Counts, "counts should survive a JSON round trip")
+		})
+	}
+}
+
 func TestParseExperimentStateJSONLPreservesCompactedInteractionCounts(t *testing.T) {
 	state := parseExperimentState([]byte(`{"run_id":"1","timestamp":"2026-01-01T10:00:00Z","assignments":{"style":"concise","planning":"shallow"},"baseline_interaction_counts":[{"date":"2025-12-31","experiment_a":"planning","experiment_b":"style","variant_a":"shallow","variant_b":"concise","count":129}]}
 {"run_id":"2","timestamp":"2026-01-02T10:00:00Z","assignments":{"style":"detailed","planning":"deep"},"active_assignments":{"style":"detailed","planning":"deep"}}`))

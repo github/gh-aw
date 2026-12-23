@@ -716,6 +716,8 @@
         "id": { "$ref": "#/definitions/JsonValue" },
         "answer": { "$ref": "#/definitions/JsonValue" },
         "observations": { "$ref": "#/definitions/Record%3CRoutingObservationName%2CRoutingObservationAnswer%3E" },
+        "limitAnswer": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "recordedLimit": { "type": "string", "enum": ["credits", "other"] },
         "model": { "$ref": "#/definitions/JsonValue" },
         "error": { "$ref": "#/definitions/JsonValue" },
         "runId": { "$ref": "#/definitions/JsonValue" },
@@ -727,6 +729,12 @@
     "ExecutionResultData": {
       "type": "object",
       "properties": {
+        "failureStreak": {
+          "type": "object",
+          "properties": { "failures": { "type": "number" }, "excused": { "type": "number" }, "models": { "type": "array", "items": { "type": "string" } } },
+          "required": ["failures", "excused", "models"],
+          "additionalProperties": false
+        },
         "outcome": { "$ref": "#/definitions/JsonValue" },
         "conclusion": { "$ref": "#/definitions/JsonValue" },
         "exitCode": { "$ref": "#/definitions/JsonValue" },

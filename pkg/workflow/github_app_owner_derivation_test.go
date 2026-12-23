@@ -174,12 +174,12 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 	}
 
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
-	checkoutSteps := strings.Join(checkoutMgr.generateCheckoutAppTokenStepsForJob(compiler.compilation, nil, "agent"), "")
+	checkoutSteps := strings.Join(checkoutMgr.generateCheckoutAppTokenStepsForJob(new(appTokenOrigins), compiler.compilation, nil, "agent"), "")
 	assert.Contains(t, checkoutSteps, "id: checkout-app-token-0-owner", "checkout app token should include owner helper step")
 	assert.Contains(t, checkoutSteps, "owner: ${{ steps.checkout-app-token-0-owner.outputs.owner }}", "checkout app token should consume derived owner output")
 	assert.Contains(t, checkoutSteps, "GH_AW_TARGET_REPOSITORY: ${{ github.event.inputs.trigger_ref }}", "checkout owner helper should read target repository expression")
 
-	mcpSteps := strings.Join(compiler.generateGitHubMCPAppTokenMintingSteps(data), "")
+	mcpSteps := strings.Join(compiler.generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data), "")
 	assert.Contains(t, mcpSteps, "id: github-mcp-app-token-owner", "github MCP token should include owner helper step")
 	assert.Contains(t, mcpSteps, "owner: ${{ steps.github-mcp-app-token-owner.outputs.owner }}", "github MCP token should consume derived owner output")
 	assert.Contains(t, mcpSteps, "GH_AW_TARGET_REPOSITORY: ${{ github.event.inputs.trigger_ref }}", "github MCP owner helper should read target repository expression")

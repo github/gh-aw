@@ -53,8 +53,7 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.Contains(t, first["conclusion"].If, "needs.prepare.result")
 	require.NotContains(t, first["conclusion"].If, "needs.publish.result")
 	require.Equal(t, []string{"agent", "detection", "publish"}, first["notify"].Needs)
-	require.NoError(t, first["safe_outputs"].steps.IndexCheckoutOrigins("safe_outputs"))
-	require.NotEmpty(t, first["safe_outputs"].steps.CheckoutOrigins())
+	require.True(t, first["safe_outputs"].steps.HasCheckouts())
 
 	require.ErrorContains(t, c.assembleOutputJobs(in, data, "agent", activationResult{}), "job 'detection' already exists")
 	in.jobs = NewJobManager()
@@ -225,7 +224,7 @@ func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 	}
 	compiler := newJobBuilderCompiler()
 	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("workflow.md"), data, "")
+	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("workflow.md"), data, "")
 	require.ErrorContains(t, err, "invalid action pin mapping")
 	require.Nil(t, steps)
 	require.Nil(t, outputs)
@@ -1896,7 +1895,7 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 			assert.Contains(t, stepsContent, "persist-credentials: true")
 
 			var agentSteps strings.Builder
-			compiler.generateAppTokenAndDefaultCheckoutSteps(&agentSteps, data, NewCheckoutManager(nil), true, nil)
+			compiler.generateAppTokenAndDefaultCheckoutSteps(new(appTokenOrigins), &agentSteps, data, NewCheckoutManager(nil), true, nil)
 			assert.Contains(t, agentSteps.String(), "persist-credentials: false")
 			assert.NotContains(t, agentSteps.String(), "steps.safe-outputs-app-token.outputs.token")
 		})
@@ -2782,7 +2781,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			}
 			order := NewStepOrderTracker()
 			order.MarkAgentExecutionComplete()
-			job := &Job{steps: jobsteps.New(before)}
+			job := &Job{steps: jobsteps.LegacyText(before, nil)}
 			compiler.appendFinalSafeOutputSteps(order, data, job, "")
 			steps := job.stepFragments()
 			content := strings.Join(steps, "")

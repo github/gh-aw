@@ -90,7 +90,7 @@ func TestAppTokenPermissionsCheckAllCompiledJobs(t *testing.T) {
 			map[string]any{"uses": "actions/create-github-app-token@sha", "with": map[string]any{"private-key": "secret"}},
 		}},
 	}}
-	err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps)
+	err := compiler.validateAppTokenPermissions(workflow, true, false, nil)
 	if err == nil || !strings.Contains(err.Error(), `job "custom"`) {
 		t.Fatalf("expected custom job permission error, got %v", err)
 	}
@@ -127,14 +127,14 @@ func TestGatewayAppTokenRevocation(t *testing.T) {
 			}}}}
 			for _, strict := range []bool{false, true} {
 				compiler := newJobBuilderCompiler()
-				err := compiler.validateAppTokenPermissions(workflow, strict, true, compiler.compileState.wildcardAppTokenSteps)
+				err := compiler.validateAppTokenPermissions(workflow, strict, true, nil)
 				if tc.allowed && err != nil {
 					t.Fatalf("revocation-enabled step must compile: %v", err)
 				}
 				if !tc.allowed && (err == nil || !strings.Contains(err.Error(), "revoke its token")) {
 					t.Fatalf("gateway token cleanup must be mandatory even outside strict mode: %v", err)
 				}
-				if err := compiler.validateAppTokenPermissions(workflow, strict, false, compiler.compileState.wildcardAppTokenSteps); err != nil {
+				if err := compiler.validateAppTokenPermissions(workflow, strict, false, nil); err != nil {
 					t.Fatalf("gateway cleanup enforcement must not change native workflow policy: %v", err)
 				}
 			}
@@ -206,10 +206,42 @@ func TestAppTokenPermissionsGeneratedWildcardRepositories(t *testing.T) {
 	}
 }
 
+func TestAppTokenOriginsFollowRetainedJobs(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
+	data := &WorkflowData{
+		SafeOutputs:   &SafeOutputsConfig{GitHubApp: app, CreateIssues: &CreateIssuesConfig{}},
+		Observability: observability.Resolved{State: observability.StateConfigured, GitHubApp: app},
+	}
+	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, "agent", "test.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := NewJobManager()
+	var steps []any
+	for _, id := range []string{otlpOIDCMintStepID, "safe-outputs-app-token"} {
+		steps = append(steps, map[string]any{
+			"id": id, "uses": "actions/create-github-app-token@sha",
+			"with": map[string]any{"client-id": app.AppID, "private-key": app.PrivateKey, "permission-contents": "read"},
+		})
+	}
+	workflow := map[string]any{"jobs": map[string]any{"safe_outputs": map[string]any{"steps": steps}}}
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, jobs.appTokenOrigins()); err == nil || !strings.Contains(err.Error(), "repositories input") {
+		t.Fatalf("omitted job must not grant a wildcard exemption, got %v", err)
+	}
+	if err := jobs.AddJob(job); err != nil {
+		t.Fatal(err)
+	}
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, jobs.appTokenOrigins()); err != nil {
+		t.Fatalf("retained job must account for both setup and safe output tokens: %v", err)
+	}
+}
+
 func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testing.T) {
 	host := NewCompiler()
 	compiler := host.standaloneSteps()
-	compiler.buildGitHubAppTokenMintStepForJob(
+	var appTokens appTokenOrigins
+	compiler.buildGitHubAppTokenMintStepForJob(&appTokens,
 		"agent",
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key", Repositories: []string{"*"}},
 		nil, "", "", "Mint token", "generated-token",
@@ -219,11 +251,11 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 		"with": map[string]any{"client-id": "app-id", "private-key": "private-key"},
 	}
 	workflow := map[string]any{"jobs": map[string]any{"agent": map[string]any{"steps": []any{generated}}}}
-	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "permission-*") {
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, appTokens); err == nil || !strings.Contains(err.Error(), "permission-*") {
 		t.Fatalf("wildcard must not bypass permission checks, got %v", err)
 	}
 	generated["with"].(map[string]any)["permission-contents"] = "read"
-	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err != nil {
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, appTokens); err != nil {
 		t.Fatalf("generated wildcard should pass with explicit permissions: %v", err)
 	}
 	workflow["jobs"].(map[string]any)["agent"].(map[string]any)["steps"] = append(
@@ -235,10 +267,10 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 			},
 		},
 	)
-	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, appTokens); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("duplicate matching step in the generated job must still require repository scoping, got %v", err)
 	}
-	if err := compiler.validateAppTokenPermissions(workflow, false, false, compiler.compileState.wildcardAppTokenSteps); err != nil || compiler.settings.report.BatchReport().WarningCount != 1 {
+	if err := compiler.validateAppTokenPermissions(workflow, false, false, appTokens); err != nil || compiler.settings.report.BatchReport().WarningCount != 1 {
 		t.Fatalf("expected one warning for the extra matching step, got %d warnings and %v", compiler.settings.report.BatchReport().WarningCount, err)
 	}
 	workflow["jobs"].(map[string]any)["custom"] = map[string]any{"steps": []any{
@@ -249,12 +281,12 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 			},
 		},
 	}}
-	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, appTokens); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("matching steps in another job must still require repository scoping, got %v", err)
 	}
 	compiler = host.standaloneSteps()
 	workflow = map[string]any{"jobs": map[string]any{"agent": map[string]any{"steps": []any{generated}}}}
-	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, NewJobManager().appTokenOrigins()); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("a lookalike in a later build must not inherit a wildcard exemption, got %v", err)
 	}
 }
@@ -273,10 +305,10 @@ func TestAppTokenPermissionsCoverageWildcardDoesNotExemptSteps(t *testing.T) {
 			},
 		},
 	}}}}
-	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, nil); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("building an untracked YAML fragment must not exempt a step, got %v", err)
 	}
-	if err := compiler.validateAppTokenPermissions(workflow, false, false, compiler.compileState.wildcardAppTokenSteps); err != nil || compiler.settings.report.BatchReport().WarningCount != 1 {
+	if err := compiler.validateAppTokenPermissions(workflow, false, false, nil); err != nil || compiler.settings.report.BatchReport().WarningCount != 1 {
 		t.Fatalf("expected one coverage scoping warning, got %d warnings and %v", compiler.settings.report.BatchReport().WarningCount, err)
 	}
 }

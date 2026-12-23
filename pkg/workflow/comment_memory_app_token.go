@@ -14,9 +14,9 @@ const (
 	commentMemoryLedgerAppTokenStepID     = "comment-memory-ledger-app-token"
 )
 
-func (c *compilation) buildCommentMemoryAppTokenMintStep(data *WorkflowData, jobName, stepID string) []string {
+func (c *compilation) buildCommentMemoryAppTokenMintStep(appTokens *appTokenOrigins, data *WorkflowData, jobName, stepID string) []string {
 	steps, tokens := c.prepareCommentMemoryToken(data, jobName, stepID)
-	c.compileState.wildcardAppTokenSteps.merge(tokens)
+	appTokens.merge(tokens)
 	return steps
 }
 

@@ -1081,7 +1081,18 @@ describe("code scanning work queue regression", () => {
   function fakeGithub({ openAlerts = alerts, pulls = [], files = {} } = {}) {
     const github = {
       calls: [],
-      rest: { codeScanning: { listAlertsForRepo() {} }, pulls: { list() {}, listFiles() {} } },
+      rest: {
+        codeScanning: {
+          listAlertsForRepo() {},
+          getAlert: async ({ alert_number }) => {
+            github.calls.push("alert");
+            const found = openAlerts.find(entry => entry.number === alert_number);
+            if (!found) throw Object.assign(new Error("Not Found"), { status: 404 });
+            return { data: { ...found, state: "open" } };
+          },
+        },
+        pulls: { list() {}, listFiles() {} },
+      },
       paginate: async (method, params) => {
         const endpoint = method === github.rest.codeScanning.listAlertsForRepo ? "alerts" : method === github.rest.pulls.list ? "pulls" : method === github.rest.pulls.listFiles ? "files" : null;
         github.calls.push(endpoint);
@@ -1177,7 +1188,13 @@ describe("code scanning work queue regression", () => {
       assignment,
     };
     const selected = await runScript(select, { ...workerRun, env: { GH_AW_WORK_QUEUE_ROLE: "worker" } });
-    expect(selected.written.get("/tmp/gh-aw/agent/alert-selection.json")).toMatchObject({ claim_handle: assignment.claims[0].handle, ai_scan: true, alerts: [{ number: 10 }], covered_alerts: [{ number: 9, pull_numbers: [302] }] });
+    expect(selected.written.get("/tmp/gh-aw/agent/alert-selection.json")).toMatchObject({
+      claim_handle: assignment.claims[0].handle,
+      ai_scan: true,
+      alerts: [{ number: 10, rule_id: "ai-scan/cwe-79", location: { path: "pkg/x/c.go", start_line: 3 } }],
+      closed_alerts: [],
+      covered_alerts: [{ number: 9, pull_numbers: [302] }],
+    });
     expect(selected.written.get("/tmp/gh-aw/agent/open-pull-files.json")).toEqual([{ number: 302, files: ["pkg/x/b.go"] }]);
     expect(selected.intents).toEqual([]);
     await expect(runScript(select, { ...workerRun, env: { GH_AW_WORK_QUEUE_ROLE: "dispatcher" } })).rejects.toThrow(/only as a work-queue worker/);

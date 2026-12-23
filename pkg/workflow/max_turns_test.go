@@ -124,9 +124,9 @@ This workflow tests max-turns with timeout.`,
 				}
 
 				// Verify GH_AW_MAX_TURNS environment variable is set
-				expectedEnvVar := "GH_AW_MAX_TURNS: " + strings.TrimPrefix(tt.expectedMaxTurns, "--max-turns ")
-				if !strings.Contains(lockContentStr, expectedEnvVar) {
-					t.Errorf("Expected GH_AW_MAX_TURNS environment variable to be set. Expected: %s\nActual content:\n%s", expectedEnvVar, lockContentStr)
+				env := stepEnv(t, lockJobs(t, lockContentStr)["agent"], "agentic_execution")
+				if got := env["GH_AW_MAX_TURNS"]; got != strings.TrimPrefix(tt.expectedMaxTurns, "--max-turns ") {
+					t.Errorf("GH_AW_MAX_TURNS = %v, expected to match %s", got, tt.expectedMaxTurns)
 				}
 
 				// Verify it's in the correct context (under the Claude CLI execution)
@@ -368,7 +368,7 @@ This workflow imports max-turns from a shared import.
 	}
 
 	// Verify GH_AW_MAX_TURNS env var is set
-	if !strings.Contains(lockContentStr, "GH_AW_MAX_TURNS: 100") {
+	if stepEnv(t, lockJobs(t, lockContentStr)["agent"], "agentic_execution")["GH_AW_MAX_TURNS"] != "100" {
 		t.Errorf("Expected GH_AW_MAX_TURNS: 100 in compiled output.\nLock file content:\n%s", lockContentStr)
 	}
 }

@@ -68,7 +68,7 @@ func TestConclusionReportSlots(t *testing.T) {
 		at := job.steps.Position(id)
 		require.GreaterOrEqual(t, at, 0, id)
 		require.Greater(t, at, last)
-		require.Equal(t, "        id: "+id+"\n", job.stepFragments()[at+1])
+		require.Contains(t, job.stepFragments()[at], "        id: "+id+"\n")
 		last = at
 	}
 }
@@ -541,6 +541,7 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(coreVars, ""), expected)
+	assert.Contains(t, strings.Join(coreVars, ""), "GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}")
 }
 
 func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {

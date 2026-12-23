@@ -682,8 +682,8 @@ func TestBuildCacheRestoreKeysEmptyForSinglePartKey(t *testing.T) {
 
 // TestGenerateRepoMemoryRestoreLinesNilData verifies nil/empty RepoMemoryConfig returns nil.
 func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(&WorkflowData{}, "custom"))
-	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(&WorkflowData{
+	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{}, "custom"))
+	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{
 		Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
 	}, "custom"))
 }
@@ -691,8 +691,8 @@ func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
 // TestGenerateCommentMemoryRestoreLinesNilData verifies nil/empty SafeOutputs returns nil.
 func TestGenerateCommentMemoryRestoreLinesNilData(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{}, "custom"))
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{
+	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{}, "custom"))
+	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 	}, "custom"))
 }
@@ -709,7 +709,7 @@ func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {
 		},
 	}}}
 
-	lines := strings.Join(compiler.generateCommentMemoryRestoreLines(data, "custom_job"), "")
+	lines := strings.Join(compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), data, "custom_job"), "")
 	require.Contains(t, lines, "id: comment-memory-restore-app-token")
 	require.Contains(t, lines, "client-id: ${{ vars.MEMORY_CLIENT_ID }}")
 	require.Contains(t, lines, "owner: octo")

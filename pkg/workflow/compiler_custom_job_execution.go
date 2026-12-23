@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/goccy/go-yaml"
 )
@@ -55,6 +57,7 @@ func configureCustomReusableWorkflow(job *Job, jobName string, usesStr string, c
 }
 
 type customJobSteps struct {
+	appTokens appTokenOrigins
 	preparedJobSteps
 	storage storageRequirements
 	cacheID string
@@ -81,8 +84,9 @@ func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 	}
 
 	job.setup = prepared.setup
+	job.appTokens = prepared.appTokens
 	job.storage = prepared.storage
-	job.steps.Append(prepared.steps...)
+	job.steps.Append(jobsteps.LegacyText(prepared.steps, nil))
 }
 
 func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string]any, data *WorkflowData, container, defaults bool) (customJobSteps, error) {
@@ -158,10 +162,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Memory lines follow immediately after (restore/clone/prepare steps).
 		hasSetupAction := false
 		if hasRestoreMemory {
-			memorySetup, memoryRestoreLines, memErr := c.buildRestoreMemorySteps(restoreMemCfg, jobName, data)
-			if memErr != nil {
-				return customJobSteps{}, memErr
-			}
+			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.appTokens, restoreMemCfg, jobName, data)
 			hasSetupAction = len(memorySetup.steps) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {
@@ -171,10 +172,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 
 		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.
 		if hasSandboxedRunSteps {
-			installSetup, installLines, installErr := c.buildCustomJobAWFInstallSteps(jobName, data, !hasSetupAction)
-			if installErr != nil {
-				return customJobSteps{}, installErr
-			}
+			installSetup, installLines := c.buildCustomJobAWFInstallSteps(jobName, data, !hasSetupAction)
 			addScaffold(installSetup, installLines)
 		}
 
@@ -303,22 +301,16 @@ func withSandboxedRunDefaults(steps []any, runDefaults map[string]any) []any {
 
 // buildCustomJobAWFInstallSteps returns the steps that install AWF in a custom
 // job, reusing the install step of the agent job's sandboxed run steps.
-func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) (setupResult, []string, error) {
+func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) (setupResult, []string) {
 	var setup setupResult
 	var lines []string
 	if includeSetup {
-		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
-			return setupResult{}, nil, fmt.Errorf("jobs.%s: sandboxed run steps require the setup action but no action ref was found", jobName)
-		}
-		checkout := c.generateCheckoutActionsFolder(data)
-		// Pass empty trace IDs — custom jobs do not inherit the activation span.
-		setup = c.generateSetupStepForJob(checkout, jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
+		setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
 	}
 	for _, line := range sandboxedRunAWFInstallStep(data) {
 		lines = append(lines, line+"\n")
 	}
-	return setup, lines, nil
+	return setup, lines
 }
 
 func formatIndentedYAMLField(fieldName string, value any, trimTrailingNewline bool) (string, error) {

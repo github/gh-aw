@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
@@ -127,6 +128,35 @@ func TestBuildEvalMetricObservationSetsMissingRecord(t *testing.T) {
 	assert.Empty(t, set.ByVariant["control"])
 	controlExclusions := exclusionsByReason(set.Exclusions["control"])
 	assert.Equal(t, 1, controlExclusions[exclusionEvalRecordUnavailable].Count)
+}
+
+func TestMetricObservationSetsIgnoreGatedAssignments(t *testing.T) {
+	t.Parallel()
+	experiments := []ExperimentVariantStats{{
+		Name:     "prompt",
+		Variants: map[string]int{"control": 1, "candidate": 0},
+		Total:    1,
+	}}
+	runs := []ExperimentRunRecord{
+		{RunID: "1", Timestamp: "2026-01-01T00:00:00Z", Assignments: map[string]string{"prompt": "control"}, ActiveAssignments: map[string]string{}},
+		{RunID: "2", Timestamp: "2026-01-02T00:00:00Z", Assignments: map[string]string{"prompt": "control"}, ActiveAssignments: map[string]string{"prompt": "control"}},
+	}
+	refs := map[string]string{"prompt": "quality"}
+
+	// With no run data, every counted run is reported as an exclusion naming its run ID.
+	sets := map[string]*graderMetricObservationSet{
+		"eval":    buildEvalMetricObservationSets(experiments, runs, refs, nil)["prompt"],
+		"grader":  buildGraderMetricObservationSets(experiments, runs, refs, nil, nil)["prompt"],
+		"outcome": buildOutcomeMetricObservationSets(experiments, runs, map[string]string{"prompt": "accepted"}, nil, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), nil)["prompt"],
+	}
+	for kind, set := range sets {
+		require.NotNil(t, set, kind)
+		var runIDs []string
+		for _, exclusion := range set.Exclusions["control"] {
+			runIDs = append(runIDs, exclusion.RunIDs...)
+		}
+		assert.Equal(t, []string{"2"}, runIDs, "%s observations should skip the gated run", kind)
+	}
 }
 
 func TestParseEvalAnswerValue(t *testing.T) {

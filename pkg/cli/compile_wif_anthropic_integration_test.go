@@ -45,11 +45,11 @@ func TestCompileClaudeWIFAnthropic(t *testing.T) {
 	// All five WIF fields from the fixture must be emitted as env vars in the compiled lock
 	// file. Checking for "KEY: value" pairs ensures both the key and the value round-trip
 	// correctly through the schema → parser → compiler pipeline.
-	assert.Contains(t, lockStr, "AWF_AUTH_PROVIDER: anthropic", "lock file should contain AWF_AUTH_PROVIDER=anthropic")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID: fdrl_test", "lock file should contain AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID=fdrl_test")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_ORGANIZATION_ID: org_test", "lock file should contain AWF_AUTH_ANTHROPIC_ORGANIZATION_ID=org_test")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID: svac_test", "lock file should contain AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID=svac_test")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_WORKSPACE_ID: ws_test", "lock file should contain AWF_AUTH_ANTHROPIC_WORKSPACE_ID=ws_test")
+	assert.Contains(t, lockStr, `AWF_AUTH_PROVIDER: "anthropic"`, "lock file should contain AWF_AUTH_PROVIDER=anthropic")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID: "fdrl_test"`, "lock file should contain AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID=fdrl_test")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_ORGANIZATION_ID: "org_test"`, "lock file should contain AWF_AUTH_ANTHROPIC_ORGANIZATION_ID=org_test")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID: "svac_test"`, "lock file should contain AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID=svac_test")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_WORKSPACE_ID: "ws_test"`, "lock file should contain AWF_AUTH_ANTHROPIC_WORKSPACE_ID=ws_test")
 
 	t.Logf("Anthropic WIF workflow compiled successfully to %s", lockFilePath)
 }

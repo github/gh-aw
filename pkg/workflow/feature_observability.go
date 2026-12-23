@@ -130,16 +130,14 @@ func observabilitySecretsSerializationExpressions(workflowData *WorkflowData) []
 }
 
 func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
-	lines, _, _ := c.generateOTLPOIDCMintStepForJob("", data)
+	lines, _, _ := c.generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", resolvedObservability(data))
 	return lines
 }
 
-func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *WorkflowData) ([]string, string, bool) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
-	resolved := resolvedObservability(data)
-
+func (c *compilation) generateOTLPOIDCMintStepForJob(appTokens *appTokenOrigins, jobName string, resolved observability.Resolved) ([]string, string, bool) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
 	if app := resolved.GitHubAppCredentials(); app != nil {
 		otlpLog.Print("Generating OTLP GitHub App token mint step before setup")
-		return c.buildGitHubAppTokenMintStepForJob(jobName, app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID), otlpOIDCMintStepID, false
+		return c.buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID), otlpOIDCMintStepID, false
 	}
 
 	workloadIdentity := resolved.ActiveWorkloadIdentity()

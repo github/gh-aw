@@ -298,16 +298,16 @@ tools:
 			}
 			source = strings.Replace(source, "network:\n", tt.extra+"network:\n", 1)
 			data, err := compiler.ParseWorkflowString(source, "sdk-url-permissions.md")
-			if err != nil {
-				t.Fatal(err)
-			}
-			compiled, err := compiler.CompileToYAML(data, "sdk-url-permissions.md")
 			if tt.wantError != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantError) {
 					t.Fatalf("validation error = %v, want %q", err, tt.wantError)
 				}
 				return
 			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			compiled, err := compiler.CompileToYAML(data, "sdk-url-permissions.md")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -404,11 +404,7 @@ tools:
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithSkipValidation(true))
-			data, err := compiler.ParseWorkflowString(fmt.Sprintf(workflow, tt.engine, tt.bash, tt.extra), "sdk-diagnostics.md")
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = compiler.CompileToYAML(data, "sdk-diagnostics.md")
+			_, err := compiler.ParseWorkflowString(fmt.Sprintf(workflow, tt.engine, tt.bash, tt.extra), "sdk-diagnostics.md")
 			if err == nil || !strings.Contains(err.Error(), tt.location) || !strings.Contains(err.Error(), tt.example) {
 				t.Fatalf("validation error = %v, want location %q and example %q", err, tt.location, tt.example)
 			}

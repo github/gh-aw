@@ -32,7 +32,7 @@ func TestRepoMemoryStepsGeneration(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	newJobBuilderCompiler().generateRepoMemorySteps(&builder, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
 	output := builder.String()
 
@@ -286,7 +286,7 @@ func TestRepoMemoryWikiStepsGeneration(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	newJobBuilderCompiler().generateRepoMemorySteps(&builder, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
 	output := builder.String()
 	assert.Contains(t, output, "TARGET_REPO: ${{ github.repository }}.wiki",
@@ -313,7 +313,7 @@ func TestRepoMemoryWikiStepsWithTargetRepo(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	newJobBuilderCompiler().generateRepoMemorySteps(&builder, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
 	output := builder.String()
 	assert.Contains(t, output, "TARGET_REPO: myorg/myrepo.wiki",
@@ -440,7 +440,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 
 	data := &WorkflowData{Tools: &ToolsConfig{Memory: featurememory.Config{Repo: config}}}
 	var restore strings.Builder
-	newJobBuilderCompiler().generateRepoMemorySteps(&restore, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Validate repo-memory baseline (default)")
 	newJobBuilderCompiler().generateRepoMemoryBaselineValidationSteps(&restore, data)
 	restoreYAML := restore.String()

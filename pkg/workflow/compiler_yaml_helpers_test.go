@@ -130,7 +130,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			data := tt.setupData()
 
 			jobs := NewJobManager()
-			_, err := compiler.buildJobsAndValidate(jobs, data, jobInputs{compiler.engines, "test.md"})
+			_, err := compiler.buildJobsAndValidate(jobs, data, jobInputs{engineBinding: compiler.engines, markdownPath: "test.md"})
 
 			if tt.shouldError && err == nil {
 				t.Errorf("buildJobsAndValidate() expected error but got none")

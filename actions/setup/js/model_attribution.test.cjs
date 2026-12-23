@@ -740,6 +740,10 @@ describe("resolveAdaptiveRoutingTelemetry and selection_source summary", () => {
 
       expect(resolve({ GITHUB_RUN_ID: "9002" })).toEqual({ explore_reason: "clear" });
       expect(resolve({ GITHUB_RUN_ATTEMPT: "2" })).toEqual({ explore_reason: "clear" });
+      for (const reason of ["lower_effort", "go_down", "go_up", "next_model"]) {
+        writeReceipt({ reason });
+        expect(resolve().reason).toBe(reason);
+      }
       for (const fields of [{ selected: "github-copilot/other-model@high" }, { mode: "observe" }, { role: "observe" }]) {
         writeReceipt(fields);
         expect(resolve()).toEqual({ explore_reason: "clear" });

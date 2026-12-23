@@ -312,7 +312,6 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		if err != nil {
 			return nil, err
 		}
-		c.compileState.wildcardAppTokenSteps.merge(prepared.origins)
 		job, err := buildSafeJob(entry, data.SafeOutputs, threatDetectionEnabled, prepared)
 		if err != nil {
 			return nil, err
@@ -339,7 +338,8 @@ func buildSafeJob(entry safeJobEntry, outputs *SafeOutputsConfig, threatDetectio
 		Permissions:         prepared.permissions,
 		AuthoredPermissions: prepared.authored,
 		setup:               prepared.setup,
-		steps:               jobsteps.New(prepared.steps, prepared.stepSlots...),
+		appTokens:           prepared.origins,
+		steps:               jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 	}
 
 	// Set custom job name if specified

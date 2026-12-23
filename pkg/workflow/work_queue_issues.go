@@ -15,7 +15,7 @@ func workQueueProjectorPermissions() *Permissions {
 	return permissions
 }
 
-func (c *compilation) workQueueProjectorTokenSteps(data *WorkflowData, job string) []string {
+func (c *compilation) workQueueProjectorTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, job string) []string {
 	if data.SafeOutputs == nil || data.SafeOutputs.GitHubApp == nil {
 		return nil
 	}
@@ -29,7 +29,7 @@ func (c *compilation) workQueueProjectorTokenSteps(data *WorkflowData, job strin
 	if job == "conclusion" {
 		opts.conditions = []string{RenderCondition(BuildFunctionCall("always"))}
 	}
-	steps := c.buildAppTokenMintForJob(job, &app, workQueueProjectorPermissions(), opts)
+	steps := c.buildAppTokenMintForJob(appTokens, job, &app, workQueueProjectorPermissions(), opts)
 	steps = append(steps,
 		"      - name: Warn if Work queue projector token failed\n",
 		"        if: always() && steps.work-queue-projector-token.outcome == 'failure'\n",

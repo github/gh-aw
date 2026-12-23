@@ -168,12 +168,11 @@ Test workflow - safe outputs MCP server without GitHub tool.`,
 
 			// If we expect a step, verify the images are present
 			if tt.expectStep {
-				for _, policy := range []string{"always", "never"} {
-					got := strings.Contains(string(yaml), "GH_AW_DOCKER_IMAGE_PULL_POLICY: "+policy)
-					want := tt.pullPolicy == policy
-					if got != want {
-						t.Errorf("download policy %q present = %v, want %v", policy, got, want)
-					}
+				download := lockStep(t, lockJobs(t, string(yaml))["agent"], "name", "Download container images")
+				env, _ := download["env"].(map[string]any)
+				policy, present := env["GH_AW_DOCKER_IMAGE_PULL_POLICY"]
+				if present != (tt.pullPolicy != "") || present && policy != tt.pullPolicy {
+					t.Errorf("download policy = %v, want %q", policy, tt.pullPolicy)
 				}
 				// Verify the script call is present
 				if !strings.Contains(string(yaml), "bash \"${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh\"") {

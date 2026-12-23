@@ -31,21 +31,22 @@ const DECAY = 0.98;
 const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state_bytes: 512 * 1024, runs_lines: 500, runs_bytes: 512 * 1024, unresolved_runs: 200, unexplained_window: UNEXPLAINED_WINDOW });
 
 /** Notes on runs.jsonl lines that did not count, besides the observation's skip reasons. */
-const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "untried_promotion"]);
+const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "no_verdict", "untried_promotion"]);
 const LIVE_ROLES = new Set(["serve", "test", "ordinary"]);
 const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
 
 /**
  * @typedef {[number, string, boolean, number | null, number | null, (number | null)[] | null]} HistoryEntry
  * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, tests: number, seen: string, summary: { runs: number, rate: number, hopeful: number, last_ok: boolean | null } | null }} PairRecord
- * @typedef {{ incumbent: string | null, seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
+ * @typedef {{pair: string, limit: "credits" | "other" | null, repeated: boolean}} LastFailure
+ * @typedef {{ incumbent: string | null, seq: number, pairs: Record<string, PairRecord>, last_failure?: LastFailure & {at: string} }} ScopeRecord
  * @typedef {{ runs: number[], charged: number[] }} UnexplainedWindow
  * @typedef {{ v: number, workflow: string, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
- * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, observations?: Record<string, string>, errors?: string[] }} RunLine
+ * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, limit?: LastFailure["limit"], unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, observations?: Record<string, string>, errors?: string[] }} RunLine
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
  * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
- * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, threat_detected?: boolean, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
+ * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, limit?: LastFailure["limit"], cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, threat_detected?: boolean, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
  */
 
 /** @param {string} at */
@@ -65,6 +66,16 @@ function sizeOf(value) {
  */
 function memory(history, now) {
   return history.filter(entry => now - seconds(entry[1]) < MEMORY_SECONDS).slice(-MEMORY_RUNS);
+}
+
+/** @param {ScopeRecord} scope @param {number} now @returns {LastFailure | null} */
+function lastFailure(scope, now) {
+  const failure = scope.last_failure;
+  if (!failure || !(now - seconds(failure.at) < MEMORY_SECONDS)) return null;
+  const { pair, limit, repeated } = failure;
+  // Uncounted tests can evict the pair's scores without replacing the last grade.
+  if (typeof pair !== "string" || !pair || ![null, "credits", "other"].includes(limit) || typeof repeated !== "boolean") return null;
+  return { pair, limit, repeated };
 }
 
 /**
@@ -188,6 +199,7 @@ function newScope() {
  * @param {number} [now]
  */
 function editScope(scope, now) {
+  delete scope.last_failure;
   for (const [name, pair] of Object.entries(scope.pairs)) {
     const retained = typeof now === "number" && Number.isFinite(now) ? memory(pair.history, now) : pair.history;
     pair.history = name !== scope.incumbent && lastOkOf(retained) === false ? [] : retained.filter(entry => entry[2]);
@@ -268,6 +280,7 @@ function maybePromoteIncumbent(scope, receipt, at) {
 function refresh(state, at, bounds) {
   const now = seconds(at);
   for (const scope of Object.values(state.scopes)) {
+    if (!lastFailure(scope, now)) delete scope.last_failure;
     for (const pair of Object.values(scope.pairs)) {
       pair.history = memory(pair.history, now).slice(-bounds.history);
       const { credits, modelCredits, bills } = averages(pair.history);
@@ -636,9 +649,10 @@ function applyRun(input, runs, run, options = {}) {
 
   const { observation } = run;
   const cost = run.cost || {};
-  if (environmentFailure && (unpairedEnvironmentFailure || bound)) {
+  const noVerdict = observation.outcome === "failure" && !run.threat_detected && run.environment !== "NO" && !environmentFailure;
+  if (unpairedEnvironmentFailure || (bound && (environmentFailure || noVerdict))) {
     applyReceiptPromotion();
-    return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null });
+    return finishOwn(noVerdict ? "no_verdict" : "environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null });
   }
   // A verdict on a pair the records do not name cannot count for any pair.
   if (observation.outcome === "skip" || pairName === null) {
@@ -657,9 +671,13 @@ function applyRun(input, runs, run, options = {}) {
     return finishOwn("untried_promotion", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, false);
   }
   const scope = ensureScope();
+  const previous = lastFailure(scope, seconds(at));
+  const limit = observation.outcome === "failure" ? (run.limit ?? null) : null;
+  if (recordedOk) delete scope.last_failure;
+  else scope.last_failure = { pair: pairName, at, limit, repeated: previous !== null && previous.limit !== "credits" };
   recordOutcome(scope, pairName, at, cost, recordedOk);
   applyReceiptPromotion(ordinaryRecovery);
-  return finishOwn(null, { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted: true }, false);
+  return finishOwn(null, { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted: true, ...(recordedOk ? {} : { limit }) }, false);
 }
 
 module.exports = {
@@ -672,6 +690,7 @@ module.exports = {
   editScope,
   emptyState,
   isValidUnexplainedWindow,
+  lastFailure,
   lastOkOf,
   memory,
   rate,
