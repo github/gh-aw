@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -60,14 +61,19 @@ func (d *resolvedDefaults) applyTopLevelGitHubAppFallbacks(fallback *GitHubAppCo
 	// Fallback for safe-outputs (safe-outputs.github-app / safe-outputs.github-token)
 	if outputs := d.outputs; outputs != nil && !outputs.TokenBroker && topLevelFallbackNeeded(outputs.GitHubApp, outputs.GitHubToken) {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for safe-outputs")
-		outputs.GitHubApp = fallback
+		resolved := *outputs
+		resolved.GitHubApp = fallback
+		d.outputs = &resolved
 	}
 
 	// Fallback for checkout configs (checkout.github-app / checkout.github-token per entry)
-	for _, cfg := range d.checkouts {
+	d.checkouts = slices.Clone(d.checkouts)
+	for i, cfg := range d.checkouts {
 		if topLevelFallbackNeeded(cfg.GitHubApp, cfg.GitHubToken) {
 			workflowGitHubAppLog.Print("Applying top-level github-app fallback for checkout")
-			cfg.GitHubApp = fallback
+			resolved := *cfg
+			resolved.GitHubApp = fallback
+			d.checkouts[i] = &resolved
 		}
 	}
 

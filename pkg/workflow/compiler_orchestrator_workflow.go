@@ -351,7 +351,6 @@ type resolutionResults struct {
 
 func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowData {
 	if d := r.defaults; d != nil {
-		data.Concurrency = d.concurrency
 		data.ConcurrencyJobDiscriminator = d.discriminator
 		data.RunName = d.runName
 		data.TimeoutMinutes = d.timeout
@@ -362,6 +361,8 @@ func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowD
 		data.Checkout.Entries = d.checkouts
 		data.Triggers.ActivationCredentials = d.activation
 		data.TokenBroker = d.broker
+		// Bot isolation depends on the effective safe-output credentials.
+		data.Concurrency = GenerateConcurrencyConfig(data, d.commandGenerated)
 		return data
 	}
 	if result := r.safeOutputs; result != nil {

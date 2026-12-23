@@ -26,17 +26,18 @@ import (
 var toolsLog = logger.New("workflow:tools")
 
 type resolvedDefaults struct {
-	concurrency, discriminator string
-	runName, timeout, runsOn   string
-	permissions                *Permissions
-	tools                      *ToolsConfig
-	outputs                    *SafeOutputsConfig
-	checkouts                  []*CheckoutConfig
-	activation                 activationcredentials.Config
-	broker                     tokenbroker.Resolved
+	commandGenerated         bool
+	discriminator            string
+	runName, timeout, runsOn string
+	permissions              *Permissions
+	tools                    *ToolsConfig
+	outputs                  *SafeOutputsConfig
+	checkouts                []*CheckoutConfig
+	activation               activationcredentials.Config
+	broker                   tokenbroker.Resolved
 }
 
-// applyDefaults takes ownership of the merged sections after command lowering.
+// applyDefaults resolves shared settings after command lowering.
 func applyDefaults(ctx *workflowBuildContext, commandGenerated bool) (*resolvedDefaults, error) {
 	data := ctx.workflowData
 	cfg, err := decodeSection(ctx.frontmatter.Frontmatter, "token-broker", tokenbroker.Decode)
@@ -44,11 +45,16 @@ func applyDefaults(ctx *workflowBuildContext, commandGenerated bool) (*resolvedD
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	d := &resolvedDefaults{
-		discriminator: data.ConcurrencyJobDiscriminator,
-		runName:       data.RunName, timeout: data.TimeoutMinutes, runsOn: data.RunsOn,
-		permissions: data.Permissions, tools: data.EffectiveTools(),
-		outputs: data.SafeOutputs, checkouts: data.Checkout.Entries,
-		activation: data.Triggers.ActivationCredentials,
+		commandGenerated: commandGenerated,
+		discriminator:    data.ConcurrencyJobDiscriminator,
+		runName:          data.RunName,
+		timeout:          data.TimeoutMinutes,
+		runsOn:           data.RunsOn,
+		permissions:      data.Permissions,
+		tools:            toolsForDefaults(data.EffectiveTools()),
+		outputs:          data.SafeOutputs,
+		checkouts:        data.Checkout.Entries,
+		activation:       data.Triggers.ActivationCredentials,
 	}
 	if d.discriminator == "" {
 		d.discriminator = resolveImportedConcurrencyJobDiscriminator(ctx.engineSetup.importsResult.Frontmatters)
@@ -73,11 +79,28 @@ func applyDefaults(ctx *workflowBuildContext, commandGenerated bool) (*resolvedD
 	}
 	// Only a declared GitHub tool inherits the App, not the implicit read-only tool.
 	d.applyTopLevelGitHubAppFallbacks(data.GitHubApp)
-	// Bot isolation depends on the effective safe-output credentials.
-	d.concurrency = GenerateConcurrencyConfig(data, commandGenerated)
-	d.broker = tokenbroker.Resolve(cfg, d.tools.GitHub != nil && d.tools.GitHub.TokenBroker, usesTokenBrokerSafeOutputs(data))
+	d.broker = tokenbroker.Resolve(cfg, d.tools.GitHub != nil && d.tools.GitHub.TokenBroker, d.outputs != nil && d.outputs.TokenBroker)
 	applyToolsDefaults(d.tools, d.outputs, isSandboxEnabled(&data.Sandbox, &data.Network))
 	return d, nil
+}
+
+// Only GitHub, Bash and the refusal sets can be edited by tool defaults.
+func toolsForDefaults(src *ToolsConfig) *ToolsConfig {
+	t := *src
+	t.Disabled = maps.Clone(src.Disabled)
+	t.ExplicitlyDisabledTools = maps.Clone(src.ExplicitlyDisabledTools)
+	if src.GitHub != nil {
+		g := *src.GitHub
+		g.Allowed = slices.Clone(g.Allowed)
+		g.Toolset = slices.Clone(g.Toolset)
+		t.GitHub = &g
+	}
+	if src.Bash != nil {
+		b := *src.Bash
+		b.AllowedCommands = slices.Clone(b.AllowedCommands)
+		t.Bash = &b
+	}
+	return &t
 }
 
 func isToolExplicitlyFalse(value any) bool {

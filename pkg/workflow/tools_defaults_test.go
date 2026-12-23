@@ -56,7 +56,8 @@ func TestEffectiveGitHubTools(t *testing.T) {
 		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 	}
 	resolveTestDefaults(t, data)
-	require.Same(t, tools, data.Tools)
+	require.False(t, tools.DefaultsApplied)
+	require.True(t, data.Tools.DefaultsApplied)
 	require.Equal(t, map[string]any{"mode": "remote", "read-only": false}, data.Tools.ToMap()["github"])
 	compiler.dryRun = true
 	dry := compiler.standaloneSteps().dryRunWorkflowData(data)
@@ -283,9 +284,19 @@ func TestEffectiveGitHubAppFallbackDoesNotInheritPermissions(t *testing.T) {
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}", Permissions: permissions}
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": true})}
 	data.GitHubApp = app
+	tools := data.Tools
+	outputs := &SafeOutputsConfig{}
+	checkouts := []*CheckoutConfig{{}}
+	data.SafeOutputs = outputs
+	data.Checkout.Entries = checkouts
 
 	resolveTestDefaults(t, data)
 
+	require.Nil(t, tools.GitHub.GitHubApp)
+	require.Nil(t, outputs.GitHubApp)
+	require.Nil(t, checkouts[0].GitHubApp)
+	require.Same(t, app, data.SafeOutputs.GitHubApp)
+	require.Same(t, app, data.Checkout.Entries[0].GitHubApp)
 	require.Equal(t, app.AppID, data.Tools.GitHub.GitHubApp.AppID)
 	require.Empty(t, data.Tools.GitHub.GitHubApp.Permissions)
 	require.Equal(t, "write", app.Permissions["issues"])
