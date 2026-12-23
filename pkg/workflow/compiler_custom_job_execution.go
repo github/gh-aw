@@ -179,6 +179,8 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		}
 
 		if defaults {
+			// Only the scaffold builders above reserve slots. Their positions start
+			// after setupSteps and end at or before the current scaffold boundary.
 			scaffold = isolateCustomScaffold(scaffold, result.stepSlots, len(result.steps), container)
 		}
 		result.steps = append(result.steps, scaffold...)
