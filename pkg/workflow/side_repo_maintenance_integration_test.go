@@ -106,7 +106,8 @@ This workflow operates on a separate repository.
 		"generated workflow should include cache restore step for activity_report logs")
 	assert.Contains(t, contentStr, "Save activity report logs cache",
 		"generated workflow should include cache save step for activity_report logs")
-	assert.Contains(t, contentStr, "if: ${{ always() }}",
+	save := lockStep(t, lockJobs(t, contentStr)["activity_report"], "name", "Save activity report logs cache")
+	assert.Equal(t, "always()", save["if"],
 		"generated workflow should save activity_report logs cache even if report generation fails")
 	assert.Contains(t, contentStr, "steps.activity_report_logs_cache.outputs.cache-primary-key",
 		"generated workflow should save activity_report logs using the cache primary key")
