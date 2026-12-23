@@ -15,6 +15,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/assert"
@@ -632,7 +633,7 @@ func containerPinNormalOutput(output string) string {
 }
 
 func TestUpdateContainerPins_BuiltinImagesUseCompilerPins(t *testing.T) {
-	const builtinImage = "ghcr.io/github/gh-aw-mcpg:v0.5.10"
+	const builtinImage = constants.DefaultMCPGatewayContainer + ":" + string(constants.DefaultMCPGatewayVersion)
 	const otherImage = "ghcr.io/example/tool:1.0"
 	embedded, ok := actionpins.GetContainerPin(builtinImage)
 	require.True(t, ok, "test requires an embedded compiler pin for %s", builtinImage)

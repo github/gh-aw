@@ -1580,12 +1580,11 @@ upgrade-downstream-repos:
 		export GIT_CONFIG_COUNT=$$((count + 1)); \
 		git init -q "$$work_dir/rollout"; \
 		cd "$$work_dir/rollout"; \
-		failed=(); \
-		for repo in gh-aw-test gh-aw-security gh-aw-wizard gh-aw-workshop repotown cracktro gh-cao; do \
-			"$$binary" upgrade --repo "githubnext/$$repo" --skip-extension-upgrade --yes --create-pull-request --auto-merge || \
-				failed+=("githubnext/$$repo"); \
-		done; \
-		if (( $${#failed[@]} )); then printf "Upgrade failed for: %s\n" "$${failed[*]}" >&2; exit 1; fi'
+		for repo in gh-aw-test gh-aw-security gh-aw-wizard gh-aw-workshop repotown; do \
+			"$$binary" upgrade --repo "githubnext/$$repo" --skip-extension-upgrade --yes --create-pull-request --auto-merge || { \
+				printf "Upgrade failed for: githubnext/%s\n" "$$repo" >&2; exit 1; \
+			}; \
+		done'
 
 # Compile workflows under pkg/cli/workflows
 .PHONY: compile-cli-workflows
