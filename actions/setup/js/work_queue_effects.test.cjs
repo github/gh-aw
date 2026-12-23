@@ -655,6 +655,12 @@ describe("work_queue_effects REST gate", () => {
       }, pullRequest({}));
     });
 
+    it("lets a repository-only selector authorize any write in its repository", async () => {
+      await inClaimExecution(async x => {
+        const label = { names: ["rest", "issues", "createLabel"], url: "/repos/owner/repo/labels", body: { name: "stale" } };
+        expect((await boundGate(x, [{ repository: SCENARIO_REPOSITORY }], label)).targets).toEqual([repository]);
+      }, pullRequest({}));
+    });
     it.each([
       ["another Pull Request", [{ ...selector, number: "8" }], comment, "effect target lies outside the Work effect_contract targets"],
       ["a repository-level write", [selector], { names: ["rest", "issues", "createLabel"], url: "/repos/owner/repo/labels", body: { name: "stale" } }, "effect target lies outside the Work effect_contract targets"],
