@@ -16,6 +16,9 @@ func shared(w *WorkflowData, fallback bool) {
 	m := w.Tools
 	clear(m) // want "return a result"
 	labels := w.Labels
+	_ = append(w.Labels, "new") // want "return a result"
+	_ = append(labels, "new")   // want "return a result"
+	_ = append([]string(nil), labels...)
 	_ = append(labels[:0], "new") // want "return a result"
 }
 

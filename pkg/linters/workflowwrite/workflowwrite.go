@@ -177,7 +177,7 @@ func destinations(info *types.Info, n ast.Node, mutators map[*types.Func][]int) 
 				case "delete", "clear", "copy":
 					return x.Args[:1]
 				case "append":
-					if _, ok := ast.Unparen(x.Args[0]).(*ast.SliceExpr); ok && len(x.Args) > 1 {
+					if len(x.Args) > 1 {
 						return x.Args[:1]
 					}
 				}
