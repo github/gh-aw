@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -63,18 +65,27 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 	return strings.Join(result, "\n")
 }
 
+func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
+	if action, ok := step.(actions.ActionStep); ok {
+		const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
+		for _, prefix := range unverifiedCreatorActionPrefixes {
+			if strings.HasPrefix(action.Uses, prefix) && !strings.Contains(action.Before["uses"], annotation) {
+				before := make(map[string]string)
+				maps.Copy(before, action.Before)
+				before["uses"] = strings.TrimPrefix(before["uses"]+"\n"+annotation, "\n")
+				action.Before = before
+				return actions.RenderStep(action, fields)
+			}
+		}
+	}
+	return actions.RenderStep(step, fields)
+}
+
 // ConvertStepToYAML converts a step map to YAML string with proper indentation.
 // This is a shared utility function used by all engines and the compiler.
 func ConvertStepToYAML(stepMap map[string]any) (string, error) {
-	return convertStepToYAML(stepMap, nil)
-}
-
-func convertStepToYAML(stepMap map[string]any, fieldOrder []string) (string, error) {
 	stepConversionLog.Printf("Converting step to YAML: fields=%d", len(stepMap))
-	if len(fieldOrder) == 0 {
-		fieldOrder = constants.PriorityStepFields
-	}
-	orderedStep := OrderMapFields(stepMap, fieldOrder)
+	orderedStep := OrderMapFields(stepMap, constants.PriorityStepFields)
 
 	// Wrap in array for step list format and marshal with proper options
 	yamlBytes, err := marshalYAMLWithOptions([]yaml.MapSlice{orderedStep}, DefaultMarshalOptions...)

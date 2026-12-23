@@ -111,7 +111,7 @@ func overprovisionedSecretsDiagnostics(ctx context.Context, input Input) ([]Diag
 			}
 			diagnostics = append(diagnostics, inheritDiagnostic("jobs."+string(job.ID)+".secrets", job.Uses))
 		}
-		root, err := actions.Lower(input.Workflow)
+		root, err := actions.WorkflowForInspection(input.Workflow)
 		if err != nil {
 			return diagnostics, errors.New("overprovisioned-secrets cannot lower the Actions AST; correct the workflow before linting")
 		}

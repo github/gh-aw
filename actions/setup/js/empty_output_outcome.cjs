@@ -194,6 +194,7 @@ function hasFailedFinalResult(events) {
  *   driverExitSignal?: string,
  *   retryCount: number,
  *   engineErrorType?: string,
+ *   modelRoutingFailureCode?: string,
  *   details?: string
  * }}
  */
@@ -303,6 +304,10 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
       permissionDenials += data.permissionDenials.length;
     }
   }
+  // AWF routes the main agent before it starts the agent container, so a recorded routing
+  // failure means the exit code is AWF's own and no engine driver ran.
+  const routingFailure = events.find(event => event.type === "firewall.model_routing" && event.provenance.component === "firewall" && event.provenance.phase === "agent" && event.data?.stage === "failure")?.data;
+  const modelRoutingFailureCode = typeof routingFailure?.code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(routingFailure.code) ? routingFailure.code : undefined;
   let agentNotStarted = false;
   for (const relativePath of ["agent_execution.json", "usage/agent/execution.json"]) {
     const evidence = readCompletionEvidence(rootDir, relativePath);
@@ -322,7 +327,7 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
           execution.run_attempt > 0 &&
           (runId === undefined || String(execution.run_id) === String(runId)) &&
           (runAttempt === undefined || String(execution.run_attempt) === runAttempt) &&
-          driverExitCode === undefined &&
+          (driverExitCode === undefined || modelRoutingFailureCode !== undefined) &&
           !events.some(event => event.provenance.component === "agent");
       } catch {
         diagnostics.add("Agent execution state could not be read.");
@@ -333,6 +338,7 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
     break;
   }
   if (agentNotStarted) reason = "agent_startup_failure";
+  if (agentNotStarted && modelRoutingFailureCode) diagnostics.add(`AWF model routing failed before the agent started: ${modelRoutingFailureCode}`);
   const redactedLines = [];
   for (const event of iterateJsonlEvents(stdio)) {
     const ending = event.rawLine.endsWith("\r\n") ? "\r\n" : event.rawLine.endsWith("\n") ? "\n" : "";
@@ -493,6 +499,7 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
     ...(driverExitSignal ? { driverExitSignal } : {}),
     retryCount,
     ...(engineErrorType ? { engineErrorType } : {}),
+    ...(agentNotStarted && modelRoutingFailureCode ? { modelRoutingFailureCode } : {}),
     ...(sanitized ? { details: sanitized } : {}),
   };
 }

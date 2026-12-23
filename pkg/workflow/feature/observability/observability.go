@@ -17,13 +17,14 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 )
 
 var log = logger.New("workflow:observability")
 
 var sentryEndpointExpressionPattern = actionslanguageservice.ReferencePattern(true, false, func(path []string) []string {
-	if len(path) != 2 || !referenceHasPrefix(path, []string{"secrets", constants.OTELSentryEndpointSecretName}) {
+	if len(path) != 2 || !conditions.ReferenceHasPrefix(path, []string{"secrets", constants.OTELSentryEndpointSecretName}) {
 		return nil
 	}
 	return []string{}

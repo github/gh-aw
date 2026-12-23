@@ -51,32 +51,33 @@ Never use GitHub Agent Finder (`agentfinder.github.com`) or other remote skill d
 
 Paths below are relative to `.github/skills/`; load only the matching `SKILL.md`.
 
-| Task | Skill directory |
+|Task|Skill directory|
 |---|---|
-| Workflow create/update/debug/upgrade | `agentic-workflows` |
-| Repo Factory bootstrap (interactive/auto) | `agentic-workflows`, then `.github/aw/repo-factory.md` |
-| Work queue health/debug | `.github/aw/debug-work-queue.md` |
-| Choose an agentic engine and inference | `agentic-engine` |
-| Engineering conventions and validation commands | `developer` |
-| Code organization, WASM stubs, string patterns | `developer-code-organization` |
-| Template injection, shell safety, supply chain | `developer-security` |
-| Compiler, validation, safe outputs, schemas, MCP logs | `developer-internals` |
-| Integrate a grader: JavaScript, Go, tests, spec, references | `grader-integration` |
-| Declarative engines | `custom-engine-implementation` |
-| Releases, breaking CLI changes, firewall logs | `developer-release` |
-| Error handling/recovery | `error-recovery-patterns` |
-| GitHub MCP usage | `github-mcp-server` |
-| Issue/PR/workflow/discussion/label queries | matching `github-*-query` |
-| Stable release notes and Astro blog posts | `release-notes` |
-| Verify or merge Dependabot npm updates through 1ES | `dependabot-1es` |
-| Workflow review: compile/scans/audit/optimization | `review-agentic-workflows` |
-| Documentation | `documentation` |
-| Issue/comment/review Markdown | `issue-markdown` |
-| Docs-site layout, spacing, colour, navigation | `docs-design` |
-| Cracktro talk deck (`docs/public/cracktro/`) | `cracktro-setup` |
-| Git/gh checkout operations: credentials, sparse/shallow, credential-free MCP | `checkout-credential-review` |
-| Canvas extensions: actions, inputs, rendering, state, themes | `create-canvas` |
-| Instruction/skill wording and 8,000-byte prefix packing | `prompt-token-efficiency` |
+|Workflow create/update/debug/upgrade|`agentic-workflows`|
+|Repo Factory bootstrap (interactive/auto)|`agentic-workflows`, then `.github/aw/repo-factory.md`|
+|Work queue health/debug|`.github/aw/debug-work-queue.md`|
+|Migrate a workflow to the work queue|`migrate-to-work-queue`|
+|Choose an agentic engine and inference|`agentic-engine`|
+|Engineering conventions and validation commands|`developer`|
+|Code organization, WASM stubs, string patterns|`developer-code-organization`|
+|Template injection, shell safety, supply chain|`developer-security`|
+|Compiler, validation, safe outputs, schemas, MCP logs|`developer-internals`|
+|Integrate a grader: JavaScript, Go, tests, spec, references|`grader-integration`|
+|Declarative engines|`custom-engine-implementation`|
+|Releases, breaking CLI changes, firewall logs|`developer-release`|
+|Error handling/recovery|`error-recovery-patterns`|
+|GitHub MCP usage|`github-mcp-server`|
+|Issue/PR/workflow/discussion/label queries|matching `github-*-query`|
+|Stable release notes and Astro blog posts|`release-notes`|
+|Verify or merge Dependabot npm updates through 1ES|`dependabot-1es`|
+|Workflow review: compile/scans/audit/optimization|`review-agentic-workflows`|
+|Documentation|`documentation`|
+|Issue/comment/review Markdown|`issue-markdown`|
+|Docs-site layout, spacing, colour, navigation|`docs-design`|
+|Cracktro talk deck (`docs/public/cracktro/`)|`cracktro-setup`|
+|Git/gh checkout operations: credentials, sparse/shallow, credential-free MCP|`checkout-credential-review`|
+|Canvas extensions: actions, inputs, rendering, state, themes|`create-canvas`|
+|Instruction/skill wording and 8,000-byte prefix packing|`prompt-token-efficiency`|
 
 ## Debugging and logging
 

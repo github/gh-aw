@@ -102,7 +102,7 @@ func (c *needsChecker) index(ctx context.Context, input Input) error {
 		}
 		return nil
 	}
-	root, err := actions.Lower(input.Workflow)
+	root, err := actions.WorkflowForInspection(input.Workflow)
 	if err != nil {
 		return errors.New("needs-consistency requires a valid Actions graph; correct job dependencies and output bindings before linting")
 	}

@@ -74,6 +74,7 @@ type WorkflowRun struct {
 	Status              string              `json:"status"`
 	Conclusion          string              `json:"conclusion"`
 	WorkflowName        string              `json:"workflowName"`
+	WorkflowDatabaseID  int64               `json:"workflowDatabaseId,omitempty"`
 	WorkflowPath        string              `json:"workflowPath"` // Workflow file path (e.g., .github/workflows/copilot-swe-agent.yml)
 	CreatedAt           time.Time           `json:"createdAt"`
 	StartedAt           time.Time           `json:"startedAt"`

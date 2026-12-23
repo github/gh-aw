@@ -50,7 +50,7 @@ imports:
   - shared/otlp.md
   - shared/pr-diff-data-fetch.md
 skills:
-  - andypitcher/ponytail-sec/skills/ponytail-sec@8121d33a681f0638f97da2f9fffbed83da0ec76c
+  - andypitcher/ponytail-sec/skills/ponytail-sec@067f37398ac6114c15fb56bee1523560f65a90d6
 # No shared prefetch cache: cached diffs are keyed by head only, so this
 # security reviewer always fetches fresh data and verifies it below.
 pre-agent-steps:

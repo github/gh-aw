@@ -1,0 +1,118 @@
+package actions
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"go.yaml.in/yaml/v3"
+)
+
+// RenderStep writes a lowered compiler step. Keep the semantic maps intact for
+// reference checks and token binding; order and comments belong only to emission.
+func RenderStep(step Step, fields map[string]any) (string, error) {
+	opts, err := options(step)
+	if err != nil {
+		return "", err
+	}
+	action, _ := step.(ActionStep)
+	run, _ := step.(RunStep)
+	node := &yaml.Node{Kind: yaml.MappingNode, HeadComment: opts.Comment}
+	for _, key := range orderedKeys(fields, constants.PriorityStepFields) {
+		value := fields[key]
+		child := &yaml.Node{}
+		switch key {
+		case "env", "with":
+			order := opts.envOrder
+			if key == "with" {
+				order = action.withOrder
+			}
+			entries, ok := value.(map[string]any)
+			if !ok {
+				return "", fmt.Errorf("step %s must be a mapping", key)
+			}
+			child.Kind = yaml.MappingNode
+			for _, name := range orderedKeys(entries, order) {
+				entry, err := stepScalar(entries[name], key == "env")
+				if err != nil {
+					return "", err
+				}
+				addStepField(child, name, entry, opts.Before[key+"."+name])
+			}
+		default:
+			var comment string
+			switch key {
+			case "uses":
+				value, comment, _ = strings.Cut(action.Uses, " # ")
+			case "if":
+				condition, ok := value.(string)
+				if !ok {
+					return "", errors.New("step condition must be a string")
+				}
+				value = conditions.StripExpressionWrapper(condition)
+			case "run":
+				comment = run.RunComment
+			}
+			if strings.ContainsAny(comment, "\r\n") {
+				return "", fmt.Errorf("step %s comment must be a single line", key)
+			}
+			child, err = stepScalar(value, false)
+			if err != nil {
+				return "", err
+			}
+			child.LineComment = comment
+		}
+		addStepField(node, key, child, opts.Before[key])
+	}
+	var out strings.Builder
+	encoder := yaml.NewEncoder(&out)
+	encoder.SetIndent(2)
+	if err := encoder.Encode([]*yaml.Node{node}); err != nil {
+		return "", fmt.Errorf("encoding generated step: %w", err)
+	}
+	return indentStep(out.String()), nil
+}
+
+func indentStep(text string) string {
+	var out strings.Builder
+	for line := range strings.Lines(text) {
+		if line != "\n" {
+			out.WriteString("      ")
+		}
+		out.WriteString(line)
+	}
+	return out.String()
+}
+
+func orderedKeys(fields map[string]any, order []string) []string {
+	remaining := maps.Clone(fields)
+	keys := make([]string, 0, len(fields))
+	for _, key := range order {
+		if _, exists := remaining[key]; exists {
+			keys = append(keys, key)
+			delete(remaining, key)
+		}
+	}
+	return append(keys, sortedKeys(remaining)...)
+}
+
+func addStepField(parent *yaml.Node, key string, value *yaml.Node, comment string) {
+	name := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key, HeadComment: comment}
+	parent.Content = append(parent.Content, name, value)
+}
+
+func stepScalar(value any, env bool) (*yaml.Node, error) {
+	var node yaml.Node
+	if err := node.Encode(value); err != nil {
+		return nil, fmt.Errorf("encoding step value: %w", err)
+	}
+	if text, ok := value.(string); ok && !strings.Contains(text, "\n") {
+		if env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
+			node.Style = yaml.DoubleQuotedStyle
+		}
+	}
+	return &node, nil
+}
