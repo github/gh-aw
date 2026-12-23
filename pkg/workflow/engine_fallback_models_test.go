@@ -98,6 +98,9 @@ func TestCodexAzureOIDCFallbackStillRequiresAnthropicKey(t *testing.T) {
 	env := map[string]string{}
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	require.Contains(t, env, "ANTHROPIC_API_KEY")
+	steps := buildFallbackProviderValidationSteps(data)
+	require.Len(t, steps, 1)
+	require.Equal(t, "validate-fallback-anthropic", steps[0].id)
 }
 
 func TestEngineFallbackModelsValidation(t *testing.T) {

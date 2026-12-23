@@ -121,8 +121,7 @@ func fallbackProviderSecretNames(input engineInput) []string {
 	data := engineSettings(input)
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && anthropicUsesOIDC(data) ||
-			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
+		if fallbackUsesOIDC(data, provider) {
 			continue
 		}
 		names = append(names, llmProviderSecretNames(provider)...)
@@ -132,8 +131,7 @@ func fallbackProviderSecretNames(input engineInput) []string {
 
 func applyFallbackProviderEnv(env map[string]string, data *EngineRun) {
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && anthropicUsesOIDC(data) ||
-			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
+		if fallbackUsesOIDC(data, provider) {
 			continue
 		}
 		for _, name := range llmProviderSecretNames(provider) {
@@ -145,15 +143,17 @@ func applyFallbackProviderEnv(env map[string]string, data *EngineRun) {
 	}
 }
 
-func usesOIDCForOpenAI(data *EngineRun) bool {
+func fallbackUsesOIDC(data *EngineRun, provider LLMProvider) bool {
 	if data == nil || data.EngineConfig() == nil {
 		return false
 	}
 	switch data.EngineConfig().ID {
+	case "claude":
+		return provider == LLMProviderAnthropic && anthropicUsesOIDC(data)
 	case "codex":
-		return isCodexAzureOIDC(data) || isCodexOpenAIWIF(data)
+		return provider == LLMProviderOpenAI && (isCodexAzureOIDC(data) || isCodexOpenAIWIF(data))
 	case "pi":
-		return isPiAzureOIDC(data)
+		return provider == LLMProviderOpenAI && isPiAzureOIDC(data)
 	default:
 		return false
 	}
@@ -176,7 +176,7 @@ func buildFallbackProviderValidationSteps(data *WorkflowData) []fallbackValidati
 	var steps []fallbackValidationStep
 	for _, provider := range providers[1:] {
 		if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(data) ||
-			provider == LLMProviderAnthropic && anthropicUsesOIDC(data) {
+			provider == LLMProviderAnthropic && fallbackUsesOIDC(workflowEngineSettings(data), provider) {
 			continue
 		}
 		id := fallbackProviderValidationStepID(provider)
