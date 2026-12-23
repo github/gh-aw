@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +22,14 @@ func TestFailureSignalsForRun(t *testing.T) {
 	t.Parallel()
 	pr := ProcessedRun{
 		Run: WorkflowRun{Conclusion: "failure"},
+		DependencyEvidence: []AuditDependencyObservation{{
+			Status: "classified",
+			Diagnostic: &workflow.RuntimeDiagnosticClassifier{
+				Tool:      workflow.RuntimeDiagnosticToolNPM,
+				Operation: workflow.RuntimeDiagnosticOperationCI,
+				Category:  workflow.RuntimeDiagnosticCategoryDependencyResolution,
+			},
+		}},
 		JobDetails: []JobInfoWithDuration{
 			{JobInfo: JobInfo{Name: "Agent", Conclusion: "success"}},
 			{JobInfo: JobInfo{Name: "Safe Outputs", Conclusion: "failure", Steps: []JobStep{
@@ -40,6 +49,7 @@ func TestFailureSignalsForRun(t *testing.T) {
 	signals := failureSignalsForRun(pr)
 	assert.Equal(t, []FailureSignal{
 		{Kind: "blocked_domain", Value: "blocked.example"},
+		{Kind: "dependency_diagnostic", Value: `"npm"/"ci"/"dependency-resolution"/""`},
 		{Kind: "failed_job", Value: "setup", Job: "setup"},
 		{Kind: "failed_step", Value: `"safe_outputs"/"Create issue"`, Job: "safe_outputs", Step: "Create issue"},
 		{Kind: "mcp_failure", Value: "github"},

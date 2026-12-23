@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -74,7 +76,64 @@ func collectHealthRepresentativeJobs(run WorkflowRun, collection *HealthCollecti
 			}
 		}
 	}
+	if healthDependencyEvidenceCandidate(jobs.details) {
+		collectHealthDependencyEvidence(run, collection)
+	}
 	return nil
+}
+
+func healthDependencyEvidenceCandidate(jobs []JobInfoWithDuration) bool {
+	for _, job := range jobs {
+		text := strings.ToLower(job.Name)
+		for _, step := range job.Steps {
+			if step.Conclusion != "failure" && step.Conclusion != "cancelled" {
+				continue
+			}
+			text += " " + strings.ToLower(step.Name)
+		}
+		if strings.Contains(text, "npm") ||
+			strings.Contains(text, "uv ") ||
+			strings.Contains(text, "uv-") ||
+			strings.HasSuffix(text, " uv") ||
+			strings.Contains(text, "nuget") ||
+			strings.Contains(text, "dotnet") ||
+			strings.Contains(text, "pip ") ||
+			strings.Contains(text, "pip-") ||
+			strings.Contains(text, "pnpm") ||
+			strings.Contains(text, "yarn") {
+			return true
+		}
+	}
+	return false
+}
+
+func collectHealthDependencyEvidence(run WorkflowRun, collection *HealthCollection) {
+	repository := strings.TrimSpace(run.Repository)
+	if repository == "" {
+		repository = strings.TrimSpace(collection.repoOverride)
+	}
+	owner, repo, ok := strings.Cut(repository, "/")
+	if !ok || owner == "" || repo == "" {
+		return
+	}
+	host := strings.TrimSpace(collection.Host)
+	if host == "" {
+		host = "github.com"
+	}
+	cfg := AuditDependencyEvidenceConfig{
+		Hostname: host, Owner: owner, Repo: repo,
+		RunID: run.DatabaseID, Attempt: run.Attempt,
+	}
+	observations, err := collectAuditDependencyEvidence(collection.context(), cfg, func(_ context.Context, endpoint string, _ int) ([]byte, error) {
+		return healthAPI(collection, endpoint)
+	})
+	if err != nil || len(observations) == 0 {
+		return
+	}
+	if collection.DependencyEvidence == nil {
+		collection.DependencyEvidence = make(map[int64][]AuditDependencyObservation)
+	}
+	collection.DependencyEvidence[run.DatabaseID] = normalizeAuditDependencyEvidence(observations)
 }
 
 func appendHealthJobPage(endpoint string, page int, jobs *healthJobs, collection *HealthCollection) error {

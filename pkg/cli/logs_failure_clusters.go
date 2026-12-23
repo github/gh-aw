@@ -129,6 +129,10 @@ func failureSignalsForRun(pr ProcessedRun) []FailureSignal {
 	for _, data := range pr.MissingData {
 		add("missing_data", data.DataType)
 	}
+	signals = append(signals, dependencyEvidenceFailureSignals(pr.DependencyEvidence)...)
+	if pr.cachedAudit != nil && pr.cachedAudit.DependencyEvidence != nil {
+		signals = append(signals, dependencyEvidenceFailureSignals(normalizeAuditDependencyEvidence(*pr.cachedAudit.DependencyEvidence))...)
+	}
 	if pr.FirewallAnalysis != nil {
 		for domain, stats := range pr.FirewallAnalysis.RequestsByDomain {
 			if stats.Blocked > 0 {
@@ -142,6 +146,28 @@ func failureSignalsForRun(pr ProcessedRun) []FailureSignal {
 
 func compareFailureSignals(a, b FailureSignal) int {
 	return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Value, b.Value))
+}
+
+func dependencyEvidenceFailureSignals(observations []AuditDependencyObservation) []FailureSignal {
+	signals := make([]FailureSignal, 0, len(observations))
+	for _, observation := range observations {
+		if observation.Status == "classified" && observation.Diagnostic != nil {
+			diagnostic := observation.Diagnostic
+			value := failureClusterKey(
+				string(diagnostic.Tool),
+				string(diagnostic.Operation),
+				string(diagnostic.Category),
+				string(diagnostic.NativeCode),
+			)
+			signals = append(signals, enrichFailureSignal(FailureSignal{Kind: "dependency_diagnostic", Value: value}))
+		} else if observation.Status == "unsupported" {
+			signals = append(signals, enrichFailureSignal(FailureSignal{
+				Kind: "dependency_unsupported", Value: string(observation.UnsupportedTool),
+			}))
+		}
+	}
+	slices.SortFunc(signals, compareFailureSignals)
+	return slices.Compact(signals)
 }
 
 func isClusterFailureConclusion(conclusion string) bool {
