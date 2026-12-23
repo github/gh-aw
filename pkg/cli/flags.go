@@ -45,6 +45,9 @@ func (v durationTimeoutValue) Set(value string) error {
 	if minutes, err := parseTimeoutMinutes(value); err == nil {
 		value = strconv.FormatInt(minutes, 10) + "m"
 	}
+	if _, err := time.ParseDuration(value); err != nil {
+		return err
+	}
 	return v.Value.Set(value)
 }
 

@@ -164,10 +164,6 @@ func cleanupLogsOutputDir(opts LogsDownloadOptions) error {
 	return nil
 }
 
-func buildLogsDownloadContext(ctx context.Context, timeoutMinutes, timeoutSeconds int, verbose bool) (context.Context, context.CancelFunc, time.Time, time.Duration) {
-	return buildLogsDurationContext(ctx, logsTimeoutDuration(0, timeoutMinutes, timeoutSeconds), verbose)
-}
-
 func logsTimeoutDuration(duration time.Duration, minutes, seconds int) time.Duration {
 	if duration == 0 {
 		duration = time.Duration(minutes) * time.Minute

@@ -20,10 +20,6 @@ type lifecycleAPIBudgetKey struct{}
 type lifecycleLogsBudgetKey struct{}
 type lifecycleNetworkContextKey struct{}
 
-func lifecycleLogsContext(ctx context.Context, minutes, seconds, maxRequests int) (context.Context, context.CancelFunc) {
-	return lifecycleLogsDurationContext(ctx, logsTimeoutDuration(0, minutes, seconds), maxRequests)
-}
-
 func lifecycleLogsDurationContext(ctx context.Context, duration time.Duration, maxRequests int) (context.Context, context.CancelFunc) {
 	active, cancel, _, _ := buildLogsDurationContext(ctx, duration, false)
 	if cancel != nil {

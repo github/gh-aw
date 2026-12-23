@@ -75,6 +75,11 @@ func TestMinuteTimeoutFlags(t *testing.T) {
 					got, err := cmd.Flags().GetDuration("timeout")
 					require.NoError(t, err)
 					assert.Equal(t, command.defaultValue, got, "invalid input must not change the default")
+					require.NoError(t, cmd.Flags().Set("timeout", "90s"))
+					require.Error(t, cmd.Flags().Set("timeout", input))
+					got, err = cmd.Flags().GetDuration("timeout")
+					require.NoError(t, err)
+					assert.Equal(t, 90*time.Second, got, "invalid input must not change a previously set value")
 				})
 			}
 		})
