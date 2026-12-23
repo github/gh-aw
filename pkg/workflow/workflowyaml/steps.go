@@ -40,7 +40,7 @@ func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
 }
 
 func writeSharedStep(b *strings.Builder, step actions.ActionStep) {
-	fields, err := actions.LowerStep(step, "", nil)
+	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
 	if err != nil {
 		panic("BUG: invalid shared workflow step: " + err.Error())
 	}
