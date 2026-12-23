@@ -24,11 +24,12 @@ func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID
 	var steps []string
 	var tokens appTokenOrigins
 	prefix := artifacts.prefix
-	steps = append(steps, buildAgentOutputDownloadSteps(prefix, refs.StrictPin)...)
+	inputs := buildAgentOutputDownloadSteps(prefix, refs.StrictPin)
 	if artifacts.detection {
-		steps = append(steps, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
+		inputs = append(inputs, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
 	}
-	downloads := generatedAt(len(steps), buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
+	inputs = append(inputs, buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
+	downloads := generatedAt(0, inputs...)
 	ledgerDir := dailyAICRepoMemoryDir(entry)
 	hydrationDir := dailyAICLedgerHydrationDir(entry)
 	if entry.GitHubAppForRead() != nil {

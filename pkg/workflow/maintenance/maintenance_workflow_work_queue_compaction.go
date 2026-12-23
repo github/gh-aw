@@ -26,21 +26,21 @@ func buildMaintenanceWorkQueueCompactionJobs(ctx context.Context, opts buildMain
 `)
 	workflowyaml.WriteConditionalActionsCheckoutStep(&b, opts.actionMode, opts.resolver)
 	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	var env []string
+	var env []workflowyaml.WorkQueueEnv
 	if opts.workQueuePolicy != "" {
 		env = append(env,
-			"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
-			"          GH_AW_WORKFLOW_ID: \"agentics-maintenance\"\n",
+			workflowyaml.WorkQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
+			workflowyaml.WorkQueueEnv{Key: "GH_AW_WORKFLOW_ID", Value: "agentics-maintenance"},
 		)
 		env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(opts.workQueuePolicy)...)
 	}
-	b.WriteString(strings.Join(workflowyaml.WorkQueueStep{
+	workflowyaml.WorkQueueStep{
 		Name:    "Reconcile and checkpoint work queue",
 		Uses:    actionrefs.CachedPin("actions/github-script", opts.resolver),
 		Token:   workflowyaml.WorkQueueDefaultToken,
 		Env:     env,
 		Step:    "maintain",
 		Options: "{ projectIssues: true }",
-	}.Lines(), ""))
+	}.WriteToWorkflow(&b)
 	return b.String()
 }

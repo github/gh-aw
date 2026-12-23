@@ -226,7 +226,7 @@ func generateCacheMemoryValidation(builder *strings.Builder, data *WorkflowData,
 // generateCacheMemoryArtifactUpload generates artifact upload steps for cache-memory.
 // This should be called after agent execution steps to ensure cache is uploaded after the agent has finished.
 // pinAction resolves the upload-artifact action reference; pass c.getActionPin from Compiler methods.
-func generateCacheMemoryArtifactUpload(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
+func generateCacheMemoryArtifactUpload(result *agentResult, builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -269,7 +269,7 @@ func generateCacheMemoryArtifactUpload(builder *strings.Builder, data *WorkflowD
 		builder.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/check_cache_memory_git_integrity.sh\"\n")
 		cacheID := SanitizeWorkflowIDForCacheKey(cache.ID)
 		recoveryStepID := "validate_recovery_cache_" + cacheID
-		generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, "cache memory ("+cacheID+")", data, pinAction, cacheDir)
+		result.insert(builder, recoveryStepID, recoveryValidationStep(recoveryStepID, "cache memory ("+cacheID+")", secretMaskingSuccessCondition(data), pinAction("actions/github-script"), cacheDir))
 
 		// Add upload-artifact step for each cache (runs always)
 		if useBackwardCompatiblePaths {

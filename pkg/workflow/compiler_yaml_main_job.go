@@ -16,7 +16,6 @@ type agentStepSlots struct {
 	beforeMCPSetup     agentSteps
 	afterAgent         agentSteps
 	afterGatewayStop   agentSteps
-	beforeRedaction    agentSteps
 }
 
 type executionStepPair struct {

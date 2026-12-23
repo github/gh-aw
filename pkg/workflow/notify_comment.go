@@ -149,7 +149,7 @@ func withoutConclusionIssueReporting(data *WorkflowData) *WorkflowData {
 type conclusionReport struct {
 	step       *GitHubScriptStepConfig
 	outputs    map[string]string
-	commentEnv []string
+	commentEnv scriptEnv
 }
 
 func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
@@ -158,8 +158,17 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
 	job.steps = jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots})
 	job.setup = prepared.setup
-	job.steps.Append(jobsteps.LegacyText(c.buildWorkQueueTerminationStep(&job.appTokens, data), nil))
-	job.steps.Append(jobsteps.LegacyText(c.buildConclusionWorkQueueSummaryStep(data), nil))
+	if projector, termination := c.buildWorkQueueTerminationStep(&job.appTokens, data); termination != nil {
+		job.steps.Append(jobsteps.LegacyText(projector, nil))
+		job.steps.Append(jobsteps.Generated(termination, nil))
+	}
+	downloads, summary := c.buildConclusionWorkQueueSummaryStep(data)
+	for _, step := range downloads {
+		job.steps.Append(jobsteps.Generated(step, nil))
+	}
+	if summary != nil {
+		job.steps.Append(jobsteps.LegacyText(summary, nil))
+	}
 	addReport := func(report conclusionReport, condition string) {
 		if report.step == nil {
 			return
@@ -168,7 +177,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		step.MainJobName = mainJobName
 		step.StepCondition = condition
 		job.steps.Reserve(jobsteps.Slot{Name: step.StepID, Before: job.steps.Len()})
-		job.steps.Append(jobsteps.LegacyText(c.buildGitHubScriptStepWithoutDownload(data, step), nil))
+		job.steps.Append(jobsteps.Generated(c.buildGitHubScriptStepWithoutDownload(data, step), nil))
 		maps.Copy(job.Outputs, report.outputs)
 	}
 
@@ -206,12 +215,14 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		if err != nil {
 			return nil, err
 		}
-		job.steps.Append(jobsteps.LegacyText(failure, nil))
+		job.steps.Append(jobsteps.Generated(failure, nil))
 		failedJobs, err := c.buildConclusionReportFailedJobsStep(in.markdownPath, data, mainJobName, hasAddCommentJob)
 		if err != nil {
 			return nil, err
 		}
-		job.steps.Append(jobsteps.LegacyText(failedJobs, nil))
+		if failedJobs != nil {
+			job.steps.Append(jobsteps.Generated(failedJobs, nil))
+		}
 		if data.Triggers.ActivationFeedback.StatusComment.Started() {
 			comment, err := c.buildConclusionStatusComment(data, mainJobName, conclusionCommentInputs{
 				safeOutputJobNames: safeOutputJobNames, hasAddCommentJob: hasAddCommentJob, messagesJSON: messagesJSON,
@@ -220,10 +231,12 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 			if err != nil {
 				return nil, err
 			}
-			job.steps.Append(jobsteps.LegacyText(comment, nil))
+			job.steps.Append(jobsteps.Generated(comment, nil))
 		}
 	}
-	job.steps.Append(jobsteps.LegacyText(c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken), nil))
+	if step := c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken); step != nil {
+		job.steps.Append(jobsteps.Generated(step, nil))
+	}
 	steps, err := c.appendConclusionUsageSteps(nil, data, mainJobName)
 	if err != nil {
 		return nil, err
@@ -241,10 +254,10 @@ type conclusionCommentInputs struct {
 	safeOutputJobNames    []string
 	hasAddCommentJob      bool
 	messagesJSON          string
-	noopEnv, detectionEnv []string
+	noopEnv, detectionEnv scriptEnv
 }
 
-func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) ([]string, error) {
+func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) (actions.Step, error) {
 	var token string
 	stepCondition := conclusionCommentStepCondition("always()", inputs.hasAddCommentJob)
 	if data.SafeOutputs.AddComments != nil {
@@ -252,14 +265,15 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 	}
 
 	envVars := c.buildConclusionScriptEnvVars(data, mainJobName, inputs)
-	if err := c.addSafeOutputDomainEnvVars(&envVars, data); err != nil {
+	domains, err := c.addSafeOutputDomainEnvVars(data)
+	if err != nil {
 		return nil, err
 	}
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:             "Update reaction comment with completion status",
 		StepID:               "conclusion",
 		MainJobName:          mainJobName,
-		CustomEnvVars:        envVars,
+		CustomEnvVars:        append(envVars, domains...),
 		ProtectCustomEnvVars: true,
 		Script:               getNotifyCommentErrorScript(),
 		ScriptFile:           "notify_comment_error.cjs",

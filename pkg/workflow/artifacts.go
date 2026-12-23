@@ -2,10 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var artifactsLog = logger.New("workflow:artifacts")
@@ -27,85 +27,51 @@ type ArtifactDownloadConfig struct {
 // buildArtifactDownloadSteps creates steps to download a GitHub Actions artifact.
 // pinAction is used to resolve the download-artifact action reference; callers inside
 // a Compiler method should pass c.getActionPin to honour the per-compilation GHES compat flag.
-func buildArtifactDownloadSteps(config ArtifactDownloadConfig, pinAction func(string) string) []string {
-	return buildArtifactDownloadStepsWithEnv(config, pinAction, nil)
+func buildArtifactDownloadSteps(config ArtifactDownloadConfig, pinAction func(string) string) []actions.Step {
+	return buildArtifactDownloadStepsWithEnv(config, pinAction, actions.StepOptions{})
 }
 
-func buildArtifactDownloadStepsWithEnv(config ArtifactDownloadConfig, pinAction func(string) string, env []string) []string {
+func buildArtifactDownloadStepsWithEnv(config ArtifactDownloadConfig, pinAction func(string) string, env actions.StepOptions) []actions.Step {
 	artifactsLog.Printf("Building artifact download steps: artifact=%s, path=%s, setupEnv=%v",
 		config.ArtifactName, config.DownloadPath, config.SetupEnvStep)
 
-	var steps []string
-
-	// Use provided step name or generate default
-	stepName := config.StepName
-	if stepName == "" {
-		stepName = fmt.Sprintf("Download %s artifact", config.ArtifactName)
-		artifactsLog.Printf("Using default step name: %s", stepName)
+	step := actions.ActionStep{StepOptions: env, Uses: pinAction("actions/download-artifact")}
+	step.Name = config.StepName
+	if step.Name == "" {
+		step.Name = fmt.Sprintf("Download %s artifact", config.ArtifactName)
 	}
-
-	// Add step to download artifact
-	steps = append(steps, fmt.Sprintf("      - name: %s\n", stepName))
-	steps = appendStepEnv(steps, env)
-	// Add step ID if specified (used to condition the env-setup step on download success)
-	if config.StepID != "" {
-		steps = append(steps, fmt.Sprintf("        id: %s\n", config.StepID))
-		artifactsLog.Printf("Added step ID: %s", config.StepID)
-	}
-	// Add conditional if specified
+	step.ID = actions.StepID(config.StepID)
 	if config.IfCondition != "" {
-		steps = append(steps, fmt.Sprintf("        if: %s\n", config.IfCondition))
-		artifactsLog.Printf("Added conditional: %s", config.IfCondition)
+		step.If = actions.Context(config.IfCondition)
 	}
-	continueOnError := true
-	if config.ContinueOnError != nil {
-		continueOnError = *config.ContinueOnError
+	if config.ContinueOnError == nil || *config.ContinueOnError {
+		step.ContinueOnError = actions.Boolean(true)
 	}
-	if continueOnError {
-		steps = append(steps, "        continue-on-error: true\n")
-	}
-	downloadAction := pinAction("actions/download-artifact")
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", downloadAction))
-	steps = append(steps, "        with:\n")
-	if config.FallbackArtifact != "" {
-		if downloadArtifactSupportsPattern(downloadAction) {
-			// Match both artifacts with a single brace-expanded pattern and merge their contents into
-			// the download path. The primary artifact may be missing when its (best-effort) upload
-			// failed; the fallback artifact then supplies the critical files.
-			steps = append(steps, fmt.Sprintf("          pattern: \"{%s,%s}\"\n", config.ArtifactName, config.FallbackArtifact))
-			steps = append(steps, "          merge-multiple: true\n")
-		} else {
-			steps = append(steps, fmt.Sprintf("          name: %s\n", config.ArtifactName))
-		}
+	if config.FallbackArtifact != "" && downloadArtifactSupportsPattern(step.Uses) {
+		// The primary artifact may be missing when its best-effort upload failed.
+		step.SetWith("pattern", actions.Literal("{"+config.ArtifactName+","+config.FallbackArtifact+"}"))
+		step.SetWith("merge-multiple", actions.Boolean(true))
 	} else {
-		steps = append(steps, fmt.Sprintf("          name: %s\n", config.ArtifactName))
+		step.SetWith("name", actions.Literal(config.ArtifactName))
 	}
-	steps = append(steps, fmt.Sprintf("          path: %s\n", config.DownloadPath))
-
-	// Add environment variable setup if requested
-	if config.SetupEnvStep {
-		artifactsLog.Printf("Adding environment variable setup step: %s=%s%s",
-			config.EnvVarName, config.DownloadPath, config.ArtifactFilename)
-		steps = append(steps, "      - name: Setup agent output environment variable\n")
-		steps = append(steps, "        id: setup-agent-output-env\n")
-		// Only set the env var when the artifact was actually downloaded and contains the expected file
-		if config.StepID != "" {
-			steps = append(steps, fmt.Sprintf("        if: steps.%s.outcome == 'success'\n", config.StepID))
-			artifactsLog.Printf("Added env-setup conditional on step outcome: %s", config.StepID)
-		}
-		steps = append(steps, "        run: |\n")
-		steps = append(steps, fmt.Sprintf("          mkdir -p %s\n", config.DownloadPath))
-		steps = append(steps, fmt.Sprintf("          find \"%s\" -type f -print\n", config.DownloadPath))
-		// When downloading a single artifact by name with download-artifact@v4,
-		// artifacts are extracted directly to {download-path}, not {download-path}/{artifact-name}/
-		// The actual filename is specified in ArtifactFilename
-		artifactPath := fmt.Sprintf("%s%s", config.DownloadPath, config.ArtifactFilename)
-		steps = append(steps, fmt.Sprintf("          if [ -f \"%s\" ]; then\n", artifactPath))
-		steps = append(steps, fmt.Sprintf("            echo \"%s=%s\" >> \"$GITHUB_OUTPUT\"\n", config.EnvVarName, artifactPath))
-		steps = append(steps, "          fi\n")
+	step.SetWith("path", actions.Literal(config.DownloadPath))
+	if !config.SetupEnvStep {
+		return []actions.Step{step}
 	}
 
-	return steps
+	// Single and merged downloads both extract directly into the download path.
+	setup := actions.RunStep{Run: fmt.Sprintf(`mkdir -p %[1]s
+find "%[1]s" -type f -print
+if [ -f "%[2]s" ]; then
+  echo "%[3]s=%[2]s" >> "$GITHUB_OUTPUT"
+fi
+`, config.DownloadPath, config.DownloadPath+config.ArtifactFilename, config.EnvVarName)}
+	setup.Name = "Setup agent output environment variable"
+	setup.ID = "setup-agent-output-env"
+	if config.StepID != "" {
+		setup.If = actions.Context("steps." + config.StepID + ".outcome == 'success'")
+	}
+	return []actions.Step{step, setup}
 }
 
 func downloadArtifactSupportsPattern(actionRef string) bool {

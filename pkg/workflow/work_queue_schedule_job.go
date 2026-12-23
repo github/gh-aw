@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var workQueueScheduleJobLog = logger.New("workflow:work_queue_schedule_job")
@@ -47,24 +48,25 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: workQueueScheduleJobName})
 	steps := setup.steps
-	env := []string{
-		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
-		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
+	env := []workQueueEnv{
+		{Key: "GH_AW_WORKFLOW_ID", Value: data.WorkflowID},
+		{Key: "GH_AW_WORK_QUEUE_SCHEDULE_POOL", Value: workQueueSchedulePool(data)},
 	}
 	if data.EffectiveTools().WorkQueue.HasBackoff() {
-		env = append(env, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
+		env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_BACKOFF", Value: data.EffectiveTools().WorkQueue.Backoff.Env})
 	}
 	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
-		env = append(env, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
+		env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
-	steps = append(steps, workQueueStep{
+	step := workQueueStep{
 		Name:  "Submit scheduled work",
 		ID:    "work_queue_schedule",
 		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: workQueueDefaultToken,
-		Env:   append(env, workQueueStagedEnv(c.settings.trialMode, data)...),
+		Env:   append(env, workQueueStagedEnv(c.settings.trialMode, data.SafeOutputs)...),
 		Step:  "schedule",
-	}.lines()...)
+	}.Action()
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), step))
 	if c.settings.GetActionMode().IsScript() {
 		setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}

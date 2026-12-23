@@ -449,12 +449,11 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		SetupEnvStep:     false, // We'll handle env vars separately to add job-specific ones
 		StepName:         "Download agent output artifact",
 	}, c.getActionPin)
-	steps = append(steps, downloadSteps...)
-	var slots []jobsteps.Slot
+	slots := []jobsteps.Slot{generatedAt(0, downloadSteps...)}
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 	if authorizationRequired {
 		setup := c.buildSafeOutputsSetupSteps(engines, data)
-		slots = append(setup.slotsAt(len(steps)), preStepsAt(len(steps)+len(setup.steps))...)
+		slots = append(slots, setup.preStepSlots()...)
 		steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
 		prepared.setup = setup.requirements
 	}

@@ -294,7 +294,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	}
 
 	// Add repo-memory artifact upload to save state for push job
-	generateRepoMemoryArtifactUpload(yaml, data, c.getActionPin)
+	generateRepoMemoryArtifactUpload(result, yaml, data, c.getActionPin)
 
 	// Add cache-memory validation (after agent execution)
 	// This filters and validates files before they are committed, saved, or uploaded.
@@ -305,13 +305,13 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Add cache-memory artifact upload (after agent execution)
 	// This ensures artifacts are uploaded after the agent has finished modifying the cache
-	generateCacheMemoryArtifactUpload(yaml, data, c.getActionPin)
+	generateCacheMemoryArtifactUpload(result, yaml, data, c.getActionPin)
 
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.
 	generateDriveMemoryGitCommitSteps(yaml, data)
 	generateDriveMemoryValidation(yaml, data, c.pinServices())
-	commitsDrive := generateDriveMemoryPersistence(yaml, data, c.getActionPin)
+	commitsDrive := generateDriveMemoryPersistence(result, yaml, data, c.getActionPin)
 
 	// Add safe-outputs assets artifact upload (after agent execution)
 	// This creates a separate artifact for assets that will be downloaded by upload_assets job
@@ -350,7 +350,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")
 
-	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", "final agent uploads", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
+	result.insert(yaml, "validate-final", recoveryValidationStep("validate_final_recovery_envelopes", "final agent uploads", secretMaskingSuccessCondition(data), c.getActionPin("actions/github-script"), recoveryArtifactScanRoots(artifactPaths)...))
 
 	// Generate single unified artifact upload with all collected paths.
 	// In workflow_call context, apply the per-invocation prefix to avoid name clashes.

@@ -130,11 +130,13 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 	var steps []string
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil
 	needsSetup := authorizationRequired || usesTokenBrokerCodeCoverage(data)
+	var slots []jobsteps.Slot
 	if needsSetup {
+		slots = setup.preStepSlots()
 		steps = appendSafeOutputsMasks(setup.steps, data)
 	}
 	if authorizationRequired {
-		steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, refs.StrictPin)...)
+		slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, refs.StrictPin)...))
 	}
 
 	// Download the coverage staging artifact produced by the agent job.
@@ -147,7 +149,7 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 		StepID:          downloadStepID,
 		ContinueOnError: &continueOnDownloadError,
 	}, refs.StrictPin)
-	steps = append(steps, downloadSteps...)
+	slots = append(slots, generatedAt(len(steps), downloadSteps...))
 
 	// The local coverage file path is the downloaded staging directory plus the
 	// staging-relative path recorded by the upload_code_coverage handler.
@@ -188,12 +190,11 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 	if authorizationRequired {
 		steps = append(steps, renderAuthorizationEvidenceUploadStep(refs.StrictPin, data, "upload_code_coverage")...)
 	}
-	slots := setup.preStepSlots()
 	if !needsSetup {
 		if len(tokenSteps) == 0 {
 			beforeToken = len(steps)
 		}
-		slots = preStepsAt(beforeToken)
+		slots = append(slots, preStepsAt(beforeToken)...)
 	}
 	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}, nil
 }

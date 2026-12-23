@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
@@ -394,7 +395,7 @@ func usageExperimentArtifactName(data *WorkflowData) string {
 // current variant assignments from state.jsonl/state.json.
 // The step is a no-op when no experiments are declared.
 // pinAction resolves the download-artifact action reference; pass c.getActionPin from Compiler methods.
-func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []string {
+func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []actions.Step {
 	if len(data.Experiments.Experiments) == 0 {
 		return nil
 	}

@@ -73,7 +73,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 	if err != nil {
 		return nil, nil, err
 	}
-	c.addWorkQueueSnapshotStep(ctx)
+	slots = c.addWorkQueueSnapshotStep(ctx, slots)
 	c.addActivationArtifactUploadStep(ctx)
 	slots = append(slots, ctx.contentSlot)
 	if len(ctx.steps) == 0 {

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 type agentUpload struct {
@@ -34,34 +34,24 @@ func (upload agentUpload) step(name, artifact string, paths []string) actions.Ac
 	return step
 }
 
-func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
-	return c.writeTrackedSecretRedactionStep(order, yaml, jobsteps.ScanSecrets(yamlContent), data, stagedPlan)
-}
-func (c *compilation) writeTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
-	fields := c.writeSecretRedactionStep(order, yaml, refs, data, stagedPlan)
-	generateRecoveryEnvelopeValidationStep(yaml, "validate_recovery_envelopes", "staging uploads", data, c.getActionPin)
-	return fields
-}
-
-func generateRecoveryEnvelopeValidationStep(yaml *strings.Builder, id, target string, data *WorkflowData, pinAction func(string) string, additionalRoots ...string) {
-	yaml.WriteString("      - name: Validate recovery envelopes for " + target + "\n")
-	yaml.WriteString("        id: " + id + "\n")
-	yaml.WriteString("        if: always() && " + secretMaskingSuccessCondition(data) + "\n")
-	yaml.WriteString("        uses: " + pinAction("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
+func recoveryValidationStep(id, target, condition, ref string, additionalRoots ...string) actions.ActionStep {
+	const script = `const { main } = require('${{ runner.temp }}/gh-aw/actions/validate_recovery_envelopes.cjs');
+main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
+`
+	step := actions.GitHubScript(ref, workflowyaml.RunnerTempScript(script))
+	step.Name = "Validate recovery envelopes for " + target
+	step.ID = actions.StepID(id)
+	step.If = actions.Context("always() && " + condition)
 	for _, name := range objectPackLimitEnvNames {
-		yaml.WriteString("          " + name + ": ${{ vars." + name + " }}\n")
+		step.SetEnv(name, actions.Literal("${{ vars."+name+" }}"))
 	}
+	// Pin even an empty list: inherited GITHUB_ENV values must not authorize roots.
 	if additionalRoots == nil {
 		additionalRoots = []string{}
 	}
 	encoded, _ := json.Marshal(additionalRoots) //nolint:jsonmarshalignoredeerror // A slice of strings is always JSON-serializable.
-	// Pin even an empty list: inherited GITHUB_ENV values must not authorize roots.
-	yaml.WriteString("          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '" + strings.ReplaceAll(string(encoded), "'", "''") + "'\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/validate_recovery_envelopes.cjs');\n")
-	yaml.WriteString("            main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });\n")
+	step.SetEnv("GH_AW_RECOVERY_ADDITIONAL_ROOTS", actions.Literal(string(encoded)))
+	return step
 }
 
 // Scan the directory before any glob, including compiler-approved environment paths.

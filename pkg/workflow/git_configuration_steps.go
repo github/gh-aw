@@ -1,16 +1,12 @@
 package workflow
 
 import (
-	"fmt"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
-
-var gitConfigStepsLog = logger.New("workflow:git_configuration_steps")
 
 // gitConfigurationStep checks the effective checkout identity before configuring
 // credentials. A runtime path may resolve to the workspace root.
@@ -59,34 +55,6 @@ if [ "$(pwd -P)" = "$GH_AW_WORKSPACE_DIRECTORY" ]; then
 	}
 	step.Run = script.String() + step.Run + "\n"
 	return step
-}
-
-// The asset job still supplies explicitly single-quoted empty credentials.
-func generateGitConfigurationStepsWithToken(trial trialPolicy, token, targetRepoSlug string) []string {
-	// An explicit checkout identity takes precedence over the trial fallback.
-	repoNameValue := "${{ github.repository }}"
-	if targetRepoSlug != "" {
-		if targetRepoSlug != repoNameValue {
-			repoNameValue = fmt.Sprintf("%q", targetRepoSlug)
-		}
-		gitConfigStepsLog.Print("Generating git config steps with explicit checkout identity")
-	} else if trial.Enabled && trial.LogicalRepo != "" {
-		repoNameValue = fmt.Sprintf("%q", trial.LogicalRepo)
-		gitConfigStepsLog.Print("Generating git config steps with trial checkout identity")
-	} else {
-		gitConfigStepsLog.Print("Generating git config steps with default github.repository")
-	}
-
-	return []string{
-		"      - name: Configure Git credentials\n",
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_GIT_REPOSITORY: %s\n", repoNameValue),
-		"          GITHUB_SERVER_URL: ${{ github.server_url }}\n",
-		// SECURITY: token moved to env mapping so the shell treats it as data,
-		// not syntax. Prevents shell injection if token value contains metacharacters.
-		fmt.Sprintf("          GITHUB_TOKEN: %s\n", token),
-		"        run: bash \"${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh\"\n",
-	}
 }
 
 // getGitIdentityEnvVars returns a map of git identity environment variables.

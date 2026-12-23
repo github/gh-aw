@@ -521,15 +521,14 @@ func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetu
 	case verifyPR:
 		downloadCondition = verifiedCond
 	}
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	setup.slots = append(setup.stepSlots, generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    history.artifact,
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download usage artifact",
 		IfCondition:     downloadCondition,
 		ContinueOnError: new(false),
-	}, refs.StrictPin)...)
+	}, refs.StrictPin)...))
 	steps = append(steps, buildPushRoutingHistoryScriptStep(refs, history.env, verifiedCond))
-	setup.slots = setup.stepSlots
 	slots := setup.finish(refs, steps)
 	if setup.cleanup != nil {
 		slots = append(slots, generatedAt(len(steps), setup.cleanup))

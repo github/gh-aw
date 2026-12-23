@@ -10,18 +10,16 @@ import (
 // DurableRestoreStepName identifies durable configuration in compiled jobs and run evidence.
 const DurableRestoreStepName = "Restore durable workflow state"
 
-func (plan *DurableExecutionPlan) writeFilesEnv(yaml *strings.Builder) {
+func (plan *DurableExecutionPlan) filesJSON() string {
 	files, err := json.Marshal(plan.Files)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable files: %v", err))
 	}
-	yaml.WriteString("          GH_AW_DURABLE_FILES: " + strconv.Quote(string(files)) + "\n")
+	return string(files)
 }
 
-func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, plan *DurableExecutionPlan) {
-	plan.writeFilesEnv(yaml)
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: copilot\n")
-	yaml.WriteString("          GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}\n")
+func (plan *DurableExecutionPlan) writeFilesEnv(yaml *strings.Builder) {
+	yaml.WriteString("          GH_AW_DURABLE_FILES: " + strconv.Quote(plan.filesJSON()) + "\n")
 }
 
 func (c *compilation) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) bool {

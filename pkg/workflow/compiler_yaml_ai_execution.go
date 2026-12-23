@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"path"
 	"strings"
 
@@ -676,7 +677,12 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		c.generateLogParsing(yaml, data, engine, result)
 	}
 
-	buildWorkQueueAgentSteps(data.EffectiveTools().WorkQueue, c.getCachedActionPin("actions/github-script")).beforeRedaction.writeTo(yaml)
+	if isWorkQueueEnabled(data) {
+		result.insert(yaml, "work-queue-intents", workQueueStep{
+			Name: "Collect work queue intents", If: "always()", Uses: c.getCachedActionPin("actions/github-script"),
+			Token: workQueueDefaultToken, Step: "collect-intents",
+		}.Action())
+	}
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
@@ -686,8 +692,10 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		redactionSources += data.Env.YAML
 	}
-	fields := c.writeTrackedSecretRedactionStep(order, yaml, result.secrets(redactionSources), data, agent.durablePlan)
-	c.compileState.agentTokenFields = append(c.compileState.agentTokenFields, fields...)
+	redaction := c.writeSecretRedactionStep(order, result.secrets(redactionSources), data, agent.durablePlan)
+	result.insertions = append(result.insertions, agentInsertion{name: "redact-secrets", offset: yaml.Len(), steps: jobsteps.Generated(redaction.step, &redaction.options)})
+	yaml.WriteString(redaction.hooks)
+	result.insert(yaml, "validate-staging", redaction.guard)
 	c.generateStructuralSnapshotUpload(order, yaml, data)
 	c.generateDurableArtifactUpload(order, yaml, data, agent.durablePlan)
 

@@ -483,17 +483,23 @@ func (c *compilation) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]s
 	*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
 	*steps = append(*steps, "          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}\n")
 	*steps = append(*steps, "          GH_AW_MENTIONS_GITHUB_TOKEN: "+safeOutputMentionsGitHubToken(data)+"\n")
-	if err := c.addSafeOutputDomainEnvVars(steps, data); err != nil {
+	domains, err := c.addSafeOutputDomainEnvVars(data)
+	if err != nil {
 		return err
+	}
+	for _, entry := range domains {
+		*steps = append(*steps, buildTemplatableEnvVar(entry.key, &entry.value)...)
 	}
 	c.addSafeOutputRegistrationEnvVars(steps, data)
 	c.addCustomSafeOutputEnvVars(steps, data)
-	c.addBoundHandlerManagerConfigEnvVar(engines, steps, data)
+	if config := c.addBoundHandlerManagerConfigEnvVar(engines, data); config != "" {
+		*steps = append(*steps, formatYAMLEnv("          ", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", config))
+	}
 	c.addAllSafeOutputConfigEnvVars(steps, data)
 	return nil
 }
 
-func (c *compilation) addSafeOutputDomainEnvVars(steps *[]string, data *WorkflowData) error {
+func (c *compilation) addSafeOutputDomainEnvVars(data *WorkflowData) (scriptEnv, error) {
 	// Add allowed domains configuration for URL sanitization in safe output handlers.
 	// Without this, sanitizeContent() in safe_output_handler_manager.cjs only allows
 	// default GitHub domains, causing user-configured allowed domains to be redacted.
@@ -502,26 +508,27 @@ func (c *compilation) addSafeOutputDomainEnvVars(steps *[]string, data *Workflow
 		// allowed-domains: additional domains unioned with engine/network base set; supports ecosystem identifiers
 		expanded, err := c.computeExpandedAllowedDomainsForSanitization(data)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		domainsStr = expanded
 	} else {
 		computed, err := c.computeAllowedDomainsForSanitization(data)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		domainsStr = computed
 	}
+	var env scriptEnv
 	if domainsStr != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ALLOWED_DOMAINS: %q\n", domainsStr))
+		env.add("GH_AW_ALLOWED_DOMAINS", domainsStr)
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.URLs != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_SAFE_OUTPUTS_URLS: %q\n", data.SafeOutputs.URLs))
+		env.add("GH_AW_SAFE_OUTPUTS_URLS", data.SafeOutputs.URLs)
 	}
 	// Pass GitHub server/API URLs so buildAllowedDomains() can add GHES domains dynamically
-	*steps = append(*steps, "          GITHUB_SERVER_URL: ${{ github.server_url }}\n")
-	*steps = append(*steps, "          GITHUB_API_URL: ${{ github.api_url }}\n")
-	return nil
+	env.add("GITHUB_SERVER_URL", "${{ github.server_url }}")
+	env.add("GITHUB_API_URL", "${{ github.api_url }}")
+	return env, nil
 }
 
 func (c *compilation) addSafeOutputRegistrationEnvVars(steps *[]string, data *WorkflowData) {

@@ -44,8 +44,9 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	setup := c.prepareStateSetup(data, "evals")
 	evidence := c.evalsEvidence(data, decisionsData)
 	setup.slots = setup.preStepSlots()
-	setup.steps = append(setup.steps, buildAgentOutputDownloadSteps(evidence.prefix, c.getActionPin)...)
-	setup.steps = append(setup.steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	downloads := buildAgentOutputDownloadSteps(evidence.prefix, c.getActionPin)
+	downloads = append(downloads, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	setup.slots = append(setup.slots, generatedAt(len(setup.steps), downloads...))
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
 	runsOn := "runs-on: ubuntu-latest"
 	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {

@@ -36,12 +36,12 @@ func (c *compilation) prepareGraderSetup(input *GraderJobInput) setupResult {
 
 func buildCustomGradersJob(refs actionrefs.References, setup setupResult, input *GraderJobInput) *Job {
 	steps := setup.steps
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    input.ArtifactPrefix() + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download unified session",
 		ContinueOnError: new(false),
-	}, refs.StrictPin)...)
+	}, refs.StrictPin)...))
 	steps = append(steps,
 		"      - name: Run isolated custom graders\n",
 		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/github-script")),

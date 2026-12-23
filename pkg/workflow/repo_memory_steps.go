@@ -11,7 +11,7 @@ import (
 // generateRepoMemoryArtifactUpload generates steps to upload repo-memory directories as artifacts.
 // This runs at the end of the agent job (always condition) to save the state.
 // pinAction resolves the upload-artifact action reference; pass c.getActionPin from Compiler methods.
-func generateRepoMemoryArtifactUpload(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
+func generateRepoMemoryArtifactUpload(result *agentResult, builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
@@ -50,7 +50,7 @@ func generateRepoMemoryArtifactUpload(builder *strings.Builder, data *WorkflowDa
 		generateRepoMemorySanitizeFilenamesStep(builder, memory, memoryDir, memoryLabel, skipCondition)
 		filterStepID := generateRepoMemoryFilterFilesStep(builder, memory, memoryDir, memoryLabel, skipCondition, pinAction)
 		validationStepID := generateRepoMemoryCustomValidationStep(builder, memory, memoryDir, memoryLabel, filterStepID, skipCondition, pinAction)
-		generateRepoMemoryUploadArtifactStep(builder, repoMemoryUploadStepParams{
+		generateRepoMemoryUploadArtifactStep(result, builder, repoMemoryUploadStepParams{
 			data:             data,
 			memory:           memory,
 			memoryDir:        memoryDir,
@@ -166,9 +166,9 @@ type repoMemoryUploadStepParams struct {
 // directory as an artifact, gated on the filter and custom-validation steps' outcomes
 // when configured, so a filter or validation failure can never result in an unfiltered
 // or unvalidated directory being uploaded.
-func generateRepoMemoryUploadArtifactStep(builder *strings.Builder, p repoMemoryUploadStepParams) {
+func generateRepoMemoryUploadArtifactStep(result *agentResult, builder *strings.Builder, p repoMemoryUploadStepParams) {
 	recoveryStepID := "validate_recovery_repo_" + p.sanitizedID
-	generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, "repo memory ("+p.sanitizedID+")", p.data, p.pinAction, p.memoryDir)
+	result.insert(builder, recoveryStepID, recoveryValidationStep(recoveryStepID, "repo memory ("+p.sanitizedID+")", secretMaskingSuccessCondition(p.data), p.pinAction("actions/github-script"), p.memoryDir))
 	fmt.Fprintf(builder, "      - name: Upload %s artifact (%s)\n", p.memoryLabel, p.memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(builder, "        id: %s\n", repoMemoryUploadStepID(p.memory.ID))               //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	conditions := []string{secretRedactionSuccessCondition(p.data), "steps." + recoveryStepID + ".outcome == 'success'"}
