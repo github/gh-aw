@@ -77,8 +77,7 @@ func (e *ClaudeEngine) GetAPMTarget() string {
 }
 
 // GetRequiredSecretNames returns the list of secrets required by the Claude engine.
-// When Anthropic WIF (github-oidc + provider=anthropic) is configured, no static API key
-// is needed and only common MCP secrets are returned.
+// Keyless inference still requires any MCP and fallback provider secrets.
 func (e *ClaudeEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	provider := e.ResolveLLMProvider(workflowData)
 	if claudeSkipsStaticSecret(provider, workflowData) {
@@ -96,7 +95,7 @@ func (e *ClaudeEngine) GetSupportedEnvVarKeys() []string {
 }
 
 // GetSecretValidationStep returns the secret validation step for the Claude engine.
-// Returns an empty step if custom command is specified or if Anthropic WIF is configured.
+// Returns an empty step for custom commands or keyless inference.
 func (e *ClaudeEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
 	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
@@ -111,7 +110,7 @@ func (e *ClaudeEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 
 func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
 	workflowData := engineSettings(input)
-	return provider == LLMProviderAnthropic && (isAnthropicWIF(workflowData) || isDatabricksOIDC(workflowData)) ||
+	return provider == LLMProviderAnthropic && anthropicUsesOIDC(workflowData) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
@@ -248,6 +247,9 @@ func (e *ClaudeEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	if isDatabricksOIDC(workflowData) {
 		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
+	}
+	if isAzureOIDCWithAWF(workflowData) {
+		allowedSecrets = append(allowedSecrets, "AWF_AUTH_AZURE_TENANT_ID", "AWF_AUTH_AZURE_CLIENT_ID")
 	}
 	return filteredExecutionEnv(workflowData, env, allowedSecrets)
 }

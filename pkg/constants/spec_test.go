@@ -142,6 +142,7 @@ func TestSpec_Constants_AWFVersionGates(t *testing.T) {
 	}{
 		{name: "private host socket directories", got: constants.AWFPrivateHostSocketDirsMinVersion, want: "v0.29.21"},
 		{name: "Databricks OIDC", got: constants.AWFDatabricksOIDCMinVersion, want: "v0.29.21"},
+		{name: "Claude Azure OIDC", got: constants.AWFClaudeAzureOIDCMinVersion, want: "v0.29.26"},
 		{name: "model routing fallback", got: constants.AWFModelRoutingFallbackMinVersion, want: "v0.29.21"},
 		{name: "routing supported efforts", got: constants.AWFRoutingSupportedEffortsMinVersion, want: "v0.29.22"},
 		{name: "adaptive routing", got: constants.AWFAdaptiveRoutingMinVersion, want: "v0.29.24"},

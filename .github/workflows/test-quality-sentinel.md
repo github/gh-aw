@@ -27,10 +27,10 @@ skip-if-decision:
     for unavailable, stale, or truncated evidence, any hard violation, or any
     behavioral test change; clean behavioral tests still require approval.
 cache:
-  key: pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}
+  key: pr-test-prefetch-v4-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}
   path: /tmp/gh-aw/agent
   restore-keys:
-    - pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha && format('{0}-', github.event.pull_request.head.sha) || '' }}
+    - pr-test-prefetch-v4-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha && format('{0}-', github.event.pull_request.head.sha) || '' }}
 tools:
   cli-proxy: true
   github:
@@ -201,7 +201,7 @@ pre-agent-steps:
         # Goroutine-leak guard detection (goleak.VerifyTestMain calls)
         grep -E "goleak\.VerifyTestMain" "$RAW_TEST_DIFF" \
           > /tmp/gh-aw/agent/go-goleak-entries.txt || true
-        grep -E "^\+[[:space:]]*(it|test|describe)\(" "$RAW_TEST_DIFF" \
+        grep -E "^\+[[:space:]]*(it|test|describe)(\.each)?\(" "$RAW_TEST_DIFF" \
           > /tmp/gh-aw/agent/js-new-test-funcs.txt || true
         # Any changed JS test file disqualifies infrastructure-only mode
         grep -E '(\.test\.cjs|\.test\.js)$' /tmp/gh-aw/agent/test-files.txt \
@@ -245,6 +245,16 @@ pre-agent-steps:
         ' "$RAW_TEST_DIFF" > /tmp/gh-aw/agent/go-test-stats.txt || true
         # JS test structural stats (assertions, error matchers, vi.* mocks)
         awk '
+          /^\+[[:space:]]*(it|test)\.each\(/ {
+            if (test_name) print test_name, "assertions=" assertions, "errors=" errors, "mocks=" mocks
+            test_name=""; each_pending=1
+            if (match($0, /\]\)\(["\047]([^"\047]+)/, arr)) {
+              test_name=arr[1]; assertions=0; errors=0; mocks=0; each_pending=0
+            }
+          }
+          each_pending && /^\+[[:space:]]*\]\)\(["\047]/ {
+            match($0, /\]\)\(["\047]([^"\047]+)/, arr); test_name=arr[1]; assertions=0; errors=0; mocks=0; each_pending=0
+          }
           /^\+[[:space:]]*(it|test)\(/ {
             if (test_name) print test_name, "assertions=" assertions, "errors=" errors, "mocks=" mocks
             match($0, /(it|test)\(["\047]([^"\047]+)/, arr); test_name=arr[2]; assertions=0; errors=0; mocks=0
