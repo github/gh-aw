@@ -3,6 +3,7 @@
 package gitutil_test
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -506,6 +507,35 @@ func TestSpec_PublicAPI_CreateSourceTempDir(t *testing.T) {
 	assert.True(t, info.IsDir(), "the returned path should identify a directory")
 }
 
+// TestSpec_PublicAPI_ConfigureRemoteCancellation derives from Public API /
+// Functions: cancellable contexts must bound waits for inherited pipes.
+func TestSpec_PublicAPI_ConfigureRemoteCancellation(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		canceled bool
+	}{
+		{name: "active cancellable context"},
+		{name: "already canceled context", canceled: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tt.canceled {
+				cancel()
+			}
+			// The command is only configured, never started, so this checks the
+			// exported cancellation API without invoking source authentication.
+			cmd := exec.CommandContext(ctx, "git", "--version")
+			gitutil.ConfigureRemoteCancellation(ctx, cmd)
+			assert.Positive(t, cmd.WaitDelay,
+				"inherited-pipe waits must have a finite bound for %s; the README specifies no fixed duration",
+				tt.name)
+		})
+	}
+}
+
 // TestSpec_DesignDecision_FindGitRootWithoutGit enforces the README's pure-Go
 // discovery guarantee for both the current directory and an explicit start.
 func TestSpec_DesignDecision_FindGitRootWithoutGit(t *testing.T) {
@@ -561,6 +591,7 @@ func TestSpec_PublicAPI_ReadFileFromHEAD_LiteralCommittedContent(t *testing.T) {
 		{name: "spec.txt", content: "committed specification\n"},
 		{name: "literal[1].txt", content: "literal brackets in filename\n"},
 		{name: "literal1.txt", content: "a different tree entry\n"},
+		{name: "literal space.txt", content: "literal spaces in filename\n"},
 	}
 	for _, file := range files {
 		require.NoError(t, os.WriteFile(filepath.Join(root, file.name), []byte(file.content), 0o600),
