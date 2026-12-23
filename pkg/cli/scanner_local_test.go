@@ -147,6 +147,7 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test binaries use a POSIX shell")
 	}
+
 	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	zizmor := installTestScanner(t, dir, "zizmor", "zizmor 1.33.1")
@@ -200,6 +201,44 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	zizmorCmd, _, zizmorArgs, err = buildZizmorCommand([]string{filepath.Join(gitRoot, "README.md")})
 	if err != nil || zizmorCmd.Path != docker || !strings.Contains(strings.Join(zizmorArgs, " "), ZizmorImage) {
 		t.Fatalf("docker zizmor command: %v, %v, %v", zizmorCmd, zizmorArgs, err)
+	}
+}
+
+func TestPoutineRejectsInvalidRootForLocalAndDocker(t *testing.T) {
+	for _, trustLocal := range []string{"true", "false"} {
+		t.Run(trustLocal, func(t *testing.T) {
+			t.Setenv(localScannerTrustEnv, trustLocal)
+			for _, root := range []string{"relative/path", filepath.Join(t.TempDir(), "invalid\npath")} {
+				if _, _, err := buildPoutineCommand(root); err == nil {
+					t.Errorf("expected root %q to be rejected", root)
+				}
+			}
+		})
+	}
+}
+
+func TestPoutineRejectsInvalidRootBeforeLocalScanner(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test scanner uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	scanner := installTestScanner(t, dir, "poutine", "poutine 1.1.7")
+	called := filepath.Join(dir, "called")
+	script := "#!/bin/sh\nprintf called > \"$SCANNER_CALLED\"\nprintf 'poutine 1.1.7\\n'\n"
+	require.NoError(t, os.WriteFile(scanner, []byte(script), 0o755))
+	t.Setenv("PATH", dir)
+	t.Setenv("SCANNER_CALLED", called)
+	t.Setenv(localScannerTrustEnv, "true")
+	require.Equal(t, scanner, localScannerPath(context.Background(), "poutine"))
+	require.NoError(t, os.Remove(called))
+
+	for _, root := range []string{"relative/path", filepath.Join(t.TempDir(), "invalid\npath")} {
+		if _, _, err := buildPoutineCommand(root); err == nil {
+			t.Errorf("expected root %q to be rejected", root)
+		}
+		if _, err := os.Stat(called); !os.IsNotExist(err) {
+			t.Errorf("scanner invoked for invalid root %q: %v", root, err)
+		}
 	}
 }
 
