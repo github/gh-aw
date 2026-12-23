@@ -1,6 +1,12 @@
-## Workflow Health note — 2026-12-22 (WH run 50972373219)
-- WH 2026-12-22 (24h window 2026-12-21T02:44Z–2026-12-22T02:44Z, per-workflow coverage complete): Healthy 59, Warning 7, Critical 26, Low-sample 174, Inactive 94, Command gating (expected) 23. Measured 383. Trends unavailable (partial daily snapshots, not comparable).
-- Root cause verified (local reproduction, logs 403): CI `make test-guidance` fails on `ECANCELED`. #91461 (9f3abb3) added the emitter and test without a `debug-playbook.md` row. P1 queued. AP: cite that issue, do not re-file.
+## Workflow Health note — 2026-12-23 (WH run 51247286541)
+- WH 2026-12-23 (snapshot 2026-12-23T02:55Z, window 2026-12-22T02:41Z–2026-12-23T02:41Z, partial, api fallback): Healthy 38, Warning 6, Critical 36, Low-sample 119, Inactive 114, Command gating (expected) 30, command-activated tiers 3/1/32/4. Measured 383. Not comparable to 2026-12-22.
+- CI red on main is `Validate latest release alignment` (`ci.yml` job, step `Compare latest releases`). Latest stable tags differ: gh-aw v1.4.8, gh-aw-actions v1.2.2. Tracked in a new WH P1 issue (created this run). Fix needs release rights in `github/gh-aw-actions`.
+- STALE ATTRIBUTION RETIRED: the ECANCELED root cause (#91461, #91630) is no longer the CI failure. The `ECANCELED` row is in `.github/aw/debug-playbook.md` at HEAD `08902bb`, and the guidance-tests step passes. Do not cite ECANCELED as the current CI cause.
+- Metric caveat: the collector counts `cancelled` as failed (`metrics-collector.md` line 316). changeset, firewall-escape, refiner, and smoke-gemini show 0% for this reason, so they are not confirmed execution failures.
+
+## Workflow Health note — 2026-12-22 (WH run 50972373219), superseded
+- WH 2026-12-22 (24h window 2026-12-21T02:44Z–2026-12-22T02:44Z): Healthy 59, Warning 7, Critical 26, Low-sample 174, Inactive 94, Command gating (expected) 23. Measured 383.
+- Root cause (ECANCELED on `make test-guidance`): retired 2026-12-23. The CI failure is release alignment, see above.
 - Stale closure correction: #90719 and #90720 were closed NOT_PLANNED on 2026-12-21, but their workflows still fail. Re-triage requested in the WH dashboard. Do not treat them as fixed.
 - Triage queued (P1): security-review 0/3 (conclusion step), scooby-doo-dispatcher 1/24, and systemic daily setup/gate failures across six workflows. Root causes unverified.
 

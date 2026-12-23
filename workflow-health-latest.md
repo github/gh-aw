@@ -1,4 +1,16 @@
-# Workflow Health Manager — 2026-12-22 (metrics snapshot 2026-12-22T02:56:33Z)
+# Workflow Health Manager — 2026-12-23 (metrics snapshot 2026-12-23T02:55:55Z)
+
+- Run 51247286541 (actor pelikhan). Window 2026-12-22T02:41:15Z–2026-12-23T02:41:15Z (24h). `collection_status: partial`, github_api_fallback.
+- Inventory 383 executable, 383 lock files. Totals: 5,425 runs, 2,092 executed (1,172 successful, 920 failed), 3,134 skipped, 199 action-required.
+- Tiers (sum 383): Healthy 38, Warning 6, Critical 36, Low-sample 119, Inactive 114, Command gating (expected) 30. Command-activated tiers: Healthy 3, Warning 1, Critical 32, Low-sample 4.
+- Trends: 7-day and 30-day rates unavailable (no comparable daily series verified). Not comparable to 2026-12-22 (different window and cohort).
+- Main CI red: `Validate latest release alignment` fails on every checked run (latest [§51245527948]). Latest stable tags differ: gh-aw v1.4.8, gh-aw-actions v1.2.2. New P1 created this run. ECANCELED attribution (#91630) is stale: the debug-playbook row exists at HEAD `08902bb`, and the guidance-tests step passes. A correction to #91630 failed (safe-output `update_issue` is limited to the triggering issue on schedule events), so it still carries the stale cause. Re-triage it.
+- Stale closures still failing: #90719 (claim group, closed NOT_PLANNED 2026-12-21), #90720 (pr-triage-agent 0/4, closed NOT_PLANNED 2026-12-21). Re-triage requested.
+- Open P1s: #91632 (scooby-doo-dispatcher 2/24), #91631 (security-review 0/1 executed, conclusion step), #91633 (daily setup/gate failures, unverified cause), #88854 (eslint-monster and eslint-refiner 0/9).
+- Metric caveat: the collector counts `cancelled` as failed (`metrics-collector.md` line 316). changeset, firewall-escape, refiner, and smoke-gemini show 0% for this reason.
+- Unverified: run logs return HTTP 403, so failure causes are inferred from job and step conclusions only.
+
+## Run 2026-12-22 (superseded)
 
 - Run 50972373219 (actor pelikhan). Window 2026-12-21T02:44:21Z–2026-12-22T02:44:21Z (24h). Top-level `collection_status: partial`, but all 383 per-workflow records report coverage complete. Run logs HTTP 403 (DIFC). Compile status unavailable (`compile-validate.txt` is install-only).
 - Inventory 383 executable, 383 lock files. Totals: 3,928 runs, 1,754 executed (1,445 successful, 309 failed), 2,085 skipped, 89 action-required.
