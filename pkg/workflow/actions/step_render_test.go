@@ -39,23 +39,46 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 	}{
 		{"env", "24", `"24"`},
 		{"env", "${{ inputs.version }}", "${{ inputs.version }}"},
-		{"with", "24", "'24'"},
-		{"with", "3.10", "'3.10'"},
-		{"with", "true", "'true'"},
+		{"with", "24", `"24"`},
+		{"with", "3.10", `"3.10"`},
+		{"with", "true", `"true"`},
 		{"with", false, "false"},
 		{"with", "{a,b}", `"{a,b}"`},
-		{"run", `"tool" --flag`, `'"tool" --flag'`},
+		{"run", `"tool" --flag`, `"\"tool\" --flag"`},
 	} {
-		node, err := stepScalar(tc.value, tc.field)
+		node, err := stepScalar(tc.value, tc.field == "env")
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		got, err := yaml.Marshal(node)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if string(got) != tc.want+"\n" {
 			t.Errorf("%s %v: got %q, want %q", tc.field, tc.value, got, tc.want)
+		}
+	}
+}
+
+func TestStepQuoteEscapes(t *testing.T) {
+	for _, value := range []string{"\x00\a\b\t\n\v\f\r\x1b\x1f\x7f", "\u0085\u2028\u2029\U000e0001", `C:\bin\"quoted"`, "🔒"} {
+		step := RunStep{Run: "echo ok"}
+		step.SetEnv("LABEL", Literal(value))
+		fields, err := LowerStep(step, "", &Workflow{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := RenderStep(step, fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var steps []struct{ Env map[string]string }
+		if err := yaml.Unmarshal([]byte(text), &steps); err != nil {
+			t.Fatal(err)
+		}
+		if got := steps[0].Env["LABEL"]; got != value {
+			t.Errorf("decoded %q as %q", value, got)
 		}
 	}
 }

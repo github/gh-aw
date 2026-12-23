@@ -69,7 +69,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			}
 			child.Kind = yaml.MappingNode
 			for _, name := range orderedKeys(entries, order) {
-				entry, err := stepScalar(entries[name], key)
+				entry, err := stepScalar(entries[name], key == "env")
 				if err != nil {
 					return "", err
 				}
@@ -96,7 +96,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			if strings.ContainsAny(comment, "\r\n") {
 				return "", fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, key)
+			child, err = stepScalar(value, key == "working-directory")
 			if err != nil {
 				return "", err
 			}
@@ -169,24 +169,14 @@ func addStepField(parent *yaml.Node, key string, value *yaml.Node, comment strin
 	parent.Content = append(parent.Content, name, value)
 }
 
-func stepScalar(value any, field string) (*yaml.Node, error) {
+func stepScalar(value any, env bool) (*yaml.Node, error) {
 	var node yaml.Node
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
 	if text, ok := value.(string); ok && !strings.Contains(text, "\n") {
-		switch {
-		case field == "run" && strings.HasPrefix(text, `"`):
-			node.Style = yaml.SingleQuotedStyle
-		case field == "working-directory" && !strings.Contains(text, "${{"), field == "env" && !strings.Contains(text, "${{") || needsStepQuotes(text):
+		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
 			node.Style = yaml.DoubleQuotedStyle
-			if field == "with" {
-				plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}
-				switch plain.ShortTag() {
-				case "!!int", "!!float", "!!bool":
-					node.Style = yaml.SingleQuotedStyle
-				}
-			}
 		}
 	}
 	return &node, nil
