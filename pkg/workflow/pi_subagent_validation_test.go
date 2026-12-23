@@ -116,7 +116,7 @@ func TestPiCompiledDisabledBash(t *testing.T) {
 	generated, err := compiler.CompileToYAML(data, source)
 	require.NoError(t, err)
 	require.Equal(t, `{"bash":false,"edit":false}`, agentStepEnvValue(t, generated, "GH_AW_PI_TOOL_POLICY"))
-	require.Contains(t, generated, `"--exclude-tools","bash"`)
+	require.Contains(t, agentStepEnvValue(t, generated, "GH_AW_PI_SUBAGENT_ARGS"), `"--exclude-tools","bash"`)
 	require.Contains(t, generated, "--exclude-tools bash")
 	data.Engine.Driver = "custom.cjs"
 	data.Tools.Edit = nil
