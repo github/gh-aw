@@ -4,6 +4,20 @@ import "github.com/github/gh-aw/pkg/workflow/model"
 
 type WorkflowData = model.Workflow
 
+func set(p *string)         { *p = "new" }
+func read(p *string) string { return *p }
+
+func indirect(w *WorkflowData) {
+	p := &w.Name
+	*p = ""      // want "return a result"
+	set(&w.Name) // want "return a result"
+	set(p)       // want "return a result"
+	_ = read(&w.Name)
+	v := struct{ *WorkflowData }{w}
+	v.Name = ""                     // want "return a result"
+	_ = append(w.Labels[:0], "new") // want "return a result"
+}
+
 func change(w WorkflowData) {
 	w.Name = "changed" // want "return a result"
 	p := &w

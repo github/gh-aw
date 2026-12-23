@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 )
@@ -35,6 +36,7 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 func check(pass *analysis.Pass, baseline string) error {
+	mutators := pointerWriters(pass)
 	dir := strings.TrimPrefix(strings.TrimPrefix(pass.Pkg.Path(), workflow), "/")
 	left := make(map[string]int)
 	for line := range strings.Lines(baseline) {
@@ -55,9 +57,12 @@ func check(pass *analysis.Pass, baseline string) error {
 					continue
 				}
 			}
+			aliases := make(map[types.Object]bool)
 			for n := range ast.Preorder(decl) {
-				for _, dst := range destinations(pass.TypesInfo, n) {
-					if !workflowField(pass.TypesInfo, dst) {
+				trackAddresses(pass.TypesInfo, n, aliases)
+				for _, dst := range destinations(pass.TypesInfo, n, mutators) {
+					_, call := n.(*ast.CallExpr)
+					if !workflowField(pass.TypesInfo, dst, aliases, call) {
 						continue
 					}
 					var text bytes.Buffer
@@ -83,7 +88,65 @@ func check(pass *analysis.Pass, baseline string) error {
 	return nil
 }
 
-func destinations(info *types.Info, n ast.Node) []ast.Expr {
+// Index direct writes through pointer parameters so calls passing a field
+// address are checked without banning read-only helpers.
+func pointerWriters(pass *analysis.Pass) map[*types.Func][]int {
+	writers := make(map[*types.Func][]int)
+	for _, file := range pass.Files {
+		for _, decl := range file.Decls {
+			f, ok := decl.(*ast.FuncDecl)
+			if !ok || f.Body == nil {
+				continue
+			}
+			fn := pass.TypesInfo.Defs[f.Name].(*types.Func)
+			params := fn.Signature().Params()
+			for n := range ast.Preorder(f.Body) {
+				for _, dst := range destinations(pass.TypesInfo, n, nil) {
+					star, ok := ast.Unparen(dst).(*ast.StarExpr)
+					if !ok {
+						continue
+					}
+					if id, ok := ast.Unparen(star.X).(*ast.Ident); ok {
+						for i := range params.Len() {
+							if params.At(i) == pass.TypesInfo.Uses[id] {
+								writers[fn] = append(writers[fn], i)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return writers
+}
+
+func trackAddresses(info *types.Info, n ast.Node, aliases map[types.Object]bool) {
+	record := func(lhs, rhs ast.Expr) {
+		id, ok := lhs.(*ast.Ident)
+		if !ok || id.Name == "_" {
+			return
+		}
+		if _, ok := types.Unalias(info.TypeOf(id)).(*types.Pointer); ok {
+			aliases[info.ObjectOf(id)] = workflowField(info, rhs, aliases, true)
+		}
+	}
+	switch x := n.(type) {
+	case *ast.AssignStmt:
+		if len(x.Lhs) == len(x.Rhs) {
+			for i, lhs := range x.Lhs {
+				record(lhs, x.Rhs[i])
+			}
+		}
+	case *ast.ValueSpec:
+		if len(x.Names) == len(x.Values) {
+			for i, id := range x.Names {
+				record(id, x.Values[i])
+			}
+		}
+	}
+}
+
+func destinations(info *types.Info, n ast.Node, mutators map[*types.Func][]int) []ast.Expr {
 	switch x := n.(type) {
 	case *ast.AssignStmt:
 		return x.Lhs
@@ -99,8 +162,21 @@ func destinations(info *types.Info, n ast.Node) []ast.Expr {
 				switch b.Name() {
 				case "delete", "clear", "copy":
 					return x.Args[:1]
+				case "append":
+					if _, ok := ast.Unparen(x.Args[0]).(*ast.SliceExpr); ok && len(x.Args) > 1 {
+						return x.Args[:1]
+					}
 				}
 			}
+		}
+		if mutators != nil {
+			var args []ast.Expr
+			for _, i := range mutators[typeutil.StaticCallee(info, x)] {
+				if i < len(x.Args) {
+					args = append(args, x.Args[i])
+				}
+			}
+			return args
 		}
 	}
 	return nil
@@ -108,10 +184,15 @@ func destinations(info *types.Info, n ast.Node) []ast.Expr {
 
 // Follow the destination, not its index or RHS. Type identity covers aliases,
 // local copies and pointers without depending on the variable's spelling.
-func workflowField(info *types.Info, dst ast.Expr) bool {
+func workflowField(info *types.Info, dst ast.Expr, aliases map[types.Object]bool, indirect bool) bool {
 	for dst != nil {
 		switch x := ast.Unparen(dst).(type) {
+		case *ast.Ident:
+			return indirect && aliases[info.ObjectOf(x)]
 		case *ast.SelectorExpr:
+			if promotedWorkflowField(info.Selections[x]) {
+				return true
+			}
 			dst = x.X
 		case *ast.StarExpr:
 			dst = x.X
@@ -124,9 +205,27 @@ func workflowField(info *types.Info, dst ast.Expr) bool {
 		default:
 			return false
 		}
+		indirect = true
 		t := info.TypeOf(dst)
 		if t == nil {
 			return false
+		}
+
+		func promotedWorkflowField(sel *types.Selection) bool {
+			if sel == nil || len(sel.Index()) < 2 || sel.Kind() != types.FieldVal {
+				return false
+			}
+			field := sel.Obj()
+			pkg := field.Pkg()
+			if pkg == nil || pkg.Path() != workflow+"/model" {
+				return false
+			}
+			obj := pkg.Scope().Lookup("Workflow")
+			if obj == nil {
+				return false
+			}
+			member, _, _ := types.LookupFieldOrMethod(obj.Type(), true, pkg, field.Name())
+			return member == field
 		}
 		if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
 			t = ptr.Elem()

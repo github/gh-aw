@@ -1,6 +1,7 @@
 package model
 
 type Workflow struct {
-	Name  string
-	Tools map[string]int
+	Labels []string
+	Name   string
+	Tools  map[string]int
 }
