@@ -1,7 +1,7 @@
 # ADR-92336: Return job, checkout, memory and sandbox settings as results
 
 **Date**: 2026-12-23
-**Status**: Draft
+**Status**: Accepted
 **Deciders**: rabeckett (PR author)
 **PR**: #92336
 **Issue**: #92326
@@ -27,7 +27,7 @@ Resolve each group once, in code that returns a value. Pass earlier results to l
 - `resolveCheckout` takes a `targetOnly` boolean from the trigger set and returns `checkout.Resolved`. It no longer reads `workflowData.Triggers`.
 - `resolveMemory` takes the tools map, markdown directory, workflow ID, and a `ledgerCheckout` boolean, and returns `memory.Config`.
 - The sandbox is resolved after memory. Memory's cache and repo paths are added as inputs with `initial.Sandbox.WithAllowWritePaths(...)`.
-- `resolveSkipIfDecision` takes the resolved sandbox and firewall state and returns `skipifdecision.Config`.
+- `resolveSkipIfDecision` takes the firewall state derived from sandbox and network settings, plus the engine, and returns `skipifdecision.Config`.
 - `applyResolutionResults` stays the single place where these results are copied into `WorkflowData`.
 
 ## Alternatives Considered
@@ -50,4 +50,4 @@ Negative:
 - `ledgerCheckout` is computed from checkout and permissions and passed into memory as a boolean. Any future change to checkout or permissions rules must keep that boolean correct.
 - During migration, value-returning stages and older mutating stages run in the same pipeline.
 
-Drafted by the Design Decision Gate. Review and complete before merge.
+Drafted by the Design Decision Gate and reviewed by the PR author.
