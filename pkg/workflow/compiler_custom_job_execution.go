@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
@@ -86,7 +87,7 @@ func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 	job.setup = prepared.setup
 	job.appTokens = prepared.appTokens
 	job.storage = prepared.storage
-	job.steps.Append(jobsteps.LegacyText(prepared.steps, nil))
+	job.steps.Append(jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}))
 }
 
 func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string]any, data *WorkflowData, container, defaults bool) (customJobSteps, error) {
@@ -148,7 +149,12 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Custom frontmatter jobs run as independent GitHub Actions jobs that
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
-		scaffold := []string{generateGHESHostConfigurationStep(container)}
+		host := generateGHESHostConfigurationStep(container)
+		if defaults {
+			host.WorkingDirectory = "${{ github.workspace }}"
+		}
+		result.stepSlots = []jobsteps.Slot{{Before: len(result.steps), Steps: []actions.Step{host}}}
+		var scaffold []string
 		addScaffold := func(setup setupResult, lines []string) {
 			if len(setup.steps) > 0 {
 				result.setup = setup.requirements

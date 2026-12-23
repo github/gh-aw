@@ -255,15 +255,10 @@ func TestPrepareCustomJobSteps_WithStepsOnly(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, prepared.steps)
-	// GHES host step should be present
-	assert.True(t, func() bool {
-		for _, s := range prepared.steps {
-			if strings.Contains(s, "GH_HOST") {
-				return true
-			}
-		}
-		return false
-	}(), "GHES host config step should be injected")
+	var job Job
+	finishCustomJob(&job, "", prepared)
+	require.NoError(t, job.steps.Err())
+	assert.True(t, job.steps.HasTypedSteps())
 }
 
 func TestPrepareCustomJobSteps_WithSetupStepsOnly(t *testing.T) {

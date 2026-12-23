@@ -1,6 +1,9 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+)
 
 var ghesHostStepLog = logger.New("workflow:ghes_host_step")
 
@@ -15,7 +18,7 @@ var ghesHostStepLog = logger.New("workflow:ghes_host_step")
 // This step has zero external dependencies (no setup scripts) and can be safely prepended
 // to any job. It is used for custom frontmatter jobs and the safe-outputs job where the
 // full configure_gh_for_ghe.sh script is not available.
-func generateGHESHostConfigurationStep(usePOSIXShell bool) string {
+func generateGHESHostConfigurationStep(usePOSIXShell bool) actions.RunStep {
 	ghesHostStepLog.Print("Generating inline GH_HOST configuration step for GHES compatibility")
 
 	shell := "bash"
@@ -23,14 +26,15 @@ func generateGHESHostConfigurationStep(usePOSIXShell bool) string {
 		shell = "sh"
 	}
 
-	return `      - name: Configure GH_HOST for enterprise compatibility
-        id: ghes-host-config
-        shell: ` + shell + `
-        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
-          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
-          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
-          GH_HOST="${GITHUB_SERVER_URL#https://}"
-          GH_HOST="${GH_HOST#http://}"
-          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
-`
+	return actions.RunStep{
+		StepOptions: actions.StepOptions{Name: "Configure GH_HOST for enterprise compatibility", ID: "ghes-host-config"},
+		Shell:       shell,
+		RunComment:  "zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.",
+		Run: `# Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
+# GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
+GH_HOST="${GITHUB_SERVER_URL#https://}"
+GH_HOST="${GH_HOST#http://}"
+echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
+`,
+	}
 }
