@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { classify, connection, discoverStateRoots, main, orderCandidates, pushDelete } = require("./delete-old-copilot-branches.cjs");
+const { classify, connection, discoverStateRoots, main, orderCandidates } = require("./delete-old-copilot-branches.cjs");
 
 const root = path.join(__dirname, "..");
 const cleanupScript = path.join(root, "scripts/delete-old-copilot-branches.sh");
