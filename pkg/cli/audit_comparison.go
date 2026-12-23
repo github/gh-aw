@@ -563,7 +563,9 @@ func findPreviousSuccessfulWorkflowRuns(ctx context.Context, current WorkflowRun
 	}
 	args = append(args, endpoint, "--jq", jq)
 
-	output, err := ghcli.RunGHCombinedContext(ctx, "Fetching previous successful workflow run...", args...)
+	// The result is parsed as JSON, so capture stdout only; gh warnings on
+	// stderr must not corrupt the payload. Error text is carried by err.
+	output, err := ghcli.RunGHContext(ctx, "Fetching previous successful workflow run...", args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch previous successful workflow run: %w", err)
 	}

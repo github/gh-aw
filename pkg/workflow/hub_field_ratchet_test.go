@@ -38,6 +38,7 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"ThreatDetectionSuppressions":  {"policy", "threat-detection-suppress"},
 	"Source":                       {"source", "source"},
 	"Redirect":                     {"source", "redirect"},
+	"Split":                        {"actions", "split"},
 	"Triggers":                     {"actions", "on"},
 	"Permissions":                  {"actions", "permissions"},
 	"Concurrency":                  {"actions", "concurrency"},
@@ -109,7 +110,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"Document.AgentImportSpec", "Document.RepositoryImports", "Env.Sources", "Document.ActionPinSourceVersions", "Document.UnresolvedActions",
 	}
 	derived := []string{
-		"EngineDefinitions", "SandboxedAgentStepCount", "SandboxedInstallSection",
+		"EngineDefinitions", "SandboxedAgentStepCount", "SandboxedInstallSection", "SplitSet",
 		"DisplayName", "WorkflowID", "Prompt.ImportedMarkdown", "Prompt.ImportPaths", "Prompt.PromptImports", "Prompt.MainWorkflowMarkdown",
 		"Prompt.PromptMarkdown", "Prompt.MarkdownContent", "Prompt.InlinedImportsForced", "SubAgentModels", "SubAgents", "AgentFile", "EnginePrerequisites",
 		"AgentImageRunner", "WebFetchFallback", "NeedsTextOutput", "ServicePortExpressions",

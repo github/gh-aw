@@ -1018,7 +1018,7 @@ patch-github-actions-schema:
 			pkg/workflow/schemas/github-workflow.json > "$$tmpfile" && \
 		mv "$$tmpfile" pkg/workflow/schemas/github-workflow.json
 	@tmpfile=$$(mktemp) && \
-		jq '.definitions.normalJob.properties["cancel-timeout-minutes"] //= {"$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes", "description": "Maximum time to wait for a job to cancel before forcefully terminating it", "oneOf": [{"type": "number"}, {"$ref": "#/definitions/expressionSyntax"}]} | (.definitions.snapshot.oneOf[] | select(.type? == "object").properties.if) //= {"description": "Condition for creating or updating the image", "anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string"}]}' \
+		jq '.definitions.normalJob.properties["cancel-timeout-minutes"] //= {"$$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes", "description": "Maximum time to wait for a job to cancel before forcefully terminating it", "oneOf": [{"type": "number"}, {"$$ref": "#/definitions/expressionSyntax"}]} | (.definitions.snapshot.oneOf[] | select(.type? == "object").properties.if) //= {"description": "Condition for creating or updating the image", "anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string"}]}' \
 			pkg/workflow/schemas/github-workflow.json > "$$tmpfile" && \
 		mv "$$tmpfile" pkg/workflow/schemas/github-workflow.json
 	@cd actions/setup/js && npm run format:schema >/dev/null 2>&1
@@ -1558,8 +1558,52 @@ recompile: schemas
 .PHONY: deploy-split-workflow-health
 deploy-split-workflow-health: build
 	@test -n "$(SPLIT_HEALTH_REF)" || { echo 'Set SPLIT_HEALTH_REF to a published central workflow ref.' >&2; exit 1; }
-	./$(BINARY_NAME) deploy --split "github/gh-aw/.github/workflows/split-agentic-workflow-health.md@$(SPLIT_HEALTH_REF)" \
+	./$(BINARY_NAME) deploy "github/gh-aw/.github/workflows/split-agentic-workflow-health.md@$(SPLIT_HEALTH_REF)" \
 		--repo githubnext/gh-aw-test --split-events schedule
+
+.PHONY: upgrade-downstream-repos
+upgrade-downstream-repos:
+	@bash -e -o pipefail -c '\
+		: "$${GH_TOKEN:?Export GH_TOKEN with your operator token before running this target.}"; \
+		work_dir=$$(mktemp -d "$${TMPDIR:-/tmp}/gh-aw-downstream.XXXXXX"); \
+		trap '\''rm -rf -- "$$work_dir"'\'' EXIT; \
+		export GH_CONFIG_DIR="$$work_dir/gh-config" GH_HOST=github.com GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0; \
+		unset GH_REPO; \
+		tag=$$(gh api --paginate --slurp "repos/github/gh-aw/releases?per_page=100" | \
+			jq -er '\''[.[][] | select(.draft == false and .prerelease == true and .published_at != null)] | max_by(.published_at) | .tag_name'\'') || { \
+			echo "No published gh-aw prerelease found." >&2; exit 1; \
+		}; \
+		[[ "$$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$$ ]] || { \
+			echo "Invalid prerelease tag: $$tag" >&2; exit 1; \
+		}; \
+		mkdir -p "$$work_dir/home" "$$GH_CONFIG_DIR"; \
+		HOME="$$work_dir/home" GH_TOKEN= INPUT_VERSION= GITHUB_OUTPUT= bash ./install-gh-aw.sh "$$tag"; \
+		binary="$$work_dir/home/.local/share/gh/extensions/gh-aw/gh-aw"; \
+		if [[ ! -x "$$binary" ]]; then binary="$$binary.exe"; fi; \
+		[[ -x "$$binary" ]] || { echo "Installed gh-aw binary not found." >&2; exit 1; }; \
+		count=$${GIT_CONFIG_COUNT:-0}; \
+		[[ "$$count" =~ ^[0-9]{1,9}$$ ]] || { echo "Invalid GIT_CONFIG_COUNT." >&2; exit 1; }; \
+		count=$$((10#$$count)); \
+		export "GIT_CONFIG_KEY_$$count=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$$count="; \
+		count=$$((count + 1)); \
+		export "GIT_CONFIG_KEY_$$count=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$$count=!gh auth git-credential"; \
+		export GIT_CONFIG_COUNT=$$((count + 1)); \
+		git init -q "$$work_dir/rollout"; \
+		cd "$$work_dir/rollout"; \
+		for repo in gh-aw-test gh-aw-security gh-aw-wizard gh-aw-workshop repotown; do \
+			"$$binary" upgrade --repo "githubnext/$$repo" --skip-extension-upgrade --yes --create-pull-request --auto-merge || { \
+				printf "Upgrade failed for: githubnext/%s\n" "$$repo" >&2; exit 1; \
+			}; \
+		done'
+
+.PHONY: deploy-split-reviewers
+deploy-split-reviewers:
+	@$(MAKE) build >&2
+	@./$(BINARY_NAME) deploy --json --repo github/agentic-workflows \
+		$${SPLIT_REVIEWERS_REF:+--split-ref="$$SPLIT_REVIEWERS_REF"} \
+		github/gh-aw/.github/workflows/mattpocock-skills-reviewer.md \
+		github/gh-aw/.github/workflows/design-decision-gate.md \
+		github/gh-aw/.github/workflows/test-quality-sentinel.md
 
 # Compile workflows under pkg/cli/workflows
 .PHONY: compile-cli-workflows
@@ -1688,6 +1732,7 @@ help:
 	@echo "  build            - Build the binary for current platform"
 	@echo "  build-awmg       - Build the awmg (MCP gateway) binary for current platform"
 	@echo "  build-all        - Build binaries for all platforms (gh-aw and awmg)"
+	@echo "  upgrade-downstream-repos - Open prerelease upgrade PRs (requires GH_TOKEN)"
 	@echo "  test             - Run Go tests (unit + integration)"
 	@echo "  test-unit        - Run impacted Go unit tests first (~$(TEST_UNIT_MAX_SECONDS)s budget); set TEST_UNIT_RUN_FULL=1 for full suite"
 	@echo "  test-unit-all    - Run full Go unit test suite"

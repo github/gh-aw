@@ -280,7 +280,11 @@ func sanitizedRunStepDescriptions(step map[string]any, ordered []sanitizedExpres
 func replaceSanitizedRunStepExpression(run string, expression sanitizedExpression, shellValue any) string {
 	shell, shellIsString := shellValue.(string)
 	powershell := shellIsString && (strings.EqualFold(shell, "pwsh") || strings.EqualFold(shell, "powershell"))
-	return shelltext.TransformOutsideQuoted(run, func(segment string) string {
+	var unquoted map[int]struct{}
+	if !powershell {
+		unquoted = shelltext.UnquotedExpressionStarts(run)
+	}
+	return shelltext.TransformOutsideQuotedAt(run, func(segment string, offset int) string {
 		var result strings.Builder
 		for {
 			before, after, found := strings.Cut(segment, expression.Original)
@@ -290,12 +294,19 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 			}
 			result.WriteString(before)
 			reference := "$" + expression.EnvVar
+			_, bare := unquoted[offset+len(before)]
 			first, _ := utf8.DecodeRuneInString(after)
-			if !powershell && strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", first) {
+			switch {
+			case bare:
+				// An unquoted expansion would be word-split and globbed, letting
+				// attacker-controlled data add arguments to the command.
+				reference = `"` + reference + `"`
+			case !powershell && strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", first):
 				// Bash otherwise consumes the adjacent suffix as part of the name.
 				reference = "${" + expression.EnvVar + "}"
 			}
 			result.WriteString(reference)
+			offset += len(before) + len(expression.Original)
 			segment = after
 		}
 		return result.String()
