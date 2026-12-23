@@ -44,7 +44,7 @@ imports:
   - shared/otlp.md
   - shared/pr-diff-data-fetch.md
 skills:
-  - pbakaus/impeccable/.agents/skills/impeccable@924bbd194d02e5e15a227e75b5901fb0d7a4ecad
+  - pbakaus/impeccable/.agents/skills/impeccable@e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7
 tools:
   cli-proxy: true
   github:
