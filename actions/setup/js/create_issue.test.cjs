@@ -608,6 +608,14 @@ describe("create_issue", () => {
       );
     });
 
+    it("filters only agent labels and still creates when none match", async () => {
+      const handler = await main({ labels: ["workflow"], allowed_labels: ["team-*"], max: 2 });
+      await handler({ title: "Mixed", labels: ["deploy", "team-api"] });
+      await handler({ title: "None", labels: ["deploy"] });
+      expect(mockGithub.rest.issues.create).toHaveBeenNthCalledWith(1, expect.objectContaining({ labels: ["workflow", "team-api"] }));
+      expect(mockGithub.rest.issues.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ labels: ["workflow"] }));
+    });
+
     it("should merge message labels with config labels", async () => {
       const handler = await main({
         labels: ["config-label"],

@@ -24,6 +24,7 @@ const { getBodyHeader, getDisclosureHeader } = require("./messages_header.cjs");
 const { generateWorkflowIdMarker, generateWorkflowCallIdMarker, generateCloseKeyMarker, normalizeCloseOlderKey } = require("./generate_footer.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
+const { filterAgentLabels } = require("./safe_output_validator.cjs");
 const { tryEnforceArrayLimit } = require("./limit_enforcement_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
@@ -485,7 +486,7 @@ async function main(config = {}) {
     core.info(`Processing create_discussion: title=${message.title}, bodyLength=${message.body?.length ?? 0}, temporaryId=${temporaryId}, repo=${qualifiedItemRepo}`);
 
     // Build labels array (merge config labels with item-specific labels)
-    const discussionLabels = [...labels, ...(Array.isArray(item.labels) ? item.labels : [])]
+    const discussionLabels = [...labels, ...filterAgentLabels(item.labels, config.allowed_labels)]
       .filter(Boolean)
       .map(label => String(label).trim())
       .filter(Boolean)
@@ -629,6 +630,7 @@ async function main(config = {}) {
         previewInfo: {
           repo: qualifiedItemRepo,
           title,
+          labels: discussionLabels,
           bodyLength: body.length,
           temporaryId,
         },

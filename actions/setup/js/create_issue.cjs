@@ -8,6 +8,7 @@ const { parseReportMarkdown } = require("./report_markdown.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
+const { filterAgentLabels } = require("./safe_output_validator.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { sanitizeContent, expandAllowedAliases } = require("./sanitize_content.cjs");
 const { normalizeCloseOlderKey } = require("./generate_footer.cjs");
@@ -1010,7 +1011,7 @@ async function main(config = {}) {
     }
 
     // Build labels array
-    const labels = [...envLabels, ...(Array.isArray(message.labels) ? message.labels : [])]
+    const labels = [...envLabels, ...filterAgentLabels(message.labels, config.allowed_labels)]
       .filter(Boolean)
       .map(label => String(label).trim())
       .filter(Boolean)

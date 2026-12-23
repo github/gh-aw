@@ -45,6 +45,7 @@ const { renderTemplateFromFile, renderFilesList, buildProtectedFileBlocks, getPr
 const { withGitHubHostToken } = require("./git_auth_helpers.cjs");
 const { COPILOT_REVIEWER_BOT, FAQ_CREATE_PR_PERMISSIONS_URL } = require("./constants.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
+const { filterAgentLabels } = require("./safe_output_validator.cjs");
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { createOrUpdatePullRequest, findReusablePullRequest } = require("./create_or_update_pull_request.cjs");
@@ -1010,6 +1011,10 @@ async function main(config = {}) {
     processedCount++;
 
     const pullRequestItem = message;
+    const labels = [...envLabels, ...filterAgentLabels(pullRequestItem.labels, config.allowed_labels)]
+      .filter(Boolean)
+      .map(label => String(label).trim())
+      .filter(Boolean);
 
     const tempIdResult = getOrGenerateTemporaryId(pullRequestItem, "pull request");
     if (tempIdResult.error) {
@@ -1356,7 +1361,7 @@ async function main(config = {}) {
             // Write to step summary
             await core.summary.addRaw(summaryContent).write();
             core.info("📝 Pull request creation preview written to step summary (no patch file)");
-            return { success: true, staged: true };
+            return { success: true, staged: true, previewInfo: { labels } };
           }
 
           switch (ifNoChanges) {
@@ -1411,7 +1416,7 @@ async function main(config = {}) {
 
           await core.summary.addRaw(summaryContent).write();
           core.info("📝 Pull request creation preview written to step summary (file limit exceeded)");
-          return { success: true, staged: true };
+          return { success: true, staged: true, previewInfo: { labels } };
         }
 
         if (!fallbackAsIssue) {
@@ -1472,7 +1477,7 @@ async function main(config = {}) {
             // Write to step summary
             await core.summary.addRaw(summaryContent).write();
             core.info("📝 Pull request creation preview written to step summary (patch error)");
-            return { success: true, staged: true };
+            return { success: true, staged: true, previewInfo: { labels } };
           }
 
           switch (ifNoChanges) {
@@ -1516,7 +1521,7 @@ async function main(config = {}) {
             // Write to step summary
             await core.summary.addRaw(summaryContent).write();
             core.info("📝 Pull request creation preview written to step summary (patch size error)");
-            return { success: true, staged: true };
+            return { success: true, staged: true, previewInfo: { labels } };
           }
 
           return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_PATCH_SIZE, error: message };
@@ -1620,7 +1625,7 @@ async function main(config = {}) {
         // Write to step summary
         await core.summary.addRaw(summaryContent).write();
         core.info("📝 Pull request creation preview written to step summary");
-        return { success: true, staged: true };
+        return { success: true, staged: true, previewInfo: { labels } };
       }
 
       // Extract title, body, and branch from the JSON item
@@ -1900,15 +1905,6 @@ async function main(config = {}) {
       // Prepare the body content
       const body = appendExecutionProvenance(bodyLines.join("\n").trim(), workflowName, runUrl);
 
-      // Build labels array - merge config labels with message labels
-      let labels = [...envLabels];
-      if (pullRequestItem.labels && Array.isArray(pullRequestItem.labels)) {
-        labels = [...labels, ...pullRequestItem.labels];
-      }
-      labels = labels
-        .filter(label => !!label)
-        .map(label => String(label).trim())
-        .filter(label => label);
       // Add agentic-threat-detected label when threat detection produced a warning
       if (detectionCaution && !labels.includes("agentic-threat-detected")) {
         labels.push("agentic-threat-detected");

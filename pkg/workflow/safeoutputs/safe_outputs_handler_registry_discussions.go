@@ -52,6 +52,7 @@ var closeDiscussionHandler = staticSafeOutput[model.CloseDiscussionsConfig]{
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("target", c.Target).
 			AddStringSlice("required_labels", c.RequiredLabels).
+			AddIfNotEmpty("required_category", c.RequiredCategory).
 			AddIfNotEmpty("required_title_prefix", c.RequiredTitlePrefix).
 			AddIfNotEmpty("target-repo", c.TargetRepoSlug).
 			AddStringSlice("allowed_repos", c.AllowedRepos).

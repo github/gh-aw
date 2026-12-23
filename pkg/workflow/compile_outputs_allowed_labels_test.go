@@ -218,6 +218,10 @@ strict: false
 safe-outputs:
   create-issue:
     allowed-labels: [bug, enhancement]
+  create-discussion:
+    allowed-labels: [report]
+  close-discussion:
+    required-category: Ideas
   create-pull-request:
     allowed-labels: [automated]
 ---
@@ -245,25 +249,11 @@ This workflow tests that allowed-labels are passed to safe output jobs.
 	if err != nil {
 		t.Fatalf("Failed to read generated lock file: %v", err)
 	}
-	lockfileContent := string(lockBytes)
-
-	// Verify that handler config contains allowed-labels for create-issue
-	if !strings.Contains(lockfileContent, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {
-		t.Error("Expected GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG environment variable in compiled workflow")
-	}
-
-	// Verify the allowed labels are in the handler config for issues
-	if !strings.Contains(lockfileContent, `\"create_issue\"`) {
-		t.Error("Expected create_issue in handler config")
-	}
-	if !strings.Contains(lockfileContent, `\"allowed_labels\":[\"bug\",\"enhancement\"]`) {
-		t.Error("Expected allowed labels for create_issue in handler config")
-	}
-
-	// Verify the allowed labels are also in handler config for PRs (now handled by handler manager)
-	if !strings.Contains(lockfileContent, `\"create_pull_request\"`) {
-		t.Error("Expected create_pull_request in handler config")
-	}
+	handlers := extractHandlerConfig(t, string(lockBytes))
+	require.Equal(t, []any{"bug", "enhancement"}, handlers["create_issue"]["allowed_labels"])
+	require.Equal(t, []any{"report"}, handlers["create_discussion"]["allowed_labels"])
+	require.Equal(t, []any{"automated"}, handlers["create_pull_request"]["allowed_labels"])
+	require.Equal(t, "Ideas", handlers["close_discussion"]["required_category"])
 }
 
 func TestAllowedLabelsInSafeOutputsConfig(t *testing.T) {

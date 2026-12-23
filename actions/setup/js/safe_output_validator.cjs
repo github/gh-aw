@@ -175,7 +175,26 @@ function validateMaxCount(envValue, configDefault, fallbackDefault = 1) {
   return { valid: true, value: parsed };
 }
 
+/**
+ * Validate independently so one rejected label cannot discard other allowed labels.
+ * @param {unknown} labels
+ * @param {string[] | undefined} allowedLabels
+ * @returns {string[]}
+ */
+function filterAgentLabels(labels, allowedLabels) {
+  if (!Array.isArray(labels)) return [];
+  if (!allowedLabels?.length) return labels;
+
+  return labels.flatMap(label => {
+    const result = validateLabels([label], allowedLabels);
+    if (result.value) return result.value;
+    core.info(`Skipping agent label ${JSON.stringify(sanitizeLabelContent(String(label)))} under allowed-labels`);
+    return [];
+  });
+}
+
 module.exports = {
+  filterAgentLabels,
   loadSafeOutputsConfig,
   getSafeOutputConfig,
   validateTitle,
