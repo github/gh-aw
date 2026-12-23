@@ -402,24 +402,8 @@ func renderCachedAuditIfAvailableWithConfig(ctx context.Context, cfg *auditRunCo
 	if !ok {
 		return false, false, nil
 	}
-	if !cfg.group {
-		current, err := cachedDependencyEvidenceAttemptIsCurrent(ctx, cfg, summary, fetchWorkflowRunMetadata)
-		if err != nil {
-			return false, false, err
-		}
-		if !current {
-			return false, false, nil
-		}
-	}
 	if usable, err := cachedAuditArtifactsUsable(*cfg); !usable || err != nil {
 		return false, false, err
-	}
-	auditLog.Printf("Using cached run summary for run %d (processed at %s)", cfg.runID, summary.ProcessedAt.Format(time.RFC3339))
-	if cfg.verbose {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Using cached run summary for run %d (processed at %s)", cfg.runID, summary.ProcessedAt.Format(time.RFC3339))))
-	}
-	if shouldSkipAuditRun(cfg.runID, cfg.outputDir, cfg.experimentFilter, cfg.variantFilter, cfg.runtimeFilter) {
-		return true, true, nil
 	}
 	// When evals are requested but evals are not present locally (e.g., the run was
 	// cached before evals were included in the usage artifact), bypass the cache
@@ -448,6 +432,22 @@ func renderCachedAuditIfAvailableWithConfig(ctx context.Context, cfg *auditRunCo
 		return false, false, err
 	} else if downloaded {
 		return false, false, nil
+	}
+	if !cfg.group {
+		current, err := cachedDependencyEvidenceAttemptIsCurrent(ctx, cfg, summary, fetchWorkflowRunMetadata)
+		if err != nil {
+			return false, false, err
+		}
+		if !current {
+			return false, false, nil
+		}
+	}
+	auditLog.Printf("Using cached run summary for run %d (processed at %s)", cfg.runID, summary.ProcessedAt.Format(time.RFC3339))
+	if cfg.verbose {
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Using cached run summary for run %d (processed at %s)", cfg.runID, summary.ProcessedAt.Format(time.RFC3339))))
+	}
+	if shouldSkipAuditRun(cfg.runID, cfg.outputDir, cfg.experimentFilter, cfg.variantFilter, cfg.runtimeFilter) {
+		return true, true, nil
 	}
 	processedRun := processedRunFromSummary(summary, cfg.outputDir)
 	if err := exportAuditBOM(ctx, *cfg); err != nil {
@@ -479,12 +479,15 @@ func cachedDependencyEvidenceAttemptIsCurrent(
 	if currentRun.Attempt <= 0 {
 		return false, errors.New("unable to verify the current attempt before using cached dependency evidence")
 	}
-	if err := compareDependencyEvidenceAttempt(cfg.attempt, currentRun.Attempt); err != nil {
-		return false, err
+	if cfg.attempt > 0 {
+		if err := compareDependencyEvidenceAttempt(cfg.attempt, currentRun.Attempt); err != nil {
+			return false, err
+		}
 	}
 	if summary.Run.Attempt != currentRun.Attempt {
-		return false, fmt.Errorf("cached summary for run %d belongs to attempt %d, current attempt is %d; refusing to reuse this attempt-scoped cache", cfg.runID, summary.Run.Attempt, currentRun.Attempt)
+		return false, nil
 	}
+	cfg.attempt = currentRun.Attempt
 	return true, nil
 }
 

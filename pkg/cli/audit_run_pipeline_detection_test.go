@@ -58,6 +58,7 @@ func TestInvalidateCompleteArtifactDownloadMarker(t *testing.T) {
 }
 
 func TestCachedAuditKeepsCompletedMissingAgentOutputLookup(t *testing.T) {
+	installAuditEvidenceFakeGH(t, 42, "owner", "repo")
 	runDir := t.TempDir()
 	markerDir := filepath.Join(runDir, downloadedArtifactsMarkerDir)
 	require.NoError(t, os.MkdirAll(markerDir, 0o700))
@@ -65,11 +66,11 @@ func TestCachedAuditKeepsCompletedMissingAgentOutputLookup(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(markerDir, marker), nil, 0o600))
 	}
 	summary := &RunSummary{CLIVersion: GetVersion(), RunID: 42,
-		RunAnalysis: RunAnalysis{Run: WorkflowRun{DatabaseID: 42}}}
+		RunAnalysis: RunAnalysis{Run: WorkflowRun{DatabaseID: 42, Attempt: 1}}}
 	require.NoError(t, saveRunSummary(runDir, summary, false))
 
 	done, skipped, err := renderCachedAuditIfAvailable(t.Context(), auditRunConfig{
-		runID: 42, outputDir: runDir, artifactFilter: ResolveArtifactFilter([]string{"agent"}),
+		runID: 42, owner: "owner", repo: "repo", attempt: 1, outputDir: runDir, artifactFilter: ResolveArtifactFilter([]string{"agent"}),
 	})
 	require.NoError(t, err)
 	assert.True(t, done)

@@ -245,7 +245,7 @@ func TestPrepareDependencyEvidenceRunAttemptScopesCurrentRunAndRejectsHistorical
 	})
 }
 
-func TestCachedDependencyEvidenceAttemptRejectsStaleScopedCacheWithoutRemovingData(t *testing.T) {
+func TestCachedDependencyEvidenceAttemptBypassesStaleScopedCacheWithoutRemovingData(t *testing.T) {
 	runDir := t.TempDir()
 	userFile := filepath.Join(runDir, "keep-me.txt")
 	require.NoError(t, os.WriteFile(userFile, []byte("user data"), 0o600))
@@ -256,7 +256,7 @@ func TestCachedDependencyEvidenceAttemptRejectsStaleScopedCacheWithoutRemovingDa
 	}
 
 	current, err := cachedDependencyEvidenceAttemptIsCurrent(context.Background(), &cfg, summary, fetch)
-	require.ErrorContains(t, err, "refusing to reuse this attempt-scoped cache")
+	require.NoError(t, err)
 	assert.False(t, current)
 	assert.Equal(t, runDir, cfg.outputDir)
 	assert.FileExists(t, userFile, "stale cache bypass must preserve existing output data")
@@ -364,7 +364,7 @@ func TestCacheRecoveryError(t *testing.T) {
 	require.Error(t, errors.Unwrap(err), "cacheRecoveryError result must be unwrappable")
 }
 
-func TestPrepareAuditWorkflowRunSkipsCustomGraderRefreshWithLocalCache(t *testing.T) {
+func TestPrepareAuditWorkflowRunRefusesUnverifiedLocalCache(t *testing.T) {
 	binDir := t.TempDir()
 	calls := filepath.Join(binDir, "calls")
 	gh := filepath.Join(binDir, "gh")
@@ -380,11 +380,11 @@ func TestPrepareAuditWorkflowRunSkipsCustomGraderRefreshWithLocalCache(t *testin
 	run, err := prepareAuditWorkflowRun(context.Background(), auditRunConfig{
 		runID: 123, outputDir: outputDir, owner: "owner", repo: "repo",
 	})
-	require.NoError(t, err)
-	assert.Equal(t, int64(123), run.DatabaseID)
+	require.ErrorContains(t, err, "unable to verify the current attempt for dependency evidence")
+	assert.Zero(t, run.DatabaseID)
 	requests, err := os.ReadFile(calls)
 	require.NoError(t, err)
-	assert.Equal(t, 1, strings.Count(string(requests), "api"))
+	assert.Equal(t, 2, strings.Count(string(requests), "api"))
 }
 
 func TestPrepareRunForAnalysis(t *testing.T) {
