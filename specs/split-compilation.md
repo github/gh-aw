@@ -16,14 +16,14 @@ This specification defines split format 1, independently of the lock schema and 
 
 ## 1. Ownership and compilation
 
-`gh aw compile --split NAME` MUST resolve the source Markdown and its transitive
-imports in the central checkout, force `inlined-imports: true` before prompt
-assembly, and emit `.github/workflows/NAME.lock.yml`. Maintainers MUST publish
+Workflows with `split: true` frontmatter MUST resolve the source Markdown and
+its transitive imports in the central checkout, force `inlined-imports: true`
+before prompt assembly, and emit `.github/workflows/NAME.lock.yml`. Maintainers MUST publish
 this reusable workflow before deploying its callers. They SHOULD review source
 and central lock changes in the same PR and enforce split compilation in CI.
 No central event other than `workflow_call` may start the implementation.
-Recompilation MUST preserve an existing callee's split mode unless the caller
-explicitly requests ordinary compilation (`gh aw compile --split=false NAME`).
+Recompilation MUST preserve split mode while `split: true` remains in the
+frontmatter. Setting it to `false` MUST restore ordinary compilation.
 
 The compiler MUST build the ordinary event-aware job graph, including access,
 activation context, sandbox, firewall, prompts, engines, tools, MCP configuration,
@@ -34,8 +34,7 @@ central manifest. It MUST consist of trigger configuration, scheduling, explicit
 grants and forwarding, metadata, and one call to the published lock.
 
 Version 1 requires portable jobs. Local actions, runtime source imports,
-repository-only imports, external agent or skill files, SDK staging, custom
-jobs or steps, MCP scripts, local MCP commands or host mounts, nested workflow
+repository-only imports, external agent files, MCP scripts, local MCP commands or host mounts, nested workflow
 calls, work queues, separate command routers, adaptive routing,
 dispatch-based continuations, GitHub Enterprise Server compatibility mode,
 dynamic secret selection, dynamic network inputs, trial mode and full Markdown
@@ -45,10 +44,24 @@ scripts supplied by setup MUST come from the referenced runtime, not a local
 replaces the absent consumer Markdown freshness check, not actor authorization,
 admission, version checks or fork protections.
 
+The compiler MUST retain skills, Copilot SDK execution and custom jobs in the
+callee. It MUST warn when local skills or SDK agent staging depend on the
+caller's checkout. Custom jobs MUST pass the same contract gate and permission
+checks as generated jobs.
+
+The compiler MUST retain supported custom steps in their central jobs,
+including activation steps, built-in job hooks and their outputs. It MUST
+warn that steps can run outside the sandbox with the caller's job credentials
+and checkout. Ordinary step validation and the prohibition on local actions
+still apply.
+
 ## 2. Partition and interface
 
 The compiler MUST lower `on` using normal trigger compilation, including
 filters, slash-command event expansion and compiler-managed dispatch inputs.
+For `slash_command` with `strategy: centralized`, split compilation MUST
+resolve native comment events and validate their conflicts instead of
+depending on a separate command router.
 It MUST preserve the compiled workflow `name`, event definitions, workflow
 `concurrency` and `run-name` in the caller. Job concurrency, event-specific conditions,
 slash-command matching and authorization MUST remain on the original jobs.
@@ -144,14 +157,27 @@ Agent-written `aw_info.json` MUST NOT establish split provenance.
 
 ## 5. Deployment and upgrades
 
-`gh aw deploy --split OWNER/REPO/.github/workflows/NAME.md@REF` MUST fetch
-the published lock at the requested ref, verify its interface against metadata,
+`gh aw deploy OWNER/REPO/.github/workflows/NAME.md` MUST resolve
+the ref from the source's `@REF`, then `--split-ref`, then the current Git
+branch, failing if none is available. Split deployment is selected by this
+source form and requires a published lock compiled from frontmatter with
+`split: true`. Deployment MUST use the same ref for
+the caller's `uses:` and the published lock, verify its interface against metadata,
 and render the selected plan per target. Branches, tags, release channels and
 commit SHAs are permitted. Pins MUST NOT be silently replaced. A mutable ref
 allows future implementations to use the granted secrets and permissions.
 Operators SHOULD protect release branches, review and promote tested commits,
 retain the previous SHA for rollback and use a parallel channel for breaking
 changes until all consumers migrate.
+
+Multiple source arguments MUST resolve to distinct caller paths. Deployment
+MUST check every source before installing callers and group changed callers
+in one PR per target, retaining a marker for each changed path. Deployment
+SHOULD add the `agentic-workflows` label to new and verified compatible open
+PRs missing it and warn if labeling fails. Repeated
+`--repo` arguments and quoted `owner/pattern` selectors MUST deduplicate
+targets by host and repository. A target failure MUST NOT prevent attempts
+on remaining targets and MUST produce a nonzero batch exit status.
 
 Deployment requires source read, target clone, workflow branch write and PR
 access via `gh` (scoped installation token or PAT). This MUST NOT be treated
