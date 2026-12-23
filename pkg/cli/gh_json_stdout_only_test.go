@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -17,6 +18,9 @@ import (
 // stdout and a warning on stderr, then exits with the given code.
 func installFakeGH(t *testing.T, stdout string, exitCode string) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh uses a shell script")
+	}
 	binDir := t.TempDir()
 	t.Setenv("GH_FAKE_STDOUT", stdout)
 	script := "#!/bin/sh\necho 'warning: a new release of gh is available' >&2\nprintf '%s' \"$GH_FAKE_STDOUT\"\nexit " + exitCode + "\n"
