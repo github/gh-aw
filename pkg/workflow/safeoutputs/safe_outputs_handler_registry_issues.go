@@ -23,7 +23,7 @@ var createIssueHandler = staticSafeOutput[model.CreateIssuesConfig]{
 		builder := NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfTrue("require_temporary_id", c.RequireTemporaryID).
-			AddStringSlice("allowed_labels", c.AllowedLabels).
+			AddCreateAllowedLabels(c.AllowedLabels).
 			AddStringSlice("allowed_fields", c.AllowedFields).
 			AddIfTrue("allow_draft", cfg.AllowDraftIssueStatus).
 			AddBoolPtr("draft", c.Draft).

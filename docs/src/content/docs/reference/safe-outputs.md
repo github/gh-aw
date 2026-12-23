@@ -290,6 +290,8 @@ In [staged mode](#staged-mode), no steering issue is created because staged runs
 
 ### Issue Creation (`create-issue:`)
 
+For `create-issue`, `create-discussion`, and `create-pull-request`, `allowed-labels` limits only labels requested by the agent. Names and patterns such as `team-*` are supported. The action logs and skips unmatched labels, but still creates the item even if none match. Workflow labels and labels added by gh-aw are always kept. The same filter applies to staged previews and to agent labels carried over to a fallback issue. Omit `allowed-labels` to allow any agent label, or set `allowed-labels: []` to allow none.
+
 Creates GitHub issues based on workflow output.
 
 ```yaml wrap
@@ -297,6 +299,7 @@ safe-outputs:
   create-issue:
     title-prefix: "[ai] "            # prefix for titles
     labels: [automation, agentic]    # labels to attach
+    allowed-labels: [bug, team-*]   # optional limit on agent labels
     allowed-fields: [Priority, Iteration] # restrict issue fields this workflow may set
     assignees: [user1, copilot]      # assignees (use 'copilot' for bot)
     max: 5                           # max issues (default: 1)
@@ -1252,6 +1255,7 @@ safe-outputs:
   create-pull-request:
     title-prefix: "[ai] "
     labels: [automation]
+    allowed-labels: [bug, team-*] # optional limit on agent labels
     reviewers: [user1, copilot]
     assignees: [user1]            # assignees for fallback issues created when PR creation cannot proceed (including protected-files fallback)
     normalize-closing-keywords: true   # strip backticks around recognized issue-closing keywords in PR body text
@@ -1690,6 +1694,7 @@ safe-outputs:
   create-discussion:
     title-prefix: "[ai] "        # prefix for titles
     category: "announcements"    # category slug, name, or ID (use lowercase)
+    allowed-labels: [report]     # optional limit on agent labels
     min-body-length: 200         # optional minimum body length guard (fails safe-outputs job if shorter)
     expires: 3                   # auto-close after 3 days (or false to disable)
     max: 3                       # max discussions (default: 1)
@@ -1721,6 +1726,8 @@ safe-outputs:
     github-token: ${{ secrets.SOME_CUSTOM_TOKEN }} # optional custom token for permissions
     allow-body: false          # prevent closing comment (drop body if provided)
 ```
+
+**Required category**: `required-category` accepts a category name or slug (case-insensitive) or an exact category ID. If the category does not match, the action fails without commenting or closing, including in staged mode.
 
 **Target**: `"triggering"` (requires discussion event), `"*"` (any discussion), or number (specific discussion).
 

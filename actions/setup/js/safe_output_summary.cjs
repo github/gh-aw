@@ -399,7 +399,7 @@ function generateSafeOutputSummary(options) {
     if (title) {
       summary += `**Title:** ${title}\n\n`;
     }
-    const labels = formatLabels(result.labelsAdded || result.labels || message?.labels);
+    const labels = formatLabels(result.labelsAdded || result.labels || result.previewInfo?.labels || message?.labels);
     if (labels) {
       summary += `**Labels:** ${labels}\n\n`;
     }
