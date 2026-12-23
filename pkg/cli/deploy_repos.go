@@ -58,7 +58,7 @@ func deployToRepos(ctx context.Context, cmd *cobra.Command, targets, workflows [
 		err := b.err
 		if err == nil {
 			opts.splitDeployments = b.plans
-			repoCtx := withUpdateRepository(ghcli.WithHost(ctx, host), repo)
+			repoCtx := withUpdateRepository(ghcli.WithTargetHost(ctx, host), repo)
 			err = runDeployFn(repoCtx, repo, workflows, opts, coolDown)
 		}
 		if err != nil {

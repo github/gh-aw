@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -123,6 +124,20 @@ func TestDeployRepoBatchJSON(t *testing.T) {
 	require.Equal(t, "failed", events[3].Status)
 	require.Equal(t, "other/site", events[4].Repository)
 	require.Equal(t, "error", events[6].Status)
+}
+
+func TestDeployRepoExplicitHostOverridesEnvironment(t *testing.T) {
+	t.Setenv("GH_HOST", "enterprise.example.com")
+	old := runDeployFn
+	t.Cleanup(func() { runDeployFn = old })
+	runDeployFn = func(ctx context.Context, repo string, _ []string, _ AddOptions, _ time.Duration) error {
+		require.Equal(t, "github.com/octo/app", repo)
+		require.Equal(t, "github.com", ghcli.RequestHost(ctx))
+		return nil
+	}
+	cmd := NewDeployCommand(func(string) error { return nil })
+	cmd.SetArgs([]string{"review", "--repo", "github.com/octo/app"})
+	require.NoError(t, cmd.Execute())
 }
 
 func TestDeployRejectsInvalidBatchBeforeApplying(t *testing.T) {
