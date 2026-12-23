@@ -432,7 +432,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
       return { success: true, skipped: true, reason: `Review for ${repo}#${pullRequestNumber} was not published because the agent did not complete successfully`, skipCode: "incomplete_review" };
     }
     const target = { ...repoParts, pull_number: pullRequestNumber };
-    const snapshot = requireFreshSnapshot && !isStaged ? bindReviewSnapshot(githubClient, global.context, target, configuredPins, REVIEW_RATE_LIMIT_RETRY_CONFIG) : null;
+    const snapshot = requireFreshSnapshot && !isStaged ? await bindReviewSnapshot(githubClient, global.context, target, configuredPins, REVIEW_RATE_LIMIT_RETRY_CONFIG) : null;
 
     if (!pullRequest || !pullRequest.head || !pullRequest.head.sha) {
       core.warning("Pull request head SHA not available - cannot submit review");
@@ -686,7 +686,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
      */
     async function maybeSupersedeOlderReviews(currentReviewId, resolvedEvent = event) {
       // A blocking review or a review with inline findings is not a clean replacement.
-      if (!supersedeOlderReviews || resolvedEvent !== "COMMENT" || bufferedComments.length > 0) {
+      if (!supersedeOlderReviews || resolvedEvent !== "COMMENT" || bufferedComments.length > 0 || outputIncomplete) {
         return;
       }
 
@@ -726,14 +726,29 @@ function createReviewBuffer(requireFreshSnapshot = false) {
         const staleReviews = reviews.filter(review => {
           if (!review || review.id >= currentReviewId) return false;
           if (review.state !== "CHANGES_REQUESTED") return false;
-          if (review.user?.type !== "Bot") return false;
           if (workflowCallId) {
             return matchesWorkflowCallIdReviewMarker(review.body, workflowCallId);
           }
           return matchesWorkflowId(review.body, workflowId);
         });
 
+        let authenticatedLogin = "";
+        if (staleReviews.some(review => review.user?.type !== "Bot" && typeof review.user?.login === "string") && typeof githubClient.graphql === "function") {
+          try {
+            const identity = await githubClient.graphql("query { viewer { login } }");
+            if (typeof identity?.viewer?.login === "string" && identity.viewer.login.trim()) {
+              authenticatedLogin = identity.viewer.login.toLowerCase();
+            } else {
+              core.warning("Could not verify authenticated reviewer identity; skipping user-owned stale reviews.");
+            }
+          } catch (identityError) {
+            core.warning(`Could not verify authenticated reviewer identity; skipping user-owned stale reviews: ${getErrorMessage(identityError)}`);
+          }
+        }
+
         for (const staleReview of staleReviews) {
+          const samePublisher = staleReview.user?.type === "Bot" || (authenticatedLogin && staleReview.user?.login?.toLowerCase() === authenticatedLogin);
+          if (!samePublisher) continue;
           try {
             await githubClient.rest.pulls.dismissReview({
               owner: repoParts.owner,
