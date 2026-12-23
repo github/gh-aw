@@ -9,17 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type mcpRedirectHop struct {
+	url  string
+	send bool
+}
+
 func TestMCPInspectHeaderRedirects(t *testing.T) {
 	t.Parallel()
 	const endpoint = "https://%CF%83.example.com/api"
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, endpoint, nil)
-	require.NoError(t, err)
-	headers := map[string]string{"Authorization": "Bearer test", "X-Custom": "value"}
-	client := newMCPInspectHTTPClient(req.URL, headers)
-	hops := []struct {
-		url  string
-		send bool
-	}{
+	checkMCPRedirects(t, []mcpRedirectHop{
 		{endpoint, true},
 		{"https://XN--4XA.example.com:0443/api/", true},
 		{"https://%CF%82.example.com/api", false},
@@ -27,7 +25,20 @@ func TestMCPInspectHeaderRedirects(t *testing.T) {
 		{"https://%CF%83.example.com:8443/api", false},
 		{"http://%CF%83.example.com:443/api", false},
 		{endpoint, true},
-	}
+	})
+	checkMCPRedirects(t, []mcpRedirectHop{
+		{"http://[::1]:8080/api", true},
+		{"http://[0:0:0:0:0:0:0:1]:8080/api/", true},
+		{"http://[::1%25eth0]:8080/api", false},
+	})
+}
+
+func checkMCPRedirects(t *testing.T, hops []mcpRedirectHop) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, hops[0].url, nil)
+	require.NoError(t, err)
+	headers := map[string]string{"Authorization": "Bearer test", "X-Custom": "value"}
+	client := newMCPInspectHTTPClient(req.URL, headers)
 	i := 0
 	client.Transport.(*headerRoundTripper).base = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		require.Equal(t, hops[i].url, r.URL.String())

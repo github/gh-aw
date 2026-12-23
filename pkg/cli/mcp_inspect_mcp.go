@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -56,6 +57,14 @@ func sameMCPOrigin(a, b *url.URL) bool {
 	}
 	if a.Hostname() == b.Hostname() {
 		return true
+	}
+	if strings.Contains(a.Hostname(), ":") || strings.Contains(b.Hostname(), ":") {
+		left, err := netip.ParseAddr(a.Hostname())
+		if err != nil {
+			return false
+		}
+		right, err := netip.ParseAddr(b.Hostname())
+		return err == nil && left == right
 	}
 	// Match net/http's DNS lookup rules, not Unicode case folding.
 	left, err := idna.Lookup.ToASCII(a.Hostname())
