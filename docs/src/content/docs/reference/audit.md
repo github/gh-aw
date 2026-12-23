@@ -52,16 +52,22 @@ not raw step-log text.
 | Observation status | Meaning |
 | --- | --- |
 | `recovered` | A supported diagnostic was recovered and bound to verified run evidence; this does not mean the dependency was repaired. |
-| `unsupported` | The runtime, operation, or signature is not covered by a rule; this does not mean the step succeeded. |
+| `unsupported` | An identified tool and operation has no classifier rule; this does not mean the step succeeded. |
 | `incomplete` | Required log or identity evidence is missing, partial, ambiguous, or cannot be verified; absence of a diagnostic is not evidence of success. |
 
 Each observation carries a verified identity for the repository, workflow, run,
-attempt, job, and step, together with the recognized tool, operation, and
-signature. This identity is checked against GitHub's run, job, attempt, and step
-metadata. Before reusing a saved observation, independently revalidate both
-current access and the source provenance and identity. A different run attempt
-requires fresh evidence. If the original run logs remain available, reread them;
-a contradictory saved observation must not override those logs.
+attempt, job, and step. Recovered observations include the recognized tool,
+operation, and signature; unsupported observations include the identified tool.
+This identity is checked against GitHub's run, job, attempt, and step metadata.
+When present, the workflow source ref is separate from the workflow file path.
+Ambiguous paths that could also be interpreted as a path followed by a short
+source ref are rejected rather than assigned an unverified identity.
+For historical attempts, select a job or step URL; full-run evidence supports
+only the current attempt. Before reusing a saved observation, independently
+revalidate both current access and the source provenance and identity. A
+different run attempt requires fresh evidence. If the original run logs remain
+available, reread them; a contradictory saved observation must not override
+those logs.
 
 Tracker comparison is an independent investigator step, not part of audit. For
 example, after refreshing the investigator's tracker inventory, compare an

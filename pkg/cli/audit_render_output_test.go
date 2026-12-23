@@ -48,6 +48,27 @@ func TestDependencyEvidenceRenderParity(t *testing.T) {
 	assert.Contains(t, stderr, string(encoded))
 }
 
+func TestFullRunDependencyEvidenceDeadlineWritesOnlyIncompleteJSON(t *testing.T) {
+	run := WorkflowRun{DatabaseID: 42}
+	observations := []AuditDependencyObservation{{RunID: 42, Attempt: 2, JobID: 7}}
+	var resultErr error
+	stdout, _ := captureOutput(t, func() error {
+		resultErr = renderAuditReportWithEvidenceError(context.Background(), AuditData{
+			Overview: buildAuditOverview(run, nil), DependencyEvidence: &observations,
+		}, AuditOptions{JSONOutput: true}, errors.Join(errors.New("collection failed"), context.DeadlineExceeded))
+		resultErr = renderIncompleteAuditIfTimedOut(
+			auditRunConfig{runID: 42, jsonOutput: true}, run, auditAnalysisResults{}, "report", resultErr,
+		)
+		return nil
+	})
+	require.ErrorIs(t, resultErr, context.DeadlineExceeded)
+	var document map[string]any
+	require.NoError(t, json.Unmarshal([]byte(stdout), &document), "output must contain exactly one JSON document")
+	assert.Equal(t, true, document["partial"])
+	assert.Equal(t, false, document["complete"])
+	assert.Equal(t, "report", document["stage"])
+}
+
 func TestRenderAuditReportReusesCompleteCache(t *testing.T) {
 	runDir := t.TempDir()
 	run := WorkflowRun{DatabaseID: 42, Status: "completed", Conclusion: "success", LogsPath: runDir}

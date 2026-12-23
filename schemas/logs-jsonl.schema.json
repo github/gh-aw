@@ -10758,6 +10758,9 @@
                       "workflow_path": {
                         "type": "string"
                       },
+                      "workflow_ref": {
+                        "type": "string"
+                      },
                       "head_sha": {
                         "type": "string"
                       },
@@ -10778,6 +10781,18 @@
                       },
                       "reason": {
                         "type": "string"
+                      },
+                      "unsupported_tool": {
+                        "type": "string",
+                        "enum": [
+                          "npm",
+                          "uv",
+                          "nuget",
+                          "pip",
+                          "yarn",
+                          "pnpm",
+                          "bun"
+                        ]
                       },
                       "diagnostic": {
                         "type": [

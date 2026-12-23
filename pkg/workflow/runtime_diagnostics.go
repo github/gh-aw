@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/stringutil"
 )
 
 // RuntimeDiagnosticRecordVersion identifies the exported diagnostic record contract.
@@ -45,6 +47,18 @@ const (
 	RuntimeDiagnosticStatusConflict    RuntimeDiagnosticStatus = "conflict"
 )
 
+// RuntimeDiagnosticReason is a sanitized explanation for a classification result.
+type RuntimeDiagnosticReason string
+
+const (
+	RuntimeDiagnosticReasonClassified             RuntimeDiagnosticReason = "classified"
+	RuntimeDiagnosticReasonMissingEvidence        RuntimeDiagnosticReason = "missing_evidence"
+	RuntimeDiagnosticReasonUnsupportedOperation   RuntimeDiagnosticReason = "unsupported_operation"
+	RuntimeDiagnosticReasonAmbiguousCommand       RuntimeDiagnosticReason = "ambiguous_command"
+	RuntimeDiagnosticReasonConflictingEvidence    RuntimeDiagnosticReason = "conflicting_evidence"
+	RuntimeDiagnosticReasonConflictingDiagnostics RuntimeDiagnosticReason = "conflicting_diagnostics"
+)
+
 // RuntimeDiagnosticOperation identifies a recognized package-manager operation.
 type RuntimeDiagnosticOperation string
 
@@ -61,6 +75,7 @@ const (
 	RuntimeDiagnosticOperationBuild      RuntimeDiagnosticOperation = "build"
 	RuntimeDiagnosticOperationTest       RuntimeDiagnosticOperation = "test"
 	RuntimeDiagnosticOperationPublish    RuntimeDiagnosticOperation = "publish"
+	RuntimeDiagnosticOperationAudit      RuntimeDiagnosticOperation = "audit"
 )
 
 // RuntimeDiagnosticCategory is a stable normalized failure category.
@@ -121,6 +136,7 @@ type RuntimeDiagnosticClassifier struct {
 // is populated only when Status is classified.
 type RuntimeDiagnosticClassification struct {
 	Status          RuntimeDiagnosticStatus      `json:"status"`
+	Reason          RuntimeDiagnosticReason      `json:"reason"`
 	UnsupportedTool RuntimeDiagnosticTool        `json:"unsupported_tool,omitempty"`
 	Diagnostic      *RuntimeDiagnosticClassifier `json:"diagnostic,omitempty"`
 }
@@ -165,7 +181,7 @@ var (
 	uvDiagnosticPatterns = []runtimeDiagnosticPattern{
 		diagnosticPattern("", RuntimeDiagnosticCategoryUnsatisfiable, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?no solution found\b`)),
 		diagnosticPattern("", RuntimeDiagnosticCategoryPackageUnavailable, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?no matching distribution found\b`)),
-		diagnosticPattern("", RuntimeDiagnosticCategoryTimeout, regexp.MustCompile(`(?ims)^\s*(error:\s*)?(×\s*)?failed to download[^\n]*(\b(timed out|timeout)\b|(\n[ \t]*Caused by:[^\n]*){0,3}\n[ \t]*Caused by:[^\n]*\b(timed out|timeout)\b)`)),
+		diagnosticPattern("", RuntimeDiagnosticCategoryTimeout, regexp.MustCompile(`(?ims)^\s*(error:\s*)?(×\s*)?failed to download[^\n]*(\n[ \t]*Caused by:[^\n]*){0,3}\n[ \t]*Caused by:[^\n]*(?:\b(?:operation|request|connection|network|download|read|write|connect|socket)\s+timed out\b|\btimeout\s+error\b)`)),
 		diagnosticPattern("", RuntimeDiagnosticCategoryIntegrity, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?hash mismatch\b`)),
 		diagnosticPattern("", RuntimeDiagnosticCategoryBuild, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?failed to build\b`)),
 	}
@@ -253,7 +269,7 @@ func DiscoverRuntimeDiagnosticClassifiers() []RuntimeDiagnosticClassifier {
 var (
 	diagnosticTimestampPrefix = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2}) `)
 	diagnosticSimpleCommand   = regexp.MustCompile(`^[A-Za-z0-9_./:-]+([ \t]+[A-Za-z0-9_./:=@+,%~-]+)*$`)
-	diagnosticShellMetadata   = regexp.MustCompile(`^shell: .+\{0\}$`)
+	diagnosticShellMetadata   = regexp.MustCompile(`^shell: .+\{0\}["']*$`)
 )
 
 type runtimeCommandEvidence struct {
@@ -268,6 +284,7 @@ type runtimeCommandEvidence struct {
 func stripDiagnosticTimestamps(stepLog string) string {
 	lines := strings.Split(stepLog, "\n")
 	for index, line := range lines {
+		line = stringutil.StripANSI(line)
 		lines[index] = diagnosticTimestampPrefix.ReplaceAllString(line, "")
 	}
 	return strings.Join(lines, "\n")
@@ -284,8 +301,11 @@ func commandExecutable(command string) string {
 }
 
 func runtimeForExecutable(executable string) *Runtime {
+	if executable == "" {
+		return nil
+	}
 	for _, runtime := range knownRuntimes {
-		if runtime.diagnosticExecutable == executable {
+		if runtime.diagnosticTool != "" && runtime.diagnosticExecutable == executable {
 			return runtime
 		}
 	}
@@ -308,13 +328,14 @@ func unsupportedToolForExecutable(executable string) RuntimeDiagnosticTool {
 }
 
 func runtimeOperation(runtime *Runtime, fields []string) (RuntimeDiagnosticOperation, string, bool) {
-	if len(fields) < 2 {
+	args := runtimeCommandArguments(runtime.diagnosticTool, fields)
+	if len(args) == 0 {
 		return "", "", false
 	}
-	first := fields[1]
+	first := args[0]
 	second := ""
-	if len(fields) > 2 {
-		second = fields[2]
+	if len(args) > 1 {
+		second = args[1]
 	}
 	key := strings.ToLower(first)
 	if (strings.EqualFold(first, "add") || strings.EqualFold(first, "pip")) && second != "" {
@@ -337,6 +358,8 @@ func runtimeOperation(runtime *Runtime, fields []string) (RuntimeDiagnosticOpera
 			operation = RuntimeDiagnosticOperationRun
 		case strings.EqualFold(first, "publish"):
 			operation = RuntimeDiagnosticOperationPublish
+		case strings.EqualFold(first, "audit"):
+			operation = RuntimeDiagnosticOperationAudit
 		}
 	case RuntimeDiagnosticToolUV:
 		switch {
@@ -355,7 +378,8 @@ func runtimeOperation(runtime *Runtime, fields []string) (RuntimeDiagnosticOpera
 		switch {
 		case strings.EqualFold(first, "restore"):
 			operation = RuntimeDiagnosticOperationRestore
-		case strings.EqualFold(first, "add") && strings.EqualFold(second, "package"):
+		case strings.EqualFold(first, "add") && (strings.EqualFold(second, "package") ||
+			(len(args) > 2 && !strings.HasPrefix(second, "-") && strings.EqualFold(args[2], "package"))):
 			operation = RuntimeDiagnosticOperationAdd
 		case strings.EqualFold(first, "build"):
 			operation = RuntimeDiagnosticOperationBuild
@@ -374,20 +398,102 @@ func runtimeOperation(runtime *Runtime, fields []string) (RuntimeDiagnosticOpera
 	return "", key, true
 }
 
+var (
+	npmGlobalOptionsWithValues = map[string]struct{}{
+		"--prefix": {}, "--cache": {}, "--loglevel": {}, "--registry": {},
+		"--userconfig": {}, "--globalconfig": {}, "--init-module": {},
+		"--script-shell": {}, "--workspace": {}, "--auth-type": {},
+		"--fetch-retries": {}, "--fetch-timeout": {}, "--maxsockets": {},
+		"--user-agent": {}, "-C": {}, "-w": {},
+	}
+	uvGlobalOptionsWithValues = map[string]struct{}{
+		"--directory": {}, "--project": {}, "--config-file": {}, "--cache-dir": {},
+		"--python": {}, "--default-index": {}, "--index-url": {},
+		"--extra-index-url": {}, "--index-strategy": {}, "--color": {},
+		"--allow-insecure-host": {},
+		"--keyring-provider":    {},
+	}
+	dotnetGlobalOptionsWithValues = map[string]struct{}{
+		"--additionalprobingpath": {}, "--additional-deps": {}, "--depsfile": {},
+		"--fx-version": {}, "--roll-forward": {}, "--runtimeconfig": {},
+		"--verbosity": {}, "--arch": {}, "--os": {},
+	}
+	npmGlobalFlags = map[string]struct{}{
+		"--global": {}, "--global-style": {}, "--no-save": {}, "--save": {},
+		"--no-audit": {}, "--no-fund": {}, "--ignore-scripts": {},
+		"--foreground-scripts": {}, "--prefer-offline": {}, "--prefer-online": {},
+		"--offline": {}, "--workspaces": {}, "--include-workspace-root": {},
+		"--strict-ssl": {}, "--no-strict-ssl": {}, "--json": {}, "--silent": {},
+		"--quiet": {}, "--verbose": {}, "--yes": {}, "--force": {}, "--legacy-peer-deps": {},
+	}
+	uvGlobalFlags = map[string]struct{}{
+		"--offline": {}, "--no-cache": {}, "--no-color": {}, "--no-progress": {},
+		"--quiet": {}, "-q": {}, "--verbose": {}, "--isolated": {}, "--no-config": {},
+		"--system": {}, "--managed-python": {}, "--no-managed-python": {},
+	}
+	dotnetGlobalFlags = map[string]struct{}{
+		"--disable-build-servers": {}, "--nologo": {}, "--interactive": {},
+		"--diagnostics": {},
+	}
+)
+
+func runtimeCommandArguments(tool RuntimeDiagnosticTool, fields []string) []string {
+	if len(fields) < 2 {
+		return nil
+	}
+	withValues, flags := map[string]struct{}{}, map[string]struct{}{}
+	switch tool {
+	case RuntimeDiagnosticToolNPM:
+		withValues, flags = npmGlobalOptionsWithValues, npmGlobalFlags
+	case RuntimeDiagnosticToolUV:
+		withValues, flags = uvGlobalOptionsWithValues, uvGlobalFlags
+	case RuntimeDiagnosticToolNuGet:
+		withValues, flags = dotnetGlobalOptionsWithValues, dotnetGlobalFlags
+	}
+	for index := 1; index < len(fields); {
+		arg := fields[index]
+		if arg == "--" {
+			return fields[index+1:]
+		}
+		if !strings.HasPrefix(arg, "-") {
+			return fields[index:]
+		}
+		option := arg
+		if name, _, hasValue := strings.Cut(arg, "="); hasValue {
+			option = name
+		}
+		if _, ok := withValues[option]; ok {
+			if option == arg {
+				index += 2
+			} else {
+				index++
+			}
+			continue
+		}
+		if _, ok := flags[option]; ok {
+			index++
+			continue
+		}
+		return nil
+	}
+	return nil
+}
+
 // diagnosticCommands accepts only a single plainly expressed command. In
 // Actions groups, lines before the runner's shell metadata are script lines,
-// not command output.
-func diagnosticCommands(stepLog string) ([]string, bool) {
+// not command output. It returns only output logged after the verified group.
+func diagnosticCommands(stepLog string) ([]string, string, bool) {
 	var commands []string
 	inGroup, metadata, environment, repeated := false, false, false, false
-	for line := range strings.SplitSeq(stepLog, "\n") {
+	lines := strings.Split(stepLog, "\n")
+	for index, line := range lines {
 		line = strings.TrimSpace(line)
 		if inGroup {
 			if line == "##[endgroup]" {
 				if !metadata {
-					return nil, true
+					return nil, "", true
 				}
-				return commands, false
+				return commands, strings.Join(lines[index+1:], "\n"), false
 			}
 			if diagnosticShellMetadata.MatchString(line) && !metadata {
 				metadata = true
@@ -402,7 +508,7 @@ func diagnosticCommands(stepLog string) ([]string, bool) {
 				continue
 			}
 			if line != "" && (!metadata || !environment || strings.HasPrefix(line, "shell:")) {
-				return nil, true
+				return nil, "", true
 			}
 			continue
 		}
@@ -410,12 +516,12 @@ func diagnosticCommands(stepLog string) ([]string, bool) {
 			body = strings.TrimSpace(body)
 			commands = append(commands, body)
 			if !diagnosticSimpleCommand.MatchString(body) || len(commands) > 1 {
-				return nil, true
+				return nil, "", true
 			}
 			inGroup, metadata, environment, repeated = true, false, false, false
 		}
 	}
-	return commands, inGroup
+	return commands, "", inGroup
 }
 
 func findRuntimeCommandEvidence(commands []string) ([]runtimeCommandEvidence, map[RuntimeDiagnosticTool]struct{}) {
@@ -498,12 +604,12 @@ func diagnosticEvidence(stepLog string) (map[string]RuntimeDiagnosticClassifier,
 // has no registered classifier; unrelated or partial content is incomplete.
 func ClassifyRuntimeDiagnostic(stepLog string) RuntimeDiagnosticClassification {
 	stepLog = stripDiagnosticTimestamps(stepLog)
-	commands, ambiguous := diagnosticCommands(stepLog)
+	commands, commandOutput, ambiguous := diagnosticCommands(stepLog)
 	if ambiguous {
-		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict}
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict, Reason: RuntimeDiagnosticReasonAmbiguousCommand}
 	}
 	commandEvidence, commandTools := findRuntimeCommandEvidence(commands)
-	diagnostics, diagnosticTools := diagnosticEvidence(stepLog)
+	diagnostics, diagnosticTools := diagnosticEvidence(commandOutput)
 	tools := make(map[RuntimeDiagnosticTool]struct{})
 	for tool := range commandTools {
 		tools[tool] = struct{}{}
@@ -512,7 +618,7 @@ func ClassifyRuntimeDiagnostic(stepLog string) RuntimeDiagnosticClassification {
 		tools[tool] = struct{}{}
 	}
 	if len(tools) > 1 {
-		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict}
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict, Reason: RuntimeDiagnosticReasonConflictingEvidence}
 	}
 
 	operationEvidence := make(map[string]runtimeCommandEvidence)
@@ -522,26 +628,30 @@ func ClassifyRuntimeDiagnostic(stepLog string) RuntimeDiagnosticClassification {
 		}
 	}
 	if len(operationEvidence) > 1 {
-		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict}
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict, Reason: RuntimeDiagnosticReasonConflictingEvidence}
 	}
 	if len(diagnostics) > 1 {
-		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict}
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict, Reason: RuntimeDiagnosticReasonConflictingDiagnostics}
 	}
 	if len(operationEvidence) == 1 {
 		for _, item := range operationEvidence {
 			if item.unsupported {
 				return RuntimeDiagnosticClassification{
 					Status:          RuntimeDiagnosticStatusUnsupported,
+					Reason:          RuntimeDiagnosticReasonUnsupportedOperation,
 					UnsupportedTool: item.tool,
 				}
 			}
 		}
 	}
 	if len(tools) == 0 {
-		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusIncomplete}
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusIncomplete, Reason: RuntimeDiagnosticReasonMissingEvidence}
 	}
-	if len(operationEvidence) != 1 || len(diagnostics) != 1 {
-		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusIncomplete}
+	if len(operationEvidence) != 1 {
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusIncomplete, Reason: RuntimeDiagnosticReasonMissingEvidence}
+	}
+	if len(diagnostics) != 1 {
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusIncomplete, Reason: RuntimeDiagnosticReasonMissingEvidence}
 	}
 
 	var command runtimeCommandEvidence
@@ -553,11 +663,12 @@ func ClassifyRuntimeDiagnostic(stepLog string) RuntimeDiagnosticClassification {
 		diagnostic = item
 	}
 	if command.operation == "" || command.tool != diagnostic.Tool {
-		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict}
+		return RuntimeDiagnosticClassification{Status: RuntimeDiagnosticStatusConflict, Reason: RuntimeDiagnosticReasonConflictingEvidence}
 	}
 	diagnostic.Operation = command.operation
 	return RuntimeDiagnosticClassification{
 		Status:     RuntimeDiagnosticStatusClassified,
+		Reason:     RuntimeDiagnosticReasonClassified,
 		Diagnostic: &diagnostic,
 	}
 }

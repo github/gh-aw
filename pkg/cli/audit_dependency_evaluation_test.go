@@ -90,6 +90,8 @@ func evaluationReread(t *testing.T, log string) AuditDependencyObservation {
 	const jobs = `{"total_count":1,"jobs":[{"id":11,"run_id":42,"run_attempt":2,"status":"completed","steps":[{"number":1,"status":"completed","conclusion":"failure"}]}]}`
 	fetch := func(_ context.Context, endpoint string, _ int) ([]byte, error) {
 		switch {
+		case strings.HasSuffix(endpoint, "/actions/jobs/11"):
+			return []byte(`{"id":11,"run_id":42,"run_attempt":2}`), nil
 		case strings.HasSuffix(endpoint, "/runs/42"), strings.HasSuffix(endpoint, "/attempts/2"):
 			return []byte(run), nil
 		case strings.Contains(endpoint, "/jobs?"):

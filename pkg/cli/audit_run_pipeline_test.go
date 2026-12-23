@@ -4,7 +4,9 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,6 +31,7 @@ func TestNewAuditRunConfig(t *testing.T) {
 			Verbose:    true,
 			Parse:      true,
 			JSONOutput: true,
+			Attempt:    4,
 			JobID:      7,
 			StepNumber: 3,
 			EvalsOnly:  true,
@@ -44,6 +48,7 @@ func TestNewAuditRunConfig(t *testing.T) {
 		assert.True(t, cfg.verbose)
 		assert.True(t, cfg.parse)
 		assert.True(t, cfg.jsonOutput)
+		assert.Equal(t, 4, cfg.attempt)
 		assert.Equal(t, int64(7), cfg.jobID)
 		assert.Equal(t, 3, cfg.stepNumber)
 		assert.True(t, cfg.evalsOnly)
@@ -63,6 +68,9 @@ func TestNewAuditRunConfig(t *testing.T) {
 		cfg, err := newAuditRunConfig(1, AuditOptions{DependencyEvidence: true, JobID: 2, StepNumber: 3})
 		require.NoError(t, err)
 		assert.True(t, cfg.auditOptions().DependencyEvidence)
+		cfg, err = newAuditRunConfig(1, AuditOptions{Attempt: 3, DependencyEvidence: true})
+		require.NoError(t, err)
+		assert.Equal(t, 3, cfg.attempt)
 		_, err = newAuditRunConfig(1, AuditOptions{DependencyEvidence: true, Group: true})
 		require.Error(t, err)
 	})
@@ -121,6 +129,7 @@ func TestAuditRunConfigAuditOptions(t *testing.T) {
 		verbose:    true,
 		parse:      true,
 		jsonOutput: true,
+		attempt:    4,
 		evalsOnly:  true,
 	}
 	opts := cfg.auditOptions()
@@ -131,7 +140,180 @@ func TestAuditRunConfigAuditOptions(t *testing.T) {
 	assert.True(t, opts.Verbose)
 	assert.True(t, opts.Parse)
 	assert.True(t, opts.JSONOutput)
+	assert.Equal(t, 4, opts.Attempt)
 	assert.True(t, opts.EvalsOnly)
+}
+
+func TestAuditJobWithDependencyEvidenceCollectsAfterLegacyLogFailure(t *testing.T) {
+	jobErr := errors.New("legacy job logs unavailable")
+	evidenceErr := errors.New("evidence collection incomplete")
+	cfg := auditRunConfig{
+		runID: 42, jobID: 11, attempt: 3, dependencyEvidence: true,
+		owner: "octo", repo: "repo", hostname: "github.example.com",
+	}
+	jobCalled, evidenceCalled := false, false
+	observations, err := auditJobWithDependencyEvidence(
+		context.Background(),
+		cfg,
+		func(_ context.Context, options auditJobRunOptions) error {
+			jobCalled = true
+			assert.Equal(t, int64(11), options.jobID)
+			return jobErr
+		},
+		func(_ context.Context, evidenceCfg AuditDependencyEvidenceConfig) ([]AuditDependencyObservation, error) {
+			evidenceCalled = true
+			assert.Equal(t, 3, evidenceCfg.Attempt)
+			assert.Equal(t, int64(11), evidenceCfg.JobID)
+			return []AuditDependencyObservation{{RunID: 42, Attempt: 3, JobID: 11}}, evidenceErr
+		},
+	)
+	require.True(t, jobCalled)
+	require.True(t, evidenceCalled)
+	require.ErrorIs(t, err, jobErr)
+	require.ErrorIs(t, err, evidenceErr)
+	require.Len(t, observations, 1)
+}
+
+func TestAuditJobWithDependencyEvidenceNormalizesNilObservations(t *testing.T) {
+	cfg := auditRunConfig{runID: 42, jobID: 11, dependencyEvidence: true}
+	observations, err := auditJobWithDependencyEvidence(
+		context.Background(),
+		cfg,
+		func(context.Context, auditJobRunOptions) error { return nil },
+		func(context.Context, AuditDependencyEvidenceConfig) ([]AuditDependencyObservation, error) {
+			return nil, errors.New("no evidence available")
+		},
+	)
+	require.Error(t, err)
+	require.NotNil(t, observations)
+	assert.Empty(t, observations)
+}
+
+func TestPrepareDependencyEvidenceRunAttemptScopesCurrentRunAndRejectsHistorical(t *testing.T) {
+	baseDir := filepath.Join("audit-output", "run-42")
+	fetch := func(_ context.Context, runID int64, _, _, _ string, _ bool) (WorkflowRun, error) {
+		require.Equal(t, int64(42), runID)
+		return WorkflowRun{DatabaseID: runID, Attempt: 3}, nil
+	}
+
+	t.Run("accepts explicit current attempt", func(t *testing.T) {
+		cfg := auditRunConfig{runID: 42, outputDir: baseDir, attempt: 3, dependencyEvidence: true}
+		require.NoError(t, prepareDependencyEvidenceRunAttemptWithMetadata(context.Background(), &cfg, fetch))
+		assert.Equal(t, 3, cfg.attempt)
+		assert.Equal(t, filepath.Join(baseDir, "attempt-3"), cfg.outputDir)
+	})
+
+	t.Run("rejects historical full-run attempt", func(t *testing.T) {
+		cfg := auditRunConfig{runID: 42, outputDir: baseDir, attempt: 2, dependencyEvidence: true}
+		err := prepareDependencyEvidenceRunAttemptWithMetadata(context.Background(), &cfg, fetch)
+		require.ErrorContains(t, err, "does not support historical full-run attempt 2")
+		assert.Equal(t, baseDir, cfg.outputDir)
+	})
+}
+
+func TestCachedDependencyEvidenceAttemptRejectsStaleScopedCacheWithoutRemovingData(t *testing.T) {
+	runDir := t.TempDir()
+	userFile := filepath.Join(runDir, "keep-me.txt")
+	require.NoError(t, os.WriteFile(userFile, []byte("user data"), 0o600))
+	summary := &RunSummary{RunAnalysis: RunAnalysis{Run: WorkflowRun{DatabaseID: 42, Attempt: 2}}}
+	cfg := auditRunConfig{runID: 42, attempt: 3, outputDir: runDir, dependencyEvidence: true}
+	fetch := func(_ context.Context, _ int64, _, _, _ string, _ bool) (WorkflowRun, error) {
+		return WorkflowRun{DatabaseID: 42, Attempt: 3}, nil
+	}
+
+	current, err := cachedDependencyEvidenceAttemptIsCurrent(context.Background(), &cfg, summary, fetch)
+	require.ErrorContains(t, err, "refusing to reuse this attempt-scoped cache")
+	assert.False(t, current)
+	assert.Equal(t, runDir, cfg.outputDir)
+	assert.FileExists(t, userFile, "stale cache bypass must preserve existing output data")
+}
+
+func TestCachedDependencyEvidenceAttemptRejectsAttemptRace(t *testing.T) {
+	summary := &RunSummary{RunAnalysis: RunAnalysis{Run: WorkflowRun{Attempt: 3}}}
+	cfg := auditRunConfig{runID: 42, attempt: 3, dependencyEvidence: true}
+	fetch := func(_ context.Context, _ int64, _, _, _ string, _ bool) (WorkflowRun, error) {
+		return WorkflowRun{Attempt: 4}, nil
+	}
+	current, err := cachedDependencyEvidenceAttemptIsCurrent(context.Background(), &cfg, summary, fetch)
+	require.ErrorContains(t, err, "attempt changed from 3 to 4")
+	assert.False(t, current)
+	require.ErrorContains(t, compareDependencyEvidenceAttempt(3, 4), "attempt changed from 3 to 4")
+	require.NoError(t, compareDependencyEvidenceAttempt(3, 3))
+}
+
+func TestVerifyDependencyEvidenceAttemptRejectsChangeAfterDownload(t *testing.T) {
+	cfg := auditRunConfig{runID: 42, attempt: 3, dependencyEvidence: true}
+	fetch := func(_ context.Context, _ int64, _, _, _ string, _ bool) (WorkflowRun, error) {
+		return WorkflowRun{Attempt: 4}, nil
+	}
+	err := verifyDependencyEvidenceRunAttemptWithMetadata(context.Background(), cfg, fetch)
+	require.ErrorContains(t, err, "attempt changed from 3 to 4")
+}
+
+func TestIncompleteJobEvidenceTimeoutWritesSingleJSON(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	original := os.Stdout
+	os.Stdout = writer
+	t.Cleanup(func() { os.Stdout = original })
+	timeoutErr := renderIncompleteAuditIfTimedOut(
+		auditRunConfig{runID: 42, jsonOutput: true},
+		WorkflowRun{},
+		auditAnalysisResults{},
+		"job_logs",
+		context.DeadlineExceeded,
+		nil,
+	)
+	require.ErrorIs(t, timeoutErr, context.DeadlineExceeded)
+	require.NoError(t, writer.Close())
+	os.Stdout = original
+	output, readErr := io.ReadAll(reader)
+	require.NoError(t, readErr)
+	require.NoError(t, reader.Close())
+	assert.Equal(t, 1, strings.Count(string(output), "\n"))
+	assert.Contains(t, string(output), `"dependency_evidence":[]`)
+	assert.Contains(t, string(output), `"partial":true`)
+	var document any
+	require.NoError(t, json.Unmarshal(output, &document))
+	schemaBytes, err := GenerateNamedOutputSchema("audit")
+	require.NoError(t, err)
+	var schema jsonschema.Schema
+	require.NoError(t, json.Unmarshal(schemaBytes, &schema))
+	resolved, err := schema.Resolve(nil)
+	require.NoError(t, err)
+	require.NoError(t, resolved.Validate(document), "timeout error output must match a registered audit schema shape")
+}
+
+func TestNonDeadlineJobEvidenceFailureWritesIncompleteJSON(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	original := os.Stdout
+	os.Stdout = writer
+	t.Cleanup(func() { os.Stdout = original })
+	sentinel := errors.New("job logs failed")
+	outputErr := renderIncompleteAuditJobEvidence(
+		auditRunConfig{runID: 42, jsonOutput: true},
+		nil,
+		sentinel,
+	)
+	require.ErrorIs(t, outputErr, sentinel)
+	require.NoError(t, writer.Close())
+	os.Stdout = original
+	output, readErr := io.ReadAll(reader)
+	require.NoError(t, readErr)
+	require.NoError(t, reader.Close())
+	assert.Equal(t, 1, strings.Count(string(output), "\n"))
+	assert.Contains(t, string(output), `"complete":false`)
+	assert.Contains(t, string(output), `"dependency_evidence":[]`)
+	var document any
+	require.NoError(t, json.Unmarshal(output, &document))
+	schemaBytes, err := GenerateNamedOutputSchema("audit")
+	require.NoError(t, err)
+	var schema jsonschema.Schema
+	require.NoError(t, json.Unmarshal(schemaBytes, &schema))
+	resolved, err := schema.Resolve(nil)
+	require.NoError(t, err)
+	require.NoError(t, resolved.Validate(document))
 }
 
 func TestCacheRecoveryError(t *testing.T) {

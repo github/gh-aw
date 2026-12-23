@@ -65,8 +65,16 @@ func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics L
 			Hostname: opts.Hostname, Owner: opts.Owner, Repo: opts.Repo,
 			RunID: runID, Attempt: processedRun.Run.Attempt,
 		})
+		observations = normalizeAuditDependencyEvidence(observations)
 		auditData.DependencyEvidence = &observations
 		evidenceErr = err
+	}
+	return renderAuditReportWithEvidenceError(ctx, auditData, opts, evidenceErr)
+}
+
+func renderAuditReportWithEvidenceError(ctx context.Context, auditData AuditData, opts AuditOptions, evidenceErr error) error {
+	if errors.Is(evidenceErr, context.DeadlineExceeded) {
+		return evidenceErr
 	}
 	return errors.Join(renderPreparedAuditReport(ctx, auditData, opts), evidenceErr)
 }

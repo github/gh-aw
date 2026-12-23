@@ -19,6 +19,7 @@ type AuditOptions struct {
 	Verbose            bool
 	Parse              bool
 	JSONOutput         bool
+	Attempt            int
 	JobID              int64
 	StepNumber         int
 	Format             string
@@ -46,6 +47,7 @@ type auditRunConfig struct {
 	verbose            bool
 	parse              bool
 	jsonOutput         bool
+	attempt            int
 	jobID              int64
 	stepNumber         int
 	artifactFilter     []string

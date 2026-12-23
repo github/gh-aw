@@ -279,6 +279,7 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 		Verbose:            opts.verbose,
 		Parse:              opts.parse,
 		JSONOutput:         opts.jsonOutput,
+		Attempt:            components.Attempt,
 		JobID:              components.JobID,
 		StepNumber:         components.StepNumber,
 		ArtifactSets:       opts.artifacts,

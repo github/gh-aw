@@ -19,17 +19,20 @@ import (
 )
 
 const (
-	dependencyEvidenceMetadataLimit = 8 << 20
-	dependencyEvidenceLogLimit      = 8 << 20
-	dependencyEvidenceStepLimit     = 256 << 10
-	dependencyEvidenceMaxJobs       = 500
-	dependencyEvidenceMaxSteps      = 1000
-	dependencyEvidenceRecordLimit   = 2 << 10
-	dependencyEvidenceArchiveLimit  = 32 << 20
+	dependencyEvidenceMetadataLimit        = 8 << 20
+	dependencyEvidenceLogLimit             = 8 << 20
+	dependencyEvidenceStepLimit            = 256 << 10
+	dependencyEvidenceMaxJobs              = 500
+	dependencyEvidenceMaxSteps             = 1000
+	dependencyEvidenceRecordLimit          = 2 << 10
+	dependencyEvidenceArchiveLimit         = 32 << 20
+	dependencyEvidenceArchiveDownloadLimit = 32 << 20
+	dependencyEvidenceWorkflowRefLimit     = 255
 )
 
 // AuditDependencyEvidenceConfig selects one run attempt and, optionally, one
-// workflow, job or step. A zero attempt resolves the latest attempt first.
+// workflow, job or step. A zero attempt resolves the selected job's attempt,
+// or the run's current attempt when no job is selected.
 type AuditDependencyEvidenceConfig struct {
 	Hostname   string
 	Owner      string
@@ -44,19 +47,21 @@ type AuditDependencyEvidenceConfig struct {
 // AuditDependencyObservation contains verified identity and enum-only evidence.
 // It never contains log text or user-controlled job and step names.
 type AuditDependencyObservation struct {
-	Version      int                                   `json:"version"`
-	Hostname     string                                `json:"hostname"`
-	Repository   string                                `json:"repository"`
-	WorkflowID   int64                                 `json:"workflow_id"`
-	WorkflowPath string                                `json:"workflow_path"`
-	HeadSHA      string                                `json:"head_sha"`
-	RunID        int64                                 `json:"run_id"`
-	Attempt      int                                   `json:"attempt"`
-	JobID        int64                                 `json:"job_id"`
-	StepNumber   int                                   `json:"step_number"`
-	Status       string                                `json:"status"`
-	Reason       string                                `json:"reason,omitempty"`
-	Diagnostic   *workflow.RuntimeDiagnosticClassifier `json:"diagnostic,omitempty"`
+	Version         int                                   `json:"version"`
+	Hostname        string                                `json:"hostname"`
+	Repository      string                                `json:"repository"`
+	WorkflowID      int64                                 `json:"workflow_id"`
+	WorkflowPath    string                                `json:"workflow_path"`
+	WorkflowRef     string                                `json:"workflow_ref,omitempty"`
+	HeadSHA         string                                `json:"head_sha"`
+	RunID           int64                                 `json:"run_id"`
+	Attempt         int                                   `json:"attempt"`
+	JobID           int64                                 `json:"job_id"`
+	StepNumber      int                                   `json:"step_number"`
+	Status          string                                `json:"status"`
+	Reason          string                                `json:"reason,omitempty"`
+	UnsupportedTool workflow.RuntimeDiagnosticTool        `json:"unsupported_tool,omitempty"`
+	Diagnostic      *workflow.RuntimeDiagnosticClassifier `json:"diagnostic,omitempty"`
 }
 
 type dependencyRun struct {
@@ -89,10 +94,15 @@ type dependencyJobsPage struct {
 	Jobs  []dependencyJob `json:"jobs"`
 }
 
+type dependencyEvidenceArchive struct {
+	Files       map[string]map[int][]byte
+	Ambiguous   map[string]map[int]bool
+	Unmatchable map[string]bool
+}
+
 type dependencyEvidenceFetch func(context.Context, string, int) ([]byte, error)
 
 var dependencyEvidenceRepoPart = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-var dependencyEvidenceWorkflowPath = regexp.MustCompile(`^\.github/workflows/[A-Za-z0-9_./@-]+$`)
 var dependencyEvidenceSHA = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
 // CollectAuditDependencyEvidence performs only read-only GitHub API calls. It
@@ -115,6 +125,21 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 		return nil, errors.New("invalid dependency evidence scope")
 	}
 	base := fmt.Sprintf("repos/%s/%s/actions/runs/%d", cfg.Owner, cfg.Repo, cfg.RunID)
+	if cfg.JobID != 0 {
+		endpoint := fmt.Sprintf("repos/%s/%s/actions/jobs/%d", cfg.Owner, cfg.Repo, cfg.JobID)
+		data, err := fetch(ctx, endpoint, dependencyEvidenceMetadataLimit)
+		if err != nil {
+			return nil, errors.Join(ctx.Err(), errors.New("unable to read dependency evidence job metadata"))
+		}
+		var job dependencyJob
+		if json.Unmarshal(data, &job) != nil || job.ID != cfg.JobID || job.RunID != cfg.RunID ||
+			job.Attempt <= 0 || (cfg.Attempt != 0 && cfg.Attempt != job.Attempt) {
+			return nil, errors.New("dependency evidence job identity mismatch")
+		}
+		if cfg.Attempt == 0 {
+			cfg.Attempt = job.Attempt
+		}
+	}
 	readRun := func(endpoint string) (dependencyRun, error) {
 		var run dependencyRun
 		data, err := fetch(ctx, endpoint, dependencyEvidenceMetadataLimit)
@@ -125,7 +150,7 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 			return run, errors.New("invalid dependency evidence run metadata")
 		}
 		if run.ID != cfg.RunID || run.Attempt <= 0 || run.WorkflowID <= 0 ||
-			len(run.Path) > 400 || !dependencyEvidenceWorkflowPath.MatchString(run.Path) ||
+			!validDependencyEvidenceWorkflowPath(run.Path) ||
 			!dependencyEvidenceSHA.MatchString(run.HeadSHA) ||
 			!strings.EqualFold(run.Repository.FullName, cfg.Owner+"/"+cfg.Repo) ||
 			(cfg.WorkflowID != 0 && run.WorkflowID != cfg.WorkflowID) {
@@ -137,10 +162,9 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Attempt != 0 && cfg.Attempt != current.Attempt {
-		return nil, errors.New("dependency evidence attempt is not the current attempt")
+	if cfg.Attempt == 0 {
+		cfg.Attempt = current.Attempt
 	}
-	cfg.Attempt = current.Attempt
 	if cfg.WorkflowID == 0 {
 		cfg.WorkflowID = current.WorkflowID
 	}
@@ -156,21 +180,27 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 	if err != nil {
 		return nil, err
 	}
-	var archive map[string]map[int][]byte
+	var archive dependencyEvidenceArchive
 	var archiveErr error
 	needArchive := false
 	for _, job := range jobs {
 		if cfg.JobID != 0 && job.ID != cfg.JobID {
 			continue
 		}
+		firstFailedStep := 0
+		if cfg.JobID != 0 && cfg.StepNumber == 0 {
+			firstFailedStep = dependencyEvidenceFirstFailedStep(job.Steps)
+		}
 		for _, step := range job.Steps {
-			if (cfg.StepNumber == 0 || step.Number == cfg.StepNumber) && step.Status == "completed" && step.Conclusion == "failure" {
+			if (cfg.StepNumber == 0 || step.Number == cfg.StepNumber) &&
+				(firstFailedStep == 0 || step.Number == firstFailedStep) &&
+				step.Status == "completed" && step.Conclusion == "failure" {
 				needArchive = true
 			}
 		}
 	}
 	if needArchive {
-		archiveData, err := fetch(ctx, attemptBase+"/logs", dependencyEvidenceMetadataLimit)
+		archiveData, err := fetch(ctx, attemptBase+"/logs", dependencyEvidenceArchiveDownloadLimit)
 		archiveErr = err
 		if archiveErr == nil {
 			archive, archiveErr = readDependencyEvidenceArchive(archiveData)
@@ -192,8 +222,15 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 		var jobLog []byte
 		var jobLogErr error
 		jobLogFetched := false
+		firstFailedStep := 0
+		if cfg.JobID != 0 && cfg.StepNumber == 0 {
+			firstFailedStep = dependencyEvidenceFirstFailedStep(job.Steps)
+		}
 		for _, step := range job.Steps {
 			if cfg.StepNumber != 0 && step.Number != cfg.StepNumber {
+				continue
+			}
+			if cfg.JobID != 0 && cfg.StepNumber == 0 && step.Number != firstFailedStep {
 				continue
 			}
 			foundStep = true
@@ -206,10 +243,11 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 			emitted[step.Number] = true
 			observation := AuditDependencyObservation{
 				Version: 1, Hostname: cfg.Hostname, Repository: cfg.Owner + "/" + cfg.Repo,
-				WorkflowID: run.WorkflowID, WorkflowPath: run.Path, HeadSHA: run.HeadSHA,
+				WorkflowID: run.WorkflowID, HeadSHA: run.HeadSHA,
 				RunID: cfg.RunID, Attempt: cfg.Attempt, JobID: job.ID, StepNumber: step.Number,
 				Status: "incomplete",
 			}
+			observation.WorkflowPath, observation.WorkflowRef, _ = splitDependencyEvidenceWorkflowPath(run.Path)
 			if counts[step.Number] != 1 {
 				observation.Reason = "ambiguous_step_metadata"
 				observations = append(observations, observation)
@@ -245,17 +283,16 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 				continue
 			}
 			classification := workflow.ClassifyRuntimeDiagnostic(content)
+			observation.Reason = string(classification.Reason)
 			switch string(classification.Status) {
 			case "classified":
 				observation.Status = "recovered"
 				observation.Diagnostic = classification.Diagnostic
 			case "unsupported":
 				observation.Status = "unsupported"
-				observation.Reason = "unrecognized_diagnostic"
+				observation.UnsupportedTool = classification.UnsupportedTool
 			case "conflict":
-				observation.Reason = "conflicting_diagnostics"
-			default:
-				observation.Reason = "incomplete_diagnostic"
+				observation.Status = "incomplete"
 			}
 			encoded, err := json.Marshal(observation)
 			if err != nil || len(encoded) > dependencyEvidenceRecordLimit {
@@ -273,6 +310,107 @@ func collectAuditDependencyEvidence(ctx context.Context, cfg AuditDependencyEvid
 		return observations, errors.Join(ctx.Err(), errors.New("dependency evidence incomplete: some failed step logs could not be verified"))
 	}
 	return observations, nil
+}
+
+func validDependencyEvidenceWorkflowPath(path string) bool {
+	_, _, ok := splitDependencyEvidenceWorkflowPath(path)
+	return ok
+}
+
+func splitDependencyEvidenceWorkflowPath(path string) (string, string, bool) {
+	if len(path) == 0 || len(path) > 400 || !strings.HasPrefix(path, ".github/workflows/") {
+		return "", "", false
+	}
+	filePath := path
+	ref := ""
+	for refIndex := range len(path) {
+		if path[refIndex] == '@' && (strings.HasSuffix(path[:refIndex], ".yml") ||
+			strings.HasSuffix(path[:refIndex], ".yaml")) {
+			candidateRef := path[refIndex+1:]
+			if !strings.HasPrefix(candidateRef, "refs/") &&
+				(strings.HasSuffix(candidateRef, ".yml") || strings.HasSuffix(candidateRef, ".yaml")) {
+				return "", "", false
+			}
+			filePath = path[:refIndex]
+			ref = candidateRef
+			if len(ref) > dependencyEvidenceWorkflowRefLimit || !validDependencyEvidenceRef(ref) {
+				return "", "", false
+			}
+			break
+		}
+	}
+	if !strings.HasPrefix(filePath, ".github/workflows/") {
+		return "", "", false
+	}
+	relative := strings.TrimPrefix(filePath, ".github/workflows/")
+	if relative == "" || strings.ContainsRune(relative, '\x00') {
+		return "", "", false
+	}
+	for component := range strings.SplitSeq(relative, "/") {
+		if component == "" || component == "." || component == ".." {
+			return "", "", false
+		}
+		for _, r := range component {
+			if r < 0x20 || r == 0x7f {
+				return "", "", false
+			}
+		}
+	}
+	if !strings.HasSuffix(filePath, ".yml") && !strings.HasSuffix(filePath, ".yaml") {
+		return "", "", false
+	}
+	return filePath, ref, true
+}
+
+func validDependencyEvidenceRef(ref string) bool {
+	if ref == "" || ref == "@" || strings.Contains(ref, "@{") || strings.Contains(ref, "..") {
+		return false
+	}
+	components := strings.Split(ref, "/")
+	for _, component := range components {
+		if component == "" || component == "." || component == ".." ||
+			strings.HasPrefix(component, ".") || strings.HasSuffix(component, ".") ||
+			strings.HasSuffix(component, ".lock") ||
+			strings.ContainsAny(component, " ~^:?*[\\") {
+			return false
+		}
+		for _, r := range component {
+			if r < 0x20 || r == 0x7f {
+				return false
+			}
+		}
+	}
+	if !strings.HasPrefix(ref, "refs/") {
+		return true
+	}
+	if strings.Contains(ref, "@refs/") || len(components) < 3 {
+		return false
+	}
+	switch components[1] {
+	case "heads", "tags":
+		return len(components) >= 3
+	case "pull":
+		if len(components) != 4 || components[3] != "head" && components[3] != "merge" {
+			return false
+		}
+		if _, err := strconv.ParseUint(components[2], 10, 64); err != nil {
+			return false
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func dependencyEvidenceFirstFailedStep(steps []dependencyStep) int {
+	first := 0
+	for _, step := range steps {
+		if step.Status == "completed" && step.Conclusion == "failure" &&
+			(first == 0 || step.Number < first) {
+			first = step.Number
+		}
+	}
+	return first
 }
 
 func validDependencyEvidenceConfig(cfg AuditDependencyEvidenceConfig) bool {
@@ -334,12 +472,25 @@ func validDependencySteps(steps []dependencyStep) bool {
 
 // readDependencyEvidenceArchive only keeps bounded nested step files in memory.
 // Flat files cannot establish step identity and are deliberately ignored.
-func readDependencyEvidenceArchive(data []byte) (map[string]map[int][]byte, error) {
+func readDependencyEvidenceArchive(data []byte) (dependencyEvidenceArchive, error) {
+	if len(data) > dependencyEvidenceArchiveDownloadLimit {
+		return dependencyEvidenceArchive{}, errors.New("dependency evidence archive limit exceeded")
+	}
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil || len(reader.File) > 10000 {
-		return nil, errors.New("invalid dependency evidence log archive")
+		return dependencyEvidenceArchive{}, errors.New("invalid dependency evidence log archive")
 	}
-	dirs := make(map[string]map[int][]byte)
+	archive := dependencyEvidenceArchive{
+		Files:       make(map[string]map[int][]byte),
+		Ambiguous:   make(map[string]map[int]bool),
+		Unmatchable: make(map[string]bool),
+	}
+	markAmbiguous := func(dir string, step int) {
+		if archive.Ambiguous[dir] == nil {
+			archive.Ambiguous[dir] = make(map[int]bool)
+		}
+		archive.Ambiguous[dir][step] = true
+	}
 	total := 0
 	for _, file := range reader.File {
 		parts := strings.Split(file.Name, "/")
@@ -351,37 +502,68 @@ func readDependencyEvidenceArchive(data []byte) (map[string]map[int][]byte, erro
 		if err != nil || !ok || step <= 0 || !strings.HasSuffix(parts[1], ".txt") {
 			continue
 		}
-		if file.UncompressedSize64 > dependencyEvidenceStepLimit ||
-			file.UncompressedSize64 > uint64(dependencyEvidenceArchiveLimit-total) {
-			return nil, errors.New("dependency evidence archive limit exceeded")
+		dir := parts[0]
+		if _, exists := archive.Files[dir][step]; exists || archive.Ambiguous[dir][step] {
+			markAmbiguous(dir, step)
+			continue
 		}
-		if dirs[parts[0]] == nil {
-			dirs[parts[0]] = make(map[int][]byte)
+		if total >= dependencyEvidenceArchiveLimit {
+			markAmbiguous(dir, step)
+			continue
 		}
-		if _, exists := dirs[parts[0]][step]; exists {
-			return nil, errors.New("ambiguous dependency evidence archive")
+		remaining := dependencyEvidenceArchiveLimit - total
+		if file.UncompressedSize64 > dependencyEvidenceLogLimit {
+			if remaining <= dependencyEvidenceLogLimit {
+				markAmbiguous(dir, step)
+				continue
+			}
+			rc, err := file.Open()
+			if err != nil {
+				markAmbiguous(dir, step)
+				continue
+			}
+			n, _ := io.CopyN(io.Discard, rc, int64(dependencyEvidenceLogLimit)+1)
+			_ = rc.Close()
+			total += int(n)
+			if n > int64(dependencyEvidenceLogLimit) {
+				archive.Unmatchable[dir] = true
+			} else {
+				markAmbiguous(dir, step)
+			}
+			continue
+		}
+		if file.UncompressedSize64 > uint64(remaining) {
+			markAmbiguous(dir, step)
+			continue
 		}
 		rc, err := file.Open()
 		if err != nil {
-			return nil, errors.New("invalid dependency evidence archive member")
+			markAmbiguous(dir, step)
+			continue
 		}
-		content, err := io.ReadAll(io.LimitReader(rc, dependencyEvidenceStepLimit+1))
+		memberLimit := min(remaining, dependencyEvidenceLogLimit)
+		content, err := io.ReadAll(io.LimitReader(rc, int64(memberLimit)+1))
 		closeErr := rc.Close()
-		if err != nil || closeErr != nil || len(content) > dependencyEvidenceStepLimit {
-			return nil, errors.New("invalid dependency evidence archive member")
-		}
 		total += len(content)
-		if total > dependencyEvidenceArchiveLimit {
-			return nil, errors.New("dependency evidence archive limit exceeded")
+		if err != nil || closeErr != nil || len(content) > dependencyEvidenceLogLimit ||
+			len(content) > memberLimit {
+			markAmbiguous(dir, step)
+			continue
 		}
-		dirs[parts[0]][step] = content
+		if content == nil {
+			content = []byte{}
+		}
+		if archive.Files[dir] == nil {
+			archive.Files[dir] = make(map[int][]byte)
+		}
+		archive.Files[dir][step] = content
 	}
-	return dirs, nil
+	return archive, nil
 }
 
 // Match the complete nested log to the independently fetched, ID-addressed job
 // log. A name match alone cannot distinguish matrix jobs or colliding names.
-func dependencyEvidenceStepContent(archive map[string]map[int][]byte, jobLog []byte, steps []dependencyStep, target int) (string, bool) {
+func dependencyEvidenceStepContent(archive dependencyEvidenceArchive, jobLog []byte, steps []dependencyStep, target int) (string, bool) {
 	expected := make(map[int]bool)
 	for _, step := range steps {
 		if step.Conclusion != "skipped" {
@@ -393,30 +575,61 @@ func dependencyEvidenceStepContent(archive map[string]map[int][]byte, jobLog []b
 	}
 	var matched []byte
 	matches := 0
-	for _, files := range archive {
-		if len(files) != len(expected) {
+	candidateDirs := make(map[string]bool)
+	for dir := range archive.Files {
+		candidateDirs[dir] = true
+	}
+	for dir := range archive.Ambiguous {
+		candidateDirs[dir] = true
+	}
+	for dir := range candidateDirs {
+		files := archive.Files[dir]
+		if archive.Unmatchable[dir] {
 			continue
 		}
-		numbers := make([]int, 0, len(files))
+		numberSet := make(map[int]bool, len(files)+len(archive.Ambiguous[dir]))
+		for number := range archive.Ambiguous[dir] {
+			numberSet[number] = true
+		}
 		for number := range files {
+			numberSet[number] = true
+		}
+		if len(numberSet) != len(expected) {
+			continue
+		}
+		numbers := make([]int, 0, len(numberSet))
+		for number := range numberSet {
+			numbers = append(numbers, number)
+		}
+		for _, number := range numbers {
 			if !expected[number] {
 				numbers = nil
 				break
 			}
-			numbers = append(numbers, number)
+			if archive.Ambiguous[dir][number] {
+				return "", false
+			}
 		}
 		if numbers == nil {
 			continue
 		}
 		sort.Ints(numbers)
 		var combined bytes.Buffer
+		tooLarge := false
 		for _, number := range numbers {
 			combined.Write(files[number])
+			if combined.Len() > dependencyEvidenceLogLimit {
+				tooLarge = true
+				break
+			}
+		}
+		if tooLarge {
+			continue
 		}
 		if bytes.Equal(combined.Bytes(), jobLog) {
 			matches++
 			matched = files[target]
 		}
 	}
-	return string(matched), matches == 1 && len(matched) > 0
+	return string(matched), matches == 1 && len(matched) > 0 && len(matched) <= dependencyEvidenceStepLimit
 }
