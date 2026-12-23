@@ -232,6 +232,16 @@ export interface ModelRoutingData {
   rankedChoices?: ModelRoutingRankedChoice[];
   eligibleChoices?: JsonValue;
   catalogueOverlap?: JsonValue;
+  /**
+   * How many times AWF asked the routing provider for its model list; absent on older AWF releases.
+   * @asType integer @minimum 1 @maximum 9007199254740991
+   */
+  modelListAttempts?: number;
+  /**
+   * What the run ended up with, such as `loaded`, `empty`, `error`, or `auth_rejected`; absent on older AWF releases.
+   * @pattern ^[A-Za-z0-9_.:-]{1,64}$
+   */
+  modelListResult?: string;
   selectedEndpoint?: JsonValue;
   requestedEndpoint?: JsonValue;
   upstreamEndpoint?: JsonValue;

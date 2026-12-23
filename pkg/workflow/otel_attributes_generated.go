@@ -162,6 +162,8 @@ const (
 	OTelAttrGhAwModelRoutingAdaptiveRole             = "gh-aw.model_routing.adaptive.role"
 	OTelAttrGhAwModelRoutingAdaptiveSelectionDiffers = "gh-aw.model_routing.adaptive.selection_differs"
 	OTelAttrGhAwModelRoutingMode                     = "gh-aw.model_routing.mode"
+	OTelAttrGhAwModelRoutingModelListAttempts        = "gh-aw.model_routing.model_list_attempts"
+	OTelAttrGhAwModelRoutingModelListResult          = "gh-aw.model_routing.model_list_result"
 	OTelAttrGhAwModelRoutingObjective                = "gh-aw.model_routing.objective"
 	OTelAttrGhAwModelRoutingObservationOutcome       = "gh-aw.model_routing.observation.outcome"
 	OTelAttrGhAwModelRoutingObservationSkipReason    = "gh-aw.model_routing.observation.skip_reason"
@@ -379,6 +381,8 @@ var otelAttributeNamesByValue = map[string]string{
 	"gh-aw.model_routing.adaptive.role":              "gh-aw.model_routing.adaptive.role",
 	"gh-aw.model_routing.adaptive.selection_differs": "gh-aw.model_routing.adaptive.selection_differs",
 	"gh-aw.model_routing.mode":                       "gh-aw.model_routing.mode",
+	"gh-aw.model_routing.model_list_attempts":        "gh-aw.model_routing.model_list_attempts",
+	"gh-aw.model_routing.model_list_result":          "gh-aw.model_routing.model_list_result",
 	"gh-aw.model_routing.objective":                  "gh-aw.model_routing.objective",
 	"gh-aw.model_routing.observation.outcome":        "gh-aw.model_routing.observation.outcome",
 	"gh-aw.model_routing.observation.skip_reason":    "gh-aw.model_routing.observation.skip_reason",
