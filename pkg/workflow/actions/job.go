@@ -66,11 +66,12 @@ func lowerJobExpressions(fields map[string]any, job *Job, resolved *Workflow) er
 		if len(values) == 0 {
 			continue
 		}
-		lower := lowerValues
+		ctx := resolvedExpressions(job.ID, resolved)
+		lower := ctx.lowerValues
 		if key == "with" {
-			lower = lowerInputs
+			lower = ctx.lowerInputs
 		}
-		value, err := lower(values, job.ID, resolved)
+		value, err := lower(values)
 		if err != nil {
 			return err
 		}
