@@ -481,6 +481,14 @@
           "additionalProperties": false,
           "description": "You can use the mapping syntax with `snapshot` to define both the `image-name` and the optional `version`. When you specify a major version, the minor versioning automatically increments if that major version already exists. Patch versions are not supported.",
           "properties": {
+            "image-name": {
+              "type": "string"
+            },
+            "version": {
+              "$comment": "https://docs.github.com/en/actions/how-tos/manage-runners/larger-runners/use-custom-images#specifying-a-version-in-your-workflow",
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+|\\*)?$"
+            },
             "if": {
               "description": "Condition for creating or updating the image",
               "anyOf": [
@@ -494,14 +502,6 @@
                   "type": "string"
                 }
               ]
-            },
-            "image-name": {
-              "type": "string"
-            },
-            "version": {
-              "$comment": "https://docs.github.com/en/actions/how-tos/manage-runners/larger-runners/use-custom-images#specifying-a-version-in-your-workflow",
-              "type": "string",
-              "pattern": "^\\d+(\\.\\d+|\\*)?$"
             }
           },
           "required": ["image-name"]
@@ -1035,18 +1035,6 @@
           ],
           "default": 360
         },
-        "cancel-timeout-minutes": {
-          "$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes",
-          "description": "Maximum time to wait for a job to cancel before forcefully terminating it",
-          "oneOf": [
-            {
-              "type": "number"
-            },
-            {
-              "$ref": "#/definitions/expressionSyntax"
-            }
-          ]
-        },
         "strategy": {
           "$comment": "https://help.github.com/en/actions/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#jobsjob_idstrategy",
           "description": "A strategy creates a build matrix for your jobs. You can define different variations of an environment to run each job in.",
@@ -1132,6 +1120,18 @@
             },
             {
               "$ref": "#/definitions/concurrency"
+            }
+          ]
+        },
+        "cancel-timeout-minutes": {
+          "omment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes",
+          "description": "Maximum time to wait for a job to cancel before forcefully terminating it",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "ef": "#/definitions/expressionSyntax"
             }
           ]
         }
