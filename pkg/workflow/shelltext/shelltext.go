@@ -90,6 +90,122 @@ func TransformOutsideQuoted(content string, transform func(string) string) strin
 	return transformShellRegions(content, spans, transform, false)
 }
 
+// TransformOutsideQuotedAt is like TransformOutsideQuoted but also passes each
+// segment's byte offset in content to transform.
+func TransformOutsideQuotedAt(content string, transform func(segment string, offset int) string) string {
+	spans, ok := regions(content, false)
+	if !ok {
+		return content
+	}
+	var result strings.Builder
+	pos := 0
+	for _, span := range spans {
+		if span.start < pos {
+			continue // A containing protected region already covered this span.
+		}
+		result.WriteString(transform(content[pos:span.start], pos))
+		result.WriteString(content[span.start:span.end])
+		pos = span.end
+	}
+	result.WriteString(transform(content[pos:], pos))
+	return result.String()
+}
+
+// UnquotedExpressionStarts returns the byte offsets of Actions expressions that
+// Bash would word-split and glob after expansion, because they appear in an
+// unquoted word. Expressions in quotes, heredoc bodies, comments and arithmetic
+// are excluded. An unparsable script returns no offsets.
+func UnquotedExpressionStarts(content string) map[int]struct{} {
+	starts := make(map[int]struct{})
+	expressions := conditions.ExpressionPattern.FindAllStringSubmatchIndex(content, -1)
+	if len(expressions) == 0 {
+		return starts
+	}
+	masked := maskShellActionsExpressions(content)
+	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(bytes.NewReader(masked), "")
+	if err != nil {
+		return starts
+	}
+	skipped := make(map[*syntax.Word]struct{})
+	skipDescendantWords := func(node syntax.Node) {
+		syntax.Walk(node, func(child syntax.Node) bool {
+			switch child.(type) {
+			case *syntax.CmdSubst, *syntax.ProcSubst:
+				return false
+			}
+			if word, ok := child.(*syntax.Word); ok {
+				skipped[word] = struct{}{}
+			}
+			return true
+		})
+	}
+	syntax.Walk(file, func(node syntax.Node) bool {
+		switch node := node.(type) {
+		case *syntax.Redirect:
+			if node.Op == syntax.Hdoc || node.Op == syntax.DashHdoc {
+				skipped[node.Word] = struct{}{}
+			}
+			if node.Hdoc != nil {
+				skipped[node.Hdoc] = struct{}{}
+			}
+		case *syntax.ArithmExp, *syntax.ArithmCmd, *syntax.CStyleLoop:
+			skipDescendantWords(node)
+		case *syntax.CaseItem:
+			for _, pattern := range node.Patterns {
+				skipDescendantWords(pattern)
+			}
+		case *syntax.BinaryTest:
+			switch node.Op {
+			case syntax.TsMatchShort, syntax.TsMatch, syntax.TsNoMatch, syntax.TsReMatch:
+				skipDescendantWords(node.Y)
+			}
+		case *syntax.ParamExp:
+			if node.Repl != nil && node.Repl.Orig != nil {
+				skipDescendantWords(node.Repl.Orig)
+			}
+			if node.Exp != nil && node.Exp.Word != nil {
+				switch node.Exp.Op {
+				case syntax.RemSmallPrefix, syntax.RemLargePrefix, syntax.RemSmallSuffix, syntax.RemLargeSuffix:
+					skipDescendantWords(node.Exp.Word)
+				}
+			}
+		case *syntax.Word:
+			if _, skip := skipped[node]; skip {
+				return true
+			}
+			for _, part := range node.Parts {
+				var lit *syntax.Lit
+				switch part := part.(type) {
+				case *syntax.Lit:
+					lit = part
+				case *syntax.ParamExp:
+					if part.Short {
+						lit = part.Param
+					}
+				}
+				if lit == nil {
+					continue
+				}
+				litStart, litEnd := int(lit.Pos().Offset()), int(lit.End().Offset())
+				for _, expression := range expressions {
+					if len(expression) >= 2 && litStart < expression[1] && expression[0] < litEnd { //nolint:uncheckedsliceindex // The guard requires the complete match offset pair.
+						start := expression[0] //nolint:uncheckedsliceindex // The guard requires the complete match offset pair.
+						backslashes := 0
+						for i := start - 1; i >= 0 && content[i] == '\\'; i-- {
+							backslashes++
+						}
+						if backslashes%2 == 0 {
+							starts[start] = struct{}{}
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+	return starts
+}
+
 type region struct {
 	start, end int
 }
