@@ -115,6 +115,8 @@ async function main(config = {}) {
     let headSha = "";
     /** @type {any} */
     let resolvedPrNumber = null;
+    const eventPr = context.payload?.pull_request;
+    let useEventRevision = !checkRunTarget && Boolean(eventPr);
 
     if (!isStaged && process.env.GH_AW_PULL_REQUEST_FLOATING_HEAD === "true" && (checkRunTarget || context.payload?.pull_request)) {
       core.debug("create_check_run: revision_unavailable reason=floating_head_checkout");
@@ -167,7 +169,6 @@ async function main(config = {}) {
             core.error(msg);
             return { success: false, error: msg };
           }
-          const eventPr = context.payload?.pull_request;
           const workflowRun = context.eventName === "workflow_run" ? context.payload?.workflow_run : null;
           const runPrs = workflowRun?.pull_requests;
           if (context.eventName === "workflow_run" && (!Array.isArray(runPrs) || !runPrs.some(pr => Number.isSafeInteger(pr?.number) && pr.number > 0))) {
@@ -176,34 +177,11 @@ async function main(config = {}) {
             core.error(msg);
             return { success: false, error: msg };
           }
-          const isEventPr = eventPr?.number != null && Number(eventPr.number) === Number(resolvedPrNumber);
+          const issue = context.payload?.issue;
+          const eventNumber = eventPr?.number ?? (issue?.pull_request ? issue.number : null);
           const isRunPr = Array.isArray(runPrs) && runPrs.some(pr => pr?.number != null && Number(pr.number) === Number(resolvedPrNumber));
-          if (isEventPr || isRunPr) {
-            if (isRunPr && !isEventPr) {
-              headSha = workflowRun?.head_sha || "";
-            } else if (context.eventName === "pull_request_review") {
-              headSha = context.payload?.review?.commit_id || "";
-            } else if (context.eventName === "pull_request_review_comment") {
-              headSha = context.payload?.comment?.commit_id || "";
-            } else {
-              headSha = eventPr?.head?.sha || "";
-            }
-            if (!headSha) {
-              core.debug("create_check_run: revision_unavailable reason=trigger_pr_head_not_captured");
-              const msg = "create_check_run: triggering pull request has no captured head SHA";
-              core.error(msg);
-              return { success: false, error: msg };
-            }
-            const revisionSource =
-              isRunPr && !isEventPr
-                ? "captured_workflow_run_head"
-                : context.eventName === "pull_request_review"
-                  ? "captured_review_commit"
-                  : context.eventName === "pull_request_review_comment"
-                    ? "captured_review_comment_commit"
-                    : "captured_pull_request_head";
-            core.debug(`create_check_run: revision_source=${revisionSource}`);
-          } else {
+          useEventRevision = isRunPr || (eventNumber != null && Number(eventNumber) === Number(resolvedPrNumber));
+          if (!useEventRevision) {
             headSha = currentHeadSha;
             core.debug("create_check_run: revision_source=live_pull_request_head");
           }
@@ -215,19 +193,31 @@ async function main(config = {}) {
           return { success: false, error: msg };
         }
       }
-    } else {
-      // For pull_request events, GITHUB_SHA is the ephemeral merge commit SHA which is
-      // not visible in the PR checks UI or the GitHub mobile app. Use the actual PR head
-      // SHA from the event payload instead so the check run appears on the PR.
-      const prHeadSha = context.payload?.pull_request?.head?.sha;
-      headSha = prHeadSha || process.env.GITHUB_SHA || context.sha;
-      if (prHeadSha) {
-        core.debug("create_check_run: revision_source=captured_pull_request_head");
-      } else if (process.env.GITHUB_SHA) {
-        core.debug("create_check_run: revision_source=github_sha");
-      } else {
-        core.debug("create_check_run: revision_source=workflow_context_sha");
+    } else if (!useEventRevision) {
+      headSha = process.env.GITHUB_SHA || context.sha;
+      core.debug(process.env.GITHUB_SHA ? "create_check_run: revision_source=github_sha" : "create_check_run: revision_source=workflow_context_sha");
+    }
+
+    if (!isStaged && useEventRevision) {
+      let source = "captured_pull_request_head";
+      headSha = eventPr?.head?.sha;
+      if (context.eventName === "workflow_run") {
+        headSha = context.payload?.workflow_run?.head_sha;
+        source = "captured_workflow_run_head";
+      } else if (context.eventName === "pull_request_review") {
+        headSha = context.payload?.review?.commit_id;
+        source = "captured_review_commit";
+      } else if (context.eventName === "pull_request_review_comment") {
+        headSha = context.payload?.comment?.commit_id;
+        source = "captured_review_comment_commit";
       }
+      if (!headSha) {
+        core.debug("create_check_run: revision_unavailable reason=trigger_pr_head_not_captured");
+        const msg = "create_check_run: triggering pull request has no captured head SHA";
+        core.error(msg);
+        return { success: false, error: msg };
+      }
+      core.debug(`create_check_run: revision_source=${source}`);
     }
 
     // In staged mode, preview without making live API calls to create the actual check run.

@@ -315,7 +315,12 @@ describe("create_check_run", () => {
         expect(capturedParams.head_sha).toBe("run-sha");
       });
 
-      it.each(["pull_request_review", "pull_request_review_comment"])("uses the reviewed revision for %s", async eventName => {
+      it.each([
+        ["pull_request_review", "triggering"],
+        ["pull_request_review_comment", "triggering"],
+        ["pull_request_review", undefined],
+        ["pull_request_review_comment", undefined],
+      ])("uses the reviewed revision for %s (target %s)", async (eventName, target) => {
         mockContext.eventName = eventName;
         mockContext.payload = { pull_request: { number: 99, head: { sha: "new-head" } }, review: { commit_id: "review-sha" }, comment: { commit_id: "comment-sha" } };
         mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
@@ -325,7 +330,7 @@ describe("create_check_run", () => {
         });
 
         const { main } = require("./create_check_run.cjs");
-        const handler = await main({ target: "triggering" });
+        const handler = await main({ target });
         const result = await handler({ conclusion: "success", title: "T", summary: "S" }, {});
         expect(result.success).toBe(true);
         expect(capturedParams.head_sha).toBe(eventName === "pull_request_review" ? "review-sha" : "comment-sha");
@@ -349,9 +354,13 @@ describe("create_check_run", () => {
         expect(called).toBe(false);
       });
 
-      it("fails closed when the triggering PR head is absent", async () => {
-        mockContext.eventName = "pull_request";
-        mockContext.payload = { pull_request: { number: 99 } };
+      it.each([
+        ["pull_request", "triggering"],
+        ["pull_request", undefined],
+        ["issue_comment", "99"],
+      ])("fails closed when the triggering PR head is absent for %s (target %s)", async (eventName, target) => {
+        mockContext.eventName = eventName;
+        mockContext.payload = eventName === "issue_comment" ? { issue: { number: 99, pull_request: {} } } : { pull_request: { number: 99 } };
         mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
         let called = false;
         mockGithub.rest.checks.create = makeChecksCreate(() => {
@@ -359,7 +368,7 @@ describe("create_check_run", () => {
         });
 
         const { main } = require("./create_check_run.cjs");
-        const handler = await main({ target: "triggering" });
+        const handler = await main({ target });
         const result = await handler({ conclusion: "success", title: "T", summary: "S" }, {});
         expect(result.success).toBe(false);
         expect(result.error).toContain("no captured head SHA");
