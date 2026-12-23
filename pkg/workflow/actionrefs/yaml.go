@@ -43,6 +43,9 @@ func (v *PinValidator) ResolveSHA(ctx context.Context, repo, version string) (st
 	sha, err := v.Resolver.ResolveSHA(ctx, repo, version)
 	if err == nil {
 		v.Validate(repo, sha)
+		if v.Err != nil {
+			return "", v.Err
+		}
 	}
 	return sha, err
 }
