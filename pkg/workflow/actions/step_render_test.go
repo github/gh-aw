@@ -1,3 +1,5 @@
+//go:build !integration
+
 package actions
 
 import (
@@ -46,16 +48,15 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 		{"with", "{a,b}", `"{a,b}"`},
 		{"run", `"tool" --flag`, `"\"tool\" --flag"`},
 	} {
-		node, err := stepScalar(tc.value, tc.field == "env")
+		fields := map[string]any{tc.field: tc.value}
+		if tc.field != "run" {
+			fields[tc.field] = map[string]any{"key": tc.value}
+		}
+		got, err := RenderStep(RunStep{Run: "echo ok"}, fields)
 		if err != nil {
 			t.Fatal(err)
 		}
-
-		got, err := yaml.Marshal(node)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != tc.want+"\n" {
+		if !strings.HasSuffix(got, ": "+tc.want+"\n") {
 			t.Errorf("%s %v: got %q, want %q", tc.field, tc.value, got, tc.want)
 		}
 	}

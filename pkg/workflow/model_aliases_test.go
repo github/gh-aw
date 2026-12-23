@@ -441,8 +441,12 @@ func compileModelAliasWorkflow(t *testing.T, frontmatter string) (string, *Compi
 // models: field are accepted and reach the AWF config alias map used at runtime.
 func TestMainWorkflowModelAliasesMerged(t *testing.T) {
 	lock, compiler := compileModelAliasWorkflow(t, "engine: codex\nmodel: copilot/luna\nmodels:\n  luna: [\"copilot/gpt-5.6*\"]\n  allowed: [\"copilot/*\"]\n")
-	assert.Contains(t, lock, `\"luna\":[\"copilot/gpt-5.6*\"]`, "workflow-defined alias should be merged into the AWF config")
-	assert.NotContains(t, lock, `\"allowed\":[`, "reserved models keys must not become aliases")
+	configs := awfConfigWritePattern.FindAllString(lock, -1)
+	require.NotEmpty(t, configs)
+	for _, config := range configs {
+		assert.Contains(t, config, `\"luna\":[\"copilot/gpt-5.6*\"]`, "workflow-defined alias should be merged into the AWF config")
+		assert.NotContains(t, config, `\"allowed\":[`, "reserved models keys must not become aliases")
+	}
 	assert.Zero(t, compiler.BatchReport().WarningCount, "Codex resolves aliases at runtime, so no compatibility warning is expected")
 
 	decoded := modelpolicy.Decode(modelPolicySection(map[string]any{"models": map[string]any{
@@ -477,8 +481,7 @@ func TestMainWorkflowAliasOverridesBuiltin(t *testing.T) {
 func TestModelAliasesEnvWithoutAWF(t *testing.T) {
 	lock, _ := compileModelAliasWorkflow(t, "engine: claude\nstrict: false\nfeatures:\n  dangerously-disable-sandbox-agent: true\nsandbox:\n  agent: false\nmodel: opus\nmodels:\n  opus: [\"anthropic/claude-opus-4-7\"]\n")
 	assert.NotContains(t, lock, "awf-config.json", "the unsandboxed path has no AWF config")
-	require.Contains(t, lock, "GH_AW_MODEL_ALIASES: '{")
-	assert.Contains(t, lock, `"opus":["anthropic/claude-opus-4-7"]`, "the workflow's opus pin must reach the harness without AWF")
+	assert.Contains(t, agentStepEnvValue(t, lock, "GH_AW_MODEL_ALIASES"), `"opus":["anthropic/claude-opus-4-7"]`, "the workflow's opus pin must reach the harness without AWF")
 }
 
 // TestModelCatalogEnv verifies that `engine.model-catalog: false` reaches every engine harness
@@ -588,7 +591,7 @@ func TestModelAliasesEnvCarriesOnlyWorkflowAliases(t *testing.T) {
 		lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 		require.NoError(t, err)
 		lock := string(lockBytes)
-		assert.Contains(t, lock, `GH_AW_MODEL_ALIASES: '{"opus":["copilot/claude-opus-5*"],"sonnet":["copilot/imported-sonnet"],"team":["copilot/gpt-5.4*"]}'`,
+		assert.Equal(t, `{"opus":["copilot/claude-opus-5*"],"sonnet":["copilot/imported-sonnet"],"team":["copilot/gpt-5.4*"]}`, agentStepEnvValue(t, lock, "GH_AW_MODEL_ALIASES"),
 			"effective workflow and imported aliases (including imported overrides of built-ins) are emitted")
 	})
 

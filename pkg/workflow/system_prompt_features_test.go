@@ -137,7 +137,7 @@ Say hello.
 				assert.Contains(t, lock, `/gh-aw-runtime/trusted-system-prompt/system-prompt.md`)
 				assert.Contains(t, lock, `:/gh-aw-runtime:ro`)
 				assert.Contains(t, lock, `--no-context-files --no-prompt-templates --no-extensions --no-themes --system-prompt`)
-				assert.Contains(t, lock, `"--no-context-files","--no-prompt-templates","--no-extensions","--no-themes","--system-prompt",""`)
+				assert.Contains(t, agentStepEnvValue(t, lock, "GH_AW_PI_SUBAGENT_ARGS"), `"--no-context-files","--no-prompt-templates","--no-extensions","--no-themes","--system-prompt",""`)
 				assert.NotContains(t, lock, "--no-skills")
 				if conditions.IsExpression(tc.mode) {
 					assert.Contains(t, lock, "GH_AW_PI_LAZY_SUBAGENT_ARGS:")

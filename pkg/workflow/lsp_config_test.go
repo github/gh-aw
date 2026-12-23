@@ -107,7 +107,7 @@ Inspect the code.
 	}
 	require.Equal(t, 1, strings.Count(agent, "- name: Setup Node.js\n"))
 	require.NotContains(t, agent, "Setup Ruby")
-	require.Equal(t, 1, strings.Count(agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
+	require.Equal(t, 1, strings.Count(agent, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`))
 	require.Contains(t, agent, javaLSPBinDir+`:$PATH`)
 	require.NotContains(t, agent, "name: Setup Java")
 	require.Empty(t, extractJobSection(lock, structuralDiffsJobName))
@@ -283,7 +283,7 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 		require.Equal(t, 1, strings.Count(analysis, expected), expected)
 	}
 	require.NotContains(t, analysis, "1.22.4")
-	require.Equal(t, 2, strings.Count(analysis, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
+	require.Equal(t, 2, strings.Count(analysis, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`))
 	require.Less(t, strings.Index(analysis, "- name: Setup Node.js"), strings.Index(analysis, "Install TypeScript LSP dependencies"))
 }
 
