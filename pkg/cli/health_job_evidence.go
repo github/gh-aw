@@ -84,13 +84,16 @@ func collectHealthRepresentativeJobs(run WorkflowRun, collection *HealthCollecti
 
 func healthDependencyEvidenceCandidate(jobs []JobInfoWithDuration) bool {
 	for _, job := range jobs {
-		text := strings.ToLower(job.Name)
+		var textBuilder strings.Builder
+		textBuilder.WriteString(strings.ToLower(job.Name))
 		for _, step := range job.Steps {
 			if step.Conclusion != "failure" && step.Conclusion != "cancelled" {
 				continue
 			}
-			text += " " + strings.ToLower(step.Name)
+			textBuilder.WriteByte(' ')
+			textBuilder.WriteString(strings.ToLower(step.Name))
 		}
+		text := textBuilder.String()
 		if strings.Contains(text, "npm") ||
 			strings.Contains(text, "uv ") ||
 			strings.Contains(text, "uv-") ||
