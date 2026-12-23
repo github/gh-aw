@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 )
 
 const tokenBrokerURLEnv = "GH_AW_TOKEN_BROKER_URL"
@@ -19,19 +18,6 @@ var (
 	errTokenBrokerInferenceRequiresRenewal  = errors.New("token-broker.copilot-request does not support Copilot inference in the main agent job: AWF requires a renewable credential provider, which is not supported by the current runtime")
 	errTokenBrokerRequestPermissionConflict = errors.New("token-broker.copilot-request is incompatible with permissions.copilot-requests: write")
 )
-
-func (c *resolver) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
-	cfg, err := decodeSection(frontmatter, "token-broker", tokenbroker.Decode)
-	if err != nil {
-		return err
-	}
-	workflowData.TokenBroker = tokenbroker.Resolve(
-		cfg,
-		usesTokenBrokerGitHubTool(workflowData),
-		usesTokenBrokerSafeOutputs(workflowData),
-	)
-	return nil
-}
 
 func isTokenBrokerEnabled(data *EngineRun) bool {
 	if data == nil {

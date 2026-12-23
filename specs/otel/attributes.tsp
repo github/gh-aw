@@ -169,6 +169,8 @@ model AttributeNames {
   ghAwModelRoutingAdaptiveRole: "gh-aw.model_routing.adaptive.role";
   ghAwModelRoutingAdaptiveSelectionDiffers: "gh-aw.model_routing.adaptive.selection_differs";
   ghAwModelRoutingMode: "gh-aw.model_routing.mode";
+  ghAwModelRoutingModelListAttempts: "gh-aw.model_routing.model_list_attempts";
+  ghAwModelRoutingModelListResult: "gh-aw.model_routing.model_list_result";
   ghAwModelRoutingObjective: "gh-aw.model_routing.objective";
   ghAwModelRoutingObservationOutcome: "gh-aw.model_routing.observation.outcome";
   ghAwModelRoutingObservationSkipReason: "gh-aw.model_routing.observation.skip_reason";

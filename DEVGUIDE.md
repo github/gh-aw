@@ -1032,6 +1032,11 @@ Decode the main value and ordered imports with `resolveImportedSectionValue` (or
 pass it directly to dependent checks, and copy it into the workflow only in
 [applyResolutionResults](pkg/workflow/compiler_orchestrator_workflow.go).
 
+Put defaults that depend on several sections in [applyDefaults](pkg/workflow/tools.go),
+after imports, safe outputs and triggers are resolved. Return them in `resolvedDefaults`.
+For example, apply the shared GitHub App to declared tools before adding the implicit
+read-only GitHub tool. Use `commandGenerated` for concurrency, not the final trigger YAML.
+
 For an `on:` option, return its typed value from the feature decoder and
 resolve it in [resolveActivationSettings](pkg/workflow/feature_slices.go)
 if imports or credential defaults need it. For example, a filter that depends

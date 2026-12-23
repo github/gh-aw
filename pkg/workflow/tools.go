@@ -13,7 +13,9 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
@@ -23,30 +25,82 @@ import (
 
 var toolsLog = logger.New("workflow:tools")
 
-// applyDefaults applies default values for missing workflow sections
-func (c *resolver) applyDefaults(data *WorkflowData, isCommandTrigger bool) error {
-	data.Concurrency = GenerateConcurrencyConfig(data, isCommandTrigger)
+type resolvedDefaults struct {
+	commandGenerated         bool
+	discriminator            string
+	runName, timeout, runsOn string
+	permissions              *Permissions
+	tools                    *ToolsConfig
+	outputs                  *SafeOutputsConfig
+	checkouts                []*CheckoutConfig
+	activation               activationcredentials.Config
+	broker                   tokenbroker.Resolved
+}
 
-	if data.RunName == "" {
-		data.RunName = fmt.Sprintf("run-name: %q", data.DisplayName)
+// applyDefaults resolves shared settings after command lowering.
+func applyDefaults(ctx *workflowBuildContext, commandGenerated bool) (*resolvedDefaults, error) {
+	data := ctx.workflowData
+	cfg, err := decodeSection(ctx.frontmatter.Frontmatter, "token-broker", tokenbroker.Decode)
+	if err != nil {
+		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+	}
+	d := &resolvedDefaults{
+		commandGenerated: commandGenerated,
+		discriminator:    data.ConcurrencyJobDiscriminator,
+		runName:          data.RunName,
+		timeout:          data.TimeoutMinutes,
+		runsOn:           data.RunsOn,
+		permissions:      data.Permissions,
+		tools:            toolsForDefaults(data.EffectiveTools()),
+		outputs:          data.SafeOutputs,
+		checkouts:        data.Checkout.Entries,
+		activation:       data.Triggers.ActivationCredentials,
+	}
+	if d.discriminator == "" {
+		d.discriminator = resolveImportedConcurrencyJobDiscriminator(ctx.engineSetup.importsResult.Frontmatters)
+	}
+	if d.runName == "" {
+		d.runName = fmt.Sprintf("run-name: %q", data.DisplayName)
 	}
 
-	if data.TimeoutMinutes == "" {
+	if d.timeout == "" {
 		defaultTimeoutMinutes := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-		data.TimeoutMinutes = "timeout-minutes: " + compilerenv.BuildTimeoutMinutesExpression(compilerenv.DefaultTimeoutMinutes, defaultTimeoutMinutes)
+		d.timeout = "timeout-minutes: " + compilerenv.BuildTimeoutMinutesExpression(compilerenv.DefaultTimeoutMinutes, defaultTimeoutMinutes)
 	}
 
-	if data.RunsOn == "" {
-		data.RunsOn = "runs-on: ubuntu-latest"
+	if d.runsOn == "" {
+		d.runsOn = "runs-on: ubuntu-latest"
 	}
-	data.Tools = data.EffectiveTools()
-	if err := data.Tools.ParseError(); err != nil {
-		return err
+	if d.permissions == nil {
+		d.permissions = permissions.NewContentsRead()
 	}
-	applyToolsDefaults(data.Tools, data.SafeOutputs, isSandboxEnabled(&data.Sandbox, &data.Network))
+	if err := d.tools.ParseError(); err != nil {
+		return nil, err
+	}
+	// Only a declared GitHub tool inherits the App, not the implicit read-only tool.
+	d.applyTopLevelGitHubAppFallbacks(data.GitHubApp)
+	d.broker = tokenbroker.Resolve(cfg, d.tools.GitHub != nil && d.tools.GitHub.TokenBroker, d.outputs != nil && d.outputs.TokenBroker)
+	applyToolsDefaults(d.tools, d.outputs, isSandboxEnabled(&data.Sandbox, &data.Network))
+	return d, nil
+}
 
-	applyDefaultPermissions(data)
-	return nil
+// Only GitHub, Bash and the refusal sets can be edited by tool defaults.
+func toolsForDefaults(src *ToolsConfig) *ToolsConfig {
+	t := *src
+	t.Disabled = maps.Clone(src.Disabled)
+	t.ExplicitlyDisabledTools = maps.Clone(src.ExplicitlyDisabledTools)
+	if src.GitHub != nil {
+		g := *src.GitHub
+		g.Allowed = slices.Clone(g.Allowed)
+		g.Toolset = slices.Clone(g.Toolset)
+		t.GitHub = &g
+	}
+	if src.Bash != nil {
+		b := *src.Bash
+		b.AllowedCommands = slices.Clone(b.AllowedCommands)
+		t.Bash = &b
+	}
+	return &t
 }
 
 func isToolExplicitlyFalse(value any) bool {
@@ -90,13 +144,6 @@ func (c *resolver) resolveTriggerDefaults(t TriggerSummary, condition string) (*
 		t.HasDispatchInputs = true
 	}
 	return &triggerResult{summary: t, condition: condition, commandGenerated: generated}, nil
-}
-
-// applyDefaultPermissions sets the default contents:read permission when no permissions are specified.
-func applyDefaultPermissions(data *WorkflowData) {
-	if data.Permissions == nil {
-		data.Permissions = permissions.NewContentsRead()
-	}
 }
 
 func (c *resolver) commandTriggers(t TriggerSummary) (TriggerSummary, string, error) {

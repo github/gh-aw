@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -46,40 +47,43 @@ func topLevelFallbackNeeded(app *GitHubAppConfig, token string) bool {
 //
 // Every section uses topLevelFallbackNeeded to decide whether the fallback is required,
 // ensuring consistent behaviour across all token-minting sites.
-func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
-	fallback := data.GitHubApp
+func (d *resolvedDefaults) applyTopLevelGitHubAppFallbacks(fallback *GitHubAppConfig) {
 	if fallback == nil {
 		return
 	}
 
 	// Fallback for activation (on.github-app / on.github-token)
-	if updated := data.Triggers.ActivationCredentials.WithFallbackApp(fallback); updated != data.Triggers.ActivationCredentials {
+	if updated := d.activation.WithFallbackApp(fallback); updated != d.activation {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for activation")
-		data.Triggers.ActivationCredentials = updated
+		d.activation = updated
 	}
 
 	// Fallback for safe-outputs (safe-outputs.github-app / safe-outputs.github-token)
-	if data.SafeOutputs != nil && !data.SafeOutputs.TokenBroker && topLevelFallbackNeeded(data.SafeOutputs.GitHubApp, data.SafeOutputs.GitHubToken) {
+	if outputs := d.outputs; outputs != nil && !outputs.TokenBroker && topLevelFallbackNeeded(outputs.GitHubApp, outputs.GitHubToken) {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for safe-outputs")
-		data.SafeOutputs.GitHubApp = fallback
+		resolved := *outputs
+		resolved.GitHubApp = fallback
+		d.outputs = &resolved
 	}
 
 	// Fallback for checkout configs (checkout.github-app / checkout.github-token per entry)
-	for _, cfg := range data.Checkout.Entries {
+	d.checkouts = slices.Clone(d.checkouts)
+	for i, cfg := range d.checkouts {
 		if topLevelFallbackNeeded(cfg.GitHubApp, cfg.GitHubToken) {
 			workflowGitHubAppLog.Print("Applying top-level github-app fallback for checkout")
-			cfg.GitHubApp = fallback
+			resolved := *cfg
+			resolved.GitHubApp = fallback
+			d.checkouts[i] = &resolved
 		}
 	}
 
 	// Fallback for tools.github (tools.github.github-app / tools.github.github-token).
 	// Also skipped when tools.github is explicitly disabled (github: false) — do not re-enable it.
-	if data.Tools != nil && data.Tools.GitHub != nil &&
-		!data.Tools.GitHub.TokenBroker &&
-		topLevelFallbackNeeded(data.Tools.GitHub.GitHubApp, data.Tools.GitHub.GitHubToken) {
+	if github := d.tools.GitHub; github != nil && !github.TokenBroker &&
+		topLevelFallbackNeeded(github.GitHubApp, github.GitHubToken) {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for tools.github")
 		app := *fallback
 		app.Permissions = nil
-		data.Tools.GitHub.GitHubApp = &app
+		github.GitHubApp = &app
 	}
 }

@@ -57,15 +57,24 @@ func TestConnectorArtifactUploadRequiresCompletedRedaction(t *testing.T) {
 			require.Contains(t, step.If, "steps."+id+".outcome == 'success'")
 			outcomes["steps."+id+".outcome"] = "success"
 		}
+		const requested = "steps.collect_output.outputs.staging_requested"
+		outcomes[requested] = "true"
 		condition, err := conditions.ParseExpression(step.If)
 		require.NoError(t, err)
 		require.True(t, evaluateRedactionUploadGate(t, condition, outcomes))
-		for property := range outcomes {
+		for _, id := range ids {
+			property := "steps." + id + ".outcome"
 			for _, outcome := range []string{"failure", "skipped", "cancelled", ""} {
 				outcomes[property] = outcome
 				require.False(t, evaluateRedactionUploadGate(t, condition, outcomes))
 			}
 			outcomes[property] = "success"
+		}
+		if step.Name == "Upload upload-artifact staging" {
+			for _, value := range []string{"", "false"} {
+				outcomes[requested] = value
+				require.False(t, evaluateRedactionUploadGate(t, condition, outcomes), "expected an accepted staging request")
+			}
 		}
 	}
 	require.True(t, foundStaging, "the selected binary effect needs its bounded staging channel")

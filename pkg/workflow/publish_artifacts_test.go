@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestHasSafeOutputsEnabledWithUploadArtifact(t *testing.T) {
@@ -43,6 +44,9 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{
 				UploadArtifact: &UploadArtifactConfig{},
+				Scripts: map[string]*SafeScriptConfig{
+					"upload_artifact_metadata": {},
+				},
 			},
 		}
 		generateSafeOutputsArtifactStagingUpload(&b, data, getActionPin)
@@ -50,6 +54,11 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		assert.Contains(t, result, "safe-outputs-upload-artifacts", "should reference staging artifact name")
 		assert.Contains(t, result, artifactStagingDirExpr, "should reference staging directory")
 		assert.Contains(t, result, "if: always()", "should have always() condition")
+		assert.Contains(t, result, "steps.collect_output.outputs.staging_requested == 'true'")
+		b.Reset()
+		require.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&b, data, false))
+		assert.Contains(t, b.String(), `await main(["upload_artifact"])`)
+		assert.Contains(t, b.String(), "typeof requested !== 'boolean'")
 	})
 
 	t.Run("generates nothing when UploadArtifact is nil", func(t *testing.T) {
