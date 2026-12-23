@@ -63,9 +63,9 @@ function resolveBodyText() {
   return bodyByEvent[context.eventName] ?? "";
 }
 
-function isPRClosedAtStart() {
+function isPRClosedAtStart(issuePullRequest) {
   const pullRequestState = context.payload?.pull_request?.state;
-  if (pullRequestState === "closed") {
+  if (pullRequestState === "closed" || issuePullRequest?.state === "closed") {
     return true;
   }
   const issueState = context.payload?.issue?.state;
@@ -106,6 +106,11 @@ async function readIssueBackedPullRequest() {
 }
 
 function resolveDispatchRef(issuePullRequest) {
+  if (context.payload?.pull_request || issuePullRequest) {
+    const defaultBranch = context.payload?.repository?.default_branch;
+    return defaultBranch ? normalizeDispatchRef(defaultBranch) : "";
+  }
+
   if (process.env.GITHUB_HEAD_REF) {
     return normalizeDispatchRef(process.env.GITHUB_HEAD_REF);
   }
@@ -694,7 +699,11 @@ async function main() {
   const issuePullRequest = await readIssueBackedPullRequest();
   const ref = resolveDispatchRef(issuePullRequest);
   const snapshot = pullRequestSnapshot(context.payload?.pull_request ?? issuePullRequest);
-  if (isPRClosedAtStart()) {
+  if (!ref) {
+    core.warning("Unable to determine the trusted default branch for pull request routing; skipping dispatch.");
+    return;
+  }
+  if (isPRClosedAtStart(issuePullRequest)) {
     core.info("Pull request is closed at workflow start; skipping centralized routing.");
     return;
   }

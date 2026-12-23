@@ -131,7 +131,23 @@ async function resolvePRHeadSha(pullRequest, awContext) {
   } else if (context.eventName === "issue_comment") {
     validateCommentContext(context.payload.comment?.updated_at ?? context.payload.comment?.created_at, pullRequest);
   } else if (context.eventName === "workflow_dispatch") {
-    expectedSha = awContext?.pr_head_sha === "" ? undefined : awContext?.pr_head_sha;
+    const routerActor = context.actor || context.payload.sender?.login || process.env.GITHUB_ACTOR;
+    const commandName = typeof awContext?.command_name === "string" ? awContext.command_name.trim() : "";
+    const triggerLabel = typeof awContext?.trigger_label === "string" ? awContext.trigger_label.trim() : "";
+    const isRouterDispatch = routerActor === CENTRALIZED_ROUTER_ACTOR && context.payload.sender?.type === "Bot" && (commandName || triggerLabel);
+    if (isRouterDispatch) {
+      const snapshot = awContext?.pr_snapshot;
+      const itemNumber = parsePositiveInteger(awContext?.item_number);
+      if (awContext?.item_type !== "pull_request" || itemNumber !== pullRequest.number || snapshot?.state !== "open" || !isCommitSha(snapshot?.head_sha) || !isCommitSha(snapshot?.base_sha)) {
+        throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: unable to verify the centralized router PR snapshot`);
+      }
+      if (pullRequest.state !== "open" || pullRequest.head?.sha?.toLowerCase() !== snapshot.head_sha.toLowerCase() || pullRequest.base?.sha?.toLowerCase() !== snapshot.base_sha.toLowerCase()) {
+        throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: PR head or base changed since the centralized router snapshot`);
+      }
+      expectedSha = snapshot.head_sha;
+    } else {
+      expectedSha = awContext?.pr_head_sha === "" ? undefined : awContext?.pr_head_sha;
+    }
     if (awContext?.command_name || awContext?.trigger_label) {
       if (awContext.event_type === "issue_comment") {
         validateCommentContext(awContext.comment_updated_at, pullRequest);
@@ -857,4 +873,4 @@ async function main() {
   }
 }
 
-module.exports = { main };
+module.exports = { main, resolvePRHeadSha };

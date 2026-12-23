@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 const { ERR_API, ERR_PERMISSION } = require("./error_codes.cjs");
+const { resolvePRHeadSha } = require("./checkout_pr_branch.cjs");
 describe("checkout_pr_branch.cjs", () => {
   let mockCore;
   let mockExec;
@@ -112,6 +113,7 @@ describe("checkout_pr_branch.cjs", () => {
         pulls: {
           get: vi.fn().mockResolvedValue({
             data: {
+              number: 123,
               state: "open",
               updated_at: "2026-10-27T12:00:00Z",
               commits: 1,
@@ -122,6 +124,7 @@ describe("checkout_pr_branch.cjs", () => {
               },
               base: {
                 ref: "main",
+                sha: "2222222222222222222222222222222222222222",
                 repo: { full_name: "test-owner/test-repo", owner: { login: "test-owner" } },
               },
             },
@@ -255,7 +258,7 @@ If the pull request is still open, verify that:
 
     // Execute the script in a new context with our mocks
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    const wrappedScript = new AsyncFunction("core", "exec", "context", "require", scriptContent.replace(/module\.exports = \{ main \};?\s*$/s, "await main();"));
+    const wrappedScript = new AsyncFunction("core", "exec", "context", "require", scriptContent.replace(/module\.exports = \{ main(?:, resolvePRHeadSha)? \};?\s*$/s, "await main();"));
 
     try {
       await wrappedScript(mockCore, mockExec, mockContext, mockRequire);
@@ -300,6 +303,74 @@ If the pull request is still open, verify that:
       await runScript();
       expectRejectedBeforeCheckout();
       expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("binds a verified router checkout to its recorded head and base", async () => {
+      mockContext.eventName = "workflow_dispatch";
+      mockContext.actor = "github-actions[bot]";
+      mockContext.payload.sender = { type: "Bot", login: "github-actions[bot]" };
+      const snapshot = { head_sha: "a".repeat(40), base_sha: "b".repeat(40), state: "open" };
+      const pullRequest = { number: 123, state: "open", updated_at: "2026-10-27T12:00:00Z", head: { sha: snapshot.head_sha }, base: { sha: snapshot.base_sha } };
+      const awContext = {
+        item_type: "pull_request",
+        item_number: 123,
+        command_name: "review",
+        event_type: "issue_comment",
+        comment_updated_at: "2026-10-27T12:00:00Z",
+        pr_snapshot: snapshot,
+      };
+
+      await expect(resolvePRHeadSha(pullRequest, awContext)).resolves.toBe(snapshot.head_sha);
+    });
+
+    it.each(["head", "base", "state"])("refuses a router checkout when the live PR %s differs from its snapshot", async changedField => {
+      mockContext.eventName = "workflow_dispatch";
+      mockContext.actor = "github-actions[bot]";
+      mockContext.payload.sender = { type: "Bot", login: "github-actions[bot]" };
+      const snapshot = { head_sha: "a".repeat(40), base_sha: "b".repeat(40), state: "open" };
+      const pullRequest = {
+        number: 123,
+        state: "open",
+        updated_at: "2026-10-27T12:00:00Z",
+        head: { sha: snapshot.head_sha },
+        base: { sha: snapshot.base_sha },
+      };
+      if (changedField === "head") pullRequest.head.sha = "c".repeat(40);
+      if (changedField === "base") pullRequest.base.sha = "d".repeat(40);
+      if (changedField === "state") pullRequest.state = "closed";
+      const awContext = {
+        item_type: "pull_request",
+        item_number: 123,
+        command_name: "review",
+        event_type: "issue_comment",
+        comment_updated_at: "2026-10-27T12:00:00Z",
+        pr_snapshot: snapshot,
+      };
+
+      await expect(resolvePRHeadSha(pullRequest, awContext)).rejects.toThrow("PR head or base changed since the centralized router snapshot");
+    });
+
+    it("does not bind a direct user dispatch to a supplied router snapshot", async () => {
+      mockContext.eventName = "workflow_dispatch";
+      mockContext.actor = "reviewer";
+      mockContext.payload.sender = { type: "User", login: "reviewer" };
+      const pullRequest = {
+        number: 123,
+        state: "open",
+        updated_at: "2026-10-27T12:00:00Z",
+        head: { sha: "c".repeat(40) },
+        base: { sha: "d".repeat(40) },
+      };
+      const awContext = {
+        item_type: "pull_request",
+        item_number: 123,
+        command_name: "review",
+        event_type: "issue_comment",
+        comment_updated_at: "2026-10-27T12:00:00Z",
+        pr_snapshot: { head_sha: "a".repeat(40), base_sha: "b".repeat(40), state: "open" },
+      };
+
+      await expect(resolvePRHeadSha(pullRequest, awContext)).resolves.toBe(pullRequest.head.sha);
     });
 
     describe("explicit floating-head checkout", () => {
@@ -1244,6 +1315,11 @@ If the pull request is still open, verify that:
               actor: "trusted-maintainer",
               item_type: "pull_request",
               item_number: 123,
+              pr_snapshot: {
+                head_sha: "1111111111111111111111111111111111111111",
+                base_sha: "2222222222222222222222222222222222222222",
+                state: "open",
+              },
             }),
           },
         };
@@ -1293,6 +1369,11 @@ If the pull request is still open, verify that:
               item_number: "123",
               comment_id: commentId,
               comment_updated_at: "2026-10-27T12:00:00Z",
+              pr_snapshot: {
+                head_sha: headSha,
+                base_sha: "2222222222222222222222222222222222222222",
+                state: "open",
+              },
             }),
           },
         };
@@ -1301,12 +1382,13 @@ If the pull request is still open, verify that:
         mockGithub.rest.pulls.get.mockResolvedValue({
           data: {
             number: 123,
+            state: "open",
             commits: 1,
             updated_at: "2026-10-27T12:00:00Z",
             issue_url: `${repoUrl}/issues/123`,
             url: `${repoUrl}/pulls/123`,
             head: { sha: headSha, ref: "feature-branch", repo: { id: headRepoId, full_name: "test-owner/test-repo" } },
-            base: { repo: { id: 42, full_name: "test-owner/test-repo" } },
+            base: { sha: "2222222222222222222222222222222222222222", repo: { id: 42, full_name: "test-owner/test-repo" } },
           },
         });
         if (testCase.retryFailure === "pr") {
