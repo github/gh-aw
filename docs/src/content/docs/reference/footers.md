@@ -30,7 +30,7 @@ Safe outputs published under a work queue Claim include the full Work and Claim 
 > Work `work-id` · Claim `claim-id`
 ```
 
-The IDs come from the trusted per-Claim execution context, not agent-supplied content. In multi-Claim runs, each output references only its own Claim. This line is also appended to custom `messages.footer` templates; `footer: false` hides it along with the rest of the visible footer. Runs without a Claim retain their existing footer.
+The IDs come from the trusted per-Claim execution context, not agent-supplied content. In multi-Claim runs, each output references only its own Claim. A workflow that binds its queue Claim in its own jobs instead passes the IDs to the safe-outputs job as `GH_AW_WORK_QUEUE_WORK_ID` and `GH_AW_WORK_QUEUE_CLAIM_ID` through `safe-outputs.env`. A native Claim takes precedence, and the line is omitted unless both values are nonblank. This line is also appended to custom `messages.footer` templates; `footer: false` hides it along with the rest of the visible footer. Runs without a Claim retain their existing footer.
 
 ### Execution Provenance
 
