@@ -9,6 +9,9 @@ const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const { maskedValueMatches, overlappingMatchGroups } = require("./mask_value_matcher.cjs");
 const { collectEnvironmentSecretValues, redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 
+const MAX_DURABLE_FILESYSTEM_OBJECTS = 10000;
+const MAX_DURABLE_BYTES = 1024 * 1024 * 1024;
+
 /** Refuse credentials rather than redacting and corrupting restorable session state. */
 function assertNoSecrets(value, env = process.env) {
   const text = JSON.stringify(value);
@@ -47,14 +50,28 @@ function noSymlinks(file, root) {
   }
 }
 
-function walk(directory, callback, relative = "") {
+function walk(directory, callback, relative = "", onObject = () => {}) {
   for (const name of fs.readdirSync(directory)) {
     const file = path.join(directory, name);
     const key = relative ? `${relative}/${name}` : name;
     const stat = fs.lstatSync(file);
-    if (stat.isDirectory()) walk(file, callback, key);
-    else if (stat.isFile()) callback(file, key);
+    onObject();
+    if (stat.isDirectory()) walk(file, callback, key, onObject);
+    else if (stat.isFile()) callback(file, key, stat);
     else throw new Error("Durable state must contain only regular files and directories");
+  }
+}
+
+function countDurableObject(counter) {
+  counter.count++;
+  if (counter.count > MAX_DURABLE_FILESYSTEM_OBJECTS) {
+    throw new Error(`Durable state has too many filesystem objects (${counter.count} > ${MAX_DURABLE_FILESYSTEM_OBJECTS})`);
+  }
+}
+
+function assertDurableBytesWithinLimit(bytes) {
+  if (bytes > MAX_DURABLE_BYTES) {
+    throw new Error(`Durable state is too large (${bytes} > ${MAX_DURABLE_BYTES} bytes)`);
   }
 }
 
@@ -69,28 +86,36 @@ function stageFiles({ core, root = "/tmp/gh-aw/agent" }) {
   if (fs.existsSync(bundle)) fs.rmSync(bundle, { recursive: true });
   fs.mkdirSync(bundle, { recursive: true, mode: 0o700 });
   const entries = [];
-  function collect(file, relative) {
+  let totalBytes = 0;
+  const bundleObjects = { count: 2 }; // Bundle directory and manifest.
+  function collect(file, relative, stat) {
+    countDurableObject(bundleObjects);
+    assertDurableBytesWithinLimit(totalBytes + stat.size);
     const bytes = fs.readFileSync(file);
+    assertDurableBytesWithinLimit(totalBytes + bytes.length);
     assertNoSecrets(bytes.toString("utf8"));
     assertNoSecrets(bytes.toString("latin1"));
     const target = path.join(bundle, hash(relative) + ".json");
     // Keep raw bytes under a host-redaction-scanned suffix; the manifest records their original paths.
     fs.writeFileSync(target, bytes, { mode: 0o600 });
     entries.push({ path: relative, hash: hash(bytes) });
+    totalBytes += bytes.length;
   }
   for (const [index, file] of files.entries()) {
     noSymlinks(file, root);
     if (!fs.existsSync(file)) continue;
     const stat = fs.lstatSync(file);
-    if (stat.isDirectory()) walk(file, (source, relative) => collect(source, `${index}/${relative}`));
-    else if (stat.isFile()) collect(file, String(index));
+    if (stat.isDirectory()) walk(file, (source, relative, childStat) => collect(source, `${index}/${relative}`, childStat));
+    else if (stat.isFile()) collect(file, String(index), stat);
     else throw new Error("Durable state must contain only regular files and directories");
   }
   if (!entries.length) {
     core.info("The engine did not produce durable session files");
     return;
   }
-  fs.writeFileSync(path.join(bundle, "manifest.json"), JSON.stringify({ version: 2, engine, files, entries }) + "\n", { mode: 0o600 });
+  const manifestBytes = Buffer.from(JSON.stringify({ version: 2, engine, files, entries }) + "\n");
+  assertDurableBytesWithinLimit(totalBytes + manifestBytes.length);
+  fs.writeFileSync(path.join(bundle, "manifest.json"), manifestBytes, { mode: 0o600 });
   core.setOutput("present", "true");
 }
 
@@ -98,10 +123,16 @@ function readBundle(root, { checkSecrets = true } = {}) {
   const config = configuration(root);
   noSymlinks(config.bundle, root);
   const manifestFile = path.join(config.bundle, "manifest.json");
-  if (!fs.lstatSync(manifestFile).isFile()) throw new Error("Durable artifact manifest must be a regular file");
+  const manifestStat = fs.lstatSync(manifestFile);
+  if (!manifestStat.isFile()) throw new Error("Durable artifact manifest must be a regular file");
+  let totalBytes = manifestStat.size;
+  assertDurableBytesWithinLimit(totalBytes);
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
   if (manifest.version !== 2 || manifest.engine !== config.engine || !isDeepStrictEqual(manifest.files, config.files) || !Array.isArray(manifest.entries) || !manifest.entries.length) {
     throw new Error("Durable artifact is incompatible with the engine's declared files");
+  }
+  if (manifest.entries.length + 2 > MAX_DURABLE_FILESYSTEM_OBJECTS) {
+    throw new Error(`Durable state has too many filesystem objects (${manifest.entries.length + 2} > ${MAX_DURABLE_FILESYSTEM_OBJECTS})`);
   }
   const entries = new Map();
   for (const entry of manifest.entries) {
@@ -113,20 +144,29 @@ function readBundle(root, { checkSecrets = true } = {}) {
   }
   const blobs = new Map([...entries].map(([relative, entry]) => [hash(relative) + ".json", entry]));
   let count = 0;
-  walk(config.bundle, (file, relative) => {
-    if (relative === "manifest.json") return;
-    const entry = blobs.get(relative);
-    const bytes = fs.readFileSync(file);
-    if (checkSecrets) {
-      assertNoSecrets(bytes.toString("utf8"));
-      assertNoSecrets(bytes.toString("latin1"));
-    }
-    if (!entry || hash(bytes) !== entry.hash) {
-      throw new Error("Durable artifact was damaged or redacted; refusing continuation or publication");
-    }
-    entry.bytes = bytes;
-    count++;
-  });
+  const bundleObjects = { count: 1 };
+  walk(
+    config.bundle,
+    (file, relative, stat) => {
+      if (relative === "manifest.json") return;
+      assertDurableBytesWithinLimit(totalBytes + stat.size);
+      const bytes = fs.readFileSync(file);
+      assertDurableBytesWithinLimit(totalBytes + bytes.length);
+      totalBytes += bytes.length;
+      const entry = blobs.get(relative);
+      if (checkSecrets) {
+        assertNoSecrets(bytes.toString("utf8"));
+        assertNoSecrets(bytes.toString("latin1"));
+      }
+      if (!entry || hash(bytes) !== entry.hash) {
+        throw new Error("Durable artifact was damaged or redacted; refusing continuation or publication");
+      }
+      entry.bytes = bytes;
+      count++;
+    },
+    "",
+    () => countDurableObject(bundleObjects)
+  );
   if (count !== entries.size) throw new Error("Durable artifact is missing declared session files");
   return { ...config, entries, manifest };
 }

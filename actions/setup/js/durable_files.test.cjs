@@ -11,6 +11,7 @@ const { processFile, redactArtifactContent } = require("./redact_secrets.cjs");
 const directories = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
 });
@@ -176,6 +177,98 @@ describe("engine-declared durable files", () => {
     fs.unlinkSync(checkpoint);
     restoreFiles(options);
     expect(fs.readFileSync(checkpoint, "utf8")).toBe('{"native":"checkpoint"}');
+  });
+
+  it("counts the bundle directory and manifest toward the publication object limit", () => {
+    const options = fixture();
+    const realReaddir = fs.readdirSync.bind(fs);
+    const realLstat = fs.lstatSync.bind(fs);
+    const realRead = fs.readFileSync.bind(fs);
+    const realWrite = fs.writeFileSync.bind(fs);
+    const stat = realLstat(path.join(options.sessions, "session.jsonl"));
+    let count = 9998;
+    vi.spyOn(fs, "readdirSync").mockImplementation((directory, ...args) => (directory === options.sessions ? Array.from({ length: count }, (_, index) => `virtual-${index}`) : realReaddir(directory, ...args)));
+    vi.spyOn(fs, "lstatSync").mockImplementation((file, ...args) => (typeof file === "string" && path.dirname(file) === options.sessions && path.basename(file).startsWith("virtual-") ? stat : realLstat(file, ...args)));
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => (typeof file === "string" && path.dirname(file) === options.sessions && path.basename(file).startsWith("virtual-") ? Buffer.from("x") : realRead(file, ...args)));
+    vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...args) => (typeof file === "string" && path.dirname(file) === options.bundle ? undefined : realWrite(file, ...args)));
+
+    expect(() => stageFiles(options)).not.toThrow();
+    expect(options.core.setOutput).toHaveBeenCalledWith("present", "true");
+    options.core.setOutput.mockClear();
+    count++;
+    expect(() => stageFiles(options)).toThrow("too many filesystem objects");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  }, 60000);
+
+  it("ignores empty source directories when counting bundle objects", () => {
+    const options = fixture();
+    for (let index = 0; index < 9999; index++) fs.mkdirSync(path.join(options.sessions, `empty-${index}`));
+    expect(() => stageFiles(options)).not.toThrow();
+    expect(options.core.setOutput).toHaveBeenCalledWith("present", "true");
+  });
+
+  it("rejects source files exceeding the durable byte limit before reading them", () => {
+    const options = fixture();
+    const oversizedFile = path.join(options.sessions, "oversized.db");
+    fs.writeFileSync(oversizedFile, "");
+    fs.truncateSync(oversizedFile, 1024 * 1024 * 1024 + 1);
+
+    expect(() => stageFiles(options)).toThrow("too large");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized manifest before parsing it", () => {
+    const options = fixture();
+    stageFiles(options);
+    fs.truncateSync(path.join(options.bundle, "manifest.json"), 1024 * 1024 * 1024 + 1);
+    options.core.setOutput.mockClear();
+
+    expect(() => validateFiles(options)).toThrow("too large");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("counts manifest bytes together with blob bytes at the size boundary", () => {
+    const options = fixture();
+    stageFiles(options);
+    const manifest = path.join(options.bundle, "manifest.json");
+    const blob = path.join(options.bundle, createHash("sha256").update("0/session.jsonl").digest("hex") + ".json");
+    const realLstat = fs.lstatSync.bind(fs);
+    const manifestSize = realLstat(manifest).size;
+    let blobSize = 1024 * 1024 * 1024 - manifestSize;
+    vi.spyOn(fs, "lstatSync").mockImplementation((file, ...args) => {
+      const stat = realLstat(file, ...args);
+      if (file !== blob) return stat;
+      const simulated = Object.create(stat);
+      simulated.size = blobSize;
+      return simulated;
+    });
+
+    expect(() => validateFiles(options)).not.toThrow();
+    options.core.setOutput.mockClear();
+    blobSize++;
+    expect(() => validateFiles(options)).toThrow("too large");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("includes the manifest in the staged publication byte limit", () => {
+    const options = fixture();
+    const sourceSize = fs.statSync(path.join(options.sessions, "session.jsonl")).size;
+    const realFrom = Buffer.from.bind(Buffer);
+    const realWrite = fs.writeFileSync.bind(fs);
+    let manifestSize = 1024 * 1024 * 1024 - sourceSize;
+    vi.spyOn(Buffer, "from").mockImplementation((value, ...args) => {
+      const buffer = realFrom(value, ...args);
+      if (typeof value === "string" && value.startsWith('{"version":2,"engine":')) Object.defineProperty(buffer, "length", { value: manifestSize });
+      return buffer;
+    });
+    vi.spyOn(fs, "writeFileSync").mockImplementation((file, ...args) => (file === path.join(options.bundle, "manifest.json") ? undefined : realWrite(file, ...args)));
+
+    expect(() => stageFiles(options)).not.toThrow();
+    expect(options.core.setOutput).toHaveBeenCalledWith("present", "true");
+    options.core.setOutput.mockClear();
+    manifestSize++;
+    expect(() => stageFiles(options)).toThrow("too large");
+    expect(options.core.setOutput).not.toHaveBeenCalled();
   });
 
   it("preserves file and directory names that would collide with JSON wrapper suffixes", () => {
