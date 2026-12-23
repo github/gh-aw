@@ -29,7 +29,7 @@ func TestSharedPRDiffDataFetchValidatesHeadSHAForCacheHit(t *testing.T) {
 
 	text := string(content)
 	assert.Contains(t, text, "pr-data-head-sha.txt", "Shared PR prefetch should persist head SHA marker")
-	assert.Contains(t, text, "--json number,title,body,headRefName,headRefOid,additions,deletions,changedFiles,files", "Shared PR prefetch should capture head SHA in metadata")
+	assert.Contains(t, text, "--json number,title,body,headRefName,headRefOid,baseRefOid,additions,deletions,changedFiles,files", "Shared PR prefetch should capture base and head SHAs in metadata")
 	assert.Contains(t, text, "Cache hit: using pre-fetched PR data for head", "Shared PR prefetch should verify cache by current head SHA")
 	assert.Contains(t, text, "fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number", "Shared PR prefetch should resolve centralized slash-command PR numbers")
 	assert.Contains(t, text, "item_type == 'pull_request'", "Shared PR prefetch should only use aw_context item_number for pull requests")
@@ -42,7 +42,8 @@ func TestSharedPRDiffDataFetchValidatesHeadSHAForCacheHit(t *testing.T) {
 	assert.NotContains(t, text, `-f /tmp/gh-aw/agent/pr-review-comments.json ]; then`, "Review comments should not control diff cache hits")
 	assert.Contains(t, text, "if ! gh api --paginate", "Shared PR prefetch should reject GitHub API failures")
 	assert.Contains(t, text, "Failed to fetch files for PR #${PR_NUMBER}", "Shared PR prefetch should report GitHub API failures")
-	assert.Contains(t, text, ".headRefOid == $sha and .number == $number and (.files | type == \"array\")", "Shared PR prefetch should validate cached PR identity and file metadata")
+	assert.Contains(t, text, ".headRefOid == $sha and .baseRefOid == $base and .number == $number and (.files | type == \"array\")", "Shared PR prefetch should validate cached PR identity and file metadata against both SHAs")
+	assert.Contains(t, text, "Pull request base no longer matches the recorded review snapshot.", "Shared PR prefetch should reject a retargeted PR before using cached data")
 	assert.Contains(t, text, "Failed to refresh metadata for PR #${PR_NUMBER}", "Shared PR prefetch should reject mismatched fresh metadata")
 }
 
@@ -90,10 +91,10 @@ func TestTopReviewWorkflowsHaveHeadAwarePRDataCacheKeys(t *testing.T) {
 		content, readErr := os.ReadFile(workflowPath)
 		require.NoError(t, readErr, "Should read %s", workflow)
 		text := string(content)
-		assert.Contains(t, text, "key: pr-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number", "%s should isolate cache data by PR number", workflow)
+		assert.Contains(t, text, "key: pr-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number", "%s should isolate cache data by PR number", workflow)
 		assert.Contains(t, text, "${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}", "%s should use revisioned head-aware keys so refreshed data can be saved", workflow)
 		assert.Contains(t, text, "item_type == 'pull_request'", "%s should only use aw_context item_number for pull requests", workflow)
-		assert.Contains(t, text, "pr-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request'", "%s should restore cache data with a centralized slash-command fallback", workflow)
+		assert.Contains(t, text, "pr-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request'", "%s should restore cache data with a centralized slash-command fallback", workflow)
 		assert.Contains(t, text, "${{ github.event.pull_request.head.sha && format('{0}-', github.event.pull_request.head.sha) || '' }}", "%s should restore the current head prefix, or a PR-scoped prefix for slash commands", workflow)
 	}
 

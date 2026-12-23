@@ -50,10 +50,10 @@ tools:
   github:
     mode: gh-proxy
 cache:
-  key: pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+  key: pr-prefetch-v3-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
   path: /tmp/gh-aw/agent
   restore-keys:
-    - pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
+    - pr-prefetch-v3-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
 safe-outputs:
   add-comment:
     hide-older-comments: true

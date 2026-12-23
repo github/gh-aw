@@ -144,7 +144,7 @@ describe("route_slash_command", () => {
       eventName: "issue_comment",
       ref: "refs/heads/main",
       repo: { owner: "github", repo: "gh-aw" },
-      payload: { issue: {}, comment: { id: 123456 } },
+      payload: { repository: { default_branch: "main" }, issue: {}, comment: { id: 123456 } },
     };
     globals.exec = {};
     globals.io = {};
@@ -203,6 +203,32 @@ describe("route_slash_command", () => {
     expect(summaryMock.addRaw).toHaveBeenCalledWith("- Configured commands: 1", true);
     expect(summaryMock.addRaw).toHaveBeenCalledWith("<details><summary>Configured commands</summary>\n\n- `/archie`\n\n</details>", true);
     expect(summaryMock.write).toHaveBeenCalledWith({ overwrite: false });
+  });
+
+  it("does not forward a comment-time PR snapshot for a comment on a pull request", async () => {
+    globals.context.payload.issue.pull_request = { url: "https://example.test/pr/1" };
+    globals.context.payload.issue.number = 1;
+    globals.context.payload.comment.body = "/archie please";
+    globals.github.rest.pulls.get.mockResolvedValue({ data: { number: 1, state: "open", head: { ref: "feature/pr-branch", sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } } });
+    await main();
+    expect(globals.github.rest.pulls.get).toHaveBeenCalledOnce();
+    const awContext = JSON.parse(dispatchCalls[0].inputs.aw_context);
+    expect(awContext).not.toHaveProperty("pr_snapshot");
+    expect(awContext.pr_head_sha).toBe("");
+    expect(awContext.event_type).toBe("issue_comment");
+  });
+
+  it("skips routing when the pull request closed before the router API read", async () => {
+    globals.context.payload.issue.pull_request = { url: "https://example.test/pr/1" };
+    globals.context.payload.issue.number = 1;
+    globals.context.payload.comment.body = "/archie please";
+    globals.github.rest.pulls.get.mockResolvedValue({ data: { number: 1, state: "closed", head: { ref: "feature/pr-branch", sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } } });
+
+    await main();
+
+    expect(globals.github.rest.pulls.get).toHaveBeenCalledOnce();
+    expect(dispatchCalls).toHaveLength(0);
+    expect(globals.core.info).toHaveBeenCalledWith("Pull request is closed at workflow start; skipping centralized routing.");
   });
 
   it("creates an immediate status comment once and forwards it in aw_context", async () => {
@@ -492,7 +518,7 @@ describe("route_slash_command", () => {
     expect(dispatchCalls).toHaveLength(1);
   });
 
-  it("dispatches slash commands from issue comments on PRs to the PR head branch", async () => {
+  it("dispatches slash commands from issue comments on PRs to the trusted default branch", async () => {
     globals.context.payload.issue.pull_request = { url: "https://example.test/pr/1" };
     globals.context.payload.issue.number = 1;
     globals.context.payload.comment.body = "/archie please";
@@ -508,7 +534,19 @@ describe("route_slash_command", () => {
       },
     });
     expect(dispatchCalls).toHaveLength(1);
-    expect(dispatchCalls[0].ref).toBe("refs/heads/feature/pr-branch");
+    expect(dispatchCalls[0].ref).toBe("refs/heads/main");
+  });
+
+  it("skips PR dispatch when the trusted default branch is unavailable", async () => {
+    globals.context.payload.repository = {};
+    globals.context.payload.issue.pull_request = { url: "https://example.test/pr/1" };
+    globals.context.payload.issue.number = 1;
+    globals.context.payload.comment.body = "/archie please";
+
+    await main();
+
+    expect(dispatchCalls).toHaveLength(0);
+    expect(globals.core.warning).toHaveBeenCalledWith(expect.stringContaining("trusted default branch"));
   });
 
   it("does not add immediate reaction when no valid route reaction is configured", async () => {
@@ -537,7 +575,7 @@ describe("route_slash_command", () => {
 
   it("adds immediate reaction for pull_request events using PR number", async () => {
     globals.context.eventName = "pull_request";
-    globals.context.payload = { pull_request: { number: 7, body: "/archie please" } };
+    globals.context.payload = { repository: { default_branch: "main" }, pull_request: { number: 7, body: "/archie please" } };
     process.env.GH_AW_SLASH_ROUTING = JSON.stringify({
       archie: [{ workflow: "archie", events: ["pull_request"], ai_reaction: "eyes" }],
     });
@@ -588,8 +626,10 @@ describe("route_slash_command", () => {
     globals.context.eventName = "pull_request";
     globals.context.payload = {
       action: "labeled",
+      repository: { default_branch: "main" },
+      repository: { default_branch: "main" },
       label: { name: "ci-doctor" },
-      pull_request: { number: 23 },
+      pull_request: { number: 23, state: "open", head: { ref: "feature", sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } },
     };
     process.env.GH_AW_LABEL_ROUTING = JSON.stringify({
       "ci-doctor": [{ workflow: "ci-doctor", events: ["pull_request"], ai_reaction: "eyes", emoji: "🏷️", status_comment: true }],
@@ -603,6 +643,8 @@ describe("route_slash_command", () => {
     const awContext = JSON.parse(dispatchCalls[0].inputs.aw_context);
     expect(awContext.command_name).toBe("");
     expect(awContext.trigger_label).toBe("ci-doctor");
+    expect(awContext.pr_head_sha).toBe("a".repeat(40));
+    expect(awContext.pr_snapshot).toEqual({ head_sha: "a".repeat(40), base_sha: "b".repeat(40), state: "open" });
     expect(awContext.desired_ai_reaction).toBe("eyes");
     expect(awContext.status_comment_id).toBe("1");
     expect(globals.github.request).toHaveBeenCalledWith("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", expect.objectContaining({ body: expect.stringMatching(/^🏷️ .*has started processing this pull request/s) }));
@@ -612,6 +654,7 @@ describe("route_slash_command", () => {
     globals.context.eventName = "issues";
     globals.context.payload = {
       action: "labeled",
+      repository: { default_branch: "main" },
       label: { name: "ci-doctor" },
       issue: {
         number: 23,
@@ -633,7 +676,7 @@ describe("route_slash_command", () => {
       },
     });
     expect(dispatchCalls).toHaveLength(1);
-    expect(dispatchCalls[0].ref).toBe("refs/heads/feature/pr-branch");
+    expect(dispatchCalls[0].ref).toBe("refs/heads/main");
   });
 
   it("skips labeled events when label name is missing", async () => {
@@ -692,6 +735,7 @@ describe("route_slash_command", () => {
     globals.context.eventName = "pull_request";
     globals.context.payload = {
       action: "labeled",
+      repository: { default_branch: "main" },
       label: { name: "ci-doctor" },
       pull_request: { number: 23 },
     };
@@ -723,6 +767,7 @@ describe("route_slash_command", () => {
     globals.context.eventName = "pull_request";
     globals.context.payload = {
       action: "labeled",
+      repository: { default_branch: "main" },
       label: { name: "smoke" },
       pull_request: { number: 23 },
     };
@@ -743,7 +788,7 @@ describe("route_slash_command", () => {
 
   it("skips centralized routing when PR is closed at workflow start", async () => {
     globals.context.eventName = "pull_request";
-    globals.context.payload = { action: "ready_for_review", pull_request: { number: 12, state: "closed" } };
+    globals.context.payload = { action: "ready_for_review", repository: { default_branch: "main" }, pull_request: { number: 12, state: "closed" } };
 
     await main();
 

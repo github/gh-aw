@@ -14,6 +14,7 @@ const mockCore = {
 };
 
 const mockGithub = {
+  graphql: vi.fn(async () => ({ viewer: { login: "github-actions[bot]" } })),
   rest: {
     pulls: {
       get: vi.fn(),
@@ -2049,6 +2050,68 @@ describe("pr_review_buffer (factory pattern)", () => {
         } else {
           process.env.GH_AW_CALLER_WORKFLOW_ID = previousCallerWorkflowId;
         }
+      }
+    });
+
+    it("does not supersede older blocking reviews when review output is incomplete", async () => {
+      const previousWorkflowId = process.env.GH_AW_WORKFLOW_ID;
+      process.env.GH_AW_WORKFLOW_ID = "test-workflow";
+      try {
+        buffer.setSupersedeOlderReviews(true);
+        buffer.setReviewMetadata("Updated review", "COMMENT");
+        buffer.setReviewContext({
+          repo: "owner/repo",
+          repoParts: { owner: "owner", repo: "repo" },
+          pullRequestNumber: 42,
+          pullRequest: { head: { sha: "abc123" } },
+        });
+        mockGithub.rest.pulls.createReview.mockResolvedValue({ data: { id: 901, html_url: "review-url" } });
+        mockGithub.rest.pulls.listReviews.mockResolvedValue({
+          data: [{ id: 100, state: "CHANGES_REQUESTED", user: { login: "github-actions[bot]", type: "Bot" }, body: "<!-- gh-aw-workflow-id: test-workflow -->" }],
+        });
+
+        expect((await buffer.submitReview([], { outputIncomplete: true })).success).toBe(true);
+        expect(mockGithub.rest.pulls.dismissReview).not.toHaveBeenCalled();
+      } finally {
+        if (previousWorkflowId === undefined) delete process.env.GH_AW_WORKFLOW_ID;
+        else process.env.GH_AW_WORKFLOW_ID = previousWorkflowId;
+      }
+    });
+
+    it("supersedes a matching review published by the authenticated user-owned token", async () => {
+      const previousWorkflowId = process.env.GH_AW_WORKFLOW_ID;
+      process.env.GH_AW_WORKFLOW_ID = "test-workflow";
+      mockGithub.graphql.mockResolvedValueOnce({ viewer: { login: "reviewer-user" } });
+      try {
+        buffer.setSupersedeOlderReviews(true);
+        buffer.setReviewMetadata("Updated review", "COMMENT");
+        buffer.setReviewContext({
+          repo: "owner/repo",
+          repoParts: { owner: "owner", repo: "repo" },
+          pullRequestNumber: 42,
+          pullRequest: { head: { sha: "abc123" } },
+        });
+        mockGithub.rest.pulls.createReview.mockResolvedValue({ data: { id: 901, html_url: "review-url" } });
+        mockGithub.rest.pulls.listReviews.mockResolvedValue({
+          data: [
+            { id: 100, state: "CHANGES_REQUESTED", user: { login: "reviewer-user", type: "User" }, body: "<!-- gh-aw-workflow-id: test-workflow -->" },
+            { id: 101, state: "CHANGES_REQUESTED", user: { login: "another-user", type: "User" }, body: "<!-- gh-aw-workflow-id: test-workflow -->" },
+          ],
+        });
+
+        expect((await buffer.submitReview()).success).toBe(true);
+        expect(mockGithub.graphql).toHaveBeenCalledWith("query { viewer { login } }");
+        expect(mockGithub.rest.pulls.dismissReview).toHaveBeenCalledOnce();
+        expect(mockGithub.rest.pulls.dismissReview).toHaveBeenCalledWith({
+          owner: "owner",
+          repo: "repo",
+          pull_number: 42,
+          review_id: 100,
+          message: "Superseded by updated review from same workflow.",
+        });
+      } finally {
+        if (previousWorkflowId === undefined) delete process.env.GH_AW_WORKFLOW_ID;
+        else process.env.GH_AW_WORKFLOW_ID = previousWorkflowId;
       }
     });
 

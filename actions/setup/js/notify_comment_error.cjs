@@ -117,7 +117,7 @@ function getRunFailureStatusText(agentConclusion, assignToAgentErrorCount, safeO
 
 /**
  * @param {import("./report_ast.cjs").ReportBlock[]} children
- * @param {Array<{type?: string, message?: unknown, reason?: unknown} | null>} items
+ * @param {Array<{type?: string, message?: unknown, reason?: unknown, modelRoutingFailureCode?: unknown} | null>} items
  */
 function appendAgentReports(children, items) {
   const maxReports = 50;
@@ -140,6 +140,10 @@ function appendAgentReports(children, items) {
       case "report_incomplete":
         summary = "Incomplete work";
         text = item.reason;
+        // A bare cause code hides why AWF stopped before the agent started.
+        if (typeof text === "string" && typeof item.modelRoutingFailureCode === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(item.modelRoutingFailureCode)) {
+          text = `${text}: AWF model routing failed (${item.modelRoutingFailureCode})`;
+        }
         break;
       case "report_missing_tool":
         summary = "Missing tool";
