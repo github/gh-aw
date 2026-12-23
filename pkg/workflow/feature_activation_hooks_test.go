@@ -40,7 +40,9 @@ func TestResolveActivationHooksPinsActionSteps(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, c.resolveActivationHooks(frontmatter, data))
+	var err error
+	data.Triggers.ActivationHooks, err = c.resolveActivationHooks(frontmatter, data)
+	require.NoError(t, err)
 
 	hooks := data.Triggers.ActivationHooks
 	require.Len(t, hooks.Steps, 1)
@@ -75,7 +77,8 @@ func TestResolveActivationHooksRejectsSandboxedRunSteps(t *testing.T) {
 		},
 	}
 
-	err := c.resolveActivationHooks(frontmatter, data)
+	var err error
+	data.Triggers.ActivationHooks, err = c.resolveActivationHooks(frontmatter, data)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "on.steps[0]")
 	require.ErrorContains(t, err, "not supported in 'on.steps'")

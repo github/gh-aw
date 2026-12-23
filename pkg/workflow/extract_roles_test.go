@@ -14,7 +14,9 @@ func resolveRolesForTest(t *testing.T, frontmatter map[string]any) []string {
 	t.Helper()
 	compiler := &Compiler{}
 	data := &WorkflowData{}
-	require.NoError(t, compiler.resolveTriggerAccess(frontmatter, data, nil))
+	var err error
+	data.Triggers.TriggerAccess, err = resolveTriggerAccess(frontmatter, nil)
+	require.NoError(t, err)
 	return data.Triggers.TriggerAccess.Roles
 }
 

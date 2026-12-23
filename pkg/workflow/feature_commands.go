@@ -11,12 +11,11 @@ import (
 func (c *resolver) resolveCommands(
 	onMap map[string]any,
 	otherEvents map[string]any,
-	workflowData *WorkflowData,
 	markdownPath string,
-) error {
+) (commands.Config, error) {
 	cfg, err := commands.Decode(onMap)
 	if err != nil {
-		return err
+		return commands.Config{}, err
 	}
 	if cfg.Slash.Deprecated {
 		c.emitCountedWarning(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
@@ -26,18 +25,9 @@ func (c *resolver) resolveCommands(
 	if c.split {
 		cfg.Slash.Centralized = false
 	}
-	resolved, err := commands.Resolve(cfg, commands.ResolveOptions{
+	return commands.Resolve(cfg, commands.ResolveOptions{
 		DefaultName: strings.TrimSuffix(filepath.Base(markdownPath), ".md"),
 		OnEvents:    onMap,
 		OtherEvents: otherEvents,
 	})
-	if err != nil {
-		return err
-	}
-
-	workflowData.Triggers.Commands = resolved
-	if resolved.HasAny() {
-		workflowData.Triggers.YAML = ""
-	}
-	return nil
 }

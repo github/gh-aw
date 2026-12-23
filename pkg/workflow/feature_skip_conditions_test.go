@@ -38,7 +38,9 @@ func TestResolveSkipConditions(t *testing.T) {
 				},
 			},
 		}
-		require.NoError(t, c.resolveSkipConditions(map[string]any{"on": on}, data, imports))
+		var err error
+		data.Triggers.SkipConditions, err = resolveSkipConditions(map[string]any{"on": on}, imports)
+		require.NoError(t, err)
 
 		assert.Equal(t, &skipconditions.MatchConfig{Query: "is:issue", Max: 4, Scope: "none"}, data.Triggers.SkipConditions.IfMatch)
 		assert.Equal(t, []string{"admin", "maintain"}, data.Triggers.SkipConditions.Roles)
@@ -108,7 +110,9 @@ func TestResolveSkipConditions(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				c := NewCompiler()
 				data := &WorkflowData{}
-				require.NoError(t, c.resolveSkipConditions(tc.frontmatter, data, imports))
+				var err error
+				data.Triggers.SkipConditions, err = resolveSkipConditions(tc.frontmatter, imports)
+				require.NoError(t, err)
 
 				if tc.wantSearchGates {
 					assert.Equal(t, &skipconditions.MatchConfig{Query: "is:issue is:open label:imported", Max: 1}, data.Triggers.SkipConditions.IfMatch)
@@ -135,7 +139,9 @@ func TestResolveSkipConditions(t *testing.T) {
 				},
 			},
 		}
-		require.NoError(t, c.resolveSkipConditions(map[string]any{"on": map[string]any{"push": nil}}, data, imports))
+		var err error
+		data.Triggers.SkipConditions, err = resolveSkipConditions(map[string]any{"on": map[string]any{"push": nil}}, imports)
+		require.NoError(t, err)
 		assert.Equal(t, skipconditions.Config{}, data.Triggers.SkipConditions)
 	})
 
@@ -165,7 +171,7 @@ func TestResolveSkipConditions(t *testing.T) {
 	t.Run("zero-value WorkflowData has no configured skip conditions", func(t *testing.T) {
 		data := &WorkflowData{}
 		assert.False(t, skipConditionsRequirePreActivationJob(data))
-		assert.False(t, hasSkipConditionsSearchGate(data))
+		assert.False(t, hasSkipConditionsSearchGate(data.Triggers.SkipConditions))
 		assert.False(t, hasSkipAuthorAssociations(data))
 		assert.Nil(t, applySkipConditionsPreActivationPermissions(data, nil))
 		assert.Equal(t, "base", applySkipConditionsIfGuard(data, "base"))

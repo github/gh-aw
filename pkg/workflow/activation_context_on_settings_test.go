@@ -23,7 +23,9 @@ func TestActivationContextNotTreatedAsCommandOtherEvent(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 	data := &WorkflowData{DisplayName: "combined"}
 
-	require.NoError(t, NewCompiler().parseOnSection(frontmatter, data, "combined.md"), "parseOnSection should succeed")
+	var err error
+	data.Triggers, err = NewCompiler().parseOnSection(frontmatter, data.Triggers, "combined.md")
+	require.NoError(t, err)
 
 	assert.NotContains(t, data.Triggers.Commands.Slash.OtherEvents, "activation-context", "activation-context must not be a command other event")
 	assert.NotContains(t, data.Triggers.Commands.Label.OtherEvents, "activation-context", "activation-context must not be a label-command other event")

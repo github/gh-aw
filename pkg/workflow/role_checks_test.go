@@ -221,7 +221,9 @@ func TestExtractRateLimitConfig(t *testing.T) {
 	resolveRateLimit := func(t *testing.T, fm map[string]any) *triggeraccess.RateLimitConfig {
 		t.Helper()
 		data := &WorkflowData{}
-		require.NoError(t, c.resolveTriggerAccess(fm, data, nil))
+		var err error
+		data.Triggers.TriggerAccess, err = resolveTriggerAccess(fm, nil)
+		require.NoError(t, err)
 		return data.Triggers.TriggerAccess.RateLimit
 	}
 
