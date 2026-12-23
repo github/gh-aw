@@ -1,14 +1,19 @@
 // @ts-check
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createRequire } from "module";
+import fs from "fs";
+
+const req = createRequire(import.meta.url);
 
 /** Environment variables managed by tests */
-const TEST_ENV_VARS = ["GH_AW_RUN_URL", "GH_TOKEN", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", "GH_AW_AGENT_OUTPUT"];
+const TEST_ENV_VARS = ["GH_AW_RUN_URL", "GH_TOKEN", "GH_AW_REPLAY_SOURCE_TOKEN", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", "GH_AW_AGENT_OUTPUT"];
 
 const trustedRun = {
   id: 23560193313,
   repository: { id: 7 },
   head_repository: { id: 7 },
   head_branch: "main",
+  head_sha: "a".repeat(40),
   event: "workflow_dispatch",
   status: "completed",
 };
@@ -37,7 +42,11 @@ describe("apply_safe_outputs_replay", () => {
 
     global.github = {
       rest: {
-        repos: { get: vi.fn().mockResolvedValue({ data: { id: 7, default_branch: "main" } }) },
+        repos: {
+          get: vi.fn().mockResolvedValue({ data: { id: 7, default_branch: "main" } }),
+          getBranch: vi.fn().mockResolvedValue({ data: { commit: { sha: "b".repeat(40) } } }),
+          compareCommits: vi.fn().mockResolvedValue({ data: { status: "ahead" } }),
+        },
         actions: { getWorkflowRun: vi.fn().mockResolvedValue({ data: trustedRun }) },
       },
     };
@@ -61,6 +70,8 @@ describe("apply_safe_outputs_replay", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     for (const key of TEST_ENV_VARS) {
       if (originalEnv[key] !== undefined) {
         process.env[key] = originalEnv[key];
@@ -121,6 +132,11 @@ describe("apply_safe_outputs_replay", () => {
     it("throws for a URL without a run ID", async () => {
       const { parseRunUrl } = await import("./apply_safe_outputs_replay.cjs");
       expect(() => parseRunUrl("https://github.com/owner/repo/actions"), "should throw for URL without run ID").toThrow(/Cannot parse run ID/);
+    });
+
+    it.each(["/attempts/2", "/attempts/2/job/9?check_suite_focus=true#step:1:2"])("accepts managed-user attempt links: %s", async suffix => {
+      const { parseRunUrl } = await import("./apply_safe_outputs_replay.cjs");
+      expect(parseRunUrl(`https://github.com/user_org/repo/actions/runs/123${suffix}`)).toEqual({ owner: "user_org", repo: "repo", runId: "123" });
     });
 
     it.each([
@@ -328,6 +344,9 @@ describe("apply_safe_outputs_replay", () => {
       { head_branch: "untrusted-branch" },
       { event: "pull_request" },
       { event: "pull_request_target" },
+      { event: "pull_request_review" },
+      { event: "pull_request_review_comment" },
+      { head_sha: undefined },
       { event: undefined },
       { status: "in_progress" },
       { id: 12345 },
@@ -341,6 +360,43 @@ describe("apply_safe_outputs_replay", () => {
       expect(global.exec.exec).not.toHaveBeenCalled();
       expect(process.env.GH_AW_AGENT_OUTPUT).toBeUndefined();
       expect(process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).toBeUndefined();
+    });
+
+    it("rejects a same-named tag outside the default branch history", async () => {
+      const { main } = await import("./apply_safe_outputs_replay.cjs");
+      process.env.GH_AW_RUN_URL = String(trustedRun.id);
+      global.github.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...trustedRun, event: "push" } });
+      global.github.rest.repos.compareCommits.mockResolvedValue({ data: { status: "diverged" } });
+      await expect(main()).rejects.toThrow(/default branch history/);
+      expect(global.github.rest.repos.compareCommits).toHaveBeenCalledWith(expect.objectContaining({ base: trustedRun.head_sha, head: "b".repeat(40) }));
+      expect(global.exec.exec).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])("applies a completed default-branch run (side repository: %s)", async sideRepo => {
+      const { main } = req("./apply_safe_outputs_replay.cjs");
+      const manager = vi.spyOn(req("./safe_output_handler_manager.cjs"), "main").mockResolvedValue(undefined);
+      process.env.GH_AW_RUN_URL = String(trustedRun.id);
+      process.env.GH_TOKEN = "target";
+      const source = global.github;
+      if (sideRepo) {
+        process.env.GH_AW_REPLAY_SOURCE_TOKEN = "source";
+        vi.stubGlobal("getOctokit", vi.fn().mockReturnValue(source));
+        global.github = {};
+      }
+      const target = global.github;
+      vi.spyOn(fs, "existsSync").mockReturnValue(true);
+      vi.spyOn(fs, "readFileSync").mockReturnValue('{"items":[{"type":"add-comment"}]}');
+      await main();
+      expect(source.rest.repos.getBranch).toHaveBeenCalledWith({ ...global.context.repo, branch: "main" });
+      if (sideRepo) {
+        expect(global.getOctokit).toHaveBeenCalledWith("source");
+        expect(global.exec.exec).toHaveBeenCalledWith("gh", expect.any(Array), expect.objectContaining({ env: expect.objectContaining({ GH_TOKEN: "source" }) }));
+      }
+      expect(global.github).toBe(target);
+      expect(process.env.GH_TOKEN).toBe("target");
+      expect(JSON.parse(process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG)).toEqual({ add_comment: {} });
+      expect(manager).toHaveBeenCalledOnce();
+      expect(global.core.setFailed).not.toHaveBeenCalled();
     });
 
     it("rejects a run when the default branch cannot be verified", async () => {

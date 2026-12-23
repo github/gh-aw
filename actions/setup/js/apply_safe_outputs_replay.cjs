@@ -52,8 +52,7 @@ function parseRunUrl(runUrl) {
   }
 
   // Parse a full GitHub Actions URL
-  // Pattern: https://github.com/{owner}/{repo}/actions/runs/{runId}[/job/{jobId}]
-  const match = trimmed.match(/^https:\/\/github\.com\/([a-z0-9-]+)\/([a-z0-9_.-]+)\/actions\/runs\/(\d+)(?:\/job\/\d+)?\/?(?:\?[^\s#]*)?(?:#[^\s]*)?$/i);
+  const match = trimmed.match(/^https:\/\/github\.com\/([a-z0-9_-]+)\/([a-z0-9_.-]+)\/actions\/runs\/(\d+)(?:\/attempts\/\d+)?(?:\/job\/\d+)?\/?(?:\?[^\s#]*)?(?:#[^\s]*)?$/i);
   if (match) {
     return { runId: match[3], owner: match[1], repo: match[2] };
   }
@@ -80,7 +79,8 @@ async function downloadAgentArtifact(runId, destDir, repoSlug) {
 
   const args = ["run", "download", runId, "--name", "agent", "--dir", destDir, "--repo", repoSlug];
 
-  const exitCode = await exec.exec("gh", args);
+  const sourceToken = process.env.GH_AW_REPLAY_SOURCE_TOKEN;
+  const exitCode = sourceToken ? await exec.exec("gh", args, { env: { ...process.env, GH_TOKEN: sourceToken } }) : await exec.exec("gh", args);
   if (exitCode !== 0) {
     throw new Error(`${ERR_SYSTEM}: Failed to download agent artifact from run ${runId}`);
   }
@@ -161,8 +161,10 @@ async function main() {
       throw new Error(`${ERR_VALIDATION}: Replay run ID must be a safe integer`);
     }
 
-    const { data: repository } = await github.rest.repos.get(context.repo);
-    const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(runId) });
+    const sourceToken = process.env.GH_AW_REPLAY_SOURCE_TOKEN;
+    const source = sourceToken ? global.getOctokit(sourceToken) : github;
+    const { data: repository } = await source.rest.repos.get(context.repo);
+    const { data: run } = await source.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(runId) });
     if (
       String(run.id) !== runId ||
       !Number.isSafeInteger(repository.id) ||
@@ -170,11 +172,20 @@ async function main() {
       run.head_repository?.id !== repository.id ||
       !repository.default_branch ||
       run.head_branch !== repository.default_branch ||
-      typeof run.event !== "string" ||
-      ["pull_request", "pull_request_target"].includes(run.event) ||
+      !/^[a-f0-9]{40}$/i.test(run.head_sha) ||
+      !run.event ||
+      run.event.startsWith("pull_request") ||
       run.status !== "completed"
     ) {
       throw new Error(`${ERR_VALIDATION}: Replay requires a completed, non-pull-request run from the workflow repository's default branch, not a fork`);
+    }
+    // Resolve the branch explicitly: short ref names are ambiguous with tags.
+    const { data: branch } = await source.rest.repos.getBranch({ ...context.repo, branch: repository.default_branch });
+    if (branch.commit.sha !== run.head_sha) {
+      const { data: comparison } = await source.rest.repos.compareCommits({ ...context.repo, base: run.head_sha, head: branch.commit.sha, per_page: 1 });
+      if (comparison.status !== "ahead") {
+        throw new Error(`${ERR_VALIDATION}: Replay requires a commit in the default branch history`);
+      }
     }
   } catch (error) {
     core.setFailed(`Failed to validate replay run: ${getErrorMessage(error)}`);

@@ -2696,6 +2696,8 @@ If the `safe_outputs` job fails or is skipped — for example, due to a transien
 
 To replay safe outputs:
 
+Choose a completed run from the workflow repository's current default branch. Its commit must still be in that branch's history. Failed or cancelled runs qualify if the artifact is available. Runs from other repositories, forks, pull requests, or other branches, and runs still in progress, cannot be replayed. For SideRepoOps, choose the run in the workflow repository, not the target repository.
+
 1. Go to your repository's **Actions** tab.
 2. Select the **Agentic Maintenance** workflow.
 3. Click **Run workflow**.

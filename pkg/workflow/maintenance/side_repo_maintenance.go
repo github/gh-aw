@@ -599,6 +599,7 @@ func buildApplySafeOutputsStep(renderCtx sideRepoMaintenanceRenderContext) strin
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance-` + stringutil.SanitizeForFilename(renderCtx.repoSlug) + `"
           GH_TOKEN: ` + renderCtx.token + `
+          GH_AW_REPLAY_SOURCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_AW_RUN_URL: ${{ inputs.run_url }}
           GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
         with:
