@@ -313,14 +313,28 @@ function extractMcpServer(lock, server) {
 
 /** @param {...string} parts */
 function stateDir(...parts) {
-  const base = process.env.GH_AW_LSP_INTEGRATION_STATE || path.join(process.env.RUNNER_TEMP || os.tmpdir(), "lsp-integration");
-  fs.mkdirSync(base, { recursive: true, mode: 0o700 });
-  const stat = fs.lstatSync(base);
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) {
-    throw new Error(`LSP integration state must be a private directory owned by the current user: ${base}`);
+  if (!process.getuid) throw new Error("Private LSP integration state requires POSIX directory permissions");
+  const uid = process.getuid();
+  const base = path.resolve(process.env.GH_AW_LSP_INTEGRATION_STATE || path.join(process.env.RUNNER_TEMP || os.tmpdir(), "lsp-integration"));
+  const parents = [];
+  for (let dir = path.dirname(base); dir !== path.dirname(dir); dir = path.dirname(dir)) parents.unshift(dir);
+  for (const dir of parents) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const stat = fs.lstatSync(dir);
+    // A sticky parent such as /tmp allows creation but protects our directory entry.
+    if (!stat.isDirectory() || (stat.uid !== uid && stat.uid !== 0) || (stat.mode & 0o022 && !(stat.mode & 0o1000))) {
+      throw new Error(`Unsafe LSP integration state parent: ${dir}`);
+    }
   }
-  const dir = path.join(base, ...parts);
-  if (parts.length) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  let dir = base;
+  for (const part of ["", ...parts]) {
+    dir = path.join(dir, part);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const stat = fs.lstatSync(dir);
+    if (!stat.isDirectory() || stat.uid !== uid || (stat.mode & 0o077) !== 0) {
+      throw new Error(`LSP integration state requires a private directory: ${dir}. Start with a fresh empty directory, not previously shared files.`);
+    }
+  }
   return dir;
 }
 
@@ -341,15 +355,15 @@ function ghAwBinary() {
 
 /** @param {string} language @param {"agent"|"structural"|"mcp"} mode */
 function compileFixture(language, mode) {
-  const dir = stateDir("fixtures");
+  const workflows = stateDir("fixtures", ".github", "workflows");
+  const dir = path.dirname(path.dirname(workflows));
   const name = `${mode}-${language}`;
-  const lock = path.join(dir, ".github", "workflows", `${name}.lock.yml`);
+  const lock = path.join(workflows, `${name}.lock.yml`);
   if (fs.existsSync(lock)) return fs.readFileSync(lock, "utf8");
   if (!fs.existsSync(path.join(dir, ".git"))) execFileSync("git", ["init", "-q"], { cwd: dir });
-  fs.mkdirSync(path.dirname(lock), { recursive: true });
   const options = { agent: "", structural: "    agent: false\n    structural-diffs: true\n", mcp: "    agent: false\n    mcp: true\n" }[mode];
   const source = `---\non: workflow_dispatch\nstrict: false\nengine: copilot\npermissions:\n  copilot-requests: write\ntools:\n  lsp:\n    languages: [${language}]\n${options}---\nLSP integration fixture.\n`;
-  fs.writeFileSync(path.join(dir, ".github", "workflows", `${name}.md`), source, { mode: 0o600 });
+  fs.writeFileSync(path.join(workflows, `${name}.md`), source, { mode: 0o600 });
   execFileSync(ghAwBinary(), ["compile", name], { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
   return fs.readFileSync(lock, "utf8");
 }

@@ -321,11 +321,16 @@ test("LSP steps reuse private state and reject shared directories and links", t 
   fs.writeFileSync(path.join(stateDir("fixtures"), "cached"), "ok");
   assert.equal(fs.statSync(base).mode & 0o077, 0);
   assert.equal(fs.readFileSync(path.join(stateDir("fixtures"), "cached"), "utf8"), "ok");
+  fs.symlinkSync(parent, path.join(base, "work"));
+  assert.throws(() => stateDir("work"), /private directory/);
   fs.chmodSync(base, 0o755);
   assert.throws(() => stateDir("fixtures"), /private directory/);
   fs.symlinkSync(parent, `${base}.link`);
-  process.env.GH_AW_LSP_INTEGRATION_STATE = `${base}.link`;
+  process.env.GH_AW_LSP_INTEGRATION_STATE = `${base}.link/`;
   assert.throws(() => stateDir(), /private directory/);
+  fs.chmodSync(parent, 0o777);
+  process.env.GH_AW_LSP_INTEGRATION_STATE = path.join(parent, "new");
+  assert.throws(() => stateDir(), /Unsafe LSP integration state parent/);
 });
 
 test("readCommandFile parses plain and heredoc GITHUB_ENV entries", () => {
