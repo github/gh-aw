@@ -984,7 +984,7 @@ func configureCompileToolFlags() {
 	compileCmd.Flags().Bool("shellcheck", false, "Run shellcheck linting of run step scripts")
 	compileCmd.Flags().Bool("no-shellcheck", false, "Deprecated: shellcheck is now opt-in via --shellcheck; this flag is a no-op and will be removed in a future release")
 	_ = compileCmd.Flags().MarkDeprecated("no-shellcheck", "shellcheck is now opt-in; use --shellcheck to enable it. This flag has no effect and will be removed in a future release")
-	compileCmd.Flags().Bool("fix", false, "Apply automatic codemod fixes to workflows before compiling. Unlike `gh aw upgrade`, `gh aw compile` applies codemods only when this flag is set")
+	compileCmd.Flags().Bool("fix", false, "Apply automatic codemod fixes to workflows before compiling. Unlike `gh aw upgrade`, gh aw compile applies codemods only when this flag is set")
 	compileCmd.Flags().BoolP("json", "j", false, "Output results in JSON format")
 	compileCmd.Flags().Bool("show-all", false, "Display all compilation errors instead of only the highest-priority subset (default: top 5)")
 	compileCmd.Flags().Bool("stats", false, "Display statistics table sorted by workflow file size (shows jobs, steps, scripts, and shells)")
