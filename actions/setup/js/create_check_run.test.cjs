@@ -307,7 +307,7 @@ describe("create_check_run", () => {
 
       it.each(["pull_request_review", "pull_request_review_comment"])("uses the reviewed revision for %s", async eventName => {
         mockContext.eventName = eventName;
-        mockContext.payload = { pull_request: { number: 99, head: { sha: "new-head" } }, review: { commit_id: "reviewed-sha" }, comment: { commit_id: "reviewed-sha" } };
+        mockContext.payload = { pull_request: { number: 99, head: { sha: "new-head" } }, review: { commit_id: "review-sha" }, comment: { commit_id: "comment-sha" } };
         mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
         let capturedParams;
         mockGithub.rest.checks.create = makeChecksCreate(p => {
@@ -318,7 +318,7 @@ describe("create_check_run", () => {
         const handler = await main({ target: "triggering" });
         const result = await handler({ conclusion: "success", title: "T", summary: "S" }, {});
         expect(result.success).toBe(true);
-        expect(capturedParams.head_sha).toBe("reviewed-sha");
+        expect(capturedParams.head_sha).toBe(eventName === "pull_request_review" ? "review-sha" : "comment-sha");
       });
 
       it.each(["*", "99"])("fails closed for workflow_run without a PR association (target %s)", async target => {
