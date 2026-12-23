@@ -1,13 +1,13 @@
 # ADR-92320: Read Structured Steps Wherever a Job's Steps Are Read
 
 **Date**: 2026-12-23\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #92320, issue #92316, ADR-91668 (keep a job's generated steps private), ADR-91554 (give generated steps final settings)
 
 ## Context
 
-A job can hold steps in two forms: authored text fragments (`LegacyText`) and typed structured steps (`actions.Step`) that are lowered and rendered later. Structured steps were added late in the build, so code that ran earlier, such as secret redaction, token binding, duplicate-name checks and interpolation reference checks, read only the text steps and missed the structured ones.
+A job can hold steps in two forms: legacy text fragments (`LegacyText`) and structured steps (`actions.Step`). Structured steps were added late in the build, so earlier readers such as secret redaction and token validation could miss them. Default App token binding also depended on positions in the original text.
 
 Examples from the PR and issue #92316:
 
@@ -44,4 +44,4 @@ Keep structured and text steps in one `jobsteps.List` and make every reader use 
 - Readers now have two views, `job.steps` and `job.stepsForInspection()`. Choosing the wrong one can reintroduce the bug, and the compiler does not enforce the choice.
 - Agent-job insertions are still computed from byte offsets in the text buffer, which is fragile if the text generation order changes.
 
-Drafted by the Design Decision Gate from PR evidence. The author should confirm the context, alternatives and consequences before merging.
+Drafted by the Design Decision Gate and reviewed by the PR author.

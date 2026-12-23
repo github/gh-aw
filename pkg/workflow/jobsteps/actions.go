@@ -58,7 +58,7 @@ type GeneratedOptions struct {
 }
 
 func Generated(input actions.Step, opts *GeneratedOptions) List {
-	fields, err := actions.PendingStepFields(input)
+	fields, err := actions.PendingStepFields(input, "")
 	if err != nil {
 		return List{err: err}
 	}
@@ -73,6 +73,26 @@ func Generated(input actions.Step, opts *GeneratedOptions) List {
 		}
 	}
 	return List{steps: []step{s}}
+}
+
+// ForInspection distinguishes local step outputs from cross-job references
+// once the enclosing job is known, without changing the pending graph.
+func (job List) ForInspection(name string, trailing []actions.Step) List {
+	if len(trailing) == 0 && !job.HasTypedSteps() {
+		return job
+	}
+	job.steps = slices.Clone(job.steps)
+	for _, input := range trailing {
+		job.steps = append(job.steps, step{typed: input})
+	}
+	for i := range job.steps {
+		s := &job.steps[i]
+		if s.legacy != nil || s.render != nil || job.err != nil {
+			continue
+		}
+		s.fields, job.err = actions.PendingStepFields(s.typed, actions.JobID(name))
+	}
+	return job
 }
 
 type Renderer func(actions.Step, map[string]any) (string, error)

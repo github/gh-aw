@@ -63,7 +63,11 @@ func (jm *JobManager) validateSafeOutputStepTokenReferences(data *WorkflowData) 
 
 	jobs := jm.GetAllJobs()
 	for _, jobName := range sliceutil.SortedKeys(jobs) {
-		for use := range jobs[jobName].steps.TokenUses(sortedIDs) {
+		steps := jobs[jobName].stepsForInspection()
+		if err := steps.Err(); err != nil {
+			return fmt.Errorf("inspecting steps in job %q: %w", jobName, err)
+		}
+		for use := range steps.TokenUses(sortedIDs) {
 			stepID := use.ID
 			if jobName == string(constants.ConclusionJobName) {
 				return NewValidationError(

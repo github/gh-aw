@@ -87,7 +87,7 @@ func (result *agentResult) fillSteps(list *jobsteps.List) error {
 }
 
 func (result *agentResult) secrets(text string) jobsteps.References {
-	if len(result.insertions) == 0 {
+	if result == nil || len(result.insertions) == 0 {
 		return jobsteps.ScanSecrets(text)
 	}
 	var structured jobsteps.List

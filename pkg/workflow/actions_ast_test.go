@@ -22,7 +22,10 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 	result := agentResult{insertions: []agentInsertion{{"checkout", len(first), jobsteps.Generated(input, &jobsteps.GeneratedOptions{Checkout: true})}}}
 	legacy := jobsteps.LegacyText([]string{first, middle, last}, &jobsteps.Legacy{Checkouts: []jobsteps.CheckoutStart{{Fragment: 1}}})
 	require.Equal(t, legacy.Secrets(), result.secrets(first+last))
-	mixed := jobsteps.LegacyText([]string{first + last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	var capture strings.Builder
+	generateProtectedSessionCaptureEnv(&capture, &WorkflowData{}, &result)
+	require.Contains(t, capture.String(), "SECRET_DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}")
+	mixed := jobsteps.LegacyText([]string{first, last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
 	require.NoError(t, result.fillSteps(&mixed))
 	for _, list := range []jobsteps.List{legacy, mixed} {
 		require.Equal(t, legacy.Secrets(), list.Secrets())
@@ -43,14 +46,48 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 	}
 }
 
-func TestActionsASTAgentInsertionBoundsUnnamedStep(t *testing.T) {
-	const first = "      - run: echo setup\n"
+func TestActionsASTAgentInsertionPreservesFragmentDiagnostics(t *testing.T) {
+	const first = "      - name: Setup\n        run: echo setup\n"
 	const last = "      - name: Deploy\n        run: echo done\n"
-	result := agentResult{insertions: []agentInsertion{{"middle", len(first), jobsteps.Generated(actions.RunStep{Run: "echo middle"}, nil)}}}
+	input := actions.RunStep{StepOptions: actions.StepOptions{Name: "Deploy"}, Run: "echo middle"}
+	result := agentResult{insertions: []agentInsertion{{"middle", len(first), jobsteps.Generated(input, nil)}}}
 	list := jobsteps.LegacyText([]string{first + last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
 	require.NoError(t, result.fillSteps(&list))
 	name, _, _ := list.DuplicateName()
 	require.Empty(t, name)
+}
+
+func TestActionsASTPendingTokenValidation(t *testing.T) {
+	const token = "${{ steps.mint.outputs.token }}"
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: token}}
+	mint := actions.ActionStep{StepOptions: actions.StepOptions{ID: "mint"}, Uses: "octo-sts/action@v1"}
+	consumer := actions.RunStep{Run: "echo ok"}
+	consumer.SetEnv("TOKEN", actions.OutputRef{Job: "build", Step: "mint", Name: "token"})
+	jm := NewJobManager()
+	job := &Job{Name: "build", Actions: &actions.Job{Steps: []actions.Step{consumer}}}
+	require.NoError(t, jm.AddJob(job))
+	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data), "has no step")
+	job.Actions.Steps = []actions.Step{consumer, mint}
+	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data), "after the first step")
+	job.Actions.Steps = []actions.Step{mint, consumer}
+	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data))
+	consumer.SetEnv("TOKEN", actions.OutputRef{Job: "other", Step: "mint", Name: "token"})
+	job.Actions.Steps = []actions.Step{consumer}
+	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data))
+}
+
+func TestActionsASTCoincidentSlotsAndEarlyEnv(t *testing.T) {
+	input := actions.RunStep{StepOptions: actions.StepOptions{ID: "prepare"}, Run: "echo second"}
+	input.SetEnv("EXISTING", actions.Literal("existing"))
+	var list jobsteps.List
+	list.Reserve(jobsteps.Slot{Name: "first"}, jobsteps.Slot{Steps: []actions.Step{input}})
+	require.NoError(t, list.Fill("build", "first", jobsteps.Generated(actions.RunStep{Run: "echo first"}, nil)))
+	require.NoError(t, list.FillEnv("prepare", jobsteps.EnvEntry{StepID: "prepare", Key: "TIME", Value: "12"}, assert.AnError, assert.AnError))
+	require.NoError(t, list.Lower("build", nil, &actions.Workflow{}, renderGeneratedStep))
+	parts := (&Job{steps: list}).stepFragments()
+	require.Contains(t, parts[0], "echo first")
+	require.Contains(t, parts[1], `TIME: "12"`)
+	require.NotContains(t, input.Env, "TIME")
 }
 
 func TestActionsASTMixedTokenReaders(t *testing.T) {

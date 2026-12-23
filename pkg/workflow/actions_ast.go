@@ -71,15 +71,11 @@ func (jm *JobManager) resolveActions() error {
 }
 
 func (job *Job) stepsForInspection() jobsteps.List {
-	if job.Actions == nil || len(job.Actions.Steps) == 0 {
-		return job.steps
+	var trailing []actions.Step
+	if job.Actions != nil {
+		trailing = job.Actions.Steps
 	}
-	var list jobsteps.List
-	list.Append(job.steps)
-	for _, input := range job.Actions.Steps {
-		list.Append(jobsteps.Generated(input, nil))
-	}
-	return list
+	return job.steps.ForInspection(job.Name, trailing)
 }
 
 func (job *Job) actionsContribution() *actions.Job {

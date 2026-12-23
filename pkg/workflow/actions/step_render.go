@@ -27,6 +27,8 @@ func InsertStepEnv(step Step, env map[string]any, key, value, before string) (St
 		return nil, fmt.Errorf("cannot insert step environment entry %q before %q", key, before)
 	}
 	opts.envOrder = slices.Insert(order, at, key)
+	opts.Env = maps.Clone(opts.Env)
+	opts.Env[key] = Literal(value)
 	switch s := step.(type) {
 	case RunStep:
 		s.StepOptions = opts

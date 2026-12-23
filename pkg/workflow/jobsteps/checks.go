@@ -68,6 +68,9 @@ func (job *List) DuplicateName() (string, int, int) {
 
 	position := 0
 	for _, step := range job.steps {
+		if step.internal {
+			continue
+		}
 		i := position
 		stepName, _ := step.fields["name"].(string)
 		if step.legacy != nil {

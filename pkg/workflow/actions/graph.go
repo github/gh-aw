@@ -170,12 +170,16 @@ func exposeOutput(job *Job, ref OutputRef) (OutputName, error) {
 	}
 	// Length-prefix the step id: unlike joining with "_", this is injective
 	// even when both the step id and output name contain underscores.
-	name := OutputName(fmt.Sprintf("aw_%d_%s_%s", len(ref.Step), ref.Step, ref.Name))
+	name := generatedOutputName(ref)
 	if _, exists := job.Outputs[name]; exists {
 		return "", fmt.Errorf("generated output binding %q conflicts with an explicit output on job %q", name, job.ID)
 	}
 	job.Outputs[name] = ref
 	return name, nil
+}
+
+func generatedOutputName(ref OutputRef) OutputName {
+	return OutputName(fmt.Sprintf("aw_%d_%s_%s", len(ref.Step), ref.Step, ref.Name))
 }
 
 func walkJob(job *Job, resolve func(OutputRef, int) (string, error)) error {

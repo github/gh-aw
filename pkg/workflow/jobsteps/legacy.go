@@ -100,6 +100,7 @@ func LegacyText(fragments []string, meta *Legacy) List {
 			continue
 		}
 		at := offsets[slot.Before] + slot.Offset
+		slot.internal = slot.Offset > 0 && at < offsets[slot.Before+1]
 		position, ok := slices.BinarySearch(starts, at)
 		switch {
 		case at == 0:
@@ -130,24 +131,11 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	}
 	// Duplicate diagnostics historically cover only fragment leaders. Do not
 	// start rejecting repeated names inside a multi-step producer block.
-	// A structured insertion splits one agent buffer into two contributions.
-	// Bound both name scans so an unnamed leader cannot borrow a later name.
-	boundaries := offsets
-	for _, slot := range slots {
-		if slot.err != nil || slot.Offset == 0 || slot.Before >= len(nodes) {
-			continue
-		}
-		offset := starts[slot.Before]
-		if i, found := slices.BinarySearch(boundaries, offset); !found {
-			boundaries = slices.Insert(boundaries, i, offset)
-		}
-	}
-	for i, offset := range boundaries[:len(boundaries)-1] {
+	for i, fragment := range fragments {
 		if len(nodes) == 0 {
 			break
 		}
-		fragment := source[offset:boundaries[i+1]]
-		pos, ok := slices.BinarySearch(starts, offset)
+		pos, ok := slices.BinarySearch(starts, offsets[i])
 		if !ok || pos == len(nodes) {
 			pos = max(0, pos-1)
 		}

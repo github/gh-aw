@@ -181,10 +181,13 @@ func StepForInspection(step Step, consumer JobID, resolved *Workflow) (map[strin
 
 // PendingStepFields exposes inputs before cross-job output aliases are assigned.
 // Only LowerStep can produce executable fields.
-func PendingStepFields(step Step) (map[string]any, error) {
+func PendingStepFields(step Step, consumer JobID) (map[string]any, error) {
 	ctx := expressionContext{resolve: func(ref OutputRef) (string, error) {
 		if ref.Step != "" {
-			return stepOutput(ref.Step, ref.Name), nil
+			if ref.Job == consumer {
+				return stepOutput(ref.Step, ref.Name), nil
+			}
+			return jobOutput(ref.Job, generatedOutputName(ref)), nil
 		}
 		return jobOutput(ref.Job, ref.Name), nil
 	}}

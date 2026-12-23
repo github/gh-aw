@@ -22,14 +22,16 @@ type step struct {
 	render   Renderer
 	checkout bool
 	tokens   map[string]TokenField
+	internal bool
 }
 
 type Slot struct {
-	Name   string
-	Before int
-	Offset int // Within a legacy fragment, at a complete step boundary.
-	Steps  []actions.Step
-	err    error
+	Name     string
+	Before   int
+	Offset   int // Within a legacy fragment, at a complete step boundary.
+	Steps    []actions.Step
+	internal bool
+	err      error
 }
 
 func (job *List) Len() int   { return len(job.steps) }
@@ -46,7 +48,7 @@ func (job *List) Reserve(slots ...Slot) {
 		for _, input := range slot.Steps {
 			steps.Append(Generated(input, nil))
 		}
-		if err := job.Insert("", slot.Before, steps); err != nil {
+		if err := job.insert("", slot.Before, steps, i); err != nil {
 			slot.err = err
 			continue
 		}
@@ -113,6 +115,7 @@ func (job *List) Position(name string) int {
 
 func (job *List) Fill(name, slotName string, steps List) error {
 	at := -1
+	internal := false
 	for _, slot := range job.slots {
 		if slot.Name != slotName {
 			continue
@@ -124,14 +127,27 @@ func (job *List) Fill(name, slotName string, steps List) error {
 			return fmt.Errorf("job %q has duplicate step slot %q", name, slotName)
 		}
 		at = slot.Before
+		internal = slot.internal
 	}
 	if at < 0 {
 		return fmt.Errorf("job %q is missing step slot %q", name, slotName)
 	}
-	return job.Insert(name, at, steps)
+	if err := job.Insert(name, at, steps); err != nil {
+		return err
+	}
+	if internal {
+		for i := at; i < at+steps.Len(); i++ {
+			job.steps[i].internal = true
+		}
+	}
+	return nil
 }
 
 func (job *List) Insert(name string, at int, steps List) error {
+	return job.insert(name, at, steps, 0)
+}
+
+func (job *List) insert(name string, at int, steps List, firstCoincident int) error {
 	if steps.err != nil {
 		return fmt.Errorf("cannot wire create-token in job %q: %w", name, steps.err)
 	}
@@ -143,7 +159,7 @@ func (job *List) Insert(name string, at int, steps List) error {
 	}
 	job.steps = slices.Insert(job.steps, at, steps.steps...)
 	for i := range job.slots {
-		if job.slots[i].Before >= at {
+		if job.slots[i].Before > at || (job.slots[i].Before == at && i >= firstCoincident) {
 			job.slots[i].Before += steps.Len()
 		}
 	}
