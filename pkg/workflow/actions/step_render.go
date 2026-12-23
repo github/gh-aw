@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -49,7 +50,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			case "if":
 				condition, ok := value.(string)
 				if !ok {
-					return "", fmt.Errorf("step condition must be a string")
+					return "", errors.New("step condition must be a string")
 				}
 				value = conditions.StripExpressionWrapper(condition)
 			case "run":
