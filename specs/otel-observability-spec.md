@@ -1,21 +1,21 @@
 ---
 title: gh-aw OpenTelemetry Observability Specification
 description: Formal W3C-style specification for observability contract for GitHub Agentic Workflows using OpenTelemetry traces, metrics, logs, and OTLP export.
-version: 0.14.0
+version: 0.15.0
 status: Working Draft
-date: 2026-12-21
-last_updated: 2026-12-22
+date: 2026-12-23
+last_updated: 2026-12-23
 editors:
   - GitHub gh-aw Team
 ---
 
 # gh-aw OpenTelemetry Observability Specification
 
-**Version**: 0.14.0
+**Version**: 0.15.0
 **Status**: Working Draft  
-**Publication Date**: December 22, 2026
+**Publication Date**: December 23, 2026
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
-**Previous Version**: 0.13.1
+**Previous Version**: 0.14.0
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -28,13 +28,18 @@ This specification defines the compatibility-first OpenTelemetry observability c
 
 This document is a **Working Draft** maintained by the GitHub `gh-aw` Team. It may be changed, replaced, or made obsolete by subsequent versions.
 
-Version 0.14.0 adds the Azure workload-identity token-refresh and authorization-recovery contract in §5.9. It preserves the existing non-fatal telemetry behavior and security guarantees for OIDC assertions, validated HTTPS destinations, redirect handling, credential isolation, masking, and unauthenticated-fallback prevention. Version 0.13.1 clarified gateway resource-attribute inheritance and explicit overrides. Version 0.13.0 clarified compact unified session-log correlation; version 0.12.0 introduced the GenAI default-mode change.
+Version 0.15.0 adds two optional model-list provenance attributes to the
+agent job conclusion span. The attributes are derived only from protected AWF
+proxy logs, are emitted only within the existing model-routing conclusion-span
+block, and fail closed when evidence or validation is absent. All existing
+telemetry, compatibility, security, and non-fatal-export obligations remain
+unchanged.
 
 Sections explicitly marked **Informative** are non-normative. All other sections are normative unless stated otherwise.
 
-Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.14.0 specification as one authoritative contract.
+Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.15.0 specification as one authoritative contract.
 
-Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.14.0 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
+Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.15.0 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
 
 ## Table of Contents
 
@@ -868,6 +873,8 @@ validated evidence is available:
 | `gh-aw.model_routing.adaptive.reason` | string | OPTIONAL. The value MUST be one of `summary_missing`, `invalid_evidence`, `selection_rejected`, `router_fallback`, `incumbent_chosen`, `incumbent_switched`, `no_challenger`, `all_suspended`, `explore_denied`, `attempt_not_first`, `share_taken`, `no_turn`, `probe_due`, or `challenger_hopeful_clears_need`. |
 | `gh-aw.model_routing.adaptive.selection_differs` | boolean | OPTIONAL. MAY be emitted only when a protected live AWF receipt matches the selected model and effort and records the ordinary selection for comparison. |
 | `gh-aw.model_routing.adaptive.explore_reason` | string | OPTIONAL. The value MUST be one of `clear`, `rerun`, `earlier_run_unsaved`, `stale_run`, `listing_incomplete`, `listing_failed`, `before_reset`, `older_definition`, `unexplained_runs`, `ineligible`, `routing_disabled`, `state_unreadable`, `summary_path_unavailable`, `summary_too_large`, or `summary_write_failed`. |
+| `gh-aw.model_routing.model_list_attempts` | int | OPTIONAL. The positive integer count of AWF provider model-list requests represented by protected AWF proxy-log evidence. Values that are missing, non-integer, non-positive, unsafe, or otherwise invalid MUST be omitted. |
+| `gh-aw.model_routing.model_list_result` | string | OPTIONAL. The bounded identifier describing the model-list result, such as `loaded`, `empty`, `error`, or `auth_rejected`. The value MUST match `[A-Za-z0-9_.:-]{1,64}`; invalid or unavailable values MUST be omitted. |
 
 These adaptive routing attributes replace the former learning namespace without
 dual emission. Dashboards querying spans across the cutover can read both
@@ -887,6 +894,13 @@ Agent-authored session content, writable `firewall-audit-logs`, malformed
 records, invalid vocabulary values, missing evidence, untrusted paths, and
 evidence that cannot be bound to the current run or attempt MUST NOT produce
 attributes.
+
+The `model_list_attempts` and `model_list_result` attributes MUST be derived
+only from protected AWF model-routing proxy logs. Agent-authored session
+content, writable firewall-audit logs, and other untrusted evidence MUST NOT
+supply either attribute. The attributes MAY be emitted when the run stopped
+before model selection, provided the protected failure record contains valid
+model-list evidence.
 
 An implementation MUST omit an individual attribute whose value fails validation
 or whose required evidence is absent. It MUST NOT repair, infer, synthesize, or
@@ -1425,7 +1439,7 @@ attribute-level checks mapped directly to Section 10 requirements:
 | **T-OT-019** | §11.2 wire format | GenAI-mode spans and metrics (kind, scope `schemaUrl`, monotonic sums, 20-bound histogram) encode byte-for-byte like the reference SDK protocol types | `scripts/test_otlp_protobuf.mjs` |
 | **T-OT-020** | §6.7 backward compatibility | With `gen_ai_compat` (alone or with other values, including `gen_ai_v1`), a success and a failure agent job export every fact of a golden export captured before §6.7; in the default GenAI mode, every `gh-aw.*` and `github.*` attribute is kept | `send_otlp_span_legacy_contract.test.cjs` |
 | **T-OT-021** | §10.3.1 model-routing observation attributes | For a valid collector/conclusion `routing.observation`, `gh-aw.conclusion.conclusion` contains `gh-aw.model_routing.observation.outcome` with value `success`, `failure`, or `skip`; `skip` also contains the permitted `gh-aw.model_routing.observation.skip_reason`, while `success` and `failure` do not. Missing, unreadable, malformed, untrusted, invalid, or non-conclusion evidence omits both attributes; no skip is synthesized and no metrics are added. Multiple collector/conclusion candidate records evaluate the last collector/conclusion event and fail closed if it is invalid. | Runtime OTLP contract tests covering provenance, malformed records, invalid verdicts, non-conclusion spans, absent files, and last-collector-event fail-closed behavior |
-| **T-OT-022** | §10.3.2 model-selection provenance and adaptive routing attributes | On the agent job's `gh-aw.agent.conclusion` span, valid protected AWF and trusted prepare-output evidence emits only the applicable bounded attributes. `selection_source` is `router` or `fallback`; `fallback_reason` is present only for `fallback` and matches the identifier bound; adaptive routing values use only their declared vocabularies; `selection_differs` is boolean and appears only when comparison evidence is valid. Missing, malformed, invalid, untrusted, unbound, or writable-path evidence omits the affected attributes. No other span, metric, metric dimension, log, or event receives these attributes. | `send_otlp_span` and model-attribution regression tests covering valid values, invalid vocabularies, protected-path enforcement, missing/untrusted evidence, run/attempt binding, conclusion-only emission, and absence from metrics and other spans |
+| **T-OT-022** | §10.3.2 model-selection provenance and adaptive routing attributes | On the agent job's `gh-aw.agent.conclusion` span, valid protected AWF and trusted prepare-output evidence emits only the applicable bounded attributes. `selection_source` is `router` or `fallback`; `fallback_reason` is present only for `fallback` and matches the identifier bound; adaptive routing values use only their declared vocabularies; `selection_differs` is boolean and appears only when comparison evidence is valid; `model_list_attempts` is a positive integer count and `model_list_result` is a bounded identifier when valid protected AWF proxy-log evidence exists. Missing, malformed, invalid, untrusted, unbound, or writable-path evidence omits the affected attributes. No other span, metric, metric dimension, log, or event receives these attributes. | `send_otlp_span` and model-attribution regression tests covering valid loaded and failure results, invalid values, protected-path enforcement, missing/untrusted evidence, run/attempt binding, conclusion-only emission, and absence from metrics and other spans |
 | **T-OT-023** | §5.1 and §5.2 endpoint normalization | For main-workflow and imported object-form endpoints, an explicitly empty `metrics-url: ''` is serialized as `metrics_url:""`, while an omitted `metrics-url` remains absent. | Resolver and compiler regression tests for main and imported endpoints |
 | **T-OT-024** | §6.1, §6.5, §8.1 gateway resource-attribute propagation | When OTLP is enabled, the generated MCP gateway invocation forwards inherited `OTEL_RESOURCE_ATTRIBUTES`, including configured stable attributes such as `service.namespace` and the workflow run identifier; an explicit `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value overrides inheritance; the generated invocation contains no duplicate forwarding entry and does not alter gateway `OTEL_SERVICE_NAME`. | `pkg/workflow/feature_observability_test.go` gateway propagation, opt-out, and explicit-override cases |
 
@@ -1523,6 +1537,16 @@ which has no release tag, and semantic-conventions v1.45.0.
 - **Added**: Backend service correlation through W3C `traceparent`, header-safe job baggage using `cicd.pipeline.task.name`, and JSON `job_id` (§7.7.1), with endpoint coverage and trust-boundary requirements.
 - **Added**: Additive, data-minimized `server.address` attribution for Copilot BYOK setup and conclusion spans (§10.3), with compiler propagation through `GH_AW_INFO_GENAI_ENDPOINT` and runtime normalization that excludes credentials, ports, paths, queries, fragments, invalid values, and unresolved expressions.
 - **Clarified**: Outbound `traceparent` and `tracestate` forwarding to Copilot BYOK endpoints remains out of scope pending `github/gh-aw-firewall` support.
+
+### Version 0.15.0 (Working Draft, December 23, 2026)
+
+- **Added**: Optional `gh-aw.model_routing.model_list_attempts` and
+  `gh-aw.model_routing.model_list_result` attributes on the agent job
+  conclusion span (§10.3.2). The attributes are derived only from protected
+  AWF proxy logs, use bounded validation, support model-list failure
+  conclusions, and fail closed when evidence is missing or invalid.
+- **Added**: T-OT-022 coverage for model-list attempt counts, result
+  identifiers, invalid-value omission, and protected-evidence provenance.
 
 ### Version 0.13.1 (Working Draft, December 21, 2026)
 
