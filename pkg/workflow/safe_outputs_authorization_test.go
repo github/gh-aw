@@ -15,6 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
+	return resolveWorkflowSafeOutputAuthorizationsForMode(data.SafeOutputs, data.EffectiveTools(), false)
+}
+
 func TestSafeOutputAuthorizationSerializationFailsClosed(t *testing.T) {
 	config := authorizationTestConfig(t, map[string]any{
 		"create-issue": map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},

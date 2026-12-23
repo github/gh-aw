@@ -17,6 +17,39 @@ func TestIndexRejectsExplicitNullID(t *testing.T) {
 	require.ErrorContains(t, err, "raw workflow step id must be a string")
 }
 
+func TestStructuredSlotBeforeComment(t *testing.T) {
+	const first = "      - name: Setup\n        run: echo first\n"
+	const next = "\n      # checkout\n      - uses: actions/checkout@v4\n"
+	input := actions.RunStep{StepOptions: actions.StepOptions{Name: "Setup"}, Run: "echo middle"}
+	list := LegacyText([]string{first + next}, &Legacy{
+		Slots:     []Slot{{Name: "middle", Offset: len(first), Steps: []actions.Step{input}}},
+		Checkouts: []CheckoutStart{{Line: 4}},
+	})
+	require.NoError(t, list.Err())
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+	require.NoError(t, list.Lower("build", nil, &actions.Workflow{}, actions.RenderStep))
+	var out strings.Builder
+	origins := make([]int, list.Len())
+	require.NoError(t, list.WriteWithOrigins(&out, origins))
+	require.Contains(t, out.String(), "echo middle\n"+next)
+	require.Equal(t, []int{0, 0, 7}, origins)
+}
+
+func TestInvalidStructuredInputsKeepCause(t *testing.T) {
+	raw := actions.AuthoredStep(map[string]any{"run": "echo ok", "env": map[string]any{"A": "a"}})
+	list := Generated(raw, nil)
+	require.ErrorContains(t, list.Err(), "authored mapping")
+	var invalid List
+	invalid.Reserve(Slot{Name: "setup", Steps: []actions.Step{actions.ActionStep{}}})
+	err := invalid.Index(&actions.Job{ID: "build"})
+	require.ErrorContains(t, err, `step slot "setup"`)
+	require.ErrorContains(t, err, "nonempty uses")
+	require.NotContains(t, err.Error(), "create-token")
+	broken := LegacyText([]string{"not a sequence"}, nil)
+	require.ErrorContains(t, broken.Fill("agent", "setup", List{}), "expected a sequence")
+}
+
 func TestTypedFederatedMintWithPinComment(t *testing.T) {
 	const ref = "actions/create-github-app-token@0123456789abcdef0123456789abcdef01234567"
 	mint := actions.ActionStep{

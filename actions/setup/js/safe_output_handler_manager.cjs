@@ -740,7 +740,10 @@ async function loadHandlers(config, prReviewBufferRegistry, resolvedAllowedMenti
       }
       return executable(...args);
     };
-    if (READ_ONLY_PREVIEW_VALIDATION_TYPES.has(type)) {
+    if ((type === "create_discussion" || type === "create_pull_request") && config[type]?.allowed_labels) {
+      const { creationLabels } = require("./safe_output_validator.cjs");
+      handler.validatePreview = async message => ({ success: true, staged: true, previewInfo: { labels: creationLabels(config[type], message.labels, type) } });
+    } else if (READ_ONLY_PREVIEW_VALIDATION_TYPES.has(type) || (type === "close_discussion" && config[type]?.required_category)) {
       handler.validatePreview = async (...args) => {
         if (!executable) {
           const initialized = await initializeHandlers(config, prReviewBufferRegistry, resolvedAllowedMentionAliases, activationCommentLinks, type);

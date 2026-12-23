@@ -6,25 +6,19 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
-func (c *resolver) resolveExperiments(
+func resolveExperiments(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
-) error {
+) (experiments.Config, error) {
 	mainCfg, err := decodeSection(frontmatter, experiments.FieldName, experiments.Decode)
 	if err != nil {
-		return err
+		return experiments.Config{}, err
 	}
 	importedCfgs, err := decodeImportedSections(importsResult, experiments.FieldName, experiments.DecodeImport)
 	if err != nil {
-		return err
+		return experiments.Config{}, err
 	}
-	resolved, err := experiments.Resolve(mainCfg, importedCfgs)
-	if err != nil {
-		return err
-	}
-	workflowData.Experiments = resolved
-	return nil
+	return experiments.Resolve(mainCfg, importedCfgs)
 }
 
 // validateExperimentMetricReferences validates experiment metric references

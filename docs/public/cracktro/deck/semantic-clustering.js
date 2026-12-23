@@ -25,7 +25,6 @@ window.CracktroDeck.slide({
       { cx: 1645, cy: 280, r: 150, ly: 116, ys: [-48, 0, 48], to: "→ yaml_env_helpers.go" },
       { cx: 1310, cy: 280, r: 175, ly: 91, ys: [-100, -50, 0, 50, 100], to: "→ *_validation.go" },
     ];
-    const ico = aw.icon;
     const code = line =>
       line.startsWith("//")
         ? svgElement("tspan", { class: "c" }, line)

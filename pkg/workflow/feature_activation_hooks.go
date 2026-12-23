@@ -13,23 +13,22 @@ import (
 func (c *resolver) resolveActivationHooks(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
-) error {
+) (activationhooks.Config, error) {
 	cfg, err := decodeSection(frontmatter, "on", activationhooks.Decode)
 	if err != nil {
-		return err
+		return activationhooks.Config{}, err
 	}
 	if err := validateNoSandboxedRunStepMaps("on.steps", cfg.Steps); err != nil {
-		return err
+		return activationhooks.Config{}, err
 	}
 	if len(cfg.Steps) > 0 {
 		pinnedSteps, err := c.pinActivationHookSteps(cfg.Steps, workflowData)
 		if err != nil {
-			return err
+			return activationhooks.Config{}, err
 		}
 		cfg = cfg.WithSteps(pinnedSteps)
 	}
-	workflowData.Triggers.ActivationHooks = cfg
-	return nil
+	return cfg, nil
 }
 
 func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {

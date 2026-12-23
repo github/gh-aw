@@ -103,7 +103,7 @@ window.CracktroDeck.slide({
       if (un) g = [g, svgElement("text", { class: "m x", "data-s": "1", x: "1056", y: String(y + 23), "text-anchor": "end", style: "fill:" + String(O) + ";--hc:" + String(O) }, "kept explicit, never guessed")];
       else {
         g = [g, svgElement("text", { class: "x", "data-s": "0", "data-e": "3", x: "1056", y: String(y + 23), "text-anchor": "end" }, n, " declared")];
-        if (fill) g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:" + String(B) }, ...deckChildren(fill))];
+        g = [g, svgElement("g", { class: "x", "data-s": "3", style: "--hc:" + String(B) }, ...deckChildren(fill))];
         g = [
           g,
           svgElement("text", { class: String(used === 3 && n === 12 ? "t" : used < 0 ? "" : "m") + " x", "data-s": "3", x: "1056", y: String(y + 24), "text-anchor": "end", ...(used !== -1 ? { style: "fill:" + String(B) } : {}) }, note),

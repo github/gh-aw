@@ -45,6 +45,7 @@ const { renderTemplateFromFile, renderFilesList, buildProtectedFileBlocks, getPr
 const { withGitHubHostToken } = require("./git_auth_helpers.cjs");
 const { COPILOT_REVIEWER_BOT, FAQ_CREATE_PR_PERMISSIONS_URL } = require("./constants.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
+const { creationLabels } = require("./safe_output_validator.cjs");
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { createOrUpdatePullRequest, findReusablePullRequest } = require("./create_or_update_pull_request.cjs");
@@ -1010,6 +1011,7 @@ async function main(config = {}) {
     processedCount++;
 
     const pullRequestItem = message;
+    const labels = creationLabels(config, pullRequestItem.labels, "create_pull_request");
 
     const tempIdResult = getOrGenerateTemporaryId(pullRequestItem, "pull request");
     if (tempIdResult.error) {
@@ -1356,7 +1358,7 @@ async function main(config = {}) {
             // Write to step summary
             await core.summary.addRaw(summaryContent).write();
             core.info("📝 Pull request creation preview written to step summary (no patch file)");
-            return { success: true, staged: true };
+            return { success: true, staged: true, previewInfo: { labels } };
           }
 
           switch (ifNoChanges) {
@@ -1400,6 +1402,7 @@ async function main(config = {}) {
         trace("flim");
         const errorMessage = getErrorMessage(error);
         core.warning(`Pull request limit exceeded: ${errorMessage}`);
+        const fallbackLabels = mergeFallbackIssueLabels(configFallbackLabels.length > 0 ? configFallbackLabels : envLabels);
 
         // In staged mode, show a preview instead of performing API side effects
         if (isStaged) {
@@ -1411,7 +1414,7 @@ async function main(config = {}) {
 
           await core.summary.addRaw(summaryContent).write();
           core.info("📝 Pull request creation preview written to step summary (file limit exceeded)");
-          return { success: true, staged: true };
+          return { success: true, staged: true, previewInfo: { labels: fallbackAsIssue ? fallbackLabels : [] } };
         }
 
         if (!fallbackAsIssue) {
@@ -1423,7 +1426,6 @@ async function main(config = {}) {
         // issue/comment thread and the workflow operator knows exactly how to fix it.
         const rawFallbackTitle = pullRequestItem.title?.trim() || "Agent Output";
         const fallbackTitle = applyTitlePrefix(sanitizeTitle(rawFallbackTitle, titlePrefix), titlePrefix);
-        const fallbackLabels = mergeFallbackIssueLabels(configFallbackLabels.length > 0 ? configFallbackLabels : envLabels);
         const fallbackTemplatePath = getPromptPath("e003_file_limit_fallback.md");
         const fallbackBody = buildFallbackIssueBlocks(fallbackTemplatePath, {
           error_message: errorMessage,
@@ -1472,7 +1474,7 @@ async function main(config = {}) {
             // Write to step summary
             await core.summary.addRaw(summaryContent).write();
             core.info("📝 Pull request creation preview written to step summary (patch error)");
-            return { success: true, staged: true };
+            return { success: true, staged: true, previewInfo: { labels } };
           }
 
           switch (ifNoChanges) {
@@ -1516,7 +1518,7 @@ async function main(config = {}) {
             // Write to step summary
             await core.summary.addRaw(summaryContent).write();
             core.info("📝 Pull request creation preview written to step summary (patch size error)");
-            return { success: true, staged: true };
+            return { success: true, staged: true, previewInfo: { labels } };
           }
 
           return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_PATCH_SIZE, error: message };
@@ -1620,7 +1622,7 @@ async function main(config = {}) {
         // Write to step summary
         await core.summary.addRaw(summaryContent).write();
         core.info("📝 Pull request creation preview written to step summary");
-        return { success: true, staged: true };
+        return { success: true, staged: true, previewInfo: { labels } };
       }
 
       // Extract title, body, and branch from the JSON item
@@ -1900,19 +1902,6 @@ async function main(config = {}) {
       // Prepare the body content
       const body = appendExecutionProvenance(bodyLines.join("\n").trim(), workflowName, runUrl);
 
-      // Build labels array - merge config labels with message labels
-      let labels = [...envLabels];
-      if (pullRequestItem.labels && Array.isArray(pullRequestItem.labels)) {
-        labels = [...labels, ...pullRequestItem.labels];
-      }
-      labels = labels
-        .filter(label => !!label)
-        .map(label => String(label).trim())
-        .filter(label => label);
-      // Add agentic-threat-detected label when threat detection produced a warning
-      if (detectionCaution && !labels.includes("agentic-threat-detected")) {
-        labels.push("agentic-threat-detected");
-      }
       // Use explicitly configured fallback labels when present; otherwise preserve
       // existing behavior by reusing pull request labels for fallback issues.
       const effectiveFallbackLabels = configFallbackLabels.length > 0 ? configFallbackLabels : labels;
@@ -2910,6 +2899,7 @@ async function main(config = {}) {
         stackTracker.record({ branch: branchName, number: pullRequest.number, url: pullRequest.html_url, repo: itemRepo }, { agentBranch: originalAgentBranch, baseBranch });
 
         // Add labels if specified
+        let appliedLabels = [];
         if (labels.length > 0) {
           try {
             await withRetry(
@@ -2929,6 +2919,7 @@ async function main(config = {}) {
               },
               `add labels to PR #${pullRequest.number}`
             );
+            appliedLabels = labels;
             core.info(`Added labels to pull request: ${JSON.stringify(labels)}`);
           } catch (labelError) {
             // Label addition is non-critical - warn but don't fail the PR creation.
@@ -3176,6 +3167,7 @@ async function main(config = {}) {
           success: true,
           number: pullRequest.number,
           url: pullRequest.html_url,
+          labelsAdded: appliedLabels,
           id: pullRequest.id,
           metadata: { node_id: pullRequest.node_id },
           managedBody: body,

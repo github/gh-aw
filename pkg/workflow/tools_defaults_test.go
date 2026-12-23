@@ -43,7 +43,7 @@ func TestEffectiveGitHubTools(t *testing.T) {
 		Tools:    tools,
 		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 	}
-	require.NoError(t, compiler.applyDefaults(data, "test.md"))
+	require.NoError(t, compiler.applyDefaults(data, false))
 	require.Same(t, tools, data.Tools)
 	require.Equal(t, map[string]any{"mode": "remote", "read-only": false}, data.Tools.ToMap()["github"])
 	compiler.dryRun = true
@@ -293,6 +293,6 @@ func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {
 	}
 
 	compiler := NewCompiler()
-	require.NoError(t, compiler.applyDefaults(data, markdownPath))
+	require.NoError(t, compiler.applyDefaults(data, false))
 	assert.Equal(t, "timeout-minutes: ${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}", data.TimeoutMinutes)
 }

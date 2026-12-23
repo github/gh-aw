@@ -4,12 +4,44 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"go.yaml.in/yaml/v3"
 )
+
+// InsertStepEnv preserves the producer's order without changing its input maps.
+func InsertStepEnv(step Step, env map[string]any, key, value, before string) (Step, error) {
+	opts, err := options(step)
+	if err != nil {
+		return nil, err
+	}
+	order := orderedKeys(env, opts.envOrder)
+	at := 0
+	if before != "" {
+		at = slices.Index(order, before)
+	}
+	if _, exists := env[key]; exists || at < 0 || len(order) == 0 || opts.Env == nil {
+		return nil, fmt.Errorf("cannot insert step environment entry %q before %q", key, before)
+	}
+	opts.envOrder = slices.Insert(order, at, key)
+	opts.Env = maps.Clone(opts.Env)
+	opts.Env[key] = Literal(value)
+	switch s := step.(type) {
+	case RunStep:
+		s.StepOptions = opts
+		step = s
+	case ActionStep:
+		s.StepOptions = opts
+		step = s
+	default:
+		return nil, errInvalidStep
+	}
+	env[key] = value
+	return step, nil
+}
 
 // RenderStep writes a lowered compiler step. Keep the semantic maps intact for
 // reference checks and token binding; order and comments belong only to emission.

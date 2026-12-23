@@ -46,8 +46,15 @@ jobs:
 
           # Only the `vulnhunt` skill is needed; the rest of the VulnHunter tree
           # (agents, harness, fix tooling) would just be dead weight in the sandbox.
-          curl -fsSL https://codeload.github.com/capitalone/VulnHunter/tar.gz/refs/heads/main \
-            | tar -xz --strip-components=2 -C "$SKILL_ROOT" --wildcards '*/vulnhunt/*'
+          # To update: review the upstream changes, then set both values together. Get the checksum with
+          # curl -fsSL https://codeload.github.com/capitalone/VulnHunter/tar.gz/NEW_COMMIT | sha256sum
+          VULNHUNTER_COMMIT=0d524b3b24a9cfcbd74f1543814379d5dfa6da43
+          VULNHUNTER_SHA256=ab19ceb4e08ecf4e7367dc0177e04bb020ffb6a4cd118f992b50d2f36ac38da6
+          ARCHIVE="$RUNNER_TEMP/vulnhunter.tar.gz"
+          curl -fsSL -o "$ARCHIVE" "https://codeload.github.com/capitalone/VulnHunter/tar.gz/$VULNHUNTER_COMMIT"
+          echo "$VULNHUNTER_SHA256  $ARCHIVE" | sha256sum --check --strict
+          tar -xzf "$ARCHIVE" --strip-components=2 -C "$SKILL_ROOT" --wildcards '*/vulnhunt/*'
+          rm -f "$ARCHIVE"
 
           # Snapshot the repository, then keep only scannable, non-generated source.
           git archive --format=tar HEAD | tar -xf - -C "$REPO_ROOT"

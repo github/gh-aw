@@ -28,7 +28,7 @@ const { parseAllowedExtensionsEnv } = require("./allowed_extensions_helpers.cjs"
 const { buildExcludePathspecs, getStagedPatchDiffSizeBytes, getPatchPathForBranchInRepo, transportWritePath } = require("./git_patch_utils.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { parseDeduplicateByTitle, normalizeTitleForDedup, normalizeDeduplicationLabels, hasDeduplicationLabels, findDuplicateIssue } = require("./issue_title_dedup.cjs");
-const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
+const { creationLabels } = require("./safe_output_validator.cjs");
 const { isProbingNoopMessage, validateCreatePullRequestIntent, validatePushToPullRequestBranchIntent, validateCreateIssueIntent, validateAddCommentIntent } = require("./intent_probe.cjs");
 const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
@@ -2377,11 +2377,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
           ],
         };
       }
-      const defaultLabels = Array.isArray(createIssueConfig.labels) ? createIssueConfig.labels : (createIssueConfig.labels || "").split(",");
-      const labels = [...defaultLabels, ...(Array.isArray(entry.labels) ? entry.labels : [])]
-        .filter(Boolean)
-        .map(label => sanitizeLabelContent(String(label).trim()).slice(0, 64))
-        .filter(Boolean);
+      const labels = creationLabels(createIssueConfig, entry.labels, "create_issue");
       if (hasDeduplicationLabels(labels, deduplicateByLabels)) {
         seenTitles.push({ title: resolvedTitle, normalizedTitle, temporaryId: entry.temporary_id });
         seenIssueTitlesByRepo.set(scopedKey(resolvedRepo), seenTitles);

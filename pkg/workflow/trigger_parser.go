@@ -13,52 +13,41 @@ var triggerParserLog = logger.New("workflow:trigger_parser")
 
 // parseOnSection handles parsing of the "on" section from frontmatter, resolving command triggers
 // and trigger-dependent features while detecting conflicts with other event types.
-func (c *resolver) parseOnSection(frontmatter map[string]any, workflowData *WorkflowData, markdownPath string) error {
-	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.DisplayName, markdownPath)
+func (c *resolver) parseOnSection(frontmatter map[string]any, t TriggerSummary, markdownPath string) (TriggerSummary, error) {
+	triggerParserLog.Printf("Parsing on section: markdownPath=%s", markdownPath)
 	onMap := triggerMapping(frontmatter["on"])
 	var otherEvents map[string]any
 	if onMap != nil {
 		otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs", "activation-context")
 	}
 
-	if err := c.resolveCommands(onMap, otherEvents, workflowData, markdownPath); err != nil {
-		return err
+	var err error
+	t.Commands, err = c.resolveCommands(onMap, otherEvents, markdownPath)
+	if err != nil {
+		return t, err
 	}
-
-	hasCommandTrigger := workflowData.Triggers.Commands.HasAny()
-	if err := c.resolveActivationFeedback(workflowData, onMap, hasCommandTrigger); err != nil {
-		return err
+	t.ActivationFeedback, err = resolveActivationFeedback(onMap, t.Commands.HasAny())
+	if err != nil {
+		return t, err
 	}
-
-	c.finalizeNonCommandOnSection(workflowData, hasCommandTrigger, workflowData.Triggers.RunGating.StopAfterDeclared, otherEvents, frontmatter)
-	return nil
-}
-
-// finalizeNonCommandOnSection re-renders the filtered on: section for non-command workflows
-// that declare gh-aw on.* extensions (reaction, status-comment, or stop-after) alongside events.
-func (c *resolver) finalizeNonCommandOnSection(
-	workflowData *WorkflowData,
-	hasCommandTrigger, hasStopAfter bool,
-	otherEvents map[string]any,
-	frontmatter map[string]any,
-) {
-	if hasCommandTrigger || len(otherEvents) == 0 {
-		return
+	if t.Commands.HasAny() {
+		t.YAML = ""
+		return t, nil
 	}
-	hasReaction := workflowData.Triggers.ActivationFeedback.Reaction.Configured()
-	hasStatusComment := workflowData.Triggers.ActivationFeedback.StatusComment.Configured()
-	if !hasReaction && !hasStopAfter && !hasStatusComment {
-		return
+	hasExtensions := t.ActivationFeedback.Reaction.Configured() || t.RunGating.StopAfterDeclared || t.ActivationFeedback.StatusComment.Configured()
+	if len(otherEvents) == 0 || !hasExtensions {
+		return t, nil
 	}
-	addDisplayImportedSkipSearchGates(otherEvents, workflowData)
+	addDisplayImportedSkipSearchGates(otherEvents, t.SkipConditions)
 	onEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": otherEvents}, yaml.IndentSequence(true))
 	if err == nil {
 		yamlStr := strings.TrimSuffix(string(onEventsYAML), "\n")
 		yamlStr = parser.QuoteCronExpressions(yamlStr)
 		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
 		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
-		workflowData.Triggers.YAML = yamlStr
+		t.YAML = yamlStr
 	} else {
-		workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
+		t.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
 	}
+	return t, nil
 }

@@ -7,7 +7,6 @@ window.CracktroDeck.slide({
     resetIndex();
     const VW = 1620,
       VH = 640;
-    const ico = aw.icon;
     // turns per run, the turn the first run requests continuation at, and each turn cell's x
     const N = 24,
       CUT = 14,
