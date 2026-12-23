@@ -575,7 +575,7 @@ func TestCacheMemoryArtifactUploadAddsGitIntegrityCheck(t *testing.T) {
 	}
 
 	var builder strings.Builder
-	testCacheMemoryArtifactUpload(&builder, data, func(s string) string { return s })
+	generateCacheMemoryArtifactUpload(&builder, data, func(s string) string { return s })
 	output := builder.String()
 
 	assert.Contains(t, output, "- name: Check cache-memory git integrity",

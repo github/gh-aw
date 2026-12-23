@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"os"
 	"strings"
 	"testing"
@@ -84,6 +83,10 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						"          GITHUB_TOKEN: ${{ secrets.CUSTOM_TOKEN }}\n",
 						"          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}\n",
 						"      - name: Build checkout manifest for safe-outputs handlers\n        uses: actions/github-script@v8\n        env:\n          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n",
+						"      - name: Redact secrets in logs\n        id: redact_secrets\n",
+						"        env:\n",
+						"          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN'\n",
+						"          SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}\n",
 						"      - run: echo explicit\n        env:\n          GH_TOKEN: ${{ steps.other.outputs.token || secrets.GITHUB_TOKEN }}\n",
 						"      - run: echo authored\n        env:\n          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n",
 						"      - run: |\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
@@ -94,22 +97,27 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						require.True(t, found)
 						bindings = append(bindings, testFallback(t, steps, i, "${{"+strings.TrimSuffix(value, "\n")))
 					}
+					var redaction strings.Builder
+					fields := writeSecretRedactionEnvironment(&redaction, []string{"GH_AW_GITHUB_TOKEN"}, nil)
+					for _, field := range fields {
+						field.Fragment = 13
+						bindings = append(bindings, field)
+					}
 					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: bindings})}
-					appendTestRedaction(t, job, []string{"GH_AW_GITHUB_TOKEN"})
 					fragmentCount := len(job.stepFragments())
-					lastFragment := job.stepFragments()[fragmentCount-2]
+					lastFragment := job.stepFragments()[fragmentCount-1]
 					require.NoError(t, compiler.jobManager.AddJob(job))
 					if err := compiler.jobManager.wireCreateTokenJobs(nil); err != nil {
 						t.Fatalf("%v\n%s", err, strings.Join(job.stepFragments(), ""))
 					}
 					content := strings.Join(job.stepFragments(), "")
 					assert.Len(t, job.stepFragments(), fragmentCount)
-					assert.Equal(t, lastFragment, job.stepFragments()[fragmentCount-2], "later step fragments must remain intact")
+					assert.Equal(t, lastFragment, job.stepFragments()[fragmentCount-1], "later step fragments must remain intact")
 					assert.Contains(t, content, "GH_AW_GITHUB_TOKEN: ${{ steps.create-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN }}")
 					assert.Contains(t, content, "GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ steps.create-token.outputs.token || secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}")
 					assert.Contains(t, content, "GITHUB_MCP_SERVER_TOKEN: ${{ steps.create-token.outputs.token || secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}")
 					assert.Equal(t, 2, strings.Count(content, "GH_TOKEN: ${{ steps.create-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"))
-					assert.Contains(t, content, `GH_AW_SECRET_NAMES: "GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED"`)
+					assert.Contains(t, content, "GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED'")
 					assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}")
 					assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED: ${{ steps.create-token.outputs.token }}")
 					assert.Contains(t, content, "GITHUB_TOKEN: ${{ secrets.CUSTOM_TOKEN }}")
@@ -429,26 +437,22 @@ func TestCreateTokenGatewayKeepsExplicitCredentials(t *testing.T) {
 	}
 }
 
-func appendTestRedaction(t *testing.T, job *Job, names []string) {
-	t.Helper()
-	step := actions.GitHubScript("actions/github-script@v8", "await main();")
-	step.Name = "Redact secrets in logs"
-	step.ID = "redact_secrets"
-	opts := secretRedactionEnvironment(&step, names, nil)
-	job.steps.Append(jobsteps.Generated(step, &opts))
-	job.steps = job.loweredTestSteps()
-	require.NoError(t, job.steps.Err())
-}
-
 func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v2\n"}, nil)}
-	appendTestRedaction(t, job, []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"})
+	var step strings.Builder
+	step.WriteString(`      - id: create-token
+        uses: actions/create-github-app-token@v2
+      - name: Redact secrets in logs
+        id: redact_secrets
+        env:
+`)
+	fields := writeSecretRedactionEnvironment(&step, []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"}, nil)
+	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{step.String()}, &jobsteps.Legacy{Tokens: fields})}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	content := strings.Join(job.stepFragments(), "")
-	assert.Contains(t, content, `GH_AW_SECRET_NAMES: "GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_1,GH_AW_GITHUB_TOKEN_MINTED_2"`)
+	assert.Contains(t, content, "GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_1,GH_AW_GITHUB_TOKEN_MINTED_2'")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.GH_AW_GITHUB_TOKEN_MINTED_1 }}")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_2: ${{ steps.create-token.outputs.token }}")
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))

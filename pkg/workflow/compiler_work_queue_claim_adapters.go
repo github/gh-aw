@@ -315,10 +315,9 @@ func (c *compilation) finishWorkQueuePreparedAdapterSteps(order *StepOrderTracke
 			sources.Append(jobsteps.Generated(step, nil))
 		}
 	}
-	redaction := c.writeSecretRedactionStep(order, sources.Secrets(strings.Join(steps, "")), data, nil)
-	*slots = append(*slots, generatedAt(len(steps), redaction.step))
-	steps = append(steps, redaction.hooks)
-	*slots = append(*slots, generatedAt(len(steps), redaction.guard))
+	var redaction strings.Builder
+	c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(strings.Join(steps, "")), data, nil)
+	steps = append(steps, redaction.String())
 	steps = append(steps,
 		"      - name: Upload isolated Claim adapter preparation\n",
 		"        id: claim_adapter_artifact\n",

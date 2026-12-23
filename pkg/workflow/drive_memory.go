@@ -246,7 +246,7 @@ func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData,
 	}
 }
 
-func generateDriveMemoryPersistence(result *agentResult, builder *strings.Builder, data *WorkflowData, pinAction func(string) string) bool {
+func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) bool {
 	if data.EffectiveTools().Memory.Drive == nil {
 		return false
 	}
@@ -260,7 +260,7 @@ func generateDriveMemoryPersistence(result *agentResult, builder *strings.Builde
 		if threatDetectionEnabled {
 			driveID := SanitizeWorkflowIDForCacheKey(drive.ID)
 			recoveryStepID := "validate_recovery_drive_" + driveID
-			result.insert(builder, recoveryStepID, recoveryValidationStep(recoveryStepID, "drive memory ("+driveID+")", secretMaskingSuccessCondition(data), pinAction("actions/github-script"), "${{ github.workspace }}/"+driveMemoryMountPathFor(drive.ID)))
+			generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, "drive memory ("+driveID+")", data, pinAction, "${{ github.workspace }}/"+driveMemoryMountPathFor(drive.ID))
 			fmt.Fprintf(builder, "      - name: Upload drive-memory data as artifact (%s)\n", drive.ID)
 			if driveHasValidationStep(drive) {
 				fmt.Fprintf(builder, "        if: always() && %s && steps.%s.outcome == 'success' && steps.%s.outcome == 'success'\n", secretRedactionSuccessCondition(data), recoveryStepID, driveMemoryValidationStepID(drive.ID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

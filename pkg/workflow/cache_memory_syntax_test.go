@@ -248,7 +248,7 @@ func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	assert.Contains(t, validationYAML, "id: "+cacheMemoryValidationStepID("session"))
 
 	var upload strings.Builder
-	testCacheMemoryArtifactUpload(&upload, data, getActionPin)
+	generateCacheMemoryArtifactUpload(&upload, data, getActionPin)
 	uploadYAML := upload.String()
 	assert.Contains(t, uploadYAML, "steps."+cacheMemoryValidationStepID("default")+".outcome == 'success'")
 	assert.Contains(t, uploadYAML, "steps."+cacheMemoryValidationStepID("session")+".outcome == 'success'")

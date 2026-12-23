@@ -184,7 +184,7 @@ func stepScalar(value any, env bool) (*yaml.Node, error) {
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
-	if text, ok := value.(string); ok && !strings.Contains(text, "\n") {
+	if text, ok := value.(string); ok && (!strings.Contains(text, "\n") || env && !strings.HasPrefix(text, "\n")) {
 		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
 			node.Style = yaml.DoubleQuotedStyle
 		}

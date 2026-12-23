@@ -375,7 +375,7 @@ func TestSecretRedactionRunsWithoutWorkflowSecrets(t *testing.T) {
 	compiler.generateSecretRedactionStep(compiler.stepOrderTracker, &builder, "", &WorkflowData{}, nil)
 
 	output := builder.String()
-	if !strings.Contains(output, "const { main } = require(path.join(actionsDir, 'redact_secrets.cjs'));") {
+	if !strings.Contains(output, "const { main } = require('${{ runner.temp }}/gh-aw/actions/redact_secrets.cjs');") {
 		t.Error("Expected redaction script to run without workflow secret references")
 	}
 	if strings.Contains(output, "No secrets to redact") {

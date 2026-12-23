@@ -33,6 +33,11 @@ func (job *Job) loweredTestSteps() jobsteps.List {
 	return steps
 }
 
+func (p preparedJobSteps) stepFragments() []string {
+	job := Job{steps: jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots})}
+	return job.stepFragments()
+}
+
 func (job *Job) stepFragments() []string {
 	var fragments fragmentWriter
 	steps := job.loweredTestSteps()

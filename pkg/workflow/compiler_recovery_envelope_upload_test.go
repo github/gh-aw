@@ -29,7 +29,7 @@ func TestRecoveryEnvelopeValidationFollowsAllSecretMasks(t *testing.T) {
 	assert.Less(t, strings.Index(content, "id: redact_secrets_custom_1"), strings.Index(content, "id: validate_recovery_envelopes"))
 	assert.Contains(t, content, "if: always() && "+secretMaskingSuccessCondition(data))
 	assert.Contains(t, content, "validate_recovery_envelopes.cjs")
-	assert.Contains(t, content, "GH_AW_RECOVERY_ADDITIONAL_ROOTS: \"[]\"")
+	assert.Contains(t, content, "GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'")
 	assert.Contains(t, content, "main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });")
 	assert.Contains(t, secretRedactionSuccessCondition(data), "steps.validate_recovery_envelopes.outcome == 'success'")
 }
@@ -77,10 +77,10 @@ func TestRecoveryEnvelopeValidationGatesMemoryUploads(t *testing.T) {
 		id       string
 		root     string
 	}{
-		{testRepoMemoryArtifactUpload, "validate_recovery_repo_notes", "/tmp/gh-aw/repo-memory/notes"},
-		{testCacheMemoryArtifactUpload, "validate_recovery_cache_notes", cacheMemoryDirFor("notes")},
+		{generateRepoMemoryArtifactUpload, "validate_recovery_repo_notes", "/tmp/gh-aw/repo-memory/notes"},
+		{generateCacheMemoryArtifactUpload, "validate_recovery_cache_notes", cacheMemoryDirFor("notes")},
 		{func(output *strings.Builder, data *WorkflowData, pin func(string) string) {
-			assert.False(t, testDriveMemoryPersistence(output, data, pin))
+			assert.False(t, generateDriveMemoryPersistence(output, data, pin))
 		}, "validate_recovery_drive_notes", "${{ github.workspace }}/" + driveMemoryMountPathFor("notes")},
 	} {
 		t.Run(test.id, func(t *testing.T) {
@@ -117,7 +117,7 @@ func TestRecoveryEnvelopeValidationDoesNotApproveConfiguredDriveAliases(t *testi
 	}
 	var output strings.Builder
 	generateRecoveryEnvelopeValidationStep(&output, "test_guard", "test upload", data, func(name string) string { return name + "@pin" })
-	assert.Contains(t, output.String(), "GH_AW_RECOVERY_ADDITIONAL_ROOTS: \"[]\"")
+	assert.Contains(t, output.String(), "GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'")
 	assert.NotContains(t, output.String(), driveMemoryMountPathFor("notes"))
 }
 

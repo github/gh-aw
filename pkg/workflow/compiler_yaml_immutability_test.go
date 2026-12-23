@@ -388,6 +388,7 @@ func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
 			compiler := newHostContractCompiler(t, "file", path)
 			data := memoryWorker(workQueueMemoryFixture())
 			data.DisplayName = "Worker"
+			data.RunsOn = "runs-on: ubuntu-24.04"
 			data.Engine = &EngineConfig{ID: "copilot"}
 			data.Triggers = TriggerSummary{YAML: "on:\n  workflow_dispatch:"}
 			data.Document = WorkflowDocument{RawMarkdown: "Process work.\n", FrontmatterYAML: "on: workflow_dispatch"}
