@@ -1124,14 +1124,14 @@
           ]
         },
         "cancel-timeout-minutes": {
-          "$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes",
+          "omment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes",
           "description": "Maximum time to wait for a job to cancel before forcefully terminating it",
           "oneOf": [
             {
               "type": "number"
             },
             {
-              "$ref": "#/definitions/expressionSyntax"
+              "ef": "#/definitions/expressionSyntax"
             }
           ]
         }
