@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -77,10 +78,6 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 		default:
 			var comment string
 			switch key {
-			case "continue-on-error":
-				if literal, ok := opts.ContinueOnError.(Boolean); ok {
-					value = bool(literal)
-				}
 			case "uses":
 				value, comment, _ = strings.Cut(action.Uses, " # ")
 			case "if":
@@ -109,7 +106,35 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 	if err := encoder.Encode([]*yaml.Node{node}); err != nil {
 		return "", fmt.Errorf("encoding generated step: %w", err)
 	}
-	return indentStep(out.String()), nil
+	text := out.String()
+	// yaml.v3 escapes supplementary Unicode and uses YAML-specific control
+	// escapes. Match the formatter without touching comments or block scripts.
+	if strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+			return "", fmt.Errorf("reading generated step quotes: %w", err)
+		}
+		lines := strings.Split(text, "\n")
+		quoteStepValues(lines, &doc)
+		text = strings.Join(lines, "\n")
+	}
+	return indentStep(text), nil
+}
+
+func quoteStepValues(lines []string, node *yaml.Node) {
+	for i, child := range node.Content {
+		if node.Kind == yaml.MappingNode && i%2 == 0 {
+			continue
+		}
+		if child.Style&yaml.DoubleQuotedStyle == 0 {
+			quoteStepValues(lines, child)
+			continue
+		}
+		line := lines[child.Line-1]
+		start := len(string([]rune(line)[:child.Column-1]))
+		end := strings.LastIndexByte(strings.TrimSuffix(line, child.LineComment), '"')
+		lines[child.Line-1] = line[:start] + strconv.Quote(child.Value) + line[end+1:]
+	}
 }
 
 func indentStep(text string) string {
@@ -146,7 +171,7 @@ func stepScalar(value any, env bool) (*yaml.Node, error) {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
 	if text, ok := value.(string); ok && !strings.Contains(text, "\n") {
-		if env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
+		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
 			node.Style = yaml.DoubleQuotedStyle
 		}
 	}

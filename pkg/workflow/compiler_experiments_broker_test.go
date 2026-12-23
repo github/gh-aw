@@ -201,7 +201,7 @@ func TestExperimentsBrokerURLAndImports(t *testing.T) {
 			require.Equal(t, tc.broker, usesExperimentsBroker(data))
 			if tc.broker {
 				for _, job := range []string{"activation", "report_experiments"} {
-					assert.Contains(t, extractJobSection(generated, job), "GH_AW_BROKER_EXPERIMENTS_URL: '"+tc.want+"'")
+					assert.Contains(t, extractJobSection(generated, job), `GH_AW_BROKER_EXPERIMENTS_URL: "`+tc.want+`"`)
 				}
 			} else {
 				assert.NotContains(t, generated, "GH_AW_BROKER_EXPERIMENTS_URL")

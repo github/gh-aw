@@ -204,7 +204,7 @@ jobs:
         id: pick-experiment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_EXPERIMENT_SPEC: '{"output_format":{"variants":["collapsible","inline","ste"],"description":"Test whether hiding report details behind a \u003cdetails\u003e block, presenting them inline, or writing in Simplified Technical English (STE) affects discussion engagement","hypothesis":"H0: no change in discussion engagement score. H1: inline format produces ≥20% higher reactions+replies by making charts and recommendations immediately visible; ste format improves engagement via clearer, simpler language.","metric":"discussion_engagement_score","secondary_metrics":["output_length_chars","run_duration_ms","eval:output_format_adherence"],"guardrail_metrics":[{"name":"empty_output_rate","threshold":"==0"}],"min_samples":30,"weight":[34,33,33],"issue":30573,"start_date":"2026-05-07","analysis_type":"mann_whitney","tags":["output","readability","engagement"]}}'
+          GH_AW_EXPERIMENT_SPEC: "{\"output_format\":{\"variants\":[\"collapsible\",\"inline\",\"ste\"],\"description\":\"Test whether hiding report details behind a \\u003cdetails\\u003e block, presenting them inline, or writing in Simplified Technical English (STE) affects discussion engagement\",\"hypothesis\":\"H0: no change in discussion engagement score. H1: inline format produces ≥20% higher reactions+replies by making charts and recommendations immediately visible; ste format improves engagement via clearer, simpler language.\",\"metric\":\"discussion_engagement_score\",\"secondary_metrics\":[\"output_length_chars\",\"run_duration_ms\",\"eval:output_format_adherence\"],\"guardrail_metrics\":[{\"name\":\"empty_output_rate\",\"threshold\":\"==0\"}],\"min_samples\":30,\"weight\":[34,33,33],\"issue\":30573,\"start_date\":\"2026-05-07\",\"analysis_type\":\"mann_whitney\",\"tags\":[\"output\",\"readability\",\"engagement\"]}}"
           GH_AW_EXPERIMENT_STATE_FILE: "/tmp/gh-aw/experiments/state.jsonl"
           GH_AW_EXPERIMENT_STATE_DIR: "/tmp/gh-aw/experiments"
           GH_AW_HARNESS_VERSION: "e34d862d875bc8a9c2441fb951ebf8eb9af16103f39ee93592937b866400b8be:3d038dd9f657f32c0ebcf6a41ee810dde89e198b0032dba0977d4ab96b42b14d"
@@ -239,14 +239,14 @@ jobs:
           GH_AW_INFO_EXPERIMENTAL: "false"
           GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: "true"
           GH_AW_INFO_STAGED: "false"
-          GH_AW_INFO_ALLOWED_DOMAINS: '["*.grafana.net","*.sentry.io","defaults","python"]'
+          GH_AW_INFO_ALLOWED_DOMAINS: "[\"*.grafana.net\",\"*.sentry.io\",\"defaults\",\"python\"]"
           GH_AW_INFO_FIREWALL_ENABLED: "true"
           GH_AW_INFO_AWF_VERSION: "v0.30.2"
           GH_AW_INFO_AWMG_VERSION: ""
           GH_AW_INFO_FIREWALL_TYPE: "squid"
           GH_AW_INFO_AGENT_RUNTIME: ""
           GH_AW_INFO_ENGINE_HARNESS: "copilot-sdk"
-          GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":false},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"default"}'
+          GH_AW_INFO_MODEL_CONFIG: "{\"routing\":{\"enabled\":false},\"models\":{\"allowed\":[],\"blocked\":[]},\"max_ai_credits_source\":\"default\"}"
           GH_AW_INFO_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
           GH_AW_INFO_CACHE_MEMORY: "true"
           GH_AW_INFO_FRONTMATTER_EMOJI: "📅"
@@ -744,12 +744,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: "22"
           package-manager-cache: false
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       - name: Setup uv
         # zizmor: ignore[github_action_from_unverified_creator_used]
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -771,9 +771,9 @@ jobs:
           GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
           GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
           GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
-          GH_AW_NETWORK_ISOLATION: 'true'
-          DIFC_PROXY_POLICY: '{"allow-only":{"min-integrity":"approved","repos":"all"}}'
-          DIFC_PROXY_IMAGE: 'ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630'
+          GH_AW_NETWORK_ISOLATION: "true"
+          DIFC_PROXY_POLICY: "{\"allow-only\":{\"min-integrity\":\"approved\",\"repos\":\"all\"}}"
+          DIFC_PROXY_IMAGE: "ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630"
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/start_difc_proxy.sh"
       - name: Download activation artifact
@@ -1075,7 +1075,7 @@ jobs:
         env:
           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
-          GH_AW_GITHUB_MIN_INTEGRITY: 'approved'
+          GH_AW_GITHUB_MIN_INTEGRITY: "approved"
         with:
           script: |
             const path = require('path');
@@ -1414,7 +1414,7 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_MCP_CLI_MOUNT_SERVERS: '["safeoutputs","work-queue"]'
+          GH_AW_MCP_CLI_MOUNT_SERVERS: "[\"safeoutputs\",\"work-queue\"]"
           MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}
           MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}
           MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}
@@ -1459,9 +1459,9 @@ jobs:
           GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
           GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
           GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
-          GH_AW_NETWORK_ISOLATION: 'true'
-          CLI_PROXY_POLICY: '{"allow-only":{"min-integrity":"approved","repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}"}}'
-          CLI_PROXY_IMAGE: 'ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630'
+          GH_AW_NETWORK_ISOLATION: "true"
+          CLI_PROXY_POLICY: "{\"allow-only\":{\"min-integrity\":\"approved\",\"repos\":\"${{ steps.determine-automatic-lockdown.outputs.repos }}\"}}"
+          CLI_PROXY_IMAGE: "ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630"
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
       - name: Execute GitHub Copilot CLI
@@ -1485,8 +1485,8 @@ jobs:
           GH_AW_ASSETS_BRANCH: assets/${{ github.workflow }}
           GH_AW_ASSETS_MAX_SIZE_KB: "10240"
           GH_AW_COPILOT_SDK_DRIVER: "1"
-          GH_AW_COPILOT_SDK_SERVER_ARGS: '["--headless","--no-auto-update","--port","3002","--add-dir","/tmp/gh-aw/","--log-level","all","--log-dir","/tmp/gh-aw/sandbox/agent/logs/","--disable-builtin-mcps","--no-ask-user","--allow-tool","github","--allow-tool","safeoutputs","--allow-tool","shell","--allow-tool","write","--deny-tool","workflow","--add-dir","/tmp/gh-aw/cache-memory/","--allow-all-paths"]'
-          GH_AW_COPILOT_SDK_TOOL_CONFIG: '{"version":1,"capabilities":{"bash":true,"edit":true,"webFetch":false,"webSearch":false,"dynamicWorkflows":false,"mcp":true,"cliProxy":true},"permissions":{"allowedTools":["github","read","safeoutputs","shell","write"]}}'
+          GH_AW_COPILOT_SDK_SERVER_ARGS: "[\"--headless\",\"--no-auto-update\",\"--port\",\"3002\",\"--add-dir\",\"/tmp/gh-aw/\",\"--log-level\",\"all\",\"--log-dir\",\"/tmp/gh-aw/sandbox/agent/logs/\",\"--disable-builtin-mcps\",\"--no-ask-user\",\"--allow-tool\",\"github\",\"--allow-tool\",\"safeoutputs\",\"--allow-tool\",\"shell\",\"--allow-tool\",\"write\",\"--deny-tool\",\"workflow\",\"--add-dir\",\"/tmp/gh-aw/cache-memory/\",\"--allow-all-paths\"]"
+          GH_AW_COPILOT_SDK_TOOL_CONFIG: "{\"version\":1,\"capabilities\":{\"bash\":true,\"edit\":true,\"webFetch\":false,\"webSearch\":false,\"dynamicWorkflows\":false,\"mcp\":true,\"cliProxy\":true},\"permissions\":{\"allowedTools\":[\"github\",\"read\",\"safeoutputs\",\"shell\",\"write\"]}}"
           GH_AW_LLM_PROVIDER: "github"
           GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
           GH_AW_MAX_TOOL_DENIALS: "3"
@@ -1647,7 +1647,7 @@ jobs:
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN"
           SECRET_COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
@@ -1669,7 +1669,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[]"
         with:
           script: |
             const path = require('path');
@@ -1812,7 +1812,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/cache-memory"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"/tmp/gh-aw/cache-memory\"]"
         with:
           script: |
             const path = require('path');
@@ -1840,11 +1840,11 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          BASH_ENV: ''
-          GLIBC_TUNABLES: ''
-          LD_AUDIT: ''
-          LD_LIBRARY_PATH: ''
-          LD_PRELOAD: ''
+          BASH_ENV: ""
+          GLIBC_TUNABLES: ""
+          LD_AUDIT: ""
+          LD_LIBRARY_PATH: ""
+          LD_PRELOAD: ""
         shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
         run: |
           export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -1870,7 +1870,7 @@ jobs:
         env:
           INPUT_JOB_NAME: ${{ github.job }}
           GH_AW_JOB_RESULT: ${{ job.status }}
-          GH_AW_OTEL_CONCLUSION_PREUPLOAD: 'true'
+          GH_AW_OTEL_CONCLUSION_PREUPLOAD: "true"
         run: node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"
       - name: Validate recovery envelopes for final agent uploads
         id: validate_final_recovery_envelopes
@@ -1881,7 +1881,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/aw-prompts/prompt.txt","/tmp/gh-aw/agent_execution.json","/tmp/gh-aw/agent_execution_exit_code.txt","/tmp/gh-aw/agent-session.jsonl","/tmp/gh-aw/agent-errors.jsonl","/tmp/gh-aw/aw-prompts/user.txt","/tmp/gh-aw/aw-prompts/system.txt","/tmp/gh-aw/sandboxed-run-steps.jsonl","/tmp/gh-aw/skill_inventory.json","/tmp/gh-aw/sandbox/agent/logs/","/tmp/gh-aw/redacted-urls.log","/tmp/gh-aw/mcp-logs/","/tmp/gh-aw/proxy-logs/","/tmp/gh-aw/agent_usage.json","/tmp/gh-aw/runtime/aw_info.json","/tmp/gh-aw/agent_usage.jsonl","/tmp/gh-aw/agent/model-endpoint-mismatch.json","/tmp/gh-aw/agent/model-resolution.json","/tmp/gh-aw/agent-stdio.log","/tmp/gh-aw/agent/harness_retry.json","/tmp/gh-aw/pre-agent-audit.txt","/tmp/gh-aw/github_rate_limits.jsonl","/tmp/gh-aw/otel.jsonl","/tmp/gh-aw/otlp-export-errors.jsonl","/tmp/gh-aw/safeoutputs.jsonl","/tmp/gh-aw/agent_output.json","/tmp/gh-aw/work-queue.finish.jsonl","/tmp/gh-aw/work-queue.intents.jsonl","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw/claims","/tmp/gh-aw","/tmp/gh-aw","/tmp/gh-aw/awf-config.json","/tmp/gh-aw/awf-resolved-config.json","/tmp/gh-aw/sandbox/firewall/logs/","/tmp/gh-aw/sandbox/firewall/audit/"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"/tmp/gh-aw/aw-prompts/prompt.txt\",\"/tmp/gh-aw/agent_execution.json\",\"/tmp/gh-aw/agent_execution_exit_code.txt\",\"/tmp/gh-aw/agent-session.jsonl\",\"/tmp/gh-aw/agent-errors.jsonl\",\"/tmp/gh-aw/aw-prompts/user.txt\",\"/tmp/gh-aw/aw-prompts/system.txt\",\"/tmp/gh-aw/sandboxed-run-steps.jsonl\",\"/tmp/gh-aw/skill_inventory.json\",\"/tmp/gh-aw/sandbox/agent/logs/\",\"/tmp/gh-aw/redacted-urls.log\",\"/tmp/gh-aw/mcp-logs/\",\"/tmp/gh-aw/proxy-logs/\",\"/tmp/gh-aw/agent_usage.json\",\"/tmp/gh-aw/runtime/aw_info.json\",\"/tmp/gh-aw/agent_usage.jsonl\",\"/tmp/gh-aw/agent/model-endpoint-mismatch.json\",\"/tmp/gh-aw/agent/model-resolution.json\",\"/tmp/gh-aw/agent-stdio.log\",\"/tmp/gh-aw/agent/harness_retry.json\",\"/tmp/gh-aw/pre-agent-audit.txt\",\"/tmp/gh-aw/github_rate_limits.jsonl\",\"/tmp/gh-aw/otel.jsonl\",\"/tmp/gh-aw/otlp-export-errors.jsonl\",\"/tmp/gh-aw/safeoutputs.jsonl\",\"/tmp/gh-aw/agent_output.json\",\"/tmp/gh-aw/work-queue.finish.jsonl\",\"/tmp/gh-aw/work-queue.intents.jsonl\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw/claims\",\"/tmp/gh-aw\",\"/tmp/gh-aw\",\"/tmp/gh-aw/awf-config.json\",\"/tmp/gh-aw/awf-resolved-config.json\",\"/tmp/gh-aw/sandbox/firewall/logs/\",\"/tmp/gh-aw/sandbox/firewall/audit/\"]"
         with:
           script: |
             const path = require('path');
@@ -2195,8 +2195,8 @@ jobs:
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
           GH_AW_ADMISSION_MAX_AI_CREDITS_THREAT_DETECTION: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS: ${{ needs.activation.outputs.admission-max-ai-credits-evals }}
-          GH_AW_GRADER_MANIFEST_0: '{"version":2,"graders":[]}'
-          GH_AW_GRADER_MANIFEST_CHUNKS: '1'
+          GH_AW_GRADER_MANIFEST_0: "{\"version\":2,\"graders\":[]}"
+          GH_AW_GRADER_MANIFEST_CHUNKS: "1"
           GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
@@ -2508,7 +2508,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: "22"
           package-manager-cache: false
       - name: Install GitHub Copilot CLI
         env:
@@ -2631,7 +2631,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN"
           SECRET_COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
@@ -2673,7 +2673,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "COPILOT_GITHUB_TOKEN,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN"
           SECRET_COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
@@ -2696,7 +2696,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success'
         env:
           DETECTION_AGENTIC_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}
-        run: '"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs" /tmp/gh-aw/threat-detection'
+        run: "\"${GH_AW_NODE:-node}\" \"${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs\" /tmp/gh-aw/threat-detection"
       - name: Upload threat detection artifact
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.validate_detection_results.outcome == 'success' && steps.validate_detection_results.outputs.valid == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2815,7 +2815,7 @@ jobs:
           GH_AW_DECISIONS_BASE_URL: "https://api.githubcopilot.com/v1"
           GH_AW_DECISIONS_API_KEY: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           GH_AW_DECISIONS_PROVIDER: "github-copilot"
-          GH_AW_EVALS_QUESTIONS: '[{"id":"report-generated","question":"Did the workflow analyze the prefetched issues data and generate a clustered daily issues report with metrics and trends?"},{"id":"discussion-created","question":"Was a daily issues discussion created successfully with the report findings and recommendations?"},{"id":"output_format_adherence","question":"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \"ste\")?"}]'
+          GH_AW_EVALS_QUESTIONS: "[{\"id\":\"report-generated\",\"question\":\"Did the workflow analyze the prefetched issues data and generate a clustered daily issues report with metrics and trends?\"},{\"id\":\"discussion-created\",\"question\":\"Was a daily issues discussion created successfully with the report findings and recommendations?\"},{\"id\":\"output_format_adherence\",\"question\":\"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \\\"ste\\\")?\"}]"
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
         with:
           script: |
@@ -2830,7 +2830,7 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_EVALS_QUESTIONS: '[{"id":"report-generated","question":"Did the workflow analyze the prefetched issues data and generate a clustered daily issues report with metrics and trends?"},{"id":"discussion-created","question":"Was a daily issues discussion created successfully with the report findings and recommendations?"},{"id":"output_format_adherence","question":"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \"ste\")?"}]'
+          GH_AW_EVALS_QUESTIONS: "[{\"id\":\"report-generated\",\"question\":\"Did the workflow analyze the prefetched issues data and generate a clustered daily issues report with metrics and trends?\"},{\"id\":\"discussion-created\",\"question\":\"Was a daily issues discussion created successfully with the report findings and recommendations?\"},{\"id\":\"output_format_adherence\",\"question\":\"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \\\"ste\\\")?\"}]"
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_EVALS_PHASE: "parse"
           GH_AW_EVALS_EXECUTION_OUTCOME: ${{ steps.evals_decisions_execution.outcome }}
@@ -3281,7 +3281,7 @@ jobs:
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "GH_AW_GITHUB_TOKEN,GITHUB_TOKEN"
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -3301,7 +3301,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[]"
         with:
           script: |
             const path = require('path');

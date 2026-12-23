@@ -37,7 +37,7 @@ Test.
 	assert.Contains(t, conclusion, "generate_usage_artifacts.cjs")
 	assert.NotContains(t, extractJobSection(string(content), "agent"), "GRADER")
 	var manifest graderManifest
-	require.NoError(t, json.Unmarshal(graderEnvironmentPayload(conclusion, "GH_AW_GRADER_MANIFEST"), &manifest))
+	require.NoError(t, json.Unmarshal(graderEnvironmentPayload(t, conclusion, "GH_AW_GRADER_MANIFEST"), &manifest))
 	assert.Equal(t, 2, manifest.Version)
 	assert.NotContains(t, string(content), "GH_AW_GRADER_EXEC")
 }

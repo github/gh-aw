@@ -137,11 +137,12 @@ Say hello.
 				assert.Contains(t, lock, `/gh-aw-runtime/trusted-system-prompt/system-prompt.md`)
 				assert.Contains(t, lock, `:/gh-aw-runtime:ro`)
 				assert.Contains(t, lock, `--no-context-files --no-prompt-templates --no-extensions --no-themes --system-prompt`)
-				assert.Contains(t, lock, `"--no-context-files","--no-prompt-templates","--no-extensions","--no-themes","--system-prompt",""`)
-				assert.NotContains(t, lock, "--no-skills")
+				argsKey := "GH_AW_PI_SUBAGENT_ARGS"
 				if conditions.IsExpression(tc.mode) {
-					assert.Contains(t, lock, "GH_AW_PI_LAZY_SUBAGENT_ARGS:")
+					argsKey = "GH_AW_PI_LAZY_SUBAGENT_ARGS"
 				}
+				assert.Contains(t, agentStepEnvValue(t, lock, argsKey), `"--no-context-files","--no-prompt-templates","--no-extensions","--no-themes","--system-prompt",""`)
+				assert.NotContains(t, lock, "--no-skills")
 			} else if tc.mode == "lazy" {
 				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: \"pi-bare-awf-docker\"")
 				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)

@@ -31,7 +31,7 @@ func TestLSPPinsCompilation(t *testing.T) {
 	for _, job := range []string{agent, analysis} {
 		assert.Equal(t, 1, strings.Count(job, "Install TypeScript LSP dependencies"))
 		assert.Contains(t, job, ` 6.2.0 `+digest)
-		assert.Contains(t, job, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+		assert.Contains(t, job, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`)
 	}
 
 	lock, err = compileLSPMCPFixture(t, prefix+fmt.Sprintf(`    languages: [java, markdown]

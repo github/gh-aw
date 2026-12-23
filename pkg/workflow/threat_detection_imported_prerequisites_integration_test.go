@@ -124,7 +124,7 @@ Inspect the repository.
 			}
 			require.Regexp(t, `uses: actions/setup-python@[0-9a-f]{40}`, detection)
 			require.Regexp(t, `uses: actions/github-script@[0-9a-f]{40}`, detection)
-			require.Contains(t, detection, "python-version: \"3.12\"")
+			require.Contains(t, detection, `python-version: "3.12"`)
 			require.Contains(t, detection, "fixture-adapter==2.9.2 --hash=sha256:"+digest)
 			require.Contains(t, detection, "MODEL:")
 			require.Contains(t, detection, "copilot/gpt-5.2")
