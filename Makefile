@@ -1351,29 +1351,24 @@ shellcheck-setup-sh:
 
 # Validate all project files
 .PHONY: check-stepyaml-exceptions lint-stepyaml check-broadparam-exceptions lint-broadparam
-check-broadparam-exceptions:
-	@set -e; list=pkg/linters/broadparam/exceptions.txt; \
-	for base in HEAD "$(BASE_REF)"; do \
-		changes=$$(git diff --diff-filter=M --numstat "$$base" -- $$list); \
-		printf '%s\n' "$$changes" | awk 'NF && $$1 != 0 { print "Remove new broadparam exceptions"; exit 1 }'; \
-	done; \
-	files=$$(awk 'NF != 2 { print "Invalid broadparam exception: " $$0 > "/dev/stderr"; exit 1 } !seen[$$1]++ { print $$1 }' $$list); \
-	for file in $$files; do \
-		test -f "pkg/workflow/$$file" || { echo "Remove stale broadparam exceptions for $$file"; exit 1; }; \
-	done
-
 lint-broadparam: check-broadparam-exceptions
 	@$(MAKE) golint-custom LINTER_FLAGS="-broadparam -test=false" LINTER_PACKAGES=./pkg/workflow/...
 
-check-stepyaml-exceptions:
-	@set -e; lists="pkg/linters/stepyaml/steps.txt pkg/linters/stepyaml/jobs.txt"; \
+check-broadparam-exceptions: lists = pkg/linters/broadparam/exceptions.txt
+check-broadparam-exceptions: file_column = 1
+check-broadparam-exceptions: fields = 2
+check-stepyaml-exceptions: lists = pkg/linters/stepyaml/steps.txt pkg/linters/stepyaml/jobs.txt
+check-stepyaml-exceptions: file_column = 2
+check-stepyaml-exceptions: fields = 4
+check-stepyaml-exceptions check-broadparam-exceptions:
+	@set -e; \
 	for base in HEAD "$(BASE_REF)"; do \
-		changes=$$(git diff --diff-filter=M --numstat "$$base" -- $$lists); \
-		printf '%s\n' "$$changes" | awk 'NF && $$1 != 0 { print "Remove new YAML exceptions from " $$3; exit 1 }'; \
+		changes=$$(git diff --diff-filter=M --numstat "$$base" -- $(lists)); \
+		printf '%s\n' "$$changes" | awk 'NF && $$1 != 0 { print "Remove new exceptions from " $$3; exit 1 }'; \
 	done; \
-	files=$$(awk 'NF != 4 { print "Invalid YAML exception: " $$0 > "/dev/stderr"; exit 1 } !seen[$$2]++ { print $$2 }' $$lists); \
+	files=$$(awk -v col=$(file_column) 'NF != $(fields) { print "Invalid exception: " $$0 > "/dev/stderr"; exit 1 } !seen[$$col]++ { print $$col }' $(lists)); \
 	for file in $$files; do \
-		test -f "pkg/workflow/$$file" || { echo "Remove stale YAML exceptions for $$file"; exit 1; }; \
+		test -f "pkg/workflow/$$file" || { echo "Remove stale exceptions for $$file"; exit 1; }; \
 	done
 
 lint-stepyaml: check-stepyaml-exceptions
