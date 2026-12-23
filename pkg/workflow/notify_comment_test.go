@@ -2520,10 +2520,12 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 		reportFailureAsIssue *TemplatableBool
 		threatDetection      *ThreatDetectionConfig
 		worker               bool
+		statusComment        bool
 		wantIssuesWrite      bool
 	}{
 		{
-			name:            "includes issue reporting permissions by default",
+			name:            "includes issue reporting permissions by default with status comments",
+			statusComment:   true,
 			wantIssuesWrite: true,
 		},
 		{
@@ -2586,6 +2588,9 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 			if tt.worker {
 				workflowData.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 			}
+			if tt.statusComment {
+				workflowData.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
+			}
 
 			job, err := newJobBuilderCompiler().buildConclusionJob(workflowData, string(constants.AgentJobName), nil)
 			if err != nil {
@@ -2596,7 +2601,11 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 			}
 
 			steps := strings.Join(job.stepFragments(), "")
-			for _, stepID := range []string{"handle_agent_failure", "report_failed_jobs"} {
+			stepIDs := []string{"handle_agent_failure", "report_failed_jobs"}
+			if tt.statusComment {
+				stepIDs = append(stepIDs, "conclusion")
+			}
+			for _, stepID := range stepIDs {
 				if tt.worker ||
 					(stepID == "report_failed_jobs" && tt.reportFailedJobs != nil && tt.reportFailedJobs.String() == "false") {
 					continue
