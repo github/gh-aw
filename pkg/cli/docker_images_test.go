@@ -241,7 +241,7 @@ func TestScannerImageReleasePins(t *testing.T) {
 		{"syft", SyftImage, "anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"},
 		{"grype", GrypeImage, "anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"},
 		{"grant", GrantImage, "anchore/grant:v0.8.1@sha256:8d6f61ec8223d65864e5933f73ed46abbe88845463beed01c86f042ad4a9f174"},
-		{"zizmor", ZizmorImage, "ghcr.io/zizmorcore/zizmor:1.33.1@sha256:9c2563b5fb56e9f5e9cb5b6cf10b9ab0dc6a6d1c1b1e24165bcdf9c8c85a9584"},
+		{"zizmor", ZizmorImage, "ghcr.io/zizmorcore/zizmor:1.33.1@sha256:d2ad79dd451b9e3d0c9c0ef179609a8e5b8d121185f67640ab8c3b3b1fcb1b41"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.got != tt.want {
