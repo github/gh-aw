@@ -1,22 +1,22 @@
 {
   "last_run_window": {
-    "start": "2026-12-21T07:52:52Z",
-    "end": "2026-12-22T07:52:52Z",
-    "coverage": "Partial: 269 cached records cover 2026-12-22T03:41:08Z through 07:52:52Z, only 4h11m44s of the requested 24h. The count-limited continuation start_date=2026-12-21T07:56:09Z, end_date=2026-12-22T03:41:07Z, before_run_id=50965274185 was not fetched; about 19h48m16s before the cached slice is unobserved. Summary reports 247 executed runs, 210 successful, 37 failed; total AIC is null/partial."
+    "start": "2026-12-22T07:52:39Z",
+    "end": "2026-12-23T07:52:39Z",
+    "coverage": "Partial: cached records begin 2026-12-23T02:30:10Z and run through the Storify cutoff at 07:52:39Z. The count-limited continuation 2026-12-22T07:56:59Z through 2026-12-23T02:30:10Z, before_run_id=51228649811, was not fetched; about 18h37m before the cached slice is unobserved. Summary reports 220 executed runs, 180 successful, 40 failed; total AIC is null/partial."
   },
   "key_themes": [
-    "PR #91601 pull_request fan-out ran seven routed smokes; six passed and one Claude/Anthropic evidence assertion failed. rabeckett merged later; the merge decision context is unknown.",
-    "PR #91674 code-quality run reported infrastructure_error; test prefetch, prior-review query, and security coverage were incomplete. Design Decision Gate reported a missing ADR link; rabeckett merged and closed issue #91662, while final review completeness remains uncertain.",
-    "Scooby Doo Dispatcher repeated preparation and trusted-control failures in four unique runs; run_summary and cached audit disagree about whether detection started.",
-    "Step Name Alignment agent succeeded while safe_outputs and conclusion both failed GitHub App token generation, recurring from prior daily records.",
-    "A separate daily-squid work-queue scan failed its vendored vulnerability/license gate after 41 repository searches; relationship to Scooby failures is unproven.",
-    "Only 4h11m44s of the requested 24h window is represented by cached logs; 19h48m16s is unobserved and total AIC coverage is partial."
+    "A cross-workflow driver-boundary cascade affected Pi, Copilot, Claude, sub-agent cache retrieval, and PR prefetch paths; 29 unique runs also ended in conclusion/Handle agent failure aftermath clusters.",
+    "PR #91641 had four review prefetch failures and a fifth unusable review path; PR Sous Chef assigned repairs and Copilot reported a repair, but CI and full recovery were unverified at cutoff.",
+    "Compiler-boundary PRs #92113 and #92130 merged after repeated automated findings and collaborator explanations of failures reproduced on main; PR #92133 remained under review at cutoff with residual findings.",
+    "Step Name Alignment repeated the publication-boundary failure in safe_outputs and conclusion GitHub App token generation, matching prior daily records.",
+    "The cached summary covers 220 executed runs with 180 successes and 40 failures, but total AIC is null/partial; 13 of 24 failure clusters remain outside the initial audit budget.",
+    "The requested 24-hour window is incomplete: about 18h37m before the cached slice is unobserved because the continuation range was not fetched."
   ],
   "carry_forward_questions": [
-    "Was the failed Claude/Anthropic routing-evidence assertion resolved, and did it inform the merge of PR #91601?",
-    "Was the ADR link and the partial reviewer coverage on PR #91674 resolved or explicitly accepted before merge?",
-    "Do Scooby preparation/control failures and Step Name Alignment token-generation failures recover in later runs?",
-    "Did the daily-squid vulnerability/license gate produce a follow-up or a human decision?",
-    "Can the next prepared cache cover 2026-12-21T07:52:52Z through 2026-12-22T03:41:07Z before run 50965274185?"
+    "Did PR #91641 receive a complete post-repair review and a green CI run after the cutoff?",
+    "Were the remaining review findings and coverage gaps on PRs #92113, #92130, and #92133 explicitly resolved or accepted?",
+    "Do the engine and preparation failure boundaries recover, or does conclusion/Handle agent failure continue as aftermath?",
+    "Does Step Name Alignment stop repeating the safe_outputs/conclusion GitHub App token boundary?",
+    "Can the unfetched continuation from 2026-12-22T07:56:59Z to 2026-12-23T02:30:10Z be collected before claiming full-window coverage?"
   ]
 }
