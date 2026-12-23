@@ -176,11 +176,15 @@ const sameLeaf = (a, b) => !!a && a.path === b.path && a.mode === b.mode && a.ty
 
 /** Confirms sha is a parentless commit whose complete tree holds only entry. @param {any} x @param {string[]} target @param {string} sha @param {string} expectedTree @param {TreeLeaf} entry */
 async function verifyMemoryRoot(x, [owner, repo], sha, expectedTree, entry) {
-  const commit = await rest(x.client, "GET", `/repos/${owner}/${repo}/git/commits/${sha}`);
+  const read = (/** @type {string} */ path) => {
+    const get = () => rest(x.client, "GET", `/repos/${owner}/${repo}/git/${path}`);
+    return expectedTree ? effects().withGitVisibility(get) : get();
+  };
+  const commit = await read(`commits/${sha}`);
   const treeSHA = typeof commit?.tree?.sha === "string" ? commit.tree.sha : "";
   if (commit?.sha !== sha || !PATTERNS.gitRevision.test(treeSHA) || (expectedTree !== "" && treeSHA !== expectedTree) || !Array.isArray(commit.parents) || commit.parents.length !== 0)
     throw plainError("Memory snapshot is not the expected root commit");
-  const leaves = gitTreeLeaves(await rest(x.client, "GET", `/repos/${owner}/${repo}/git/trees/${treeSHA}?recursive=1`), treeSHA);
+  const leaves = gitTreeLeaves(await read(`trees/${treeSHA}?recursive=1`), treeSHA);
   if (leaves.size !== 1 || !sameLeaf(leaves.get(entry.path), entry)) throw plainError("Memory snapshot tree differs from the prepared file");
 }
 
@@ -238,8 +242,8 @@ async function executeGitTreeAdapter(x, effect, staged) {
     authority.push(await effects().resolveRepositoryTarget(x.runtime.env, x.client, { repository, path: file.path, ref }));
   }
   const operations = [...ENUMS.GitTreeWriteOperation, ...(pull ? ["rest.pulls.create"] : [])];
-  const call = (/** @type {string} */ name, /** @type {Obj} */ parameters, method = "POST", route = `/repos/{owner}/{repo}/git/${name.toLowerCase().slice(6)}s`) =>
-    effects().restCall(x, ["rest", "git", name], method, route, { owner, repo, ...parameters });
+  const call = (/** @type {string} */ name, /** @type {Obj} */ parameters, /** @type {string | undefined} */ verifiedBlob = undefined) =>
+    effects().restCall(x, ["rest", "git", name], "POST", `/repos/{owner}/{repo}/git/${name.toLowerCase().slice(6)}s`, { owner, repo, ...parameters }, verifiedBlob);
   const markRef = (/** @type {string} */ commitSHA) =>
     x.mark("git_ref", { claim_ref: ref, claim_ref_prefix: config["branch-prefix"] }, (/** @type {Obj} */ recorded) => recorded.repository === repository && recorded.expected?.ref === ref && recorded.id === commitSHA);
   /** @type {Obj} */
@@ -273,7 +277,7 @@ async function executeGitTreeAdapter(x, effect, staged) {
       if (blob?.sha !== sha) throw plainError("Native code blob differs from its exact prepared content");
       tree.push({ path: file.path, mode: file.mode, type: "blob", sha });
     }
-    const treeSHA = gitShaOf(await call("createTree", { tree, ...baseTree }));
+    const treeSHA = gitShaOf(await call("createTree", { tree, ...baseTree }, memoryPath ? (tree[0].sha ?? undefined) : undefined));
     if (treeSHA === "") throw plainError("Native code tree has no immutable identity");
     const commitSHA = gitShaOf(await call("createCommit", { tree: treeSHA, parents: revision ? [revision] : [], message: `Apply work ${x.identity.work_id} for Claim ${x.identity.claim_id}` }));
     if (commitSHA === "") throw plainError("Native code commit has no immutable identity");
@@ -282,8 +286,9 @@ async function executeGitTreeAdapter(x, effect, staged) {
       await verifyMemoryRoot(x, target, commitSHA, treeSHA, /** @type {TreeLeaf} */ tree[0]);
       await x.withBatch(async () => {
         created = await call("createRef", { ref, sha: commitSHA });
-        const actual = await readRef(x, target, ref.slice("refs/".length));
-        if (created?.object?.sha !== commitSHA || !refIsCommit(actual, ref, commitSHA)) throw plainError(REF_DIFFERS);
+        if (!created || !refIsCommit(created, ref, commitSHA)) throw plainError(REF_DIFFERS);
+        const actual = await effects().withGitVisibility(() => readRef(x, target, ref.slice("refs/".length)));
+        if (!refIsCommit(actual, ref, commitSHA)) throw plainError(REF_DIFFERS);
       });
     } else {
       created = await call("createRef", { ref, sha: commitSHA });
