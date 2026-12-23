@@ -112,26 +112,6 @@ func standaloneCheckoutMints(steps []actions.Step) []string {
 	return result
 }
 
-func collapseYAMLLinesIntoSteps(lines []string) []string {
-	if len(lines) == 0 {
-		return nil
-	}
-
-	var steps []string
-	var current strings.Builder
-	for _, line := range lines {
-		if strings.HasPrefix(line, "      - ") && current.Len() > 0 {
-			steps = append(steps, current.String())
-			current.Reset()
-		}
-		current.WriteString(line)
-	}
-	if current.Len() > 0 {
-		steps = append(steps, current.String())
-	}
-	return steps
-}
-
 // GenerateAdditionalCheckoutSteps generates YAML step lines for all non-default
 // (additional) checkouts — those that target a specific path other than the root.
 // The caller is responsible for emitting the default workspace checkout separately.

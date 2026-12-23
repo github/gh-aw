@@ -114,7 +114,8 @@ func rewriteNodeSetupStep(step GitHubActionStep, actionRef, version string) GitH
 	rewritten := slices.Clone(step)
 	for _, field := range workflowyaml.EngineStep(nodeSetupStep(ref, version)) {
 		key, _, found := strings.Cut(strings.TrimSpace(field), ":")
-		if !found || !(key == "uses" && actionRef != "" || key == "node-version" && version != "") {
+		replace := key == "uses" && actionRef != "" || key == "node-version" && version != ""
+		if !found || !replace {
 			continue
 		}
 		for i, line := range rewritten {
