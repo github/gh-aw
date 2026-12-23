@@ -119,6 +119,10 @@ func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]actions.Expressi
 			fields[k] = actions.Boolean(value)
 		case int:
 			fields[k] = actions.Number(value)
+		case int64:
+			fields[k] = actions.Number(value)
+		case uint64:
+			fields[k] = actions.Number(value)
 		case float64:
 			fields[k] = actions.Number(value)
 		default:

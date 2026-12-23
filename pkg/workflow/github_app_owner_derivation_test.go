@@ -14,6 +14,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBuildGitHubAppTokenMintStepQuotedDelimiter(t *testing.T) {
+	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"}
+	steps := NewCompiler().standaloneSteps().jobRefs().buildGitHubAppTokenMintStepWithMeta(
+		app, nil, "", "", "Mint", "mint", "${{ contains(github.ref, '}}') }}")
+	require.Contains(t, workflowyaml.SharedSteps(steps...), "contains(github.ref, '}}')")
+}
+
 func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 

@@ -10,11 +10,13 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var safeJobsLog = logger.New("workflow:safe_jobs")
@@ -470,6 +472,7 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		}
 		condition = gate
 	}
+	var mint []actions.Step
 	if mintApp {
 		if !authorizationRequired {
 			slots = preStepsAt(len(steps))
@@ -480,6 +483,9 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		if prepared.permissions == nil && jobConfig.RawPermissions == nil && data.Permissions != nil {
 			prepared.permissions = data.Permissions.Clone()
 		}
+		mint = c.jobRefs().mint(&prepared.origins, normalizedJobName, jobConfig.GitHubApp, prepared.permissions, appTokenMintOptions{
+			name: "Generate GitHub App token for safe job", id: "safe-job-app-token", conditions: []string{condition},
+		})
 	}
 
 	// the download artifacts always creates a folder, then unpacks in that folder
@@ -559,7 +565,14 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 	}
 
 	if authorizationRequired {
-		implementation := map[string]any{"configuration": jobConfig, "steps": steps[authorStepOffset:]}
+		// The authorization digest includes the effective mint permissions as newline-terminated fragments.
+		var implementationSteps []string
+		for line := range strings.SplitAfterSeq(workflowyaml.SharedSteps(mint...), "\n") {
+			if line != "" {
+				implementationSteps = append(implementationSteps, line)
+			}
+		}
+		implementation := map[string]any{"configuration": jobConfig, "steps": append(implementationSteps, steps[authorStepOffset:]...)}
 		gate, err := c.buildAuthorizationGateStep(data, normalizedJobName, "job", implementation, jobConfig.Staged,
 			authorizationGateOptions{OutputPath: SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String()})
 		if err != nil {
@@ -570,9 +583,7 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)...)
 	}
 	if mintApp {
-		slots = append(slots, jobsteps.Slot{Before: authorStepOffset, Steps: c.jobRefs().mint(&prepared.origins, normalizedJobName, jobConfig.GitHubApp, prepared.permissions, appTokenMintOptions{
-			name: "Generate GitHub App token for safe job", id: "safe-job-app-token", conditions: []string{condition},
-		})})
+		slots = append(slots, jobsteps.Slot{Before: authorStepOffset, Steps: mint})
 	}
 	if slots == nil {
 		slots = preStepsAt(len(steps))

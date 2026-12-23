@@ -42,6 +42,7 @@ type SafeOutputJobConfig struct {
 
 type singleOutputSteps struct {
 	pre, git, script, post []string
+	evidence               []string
 	token, cleanup         []actions.Step
 	origins                appTokenOrigins
 }
@@ -52,6 +53,8 @@ func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config S
 	steps = append(steps, parts.git...)
 	steps = append(steps, parts.script...)
 	steps = append(steps, parts.post...)
+	slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: parts.cleanup})
+	steps = append(steps, parts.evidence...)
 	return &Job{
 		appTokens:      parts.origins,
 		Name:           config.JobName,
@@ -60,7 +63,7 @@ func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config S
 		Environment:    placement.environment,
 		Permissions:    config.Permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(slots, jobsteps.Slot{Before: len(steps), Steps: parts.cleanup})}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:          setup.requirements,
 		Outputs:        config.Outputs,
 		Needs:          config.Needs,

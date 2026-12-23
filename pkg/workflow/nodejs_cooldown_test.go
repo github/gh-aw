@@ -23,6 +23,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNpmLiteralVersionRange(t *testing.T) {
+	for _, step := range []GitHubActionStep{
+		GenerateNpmInstallStepsWithScope("cli", ">=1.2.3", "Install", "cli", NPMInstallOptions{})[0],
+		GenerateMicroVMNpmCLIInstallStep("cli", ">=1.2.3", "Install", "cli", false, false, 0),
+	} {
+		require.Contains(t, strings.Join(step, "\n"), "cli@'>=1.2.3'")
+	}
+}
+
 func TestNpmEngineCooldownAtInstallationTime(t *testing.T) {
 	npm, err := exec.LookPath("npm")
 	if err != nil {

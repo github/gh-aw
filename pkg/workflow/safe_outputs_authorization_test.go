@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
@@ -403,6 +404,28 @@ func TestSafeOutputAuthorizationApprovalOverride(t *testing.T) {
 	top = merged
 	_, err = importApproval("https://different.example/a")
 	require.ErrorContains(t, err, `conflicting authorization authorities for safe-output "approve-workflow-run"`)
+}
+
+func TestSafeOutputAuthorizationIncludesInheritedMintPermissions(t *testing.T) {
+	gate := func(access string) string {
+		c := newJobBuilderCompiler()
+		config := authorizationTestConfig(t, map[string]any{
+			"jobs": map[string]any{"notify": map[string]any{
+				"authorization": authorizationTestAuthority("https://authority.example/a"),
+				"steps":         []any{map[string]any{"run": "echo effect"}},
+				"github-app":    map[string]any{"client-id": "Iv1.notify", "workload-federation": true},
+			}},
+		})
+		data := &WorkflowData{SafeOutputs: config, Permissions: permissions.NewParser(map[string]any{"issues": access}).ToPermissions()}
+		_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), data, false)
+		require.NoError(t, err)
+		job, ok := c.jobManager.GetJob("notify")
+		require.True(t, ok)
+		steps := authorizationExecutorSteps(t, job.stepFragments())
+		idx := authorizationExecutorStepIndex(t, steps, "id", "authorize_notify")
+		return steps[idx]["env"].(map[string]any)["GH_AW_SAFE_OUTPUT_AUTHORIZATION_GATE"].(string)
+	}
+	require.NotEqual(t, gate("read"), gate("write"))
 }
 
 func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {

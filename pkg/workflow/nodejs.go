@@ -352,7 +352,7 @@ ln -sf "../node_modules/.bin/%s" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/%s"
 
 func npmInstallVersion(step *actions.RunStep, version string) string {
 	if !conditions.ExpressionPattern.MatchString(version) {
-		return version
+		return shellEscapeArg(version)
 	}
 	// Keep workflow expressions out of the shell source.
 	step.SetEnv("ENGINE_VERSION", actions.Literal(version))

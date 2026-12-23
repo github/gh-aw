@@ -137,7 +137,14 @@ func (refs jobActionRefs) generateOTLPOIDCMintStepForJob(appTokens *appTokenOrig
 
 	pin := refs.Pin("actions/github-script")
 	exchange := func(script string) actions.ActionStep {
-		step := actions.GitHubScript(pin, strings.TrimRight(script, "\n")+"\n")
+		var source strings.Builder
+		for line := range strings.SplitSeq(removeJavaScriptComments(script), "\n") {
+			if strings.TrimSpace(line) != "" {
+				source.WriteString(line)
+				source.WriteByte('\n')
+			}
+		}
+		step := actions.GitHubScript(pin, source.String())
 		step.ID = otlpWIFExchangeStepID
 		step.Name = "Exchange OTLP workload identity token"
 		return step

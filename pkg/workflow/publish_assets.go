@@ -212,7 +212,7 @@ func prepareAssetPublishing(refs jobActionRefs, data *WorkflowData, parts single
 		parts.cleanup = renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)
 	}
 	if safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) && data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil {
-		parts.post = append(parts.post, renderAuthorizationEvidenceUploadStep(refs.StrictPin, data, "upload_assets")...)
+		parts.evidence = renderAuthorizationEvidenceUploadStep(refs.StrictPin, data, "upload_assets")
 	}
 	return parts
 }

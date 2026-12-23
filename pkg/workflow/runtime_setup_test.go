@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -684,6 +685,22 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			assert.Contains(t, resolver.GetUsedCacheKeys(), formatActionCacheKey(repo, version))
 		})
 	}
+}
+
+func TestGenerateRuntimeSetupSteps_DecodedInputs(t *testing.T) {
+	var fields map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte("otp-version: 26\nother: -2\n"), &fields))
+	steps := GenerateRuntimeSetupSteps([]RuntimeRequirement{{
+		Runtime:     findRuntimeByID("elixir"),
+		Version:     "1.18",
+		IfCondition: "${{ contains(github.ref, '}}') }}",
+		ExtraFields: fields,
+	}}, nil)
+	require.NotEmpty(t, steps)
+	content := strings.Join(steps[0], "\n")
+	require.Contains(t, content, "otp-version: 26")
+	require.Contains(t, content, "other: -2")
+	require.Contains(t, content, "contains(github.ref, '}}')")
 }
 
 func TestGenerateRuntimeSetupSteps_MergesAndSortsRuntimeExtraFields(t *testing.T) {
