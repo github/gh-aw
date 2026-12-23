@@ -68,13 +68,14 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	slots := append(ctx.setupSlots, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot)
+	slots := append(ctx.setupSlots, ctx.preStepsSlot, ctx.runInfoSlot)
 	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &slots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err
 	}
 	c.addWorkQueueSnapshotStep(ctx)
 	c.addActivationArtifactUploadStep(ctx)
+	slots = append(slots, ctx.contentSlot)
 	if len(ctx.steps) == 0 {
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
