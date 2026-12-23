@@ -41,6 +41,7 @@ type workflowBuildContext struct {
 
 	engineSetup  *engineSetupResult
 	toolsResult  *toolsProcessingResult
+	envValues    map[string]any
 	workflowData *WorkflowData
 }
 
@@ -162,13 +163,12 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err != nil {
 		return err
 	}
-	env, envValues, err := mergeWorkflowEnv(fm, imports)
+	r.env, ctx.envValues, err = mergeWorkflowEnv(fm, imports)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	r.env = env
 	if frontmatterDeclaresImports(fm) {
-		if err := c.validateEnvSecretsSection(c.bindStrictMode(r.policy.Strict()), map[string]any{"env": envValues}, "env", nil); err != nil {
+		if err := c.validateEnvSecretsSection(c.bindStrictMode(r.policy.Strict()), map[string]any{"env": ctx.envValues}, "env", nil); err != nil {
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}
@@ -190,12 +190,6 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	ctx.engineSetup = r.engine
 	ctx.toolsResult = r.tools
 	ctx.workflowData = applyResolutionResults(initial, r)
-	if err := validateDeclarativeModelRoutingTarget(initial, envValues); err != nil {
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
-	}
-	if err := validateSubagentRoutingEnv(initial, envValues); err != nil {
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
-	}
 	if err := validateCopilotWebToolsSupport(r.engine.agenticEngine, r.engine.engineConfig, r.engine.model, initial.EffectiveTools()); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
@@ -447,6 +441,13 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.warnRoutedSubAgentModels(ctx.workflowData)
 	if err := validateModelRoutingWithCache(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return c.formatEngineSetupError(ctx, err)
+	}
+	// Diagnose unsupported providers before checking their inferred API targets.
+	if err := validateDeclarativeModelRoutingTarget(ctx.workflowData, ctx.envValues); err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
+	if err := validateSubagentRoutingEnv(ctx.workflowData, ctx.envValues); err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	resolution := engineResolution{c, ctx.engineSetup.engines}
 	if err := resolution.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
