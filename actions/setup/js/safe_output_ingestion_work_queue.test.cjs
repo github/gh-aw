@@ -13,6 +13,7 @@ const claimScope = require("./work_queue_client.cjs");
 const constants = require("./constants.cjs");
 const ENV_KEYS = ["RUNNER_TEMP", "GH_AW_AGENT_OUTPUT", "GH_AW_SAFE_OUTPUTS", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG", "GH_AW_WORK_QUEUE_ENABLED", "GH_AW_WORK_QUEUE_ROLE"];
 const validation = {
+  upload_artifact: { defaultMax: 1, fields: { path: { required: true, type: "string" } } },
   noop: { defaultMax: 1, fields: { message: { required: true, type: "string" } } },
   create_issue: { defaultMax: 1, fields: { title: { required: true, type: "string" }, body: { required: true, type: "string" } } },
 };
@@ -255,6 +256,21 @@ describe("safe-output ingestion queue compatibility", () => {
         assert.equal(output.items[1].claim_handle, "h2");
         assert.equal(output.items[2].claim_handle, "h1");
         assert.match(output.items[2]._claimScopeError, /Minimum required: 1, found: 0/);
+      });
+    });
+
+    it("counts only accepted staging requests without hiding rejected types from detection or download", async () => {
+      await fixture({ claims: 1, config: { upload_artifact: { max: 1 } } }, async test => {
+        const request = { type: "upload_artifact", path: "report.txt" };
+        const rejected = await test.collect([{ ...request, claim_handle: "h2" }]);
+        assert.ok(rejected.items[0]._claimScopeError);
+        assert.equal(test.outputs.get("output_types"), "upload_artifact");
+        assert.equal(test.outputs.get("accepted_output_types"), "");
+
+        const accepted = await test.collect([{ ...request, claim_handle: "h1" }]);
+        assert.deepEqual(accepted.errors, []);
+        assert.equal(test.outputs.get("output_types"), "upload_artifact");
+        assert.equal(test.outputs.get("accepted_output_types"), "upload_artifact");
       });
     });
 

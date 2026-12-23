@@ -57,14 +57,14 @@ func TestConnectorArtifactUploadRequiresCompletedRedaction(t *testing.T) {
 			require.Contains(t, step.If, "steps."+id+".outcome == 'success'")
 			outcomes["steps."+id+".outcome"] = "success"
 		}
-		outcomes["steps.collect_output.outputs.output_types"] = strings.Join(safeOutputsArtifactStagingTypes(data.SafeOutputs), ",")
+		const acceptedTypes = "steps.collect_output.outputs.accepted_output_types"
+		stagingTypes := safeOutputsArtifactStagingTypes(data.SafeOutputs)
+		outcomes[acceptedTypes] = strings.Join(stagingTypes, ",")
 		condition, err := conditions.ParseExpression(step.If)
 		require.NoError(t, err)
 		require.True(t, evaluateRedactionUploadGate(t, condition, outcomes))
-		for property := range outcomes {
-			if property == "steps.collect_output.outputs.output_types" {
-				continue
-			}
+		for _, id := range ids {
+			property := "steps." + id + ".outcome"
 			for _, outcome := range []string{"failure", "skipped", "cancelled", ""} {
 				outcomes[property] = outcome
 				require.False(t, evaluateRedactionUploadGate(t, condition, outcomes))
@@ -72,8 +72,10 @@ func TestConnectorArtifactUploadRequiresCompletedRedaction(t *testing.T) {
 			outcomes[property] = "success"
 		}
 		if step.Name == "Upload upload-artifact staging" {
-			outcomes["steps.collect_output.outputs.output_types"] = ""
-			require.False(t, evaluateRedactionUploadGate(t, condition, outcomes), "the staging transfer must not run when no staging request was emitted")
+			for _, types := range []string{"", stagingTypes[0] + "_metadata"} {
+				outcomes[acceptedTypes] = types
+				require.False(t, evaluateRedactionUploadGate(t, condition, outcomes), "expected an exact accepted staging type")
+			}
 		}
 	}
 	require.True(t, foundStaging, "the selected binary effect needs its bounded staging channel")

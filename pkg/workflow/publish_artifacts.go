@@ -40,12 +40,10 @@ func generateSafeOutputsArtifactStagingUpload(builder *strings.Builder, data *Wo
 
 	prefix := artifactPrefixExprForDownstreamJob(data)
 
-	// Only upload staged files when the agent emitted a matching safe-output request;
-	// otherwise files written directly to the staging directory would be published
-	// without the later allowed-paths, size, staged-mode and authorization checks.
+	// The collector gates temporary transfer; final file authorization stays downstream.
 	var outputTypeChecks []string
 	for _, outputType := range safeOutputsArtifactStagingTypes(data.SafeOutputs) {
-		outputTypeChecks = append(outputTypeChecks, fmt.Sprintf("contains(format(',{0},', steps.collect_output.outputs.output_types), ',%s,')", outputType))
+		outputTypeChecks = append(outputTypeChecks, fmt.Sprintf("contains(format(',{0},', steps.collect_output.outputs.accepted_output_types), ',%s,')", outputType))
 	}
 
 	builder.WriteString("      # Upload safe-outputs upload-artifact staging for the upload_artifact job\n")
