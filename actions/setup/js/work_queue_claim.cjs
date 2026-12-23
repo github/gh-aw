@@ -202,14 +202,21 @@ function writesProhibited(work) {
   return plainObject(contract) && (contract.kind === "none" || contract.no_writes === true);
 }
 
+/** The fields of a Work payload's effect_contract. */
+const CONTRACT_FIELDS = ["version", "kind", "no_writes", "outputs", "targets"];
+
 /**
- * Requires an effect target to match a selector of the Work payload's effect_contract.targets, when it declares them:
+ * Requires a present effect_contract to be a closed object and an effect target to match a selector of its targets, when it declares them:
  * the target must carry every field of the selector with the same value.
  * @param {Record<string, string | undefined>} env @param {unknown} work @param {unknown} resource
  */
 function assertContractTarget(env, work, resource) {
-  const contract = plainObject(work) ? work.effect_contract : undefined;
-  if (!plainObject(contract) || !has(contract, "targets")) return;
+  if (!plainObject(work) || !has(work, "effect_contract")) return;
+  const contract = work.effect_contract;
+  if (!plainObject(contract) || Object.keys(contract).some(field => !CONTRACT_FIELDS.includes(field))) {
+    throw queueError("claim_scope_invalid", SCOPE_PREFIX + "Work effect_contract must be an object of version, kind, no_writes, outputs and targets", BARE);
+  }
+  if (!has(contract, "targets")) return;
   const { targets } = contract;
   if (!Array.isArray(targets) || targets.length < 1 || targets.length > 128) {
     throw queueError("claim_scope_invalid", SCOPE_PREFIX + "Work effect_contract targets must list 1 to 128 effect resource selectors", BARE);

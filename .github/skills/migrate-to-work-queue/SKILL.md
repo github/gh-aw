@@ -12,7 +12,7 @@ Load `.github/aw/work-queue.md` first: roles, `aw.json` keys, Claim rules.
 
 - Stop without editing when the workflow declares `source:` (upstream-managed) or `tools.work-queue`.
 - Infer only what step 3 lists under "Infer". Ask the user for everything under "Ask" in one batch, each with a recommended value. Values in the request are answers. If you cannot ask, stop before editing and report the questions.
-- Never migrate with a silent behaviour change. For each gap in step 2, ask the user how to extend the work queue to support it: propose one extension and where it is enforced (compiler, `wq-<pool>.yml` JS dispatcher, or worker activation), plus any setting that closes the gap without an extension. Example: a pool-level `max_daily_ai_credits` enforced by the JS dispatcher. Apply the user's choice; never choose for them.
+- Never migrate with a silent behaviour change. For each gap in step 2, ask the user how to extend the work queue to support it: propose one extension and where it is enforced (compiler, `wq-<pool>.yml` JS dispatcher, or worker activation), plus any setting that closes the gap without an extension. Apply the user's choice; never choose for them.
 - Never hand-edit `.lock.yml` or `wq-<pool>.yml` files; `make recompile` generates them.
 
 ## 1. Choose the shape
@@ -43,8 +43,9 @@ Gaps the compiler accepts. Always ask:
 - `safe-outputs.staged: true`: a staged Claim cannot perform effects.
 - Throughput: one pool tick launches at most `concurrency` workers. A producer run that admits more Work than that, or a pool `frequency` slower than the workflow ran, handles less than before.
 - Per-run totals (a safe-output `max` across items, a summary report) no longer span items after a split.
+- Split worker writes outside its item (new pull request, issue-intent labels): item `targets` refuse them.
 
-Search the tests for the workflow ID; update a test that pins its frontmatter or prompt in the same change.
+Update any test that pins the workflow ID's frontmatter or prompt in the same change.
 
 ## 3. Infer, then ask
 
@@ -85,7 +86,7 @@ Model every file on the stale PR cleanup port: `actions/setup/js/stale_pr_cleanu
 
 1. Planner `actions/setup/js/<id_snake>_portfolio.cjs` with a Vitest file:
    - a search function holding the workflow's deterministic selection rules;
-   - a plan builder returning `{version: 1, …, nodes}`: one node per item, its `node_key` a digest of the item's earlier terminal Work IDs, its `payload` carrying `title`, `plan`, the item, `resource_scope` and an `effect_contract` whose `targets` pin writes to the item. It skips items held by live Work, stops at the batch, re-stages live stored definitions when nothing is new, and throws when it has no node;
+   - a plan builder returning `{version: 1, …, nodes}`: one node per item, its `node_key` a digest of the item's earlier terminal Work IDs, its `payload` carrying `title`, `plan`, the item, `resource_scope` and an `effect_contract` with `targets` pinning writes to the item. It skips items held by live Work, stops at the batch, re-stages live stored definitions when nothing is new, and throws when it has no node;
    - a selection function that re-checks the item for the worker.
 2. Producer `<id>-producer.md`: keep the original triggers. Add a pre-activation search step and an `if:` on its output. Import `shared/work-queue-staged-plan.md`. Set `tools.work-queue: true`. Allowlist the worker in `safe-outputs.dispatch-workflow` (`target-ref` the default branch, `max: 1`). Add a `steps:` entry that builds the plan and calls `stagePlan` from `actions/setup/js/work_queue_scripts.cjs`. Remove item-level tools and safe outputs. The prompt only explains the staged plan.
 3. Worker `<id>-worker.md`: `on: workflow_dispatch`; `concurrency.job-discriminator: ${{ github.run_id }}`; worker `tools.work-queue`; a `pre-agent-steps` entry that writes the selection file; the item-level safe outputs; a prompt with the original per-item rules for exactly one item. It finishes the Claim `completed` when the action was requested or none is needed, `failed` when the item could not be evaluated.

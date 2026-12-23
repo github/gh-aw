@@ -665,6 +665,17 @@ describe("work_queue_effects REST gate", () => {
         await expect(boundGate(x, targets, call)).rejects.toThrow(message);
       }, pullRequest({}));
     });
+
+    it.each([
+      ["an array contract", [{ targets: [selector] }]],
+      ["a misspelled targets key", { version: 1, target: [selector] }],
+    ])("refuses a write under %s", async (_name, contract) => {
+      await inClaimExecution(async x => {
+        const [member] = x.assignment.claims;
+        const assignment = { ...x.assignment, claims: [{ ...member, work: { ...member.work, effect_contract: contract } }] };
+        await expect(effects.effectGate(x.runtime, { assignment, protocol: "rest", method: "POST", ...comment })).rejects.toThrow("Work effect_contract must be an object of version, kind, no_writes, outputs and targets");
+      }, pullRequest({}));
+    });
   });
 });
 
