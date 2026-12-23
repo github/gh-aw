@@ -23,6 +23,7 @@ func WriteActionsFolderCheckoutStep(b *strings.Builder, resolver actionpins.SHAR
 	step.SetWith("clean", actions.Boolean(false))
 	step.SetWith("persist-credentials", actions.Boolean(false))
 	writeSharedStep(b, step)
+	b.WriteByte('\n')
 }
 
 func WriteRepositoryCheckoutStep(b *strings.Builder, resolver actionpins.SHAResolver) {
@@ -30,6 +31,7 @@ func WriteRepositoryCheckoutStep(b *strings.Builder, resolver actionpins.SHAReso
 	step.Name = "Checkout repository"
 	step.SetWith("persist-credentials", actions.Boolean(false))
 	writeSharedStep(b, step)
+	b.WriteByte('\n')
 }
 
 func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
@@ -37,6 +39,7 @@ func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
 	step.Name = "Setup Scripts"
 	step.SetWith("destination", actions.Literal("${{ runner.temp }}/gh-aw/actions"))
 	writeSharedStep(b, step)
+	b.WriteByte('\n')
 }
 
 func writeSharedStep(b *strings.Builder, step actions.ActionStep) {
@@ -49,7 +52,6 @@ func writeSharedStep(b *strings.Builder, step actions.ActionStep) {
 		panic("BUG: cannot render shared workflow step: " + err.Error())
 	}
 	b.WriteString(text)
-	b.WriteByte('\n')
 }
 
 func ScatterSeed(identifier, repoSlug string, actionMode actionrefs.ActionMode) string {
