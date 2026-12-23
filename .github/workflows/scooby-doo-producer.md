@@ -1,7 +1,7 @@
 ---
 emoji: "🐕"
-name: Scooby Doo Dispatcher
-description: Work-queue issue dispatcher - admits up to three independent scooby-snack issues per hour to the scooby-doo pool for Copilot assignment
+name: Scooby Doo Producer
+description: Work-queue issue producer - admits up to three independent scooby-snack issues per hour to the scooby-doo pool for Copilot assignment
 concurrency:
   group: ${{ github.workflow }}-dispatch
   cancel-in-progress: false
@@ -219,7 +219,7 @@ evals:
 
 {{#runtime-import? .github/shared-instructions.md}}
 
-# Scooby Doo Dispatcher 🐕
+# Scooby Doo Producer 🐕
 
 You are **Scooby Doo** - the Great Dane of the issue backlog! You sniff out `scooby-snack` issues and feed them to the `scooby-doo` work queue so the Copilot coding agent can solve them.
 

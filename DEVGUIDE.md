@@ -1026,6 +1026,23 @@ those patterns or assume the compiler enforces these boundaries yet.
 | Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
 
+Use the pinned action reference when building a GitHub script step. `SetEnv`
+and `SetWith` keep insertion order. Pass comment text without the `#`:
+
+```go
+step := actions.GitHubScript(ref, "core.info(process.env.REPOSITORY)\n")
+step.Name = "Report repository"
+step.Comment = "Report the repository selected by the caller."
+step.Before = map[string]string{"env.BRANCH": "Use the triggering branch."}
+step.SetEnv("REPOSITORY", actions.Context("github.repository"))
+step.SetEnv("BRANCH", actions.Context("github.ref_name"))
+step.SetWith("retries", actions.Number(2))
+```
+
+Use `Before["uses"]` for a comment before a field and `RunStep.RunComment`
+for a scanner annotation on the `run:` line. Never interpolate expressions
+into a script.
+
 For a new job, ask [workflowSetup](pkg/workflow/compiler_yaml_step_generation.go)
 for setup with a `jobSetup` naming the job and, if needed, its upstream trace
 job and artifact client. Use the returned steps and permission requirements

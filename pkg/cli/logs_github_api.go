@@ -440,6 +440,7 @@ type ListWorkflowRunsOptions struct {
 	Verbose            bool // enable verbose logging
 	CachedJSONLCache   *cachedLogsJSONLCache
 	CachedJSONLWriter  *cachedLogsJSONLWriter
+	remoteWorkflowIDs  func() (map[int64]struct{}, error)
 }
 
 // listWorkflowRunsWithPagination fetches workflow runs from GitHub Actions using the GitHub CLI.
@@ -461,7 +462,14 @@ type ListWorkflowRunsOptions struct {
 // The processedCount and targetCount parameters are used to display progress in the spinner message.
 func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun, int, error) { //nolint:largefunc // Existing run listing keeps pagination, error classification, and filtering together.
 	logsGitHubAPILog.Printf("Listing workflow runs: workflow=%s, limit=%d, startDate=%s, endDate=%s, ref=%s", opts.WorkflowName, opts.Limit, opts.StartDate, opts.EndDate, opts.Ref)
-	args := []string{"run", "list", "--json", "databaseId,number,url,status,conclusion,workflowName,createdAt,startedAt,updatedAt,event,headBranch,headSha,displayTitle,attempt"}
+	if opts.Context == nil {
+		opts.Context = context.Background()
+	}
+	fields := "databaseId,number,url,status,conclusion,workflowName,createdAt,startedAt,updatedAt,event,headBranch,headSha,displayTitle,attempt"
+	if opts.WorkflowName == "" && opts.RepoOverride != "" {
+		fields += ",workflowDatabaseId"
+	}
+	args := []string{"run", "list", "--json", fields}
 
 	// Add filters
 	if opts.WorkflowName != "" {
@@ -511,11 +519,7 @@ func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun
 			spinner.Start()
 		}
 
-		cmdCtx := opts.Context
-		if cmdCtx == nil {
-			cmdCtx = context.Background()
-		}
-		cmd := ghcli.ExecGHContext(cmdCtx, args...)
+		cmd := ghcli.ExecGHContext(opts.Context, args...)
 		// Keep stderr out of the JSON payload: gh warnings would otherwise break
 		// json.Unmarshal and be persisted into the workflow-run cache.
 		commandStdout, commandStderr, err := runCommandSeparateStreams(cmd)
@@ -536,7 +540,7 @@ func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun
 				logsGitHubAPILog.Printf("gh run list command failed (not ExitError): %v. Command: gh %v", err, args)
 			}
 
-			if ctxErr := cmdCtx.Err(); ctxErr != nil {
+			if ctxErr := opts.Context.Err(); ctxErr != nil {
 				logsGitHubAPILog.Printf("gh run list interrupted by context: %v", ctxErr)
 				return nil, 0, ctxErr
 			}
@@ -597,25 +601,13 @@ func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun
 		*opts.OldestFetchedRunID = oldestID
 	}
 
-	// Filter only agentic workflow runs when no specific workflow is specified
-	// If a workflow name was specified, we already filtered by it in the API call
-	var agenticRuns []WorkflowRun
-	if opts.WorkflowName == "" {
-		// No specific workflow requested, filter to only agentic workflows
-		// Get the list of agentic workflow names from .lock.yml files
-		agenticWorkflowNames, err := getAgenticWorkflowNames(opts.Verbose)
+	agenticRuns := runs
+	if opts.WorkflowName == "" && len(runs) > 0 {
+		var err error
+		agenticRuns, err = filterAgenticWorkflowRuns(runs, opts)
 		if err != nil {
-			return nil, 0, fmt.Errorf("failed to get agentic workflow names: %w", err)
+			return nil, 0, err
 		}
-
-		for _, run := range runs {
-			if slices.Contains(agenticWorkflowNames, run.WorkflowName) {
-				agenticRuns = append(agenticRuns, run)
-			}
-		}
-	} else {
-		// Specific workflow requested, return all runs (they're already filtered by GitHub API)
-		agenticRuns = runs
 	}
 
 	// Apply run ID filtering if specified
@@ -652,6 +644,47 @@ func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun
 	}
 
 	return agenticRuns, totalFetched, nil
+}
+
+func filterAgenticWorkflowRuns(runs []WorkflowRun, opts ListWorkflowRunsOptions) ([]WorkflowRun, error) {
+	if opts.RepoOverride != "" {
+		var ids map[int64]struct{}
+		var err error
+		if opts.remoteWorkflowIDs != nil {
+			ids, err = opts.remoteWorkflowIDs()
+		} else {
+			ids, err = fetchLogsAgenticWorkflowIDs(opts.Context, opts.RepoOverride, opts.Verbose)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return slices.DeleteFunc(runs, func(run WorkflowRun) bool {
+			_, ok := ids[run.WorkflowDatabaseID]
+			return !ok
+		}), nil
+	}
+	names, err := getAgenticWorkflowNames(opts.Verbose)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get agentic workflow names: %w", err)
+	}
+	return slices.DeleteFunc(runs, func(run WorkflowRun) bool {
+		return !slices.Contains(names, run.WorkflowName)
+	}), nil
+}
+
+func fetchLogsAgenticWorkflowIDs(ctx context.Context, repo string, verbose bool) (map[int64]struct{}, error) {
+	workflows, err := fetchGitHubWorkflowsFiltered(ctx, repo, verbose, true)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to discover agentic workflows in %s: %w", repo, err)
+	}
+	ids := make(map[int64]struct{}, len(workflows))
+	for _, workflow := range workflows {
+		ids[workflow.ID] = struct{}{}
+	}
+	return ids, nil
 }
 
 func filterIgnoredWorkflowRuns(runs []WorkflowRun, ignoredRunIDs []int64) []WorkflowRun {

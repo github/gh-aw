@@ -63,9 +63,9 @@ function resolveBodyText() {
   return bodyByEvent[context.eventName] ?? "";
 }
 
-function isPRClosedAtStart() {
+function isPRClosedAtStart(issuePullRequest) {
   const pullRequestState = context.payload?.pull_request?.state;
-  if (pullRequestState === "closed") {
+  if (pullRequestState === "closed" || issuePullRequest?.state === "closed") {
     return true;
   }
   const issueState = context.payload?.issue?.state;
@@ -82,11 +82,11 @@ function normalizeDispatchRef(ref) {
   return ref.startsWith("refs/") ? ref : `refs/heads/${ref}`;
 }
 
-async function resolveIssueBackedPRHeadRef() {
+async function readIssueBackedPullRequest() {
   const isIssueBackedPullRequest = context.payload?.issue?.pull_request;
   const pullNumber = context.payload?.issue?.number;
   if (!isIssueBackedPullRequest || !pullNumber) {
-    return "";
+    return null;
   }
 
   try {
@@ -98,18 +98,19 @@ async function resolveIssueBackedPRHeadRef() {
         "X-GitHub-Api-Version": GITHUB_API_VERSION,
       },
     });
-    const headRef = response?.data?.head?.ref;
-    if (!headRef) {
-      return "";
-    }
-    return normalizeDispatchRef(headRef);
+    return response?.data ?? null;
   } catch (error) {
     core.warning(`Failed to resolve PR head ref for #${pullNumber}: ${getErrorMessage(error)}`);
-    return "";
+    return null;
   }
 }
 
-async function resolveDispatchRef() {
+function resolveDispatchRef(issuePullRequest) {
+  if (context.payload?.pull_request || issuePullRequest) {
+    const defaultBranch = context.payload?.repository?.default_branch;
+    return defaultBranch ? normalizeDispatchRef(defaultBranch) : "";
+  }
+
   if (process.env.GITHUB_HEAD_REF) {
     return normalizeDispatchRef(process.env.GITHUB_HEAD_REF);
   }
@@ -119,9 +120,8 @@ async function resolveDispatchRef() {
     return normalizeDispatchRef(payloadHeadRef);
   }
 
-  const issuePullRequestHeadRef = await resolveIssueBackedPRHeadRef();
-  if (issuePullRequestHeadRef) {
-    return issuePullRequestHeadRef;
+  if (issuePullRequest?.head?.ref) {
+    return normalizeDispatchRef(issuePullRequest.head.ref);
   }
 
   const fallbackRef = process.env.GITHUB_REF || context.ref;
@@ -131,6 +131,19 @@ async function resolveDispatchRef() {
 
   const defaultBranch = context.payload?.repository?.default_branch || "main";
   return normalizeDispatchRef(defaultBranch);
+}
+
+/**
+ * The pull request head, base and state the router saw before dispatching. A dispatched
+ * reviewer binds `require-fresh-snapshot` to it, because workflow_dispatch carries no pull
+ * request. It is not revision approval: aw_context.pr_head_sha stays event-recorded only.
+ * @param {any} pullRequest Event payload pull request, or the router's read of an issue-backed one
+ */
+function pullRequestSnapshot(pullRequest) {
+  const head_sha = pullRequest?.head?.sha;
+  const base_sha = pullRequest?.base?.sha;
+  const state = pullRequest?.state;
+  return typeof head_sha === "string" && typeof base_sha === "string" && typeof state === "string" ? { pr_snapshot: { head_sha, base_sha, state } } : {};
 }
 
 /** @typedef {"+1" | "-1" | "confused" | "eyes" | "heart" | "hooray" | "laugh" | "rocket"} ReactionName */
@@ -683,8 +696,14 @@ async function main() {
 
   const identifier = eventIdentifier();
   const { buildAwContext } = require("./aw_context.cjs");
-  const ref = await resolveDispatchRef();
-  if (isPRClosedAtStart()) {
+  const issuePullRequest = await readIssueBackedPullRequest();
+  const ref = resolveDispatchRef(issuePullRequest);
+  const snapshot = context.eventName === "issue_comment" ? {} : pullRequestSnapshot(context.payload?.pull_request ?? issuePullRequest);
+  if (!ref) {
+    core.warning("Unable to determine the trusted default branch for pull request routing; skipping dispatch.");
+    return;
+  }
+  if (isPRClosedAtStart(issuePullRequest)) {
     core.info("Pull request is closed at workflow start; skipping centralized routing.");
     return;
   }
@@ -723,6 +742,7 @@ async function main() {
       const routeReaction = normalizeReaction(route?.ai_reaction);
       const awContext = {
         ...buildAwContext(),
+        ...snapshot,
         command_name: "",
         ...(routeReaction ? { desired_ai_reaction: routeReaction } : {}),
         ...(maintainsStatusComment(route) && statusCommentContext ? statusCommentContext : {}),
@@ -794,6 +814,7 @@ async function main() {
     const routeReaction = normalizeReaction(route?.ai_reaction);
     const awContext = {
       ...buildAwContext(),
+      ...snapshot,
       command_name: commandName,
       ...(routeReaction ? { desired_ai_reaction: routeReaction } : {}),
       ...(maintainsStatusComment(route) && statusCommentContext ? statusCommentContext : {}),

@@ -80,7 +80,7 @@ evals:
 
 # Scooby Doo Worker 🦴
 
-You are the **Scooby Doo** worker. The `scooby-doo-dispatcher` producer admitted one scooby-snack issue as work-queue Work; this run assigns the Copilot coding agent to it.
+You are the **Scooby Doo** worker. The `scooby-doo-producer` workflow admitted one scooby-snack issue as work-queue Work; this run assigns the Copilot coding agent to it.
 
 ## Contract
 

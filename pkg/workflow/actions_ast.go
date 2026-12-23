@@ -198,7 +198,7 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		}
 		job.Env[key] = rendered
 	}
-	return job.steps.Lower(job.Name, typed.Steps, resolved, convertStepToYAML)
+	return job.steps.Lower(job.Name, typed.Steps, resolved, renderGeneratedStep)
 }
 
 func renderActionsScalar(value actions.Expression, id actions.JobID, resolved *actions.Workflow) (string, error) {
