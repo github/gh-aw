@@ -32,10 +32,7 @@ func TestExpressionMappingEnvironmentValue(t *testing.T) {
 		var environment map[string]any
 		require.NoError(t, yaml.Unmarshal([]byte(emitted.String()), &environment))
 		assert.Equal(t, content, environment["VALUE"])
-		var substitution strings.Builder
-		generatePlaceholderEnvironment(&substitution, []*ExpressionMapping{mapping}, "")
-		require.NoError(t, yaml.Unmarshal([]byte(substitution.String()), &environment))
-		assert.Equal(t, content, environment["VALUE"])
+		assert.Equal(t, content, placeholderEnvironment([]*ExpressionMapping{mapping}, "prompt.txt")["VALUE"])
 	}
 }
 

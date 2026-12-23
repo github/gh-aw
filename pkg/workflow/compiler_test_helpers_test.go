@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"strings"
 	"testing"
 
@@ -10,6 +11,54 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func (c *compilation) testActivationPrompt(in jobInputs, steps *[]string, data *WorkflowData, pre bool, jobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
+	var slots []jobsteps.Slot
+	bindings, err := c.generatePromptInActivationJob(in, steps, &slots, data, pre, jobs, outputs)
+	if err == nil {
+		*steps = (&Job{steps: jobsteps.LegacyText(*steps, &jobsteps.Legacy{Slots: slots})}).stepFragments()
+	}
+	return bindings, err
+}
+
+func (c *compilation) testPrompt(in jobInputs, out *strings.Builder, data *WorkflowData, pre bool, jobs []string) ([]*ExpressionMapping, error) {
+	var steps []string
+	bindings, err := c.testActivationPrompt(in, &steps, data, pre, jobs, map[string]string{})
+	out.WriteString(strings.Join(steps, ""))
+	return bindings, err
+}
+
+func writePromptTestStep(out *strings.Builder, step WorkflowStep) {
+	text, err := marshalYAMLWithOptions([]WorkflowStep{step}, DefaultMarshalOptions...)
+	if err != nil {
+		panic(err)
+	}
+	for line := range strings.SplitSeq(strings.TrimRight(string(text), "\n"), "\n") {
+		out.WriteString("      " + line + "\n")
+	}
+}
+
+func (c *compilation) testInterpolationStep(engines engineBinding, out *strings.Builder, mappings []*ExpressionMapping, data *WorkflowData, imports bool) {
+	if step := c.generateInterpolationAndTemplateStep(engines, mappings, data, imports); step != nil {
+		writePromptTestStep(out, *step)
+	}
+}
+
+func generatePlaceholderSubstitutionStep(out *strings.Builder, mappings []*ExpressionMapping, _ string, data *WorkflowData) {
+	if len(mappings) != 0 {
+		writePromptTestStep(out, placeholderStep(getCachedActionPinWithPins("actions/github-script", data, actionPinServices{}), mappings))
+	}
+}
+
+func (c *compilation) generateDeferredPromptSubstitutionStep(engines engineBinding, out *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
+	if len(bindings) != 0 {
+		id := ""
+		if data.Engine != nil {
+			id = data.Engine.ID
+		}
+		out.WriteString(renderedSharedStep(deferredPromptStep(engines, id, c.getCachedActionPin("actions/github-script"), bindings)))
+	}
+}
 
 func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
 	return &workflowBuildContext{

@@ -68,7 +68,8 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
+	slots := append(ctx.setupSlots, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot)
+	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &slots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -78,7 +79,6 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
-	slots := append(ctx.setupSlots, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot)
 	if c.settings.GetActionMode().IsScript() {
 		slots = append(slots, generatedAt(len(ctx.steps), c.generateScriptModeCleanupStep(data)))
 	}
@@ -306,13 +306,11 @@ func buildCentralizedCommandOnSection(commandEvents []string) string {
 // beforeActivationJobs is the list of custom job names that run before (i.e., are dependencies of) activation.
 // Passing nil or an empty slice means no custom jobs run before activation; expressions referencing any
 // custom job will be filtered out of the substitution step to avoid actionlint errors.
-func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]string, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
+func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]string, slots *[]jobsteps.Slot, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
 	compilerActivationJobLog.Print("Generating prompt steps in activation job")
 
-	// Use a string builder to collect the YAML
-	var yaml strings.Builder
-
-	bindings, err := c.generatePrompt(in, &yaml, data, preActivationJobCreated, beforeActivationJobs)
+	var prompt promptSteps
+	bindings, err := c.generatePrompt(in, &prompt, data, preActivationJobCreated, beforeActivationJobs)
 	if err != nil {
 		return nil, fmt.Errorf("generate credential-free prompt steps: %w", err)
 	}
@@ -323,12 +321,19 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 		}
 	}
 
-	// Append the generated YAML content as a single string to steps
-	yamlContent, err := rewriteActivationPromptOutputs(yaml.String(), outputs)
+	rewrite, err := activationPromptRewriter(outputs)
 	if err != nil {
 		return nil, err
 	}
-	*steps = append(*steps, yamlContent)
+	*steps = append(*steps, rewrite(prompt.before.String()))
+	for _, source := range prompt.actions {
+		step, err := promptAction(source, prompt.envNames, rewrite)
+		if err != nil {
+			return nil, err
+		}
+		*slots = append(*slots, generatedAt(len(*steps), step))
+	}
+	*steps = append(*steps, rewrite(prompt.after.String()))
 
 	compilerActivationJobLog.Print("Prompt generation steps added to activation job")
 	return bindings, nil

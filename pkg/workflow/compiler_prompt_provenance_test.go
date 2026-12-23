@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 	}
 	var generated strings.Builder
 	compiler := newJobBuilderCompiler()
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &generated, mappings, data, false)
+	compiler.testInterpolationStep(compiler.engines, &generated, mappings, data, false)
 	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", data)
 	compiler.generateDeferredPromptSubstitutionStep(compiler.engines, &generated, data, []*ExpressionMapping{
 		{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
@@ -51,7 +52,9 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 	require.Len(t, steps, 3)
 	var scripts []string
 	for _, step := range steps {
-		scripts = append(scripts, strings.ReplaceAll(step.With.Script, SetupActionDestination, runtimeDir))
+		script := strings.ReplaceAll(step.With.Script, SetupActionDestination, runtimeDir)
+		script = strings.ReplaceAll(script, "path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions')", strconv.Quote(runtimeDir))
+		scripts = append(scripts, script)
 	}
 	assert.Contains(t, scripts[0], "await main({ deferredBindings:")
 	assert.Contains(t, scripts[1], "deferredBindings:")
