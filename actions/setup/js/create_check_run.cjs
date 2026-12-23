@@ -140,10 +140,10 @@ async function main(config = {}) {
 
       resolvedPrNumber = targetResult.number;
 
-      // Fetch the current PR head SHA via the API. We intentionally go through the API
-      // even when the context payload already carries a SHA (e.g. target: "triggering" on
-      // a pull_request event) so that we always use the most recent head in case the PR
-      // was force-pushed between the triggering event and when this handler runs.
+      // Fetch the PR head SHA via the API to validate the PR. When the target is the
+      // triggering PR and the compiler captured its trigger-time head (GH_AW_HEAD_SHA), bind
+      // the check run to that analyzed commit so a commit pushed after analysis cannot receive
+      // the agent's result (TOCTOU). Otherwise fall back to the current head.
       // Skipped in staged mode — there is nothing to attach a real check run to.
       if (!isStaged) {
         try {
@@ -156,11 +156,21 @@ async function main(config = {}) {
               }),
             RATE_LIMIT_RETRY_CONFIG
           );
-          headSha = pullRequest?.head?.sha || "";
-          if (!headSha) {
+          const currentHeadSha = pullRequest?.head?.sha || "";
+          if (!currentHeadSha) {
             const msg = `create_check_run: pull request #${resolvedPrNumber} has no head SHA`;
             core.error(msg);
             return { success: false, error: msg };
+          }
+          const triggerHeadSha = (process.env.GH_AW_HEAD_SHA || "").trim();
+          const triggeringPrNumbers = [context.payload?.pull_request?.number, ...(context.payload?.workflow_run?.pull_requests || []).map(pr => pr?.number)];
+          if (triggerHeadSha && triggeringPrNumbers.some(n => Number(n) === Number(resolvedPrNumber))) {
+            headSha = triggerHeadSha;
+            if (triggerHeadSha !== currentHeadSha) {
+              core.info(`Using trigger-time head SHA ${triggerHeadSha} (PR #${resolvedPrNumber} head is now ${currentHeadSha})`);
+            }
+          } else {
+            headSha = currentHeadSha;
           }
           core.info(`Using PR #${resolvedPrNumber} head SHA ${headSha} (target=${checkRunTarget})`);
         } catch (error) {

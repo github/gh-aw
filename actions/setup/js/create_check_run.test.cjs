@@ -264,6 +264,52 @@ describe("create_check_run", () => {
         expect(capturedParams.head_sha).toBe("api-sha-99");
       });
 
+      it("binds to the trigger-time head SHA when the target is the triggering PR", async () => {
+        process.env.GH_AW_HEAD_SHA = "analyzed-sha-99";
+        mockContext.eventName = "pull_request";
+        mockContext.payload = { pull_request: { number: 99, head: { sha: "analyzed-sha-99" } } };
+        mockGithub.rest.pulls = {
+          get: async ({ pull_number }) => ({
+            data: { number: pull_number, head: { sha: "pushed-later-sha" } },
+          }),
+        };
+
+        let capturedParams;
+        mockGithub.rest.checks.create = makeChecksCreate(p => {
+          capturedParams = p;
+        });
+
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ max: 10, target: "triggering" });
+        const result = await handler({ type: "create_check_run", conclusion: "success", title: "T", summary: "S" }, {});
+
+        expect(result.success).toBe(true);
+        expect(capturedParams.head_sha).toBe("analyzed-sha-99");
+      });
+
+      it("does not apply the trigger-time head SHA to a different target PR", async () => {
+        process.env.GH_AW_HEAD_SHA = "analyzed-sha-99";
+        mockContext.eventName = "pull_request";
+        mockContext.payload = { pull_request: { number: 99, head: { sha: "analyzed-sha-99" } } };
+        mockGithub.rest.pulls = {
+          get: async ({ pull_number }) => ({
+            data: { number: pull_number, head: { sha: "other-pr-sha" } },
+          }),
+        };
+
+        let capturedParams;
+        mockGithub.rest.checks.create = makeChecksCreate(p => {
+          capturedParams = p;
+        });
+
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ max: 10, target: "7" });
+        const result = await handler({ type: "create_check_run", conclusion: "success", title: "T", summary: "S" }, {});
+
+        expect(result.success).toBe(true);
+        expect(capturedParams.head_sha).toBe("other-pr-sha");
+      });
+
       it("skips pulls.get API call and returns staged preview when target is set and staged mode is active", async () => {
         process.env.GH_AW_SAFE_OUTPUTS_STAGED = "true";
         let pullsGetCalled = false;
