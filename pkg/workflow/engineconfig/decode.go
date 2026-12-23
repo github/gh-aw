@@ -39,7 +39,7 @@ func Decode(value any, topLevelModel string) (string, *engine.EngineConfig, stri
 func extractObjectEngineConfig(engineObj map[string]any, topLevelModel string) (string, *engine.EngineConfig, string) {
 	engineLog.Print("Found engine in object format, parsing configuration")
 	if pi, ok := engineObj["pi"].(map[string]any); ok {
-		options := make(map[string]any, len(pi)+1)
+		options := make(map[string]any, len(pi))
 		maps.Copy(options, pi)
 		options["id"] = "pi"
 		return extractReferencedEngineConfig(options, topLevelModel)

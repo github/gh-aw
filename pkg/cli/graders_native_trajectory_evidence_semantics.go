@@ -115,7 +115,7 @@ func nativeTrajEvidenceCompileJSRegex(pattern string) (*regexp.Regexp, error) {
 		if at+n > len(pattern) {
 			return 0, false
 		}
-		value, err := strconv.ParseUint(pattern[at:at+n], 16, 32)
+		value, err := strconv.ParseUint(pattern[at:at+n], 16, 16)
 		return int(value), err == nil && !strings.ContainsAny(pattern[at:at+n], "+-")
 	}
 	literal := func(c int) string { return fmt.Sprintf(`\x{%X}`, c) }
