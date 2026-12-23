@@ -12,12 +12,11 @@ const draftIssueStatusFeature = "draft-issues"
 
 type SetIssueStatusConfig = model.SetIssueStatusConfig
 
-func resolveDraftIssueStatus(data *WorkflowData) error {
-	outputs := data.SafeOutputs
+func resolveDraftIssueStatus(outputs *SafeOutputsConfig, mainFeatures map[string]any) error {
 	if outputs == nil {
 		return nil
 	}
-	outputs.AllowDraftIssueStatus, _ = data.WorkflowPolicy.MainFeatures[draftIssueStatusFeature].(bool)
+	outputs.AllowDraftIssueStatus, _ = mainFeatures[draftIssueStatusFeature].(bool)
 	isDraft := func(selector any) bool {
 		name, ok := selector.(string)
 		return ok && strings.EqualFold(strings.TrimSpace(name), "Draft")

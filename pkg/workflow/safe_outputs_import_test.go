@@ -2416,7 +2416,7 @@ func TestSafeOutputsImportPreservesDisabledDiagnostics(t *testing.T) {
 			},
 		}
 
-		applyDefaultCreateIssue(data)
+		data.SafeOutputs = applyDefaultCreateIssue(data.SafeOutputs, data.WorkflowID, data.EffectiveTools())
 
 		require.NotNil(t, data.SafeOutputs.NoOp)
 		require.NotNil(t, data.SafeOutputs.NoOp.ReportAsIssue)

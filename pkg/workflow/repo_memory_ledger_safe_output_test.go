@@ -96,7 +96,7 @@ func TestLedgerOnlyEnablesAuditWithoutIssueCreation(t *testing.T) {
 			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}},
 		},
 	}
-	applyDefaultCreateIssue(data)
+	data.SafeOutputs = applyDefaultCreateIssue(data.SafeOutputs, data.WorkflowID, data.EffectiveTools())
 	require.NotNil(t, data.SafeOutputs)
 	assert.Nil(t, data.SafeOutputs.CreateIssues)
 	assert.NotNil(t, data.SafeOutputs.NoOp)

@@ -480,11 +480,18 @@ func validateWorkQueueAdapterSteps(name string, steps []any) error {
 }
 
 func workQueuePreparedAdapterNames(data *WorkflowData) []string {
-	if data == nil || data.SafeOutputs == nil || !isWorkQueueEnabled(data) {
+	if data == nil {
+		return nil
+	}
+	return preparedAdapterNames(data.SafeOutputs, isWorkQueueEnabled(data))
+}
+
+func preparedAdapterNames(outputs *SafeOutputsConfig, enabled bool) []string {
+	if outputs == nil || !enabled {
 		return nil
 	}
 	var names []string
-	for name, adapter := range data.SafeOutputs.ClaimAdapters {
+	for name, adapter := range outputs.ClaimAdapters {
 		if adapter.Mode == "prepared" || adapter.Mode == "script" {
 			names = append(names, name)
 		}
