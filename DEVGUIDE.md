@@ -1015,14 +1015,30 @@ Understanding the architectural patterns used in this codebase will help you mak
 
 #### 1. Where compiler behavior belongs
 
-Before adding a compiler method, ask:
+Use these rules for new code in `pkg/workflow`. The migration is in progress:
+some jobs still store text and some checks still fill in defaults. Don't copy
+those patterns or assume the compiler enforces these boundaries yet.
 
-1. **Who owns the rule?** Put it with the feature that can explain and test it.
-2. **Which facts does it need?** Pass those values or the feature's typed
-   settings, not the whole `WorkflowData` or compiler.
-3. **Who decides the order?** Let the job builder place steps. A compiler
-   method is appropriate for work across features, such as combining jobs
-   or reporting diagnostics.
+| Rule | Before | After |
+|---|---|---|
+| Build steps as data | Join lines to write a metadata chunk step. | Put an `actions.RunStep` or `actions.ActionStep` in `jobsteps.Slot.Steps` and reserve it at `job.steps.Len()` in the [job builder](pkg/workflow/compiler_yaml.go). Pass script expressions through `Env`. Only unconverted producers use `jobsteps.LegacyText`; never use authored mappings for generated steps. |
+| Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
+| Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
+| Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
+
+For a new job, ask [workflowSetup](pkg/workflow/compiler_yaml_step_generation.go)
+for setup with a `jobSetup` naming the job and, if needed, its upstream trace
+job and artifact client. Use the returned steps and permission requirements
+together. For an isolated job, use `identitySetup` with the setup source and
+only the allowed workflow name and ID. It does not inherit telemetry credentials.
+Pass the connector routes selected in `buildJobs` through the job inputs.
+
+Resolve authored settings and imports in their owner before consumers read
+them. Keep build-specific choices out of the shared source. For an ordinary
+warning, use [emitCountedWarning](pkg/workflow/compiler_error_formatter.go)
+at the compiler boundary rather than printing or incrementing counts in a
+feature. Use `emitCheckedWarning` when delivery must succeed and propagate
+its error.
 
 **Before:** To support `link-sub-issue`, a contributor following the old recipe
 would write a compiler method to read the workflow, grant issue permissions
@@ -1077,6 +1093,13 @@ in `TestClaudeEngineArgsInjection`.
 - `engine_helpers_test.go` - Common test utilities
 
 #### 3. Compiler Architecture
+
+Pass `*diagnostics.Reporter` from `pkg/workflow/diagnostics` to helpers that
+only report messages. For example, `report.Warning(console.FormatWarningMessage(message))`
+prints and counts a warning. Use `Notice` for uncounted output, `TipOnce` for
+a repeated suggestion, and return the error from `CheckedWarning` when a failed
+write must stop compilation. Use the current operation's reporter so worker
+output is published in file order and discarded attempts stay silent.
 
 Keep job eligibility separate from step conditions in `evals`. Workflow
 questions alone require agent success. A routing judge alone can also run
@@ -1181,7 +1204,8 @@ graph LR
     P --> O[Core and feature owners]
     I --> O
     O --> W[WorkflowData]
-    W --> B[Job and YAML builders]
+    W --> S[Bind build settings]
+    S --> B[Job and YAML builders]
     B --> L[Lock file]
 ```
 
@@ -1382,7 +1406,7 @@ pkg/workflow/
 ├── engine_helpers.go        # Shared engine utilities
 ├── compiler*.go             # Compilation logic
 ├── expressions.go           # Expression building
-├── validation.go            # Schema validation
+├── schema_validation.go     # Generated GitHub Actions YAML validation
 ├── strings.go               # String utilities
 └── *_test.go                # Tests alongside code
 ```

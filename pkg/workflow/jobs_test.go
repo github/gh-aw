@@ -236,7 +236,7 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 				{
 					Name:    "build",
 					RunsOn:  "runs-on: ubuntu-latest",
-					steps:   jobsteps.New([]string{"      - name: Build\n        run: make build\n"}),
+					steps:   jobsteps.LegacyText([]string{"      - name: Build\n        run: make build\n"}, nil),
 					Outputs: map[string]string{"sha": "${{ steps.build.outputs.sha }}"},
 				},
 			},
@@ -259,13 +259,13 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 				{
 					Name:   "test",
 					RunsOn: "runs-on: ubuntu-latest",
-					steps:  jobsteps.New([]string{"      - name: Test\n        run: echo test\n"}),
+					steps:  jobsteps.LegacyText([]string{"      - name: Test\n        run: echo test\n"}, nil),
 				},
 				{
 					Name:   "deploy",
 					RunsOn: "runs-on: ubuntu-latest",
 					Needs:  []string{"test"},
-					steps:  jobsteps.New([]string{"      - name: Deploy\n        run: echo deploy\n"}),
+					steps:  jobsteps.LegacyText([]string{"      - name: Deploy\n        run: echo deploy\n"}, nil),
 				},
 			},
 			expected: []string{
@@ -307,7 +307,7 @@ func TestReportExperimentsJobRendering(t *testing.T) {
 		job := &Job{
 			Name:                      "report_experiments",
 			RunsOn:                    "runs-on: windows-latest",
-			steps:                     jobsteps.New([]string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"}),
+			steps:                     jobsteps.LegacyText([]string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"}, nil),
 			experimentsBrokerReporter: reporter,
 		}
 		manager := NewJobManager()
@@ -718,7 +718,7 @@ func TestRewriteWindowsPathOutputs(t *testing.T) {
 
 func TestRenderStepForRunnerGivesSafeCopyRunnerTempPaths(t *testing.T) {
 	geminiStep := strings.Join((&GeminiEngine{}).GetPreBundleSteps(nil)[0], "\n") + "\n"
-	detectionSteps := (&Compiler{}).buildCopyDetectionFirewallLogsStep(NewMainEngineRun(&WorkflowData{
+	detectionSteps := (&Compiler{}).standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(&WorkflowData{
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}))
 	if len(detectionSteps) == 0 {

@@ -63,7 +63,7 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: tt.ghes}))
 
-			compiler.configureGHESCompatibility()
+			compiler.settings.configureGHESCompatibility()
 			job, err := compiler.buildConclusionJob(&WorkflowData{
 				DisplayName: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, SafeOutputs: &SafeOutputsConfig{},
 			}, string(constants.AgentJobName), nil)
@@ -97,7 +97,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 	for _, id := range []string{"claude", "copilot", "codex", "gemini", "pi"} {
 		t.Run(id, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
-			engine, err := compiler.getAgenticEngine(id)
+			engine, err := compiler.engines.getAgenticEngine(id)
 			require.NoError(t, err)
 			data := &WorkflowData{Engine: &EngineConfig{ID: id}}
 			paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
@@ -134,7 +134,7 @@ func TestUnifiedArtifactConditionallyIncludesOTLPMetricsMirror(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
-			engine, err := compiler.getAgenticEngine("copilot")
+			engine, err := compiler.engines.getAgenticEngine("copilot")
 			require.NoError(t, err)
 			data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Env: WorkflowEnv{YAML: tt.env}}
 
@@ -166,7 +166,7 @@ func TestOTLPMetricsConclusionRunsBeforeArtifactUploadWithRuntimeGuard(t *testin
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var yaml strings.Builder
-			NewCompiler().generateOTLPMetricsConclusionStep(&yaml, &WorkflowData{Env: WorkflowEnv{YAML: tt.env}})
+			NewCompiler().standaloneSteps().generateOTLPMetricsConclusionStep(&yaml, &WorkflowData{Env: WorkflowEnv{YAML: tt.env}})
 
 			if tt.want {
 				assert.Contains(t, yaml.String(), "action_conclusion_otlp.cjs")
@@ -253,7 +253,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 		for _, routed := range []bool{false, true} {
 			t.Run(id+"/"+strconv.FormatBool(routed), func(t *testing.T) {
 				compiler := newJobBuilderCompiler()
-				engine, err := compiler.getAgenticEngine(id)
+				engine, err := compiler.engines.getAgenticEngine(id)
 				require.NoError(t, err)
 				data := &WorkflowData{
 					Engine:      &EngineConfig{ID: id},
@@ -263,7 +263,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 					data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 				}
 				paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
-				steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
+				steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).steps, "")
 				if routed || id == "copilot" {
 					assert.Contains(t, paths, "/tmp/gh-aw/runtime/aw_info.json")
 					assert.Contains(t, steps, "if [ -f /tmp/gh-aw/runtime/aw_info.json ]; then cp /tmp/gh-aw/runtime/aw_info.json /tmp/gh-aw/aw_info.json; fi")
@@ -288,7 +288,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 				for _, ghes := range []bool{false, true} {
 					t.Run("ghes/"+strconv.FormatBool(ghes), func(t *testing.T) {
 						compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: ghes}))
-						compiler.configureGHESCompatibility()
+						compiler.settings.configureGHESCompatibility()
 						data := &WorkflowData{
 							Engine:      &EngineConfig{ID: id},
 							SafeOutputs: &SafeOutputsConfig{},
@@ -301,7 +301,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						if reusable {
 							artifactName = "${{ needs.activation.outputs.artifact_prefix }}info"
 						}
-						steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
+						steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).steps, "")
 						download := extractWorkflowStepByName(t, steps, "Download workflow metadata")
 						assert.Contains(t, download, "if: always() && needs.activation.result != 'skipped'\n")
 						assert.Contains(t, download, "continue-on-error: true")

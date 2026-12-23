@@ -264,7 +264,7 @@ func formatMissingPermissionsMessage(result *PermissionsValidationResult) string
 
 // validateImportedPermissions validates that the main workflow permissions satisfy
 // all imported workflow permission maps from ordered imported frontmatters.
-func (c *Compiler) validateImportedPermissions(mainFrontmatter map[string]any, imports []parser.ImportedFrontmatter) error {
+func (c *resolver) validateImportedPermissions(mainFrontmatter map[string]any, imports []parser.ImportedFrontmatter) error {
 	var importedMaps []map[string]any
 	for _, imp := range imports {
 		if permsMap, ok := imp.Frontmatter["permissions"].(map[string]any); ok && len(permsMap) > 0 {

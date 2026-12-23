@@ -18,19 +18,19 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeDev, ActionModeScript, ActionModeAction} {
 		t.Run(string(mode), func(t *testing.T) {
 			c := newJobBuilderCompiler(WithVersion("1.0.0"))
-			c.actionMode = mode
+			c.settings.actionMode = mode
 			data := &WorkflowData{Jobs: map[string]any{"safe-outputs": map[string]any{
 				"setup-steps": []any{map[string]any{"name": "First", "run": "echo first"}},
 				"pre-steps":   []any{map[string]any{"name": "Prepare", "run": "echo prepare"}},
 			}}}
-			setup := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+			setup := c.buildSafeOutputsSetupSteps(c.engines, data)
 			job := &Job{Name: "safe_outputs"}
 			require.NoError(t, c.jobManager.AddJob(job))
 			var baseline string
 			for _, fragments := range [][]string{setup.steps, {strings.Join(setup.steps, "")}} {
 				setup.steps = fragments
-				job.steps = jobsteps.New(fragments, setup.preStepSlots()...)
-				job.steps.Append("      - name: Work\n        run: echo work\n")
+				job.steps = jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: setup.preStepSlots()})
+				job.steps.Append(jobsteps.LegacyText([]string{"      - name: Work\n        run: echo work\n"}, nil))
 
 				require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
 				output := strings.Join(job.stepFragments(), "")
@@ -45,7 +45,7 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 				}
 				baseline = output
 			}
-			job.steps = jobsteps.New(job.stepFragments())
+			job.steps = jobsteps.LegacyText(job.stepFragments(), nil)
 			require.ErrorContains(t, c.applyBuiltinJobPreSteps(c.jobManager, data), "missing step slot")
 		})
 	}
@@ -63,7 +63,7 @@ func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
 		if authorized {
 			data.SafeOutputs.AuthorizationRequirements = map[string]*SafeOutputAuthorization{"upload_code_coverage": {}}
 		}
-		job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+		job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
 		require.NoError(t, err)
 		require.NoError(t, c.jobManager.AddJob(job))
 		require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))

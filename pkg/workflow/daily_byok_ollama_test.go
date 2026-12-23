@@ -150,7 +150,7 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 	assert.Equal(t, "http://host.docker.internal:11434/v1", source.Engine.Env["COPILOT_PROVIDER_BASE_URL"])
 	assert.Equal(t, "qwen2.5:0.5b", source.Engine.Env["COPILOT_MODEL"])
 	compiler := newJobBuilderCompiler()
-	require.Equal(t, "claude", compiler.getThreatDetectionEngineID(data))
+	require.Equal(t, "claude", compiler.engines.getThreatDetectionEngineID(data))
 	detector := bundledDetectorSetup(data, "claude")
 	assert.Empty(t, detector.EngineConfig().Env)
 	assert.Equal(t, LLMProviderGitHub, NewClaudeEngine().ResolveLLMProvider(detector))

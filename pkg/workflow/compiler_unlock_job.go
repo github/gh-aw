@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -28,21 +27,9 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 		return nil, nil
 	}
 
-	// Add setup step to copy scripts
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.GetActionMode().IsScript() {
-		return nil, errors.New("setup action reference is required but could not be resolved")
-	}
-
-	checkout := c.generateCheckoutActionsFolder(data)
-
-	// Unlock job doesn't need project support
-	// Unlock job depends on activation, reuse its trace ID
-	unlockTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-	unlockParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-	setup := c.generateBoundSetupStep(engines, checkout, "unlock", data, setupActionRef, SetupActionDestination, false, unlockTraceID, unlockParentSpanID, "")
+	setup := c.workflowSetup(engines, data, jobSetup{jobName: "unlock", traceFrom: constants.ActivationJobName})
 	var cleanup string
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		cleanup = c.generateScriptModeCleanupStep(data)
 	}
 	return buildUnlockJob(c.references().generated, unlockJobInputs{
@@ -124,7 +111,7 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 		If:             RenderCondition(jobCondition),
 		RunsOn:         in.runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.New(steps, setup.preStepSlots()...),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
 		setup:          setup.requirements,
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}

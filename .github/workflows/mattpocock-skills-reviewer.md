@@ -1,9 +1,9 @@
 ---
 cache:
-  key: pr-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}
+  key: pr-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}
   path: /tmp/gh-aw/agent
   restore-keys:
-  - pr-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha && format('{0}-', github.event.pull_request.head.sha) || '' }}
+  - pr-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha && format('{0}-', github.event.pull_request.head.sha) || '' }}
 description: Reviews pull requests using Matt Pocock's engineering skills to provide targeted, high-quality improvement suggestions based on the type of changes
 emoji: 🔍
 model: router/economy
@@ -64,11 +64,11 @@ safe-outputs:
   submit-pull-request-review:
     max: 1
 skills:
-- mattpocock/skills/diagnosing-bugs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/tdd@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/improve-codebase-architecture@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/grill-with-docs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- mattpocock/skills/codebase-design@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
+- mattpocock/skills/diagnosing-bugs@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/tdd@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/improve-codebase-architecture@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/grill-with-docs@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+- mattpocock/skills/codebase-design@6634aff3416b6cd9cc6ac825ab68349096ff35eb
 # Raised from 15m: skill-driven PR reviews on larger diffs were hitting the
 # engine step's hard timeout mid-review (not a hang) - see #66819.
 timeout-minutes: 30

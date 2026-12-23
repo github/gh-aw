@@ -43,16 +43,16 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
-			require.NoError(t, c.validateDryRunEffects(&test.data), "normal compilation is unchanged")
+			require.NoError(t, c.standaloneSteps().validateDryRunEffects(&test.data), "normal compilation is unchanged")
 			c.dryRun = true
-			err := c.validateDryRunEffects(&test.data)
+			err := c.standaloneSteps().validateDryRunEffects(&test.data)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), test.name)
 			assert.NotContains(t, err.Error(), "echo unsafe")
 		})
 	}
 	c := NewFileCompiler(CompilerOptions{DryRun: true})
-	require.NoError(t, c.validateDryRunEffects(&WorkflowData{
+	require.NoError(t, c.standaloneSteps().validateDryRunEffects(&WorkflowData{
 		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 		Jobs: map[string]any{
 			"custom": map[string]any{"steps": []any{map[string]any{"run": "echo disabled"}}},
@@ -66,14 +66,14 @@ func TestDryRunWorkflowStepPreparation(t *testing.T) {
 		PostSteps: testSteps(t, "post-steps:\n  - run: echo cleanup\n"),
 	}
 	c := NewFileCompiler(CompilerOptions{DryRun: true})
-	result, err := c.prepareDryRunWorkflowData(data)
+	result, err := c.standaloneSteps().prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.Empty(t, result.Steps)
 	assert.Empty(t, result.PostSteps)
 	assert.NotEmpty(t, data.Steps)
 	assert.NotEmpty(t, data.PostSteps)
 	c.dryRun = false
-	result, err = c.prepareDryRunWorkflowData(data)
+	result, err = c.standaloneSteps().prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.Same(t, data, result)
 }
@@ -159,7 +159,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					Name: name, If: "${{ always() }}", Permissions: permissions.NewIssuesWrite(),
 					Needs: []string{"activation"}, Outputs: map[string]string{"result": "${{ steps.publish.outputs.result }}"},
 					Env:   map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "${{ inputs.staged }}"},
-					steps: jobsteps.New([]string{"      - id: publish\n        run: gh issue close 1\n"}),
+					steps: jobsteps.LegacyText([]string{"      - id: publish\n        run: gh issue close 1\n"}, nil),
 				}
 				if name == "reusable" {
 					job.steps = jobsteps.List{}

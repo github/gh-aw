@@ -107,7 +107,7 @@ func extractCustomJobRunsOn(job *Job, jobName string, configMap map[string]any) 
 		return fmt.Errorf("runs-on field for job '%s' is invalid: %w", jobName, err)
 	}
 	if runsOnStr, ok := runsOn.(string); ok {
-		job.RunsOn = "runs-on: " + runsOnStr
+		job.RunsOn = "runs-on: " + authorYAMLString(runsOnStr)
 		return nil
 	}
 
@@ -195,7 +195,7 @@ func extractCustomJobConcurrency(job *Job, jobName string, configMap map[string]
 
 	switch v := concurrency.(type) {
 	case string:
-		job.Concurrency = "concurrency: " + v
+		job.Concurrency = "concurrency: " + authorYAMLString(v)
 	case map[string]any:
 		// Default cancel-in-progress to false for non-agent jobs if not explicitly set.
 		// Clone before adding the default so parser-owned or cached frontmatter maps
@@ -229,7 +229,7 @@ func extractCustomJobEnv(job *Job, configMap map[string]any) {
 	job.Env = make(map[string]string)
 	for key, val := range envMap {
 		if valStr, ok := val.(string); ok {
-			job.Env[key] = valStr
+			job.Env[key] = authorYAMLString(valStr)
 		} else if val != nil {
 			// Arrays and maps are serialized as JSON so that shell consumers
 			// (e.g. jq --argjson) receive valid JSON.
@@ -384,7 +384,7 @@ func extractCustomJobEnvironment(job *Job, jobName string, configMap map[string]
 
 	switch v := environment.(type) {
 	case string:
-		job.Environment = "environment: " + v
+		job.Environment = "environment: " + authorYAMLString(v)
 	case map[string]any:
 		formattedEnvironment, err := formatIndentedYAMLField("environment", v, true)
 		if err != nil {

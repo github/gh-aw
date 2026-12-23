@@ -45,7 +45,7 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 			require.NoError(t, err)
 
 			var steps strings.Builder
-			manager, _, err := compiler.generateInitialAndCheckoutSteps(&steps, data, data.PreSteps, nil)
+			manager, _, err := compiler.generateInitialAndCheckoutSteps(new(appTokenOrigins), &steps, data, data.PreSteps, nil)
 			require.NoError(t, err)
 			if inlined {
 				assert.NotContains(t, activation.Outputs, "target_repo")
@@ -90,7 +90,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	conclusion, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
 	data.SafeOutputs.UploadAssets = &UploadAssetsConfig{}
-	output, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName), false)
+	output, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName), false)
 	data.SafeOutputs.UploadAssets = nil
 	require.NoError(t, err)
 
@@ -98,7 +98,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 		"safe outputs": safeOutputs.stepFragments(),
 		"conclusion":   conclusion.stepFragments(),
 		"output job":   output.stepFragments(),
-		"mentions":     compiler.addAppTokenMintingSteps(data),
+		"mentions":     compiler.addAppTokenMintingSteps(new(appTokenOrigins), data),
 	} {
 		t.Run(name, func(t *testing.T) {
 			generated := strings.Join(steps, "")

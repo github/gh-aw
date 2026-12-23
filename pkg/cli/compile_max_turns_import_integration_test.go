@@ -42,6 +42,6 @@ func TestCompileMaxTurnsFromSharedImport(t *testing.T) {
 	require.NoError(t, err, "Failed to read lock file")
 
 	lockContentStr := string(lockContent)
-	assert.Contains(t, lockContentStr, "GH_AW_MAX_TURNS: 9", "compiled workflow should include merged GH_AW_MAX_TURNS from shared import")
+	assert.Contains(t, lockContentStr, `GH_AW_MAX_TURNS: "9"`, "compiled workflow should include merged GH_AW_MAX_TURNS from shared import")
 	assert.Contains(t, lockContentStr, "--max-turns 9", "compiled workflow should include merged Claude --max-turns flag from shared import")
 }

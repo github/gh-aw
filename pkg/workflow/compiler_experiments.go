@@ -208,7 +208,7 @@ func experimentHarnessVersion(data *WorkflowData) string {
 }
 
 // generateExperimentArtifactUploadStep generates the artifact upload step shared by both storage modes.
-func (c *compilerInputs) generateExperimentArtifactUploadStep(data *WorkflowData, sanitizedID string) []string {
+func (c *compilation) generateExperimentArtifactUploadStep(data *WorkflowData, sanitizedID string) []string {
 	// For workflow_call the artifact prefix expression is prepended at runtime.
 	// For regular workflows the sanitized workflow ID is used as a prefix so the
 	// artifact name uniquely identifies which workflow produced it.
@@ -428,7 +428,7 @@ func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetu
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		steps:       jobsteps.New(setup.finish(refs, steps)),
+		steps:       jobsteps.LegacyText(setup.finish(refs, steps), nil),
 		setup:       setup.requirements,
 	}
 }

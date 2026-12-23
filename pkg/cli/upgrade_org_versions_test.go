@@ -81,7 +81,6 @@ func TestPreviewUpgradeRepoCheckoutVersionSetWithoutAPI(t *testing.T) {
 	assert.Equal(t, 2, preview.UnknownVersionLocks)
 	assert.Equal(t, 2, preview.MissingWorkflowLocks)
 
-	preview.NeedsVersionUpdate = true
 	encoded, err := json.Marshal(orgRolloutResult{Status: "planned", Preview: &preview})
 	require.NoError(t, err)
 	var result orgRolloutResult

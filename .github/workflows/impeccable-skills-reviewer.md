@@ -44,16 +44,16 @@ imports:
   - shared/otlp.md
   - shared/pr-diff-data-fetch.md
 skills:
-  - pbakaus/impeccable/.agents/skills/impeccable@924bbd194d02e5e15a227e75b5901fb0d7a4ecad
+  - pbakaus/impeccable/.agents/skills/impeccable@e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7
 tools:
   cli-proxy: true
   github:
     mode: gh-proxy
 cache:
-  key: pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+  key: pr-prefetch-v3-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
   path: /tmp/gh-aw/agent
   restore-keys:
-    - pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
+    - pr-prefetch-v3-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
 safe-outputs:
   add-comment:
     hide-older-comments: true

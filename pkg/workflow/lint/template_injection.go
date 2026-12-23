@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/taint"
 	"github.com/rhysd/actionlint"
 )
@@ -118,6 +119,17 @@ func (c *templateInjectionChecker) step(ctx context.Context, step actions.Step, 
 }
 
 func (c *templateInjectionChecker) rawStep(ctx context.Context, fields map[string]any, path string, bindings map[string][]taint.Source) error {
+	if children, ok := fields["parallel"].([]any); ok {
+		var failures []error
+		for i, child := range children {
+			step, ok := child.(map[string]any)
+			if !ok {
+				continue
+			}
+			failures = append(failures, c.rawStep(ctx, step, fmt.Sprintf("%s.parallel[%d]", path, i), bindings))
+		}
+		return errors.Join(failures...)
+	}
 	if raw, exists := fields["run"]; exists {
 		return c.rawScript(ctx, raw, fields["env"], path+".run", path+".env", "run script", false, bindings)
 	}
@@ -210,6 +222,21 @@ func (c *templateInjectionChecker) rawEnvironment(ctx context.Context, raw any, 
 		bindings = make(map[string][]taint.Source)
 	}
 	if raw == nil {
+		return bindings, nil
+	}
+	if expression, ok := raw.(string); ok {
+		if !actionslanguageservice.IsWholeExpression(expression) {
+			return nil, fmt.Errorf("environment must be a mapping at %s", path)
+		}
+		expressions, err := c.text(ctx, expression, path, parent)
+		if err != nil {
+			return nil, err
+		}
+		var sources []taint.Source
+		for _, expression := range expressions {
+			sources = append(sources, expression.Sources...)
+		}
+		bindings["env.*"] = sources
 		return bindings, nil
 	}
 	env, ok := raw.(map[string]any)

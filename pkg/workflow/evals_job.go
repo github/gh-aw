@@ -20,7 +20,7 @@ func evalsBranchName(workflowID string) string {
 	return WorkflowStateBranchName(constants.EvalsBranchPrefix, workflowID)
 }
 
-func (c *compilerInputs) hasEvalsJob(data *WorkflowData) bool {
+func (c *compilation) hasEvalsJob(data *WorkflowData) bool {
 	return data.Evals.HasEvals() || c.adaptiveRoutingActive(data)
 }
 
@@ -99,7 +99,7 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 		Outputs: map[string]string{
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
-		steps: jobsteps.New(steps, setup.slots...),
+		steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.slots}),
 		setup: setup.requirements,
 	}
 	if !hasEvals {
@@ -168,7 +168,7 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 		If:          RenderCondition(jobCondition),
 		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
-		steps:       jobsteps.New(setup.finish(refs, steps), setup.slots...),
+		steps:       jobsteps.LegacyText(setup.finish(refs, steps), &jobsteps.Legacy{Slots: setup.slots}),
 		setup:       setup.requirements,
 	}
 

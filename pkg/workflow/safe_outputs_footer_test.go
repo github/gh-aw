@@ -58,7 +58,7 @@ func TestBodyFooterConfiguration(t *testing.T) {
 
 	workflowData := &WorkflowData{DisplayName: "Test", SafeOutputs: config}
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.Len(t, steps, 1)
 	assert.Contains(t, steps[0], `Issue footer from {workflow_name}\\n\\nGlobal footer from {workflow_name}`)
 	assert.Contains(t, steps[0], `Pull request footer from {workflow_name}\\n\\nGlobal footer from {workflow_name}`)
@@ -115,7 +115,7 @@ func TestAddCommentFooterConfiguration(t *testing.T) {
 			SafeOutputs: config,
 		}
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 		for _, step := range steps {
 			if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {
@@ -165,7 +165,7 @@ func TestGlobalFooterConfiguration(t *testing.T) {
 			SafeOutputs: config,
 		}
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		stepsContent := strings.Join(steps, "")
 		require.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG")
 
@@ -233,7 +233,7 @@ func TestGlobalFooterConfiguration(t *testing.T) {
 			SafeOutputs: config,
 		}
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 		for _, step := range steps {
 			if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {
@@ -273,7 +273,7 @@ func TestFooterInHandlerConfig(t *testing.T) {
 		},
 	}
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	stepsContent := strings.Join(steps, "")
 	require.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG")
 	for _, step := range steps {

@@ -139,7 +139,7 @@ func TestCredentialsCleanerStepsHelper(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("no known actions - only git credentials script", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(nil)
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(nil)
 
 		fullContent := strings.Join(steps, "")
 
@@ -168,7 +168,7 @@ func TestCredentialsCleanerStepsHelper(t *testing.T) {
 	})
 
 	t.Run("with known actions - both scripts in run block", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{"GH_AW_CLEAN_AWS": {}})
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{"GH_AW_CLEAN_AWS": {}})
 
 		fullContent := strings.Join(steps, "")
 
@@ -240,7 +240,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("nil data falls back to standard behavior", func(t *testing.T) {
-		steps := compiler.generateGitConfigurationStepsForData(nil)
+		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(nil)
 		fullContent := strings.Join(steps, "")
 
 		if !strings.Contains(fullContent, "Configure Git credentials") {
@@ -256,7 +256,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("no checkout configs falls back to standard behavior", func(t *testing.T) {
 		data := &WorkflowData{}
-		steps := compiler.generateGitConfigurationStepsForData(data)
+		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
 
 		if strings.Contains(fullContent, "working-directory:") {
@@ -273,7 +273,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 				{Repository: "owner/target", Current: true},
 			}},
 		}
-		steps := compiler.generateGitConfigurationStepsForData(data)
+		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
 
 		// current at root (no path) → no working-directory needed
@@ -291,7 +291,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 				{Repository: "owner/target"},
 			}},
 		}
-		fullContent := strings.Join(compiler.generateGitConfigurationStepsForData(data), "")
+		fullContent := strings.Join(compiler.standaloneSteps().generateGitConfigurationStepsForData(data), "")
 		if !strings.Contains(fullContent, `GH_AW_GIT_REPOSITORY: "owner/target"`) {
 			t.Errorf("Expected external workspace root repository, got:\n%s", fullContent)
 		}
@@ -303,7 +303,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 				{Repository: "owner/public-target", Path: "./target", Current: true},
 			}},
 		}
-		steps := compiler.generateGitConfigurationStepsForData(data)
+		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
 
 		if !strings.Contains(fullContent, "Configure Git credentials") {
@@ -334,7 +334,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 				{Path: "./subdir", Current: true},
 			}},
 		}
-		steps := compiler.generateGitConfigurationStepsForData(data)
+		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
 
 		if !strings.Contains(fullContent, `working-directory: "subdir"`) {
@@ -352,7 +352,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 				{Repository: "owner/repo", Path: "./nested/target", Current: true},
 			}},
 		}
-		steps := compiler.generateGitConfigurationStepsForData(data)
+		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
 
 		if !strings.Contains(fullContent, `working-directory: "nested/target"`) {
@@ -411,8 +411,8 @@ checkout:
 	if !strings.Contains(lockContent, "Configure Git credentials") {
 		t.Error("Expected 'Configure Git credentials' step to be present")
 	}
-	if !strings.Contains(lockContent, `working-directory: "target"`) {
-		t.Errorf("Expected working-directory: \"target\" in Configure Git credentials step.\nLock content:\n%s", lockContent)
+	if !strings.Contains(lockContent, `working-directory: target`) {
+		t.Errorf("Expected working-directory: target in Configure Git credentials step.\nLock content:\n%s", lockContent)
 	}
 	// The configured repository should be the current checkout's repo
 	if !strings.Contains(lockContent, `GH_AW_GIT_REPOSITORY: "owner/public-target"`) {

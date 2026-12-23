@@ -72,7 +72,7 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
-	if c.effectiveUseSamples(data) {
+	if c.settings.effectiveUseSamples(data) {
 		compilerYamlLog.Printf("Replacing engine execution with samples replay driver: engine=%s", engine.GetID())
 		generateSamplesReplayStep(yaml, data, logFile, agent.safeOutputInputs)
 		return
@@ -112,7 +112,7 @@ func (c *compilation) generateLogParsing(yaml *strings.Builder, data *WorkflowDa
 	// GetExecutionSteps. In samples mode GetExecutionSteps is skipped, so the
 	// script is never materialized; suppress the parse step to avoid
 	// MODULE_NOT_FOUND failures.
-	if c.effectiveUseSamples(data) {
+	if c.settings.effectiveUseSamples(data) {
 		if _, ok := engine.(*BehaviorDefinedEngine); ok {
 			compilerYamlLog.Printf("Skipping log parsing for behavior-defined engine %s in samples mode (script not materialized)", engine.GetID())
 			return
@@ -229,7 +229,7 @@ func (c *compilation) generateObservabilitySummary(yaml *strings.Builder, data *
 
 // generateStopMCPGateway generates a step that stops the MCP gateway process using its PID from step output
 // It passes the gateway port and agent ID to enable graceful shutdown via /close endpoint
-func (c *compilerInputs) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating MCP gateway stop step")
 
 	yaml.WriteString("      - name: Stop MCP Gateway\n")
@@ -256,7 +256,7 @@ func (c *compilerInputs) generateStopMCPGateway(yaml *strings.Builder, data *Wor
 // This prevents downstream safe_outputs and conclusion jobs from receiving an ENOENT error
 // when loading the agent output file, making it easier to surface the real engine failure
 // reason (e.g. quota exceeded) instead of an unhelpful file-not-found message.
-func (c *compilerInputs) generateAgentOutputPlaceholderStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateAgentOutputPlaceholderStep(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating agent output placeholder step")
 
 	outputPath := constants.TmpGhAwDir + "/agent_output.json"
@@ -276,7 +276,7 @@ func (c *compilerInputs) generateAgentOutputPlaceholderStep(yaml *strings.Builde
 // file to the real $GITHUB_STEP_SUMMARY. This runs after secret redaction so the content
 // is already sanitised before being published to the workflow step summary.
 // The step is a no-op when the file is empty (agent wrote nothing).
-func (c *compilerInputs) generateAgentStepSummaryAppend(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateAgentStepSummaryAppend(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating agent step summary append step")
 
 	yaml.WriteString("      - name: Append agent step summary\n")
@@ -394,7 +394,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -456,7 +456,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 
 	lsp := buildLSPAgentSteps(data)
 	lsp.afterEngineInstall.writeTo(yaml)
-	c.buildPluginAgentSteps(data, engine, pins).afterEngineInstall.writeTo(yaml)
+	c.buildPluginAgentSteps(appTokens, data, engine, pins).afterEngineInstall.writeTo(yaml)
 	// A custom engine command skips the engine's own Node.js setup.
 	buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
@@ -471,7 +471,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 	// GitHub Actions runner silently drops masked values in job outputs (runner v2.308+).
 	// By minting the token here, the app-id / private-key secrets are accessed only
 	// within this job and the minted token is available as steps.github-mcp-app-token.outputs.token.
-	for _, step := range c.generateGitHubMCPAppTokenMintingSteps(data) {
+	for _, step := range c.generateGitHubMCPAppTokenMintingSteps(appTokens, data) {
 		yaml.WriteString(step)
 	}
 
@@ -532,7 +532,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 
 	var nvx agentStepSlots
 	if isNVXRuntime(data) {
-		nvx = buildNVXAgentSteps(getAgentConfig(data).NVX, getAWFVersionForSetup(data), c.effectiveUseSamples(data))
+		nvx = buildNVXAgentSteps(getAgentConfig(data).NVX, getAWFVersionForSetup(data), c.settings.effectiveUseSamples(data))
 		nvx.beforeMCPSetup.writeTo(yaml)
 	}
 
@@ -609,7 +609,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 
 	generateModelRoutingConversationStep(yaml, data)
 	result.routingStart = yaml.Len()
-	result.routingEnvStart = c.generatePrepareAdaptiveRoutingStep(yaml, data)
+	c.generatePrepareAdaptiveRoutingStep(yaml, data)
 	result.routingEnd = yaml.Len()
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
@@ -629,7 +629,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		return nil, "", err
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
-	useSamples := c.effectiveUseSamples(data)
+	useSamples := c.settings.effectiveUseSamples(data)
 	var skills executionStepPair
 	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
 		skills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))

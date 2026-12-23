@@ -3,10 +3,9 @@
 package workflow
 
 import (
+	"bytes"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/testutil"
 )
 
 // TestValidateStrictFirewall_LLMGatewaySupport tests the LLM gateway validation in strict mode
@@ -22,7 +21,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("codex", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "codex", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for codex engine with truly custom domains in strict mode, got: %v", err)
 		}
@@ -39,7 +38,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for copilot engine with truly custom domains in strict mode, got: %v", err)
 		}
@@ -56,7 +55,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for copilot engine with 'defaults', got: %v", err)
 		}
@@ -73,7 +72,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for copilot engine with known ecosystem identifiers, got: %v", err)
 		}
@@ -83,7 +82,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
-		// These domains are from known ecosystems (python, node) and will emit warnings suggesting ecosystem identifiers
+		// These domains are from known ecosystems (python, node).
 		networkPerms := &NetworkPermissions{
 			Allowed: []string{"pypi.org", "registry.npmjs.org"},
 			Firewall: &FirewallConfig{
@@ -91,7 +90,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
@@ -111,7 +110,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("codex", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "codex", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for codex engine with known ecosystem identifiers, got: %v", err)
 		}
@@ -121,7 +120,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
-		// These domains are from known ecosystems (python, node) and will emit warnings suggesting ecosystem identifiers
+		// These domains are from known ecosystems (python, node).
 		networkPerms := &NetworkPermissions{
 			Allowed: []string{"pypi.org", "registry.npmjs.org"},
 			Firewall: &FirewallConfig{
@@ -129,7 +128,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("codex", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "codex", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
@@ -149,7 +148,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for copilot engine with mixed ecosystems and truly custom domains in strict mode, got: %v", err)
 		}
@@ -166,7 +165,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("claude", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "claude", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for claude engine with truly custom domains in strict mode, got: %v", err)
 		}
@@ -186,7 +185,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, sandboxConfig)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, sandboxConfig)
 		if err == nil {
 			t.Error("Expected error for copilot engine with sandbox.agent: false, got nil")
 		}
@@ -217,7 +216,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 		}
 
 		// codex engine now supports LLM gateway, so it should get the general sandbox.agent error
-		err := compiler.validateStrictFirewall("codex", networkPerms, sandboxConfig)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "codex", networkPerms, sandboxConfig)
 		if err == nil {
 			t.Error("Expected error for sandbox.agent: false in strict mode, got nil")
 		}
@@ -237,7 +236,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			Allowed: []string{"custom-domain.com"},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error when strict mode is disabled, got: %v", err)
 		}
@@ -251,17 +250,18 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 			Allowed: []string{"*"},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for wildcard (skips all validation), got: %v", err)
 		}
 	})
 }
 
-// TestValidateStrictFirewall_EcosystemSuggestions tests ecosystem suggestions in informational messages
+// TestValidateStrictFirewall_EcosystemSuggestions verifies literal domains do not prompt broader ecosystem substitutions.
 func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
-	t.Run("prints informational ecosystem suggestion when individual domain from ecosystem is used", func(t *testing.T) {
-		compiler := NewCompiler()
+	t.Run("individual ecosystem domain remains narrow without guidance", func(t *testing.T) {
+		var output bytes.Buffer
+		compiler := NewCompiler(WithDiagnosticSink(&output))
 		compiler.strictMode = true
 
 		networkPerms := &NetworkPermissions{
@@ -271,24 +271,20 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		output := testutil.CaptureStderr(t, func() {
-			err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
-			if err != nil {
-				t.Errorf("Expected no error for individual ecosystem domain in strict mode, got: %v", err)
-			}
-		})
-		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+		if err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil); err != nil {
+			t.Errorf("Expected no error for individual ecosystem domain in strict mode, got: %v", err)
 		}
-		if !strings.Contains(output, "recommend using ecosystem identifiers") ||
-			!strings.Contains(output, "'pypi.org'") ||
-			!strings.Contains(output, "'python'") {
-			t.Errorf("Expected informational ecosystem guidance in stderr, got: %q", output)
+		if compiler.BatchReport().WarningCount != 0 {
+			t.Errorf("Expected no warnings for an individual domain, got %d", compiler.BatchReport().WarningCount)
+		}
+		if output.Len() != 0 {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output.String())
 		}
 	})
 
-	t.Run("prints informational ecosystem suggestion without strict mode warning prefix", func(t *testing.T) {
-		compiler := NewCompiler()
+	t.Run("multiple ecosystem domains remain narrow without guidance", func(t *testing.T) {
+		var output bytes.Buffer
+		compiler := NewCompiler(WithDiagnosticSink(&output))
 		compiler.strictMode = true
 
 		networkPerms := &NetworkPermissions{
@@ -298,24 +294,34 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		output := testutil.CaptureStderr(t, func() {
-			err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
-			if err != nil {
-				t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
-			}
-		})
-		if !strings.Contains(output, "recommend using ecosystem identifiers") {
-			t.Errorf("Expected informational ecosystem guidance in stderr, got: %q", output)
+		if err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil); err != nil {
+			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
-		if strings.Contains(output, "strict mode:") {
-			t.Errorf("Expected informational ecosystem guidance to omit strict mode warning prefix, got: %q", output)
-		}
-		if !strings.Contains(output, "'files.pythonhosted.org' → 'python', 'pypi.org' → 'python'") {
-			t.Errorf("Expected informational ecosystem guidance to include both python suggestions, got: %q", output)
+		if output.Len() != 0 {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output.String())
 		}
 	})
 
-	t.Run("prints informational ecosystem suggestion for multiple domains from same ecosystem", func(t *testing.T) {
+	t.Run("GitHub literal remains narrow without guidance", func(t *testing.T) {
+		var output bytes.Buffer
+		compiler := NewCompiler(WithDiagnosticSink(&output))
+		compiler.strictMode = true
+		networkPerms := &NetworkPermissions{
+			Allowed:  []string{"raw.githubusercontent.com"},
+			Firewall: &FirewallConfig{Enabled: true},
+		}
+		if err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil); err != nil {
+			t.Errorf("Expected no error for GitHub literal, got: %v", err)
+		}
+		if output.Len() != 0 {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output.String())
+		}
+		if domains := GetAllowedDomains(networkPerms); len(domains) != 1 || domains[0] != "raw.githubusercontent.com" {
+			t.Errorf("Expected only the literal domain, got: %v", domains)
+		}
+	})
+
+	t.Run("allows multiple domains from same ecosystem", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -326,16 +332,16 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
-	t.Run("prints informational ecosystem suggestion for domains from different ecosystems", func(t *testing.T) {
+	t.Run("allows domains from different ecosystems", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -346,12 +352,12 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -367,7 +373,7 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for truly custom domain in strict mode, got: %v", err)
 		}
@@ -377,7 +383,7 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		}
 	})
 
-	t.Run("mixed custom and ecosystem domains print informational guidance without warning count", func(t *testing.T) {
+	t.Run("mixed custom and ecosystem domains are allowed without warnings", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -388,12 +394,12 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for mixed domains in strict mode, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -409,7 +415,7 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for ecosystem identifiers in strict mode, got: %v", err)
 		}
@@ -433,7 +439,7 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for truly custom domain, got: %v", err)
 		}
@@ -450,7 +456,7 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for multiple truly custom domains, got: %v", err)
 		}
@@ -467,13 +473,13 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for ecosystem identifiers with custom domains, got: %v", err)
 		}
 	})
 
-	t.Run("ecosystem domain with custom domains prints informational guidance without warning count", func(t *testing.T) {
+	t.Run("ecosystem domain with custom domains is allowed without warnings", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -484,12 +490,12 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for ecosystem domain with custom domain, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -505,7 +511,7 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 		}
 
 		initialWarnings := compiler.BatchReport().WarningCount
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for defaults with custom domains, got: %v", err)
 		}

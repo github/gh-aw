@@ -161,10 +161,10 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 
 // Detector setup inherits container redirects without consulting the live pin
 // cache. Mapping notices still belong to the worker.
-func (c *compilerInputs) detectorSetupPins() actionPinServices {
-	pins := c.pinWarningServices()
-	pins.ctx = c.requestContext()
-	pins.containers = c.repositoryPins.containers
+func (c *compilation) detectorSetupPins() actionPinServices {
+	pins := c.settings.pinWarningServices()
+	pins.ctx = c.settings.requestContext()
+	pins.containers = c.settings.repositoryPins.containers
 	return pins
 }
 
@@ -195,7 +195,7 @@ func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
 	return config
 }
 
-func (c *compilerInputs) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
+func (c *compilation) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
 	opts := bundledDetectorOptions(data, id, c.detectorSetupPins())
 	if data.SafeOutputs.ThreatDetection.Model == "" {
 		opts.Model = inheritedDetectionModel(data, id)

@@ -41,10 +41,6 @@ func newPRBranchName(prefix string) string {
 }
 
 func createPRWithBranch(ctx context.Context, branchName, commitMessage, prTitle, prBody string, verbose, autoMerge bool) (string, error) {
-	return createPRWithBranchForRepo(ctx, branchName, commitMessage, prTitle, prBody, "", verbose, autoMerge)
-}
-
-func createPRWithBranchForRepo(ctx context.Context, branchName, commitMessage, prTitle, prBody, repo string, verbose, autoMerge bool) (string, error) {
 	if err := validatePRBody(prBody); err != nil {
 		return "", err
 	}
@@ -75,7 +71,7 @@ func createPRWithBranchForRepo(ctx context.Context, branchName, commitMessage, p
 		return "", err
 	}
 
-	_, prURL, err := createPRForRepo(ctx, branchName, prTitle, prBody, repo, verbose)
+	_, prURL, err := createPR(ctx, branchName, prTitle, prBody, verbose)
 	if err != nil {
 		_ = switchPRBranch(currentBranch, verbose)
 		return "", fmt.Errorf("failed to create PR: %w", err)

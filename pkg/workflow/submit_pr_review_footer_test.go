@@ -27,7 +27,7 @@ func TestRequireFreshReviewSnapshotInHandlerConfig(t *testing.T) {
 				handler = "submit_pull_request_review"
 			}
 			runtimeConfig := runtimeSafeOutputBuilder(handler)(safeOutputs)
-			env := compiler.buildJobLevelSafeOutputEnvVars(&WorkflowData{SafeOutputs: safeOutputs}, "review")
+			env := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(&WorkflowData{SafeOutputs: safeOutputs}, "review")
 			if enabled {
 				require.Equal(t, true, runtimeConfig["require_fresh_snapshot"])
 				require.Equal(t, "${{ needs.agent.result }}", env["GH_AW_REVIEW_AGENT_RESULT"])
@@ -60,7 +60,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		require.NotEmpty(t, steps, "Steps should not be empty")
 
 		stepsContent := strings.Join(steps, "")
@@ -103,7 +103,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		require.NotEmpty(t, steps, "Steps should not be empty")
 
 		stepsContent := strings.Join(steps, "")
@@ -143,7 +143,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		require.NotEmpty(t, steps, "Steps should not be empty")
 
 		stepsContent := strings.Join(steps, "")
@@ -181,7 +181,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		require.NotEmpty(t, steps, "Steps should not be empty")
 
 		stepsContent := strings.Join(steps, "")
@@ -219,7 +219,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		require.NotEmpty(t, steps, "Steps should not be empty")
 
 		stepsContent := strings.Join(steps, "")
@@ -260,7 +260,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		require.NotEmpty(t, steps, "Steps should not be empty")
 
 		stepsContent := strings.Join(steps, "")
@@ -299,7 +299,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 		}
 
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		require.NotEmpty(t, steps, "Steps should not be empty")
 
 		stepsContent := strings.Join(steps, "")
@@ -400,7 +400,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 				},
 			}),
 		}
-		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
+		envVars := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		assert.Equal(t, "${{ github.event.workflow_run.head_sha }}", envVars["GH_AW_HEAD_SHA"])
 	})
 
@@ -414,7 +414,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 				},
 			}),
 		}
-		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
+		envVars := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		assert.Equal(t, "${{ github.event.pull_request.head.sha }}", envVars["GH_AW_HEAD_SHA"])
 	})
 
@@ -428,7 +428,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 				},
 			}),
 		}
-		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
+		envVars := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		_, hasHeadSHA := envVars["GH_AW_HEAD_SHA"]
 		assert.False(t, hasHeadSHA, "GH_AW_HEAD_SHA should not be set for issues trigger")
 	})
@@ -436,7 +436,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 	t.Run("GH_AW_HEAD_SHA not set when no frontmatter on field", func(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{DisplayName: "Test"}
-		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
+		envVars := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		_, hasHeadSHA := envVars["GH_AW_HEAD_SHA"]
 		assert.False(t, hasHeadSHA, "GH_AW_HEAD_SHA should not be set when no on: field")
 	})

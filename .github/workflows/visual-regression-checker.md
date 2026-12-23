@@ -28,7 +28,7 @@ tools:
     - "npm *"
     - "npx *"
     - "node *"
-    - "curl http://localhost:4321/gh-aw/ --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 25 --connect-timeout 2 --max-time 5"
+    - "curl http://localhost:4321/gh-aw/:*"
 network:
   allowed:
     - defaults
@@ -59,7 +59,7 @@ steps:
       sparse-checkout: workflows
 
   - name: Setup Node.js
-    uses: actions/setup-node@v7.1.0
+    uses: actions/setup-node@v7.2.0
     with:
       node-version: '24'
       cache: 'npm'

@@ -66,7 +66,7 @@ Other fields are omitted when not applicable:
 | `pull_request` | A pull request was created: `status` is `created` and `url` identifies it. |
 | `issue` | An issue was created: `status` is `created` and `url` identifies it when the API response provides a decodable URL. If the response cannot be decoded or has no URL, `error` explains that limitation and the command reports an error; the issue may nevertheless exist. |
 | `repository_preview` | Planned work or a preview outcome; MUST NOT be interpreted as an applied change. |
-| `repository_completed` | One batch or rollout repository's outcome, with `repository`, `status`, and optional `url` and `error`. Both can be present if a PR was created but a later step failed. |
+| `repository_completed` | One rollout repository's outcome, with `repository`, `status`, and optional `url` or `error`. |
 | `command_completed` | Terminal command outcome: `status` is `success` or `error`; failures include `error`. |
 
 Repository outcomes include `created`, `unchanged`, `planned`, `failed`, `success`, `skipped: existing PR`, `skipped: compiler version matches`, and `skipped: no workflow Markdown files`. A skipped repository's `url`, when present, identifies an existing PR rather than a newly created one. Consumers MUST tolerate additional statuses.

@@ -197,7 +197,7 @@ func TestGenerateRepositoryImportCheckouts(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			compiler.generateRepositoryImportCheckouts(&yaml, tt.repositoryImports)
+			compiler.standaloneSteps().generateRepositoryImportCheckouts(&yaml, tt.repositoryImports)
 			result := yaml.String()
 
 			for _, expected := range tt.expectInOutput {
@@ -271,7 +271,7 @@ func TestGenerateLegacyAgentImportCheckout(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			compiler.generateLegacyAgentImportCheckout(&yaml, tt.agentImportSpec)
+			compiler.standaloneSteps().generateLegacyAgentImportCheckout(&yaml, tt.agentImportSpec)
 			result := yaml.String()
 
 			if tt.shouldGenerate {
@@ -290,7 +290,7 @@ func TestGenerateDevModeCLIBuildSteps(t *testing.T) {
 	compiler := NewCompiler()
 	var yaml strings.Builder
 
-	compiler.generateDevModeCLIBuildSteps(&yaml)
+	compiler.standaloneSteps().generateDevModeCLIBuildSteps(&yaml)
 	result := yaml.String()
 
 	// Verify all required build steps are present
@@ -379,7 +379,7 @@ func TestAddCustomStepsAsIs(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.writeCustomSteps(&yaml, testSteps(t, tt.customSteps), customStepLayout{}); err != nil {
+			if err := compiler.standaloneSteps().writeCustomSteps(&yaml, testSteps(t, tt.customSteps), customStepLayout{}); err != nil {
 				t.Fatal(err)
 			}
 			result := yaml.String()
@@ -529,7 +529,7 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.writeCustomSteps(&yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}); err != nil {
+			if err := compiler.standaloneSteps().writeCustomSteps(&yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}); err != nil {
 				t.Fatal(err)
 			}
 			result := yaml.String()
@@ -696,7 +696,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			data := tt.setupData()
 			var yaml strings.Builder
 
-			_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+			_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -718,7 +718,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 // TestGenerateMainJobStepsWithDevMode tests dev mode CLI build steps integration
 func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
@@ -733,7 +733,7 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode")
 	result := yaml.String()
@@ -766,7 +766,7 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -805,7 +805,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -851,7 +851,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -894,7 +894,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -925,7 +925,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -948,7 +948,7 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -985,7 +985,7 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -1007,7 +1007,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	SetIsRelease(false)
 
 	compiler := newJobBuilderCompiler()
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
@@ -1021,7 +1021,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode with gh-aw runtime")
 
 	result := yaml.String()
@@ -1076,18 +1076,18 @@ func TestPreparedAgentVersionInputs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newJobBuilderCompiler()
 			engine := &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: tc.fallback}
-			require.NoError(t, c.engineRegistry.Register(engine))
+			require.NoError(t, c.engines.engineRegistry.Register(engine))
 			cfg := &EngineConfig{ID: engine.GetID(), Version: tc.declared}
 			data := &WorkflowData{Engine: cfg, Tools: &ToolsConfig{GitHub: &GitHubToolConfig{}}}
-			agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
+			agent, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 			require.NoError(t, err)
-			c.generateEngineExecutionSteps(c.engineBinding, &strings.Builder{}, agent, constants.AgentStdioLogPath)
+			c.generateEngineExecutionSteps(c.engines, &strings.Builder{}, agent, constants.AgentStdioLogPath)
 			require.Equal(t, []string{"install:" + tc.declared, "mcp:" + tc.want, "execute:" + tc.want}, engine.seen)
 			require.Equal(t, tc.declared, cfg.Version)
 
 			engine.seen = nil
 			cfg.Durable = &DurableConfig{RetentionDays: 7}
-			_, err = c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
+			_, err = c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 			require.NoError(t, err)
 			require.Equal(t, []string{"install:" + tc.declared, "durable:" + tc.want, "mcp:" + tc.want}, engine.seen)
 			require.Equal(t, tc.declared, cfg.Version)
@@ -1207,7 +1207,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	c := newJobBuilderCompiler()
 	cfg := &EngineConfig{ID: "gemini", Durable: &DurableConfig{RetentionDays: 7}, Driver: "custom.cjs"}
 	data := &WorkflowData{Engine: cfg}
-	_, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
+	_, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 	require.ErrorContains(t, err, "drivers")
 	require.Empty(t, cfg.Version)
 
@@ -1221,10 +1221,10 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 
 	cfg.Driver = ""
 	var setup, fresh strings.Builder
-	agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &setup, data, nil, nil, false, nil)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &setup, data, nil, nil, false, nil)
 	require.NoError(t, err)
 	builder := NewCompiler()
-	other, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &fresh, data, nil, nil, false, nil)
+	other, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), builder.standaloneSteps().builderInputs(), &fresh, data, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Equal(t, fresh.String(), setup.String())
 	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
@@ -1249,7 +1249,7 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 	// Should not error - step ordering should be valid
 	require.NoError(t, err, "step ordering validation should pass")
@@ -1295,7 +1295,7 @@ func TestAgentRuntimeStepSlots(t *testing.T) {
 			}
 			var yaml strings.Builder
 			builder := NewCompiler()
-			agent, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &yaml, data, nil, nil, false, nil)
+			agent, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), builder.standaloneSteps().builderInputs(), &yaml, data, nil, nil, false, nil)
 			require.NoError(t, err)
 			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Verify and stage trusted NVX artifacts"))
 			yaml.Reset()
@@ -1426,7 +1426,7 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			}
 
 			data := tt.setupData()
-			result := compiler.shouldAddCheckoutStep(data)
+			result := compiler.standaloneSteps().shouldAddCheckoutStep(data)
 
 			assert.Equal(t, tt.expectCheckout, result, "checkout detection mismatch")
 		})
@@ -1449,7 +1449,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 
 	t.Run("restore step added in dev mode with external root checkout", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
-		compiler.actionMode = ActionModeDev
+		compiler.settings.actionMode = ActionModeDev
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData([]*CheckoutConfig{
@@ -1457,7 +1457,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1469,7 +1469,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 
 	t.Run("restore step NOT added in dev mode with external subdirectory checkout only", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
-		compiler.actionMode = ActionModeDev
+		compiler.settings.actionMode = ActionModeDev
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData([]*CheckoutConfig{
@@ -1477,7 +1477,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1486,13 +1486,13 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 
 	t.Run("restore step NOT added in dev mode with no external checkouts", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
-		compiler.actionMode = ActionModeDev
+		compiler.settings.actionMode = ActionModeDev
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData(nil)
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1501,7 +1501,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 
 	t.Run("restore step NOT added in action mode even with external root checkout", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
-		compiler.actionMode = ActionModeAction
+		compiler.settings.actionMode = ActionModeAction
 		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData([]*CheckoutConfig{
@@ -1509,7 +1509,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1547,7 +1547,7 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	}
 
 	var buf strings.Builder
-	_, err := compiler.generateMainJobSteps(compiler.builderInputs(), compiler.stepOrderTracker, &buf, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &buf, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
 	result := buf.String()

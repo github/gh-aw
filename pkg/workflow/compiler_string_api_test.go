@@ -81,7 +81,6 @@ on: {{{
 func TestParseWorkflowString_SharedWorkflowDetection(t *testing.T) {
 	// Shared workflows have no 'on' trigger field
 	markdown := `---
-name: shared-tools
 description: shared component
 tools:
   bash: ["echo"]
@@ -552,23 +551,27 @@ func TestParseWorkflowString_EmptyContent(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestParseWorkflowString_FrontmatterOnly(t *testing.T) {
-	markdown := `---
-name: no-body
-on: push
-engine: copilot
----
-`
+func TestParseWorkflowStringMatchesFileErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "workflow.md")
+	for _, source := range []string{
+		"---\non: workflow_dispatch\n---\n",
+		"---\ntriggers: push\n---\nRun.\n",
+		"---\non: workflow_dispatch\nruns-on: macos-latest\n---\nRun.\n",
+		"---\non: workflow_dispatch\nengine:\n  id: copilot\n  durable: {}\n  driver: custom.cjs\n---\nRun.\n",
+	} {
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		_, fileErr := NewFileCompiler(CompilerOptions{}).ParseWorkflowFile(path)
+		require.Error(t, fileErr, source)
+		_, textErr := NewStringCompiler("").ParseWorkflowString(source, path)
+		require.EqualError(t, textErr, fileErr.Error(), source)
+	}
+}
 
-	compiler := NewCompiler(
-		WithNoEmit(true),
-		WithSkipValidation(true),
-	)
-
-	// Should parse successfully even without markdown body
-	wd, err := compiler.ParseWorkflowString(markdown, "workflow.md")
-	require.NoError(t, err)
-	assert.NotNil(t, wd)
+func TestParseWorkflowStringOfflineImport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = "---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: *trigger\n---\nRun.\n"
+	_, err := NewStringCompiler("").ParseWorkflowString(source, "workflow.md")
+	require.ErrorContains(t, err, "is not cached")
 }
 
 func TestCompileToYAML_EndToEnd(t *testing.T) {
@@ -995,8 +998,8 @@ Do a basic task.
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
-	require.NoError(t, compiler.generateManifestHeader(&directHeader, simpleData, headerInventory{}))
-	require.NoError(t, freshCompiler.generateManifestHeader(&freshHeader, simpleData, headerInventory{}))
+	require.NoError(t, compiler.standaloneSteps().generateManifestHeader(&directHeader, simpleData, headerInventory{}))
+	require.NoError(t, freshCompiler.standaloneSteps().generateManifestHeader(&freshHeader, simpleData, headerInventory{}))
 	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 

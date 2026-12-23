@@ -41,7 +41,7 @@ func (e frontmatterReadError) Error() string {
 	return e.message
 }
 
-func (c *Compiler) validateEngineBeforeSchema(
+func (c *resolver) validateEngineBeforeSchema(
 	cleanPath string,
 	content []byte,
 	result *parser.FrontmatterResult,
@@ -79,19 +79,26 @@ func (c *Compiler) validateEngineBeforeSchema(
 	return nil
 }
 
-// parseFrontmatterSection reads the workflow file and parses its frontmatter.
-// It returns a frontmatterParseResult containing the parsed data and validation information.
-// If the workflow is detected as a shared workflow (no 'on' field), isSharedWorkflow is set to true.
-// If the workflow is detected as a redirect-only file (has redirect but no 'on' field),
-// isRedirectOnly is set to true with the redirect target in redirectTarget.
-func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterParseResult, error) {
-	orchestratorFrontmatterLog.Printf("Starting frontmatter parsing: %s", markdownPath)
-	workflowLog.Printf("Reading file: %s", markdownPath)
-
-	cleanPath, content, contentString, document, result, err := c.readAndParseFrontmatter(markdownPath)
-	if err != nil {
-		return nil, err
+// A nil text reads the file; even empty virtual text must never fall back to disk.
+func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontmatterParseResult, error) {
+	cleanPath := filepath.Clean(markdownPath)
+	var content []byte
+	if text == nil {
+		raw, err := os.ReadFile(cleanPath)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read file: %w", frontmatterReadError{message: err.Error()})
+		}
+		content = raw
+	} else {
+		content = []byte(*text)
 	}
+	contentString := string(content)
+	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
+	if err != nil {
+		return nil, c.createFrontmatterError(cleanPath, contentString, err, 2)
+	}
+	document.Location.Virtual = text != nil
+	result := document.FrontmatterResult()
 
 	// Treat comment-only frontmatter as present, but keep whitespace-only
 	// and missing blocks rejected as "no frontmatter found".
@@ -142,34 +149,12 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 	return parsed, nil
 }
 
-func (c *Compiler) readAndParseFrontmatter(markdownPath string) (string, []byte, string, *aw.Document, *parser.FrontmatterResult, error) {
-	// Clean the path to prevent path traversal issues (gosec G304)
-	// filepath.Clean removes ".." and other problematic path elements
-	cleanPath := filepath.Clean(markdownPath)
-
-	// Read the file
-	content, err := os.ReadFile(cleanPath)
-	if err != nil {
-		orchestratorFrontmatterLog.Printf("Failed to read file: %s, error: %v", cleanPath, err)
-		// Keep the user-facing message while avoiding exposure of os.PathError internals.
-		return "", nil, "", nil, nil, fmt.Errorf("failed to read file: %w", frontmatterReadError{message: err.Error()})
-	}
-	contentString := string(content)
-
-	workflowLog.Printf("File size: %d bytes", len(content))
-
-	// Parse frontmatter and markdown
-	orchestratorFrontmatterLog.Printf("Parsing frontmatter from file: %s", cleanPath)
-	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
-	if err != nil {
-		orchestratorFrontmatterLog.Printf("Frontmatter extraction failed: %v", err)
-		return "", nil, "", nil, nil, c.createFrontmatterError(cleanPath, contentString, err, 2)
-	}
-
-	return cleanPath, content, contentString, document, document.FrontmatterResult(), nil
+func isMainWorkflowFrontmatter(frontmatter map[string]any) bool {
+	on, present := frontmatter["on"]
+	return parser.HasConnectorTriggers(frontmatter) || (present && !parser.IsImportSafeSharedWorkflowOn(on))
 }
 
-func (c *Compiler) parseSharedOrRedirectWorkflow(
+func (c *resolver) parseSharedOrRedirectWorkflow(
 	cleanPath string,
 	content []byte,
 	result *parser.FrontmatterResult,
@@ -177,11 +162,7 @@ func (c *Compiler) parseSharedOrRedirectWorkflow(
 ) (*frontmatterParseResult, bool, error) {
 	// Check if "on" field is missing or contains only import-safe shared fields -
 	// if so, treat as a shared/imported workflow.
-	onValue, hasOnField := frontmatterForValidation["on"]
-	if parser.HasConnectorTriggers(frontmatterForValidation) {
-		return nil, false, nil
-	}
-	if hasOnField && !parser.IsImportSafeSharedWorkflowOn(onValue) {
+	if isMainWorkflowFrontmatter(frontmatterForValidation) {
 		return nil, false, nil
 	}
 
@@ -190,7 +171,7 @@ func (c *Compiler) parseSharedOrRedirectWorkflow(
 	// that point to a workflow's new canonical location and are not intended to be imported.
 	// They occur when `gh aw add` downloads a workflow that has been moved but the redirect
 	// was not resolved to the full content during download.
-	if !hasOnField {
+	if _, hasOnField := frontmatterForValidation["on"]; !hasOnField {
 		if redirectTarget := decodeFrontmatterRedirect(frontmatterForValidation); redirectTarget != "" {
 			detectionLog.Printf("Redirect-only workflow detected: redirect=%s", redirectTarget)
 			return createFrontmatterParseResult(cleanPath, content, result, frontmatterForValidation, withRedirectOnly(redirectTarget)), true, nil
@@ -208,7 +189,7 @@ func (c *Compiler) parseSharedOrRedirectWorkflow(
 	return createFrontmatterParseResult(cleanPath, content, result, frontmatterForValidation, withSharedWorkflow()), true, nil
 }
 
-func (c *Compiler) validateMainWorkflowFrontmatter(
+func (c *resolver) validateMainWorkflowFrontmatter(
 	cleanPath string,
 	content []byte,
 	result *parser.FrontmatterResult,
@@ -237,7 +218,7 @@ func (c *Compiler) validateMainWorkflowFrontmatter(
 	return skillsCfg, nil
 }
 
-func (c *Compiler) validateMainWorkflowSchemaAndEventFilters(cleanPath string, frontmatterForValidation map[string]any) (skills.Config, error) {
+func (c *resolver) validateMainWorkflowSchemaAndEventFilters(cleanPath string, frontmatterForValidation map[string]any) (skills.Config, error) {
 	// Validate main workflow frontmatter contains only expected entries
 	orchestratorFrontmatterLog.Printf("Validating main workflow frontmatter schema")
 	if err := parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatterForValidation, cleanPath); err != nil {
@@ -288,7 +269,7 @@ func (c *Compiler) validateMainWorkflowSchemaAndEventFilters(cleanPath string, f
 	return skillsCfg, nil
 }
 
-func (c *Compiler) validateMainWorkflowMarkdownConstraints(markdown string) error {
+func (c *resolver) validateMainWorkflowMarkdownConstraints(markdown string) error {
 	// Validate that @include/@import directives are not used inside template regions
 	if err := validateNoIncludesInTemplateRegions(markdown); err != nil {
 		orchestratorFrontmatterLog.Printf("Template region validation failed: %v", err)
@@ -304,7 +285,7 @@ func (c *Compiler) validateMainWorkflowMarkdownConstraints(markdown string) erro
 	return nil
 }
 
-func (c *Compiler) emitMainWorkflowWarnings(cleanPath, markdown string) {
+func (c *resolver) emitMainWorkflowWarnings(cleanPath, markdown string) {
 	// Warn when experiment comparison expressions use double-quoted string literals.
 	// GitHub Actions expression syntax only supports single-quoted string literals, so
 	// the compiler converts double quotes to single quotes automatically — but authors
@@ -362,7 +343,7 @@ func createFrontmatterParseResult(
 // This is used for schema validation while preserving markers in the original for YAML generation.
 // As an optimization, it checks whether any internal markers are present before allocating a copy.
 // If no markers exist (the common case for most workflows), the original map is returned as-is.
-func (c *Compiler) copyFrontmatterWithoutInternalMarkers(frontmatter map[string]any) map[string]any {
+func (c *resolver) copyFrontmatterWithoutInternalMarkers(frontmatter map[string]any) map[string]any {
 	// Fast path: check if any internal markers are present before allocating a copy.
 	// Markers may appear in on.issues, on.pull_request, on.discussion, and on.issue_comment sub-maps.
 	hasMarkers := false

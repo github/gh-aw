@@ -19,7 +19,7 @@ func decodeMainNetwork(frontmatter map[string]any) (network.Config, error) {
 	return cfg, nil
 }
 
-func (c *Compiler) resolveNetwork(
+func (c *resolver) resolveNetwork(
 	strict bool,
 	mainCfg network.Config,
 	importsResult *parser.ImportsResult,

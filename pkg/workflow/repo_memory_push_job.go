@@ -46,9 +46,7 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 		})
 	}
 	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(data.Environment, "    ")}
-	job, tokens := buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger)
-	c.compileState.wildcardAppTokenSteps.merge(tokens)
-	return job, nil
+	return buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger), nil
 }
 
 type stateJobPlacement struct {
@@ -61,7 +59,7 @@ type memoryUpstream struct {
 	idMap             bool
 }
 
-func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) (*Job, appTokenOrigins) {
+func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) *Job {
 	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...)
 	steps = append(steps, ledger.steps...)
 	tokens := ledger.tokens
@@ -92,6 +90,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 	// head, rebases with a JSONL merge=union policy and retries with exponential backoff.
 
 	return &Job{
+		appTokens:      tokens,
 		Name:           pushRepoMemoryJobName,
 		DisplayName:    "",
 		RunsOn:         placement.runsOn,
@@ -100,10 +99,10 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		steps:          jobsteps.New(setup.finish(refs.References, steps)),
+		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), nil),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
-	}, tokens
+	}
 }
 
 type stateJobSetup struct {
@@ -113,14 +112,8 @@ type stateJobSetup struct {
 }
 
 func (c *compilation) prepareStateSetup(data *WorkflowData, job string) stateJobSetup {
-	ref := c.resolveActionReference("./actions/setup", data)
-	setup := stateJobSetup{hasRef: ref != "", dev: c.GetActionMode().IsDev()}
-	if setup.hasRef || c.GetActionMode().IsScript() {
-		checkout := c.generateCheckoutActionsFolder(data)
-		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		setup.setupResult = c.generateSetupStepForJob(checkout, job, data, ref, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")
-	}
-	return setup
+	result := c.workflowSetup(c.engines, data, jobSetup{jobName: job, traceFrom: constants.ActivationJobName})
+	return stateJobSetup{setupResult: result, hasRef: len(result.steps) > 0, dev: c.settings.GetActionMode().IsDev()}
 }
 
 func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) stateJobSetup {
@@ -167,6 +160,7 @@ func buildPushRepoMemoryDownloadSteps(refs actionrefs.References, stores []RepoM
 		} else {
 			fmt.Fprintf(&step, "      - name: Download repo-memory artifact (%s)\n", memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
+		fmt.Fprintf(&step, "        if: %s\n", repoMemoryUploadNotEmpty(memory.ID))           //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/download-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		step.WriteString("        continue-on-error: true\n")
 		step.WriteString("        with:\n")
@@ -175,6 +169,10 @@ func buildPushRepoMemoryDownloadSteps(refs actionrefs.References, stores []RepoM
 		steps = append(steps, step.String())
 	}
 	return steps
+}
+
+func repoMemoryUploadNotEmpty(memoryID string) string {
+	return fmt.Sprintf("needs.%s.outputs.%s != 'true'", constants.AgentJobName, repoMemoryEmptyUploadOutput(memoryID))
 }
 
 // buildSinglePushRepoMemoryStep builds a single push-repo-memory step for one memory entry.
@@ -195,6 +193,10 @@ func buildSinglePushRepoMemoryStep(refs actionrefs.References, memory RepoMemory
 	condition := "always()"
 	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionWrite); targetCondition != "" {
 		condition = combineGitHubIfExpressions(condition, targetCondition)
+	}
+	// The trusted daily AIC ledger can add files downstream of the agent upload.
+	if memory.ID != writer {
+		condition = combineGitHubIfExpressions(condition, repoMemoryUploadNotEmpty(memory.ID))
 	}
 	fmt.Fprintf(&step, "        if: %s\n", condition)                           //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(&step, "        uses: %s\n", refs.Pin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

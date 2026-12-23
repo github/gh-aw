@@ -301,23 +301,10 @@ See [Code Organization Patterns](scratchpad/code-organization.md) for details.
 
 #### Validation Patterns
 
-The agent places validation logic appropriately:
-
-**Centralized validation** (`pkg/workflow/validation.go`):
-
-- Cross-cutting concerns
-- Core workflow integrity
-- GitHub Actions compatibility
-
-**Domain-specific validation** (dedicated files):
-
-- `strict_mode_validation.go` - Security enforcement
-- `pip_validation.go` - Python packages
-- `npm_validation.go` - NPM packages
-- `docker_validation.go` - Docker images
-- `expression_safety.go` - Expression security
-
-See [Validation Architecture](scratchpad/validation-architecture.md) for the complete decision tree.
+Keep checks with the feature or domain that owns the rule. For example,
+check expression safety in [conditions](pkg/workflow/conditions/expression_safety_validation.go)
+and validate generated GitHub Actions YAML in [schema_validation.go](pkg/workflow/schema_validation.go).
+See the [validation index](pkg/workflow/validation.go) for other domains.
 
 #### File Path Security
 
@@ -443,6 +430,9 @@ drift checks. Cold Go compilation and final validation can take longer than the
 warm inner loop.
 
 ## 🏗️ Project Structure
+
+Changing the compiler? Start with [where compiler behavior belongs](DEVGUIDE.md#1-where-compiler-behavior-belongs)
+for examples of building steps, resolving settings, reporting warnings and choosing helper inputs.
 
 This structure is useful context when writing your agentic plan, so the core team's agent can navigate the codebase effectively:
 
@@ -918,14 +908,6 @@ Releases are defined in `.github/workflows/release.md` and triggered from the co
 The team follows a **weekly or bi-weekly minor release cadence**, similar to VS Code's release practices. Version numbers increment the minor component on each release cycle — not on the basis of change scope. Patch releases are reserved for urgent fixes between cycles; major releases are used for significant breaking changes only.
 
 > **Note:** The release workflow publishes the new version as a **prerelease** on GitHub with `latest=false`. Prereleases are floated for a few days. On Monday, maintainers promote the last known good prerelease to stable so `latest` resolves to that release. Immediately after promotion, a new minor pre-release is kicked off to start the next cycle.
-
-### Upgrade downstream repositories
-
-With `gh`, `git`, `jq`, `curl` and either `sha256sum` or `shasum` installed, configure a Git commit identity for new clones, export your developer token as `GH_TOKEN`, and run `make upgrade-downstream-repos`. The token must have access to all target repositories and permission to push branches, modify workflow files, create pull requests and enable auto-merge. Each repository must allow GitHub auto-merge.
-
-The target selects the most recently published `github/gh-aw` prerelease and runs `install-gh-aw.sh` to download and verify that exact tag in a temporary home directory. It uses that same binary to upgrade `githubnext/gh-aw-test`, `githubnext/gh-aw-security`, `githubnext/gh-aw-wizard`, `githubnext/gh-aw-workshop`, `githubnext/repotown`, `githubnext/cracktro` and `githubnext/gh-cao`. It leaves your installed extension untouched, skips PRs when there are no changes, and requests GitHub-native auto-merge without bypassing branch rules. The rollout attempts every repository and exits nonzero with a list of any failures.
-
-To keep partial changes when compilation alone fails, run `RECOVER_FAILED_UPGRADES=1 make upgrade-downstream-repos`. The target opens a draft upgrade PR without auto-merge, then uses `gh agent-task create` to ask Copilot for a repair PR based on the draft's branch. This requires a `gh` version with `agent-task create` support, Copilot coding agent access in the target repositories, and a prerelease that supports `upgrade --jsonl`. Review and apply the repair before marking the upgrade draft ready. Other failure types do not trigger recovery.
 
 ### Release credential changes
 

@@ -312,7 +312,6 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		if err != nil {
 			return nil, err
 		}
-		c.compileState.wildcardAppTokenSteps.merge(prepared.origins)
 		job, err := buildSafeJob(entry, data.SafeOutputs, threatDetectionEnabled, prepared)
 		if err != nil {
 			return nil, err
@@ -339,7 +338,8 @@ func buildSafeJob(entry safeJobEntry, outputs *SafeOutputsConfig, threatDetectio
 		Permissions:         prepared.permissions,
 		AuthoredPermissions: prepared.authored,
 		setup:               prepared.setup,
-		steps:               jobsteps.New(prepared.steps, prepared.stepSlots...),
+		appTokens:           prepared.origins,
+		steps:               jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 	}
 
 	// Set custom job name if specified
@@ -506,12 +506,18 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		// All job-specific env vars (literal or expression-based) are injected with
 		// their original values. Nothing goes through $GITHUB_OUTPUT.
 		maps.Copy(setupEnvVars, jobConfig.Env)
-		for _, step := range jobConfig.Steps {
+		for i, step := range jobConfig.Steps {
 			if stepMap, ok := step.(map[string]any); ok {
+				if err := validateSequentialStep(stepMap); err != nil {
+					return safeJobSteps{}, fmt.Errorf("safe-outputs.jobs.%s.steps[%d]: %w", normalizedJobName, i, err)
+				}
 				// Convert to typed step for action pinning
 				typedStep, err := MapToStep(stepMap)
 				if err != nil {
 					return safeJobSteps{}, fmt.Errorf("failed to convert step to typed step for safe job %s: %w", normalizedJobName, err)
+				}
+				if typedStep.EnvExpression != "" {
+					return safeJobSteps{}, fmt.Errorf("safe-outputs.jobs.%s.steps[%d].env must be a mapping to receive compiler-managed bindings", normalizedJobName, i)
 				}
 
 				// Inject setup env vars so user steps can access GH_AW_AGENT_OUTPUT

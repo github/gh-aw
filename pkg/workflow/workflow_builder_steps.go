@@ -31,7 +31,7 @@ func CollectImportedMarkdownSteps(frontmatters []parser.ImportedFrontmatter, sec
 	return collected, nil
 }
 
-func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw any) (stepList, error) {
+func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, name string, raw any) (stepList, error) {
 	steps, ok := raw.([]any)
 	if !ok {
 		return nil, fmt.Errorf("%s YAML is not recognized, expected a valid list of GitHub Actions steps", name)
@@ -67,14 +67,24 @@ func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 // The readers and proxy share the decoded map shape, including nested env fields.
 func agentStepFields(step *WorkflowStep) map[string]any {
 	fields := step.ToMap()
-	if len(step.Env) > 0 {
-		env := make(map[string]any, len(step.Env))
-		for k, v := range step.Env {
-			env[k] = v
-		}
-		fields["env"] = env
-	}
+	normalizeAgentStepFields(fields)
 	return fields
+}
+
+func normalizeAgentStepFields(fields map[string]any) {
+	if env, ok := fields["env"].(map[string]string); ok {
+		normalized := make(map[string]any, len(env))
+		for key, value := range env {
+			normalized[key] = value
+		}
+		fields["env"] = normalized
+	}
+	children, _ := fields["parallel"].([]any)
+	for _, raw := range children {
+		if child, ok := raw.(map[string]any); ok {
+			normalizeAgentStepFields(child)
+		}
+	}
 }
 
 // The main file's section used to lose its final line break before decoding.
@@ -102,7 +112,7 @@ func mainStepFields(raw any) any {
 	return raw
 }
 
-func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, target *stepList) error {
+func (c *resolver) mergeAgentSection(ctx *workflowBuildContext, name string, target *stepList) error {
 	imports := ctx.engineSetup.importsResult
 	var imported stepList
 	add := func(path string, raw any) error {
@@ -160,23 +170,32 @@ func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, tar
 	} else {
 		first = append(first, last...)
 	}
+	if name == "steps" {
+		merged := make([]any, len(first))
+		for i, step := range first {
+			merged[i] = step
+		}
+		if err := validateAgentCheckoutCompletion(merged); err != nil {
+			return err
+		}
+	}
 	*target = first
 	return nil
 }
 
-func (c *Compiler) processAndMergeSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergeSteps(ctx *workflowBuildContext) error {
 	return c.mergeAgentSection(ctx, "steps", &ctx.workflowData.Steps)
 }
 
-func (c *Compiler) processAndMergePreSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergePreSteps(ctx *workflowBuildContext) error {
 	return c.mergeAgentSection(ctx, "pre-steps", &ctx.workflowData.PreSteps)
 }
 
-func (c *Compiler) processAndMergePostSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergePostSteps(ctx *workflowBuildContext) error {
 	return c.mergeAgentSection(ctx, "post-steps", &ctx.workflowData.PostSteps)
 }
 
-func (c *Compiler) processAndMergePreAgentSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergePreAgentSteps(ctx *workflowBuildContext) error {
 	workflowData := ctx.workflowData
 	for id, prereqs := range workflowData.EnginePrerequisites {
 		var steps []any

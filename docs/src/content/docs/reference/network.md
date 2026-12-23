@@ -222,31 +222,15 @@ network:
 
 ## Strict Mode Validation
 
-With [strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) (default), listing individual ecosystem member domains (e.g., `pypi.org`, `npmjs.org`) warns and recommends the ecosystem identifier (e.g., `python`, `node`). Custom domains outside known ecosystems produce no warnings.
+With [strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) (default), individual domains, including ecosystem member domains, remain valid. Ecosystem identifiers expand to multiple domains and can grant access to more hosts than a literal domain. Review the expanded domains before choosing an identifier.
 
 ````yaml wrap
-# ⚠ Warns: recommend 'python' instead of 'pypi.org'
 strict: true
 network:
   allowed:
     - defaults
     - "pypi.org"
-    - "npmjs.org"
-
-# ✅ No warnings
-strict: true
-network:
-  allowed:
-    - defaults
-    - python
-    - node
-    - "api.example.com"  # Custom domain
-````
-
-The emitted message takes the form:
-
-````text
-recommend using ecosystem identifiers instead of individual domain names for better maintainability: 'pypi.org' → 'python', 'npmjs.org' → 'node'
+    - "api.example.com"
 ````
 
 ## Implementation

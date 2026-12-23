@@ -30,13 +30,13 @@ func TestCreateTokenCrossStepAlias(t *testing.T) {
 	const mint = "      - &mint\n        id: 'create-token'\n        uses: actions/create-github-app-token@v3\n        with: *app_inputs\n"
 	for _, late := range []bool{false, true} {
 		jobs := NewJobManager()
-		job := &Job{Name: "custom", steps: jobsteps.New([]string{inputs})}
+		job := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{inputs}, nil)}
 		if !late {
-			job.steps.Append(mint)
+			job.steps.Append(jobsteps.LegacyText([]string{mint}, nil))
 		}
 		require.NoError(t, jobs.AddJob(job))
 		if late {
-			require.NoError(t, job.steps.Insert(job.Name, 1, []string{mint}))
+			require.NoError(t, job.steps.Insert(job.Name, 1, jobsteps.LegacyText([]string{mint}, nil)))
 		}
 		require.NoError(t, jobs.wireCreateTokenJobs(nil))
 		require.NotNil(t, job.Permissions)
@@ -53,10 +53,10 @@ func TestCreateTokenLateHook(t *testing.T) {
 	jobs := NewJobManager()
 	steps := []string{consumer, authored, consumer}
 	fields := tokenFields{testFallback(t, steps, 0, fallback), testFallback(t, steps, 2, fallback)}
-	job := &Job{Name: "agent", steps: jobsteps.NewWithTokens(steps, fields, jobsteps.Slot{Name: builtinPreStepsSlot, Before: 1})}
+	job := &Job{Name: "agent", steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}}})}
 	require.NoError(t, jobs.AddJob(job))
-	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, []string{hook}))
-	disabled := &Job{Name: "custom", steps: jobsteps.New([]string{hook})}
+	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText([]string{hook}, nil)))
+	disabled := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{hook}, nil)}
 	require.NoError(t, jobs.AddJob(disabled))
 	makeDryRunJobInert(disabled, "ubuntu-latest")
 	require.NoError(t, jobs.wireCreateTokenJobs(nil))
@@ -103,7 +103,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						field.Fragment = 13
 						bindings = append(bindings, field)
 					}
-					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), steps: jobsteps.NewWithTokens(steps, bindings)}
+					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: bindings})}
 					fragmentCount := len(job.stepFragments())
 					lastFragment := job.stepFragments()[fragmentCount-1]
 					require.NoError(t, compiler.jobManager.AddJob(job))
@@ -146,7 +146,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	job := &Job{Name: "custom", steps: jobsteps.New([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v2\n"})}
+	job := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v2\n"}, nil)}
 	require.NoError(t, extractCustomJobCoreProperties(job, job.Name, map[string]any{
 		"permissions": map[string]any{"all": "read"},
 	}))
@@ -161,7 +161,7 @@ func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
 func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	job := &Job{Name: "plain", Permissions: tokenperms.NewEmpty(), steps: jobsteps.New([]string{`      - run: |
+	job := &Job{Name: "plain", Permissions: tokenperms.NewEmpty(), steps: jobsteps.LegacyText([]string{`      - run: |
           id: create-token
           env:
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -169,7 +169,7 @@ func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
           GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
       - id: create-token-other
         run: echo not a mint
-`})}
+`}, nil)}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	before := strings.Join(job.stepFragments(), "")
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
@@ -210,11 +210,11 @@ func TestCreateTokenIDRequiresTrustedAction(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 
-			job := &Job{Name: "agent", steps: jobsteps.New([]string{tt.step + `      - name: Start MCP Gateway
+			job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{tt.step + `      - name: Start MCP Gateway
         id: start-mcp-gateway
         env:
           GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-`})}
+`}, nil)}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 			before := strings.Join(job.stepFragments(), "")
 			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
@@ -238,9 +238,9 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 
-			tt.job.steps.Append(`      - id: create-token
+			tt.job.steps.Append(jobsteps.LegacyText([]string{`      - id: create-token
         uses: actions/create-github-app-token@v2
-`)
+`}, nil))
 			require.NoError(t, compiler.jobManager.AddJob(tt.job))
 			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(tt.data))
 			assert.NotContains(t, tt.job.Permissions.RenderToYAML(), "id-token: write")
@@ -266,7 +266,7 @@ func TestFederatedAppTokenOIDCRestrictions(t *testing.T) {
 				Name:                "safe_outputs",
 				Permissions:         tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite}),
 				AuthoredPermissions: authored,
-				steps:               jobsteps.New([]string{federatedAppTokenStep(t)}),
+				steps:               jobsteps.LegacyText([]string{federatedAppTokenStep(t)}, nil),
 			}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 			require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{}), tt.wantErr)
@@ -279,7 +279,7 @@ func TestFederatedAppTokenHonorsGlobalSafeOutputOIDCDenial(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	job := &Job{
 		Name:  "agent",
-		steps: jobsteps.New([]string{federatedAppTokenStep(t)}),
+		steps: jobsteps.LegacyText([]string{federatedAppTokenStep(t)}, nil),
 	}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	data := &WorkflowData{
@@ -294,7 +294,7 @@ func TestFederatedAppTokenHonorsGlobalSafeOutputOIDCDenial(t *testing.T) {
 func TestFederatedAppTokenPreservesInheritedPermissions(t *testing.T) {
 	t.Run("omitted permissions inherit", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
-		job := &Job{Name: "safe_outputs", steps: jobsteps.New([]string{federatedAppTokenStep(t)})}
+		job := &Job{Name: "safe_outputs", steps: jobsteps.LegacyText([]string{federatedAppTokenStep(t)}, nil)}
 		require.NoError(t, compiler.jobManager.AddJob(job))
 		data := &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionContents: PermissionRead,
@@ -311,7 +311,7 @@ func TestFederatedAppTokenPreservesInheritedPermissions(t *testing.T) {
 			Name:                "safe_outputs",
 			Permissions:         empty.Clone(),
 			AuthoredPermissions: empty,
-			steps:               jobsteps.New([]string{federatedAppTokenStep(t)}),
+			steps:               jobsteps.LegacyText([]string{federatedAppTokenStep(t)}, nil),
 		}
 		require.NoError(t, compiler.jobManager.AddJob(job))
 		data := &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
@@ -335,15 +335,15 @@ func TestFederatedAppTokenRequiresAgentSandboxOIDCExclusion(t *testing.T) {
 
 func TestFederatedAppTokenRecognizedWithCachedVersion(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.actionCache = actioncache.NewActionCache("")
-	compiler.actionResolver = actioncache.NewActionResolver(compiler.actionCache)
-	compiler.actionCache.Set(appTokenAction, "v998.0.0", strings.Repeat("a", 40))
+	compiler.settings.actionCache = actioncache.NewActionCache("")
+	compiler.settings.actionResolver = actioncache.NewActionResolver(compiler.settings.actionCache)
+	compiler.settings.actionCache.Set(appTokenAction, "v998.0.0", strings.Repeat("a", 40))
 	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
 	first := strings.Join(compiler.buildActivationAppTokenMintStep(app, nil), "")
 	require.Contains(t, first, strings.Repeat("a", 40))
 
 	// A version cached between jobs must not split the mints from their check.
-	compiler.actionCache.Set(appTokenAction, "v999.0.0", strings.Repeat("b", 40))
+	compiler.settings.actionCache.Set(appTokenAction, "v999.0.0", strings.Repeat("b", 40))
 	second := strings.Join(compiler.buildDailyAICAppTokenMintStep(app), "")
 	store := RepoMemoryEntry{ID: "default", GitHubApp: app}
 	repoJob, err := compiler.buildPushRepoMemoryJob(&WorkflowData{
@@ -359,7 +359,7 @@ func TestFederatedAppTokenRecognizedWithCachedVersion(t *testing.T) {
 
 	for name, step := range map[string]string{"first": first, "second": second, "bundled": federatedAppTokenStep(t)} {
 		jobs := NewJobManager()
-		job := &Job{Name: name, steps: jobsteps.New([]string{step})}
+		job := &Job{Name: name, steps: jobsteps.LegacyText([]string{step}, nil)}
 		require.NoError(t, jobs.AddJob(job))
 		require.NoError(t, jobs.wireCreateTokenJobs(nil, compiler.federatedAppTokenPin()))
 		level, _ := job.ensurePermissions().Get(PermissionIdToken)
@@ -382,9 +382,10 @@ func TestAppendedTokenBindingCannotRetargetEarlierStep(t *testing.T) {
 	const fallback = "${{ secrets.GITHUB_TOKEN }}"
 	const consumer = "      - run: echo ok\n        env:\n          GH_TOKEN: " + fallback + "\n"
 	steps := []string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n", consumer}
-	job := &Job{Name: "custom", steps: jobsteps.New(steps)}
-	field := testFallback(t, steps, 1, fallback)
-	job.steps.AppendWithTokens(consumer, tokenFields{field})
+	job := &Job{Name: "custom", steps: jobsteps.LegacyText(steps, nil)}
+	appended := []string{consumer}
+	field := testFallback(t, appended, 0, fallback)
+	job.steps.Append(jobsteps.LegacyText(appended, &jobsteps.Legacy{Tokens: tokenFields{field}}))
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, jobs.wireCreateTokenJobs(nil))
@@ -394,11 +395,11 @@ func TestAppendedTokenBindingCannotRetargetEarlierStep(t *testing.T) {
 func TestCreateTokenManifestKeepsExplicitCredential(t *testing.T) {
 	fallback := resolveSafeOutputGitHubToken("")
 	cm := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/other", Path: "./other", GitHubToken: fallback}})
-	job := &Job{Name: "safe_outputs", steps: jobsteps.New([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n"})}
+	job := &Job{Name: "safe_outputs", steps: jobsteps.LegacyText([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n"}, nil)}
 	var fields tokenFields
 	manifest := cm.checkoutManifestStep(getActionPin, &fields, jobsteps.TokenPosition{})
 	require.Len(t, manifest, 1)
-	job.steps.AppendWithTokens(manifest[0], fields)
+	job.steps.Append(jobsteps.LegacyText([]string{manifest[0]}, &jobsteps.Legacy{Tokens: fields}))
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, jobs.wireCreateTokenJobs(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: fallback}}))
@@ -427,12 +428,12 @@ func TestCreateTokenGatewayKeepsExplicitCredentials(t *testing.T) {
 		job := &Job{Name: "agent"}
 		var fields tokenFields
 		fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&out, env, nil, nil, nil, "", data)
-		job.steps.AppendWithTokens(out.String(), fields)
+		job.steps.Append(jobsteps.LegacyText([]string{out.String()}, &jobsteps.Legacy{Tokens: fields}))
 		jobs := NewJobManager()
 		require.NoError(t, jobs.AddJob(job))
 		require.NoError(t, jobs.wireCreateTokenJobs(data))
-		assert.Contains(t, job.stepFragments()[0], "GH_AW_GITHUB_TOKEN: "+explicit)
-		assert.Contains(t, job.stepFragments()[0], "GITHUB_MCP_SERVER_TOKEN: "+want)
+		assert.Contains(t, job.stepFragments()[1], "GH_AW_GITHUB_TOKEN: "+explicit)
+		assert.Contains(t, job.stepFragments()[1], "GITHUB_MCP_SERVER_TOKEN: "+want)
 	}
 }
 
@@ -447,7 +448,7 @@ func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
         env:
 `)
 	fields := writeSecretRedactionEnvironment(&step, []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"}, nil)
-	job := &Job{Name: "agent", steps: jobsteps.NewWithTokens([]string{step.String()}, fields)}
+	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{step.String()}, &jobsteps.Legacy{Tokens: fields})}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	content := strings.Join(job.stepFragments(), "")

@@ -15,7 +15,7 @@ import (
 
 func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -58,7 +58,7 @@ func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 
 func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	engine, err := compiler.engineRegistry.GetEngine("copilot")
+	engine, err := compiler.engines.engineRegistry.GetEngine("copilot")
 	require.NoError(t, err)
 	for _, data := range []*WorkflowData{
 		{Skills: testSkills("skills/review")},
@@ -71,7 +71,7 @@ func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 
 func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 	data := &WorkflowData{
 		DisplayName:    "inline-skills-workflow",
 		Triggers:       TriggerSummary{YAML: "\"on\":\n  workflow_dispatch:"},
@@ -88,7 +88,7 @@ func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 
 func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -125,7 +125,7 @@ func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 
 func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -146,7 +146,7 @@ func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 
 func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -167,7 +167,7 @@ func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T)
 
 func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -201,7 +201,7 @@ func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *test
 
 func TestBuildActivationJob_NoSkillsStepsWhenSkillsAbsent(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "no-skills-workflow",

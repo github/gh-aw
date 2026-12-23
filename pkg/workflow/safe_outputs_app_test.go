@@ -156,9 +156,9 @@ func TestGeneratedAppTokenPostJobRevocation(t *testing.T) {
 		name  string
 		steps []string
 	}{
-		{"runtime", compiler.buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
-		{"activation", compiler.buildActivationAppTokenMintStep(app, permissions)},
-		{"daily-aic", compiler.buildDailyAICAppTokenMintStep(app)},
+		{"runtime", compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
+		{"activation", compiler.standaloneSteps().buildActivationAppTokenMintStep(app, permissions)},
+		{"daily-aic", compiler.standaloneSteps().buildDailyAICAppTokenMintStep(app)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			output := strings.Join(tc.steps, "")
@@ -1338,7 +1338,7 @@ Test workflow.
 
 	assert.False(t, safeOutputsGlobalAppTokenMinted(workflowData.SafeOutputs),
 		"Staged handlers must not trigger global GitHub App token minting")
-	assert.Empty(t, compiler.standaloneSteps().buildPreambleTokenSteps(workflowData, map[string]string{}),
+	assert.Empty(t, compiler.standaloneSteps().buildPreambleTokenSteps(new(appTokenOrigins), workflowData, map[string]string{}),
 		"No preamble token steps should be built when all handlers are staged")
 
 	lockContent, _, _, err := compiler.generateYAML(workflowData, testFile)

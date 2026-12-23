@@ -630,7 +630,6 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash scripts/check-compiler-parity_test.sh
 	bash scripts/check-cgo-cjs-workflow-purity_test.sh
 	bash scripts/update-release-pins_test.sh
-	bash scripts/upgrade-downstream-repos_test.sh
 	bash scripts/resolve-copilot-manifest-sha_test.sh
 	bash scripts/update-copilot-version_test.sh
 	bash scripts/check-go-toolchain_test.sh
@@ -1066,7 +1065,7 @@ golint-custom-slow:
 # Keep golint-custom unchanged for cleanup runs that need every analyzer.
 .PHONY: golint-custom-ci
 golint-custom-ci:
-	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=all LINTER_FLAGS="-errstringmatch -panicinlibrarycode -manualmutexunlock -osexitinlibrary -regexpcompileinfunction -fprintlnsprintf -strconvparseignorederror -jsonmarshalignoredeerror -fmterrorfnoverbs -httpnoctx -httprespbodyclose -httpstatuscode -timeafterleak -errortypeassertion -execcommandwithoutcontext -sprintfint -stringsindexcontains -stringscountcontains -bytesbufferstring -mapclearloop -mapdeletecheck -sprintfbool -appendoneelement -timenowsub -stringsjoinone -writebytestring -lenstringsplit -stringreplaceminusone -osgetenvlibrary -ossetenvlibrary -stringsindexhasprefix -contextcancelnotdeferred -ctxbackground -wgdonenotdeferred -trimleftright -walkfuncerrshadow -uncheckedflushreturn -bytescomparestring -nilctxpassed -stringbytesroundtrip -fileclosenotdeferred -timesleepnocontext -sprintferrorsnew -globwalkignorederror -appendbytestring -slicemakezerolength -sortslice -deferinloop -regexpdynamicpattern -generatedyamlheredoc -rawloginlib -logfatallibrary -uncheckedtypeassertion -tolowerequalfold -ioutildeprecated -goroutinemissingrecover -consolestderr -test=false"
+	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=all LINTER_FLAGS="-errstringmatch -panicinlibrarycode -manualmutexunlock -osexitinlibrary -regexpcompileinfunction -fprintlnsprintf -strconvparseignorederror -jsonmarshalignoredeerror -fmterrorfnoverbs -httpnoctx -httprespbodyclose -httpstatuscode -timeafterleak -errortypeassertion -execcommandwithoutcontext -sprintfint -stringsindexcontains -stringscountcontains -bytesbufferstring -mapclearloop -mapdeletecheck -sprintfbool -appendoneelement -timenowsub -stringsjoinone -writebytestring -lenstringsplit -stringreplaceminusone -osgetenvlibrary -ossetenvlibrary -stringsindexhasprefix -contextcancelnotdeferred -ctxbackground -wgdonenotdeferred -trimleftright -walkfuncerrshadow -uncheckedflushreturn -bytescomparestring -nilctxpassed -stringbytesroundtrip -fileclosenotdeferred -timesleepnocontext -sprintferrorsnew -globwalkignorederror -appendbytestring -slicemakezerolength -sortslice -deferinloop -regexpdynamicpattern -generatedyamlheredoc -stepyaml -rawloginlib -logfatallibrary -uncheckedtypeassertion -tolowerequalfold -ioutildeprecated -goroutinemissingrecover -consolestderr -test=false"
 
 # Run incremental linter (only changed files since BASE_REF)
 # This provides 50-75% faster linting on PRs by only checking changed files
@@ -1351,8 +1350,23 @@ shellcheck-setup-sh:
 	fi
 
 # Validate all project files
+.PHONY: check-stepyaml-exceptions lint-stepyaml
+check-stepyaml-exceptions:
+	@set -e; lists="pkg/linters/stepyaml/steps.txt pkg/linters/stepyaml/jobs.txt"; \
+	for base in HEAD "$(BASE_REF)"; do \
+		changes=$$(git diff --diff-filter=M --numstat "$$base" -- $$lists); \
+		printf '%s\n' "$$changes" | awk 'NF && $$1 != 0 { print "Remove new YAML exceptions from " $$3; exit 1 }'; \
+	done; \
+	files=$$(awk 'NF != 4 { print "Invalid YAML exception: " $$0 > "/dev/stderr"; exit 1 } !seen[$$2]++ { print $$2 }' $$lists); \
+	for file in $$files; do \
+		test -f "pkg/workflow/$$file" || { echo "Remove stale YAML exceptions for $$file"; exit 1; }; \
+	done
+
+lint-stepyaml: check-stepyaml-exceptions
+	@$(MAKE) golint-custom LINTER_FLAGS="-stepyaml -test=false" LINTER_PACKAGES=./pkg/workflow/...
+
 .PHONY: lint
-lint: check-stale-lock-files check-skill-file-paths check-instruction-prefixes fmt-check fmt-check-json lint-cjs golint validate-model-alias-chains lint-action-sh shellcheck-setup-sh check-stale-schema-binary check-otel-attributes
+lint: check-stale-lock-files check-skill-file-paths check-instruction-prefixes fmt-check fmt-check-json lint-cjs golint lint-stepyaml validate-model-alias-chains lint-action-sh shellcheck-setup-sh check-stale-schema-binary check-otel-attributes
 	@echo "✓ All validations passed"
 
 # Install the binary locally
@@ -1530,7 +1544,39 @@ deploy-split-workflow-health: build
 
 .PHONY: upgrade-downstream-repos
 upgrade-downstream-repos:
-	@bash scripts/upgrade-downstream-repos.sh
+	@bash -e -o pipefail -c '\
+		: "$${GH_TOKEN:?Export GH_TOKEN with your operator token before running this target.}"; \
+		work_dir=$$(mktemp -d "$${TMPDIR:-/tmp}/gh-aw-downstream.XXXXXX"); \
+		trap '\''rm -rf -- "$$work_dir"'\'' EXIT; \
+		export GH_CONFIG_DIR="$$work_dir/gh-config" GH_HOST=github.com GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0; \
+		unset GH_REPO; \
+		tag=$$(gh api --paginate --slurp "repos/github/gh-aw/releases?per_page=100" | \
+			jq -er '\''[.[][] | select(.draft == false and .prerelease == true and .published_at != null)] | max_by(.published_at) | .tag_name'\'') || { \
+			echo "No published gh-aw prerelease found." >&2; exit 1; \
+		}; \
+		[[ "$$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$$ ]] || { \
+			echo "Invalid prerelease tag: $$tag" >&2; exit 1; \
+		}; \
+		mkdir -p "$$work_dir/home" "$$GH_CONFIG_DIR"; \
+		HOME="$$work_dir/home" GH_TOKEN= INPUT_VERSION= GITHUB_OUTPUT= bash ./install-gh-aw.sh "$$tag"; \
+		binary="$$work_dir/home/.local/share/gh/extensions/gh-aw/gh-aw"; \
+		if [[ ! -x "$$binary" ]]; then binary="$$binary.exe"; fi; \
+		[[ -x "$$binary" ]] || { echo "Installed gh-aw binary not found." >&2; exit 1; }; \
+		count=$${GIT_CONFIG_COUNT:-0}; \
+		[[ "$$count" =~ ^[0-9]{1,9}$$ ]] || { echo "Invalid GIT_CONFIG_COUNT." >&2; exit 1; }; \
+		count=$$((10#$$count)); \
+		export "GIT_CONFIG_KEY_$$count=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$$count="; \
+		count=$$((count + 1)); \
+		export "GIT_CONFIG_KEY_$$count=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$$count=!gh auth git-credential"; \
+		export GIT_CONFIG_COUNT=$$((count + 1)); \
+		git init -q "$$work_dir/rollout"; \
+		cd "$$work_dir/rollout"; \
+		failed=(); \
+		for repo in gh-aw-test gh-aw-security gh-aw-wizard gh-aw-workshop repotown cracktro gh-cao; do \
+			"$$binary" upgrade --repo "githubnext/$$repo" --skip-extension-upgrade --yes --create-pull-request --auto-merge || \
+				failed+=("githubnext/$$repo"); \
+		done; \
+		if (( $${#failed[@]} )); then printf "Upgrade failed for: %s\n" "$${failed[*]}" >&2; exit 1; fi'
 
 # Compile workflows under pkg/cli/workflows
 .PHONY: compile-cli-workflows
@@ -1659,7 +1705,7 @@ help:
 	@echo "  build            - Build the binary for current platform"
 	@echo "  build-awmg       - Build the awmg (MCP gateway) binary for current platform"
 	@echo "  build-all        - Build binaries for all platforms (gh-aw and awmg)"
-	@echo "  upgrade-downstream-repos - Open prerelease upgrade PRs (GH_TOKEN; RECOVER_FAILED_UPGRADES=1 for draft PRs and repair tasks on compile failure)"
+	@echo "  upgrade-downstream-repos - Open prerelease upgrade PRs (requires GH_TOKEN)"
 	@echo "  test             - Run Go tests (unit + integration)"
 	@echo "  test-unit        - Run impacted Go unit tests first (~$(TEST_UNIT_MAX_SECONDS)s budget); set TEST_UNIT_RUN_FULL=1 for full suite"
 	@echo "  test-unit-all    - Run full Go unit test suite"

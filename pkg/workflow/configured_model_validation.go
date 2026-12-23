@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, markdownPath string) {
+func (c *resolver) warnCopilotIntegrationModelAvailability(data *WorkflowData, markdownPath string) {
 	if data == nil || data.Engine == nil || data.Engine.ID != "copilot" ||
 		NewCopilotEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub ||
 		data.Engine.Env[constants.CopilotProviderBaseURL] != "" {
@@ -29,7 +29,7 @@ func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, m
 		formatCompilerMessage(markdownPath, "warning", message)))
 }
 
-func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdownPath string) {
+func (c *resolver) warnCodexCopilotModelCompatibility(data *WorkflowData, markdownPath string) {
 	if data == nil || data.Engine == nil ||
 		data.Engine.ID != string(constants.CodexEngine) {
 		return
@@ -108,7 +108,7 @@ func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) b
 // warnEngineCannotResolveModelAlias warns when an engine that does not run the shared
 // "resolve configured model" step (Gemini and declarative engines) is given a gh-aw
 // alias: the alias would reach the engine's CLI unchanged.
-func (c *Compiler) warnEngineCannotResolveModelAlias(data *WorkflowData, markdownPath string) {
+func (c *resolver) warnEngineCannotResolveModelAlias(data *WorkflowData, markdownPath string) {
 	if data == nil || data.Engine == nil {
 		return
 	}
@@ -141,7 +141,7 @@ func isCodexCompatibleModel(model string) bool {
 	}
 }
 
-func (c *Compiler) warnUnknownConfiguredModels(data *WorkflowData, markdownPath string) {
+func (c *resolver) warnUnknownConfiguredModels(data *WorkflowData, markdownPath string) {
 	if c.configuredModelValidator == nil {
 		return
 	}
@@ -154,7 +154,7 @@ func (c *Compiler) warnUnknownConfiguredModels(data *WorkflowData, markdownPath 
 // warnClaudeCopilotSettingsOverride warns when a Claude-on-Copilot workflow passes its
 // own --settings in engine.args, because gh-aw then keeps that value and does not add
 // the Copilot model-id map (modelOverrides) for Claude Code.
-func (c *Compiler) warnClaudeCopilotSettingsOverride(data *WorkflowData, markdownPath string) {
+func (c *resolver) warnClaudeCopilotSettingsOverride(data *WorkflowData, markdownPath string) {
 	if data == nil {
 		return
 	}
@@ -167,7 +167,7 @@ func (c *Compiler) warnClaudeCopilotSettingsOverride(data *WorkflowData, markdow
 // counterpart of warnClaudeCopilotSettingsOverride. It runs once safe-outputs are parsed
 // and resolves the detection model as the detection job does, so an inherited copilot/
 // model selects Copilot inference for the detection engine too.
-func (c *compilerInputs) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowData, markdownPath string) {
+func (c *compilation) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowData, markdownPath string) {
 	if data == nil || !IsDetectionJobEnabled(data.SafeOutputs) {
 		return
 	}
@@ -176,10 +176,10 @@ func (c *compilerInputs) warnClaudeCopilotDetectionSettingsOverride(data *Workfl
 		return
 	}
 	detectionData := &WorkflowData{Engine: td, Model: resolveThreatDetectionModel(data, td.ID, NewClaudeEngine())}
-	c.warnClaudeCopilotSettingsArgs("safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
+	c.settings.warnClaudeCopilotSettingsArgs("safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
 }
 
-func (c *compilerInputs) warnClaudeCopilotSettingsArgs(field string, data *WorkflowData, markdownPath string) {
+func (c *operation) warnClaudeCopilotSettingsArgs(field string, data *WorkflowData, markdownPath string) {
 	if data.Engine == nil || !claudeArgsHaveSettings(data.Engine.Args) || !claudeUsesCopilotInference(data) {
 		return
 	}

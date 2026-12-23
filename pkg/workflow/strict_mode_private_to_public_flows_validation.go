@@ -11,7 +11,7 @@ import (
 // tools.github.private-to-public-flows. Strict mode rejects the setting;
 // non-strict mode warns because workflow logs are public and agents may expose
 // private data through public destinations.
-func (c *compilerInputs) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData) error {
+func (c *compilation) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
@@ -21,7 +21,7 @@ func (c *compilerInputs) validatePrivateToPublicFlowsPolicy(workflowData *Workfl
 	}
 
 	const reason = "private-to-public flows can expose private data through public action logs or public destinations used by the agent"
-	if c.workflowStrict(workflowData) {
+	if c.settings.workflowStrict(workflowData) {
 		return NewValidationError(
 			"tools.github.private-to-public-flows",
 			fmt.Sprintf("%v", value),
@@ -30,7 +30,7 @@ func (c *compilerInputs) validatePrivateToPublicFlowsPolicy(workflowData *Workfl
 		)
 	}
 
-	c.emitCountedWarning(console.FormatWarningMessage(
+	c.settings.emitCountedWarning(console.FormatWarningMessage(
 		"tools.github.private-to-public-flows is enabled; " + reason + ". Remove this setting to keep private data isolated.",
 	))
 	return nil

@@ -292,7 +292,7 @@ func TestBuildActionSteps(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildActionSteps(data)
+	steps, err := compiler.standaloneSteps().buildActionSteps(data)
 	require.NoError(t, err)
 	require.NotEmpty(t, steps, "Should generate steps")
 
@@ -322,7 +322,7 @@ func TestBuildActionStepsFallbackPayload(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildActionSteps(data)
+	steps, err := compiler.standaloneSteps().buildActionSteps(data)
 	require.NoError(t, err)
 	require.NotEmpty(t, steps, "Should generate steps even without inputs")
 
@@ -341,10 +341,10 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 
 	data := &WorkflowData{}
 	compiler := newJobBuilderCompiler()
-	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/script@v1"}
+	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/script@v1"}
 	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
-	compiler.actionCache = cache
-	compiler.actionResolver = actioncache.NewActionResolver(cache)
+	compiler.settings.actionCache = cache
+	compiler.settings.actionResolver = actioncache.NewActionResolver(cache)
 
 	err := compiler.fetchAndParseActionYAML("mapped-tool", config, "workflow.md", data)
 	require.NoError(t, err)
@@ -358,10 +358,10 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	fakeGHBin(t, "echo "+contents)
 	cache := actioncache.NewActionCache(t.TempDir())
 	compiler := newJobBuilderCompiler()
-	compiler.actionCache = cache
-	compiler.actionResolver = actioncache.NewActionResolver(cache)
+	compiler.settings.actionCache = cache
+	compiler.settings.actionResolver = actioncache.NewActionResolver(cache)
 
-	compiler.ghesArtifactCompat = true
+	compiler.settings.ghesArtifactCompat = true
 	config := &SafeOutputActionConfig{Uses: "actions/upload-artifact@v7.0.2"}
 	require.NoError(t, compiler.fetchAndParseActionYAML("upload", config, "workflow.md", &WorkflowData{}))
 	require.Equal(t, "Fetched action", config.ActionDescription)
@@ -371,7 +371,7 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	require.NotEmpty(t, overrideSHA)
 	version, _ := actioncache.ResolveAdvisoryActionVersion("actions/upload-artifact", overrideSHA, "v3.2.2", cache)
 	assert.Equal(t, "v3.2.2", version, "GHES metadata must not mask its trusted advisory version")
-	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), "actions/upload-artifact@"+overrideSHA)
+	assert.Contains(t, compiler.settings.actionResolver.GetUsedCacheKeys(), "actions/upload-artifact@"+overrideSHA)
 
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	cache.SetActionMetadata("internal/tools", "v1", sha, &actioncache.ActionYAMLFile{
@@ -379,7 +379,7 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	})
 	cache.Set("internal/tools/nested", "v1", sha)
 	data := &WorkflowData{}
-	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/tools/nested@v1"}
+	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "internal/tools/nested@v1"}
 	config = &SafeOutputActionConfig{Uses: "actions/source@v1"}
 	require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", data))
 	assert.Contains(t, config.Inputs, "title")
@@ -401,18 +401,18 @@ func TestFetchAndParseActionYAMLRefreshesUsedNestedMetadata(t *testing.T) {
 	cache := actioncache.NewActionCache(t.TempDir())
 	require.True(t, cache.SetActionMetadata(nested, oldSHA, oldSHA, &actioncache.ActionYAMLFile{Description: "Old schema"}))
 	compiler := newJobBuilderCompiler()
-	compiler.actionCache = cache
+	compiler.settings.actionCache = cache
 	for attempt := range 2 {
 		if attempt == 1 {
 			fakeGHBin(t, "exit 1")
 		}
-		compiler.actionResolver = actioncache.NewActionResolver(cache)
+		compiler.settings.actionResolver = actioncache.NewActionResolver(cache)
 		config := &SafeOutputActionConfig{Uses: nested + "@" + version}
 		require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", &WorkflowData{}))
 		assert.Equal(t, "New schema", config.ActionDescription)
-		assert.Equal(t, 1-attempt, PruneOrphanedEntries(cache, compiler.actionResolver.GetUsedCacheKeys()))
+		assert.Equal(t, 1-attempt, PruneOrphanedEntries(cache, compiler.settings.actionResolver.GetUsedCacheKeys()))
 	}
-	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), nested+"@"+newSHA)
+	assert.Contains(t, compiler.settings.actionResolver.GetUsedCacheKeys(), nested+"@"+newSHA)
 	entry, _ := cache.GetEntry(nested + "@" + newSHA)
 	assert.Equal(t, "New schema", entry.ActionDescription)
 	_, found := cache.Get(nested, version)
@@ -429,7 +429,7 @@ func TestBuildActionStepsEmpty(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	steps, err := compiler.buildActionSteps(data)
+	steps, err := compiler.standaloneSteps().buildActionSteps(data)
 	require.NoError(t, err)
 	assert.Nil(t, steps, "Should return nil for empty actions")
 }
@@ -599,7 +599,7 @@ func TestBuildActionStepsWithEnv(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildActionSteps(data)
+	steps, err := compiler.standaloneSteps().buildActionSteps(data)
 	require.NoError(t, err)
 	require.NotEmpty(t, steps, "Should generate steps")
 
@@ -630,7 +630,7 @@ func TestBuildActionStepsNoEnv(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildActionSteps(data)
+	steps, err := compiler.standaloneSteps().buildActionSteps(data)
 	require.NoError(t, err)
 	fullYAML := strings.Join(steps, "")
 	assert.NotContains(t, fullYAML, "env:", "Should not have env block when Env is nil/empty")
@@ -703,7 +703,7 @@ func TestBuildActionStepsSkipsGitHubExpressionDefaultInputs(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildActionSteps(data)
+	steps, err := compiler.standaloneSteps().buildActionSteps(data)
 	require.NoError(t, err)
 	fullYAML := strings.Join(steps, "")
 

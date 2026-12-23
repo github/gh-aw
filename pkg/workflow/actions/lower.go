@@ -162,6 +162,8 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 	}
 	fields := make(map[string]any)
 	switch value := step.(type) {
+	case IndexedStep:
+		return nil, errInvalidStep
 	case RunStep:
 		if value.Run == "" {
 			return nil, errors.New("run step requires a nonempty script")
@@ -189,7 +191,7 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 			fields["with"] = with
 		}
 	case RawStep:
-		if err := validateRawStep(value.Fields); err != nil {
+		if err := ValidateRawStep(value.Fields); err != nil {
 			return nil, err
 		}
 		return maps.Clone(value.Fields), nil

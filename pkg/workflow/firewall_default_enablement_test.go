@@ -443,7 +443,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 			Firewall: nil,
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err == nil {
 			t.Error("Expected error in strict mode when firewall is not enabled")
 		}
@@ -462,7 +462,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 			Firewall:          nil,
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error when allowed is wildcard, got: %v", err)
 		}
@@ -479,7 +479,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error when firewall is enabled, got: %v", err)
 		}
@@ -494,7 +494,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 			Firewall:          nil,
 		}
 
-		err := compiler.validateStrictFirewall("claude", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "claude", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error for non-copilot engine, got: %v", err)
 		}
@@ -515,7 +515,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 			},
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, sandboxConfig)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, sandboxConfig)
 		if err == nil {
 			t.Error("Expected error when sandbox.agent is false in strict mode for copilot")
 		}
@@ -541,7 +541,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 		}
 
 		// All engines should refuse sandbox.agent: false in strict mode
-		err := compiler.validateStrictFirewall("claude", networkPerms, sandboxConfig)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "claude", networkPerms, sandboxConfig)
 		if err == nil {
 			t.Error("Expected error for non-copilot engine with sandbox.agent: false in strict mode")
 		}
@@ -564,7 +564,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 			Type: SandboxTypeAWF,
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, sandboxConfig)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, sandboxConfig)
 		if err != nil {
 			t.Errorf("Expected no error when SRT is enabled, got: %v", err)
 		}
@@ -579,7 +579,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 			Firewall:          nil,
 		}
 
-		err := compiler.validateStrictFirewall("copilot", networkPerms, nil)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, nil)
 		if err != nil {
 			t.Errorf("Expected no error in non-strict mode, got: %v", err)
 		}
@@ -602,7 +602,7 @@ func TestStrictModeFirewallValidation(t *testing.T) {
 
 		// Even in non-strict mode, sandbox.agent: false should be rejected by validation
 		// (validateStrictFirewall only runs in strict mode, but validateSandboxConfig runs always)
-		err := compiler.validateStrictFirewall("copilot", networkPerms, sandboxConfig)
+		err := compiler.validateStrictFirewall(compiler.effectiveStrictMode(), "copilot", networkPerms, sandboxConfig)
 		// validateStrictFirewall only runs in strict mode, so it passes here
 		// The actual rejection happens in validateSandboxConfig
 		if err != nil {

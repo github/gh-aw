@@ -50,12 +50,12 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 		return fmt.Errorf("activation Markdown metadata exceeds the %d-byte limit; reduce the workflow's agent metadata", maxActivationMetadataBytes)
 	}
 	var chunks jobsteps.Slot
-	var env string
+	var env jobsteps.EnvEntry
 	if len(payload) <= activationMetadataChunkSize {
-		env = "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
+		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: "'" + payload + "'"}
 	} else {
 		// Keep both run strings and environment entries below runner limits.
-		env = "          GH_AW_INFO_MARKDOWN_METADATA_FILE: " + activationMetadataFile + "\n"
+		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA_FILE", Value: activationMetadataFile}
 		// Chunks precede even setup, with shell before run in existing locks.
 		chunks = jobsteps.Slot{Name: "activation-metadata-chunks", FieldOrder: []string{"name", "shell", "run"}}
 		for offset := 0; offset < len(payload); offset += activationMetadataChunkSize {
@@ -147,7 +147,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	c.disableDryRunPushJobs(jobs)
 	c.disableDryRunCustomJobs(jobs, data)
 
-	if err := jobs.applyEnvironmentOverride(c.environmentOverride); err != nil {
+	if err := jobs.applyEnvironmentOverride(c.settings.environmentOverride); err != nil {
 		return nil, err
 	}
 
@@ -178,6 +178,10 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	}
 
 	if err := c.finalizeAdaptiveRoutingMaxRunTime(jobs, data); err != nil {
+		return nil, err
+	}
+
+	if err := jobs.validateWindowsStepEnvironments(); err != nil {
 		return nil, err
 	}
 
@@ -225,7 +229,7 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	yaml.WriteString("\n\n")
 }
 
-func (c *compilation) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) checkoutPositions {
+func (c *compilation) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) (checkoutPositions, error) {
 	c.compileState.jobBodyRenderCount++
 	// Add env section if present
 	if data.Env.YAML != "" {
@@ -255,7 +259,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 	adaptiveActive := c.needsRoutingHash()
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
-		cache := c.getSharedImportCache()
+		cache := c.settings.getSharedImportCache()
 
 		frontmatter, body := data.Document.FrontmatterYAML, data.Document.RawMarkdown
 		if doc := data.Document.Source; doc != nil {
@@ -281,10 +285,10 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 
 		hash, err := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, c.workflowReads.readHashFile)
+				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, c.settings.workflowReads.readHashFile)
 			},
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, c.workflowReads.readHashFile)
+				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, c.settings.workflowReads.readHashFile)
 			},
 		)
 		if err != nil {
@@ -314,7 +318,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 				data.Document.RoutingHashImports,
 				baseDir,
 				cache,
-				c.workflowReads.readHashFile,
+				c.settings.workflowReads.readHashFile,
 			)
 			if rErr != nil {
 				return workflowHashes{}, fmt.Errorf("workflow YAML generation requires a stable routing generation hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, rErr)
@@ -327,7 +331,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 		// by the frontmatter hash. This enables stale-check: full detection.
 		bHash, bErr := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, c.workflowReads.readHashFile)
+				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, c.settings.workflowReads.readHashFile)
 			},
 			func() (string, error) {
 				return parser.ComputeBodyHashFromFile(markdownPath)
@@ -417,7 +421,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		return nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 
-	repoConfig, err := c.loadRepoConfig()
+	repoConfig, err := c.settings.loadRepoConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -452,8 +456,8 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies
-	if c.split {
-		if c.ghesArtifactCompat {
+	if c.settings.split {
+		if c.settings.ghesArtifactCompat {
 			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); compile with --split=false")
 		}
 		renderData, err = prepareSplitWorkflow(renderData)
@@ -470,20 +474,13 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	if err := jobs.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return nil, err
 	}
-	if c.lint {
-		for _, job := range jobs.ordered {
-			if err := job.steps.IndexCheckoutOrigins(job.Name); err != nil {
-				return nil, err
-			}
-		}
-	}
 	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, renderData, c.pinServices())
 	if err != nil {
 		return nil, err
 	}
 
 	var split *splitPlan
-	if c.split {
+	if c.settings.split {
 		split, err = planSplitJobs(jobs)
 		if err != nil {
 			return nil, err
@@ -491,19 +488,23 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
-	checkouts := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
-	effects := c.dryRunEffects()
+	checkouts, err := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
+	if err != nil {
+		return nil, err
+	}
+	effects := c.settings.dryRunEffects()
 	return &yamlFinalization{
 		split: split,
 		data:  renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
 		checkouts:      checkouts,
+		appTokens:      jobs.appTokenOrigins(),
 		inventory:      c.compileState.headerInventory(renderData, *fullMetadata),
 		header:         c.headerInputs(renderData),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
 		stripTelemetry: effects.StripTelemetry,
-		readOnlyCache:  effects.ReadOnlyCacheMode && !c.ghesArtifactCompat,
-		trial:          c.trialMode,
+		readOnlyCache:  effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,
+		trial:          c.settings.trialMode,
 		pins:           c.finalPinContext(),
 	}, nil
 }
@@ -537,6 +538,7 @@ type yamlFinalization struct {
 	trial          bool
 	pins           *actionpins.PinContext
 	checkouts      checkoutPositions
+	appTokens      appTokenOrigins
 }
 
 func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []string, error) {
@@ -551,7 +553,7 @@ func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []
 		doc.prependHeader,
 		doc.adjustTrialMode,
 		doc.rewriteRunnerTemp,
-		doc.documentPermissions,
+		doc.formatWorkflow,
 		doc.normalizeWhitespace,
 	} {
 		if err := pass(); err != nil {
@@ -677,13 +679,18 @@ func (doc *yamlFinalization) rewriteRunnerTemp() error {
 	return nil
 }
 
-func (doc *yamlFinalization) documentPermissions() error {
-	documentedYAML, err := documentPermissionComments(doc.content, doc.frontmatter)
+func (doc *yamlFinalization) formatWorkflow() error {
+	documentedYAML, err := formatWorkflow(doc.content, doc.frontmatter)
 	if err != nil {
+		// As before, permission annotation is best-effort. Do not make step
+		// formatting depend on parsing unrelated triggers or job settings.
 		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", doc.data.DisplayName, err)
-	} else {
-		doc.content = documentedYAML
+		documentedYAML, err = actions.FormatStepSections(doc.content)
+		if err != nil {
+			return err
+		}
 	}
+	doc.content = documentedYAML
 	return nil
 }
 

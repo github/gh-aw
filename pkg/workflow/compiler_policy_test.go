@@ -19,17 +19,17 @@ func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	data := &WorkflowData{}
 	data.WorkflowPolicy.ImportedSamples = true
 	file := host.inputsFor("example.md")
-	file.inheritedSplit = true
+	file.split = true
 	build, err := host.beginCompilation(data, file)
 	require.NoError(t, err)
-	defer host.acceptCompilation(build)
+	defer host.finishOperation(&build.settings)
 
 	other := &WorkflowData{}
 	other.WorkflowPolicy, err = resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
 	require.NoError(t, err)
-	assert.True(t, build.workflowStrict(other))
-	assert.True(t, build.effectiveUseSamples(other))
-	assert.True(t, build.split)
+	assert.True(t, build.settings.workflowStrict(other))
+	assert.True(t, build.settings.effectiveUseSamples(other))
+	assert.True(t, build.settings.split)
 	assert.False(t, host.workflowStrict(other))
 	assert.False(t, host.effectiveUseSamples(other))
 	assert.False(t, host.split)
@@ -305,7 +305,7 @@ Run in trial mode.
 	})
 	trialYAML, err := trialCompiler.CompileToYAML(data, "trial.md")
 	require.NoError(t, err)
-	assert.Contains(t, trialYAML, "GH_AW_TARGET_REPO_SLUG: org/logical-target")
+	assert.Contains(t, trialYAML, "GH_AW_TARGET_REPO_SLUG: \"org/logical-target\"")
 	assert.Contains(t, trialYAML, `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
 	assert.Contains(t, trialYAML, "- **repository**: org/logical-target")
 	assert.NotContains(t, trialYAML, "GH_AW_INFO_DRY_RUN")

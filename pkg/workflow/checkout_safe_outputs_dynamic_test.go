@@ -699,10 +699,10 @@ Test scoped credentials.
 						require.Equal(t, "target", with["repositories"])
 						require.Equal(t, false, with["skip-token-revoke"])
 						condition := s["if"].(string)
-						require.True(t, strings.HasPrefix(condition, "${{ ("))
-						require.True(t, strings.HasSuffix(condition, ") }}"))
-						require.Equal(t, 1, strings.Count(condition, "${{"))
-						require.Equal(t, 1, strings.Count(condition, "}}"))
+						require.True(t, strings.HasPrefix(condition, "("))
+						require.True(t, strings.HasSuffix(condition, ")"))
+						require.Equal(t, 0, strings.Count(condition, "${{"))
+						require.Equal(t, 0, strings.Count(condition, "}}"))
 						require.Contains(t, condition, "create_pull_request")
 						require.Contains(t, condition, "push_to_pull_request_branch")
 						require.Contains(t, condition, ") && (")
@@ -735,10 +735,8 @@ Test scoped credentials.
 	}
 }
 
-func verifyOptionalAppMintCondition(t *testing.T, condition string) {
+func verifyOptionalAppMintCondition(t *testing.T, inner string) {
 	t.Helper()
-	inner, ok := extractWrappedGitHubExpression(condition)
-	require.True(t, ok)
 	for _, create := range []bool{false, true} {
 		for _, push := range []bool{false, true} {
 			for _, idPresent := range []bool{false, true} {

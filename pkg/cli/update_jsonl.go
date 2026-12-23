@@ -172,7 +172,7 @@ func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr 
 	worker, _ := cmd.Flags().GetBool("rollout-worker")
 	reporter := &updateJSONLReporter{writer: updateJSONLWriter(cmd), command: cmd.Name(), worker: worker, json: jsonOutput}
 	ctx := context.WithValue(cmd.Context(), updateJSONLKey{}, reporter)
-	if repo := updateJSONLSingleRepo(cmd); repo != "" {
+	if repo, _ := cmd.Flags().GetString("repo"); repo != "" {
 		ctx = withUpdateRepository(ctx, repo)
 	}
 	cmd.SetContext(ctx)
@@ -200,18 +200,6 @@ func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr 
 		}
 	}
 	return s.run(cmd, args)
-}
-
-func updateJSONLSingleRepo(cmd *cobra.Command) string {
-	if cmd.Name() == "upgrade" {
-		repos, _ := cmd.Flags().GetStringArray("repo")
-		if len(repos) == 1 && !isUpgradeRepoGlob(repos[0]) {
-			return repos[0]
-		}
-		return ""
-	}
-	repo, _ := cmd.Flags().GetString("repo")
-	return repo
 }
 
 func updateJSONLWriter(cmd *cobra.Command) io.Writer {

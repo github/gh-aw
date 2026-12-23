@@ -145,6 +145,25 @@ func TestActionPinTypedAndRawSteps(t *testing.T) {
 	assert.Equal(t, diagnostics[0].Message, diagnostics[1].Message)
 }
 
+func TestActionPinNestedParallelSteps(t *testing.T) {
+	document, err := aw.Parse("---\non: workflow_dispatch\nsteps:\n  - parallel:\n      - uses: example/action@main\n---\nTest.\n")
+	require.NoError(t, err)
+	workflow, err := actions.Parse([]byte("on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - parallel:\n          - uses: example/action@main\n"))
+	require.NoError(t, err)
+	for _, test := range []struct {
+		input Input
+		path  string
+	}{
+		{Input{Document: document}, "steps[0].parallel[0].uses"},
+		{Input{Document: document, Workflow: workflow}, "jobs.test.steps[0].parallel[0].uses"},
+	} {
+		diagnostics := integrityTestRun(t, ActionPinRule(), test.input)
+		require.Len(t, diagnostics, 1)
+		assert.Equal(t, test.path, diagnostics[0].Path)
+		assert.Equal(t, Error, diagnostics[0].Severity)
+	}
+}
+
 func TestActionPinGeneratedReferences(t *testing.T) {
 	t.Parallel()
 	document, err := aw.Parse("---\non: workflow_dispatch\n---\nTest.\n")

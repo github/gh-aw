@@ -5,11 +5,12 @@ import (
 	"io"
 	"maps"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 var compilerOptionsLog = logger.New("workflow:compiler_options")
@@ -129,10 +130,29 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	}
 	baseCatalog.version = build.version
 	baseCatalog.offline = false
+	requireSelfHosted, runnerPolicyErr := compilerenv.ResolveRequireSelfHostedRunners()
 	c := &Compiler{
-		fileTracker: o.FileTracker, configuredModelValidator: o.ConfiguredModelValidator,
-		compilerInputs: compilerInputs{
+		fileTracker: o.FileTracker,
+		resolver: resolver{engineBinding: engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog}, operation: operation{
+			compilerServices: compilerServices{
+				runnerPolicyErr:          runnerPolicyErr,
+				configuredModelValidator: o.ConfiguredModelValidator,
+				ownerTypeCache:           &ownerTypeCache{entries: make(map[string]string)},
+				actionAdvisories:         o.ActionAdvisoryChecker,
+			},
 			buildSettings: buildSettings{
+				fixedOptions: fixedOptions{
+					compilerBuild: build, defaultGHHost: defaultHost, gitRoot: findGitRoot(),
+					verbose: o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
+					engineOverride: o.EngineOverride, repositorySlugLocked: o.RepositorySlugLocked,
+					skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
+					allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
+					requireSelfHosted: requireSelfHosted || o.RequireSelfHostedRunners, approve: o.Approve,
+					refreshStopTime:        o.RefreshStopTime,
+					forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
+					actionTag: o.ActionTag, actionsRepo: o.ActionsRepo, splitSet: o.SplitSet,
+				},
+				actionMode:           o.ActionMode,
 				strictMode:           o.StrictMode,
 				forceStaged:          o.ForceStaged,
 				dryRun:               o.DryRun,
@@ -142,22 +162,12 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 				trialLogicalRepoSlug: o.TrialLogicalRepoSlug,
 				split:                o.Split,
 			},
-			engineBinding:  engineBinding{engineRegistry: baseCatalog.registry, engineCatalog: baseCatalog},
-			diagnosticSink: diagnosticSink{writer: o.DiagnosticSink},
-			ctx:            context.Background(), gitRoot: findGitRoot(),
-			compilerBuild: build, defaultGHHost: defaultHost,
-			ownerTypeCache: &ownerTypeCache{entries: make(map[string]string)},
-			verbose:        o.Verbose, quiet: o.Quiet, batchMode: o.BatchMode,
-			engineOverride: o.EngineOverride, workflowIdentifier: o.WorkflowIdentifier,
-			skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
-			allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
-			requireSelfHosted: o.RequireSelfHostedRunners, approve: o.Approve,
-			refreshStopTime:        o.RefreshStopTime,
-			forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
-			actionMode: o.ActionMode, actionTag: o.ActionTag, actionsRepo: o.ActionsRepo, splitSet: o.SplitSet,
-			repositorySlug: o.RepositorySlug, repositorySlugLocked: o.RepositorySlugLocked,
-			actionAdvisories: o.ActionAdvisoryChecker,
-		},
+
+			report:             diagnostics.Reporter{Sink: diagnostics.Sink{Writer: o.DiagnosticSink}},
+			ctx:                context.Background(),
+			workflowIdentifier: o.WorkflowIdentifier,
+			repositorySlug:     o.RepositorySlug,
+		}},
 	}
 	c.initLocalState(o.PriorManifests)
 	return c
@@ -165,10 +175,9 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 
 // Hosts and workers own their bookkeeping, even when they share lookup services.
 func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
-	c.batchState = newBatchState()
-	c.actionPinWarnings = make(map[string]bool)
-	c.permissionWarningShown = make(map[string]string)
-	c.allowedDomainsCache = make(map[string]allowedDomain)
+	c.report.Batch = diagnostics.NewBatch()
+	c.report.ActionPinWarnings = make(map[string]bool)
+	c.report.PermissionWarningShown = make(map[string]string)
 	c.priorManifests = make(map[string]*lockmanifest.Manifest, len(prior))
 	maps.Copy(c.priorManifests, prior)
 }
@@ -176,7 +185,8 @@ func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
 // NewStringCompiler creates the non-publishing editor and Wasm host.
 func NewStringCompiler(identifier string) *Compiler {
 	compilerOptionsLog.Printf("Creating string compiler: identifier=%s", identifier)
-	c := NewFileCompiler(CompilerOptions{NoEmit: true, WorkflowIdentifier: identifier})
+	c := NewFileCompiler(CompilerOptions{NoEmit: true, ReadOnly: true, WorkflowIdentifier: identifier})
 	c.stringInput = true
+	c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
 	return c
 }

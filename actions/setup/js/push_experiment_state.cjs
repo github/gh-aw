@@ -233,8 +233,9 @@ function mergeExperimentStateJSONL(remoteContent, localContent) {
             }
           }
         }
-        if (isPlainObject(entry.assignments)) {
-          for (const [name, variant] of Object.entries(entry.assignments)) {
+        const assignments = isPlainObject(entry.active_assignments) ? entry.active_assignments : entry.assignments;
+        if (isPlainObject(assignments)) {
+          for (const [name, variant] of Object.entries(assignments)) {
             if (typeof variant !== "string") continue;
             if (!baseline[name]) baseline[name] = {};
             baseline[name][variant] = (baseline[name][variant] || 0) + 1;
@@ -243,7 +244,6 @@ function mergeExperimentStateJSONL(remoteContent, localContent) {
         if (Array.isArray(entry.baseline_interaction_counts)) {
           mergeInteractionCounts(baselineInteractions, entry.baseline_interaction_counts);
         }
-        const assignments = isPlainObject(entry.active_assignments) ? entry.active_assignments : entry.assignments;
         addRunInteractionCounts(baselineInteractions, entry.timestamp, assignments);
       }
       if (Object.keys(baseline).length > 0) {

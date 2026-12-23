@@ -26,6 +26,9 @@ const {
   warningAffectsFirewallPaths,
 } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
+const { hasConfirmedThreat, routingJudgeAnswers } = require("./routing_evidence.cjs");
+const { routingFailureStreak } = require("./routing_judge_observations.cjs");
+const { detectOutputTokenExhaustion } = require("./output_token_exhaustion.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
@@ -194,7 +197,11 @@ function mergeSessionSources(sources, engine) {
         /** @type {SessionEvent} */
         const sourceEvent = legacyAgyCheckpoint ? { ...event, type: "agy.checkpoint" } : event;
         const normalized = normalizeUnifiedSessionEvent(fallbackShutdown ? withoutAccountingSnapshot(sourceEvent) : sourceEvent, source.phase, copilotSource);
-        if (event.type === "eval.result" && (source.component !== "eval" || source.phase !== "evals")) delete normalized.data.observations;
+        if (event.type === "eval.result" && (source.component !== "eval" || source.phase !== "evals")) {
+          delete normalized.data.observations;
+          delete normalized.data.limitAnswer;
+          delete normalized.data.recordedLimit;
+        }
         if (event.type === "firewall.token_usage" && isProtectedAgentLog(source, PROTECTED_TOKEN_USAGE_PATHS)) {
           Object.assign(normalized.data, baselineQuote(event.data));
         }
@@ -321,10 +328,10 @@ function protectedSubAgentSelections(sources, warnings) {
  * (T-UAS-094). A run that was not routed, or whose agent never made a request,
  * has none.
  * @param {SessionSource[]} sources
- * @param {{subAgentModels: unknown, warnings: SessionEvent[], output: unknown, fallbackRefused: boolean, safeOutputEvidence: (name: string) => unknown[], agentHostRuntimeOutcome?: import("./types/unified_session").FirewallAgentRuntimeOutcomeData}} options
+ * @param {{subAgentModels: unknown, warnings: SessionEvent[], output: unknown, fallbackRefused: boolean, truncated: boolean, safeOutputEvidence: (name: string) => unknown[], agentHostRuntimeOutcome?: import("./types/unified_session").FirewallAgentRuntimeOutcomeData}} options
  * @returns {import("./types/unified_session").RoutingObservationData | undefined}
  */
-function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackRefused, safeOutputEvidence, agentHostRuntimeOutcome }) {
+function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackRefused, truncated, safeOutputEvidence, agentHostRuntimeOutcome }) {
   /** @param {string} component @param {string | undefined} phase @param {string} type */
   const eventsOf = (component, phase, type) => sources.filter(source => source.component === component && (phase === undefined || source.phase === phase)).flatMap(source => source.events.filter(event => event.type === type));
   /** @param {string} type */
@@ -360,6 +367,7 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
     execution: { categories: Array.isArray(execution?.categories) ? execution.categories : [], errorCodes: Array.isArray(execution?.errorCodes) ? execution.errorCodes : [] },
     proxyStatuses: run.statuses,
     refused: fallbackRefused || eventsOf("agent", "agent", "assistant.refusal").some(event => !isNestedSessionEvent(event)),
+    truncated,
     output: summarizeAgentOutput(output),
     // As in the published session, only the conclusion's own detection result carries a reason. The
     // detection job's result counts too, for a detector that failed before any result was written.
@@ -378,13 +386,14 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
  *   warnings: SessionEvent[],
  *   routingEstimates: SessionEvent[],
  *   routingObservations: SessionEvent[],
+ *   routingObservation: boolean,
  *   masks: Set<string>,
  *   engine?: string,
  *   canonicalCopilot?: boolean
  * }} options
  * @returns {{events: import("./types/unified_session").UnifiedSession, maskedValues: string[]}}
  */
-function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot }) {
+function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, routingObservation, masks, engine, canonicalCopilot }) {
   const persistedWarnings = sources.flatMap(source => source.events.filter(event => event.type === "session.collection_warning"));
   const coverageWarnings = [...warnings];
   for (const event of persistedWarnings) {
@@ -406,6 +415,14 @@ function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingOb
   const format = { type: "session.format", data: { version: SESSION_FILE_FORMAT_VERSION } };
   const allSources = [...sources, { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", events: [format, ...warnings, ...routingEstimates, ...routingObservations, summary] }];
   const events = correlateHarnessAttempts(mergeSessionSources(allSources, engine ?? (canonicalCopilot ? "copilot" : undefined)));
+  const execution = events.find(event => event.type === "execution.result" && event.provenance.component === "execution" && event.provenance.phase === "evals");
+  const streak = routingFailureStreak(execution?.data.failureStreak);
+  if (execution && streak) {
+    if (routingObservation && routingObservations[0]?.data.outcome !== "failure") delete execution.data.failureStreak;
+    else if (streak.excused > 0 && hasConfirmedThreat(events) && routingJudgeAnswers(events).get("routing_environment")?.answer === "YES") {
+      execution.data.failureStreak = { ...streak, excused: streak.excused - 1 };
+    }
+  }
   const formatIndex = events.findIndex(event => event.type === "session.format" && event.provenance.component === "collector" && event.provenance.index === 0);
   if (formatIndex === -1) throw new Error(`${ERR_VALIDATION}: Unified session collector format header is missing`);
   // File metadata leads the stream without inventing a timestamp for it.
@@ -545,6 +562,9 @@ function collectUnifiedSession({
         continue;
       }
       let data = record;
+      if (type === "execution.result" && phase === "evals" && record.failureStreak) {
+        if (!currentRunId || !currentRunAttempt || String(record.run_id) !== currentRunId || String(record.run_attempt) !== currentRunAttempt) data = { ...record, failureStreak: undefined };
+      }
       if (isRunResult) {
         const line = recordLines.get(file)?.[index];
         const runId = type === "grader.result" ? record.run?.id : evalResultRunId(record);
@@ -556,7 +576,7 @@ function collectUnifiedSession({
         const attempt = type === "grader.result" ? record.run?.attempt : (record.runAttempt ?? record.run_attempt);
         if (currentRunAttempt && attempt !== undefined && String(attempt) !== String(currentRunAttempt)) continue;
         // Legacy eval answers are run-scoped, but new observations require a matching attempt.
-        if (type === "eval.result" && record.observations !== undefined && (!currentRunAttempt || attempt === undefined)) data = { ...record, observations: undefined };
+        if (type === "eval.result" && (!currentRunAttempt || attempt === undefined)) data = { ...record, observations: undefined, limitAnswer: undefined, recordedLimit: undefined };
         indices.push(line === undefined ? index : line - 1);
       }
       if (component === "otel") {
@@ -1298,7 +1318,8 @@ function collectUnifiedSession({
     suppressCopilotAuthDiagnostics,
     ...(actualExitCode !== undefined ? { exitCode: actualExitCode } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
   });
-  const contextSourceIncomplete = agentSources.some(source => incompleteSources.has(path.join(rootDir, source.path)) || source.events.some(event => event.type === "session.collection_warning"));
+  const incompleteAgentSources = new Set(agentSources.filter(source => incompleteSources.has(path.join(rootDir, source.path)) || source.events.some(event => event.type === "session.collection_warning")));
+  const contextSourceIncomplete = incompleteAgentSources.size > 0;
   for (const source of agentSources) {
     source.events = source.events.filter(event => event.type !== "agent.execution" && !(contextSourceIncomplete && event.type === "context.coverage"));
   }
@@ -1521,7 +1542,9 @@ function collectUnifiedSession({
       const records = verdictSources.find(source => source.path === sourcePath)?.events.map(event => event.data) ?? [];
       return name === SAFE_OUTPUT_REPORT_PATH && claimHandle && records.some(record => record?.claim_handle !== claimHandle) ? [] : records;
     };
-    const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, safeOutputEvidence, agentHostRuntimeOutcome });
+    const conversations = executionAgentSources.filter(source => source.path !== "agent-errors.jsonl");
+    const truncated = !conversations.some(source => incompleteAgentSources.has(source)) && Boolean(detectOutputTokenExhaustion(conversations.flatMap(source => source.events)));
+    const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, truncated, safeOutputEvidence, agentHostRuntimeOutcome });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
   }
   const memorySaves = require("./memory_save_results.cjs").readMemorySaveResults(memorySaveResults);
@@ -1532,7 +1555,7 @@ function collectUnifiedSession({
     const events = collectStructuralDiffEvents(structuralDiffs.directory, [...masks], reason => report(path.join(rootDir, STRUCTURAL_DIFF_FILE), `structural_diff_${reason}`, undefined), structuralDiffs.crossRunFingerprints === true);
     sources.push({ component: STRUCTURAL_DIFF_COMPONENT, phase: "conclusion", path: STRUCTURAL_DIFF_FILE, events });
   }
-  return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot });
+  return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, routingObservation, masks, engine, canonicalCopilot });
 }
 
 /**

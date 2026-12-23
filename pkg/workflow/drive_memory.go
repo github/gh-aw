@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -43,7 +44,9 @@ func (access driveAccessByJob) checkAction(name, uses string, writable bool) {
 func (access driveAccessByJob) checkSteps(name string, steps []any) {
 	for _, raw := range steps {
 		step, _ := raw.(map[string]any)
-		access.check(name, step)
+		for child := range (aw.ExecutionStep{Fields: step}).WithParallel() {
+			access.check(name, child.Fields)
+		}
 	}
 }
 
@@ -108,7 +111,7 @@ func (c *compilation) warnAuthoredDrivePermissions(job *Job, needed PermissionLe
 		missing = append(missing, "drives: "+string(needed))
 	}
 	if len(missing) > 0 {
-		c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", job.Name, strings.Join(missing, ", "))))
+		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", job.Name, strings.Join(missing, ", "))))
 	}
 }
 
@@ -341,7 +344,7 @@ func buildUpdateDriveMemoryJob(refs actionrefs.References, setup setupResult, dr
 		RunsOn:  "runs-on: ubuntu-latest",
 		If:      condition,
 		Needs:   []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
-		steps:   jobsteps.New(steps),
+		steps:   jobsteps.LegacyText(steps, nil),
 		setup:   setup.requirements,
 	}
 }

@@ -17,7 +17,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{Evals: evals.Config{Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}}}}
 	render := func() string {
-		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, data, "agent", false)
+		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.settings.markdownPath, data, "agent", false)
 		require.NoError(t, err)
 		return strings.Join(steps, "")
 	}
@@ -172,7 +172,7 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(conclusion))
 	require.NoError(t, compiler.buildCustomJobs(data, true))
-	require.NoError(t, compiler.finalizeBuiltJobs(compiler.jobManager, data))
+	require.NoError(t, compiler.finalizeBuiltJobs(compiler.jobManager, data, compiler.bindConnectorRoutes(data)))
 
 	require.Contains(t, agent.Needs, "snapshot")
 	require.NotContains(t, agent.Needs, "follow_up")

@@ -31,6 +31,7 @@
   "debug-playbook.md",
   "debug-scenarios.md",
   "debug-security-review.md",
+  "debug-work-queue.md",
   "debug-workflow-evidence.md",
   "debug-workflow-health.md",
   "dependabot.md",

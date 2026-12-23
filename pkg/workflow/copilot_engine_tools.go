@@ -68,6 +68,21 @@ func normalizeCopilotBashCommand(cmdStr string) string {
 	return command + ":*"
 }
 
+func (c *resolver) warnCopilotCLIBashWildcardPatterns(commands []string) {
+	for _, command := range commands {
+		prefix, wildcard := strings.CutSuffix(normalizeCopilotBashCommand(command), ":*")
+		if !wildcard {
+			continue
+		}
+		words := strings.Fields(prefix)
+		if len(words) <= 1 || (len(words) == 2 && constants.CopilotStemCommands[words[0]] && !strings.HasPrefix(words[1], "-")) {
+			continue
+		}
+		c.emitCountedWarning(formatCompilerMessage(c.markdownPath, "warning", fmt.Sprintf(
+			"tools.bash pattern %q may not match in Copilot CLI: ':*' is supported after a command and may work after a recognized first-level subcommand (for example, 'git status:*' or 'npm test:*'). The compiler does not verify subcommand recognition. Use an explicit command entry without ':*' for a narrow grant.", command)))
+	}
+}
+
 // computeCopilotToolArguments computes the --allow-tool arguments for Copilot CLI based on tool configurations.
 // It handles bash/shell tools, edit tools, safe outputs, mcp-scripts, and MCP server tools.
 // Returns a sorted list of arguments ready to be passed to the Copilot CLI.

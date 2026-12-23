@@ -29,7 +29,7 @@ func TestCompilerVersionStartup(t *testing.T) {
 	})
 	workflow.SetVersion("v2.0.0")
 	require.NoError(t, os.WriteFile(path, []byte(`{"gh_aw_version":">=1.2.0 <2.0.0"}`), 0644))
-	for _, args := range [][]string{{"compile"}, {"work-queue"}, {"parse", "missing.md"}, {"upgrade"}} {
+	for _, args := range [][]string{{"compile"}, {"work-queue"}, {"parse", "missing.md"}} {
 		rootCmd.SetArgs(args)
 		err := rootCmd.Execute()
 		require.ErrorIs(t, err, workflow.ErrCompilerVersion)
@@ -86,9 +86,6 @@ func TestCompilerVersionFlags(t *testing.T) {
 		require.ErrorIs(t, execute("--update-gh-aw-version="+value), workflow.ErrCompilerVersion)
 		require.JSONEq(t, original, read())
 	}
-	require.NoError(t, execute("parse", "sample.md", "--update-gh-aw-version=>=2.0.0,<3.0.0"))
-	require.JSONEq(t, `{"strict":true,"gh_aw_version":">=2.0.0,<3.0.0"}`, read())
-	require.NoError(t, os.WriteFile(path, []byte(`{"compiler_version":"v1.0.0","strict":true}`), 0o644))
 	require.NoError(t, execute("parse", "sample.md", "--update-gh-aw-version=>=2.0.0,<3.0.0"))
 	require.JSONEq(t, `{"strict":true,"gh_aw_version":">=2.0.0,<3.0.0"}`, read())
 	require.NoError(t, execute("--update-gh-aw-version"))

@@ -11,16 +11,16 @@ import (
 // An Entra federated credential can trust an environment subject, not a job
 // name. A distinct writer client ID is not a boundary if another job can
 // request an assertion with that subject.
-func (c *compilation) isolateConnectorWriterEnvironment(jobs *JobManager, data *WorkflowData) error {
-	if len(c.routesForJob(data, "safe-output").brokers) == 0 {
+func (c *compilation) isolateConnectorWriterEnvironment(jobs *JobManager, data *WorkflowData, writer connectorJobRoutes) error {
+	if len(writer.brokers) == 0 {
 		return nil
 	}
 	return c.reserveConnectorWriterEnvironment(jobs, data)
 }
 
-func (c *compilerInputs) reserveConnectorWriterEnvironment(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) reserveConnectorWriterEnvironment(jobs *JobManager, data *WorkflowData) error {
 	name := jobEnvironmentName(data.SafeOutputs.Environment)
-	if name == "" || ValidateEnvironmentOverride(name) != nil || c.environmentOverride != "" {
+	if name == "" || ValidateEnvironmentOverride(name) != nil || c.settings.environmentOverride != "" {
 		return errors.New("live Azure connector writes require a dedicated literal safe-outputs.environment; do not use --environment")
 	}
 	for id, job := range jobs.ordered {

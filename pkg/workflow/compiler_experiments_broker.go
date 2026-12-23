@@ -91,17 +91,9 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 		"          TMP: ${{ runner.temp }}\n",
 		"          TEMP: ${{ runner.temp }}\n",
 	}
-	steps := c.checkoutActionsFolder(getActionTagFromFeatures(data), stepEnv)
-	setup := setupRequirements{actionsCheckout: len(steps) > 0}
-	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
-	steps = append(steps, c.renderSetupStep(setupStep{
-		ref: c.resolveActionReference("./actions/setup", data), destination: SetupActionDestination,
-		env:     c.setupJobEnv(&WorkflowData{DisplayName: data.DisplayName}, c.split),
-		stepEnv: stepEnv,
-	})...)
-
-	prepared := buildReportExperimentsSteps(c.references().generated, data, steps, stepEnv)
-	return jobs.AddJob(buildReportExperimentsJob(setupResult{steps: prepared, requirements: setup}, c.formatFrameworkJobRunsOn(data), needs, env))
+	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", stepEnv)
+	setup.steps = buildReportExperimentsSteps(c.references().generated, data, setup.steps, stepEnv)
+	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, env))
 }
 
 func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string, env map[string]string) *Job {
@@ -115,7 +107,7 @@ func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string,
 		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
-		steps:                     jobsteps.New(setup.steps),
+		steps:                     jobsteps.LegacyText(setup.steps, nil),
 		setup:                     setup.requirements,
 		experimentsBrokerReporter: true,
 	}

@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -17,6 +16,7 @@ import (
 // It is created once by newActivationJobBuildContext, then incrementally mutated by
 // helper methods in buildActivationJob, and discarded after the final Job is assembled.
 type activationJobBuildContext struct {
+	appTokens              appTokenOrigins
 	inputs                 jobInputs
 	data                   *WorkflowData
 	preActivationJob       bool
@@ -71,18 +71,12 @@ func (c *compilation) newActivationJobBuildContext(
 	lockFilename string,
 ) (*activationJobBuildContext, error) {
 	compilerActivationJobLog.Printf("Initializing activation job build context: pre_activation=%t, lock=%s", preActivationJobCreated, lockFilename)
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" {
-		compilerActivationJobLog.Print("Failed to resolve setup action reference for activation job")
-		return nil, errors.New("failed to resolve setup action reference; ensure ./actions/setup exists and is accessible")
-	}
-
 	ctx := newActivationBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
 	ctx.inputs = in
 	if err := cacheActivationPreStepPermissions(ctx); err != nil {
 		return nil, err
 	}
-	if err := c.addActivationSetupAndWorkflowCallSteps(ctx, setupActionRef); err != nil {
+	if err := c.addActivationSetupAndWorkflowCallSteps(ctx); err != nil {
 		return nil, err
 	}
 	webhookSteps, err := c.buildWebhookValidationStep(data)
@@ -144,24 +138,16 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 	return nil
 }
 
-func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext, setupActionRef string) error {
-	checkout := c.generateCheckoutActionsFolder(ctx.data)
-	activationSetupTraceID, activationSetupParentSpanID := buildActivationSetupParentSpans(ctx.preActivationJob)
-	enableArtifactClient := hasMaxDailyAICGuardrail(ctx.data)
-	artifactClientCondition := ""
-	if enableArtifactClient {
-		artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
+func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext) error {
+	request := jobSetup{jobName: "activation"}
+	if ctx.preActivationJob {
+		request.traceFrom = constants.PreActivationJobName
 	}
-	setup := c.generateBoundSetupStep(ctx.inputs.engineBinding, checkout,
-		"activation",
-		ctx.data,
-		setupActionRef,
-		SetupActionDestination,
-		enableArtifactClient,
-		activationSetupTraceID,
-		activationSetupParentSpanID,
-		artifactClientCondition,
-	)
+	if hasMaxDailyAICGuardrail(ctx.data) {
+		request.enableArtifactClient = true
+		request.artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
+	}
+	setup := c.workflowSetup(ctx.inputs.engineBinding, ctx.data, request)
 	ctx.steps = append(ctx.steps, setup.steps...)
 	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
@@ -173,14 +159,6 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 	ctx.preStepsSlot = jobsteps.Slot{Name: builtinPreStepsSlot, Before: len(ctx.steps)}
 	c.addActivationWorkflowCallResolutionSteps(ctx)
 	return nil
-}
-
-func buildActivationSetupParentSpans(preActivationJobCreated bool) (traceID string, parentSpanID string) {
-	if !preActivationJobCreated {
-		return "", ""
-	}
-	return fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.PreActivationJobName),
-		setupParentSpanNeedsExpr(constants.PreActivationJobName)
 }
 
 func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJobBuildContext) {
@@ -243,8 +221,8 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 		}
 	}
 	var awInfoYAML strings.Builder
-	envStart := c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.runInfoSlot = jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps), EnvStart: envStart}
+	c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
+	ctx.runInfoSlot = jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps)}
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"

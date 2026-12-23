@@ -28,11 +28,11 @@ tools:
     - "node .github/scripts/spec_triangulation.cjs:*"
 steps:
   - name: Set up Node.js
-    uses: actions/setup-node@v7.1.0
+    uses: actions/setup-node@v7.2.0
     with:
       node-version: "24"
   - name: Set up Go
-    uses: actions/setup-go@v7.0.0
+    uses: actions/setup-go@v7.1.0
     with:
       go-version-file: go.mod
   - name: Build the Go driver

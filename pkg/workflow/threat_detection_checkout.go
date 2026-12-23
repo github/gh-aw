@@ -45,7 +45,7 @@ func needsDetectionCheckoutState(data *WorkflowData) bool {
 
 // Capture the prepared checkout before agent execution. Job outputs preserve the
 // captured SHAs independently of the agent's writable workspace and artifacts.
-func (c *compilerInputs) captureCheckoutStateStep(checkouts []detectionCheckout) string {
+func (c *compilation) captureCheckoutStateStep(checkouts []detectionCheckout) string {
 	var env strings.Builder
 	count := 0
 	add := func(key, repository, checkoutPath, dynamic string) {
@@ -79,7 +79,7 @@ func (c *compilerInputs) captureCheckoutStateStep(checkouts []detectionCheckout)
 
 // Detection uses the same checkout generators as the agent, with immutable HEADs
 // and without the safe_outputs job's credential-persistence mode.
-func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []detectionCheckout) ([]string, []string) {
+func (c *compilation) renderDetectionCheckouts(appTokens *appTokenOrigins, data *WorkflowData, checkouts []detectionCheckout) ([]string, []string) {
 	if c.getActionPin("actions/checkout") == "" {
 		return nil, nil
 	}
@@ -117,7 +117,7 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 				}
 				entry.GitHubApp = app
 			}
-			mint := c.buildAppTokenMintForJob("detection", entry.GitHubApp, permissions, opts)
+			mint := c.buildAppTokenMintForJob(appTokens, "detection", entry.GitHubApp, permissions, opts)
 			steps = append(steps, collapseYAMLLinesIntoSteps(mint)...)
 		}
 		// The App's missing-key guard reads the same credentials as the mint.
@@ -152,7 +152,7 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 
 // Use the shared checkout inputs, then restore captured refs without interpolating
 // the recorded path into a shell command.
-func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string, present replayGate) []string {
+func (c *compilation) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string, present replayGate) []string {
 	entry.Repository = "${{ " + snapshot + "[0].repository }}"
 	entry.Path = "${{ " + snapshot + "[0].path }}"
 	entry.Wiki = false // The recorded repository already includes .wiki.

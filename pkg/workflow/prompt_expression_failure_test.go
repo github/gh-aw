@@ -57,8 +57,8 @@ func TestPromptExpressionExtractionFailure(t *testing.T) {
 					Prompt: PromptConfig{InlinedImports: mode == "inlined-imports", MainWorkflowMarkdown: markdown, MarkdownContent: markdown},
 				}
 				compiler := newJobBuilderCompiler()
-				compiler.inlinePrompt = mode == "inline"
-				compiler.markdownPath = filepath.Join(workflows, "main.md")
+				compiler.settings.inlinePrompt = mode == "inline"
+				compiler.settings.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
 				bindings, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil)
 				require.ErrorContains(t, err, "prompt expressions")
@@ -95,7 +95,7 @@ func TestImportedPromptExpressionExtractionFailure(t *testing.T) {
 					data.Prompt.ImportedMarkdown = markdown
 				}
 				compiler := newJobBuilderCompiler()
-				compiler.markdownPath = filepath.Join(workflows, "main.md")
+				compiler.settings.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
 				bindings, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil)
 				require.ErrorContains(t, err, "prompt expressions")
@@ -124,8 +124,8 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 					}},
 				}
 				compiler := newJobBuilderCompiler()
-				compiler.inlinePrompt = mode == "inline"
-				compiler.markdownPath = source
+				compiler.settings.inlinePrompt = mode == "inline"
+				compiler.settings.markdownPath = source
 				var output strings.Builder
 				_, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil)
 				require.NoError(t, err)

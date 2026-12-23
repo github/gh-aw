@@ -91,7 +91,7 @@ safe-outputs:
 			for _, job := range []string{"agent", "detection"} {
 				section := extractJobSection(lock, job)
 				require.NotEmpty(t, section, job)
-				require.Contains(t, section, "HOST_ONLY: static-value", job)
+				require.Contains(t, section, "HOST_ONLY: \"static-value\"", job)
 				for _, name := range []string{"HOST_ONLY", "COPILOT_GITHUB_TOKEN", "AUTO_SECRET", "OTEL_EXPORTER_OTLP_HEADERS"} {
 					require.Equal(t, 1, strings.Count(section, "--exclude-env "+name+" "), "%s: %s", job, name)
 				}

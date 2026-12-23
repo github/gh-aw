@@ -26,7 +26,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
+	steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).steps, "")
 	for _, want := range []string{
 		"Warn if threat detection produced no verdict",
 		"if: always() && needs.detection.result != 'skipped'",
@@ -52,7 +52,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 		}
 	}
 	data.SafeOutputs.ThreatDetection = nil
-	steps = strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
+	steps = strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).steps, "")
 	if strings.Contains(steps, "Warn if threat detection produced no verdict") {
 		t.Error("disabled detection must not produce a missing-verdict warning")
 	}
@@ -71,7 +71,7 @@ func TestConclusionReportsQuotaBlockedDetection(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
+	steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).steps, "")
 	for _, want := range []string{
 		"- name: Report quota-blocked threat detection",
 		"if: always() && needs.detection.outputs.detection_reason == 'github_api_quota_exhausted'",
@@ -866,7 +866,7 @@ func TestDetectionClaudeNonAnthropicProviderUsesAPIProxyGateway(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			detection := compileClaudeOnCopilotDetectionWorkflow(t, tt.externalDetector)
-			if !strings.Contains(detection, "ANTHROPIC_BASE_URL: http://api-proxy:10002\n") {
+			if !strings.Contains(detection, "ANTHROPIC_BASE_URL: \"http://api-proxy:10002\"\n") {
 				t.Fatalf("expected detection job to set ANTHROPIC_BASE_URL to the api-proxy gateway.\nDetection job:\n%s", detection)
 			}
 			if strings.Contains(detection, "host.docker.internal:10002") {

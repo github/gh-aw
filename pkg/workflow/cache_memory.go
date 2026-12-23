@@ -15,7 +15,7 @@ import (
 // generateCacheMemorySteps generates cache setup steps (directory creation, restore, and git init) for the cache-memory configuration.
 // Cache-memory provides a simple file share that LLMs can read/write freely.
 // Artifact upload is handled separately by generateCacheMemoryArtifactUpload after agent execution.
-func (c *compilerInputs) generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -88,15 +88,12 @@ func (c *compilerInputs) generateCacheMemorySteps(builder *strings.Builder, data
 			fmt.Fprintf(builder, "        uses: %s\n", c.getActionPin("actions/cache"))
 		}
 		builder.WriteString("        with:\n")
-		fmt.Fprintf(builder, "          key: %s\n", cacheKey)
+		fmt.Fprintf(builder, "          key: %s\n", authorYAMLString(cacheKey))
 
 		// Path - always use the new cache directory format
 		fmt.Fprintf(builder, "          path: %s\n", cacheDir)
 
-		builder.WriteString("          restore-keys: |\n")
-		for _, key := range restoreKeys {
-			fmt.Fprintf(builder, "            %s\n", key)
-		}
+		builder.WriteString(cacheMemoryRestoreYAML(restoreKeys))
 
 		// Add git setup step after cache restore.
 		// This initialises (or migrates) the git repository used for integrity branching,
@@ -449,7 +446,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 		return nil, nil
 	}
 	setup := c.prepareStateSetup(data, updateCacheMemoryJobName)
-	writeOnly := !c.ghesArtifactCompat && !c.dryRunEffects().ReadOnlyCacheMode
+	writeOnly := !c.settings.ghesArtifactCompat && !c.settings.dryRunEffects().ReadOnlyCacheMode
 	return buildUpdateCacheMemoryJob(steps, setup, c.formatFrameworkJobRunsOn(data), data.WorkflowID, writeOnly), nil
 }
 
@@ -544,7 +541,7 @@ func cacheSaveSteps(refs actionrefs.References, caches []CacheMemoryEntry, githu
 		}
 		fmt.Fprintf(&saveStep, "        uses: %s\n", refs.StrictPin("actions/cache/save"))
 		saveStep.WriteString("        with:\n")
-		fmt.Fprintf(&saveStep, "          key: %s\n", cacheKey)
+		fmt.Fprintf(&saveStep, "          key: %s\n", authorYAMLString(cacheKey))
 		fmt.Fprintf(&saveStep, "          path: %s\n", cacheDir)
 		steps = append(steps, saveStep.String())
 
@@ -594,7 +591,7 @@ func buildUpdateCacheMemoryJob(steps []string, setup stateJobSetup, runsOn, work
 		Permissions: perms,
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Env:         jobEnv,
-		steps:       jobsteps.New(steps),
+		steps:       jobsteps.LegacyText(steps, nil),
 		setup:       setup.requirements,
 	}
 	if writeOnly {

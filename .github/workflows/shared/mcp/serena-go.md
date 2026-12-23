@@ -21,11 +21,11 @@ imports:
       path: '${{ env.GH_AW_SERENA_GO_PATH }}:\${PATH}'
 pre-agent-steps:
   - name: Setup Node.js for Serena
-    uses: actions/setup-node@v7.1.0
+    uses: actions/setup-node@v7.2.0
     with:
       node-version: "24"
   - name: Setup Go
-    uses: actions/setup-go@v7.0.0
+    uses: actions/setup-go@v7.1.0
     with:
       go-version-file: go.mod
       cache: true

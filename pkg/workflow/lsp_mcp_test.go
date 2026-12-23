@@ -243,7 +243,7 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 			} else {
 				assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
 				assert.Contains(t, agent, "opencode_mcp_config_adapter.cjs")
-				assert.Contains(t, agent, "GH_AW_MCP_CONFIG: /tmp/gh-aw/opencode-mcp.json")
+				assert.Contains(t, agent, `GH_AW_MCP_CONFIG: "/tmp/gh-aw/opencode-mcp.json"`)
 			}
 		})
 	}

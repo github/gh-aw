@@ -31,7 +31,7 @@ func TestHandlerConfigMaxValues(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -71,7 +71,7 @@ func TestHandlerConfigAllowedLabels(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -115,7 +115,7 @@ func TestHandlerConfigReviewers(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -170,7 +170,7 @@ func TestHandlerConfigAddReviewerTeamReviewers(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	for _, step := range steps {
 		if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {
@@ -213,7 +213,7 @@ func TestHandlerConfigAssignees(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -333,7 +333,7 @@ func TestHandlerConfigBooleanFields(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			// Extract and validate JSON
 			for _, step := range steps {
@@ -406,7 +406,7 @@ func TestHandlerConfigUpdateFields(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			// Extract and validate JSON
 			for _, step := range steps {
@@ -474,7 +474,7 @@ func TestUpdatePullRequestUpdateBranchHandlerConfig(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 			foundHandlerConfig := false
 
 			for _, step := range steps {

@@ -61,8 +61,8 @@ func TestAzureAIGatewayInferenceCompilation(t *testing.T) {
 			require.Equal(t, wire, env["COPILOT_PROVIDER_WIRE_API"])
 			output, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)
-			require.Contains(t, output, "GH_AW_MODEL_CATALOG: false")
-			require.Contains(t, output, "COPILOT_MODEL: gpt-5.2")
+			require.Contains(t, output, `GH_AW_MODEL_CATALOG: "false"`)
+			require.Contains(t, output, `COPILOT_MODEL: "gpt-5.2"`)
 			require.Contains(t, output, `COPILOT_PROVIDER_WIRE_MODEL: "deployment-checklist"`)
 			require.NotContains(t, output, "COPILOT_PROVIDER_MODEL_ID:")
 			agent, effects := connectorPhaseJobJSON(t, output)
@@ -420,7 +420,7 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 		c := newJobBuilderCompiler()
 		job := &Job{Name: "agent"}
 		require.NoError(t, c.jobManager.AddJob(job))
-		c.ensureConnectorOIDCJobPermissions(c.jobManager, data)
+		c.ensureConnectorOIDCJobPermissions(c.jobManager, data, c.bindConnectorRoutes(data))
 		return job.Permissions.RenderToYAML()
 	}
 	require.Contains(t, agentPermission(t, data), "id-token: write")

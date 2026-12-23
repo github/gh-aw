@@ -23,6 +23,7 @@ var compilerActivationJobsLog = logger.New("workflow:compiler_activation_jobs")
 // buildPreActivationJob creates a unified pre-activation job that combines membership checks and stop-time validation.
 // This job exposes a single "activated" output that indicates whether the workflow should proceed.
 func (c *compilation) buildPreActivationJob(engines engineBinding, data *WorkflowData, needsPermissionCheck bool) (*Job, error) {
+	var appTokens appTokenOrigins
 	compilerActivationJobsLog.Printf("Building pre-activation job: needsPermissionCheck=%v, hasStopTime=%v", needsPermissionCheck, data.Triggers.RunGating.HasStopTime())
 
 	// Extract custom steps and outputs from jobs.pre-activation if present.
@@ -31,12 +32,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		return nil, fmt.Errorf("failed to extract pre-activation custom fields (check that jobs.pre_activation and jobs.activation only use 'steps', 'outputs', and 'pre-steps' fields): %w", err)
 	}
 
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" {
-		return nil, errors.New("setup action reference is required but could not be resolved")
-	}
-
-	setup, permissions := c.buildPreActivationPermissions(engines, data, setupActionRef)
+	setup, permissions := c.buildPreActivationPermissions(engines, data)
 	steps := setup.steps
 	steps = c.appendIssueStatusFilterStep(data, steps)
 	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck)
@@ -44,13 +40,13 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
 	// and any skip-if check is present. Both checks share the same minted token.
 	if hasSkipConditionsSearchGate(data) && data.Triggers.ActivationCredentials.GitHubApp != nil {
-		steps = append(steps, c.buildPreActivationAppTokenMintStep(data.Triggers.ActivationCredentials.GitHubApp)...)
+		steps = append(steps, c.buildPreActivationAppTokenMintStep(&appTokens, data.Triggers.ActivationCredentials.GitHubApp)...)
 	}
 
 	// Resolve the token expression to use for skip-if checks (app token > custom token > default).
 	skipIfToken := c.resolvePreActivationSkipIfToken(data)
 	steps = c.appendSkipConditionsPreActivationSteps(data, steps, skipIfToken)
-	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(data, steps)
+	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(&appTokens, data, steps)
 	steps, onStepIDs, err := c.injectPreActivationOnSteps(data, steps, customSteps)
 	if err != nil {
 		return nil, err
@@ -63,7 +59,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	}
 
 	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -74,7 +70,9 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
 	access := preActivationAccess{permissions: permissions, drive: driveAccess}
 	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
-	return newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs), nil
+	job := newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs)
+	job.appTokens = appTokens
+	return job, nil
 }
 
 type preActivationAccess struct {
@@ -95,21 +93,15 @@ func newPreActivationJob(placement stateJobPlacement, access preActivationAccess
 		RunsOn:      placement.runsOn,
 		Environment: placement.environment,
 		Permissions: access.permissions,
-		steps:       jobsteps.New(prepared.steps, prepared.stepSlots...),
+		steps:       jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		setup:       prepared.setup,
 		Outputs:     outputs,
 		Needs:       sliceutil.Deduplicate(gate.needs),
 	}
 }
 
-func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) (setupResult, *Permissions) {
-	// Add setup step to copy activation scripts (required - no inline fallback).
-	// This requires contents: read permission.
-	checkout := c.generateCheckoutActionsFolder(data)
-
-	// Pre-activation job doesn't need project support (no safe outputs processed here).
-	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.
-	setup := c.generateBoundSetupStep(engines, checkout, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")
+func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData) (setupResult, *Permissions) {
+	setup := c.workflowSetup(engines, data, jobSetup{jobName: "pre_activation"})
 
 	var perms *Permissions
 	if setup.requirements.actionsCheckout {
@@ -201,7 +193,7 @@ func (c *compilation) appendPreActivationCommandPositionStep(data *WorkflowData,
 	return append(steps, generateGitHubScriptWithRequire("check_command_position.cjs"))
 }
 
-func (c *compilerInputs) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
+func (c *compilation) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
 	// Append custom steps from jobs.pre-activation if present.
 	if len(customSteps) > 0 {
 		compilerActivationJobsLog.Printf("Adding %d custom steps to pre-activation job", len(customSteps))
@@ -323,7 +315,7 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 	return outputs
 }
 
-func (c *compilerInputs) buildPreActivationBaseIfCondition(data *WorkflowData) string {
+func (c *compilation) buildPreActivationBaseIfCondition(data *WorkflowData) string {
 	// Only the independent trigger filter can run before this job produces its outputs.
 	if referencesPreActivationOutputs(data.If) {
 		return data.Triggers.WorkflowRunFilter
@@ -334,7 +326,7 @@ func (c *compilerInputs) buildPreActivationBaseIfCondition(data *WorkflowData) s
 	return data.If
 }
 
-func (c *compilerInputs) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
+func (c *compilation) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
 	// When labels is specified, add a job-level if: condition to the pre-activation job.
 	// This causes the entire job to be skipped (gray ⊘) rather than failed (red ❌) when
 	// the triggering label does not match, keeping CI dashboards noise-free.
@@ -437,7 +429,7 @@ func botsContainExpression(bots []string) bool {
 // It validates that only steps and outputs fields are present, and errors on any other fields.
 // If both jobs.pre-activation and jobs.pre_activation are defined, imports from both.
 // Returns (customSteps, customOutputs, error).
-func (c *compilerInputs) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
+func (c *compilation) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
 	if jobs == nil {
 		return nil, nil, nil
 	}
@@ -567,12 +559,12 @@ func extractPreActivationJobOutputs(jobName string, configMap map[string]any) (m
 // buildPreActivationAppTokenMintStep generates a single GitHub App token mint step for use
 // by all skip-if checks in the pre-activation job. The step ID is "pre-activation-app-token".
 // Auth configuration comes from the top-level on.github-app field.
-func (c *compilation) buildPreActivationAppTokenMintStep(app *GitHubAppConfig) []string {
+func (c *compilation) buildPreActivationAppTokenMintStep(appTokens *appTokenOrigins, app *GitHubAppConfig) []string {
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionIssues:       PermissionRead,
 		PermissionPullRequests: PermissionRead,
 	})
-	return c.buildGitHubAppTokenMintStepForJob(
+	return c.buildGitHubAppTokenMintStepForJob(appTokens,
 		"pre_activation",
 		app,
 		permissions,

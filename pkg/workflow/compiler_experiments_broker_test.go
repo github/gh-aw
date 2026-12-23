@@ -129,8 +129,8 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 				}
 				assert.Contains(t, reportSection, "await report({core})")
 				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_SPEC:")
-				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_RESULTS_FILE: /tmp/gh-aw/usage/activity/experiment-results.json")
-				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_METADATA_FILE: /tmp/gh-aw/usage/aw_info.json")
+				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_RESULTS_FILE: \"/tmp/gh-aw/usage/activity/experiment-results.json\"")
+				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_METADATA_FILE: \"/tmp/gh-aw/usage/aw_info.json\"")
 				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_AGENT_RESULT: ${{ needs.agent.result }}")
 				assert.Contains(t, reportSection, "secrets.GH_AW_EXPERIMENTS_BROKER_URL")
 				artifact := "brokertest-experiment"
@@ -143,7 +143,7 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 					assert.Less(t, strings.Index(generated, "id: artifact-prefix"), strings.Index(generated, "id: pick-experiment"))
 				}
 				assert.Equal(t, activationInvocation, pickEnv["GH_AW_EXPERIMENT_INVOCATION_ID"])
-				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_INVOCATION_ID: "+reportInvocation)
+				assert.True(t, containsEnvValue(reportSection, "GH_AW_EXPERIMENT_INVOCATION_ID", reportInvocation))
 				assert.Contains(t, reportSection, "name: "+artifact)
 				assert.Contains(t, reportSection, "name: "+artifactPrefixExprForDownstreamJob(data)+"usage")
 				assert.Equal(t, 2, strings.Count(extractJobSection(generated, "conclusion"), "/tmp/gh-aw/usage/activity/experiment-results.json"))
@@ -280,7 +280,7 @@ func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
 	assert.False(t, exists)
 	data.Experiments.Experiments = map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}}
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires a conclusion job")
-	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", steps: jobsteps.New([]string{"      - run: echo conclusion\n"})}))
+	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", steps: jobsteps.LegacyText([]string{"      - run: echo conclusion\n"}, nil)}))
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires an agent job")
 	name, err := compiler.buildPushExperimentsStateJobWrapper(jobs, data)
 	require.NoError(t, err)

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -46,8 +48,16 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 		if isBuiltinJobName(targetJobName) {
 			for _, field := range []string{"setup-steps", "pre-steps", "steps"} {
 				if steps, ok := configMap[field].([]any); ok {
-					if err := validateNoSandboxedRunSteps(fmt.Sprintf("jobs.%s.%s", jobName, field), steps); err != nil {
+					section := fmt.Sprintf("jobs.%s.%s", jobName, field)
+					if err := validateNoSandboxedRunSteps(section, steps); err != nil {
 						return err
+					}
+					for i, raw := range steps {
+						if step, ok := raw.(map[string]any); ok {
+							if err := validateSequentialStep(step); err != nil {
+								return fmt.Errorf("%s[%d]: %w", section, i, err)
+							}
+						}
 					}
 				}
 			}
@@ -73,16 +83,16 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 		}
 
 		if len(preSteps) > 0 {
-			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, preSteps); err != nil {
+			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText(preSteps, nil)); err != nil {
 				return err
 			}
 		}
 		if len(regularSteps) > 0 {
-			if err := job.steps.Fill(job.Name, activationContentSlot, regularSteps); err != nil {
+			if err := job.steps.Fill(job.Name, activationContentSlot, jobsteps.LegacyText(regularSteps, nil)); err != nil {
 				return err
 			}
 		}
-		if err := job.steps.Insert(job.Name, 0, setupSteps); err != nil {
+		if err := job.steps.Insert(job.Name, 0, jobsteps.LegacyText(setupSteps, nil)); err != nil {
 			return err
 		}
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
@@ -210,7 +220,7 @@ func extractBuiltinJobIfAugmentation(jobName string, configMap map[string]any) (
 // applyBuiltinJobAugmentations merges supported jobs.<built-in> fields into
 // compiler-generated jobs. needs entries are added additively; if conditions are combined
 // with compiler-generated conditions via logical AND.
-func (c *compilerInputs) applyBuiltinJobAugmentations(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) applyBuiltinJobAugmentations(jobs *JobManager, data *WorkflowData) error {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
@@ -270,7 +280,7 @@ func parseBuiltinJobAugmentation(jobName, targetJobName string, rawConfig any) (
 	}, configMap, nil
 }
 
-func (c *compilerInputs) applyBuiltinJobAugmentation(jobName string, rawConfig any, data *WorkflowData, allJobs map[string]*Job) error {
+func (c *compilation) applyBuiltinJobAugmentation(jobName string, rawConfig any, data *WorkflowData, allJobs map[string]*Job) error {
 	if err := validateCompilerOwnedJobCustomization(jobName, data); err != nil {
 		return err
 	}
@@ -340,7 +350,7 @@ func augmentedBuiltinJobField(jobName, targetJobName string, augmentation builti
 	return targetJobName + ".permissions"
 }
 
-func (c *compilerInputs) applyBuiltinJobNeedsAndIf(jobName, targetJobName string, targetJob *Job, customJobs map[string]any, allJobs map[string]*Job, augmentation builtinJobAugmentation) error {
+func (c *compilation) applyBuiltinJobNeedsAndIf(jobName, targetJobName string, targetJob *Job, customJobs map[string]any, allJobs map[string]*Job, augmentation builtinJobAugmentation) error {
 	normalizedNeeds, err := normalizeBuiltinJobAugmentationNeeds(jobName, targetJobName, augmentation.needs, allJobs)
 	if err != nil {
 		return err
@@ -414,7 +424,7 @@ func selectCompilerOwnedNeeds(needs []string, customJobs map[string]any) []strin
 // target job runs. This function makes those guards explicit so user-supplied status functions
 // cannot inadvertently (or intentionally) bypass them. User-supplied needs are intentionally
 // excluded: authors choose their own result semantics for setup jobs they own.
-func (c *compilerInputs) guardIfAgainstStatusFuncBypass(userCondition string, compilerNeeds []string) string {
+func (c *compilation) guardIfAgainstStatusFuncBypass(userCondition string, compilerNeeds []string) string {
 	if len(compilerNeeds) == 0 {
 		return userCondition
 	}

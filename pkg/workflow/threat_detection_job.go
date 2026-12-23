@@ -84,24 +84,13 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		needs = append(needs, prerequisiteJobs...)
 	}
 
-	var setup setupResult
-	var steps []string
-
-	// Add setup action steps (same as agent job - installs the agentic engine)
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	hasSetup := setupActionRef != "" || c.GetActionMode().IsScript()
-	if hasSetup {
-		checkout := c.generateCheckoutActionsFolder(data)
-		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
-		traceSourceJob := constants.ActivationJobName
-		if !prompt.hasActivation {
-			traceSourceJob = constants.AgentJobName
-		}
-		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
-		detectionParentSpanID := setupParentSpanNeedsExpr(traceSourceJob)
-		setup = c.generateBoundSetupStep(engines, checkout, "detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")
-		steps = append(steps, setup.steps...)
+	traceSourceJob := constants.ActivationJobName
+	if !prompt.hasActivation {
+		traceSourceJob = constants.AgentJobName
 	}
+	setup := c.workflowSetup(engines, data, jobSetup{jobName: "detection", traceFrom: traceSourceJob})
+	steps := setup.steps
+	hasSetup := len(steps) > 0
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
@@ -127,7 +116,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
-	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(data, checkouts)
+	var appTokens appTokenOrigins
+	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(&appTokens, data, checkouts)
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
@@ -196,7 +186,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 				"Detection engine configuration references built-in job '%s' in a detection-job needs expression. "+
 					"Built-in jobs are managed by the compiler and cannot be added as direct detection dependencies; "+
 					"this expression will silently evaluate to an empty string at runtime.", jobName)
-			c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+			c.settings.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 		} else if _, exists := data.Jobs[jobName]; exists {
 			needs = append(needs, jobName)
 			threatLog.Printf("Added custom job '%s' to detection needs because it's referenced in engine configuration", jobName)
@@ -287,13 +277,14 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	job := &Job{
+		appTokens:   appTokens,
 		Name:        string(constants.DetectionJobName),
 		Needs:       needs,
 		If:          jobCondition,
 		RunsOn:      c.indentYAMLLines(runsOn, "    "),
 		Environment: c.indentYAMLLines(environment, "    "),
 		Permissions: perms,
-		steps:       jobsteps.New(steps, setup.preStepSlots()...),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,

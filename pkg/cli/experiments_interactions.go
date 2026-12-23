@@ -169,10 +169,7 @@ func (a *experimentInteractionAccumulator) addRunCounts(
 			continue
 		}
 		seenRuns[run.RunID] = struct{}{}
-		assignments := run.ActiveAssignments
-		if assignments == nil {
-			assignments = run.Assignments
-		}
+		assignments := run.countedAssignments()
 		active := activeInteractionExperiments(experimentNames, run, assignments, a.configs)
 		for i, experimentA := range active {
 			for _, experimentB := range active[i+1:] {

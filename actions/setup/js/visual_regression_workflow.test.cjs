@@ -21,14 +21,11 @@ describe("visual regression workflow contract", () => {
     expect(workflow).toContain("verify it stopped through `list_bash`");
   });
 
-  it("grants only the exact readiness command", () => {
-    const probe = workflow.match(/Poll `([^`]+)`/)[1];
-    expect(workflow).toContain(`- "${probe}"`);
-    const config = JSON.parse(compiledWorkflow.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG: '([^'\n]+)'/)[1]);
-    expect(config.permissions.allowedTools).toContain(`shell(${probe})`);
+  it("grants the exact readiness URL with options following the URL", () => {
+    expect(workflow).toContain('- "curl http://localhost:4321/gh-aw/:*"');
+    expect(compiledWorkflow).toContain('"shell(curl http://localhost:4321/gh-aw/:*)"');
     for (const source of [workflow, compiledWorkflow]) {
       expect(source).not.toContain("curl http://localhost:*");
-      expect(source).not.toContain("curl http://localhost:4321/gh-aw/:*");
     }
   });
 
@@ -51,7 +48,6 @@ describe("visual regression workflow contract", () => {
         feedback: "Tool invocation is not allowed by workflow tool permissions.",
       });
     }
-    expect(correctedHandler({ kind: "shell", fullCommandText: `${probe} --output /tmp/other` }).kind).toBe("reject");
   });
 
   it("uses the provisioned CLI commands and all three viewports", () => {

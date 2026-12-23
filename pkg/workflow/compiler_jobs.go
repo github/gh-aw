@@ -20,7 +20,7 @@ var compilerJobsLog = logger.New("workflow:compiler_jobs")
 // These functions are responsible for constructing the various jobs that make up
 // a compiled agentic workflow, including activation, main, safe outputs, and custom jobs.
 
-func (c *compilerInputs) isActivationJobNeeded() bool {
+func (c *compilation) isActivationJobNeeded() bool {
 	// Activation job is always needed to perform the timestamp check
 	// It also handles:
 	// 1. Command is configured (for team member checking)
@@ -70,7 +70,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 // referencesCustomJobOutputs checks if a condition string references custom jobs.
 // Returns true if the condition contains "needs.<customJobName>." patterns, which includes
 // both outputs (needs.job.outputs.*) and results (needs.job.result).
-func (c *compilerInputs) referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
+func (c *compilation) referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
 	compilerJobsLog.Printf("Checking if condition references custom job outputs: custom_job_count=%d", len(customJobs))
 	if condition == "" || customJobs == nil {
 		return false
@@ -150,7 +150,7 @@ func getJobsDependingOnAgent(jobs map[string]any) map[string]struct{} {
 // getCustomJobsDependingOnPreActivation returns custom job names that explicitly depend on pre_activation
 // but NOT on activation. These jobs run after pre_activation but before activation, and activation
 // should depend on them. Jobs that also depend on activation cannot run before activation.
-func (c *compilerInputs) getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
+func (c *compilation) getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
 	compilerJobsLog.Printf("Finding custom jobs depending on pre_activation: total_custom_jobs=%d", len(customJobs))
 	deps := sliceutil.FilterMapKeys(customJobs, func(jobName string, jobConfig any) bool {
 		if configMap, ok := jobConfig.(map[string]any); ok {
@@ -193,7 +193,7 @@ func getReferencedCustomJobs(content string, customJobs map[string]any) []string
 //
 // Only jobs with NO explicit needs are returned - jobs that explicitly depend on activation/pre_activation/etc.
 // are excluded because they either already run before activation or cannot run before it.
-func (c *compilerInputs) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
+func (c *compilation) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
@@ -320,6 +320,7 @@ func (c *compilation) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
 }
 
 type jobInputs struct {
+	routes connectorRoutes
 	engineBinding
 	markdownPath string
 }
@@ -331,10 +332,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
-	c.compileState.connectorRoutes = map[string]connectorJobRoutes{
-		"agent":       c.selectConnectorRoutes(data, "agent"),
-		"safe-output": c.selectConnectorRoutes(data, "safe-output"),
-	}
+	in.routes = c.bindConnectorRoutes(data)
 
 	order := NewStepOrderTracker()
 	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
@@ -346,7 +344,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 		return nil, err
 	}
 
-	outputs := outputJobInputs{jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
+	outputs := outputJobInputs{routes: in.routes, jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
 		return nil, err
 	}
@@ -356,7 +354,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 
 	// Completion needs the full graph: augment dependencies before closing
 	// conclusion, then add the failure reporter that observes all prior jobs.
-	if err := c.finalizeBuiltJobs(jobs, data); err != nil {
+	if err := c.finalizeBuiltJobs(jobs, data, in.routes); err != nil {
 		return nil, err
 	}
 
@@ -418,7 +416,7 @@ func (c *compilation) buildEvalsJobWrapper(jobs *JobManager, data *WorkflowData)
 }
 
 // finalizeBuiltJobs applies final dependency, permission, and token-reference passes.
-func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData, routes connectorRoutes) error {
 	if err := c.applyBuiltinJobAugmentations(jobs, data); err != nil {
 		return fmt.Errorf("built-in job needs augmentations could not be applied: %w. Check that jobs referenced in needs actually exist in the workflow", err)
 	}
@@ -431,14 +429,14 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 	}
 
 	jobs.ensureOTLPOIDCJobPermissions()
-	c.ensureConnectorOIDCJobPermissions(jobs, data)
+	c.ensureConnectorOIDCJobPermissions(jobs, data, routes)
 	if err := c.ensureStoragePermissions(jobs, data); err != nil {
 		return err
 	}
-	if err := c.validateConnectorAzureBrokerRunners(jobs, data); err != nil {
+	if err := routes.validateConnectorAzureBrokerRunners(jobs); err != nil {
 		return err
 	}
-	if err := c.isolateConnectorWriterEnvironment(jobs, data); err != nil {
+	if err := c.isolateConnectorWriterEnvironment(jobs, data, routes["safe-output"]); err != nil {
 		return err
 	}
 	jobs.annotateGeneratedJobs(data)
@@ -539,10 +537,10 @@ func (c *compilation) addPreActivationJob(engines engineBinding, jobs *JobManage
 // Later jobs consume the installed version and activation's prompt bindings.
 // The durable plan and the agent's direct dependencies stay with the agent.
 func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*agentResult, activationResult, error) {
-	if err := c.addGatewayProvenanceJob(in.engineBinding, jobs, data); err != nil {
+	if err := c.addGatewayProvenanceJob(jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
-	if err := c.addGatewayAdmissionJob(in.engineBinding, jobs, data); err != nil {
+	if err := c.addGatewayAdmissionJob(jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
 	if err := c.resolveSafeOutputActionSchemas(data, in.markdownPath); err != nil {
@@ -794,7 +792,7 @@ func (jm *JobManager) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
 
 // extractJobsFromFrontmatter extracts job configuration from frontmatter
 // This now uses the structured extraction helper for consistency
-func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
+func (c *resolver) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
 	return ExtractMapField(frontmatter, "jobs")
 }
 
@@ -810,7 +808,7 @@ func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[st
 //     such as a target-repo checkout are still generated)
 //
 // Otherwise, checkout is always added to ensure the agent has access to the repository.
-func (c *compilerInputs) shouldAddCheckoutStep(data *WorkflowData) bool {
+func (c *compilation) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If checkout was explicitly disabled via checkout: false, skip it
 	if data.Checkout.Disabled {
 		workflowLog.Print("Skipping checkout step: checkout disabled via checkout: false")

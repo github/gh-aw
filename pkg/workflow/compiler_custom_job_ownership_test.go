@@ -25,7 +25,7 @@ func TestCustomJobDetectionReservedNameCompilation(t *testing.T) {
 func TestCustomJobDetectionBuiltinCustomization(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	agent := &Job{Name: "agent", steps: jobsteps.New([]string{"      - run: echo generated\n"})}
+	agent := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{"      - run: echo generated\n"}, nil)}
 	require.NoError(t, compiler.jobManager.AddJob(agent))
 	require.NoError(t, compiler.buildCustomJobs(&WorkflowData{
 		Jobs: map[string]any{"agent": map[string]any{"needs": "prepare"}},
