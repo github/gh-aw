@@ -124,7 +124,7 @@ func prepareDependencyEvidenceRunAttemptWithMetadata(ctx context.Context, cfg *a
 		return errors.New("unable to verify the current attempt for dependency evidence")
 	}
 	if cfg.attempt > 0 && cfg.attempt != currentRun.Attempt {
-		return fmt.Errorf("--dependency-evidence does not support historical full-run attempt %d; the artifact pipeline only supports current attempt %d, so select a job or step", cfg.attempt, currentRun.Attempt)
+		return fmt.Errorf("dependency evidence does not support historical full-run attempt %d; the artifact pipeline only supports current attempt %d, so select a job or step", cfg.attempt, currentRun.Attempt)
 	}
 	cfg.attempt = currentRun.Attempt
 	cfg.outputDir = filepath.Join(cfg.outputDir, fmt.Sprintf("attempt-%d", cfg.attempt))
@@ -218,7 +218,7 @@ func renderIncompleteAuditJSON(
 
 func newAuditRunConfig(runID int64, opts AuditOptions) (auditRunConfig, error) {
 	if opts.DependencyEvidence && opts.Group {
-		return auditRunConfig{}, errors.New("--dependency-evidence requires a single run without --group")
+		return auditRunConfig{}, errors.New("dependency evidence requires a single run without --group")
 	}
 	if opts.Delivery || opts.Adoption {
 		if opts.Group || opts.JobID > 0 {

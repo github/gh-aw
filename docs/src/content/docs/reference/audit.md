@@ -30,15 +30,14 @@ In single-run mode, a job URL without a step anchor extracts the first failing s
 | `--no-baseline` | off | Skip baseline lookup and comparison for single-run audits; the Comparison section reports no baseline found |
 | `--search <query>` | off | Retrieve relevant unified-session evidence with local BM25 ranking (single-run only; incompatible with `--group` and job/step URLs) |
 | `--search-limit <n>` | `5` | Maximum evidence groups returned by `--search`, from 1 to 20 |
-| `--dependency-evidence` | off | Classify supported dependency failures from verified failed-step logs (single run; supports run, job, or step scope; incompatible with `--group` and `--detector`) |
 
 Top-level fields in `--json` output are stable; nested sub-fields may be extended but are not removed without deprecation. Add `--parse` to populate `behavior_fingerprint` and `agentic_assessments`.
 
 By default a single-run audit renders a Comparison section against an earlier run of the same workflow. Use `--no-baseline` when that baseline is unrepresentative or to avoid the extra downloads. A `--no-baseline` result is never written to the audit cache, so it cannot suppress the Comparison section of a later default audit.
 
-### Opt-in dependency-failure evidence
+### Dependency-failure evidence
 
-`--dependency-evidence` classifies supported npm, uv, and NuGet failure signatures
+Single-run audits automatically classify supported npm, uv, and NuGet failure signatures
 from failed workflow steps, including native transport diagnostics such as
 `ETIMEDOUT`, `ECONNRESET`, `ECONNREFUSED`, `EAI_AGAIN`, and `ENOTFOUND` where
 supported. It uses the caller's existing GitHub read access and does not request
@@ -48,6 +47,7 @@ rules are maintained alongside their runtime definitions. Only an unambiguous
 supported operation/signature is classified. Each observation is limited to
 **2 KiB**; the report contains verified identifiers and the classification,
 not raw step-log text.
+Evidence is collected for run, job, or step scope, not group, diff, or detector audits.
 
 | Observation status | Meaning |
 | --- | --- |
@@ -90,9 +90,9 @@ case plus ambiguous and unsupported cases. Do not add registry lookups or
 broaden permissions as part of rule registration.
 
 ```bash
-gh aw audit 1234567890 --repo owner/repo --dependency-evidence
-gh aw audit https://github.com/owner/repo/actions/runs/123/job/456 --dependency-evidence
-gh aw audit https://github.com/owner/repo/actions/runs/123/job/456#step:7:1 --dependency-evidence
+gh aw audit 1234567890 --repo owner/repo
+gh aw audit https://github.com/owner/repo/actions/runs/123/job/456
+gh aw audit https://github.com/owner/repo/actions/runs/123/job/456#step:7:1
 ```
 
 ### Operational inventories

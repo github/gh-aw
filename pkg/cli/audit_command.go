@@ -63,27 +63,26 @@ var auditCommandExample = `  ` + string(constants.CLIExtensionPrefix) + ` audit 
   ` + string(constants.CLIExtensionPrefix) + ` audit 1234567890 --repo owner/repo --runtime cloud-hypervisor # Skip run unless sandbox agent runtime matches`
 
 type auditCommandOptions struct {
-	outputDir          string
-	verbose            bool
-	jsonOutput         bool
-	parse              bool
-	repoFlag           string
-	format             string
-	artifacts          []string
-	stdin              bool
-	experimentFilter   string
-	variantFilter      string
-	runtimeFilter      string
-	evalsOnly          bool
-	group              bool
-	noBaseline         bool
-	timeout            time.Duration
-	search             string
-	searchLimit        int
-	models             bool
-	delivery           bool
-	adoption           bool
-	dependencyEvidence bool
+	outputDir        string
+	verbose          bool
+	jsonOutput       bool
+	parse            bool
+	repoFlag         string
+	format           string
+	artifacts        []string
+	stdin            bool
+	experimentFilter string
+	variantFilter    string
+	runtimeFilter    string
+	evalsOnly        bool
+	group            bool
+	noBaseline       bool
+	timeout          time.Duration
+	search           string
+	searchLimit      int
+	models           bool
+	delivery         bool
+	adoption         bool
 }
 
 // NewAuditCommand creates the audit command
@@ -124,7 +123,6 @@ func registerAuditCommandFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("models", false, "Include the run's model catalog, discovery status, and supported endpoints (single-run only)")
 	cmd.Flags().Bool("delivery", false, "Include verified safe-output delivery evidence (single-run only)")
 	cmd.Flags().Bool("adoption", false, "Refresh safe-output adoption from GitHub; includes delivery (single-run only)")
-	cmd.Flags().Bool("dependency-evidence", false, "Recover bounded dependency failure evidence (single-run, job, or step only)")
 	RegisterDirFlagCompletion(cmd, "output")
 }
 
@@ -145,9 +143,6 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 	}
 	if (opts.delivery || opts.adoption) && (len(args) != 1 || opts.group) {
 		return errors.New("--delivery and --adoption require a single run without --group")
-	}
-	if opts.dependencyEvidence && (len(args) != 1 || opts.group || cmd.Flags().Changed(detectorFlag)) {
-		return errors.New("--dependency-evidence requires a single run without --group or --detector")
 	}
 	auditCommandLog.Printf("Dispatching audit command: run_count=%d, format=%s, parse=%t, evals_only=%t", len(args), opts.format, opts.parse, opts.evalsOnly)
 	ctx := cmd.Context()
@@ -196,7 +191,6 @@ func getAuditCommandOptions(cmd *cobra.Command) (auditCommandOptions, error) {
 	opts.models, _ = cmd.Flags().GetBool("models")
 	opts.delivery, _ = cmd.Flags().GetBool("delivery")
 	opts.adoption, _ = cmd.Flags().GetBool("adoption")
-	opts.dependencyEvidence, _ = cmd.Flags().GetBool("dependency-evidence")
 	if cmd.Flags().Changed("search") || cmd.Flags().Changed("search-limit") {
 		if err := validateAuditSearch(opts.search, opts.searchLimit); err != nil {
 			return auditCommandOptions{}, err
@@ -271,7 +265,12 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 		return errors.New("--models is not supported with job or step URLs; provide a run ID or run URL")
 	}
 	auditCommandLog.Printf("Running single-run audit: run=%d, owner=%s, repo=%s, job_id=%d", components.Number, components.Owner, components.Repo, components.JobID)
-	_, err = AuditWorkflowRun(ctx, components.Number, AuditOptions{
+	_, err = AuditWorkflowRun(ctx, components.Number, singleAuditOptions(components, opts))
+	return err
+}
+
+func singleAuditOptions(components *parser.GitHubURLComponents, opts auditCommandOptions) AuditOptions {
+	return AuditOptions{
 		Owner:              components.Owner,
 		Repo:               components.Repo,
 		Hostname:           components.Host,
@@ -294,9 +293,8 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 		Models:             opts.models,
 		Delivery:           opts.delivery,
 		Adoption:           opts.adoption,
-		DependencyEvidence: opts.dependencyEvidence,
-	})
-	return err
+		DependencyEvidence: true,
+	}
 }
 
 func applyAuditRepoFlag(ctx context.Context, repoFlag string, components *parser.GitHubURLComponents) error {
