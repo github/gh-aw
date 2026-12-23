@@ -120,6 +120,7 @@ import (
 	walkdirignoredeerror "github.com/github/gh-aw/pkg/linters/walk-dir-ignored-error"
 	"github.com/github/gh-aw/pkg/linters/walkfuncerrshadow"
 	"github.com/github/gh-aw/pkg/linters/wgdonenotdeferred"
+	"github.com/github/gh-aw/pkg/linters/workflowwrite"
 	"github.com/github/gh-aw/pkg/linters/writebytestring"
 	"github.com/github/gh-aw/pkg/linters/writefilepublicpermsensitive"
 )
@@ -147,7 +148,7 @@ type docAnalyzer struct {
 //	errortypeassertion, errstringmatch, execcommandoutputerrdiscard, execcommandwithoutcontext, fileclosenotdeferred, filepathwalkpreferwalkdir, fmterrorfnoverbs, formatintitoa, fprintferrorunchecked, fprintlnsprintf,
 //	generatedyamlheredoc, globwalkignorederror, goroutinemissingrecover, goroutineresourceleak, hardcodedfilepath, hasprefixdotdotpathescape, httpclientnotimeout, httpnoctx, httprespbodyclose, httpstatuscode, ignoredlocalerror, ioutildeprecated, jsondecodertrailingdataunchecked, jsondecoderunknownfields, jsonmarshalignoredeerror, jsonunmarshalbytesconversion, largefunc, lenstringsplit, lenstringzero,
 //	logfatallibrary, manualmutexunlock, manualpathconcat, mapclearloop, mapdeletecheck, nilctxpassed, osexitafterdefer, osexitinlibrary, osgetenvlibrary, osisnotexist, osopenreadallpreferreadfile, osremoveuncheckedcleanup, osstatignoredeerrorderef, ossetenvlibrary, packagelevelmutableslicemap, panicinlibrarycode, prefercutprefix, rawloginlib,
-//	readerstringconv, reflectdeepequalusage, regexpcompileinfunction, regexpdynamicpattern, regexpmatchstringinfunction, seenmapbool, slicemakezerolength, sortbasicslices, sortslice, splitindexzero, broadparam, stepyaml, splitlinesonnewline, sprintferrdot, sprintferrorsnew, sprintfbool, sprintfint, ssljson,
+//	readerstringconv, reflectdeepequalusage, regexpcompileinfunction, regexpdynamicpattern, regexpmatchstringinfunction, seenmapbool, slicemakezerolength, sortbasicslices, sortslice, splitindexzero, broadparam, stepyaml, workflowwrite, splitlinesonnewline, sprintferrdot, sprintferrorsnew, sprintfbool, sprintfint, ssljson,
 //	strconvparseignorederror, stringbytesroundtrip, stringreplaceminusone, stringsconcatloop, stringscountcontains, stringsindexcontains, stringsindexhasprefix, stringsjoinone, stringssplitfirst,
 //	timeafterleak, timesleepnocontext, timenowsub, timeurlparseignorederror,
 //	tolowerequalfold, trimleftright, trimspacestringbytes, typeassertionnil, typeassertionokdiscarded, unchecked_deferredclose, uncheckedflushreturn, uncheckedsliceindex, uncheckedtypeassertion, walkdirignoredeerror, walkfuncerrshadow, wgdonenotdeferred, writebytestring, writefilepublicpermsensitive
@@ -229,6 +230,7 @@ func documentedAnalyzers() []docAnalyzer {
 		{"sortslice", sortslice.Analyzer},
 		{"broadparam", broadparam.Analyzer},
 		{"stepyaml", stepyaml.Analyzer},
+		{"workflowwrite", workflowwrite.Analyzer},
 		{"splitindexzero", splitindexzero.Analyzer},
 		{"splitlinesonnewline", splitlinesonnewline.Analyzer},
 		{"sprintferrdot", sprintferrdot.Analyzer},

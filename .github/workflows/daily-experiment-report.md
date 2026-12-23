@@ -102,7 +102,7 @@ actionable support gap exists, write the no-experiments summary and stop without
 
 Turn concrete experiment-support gaps into repair backlog work, not just recommendations.
 The configured `scooby-snack` label makes new issues eligible for the existing Scooby Doo
-dispatcher and repair queue; it does not guarantee assignment or completion.
+producer and repair queue; it does not guarantee assignment or completion.
 
 1. Identify defects or bounded improvements from this run's evidence: CLI state-read failures,
    missing native metric/guardrail observations, unsupported analysis paths, or report collection

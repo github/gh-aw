@@ -50,7 +50,7 @@ func conditionFields(ctx context.Context, input Input, ruleID string) ([]conditi
 		}
 		for index, step := range job.Steps {
 			stepPath := fmt.Sprintf("%s.steps[%d]", path, index)
-			lowered, err := actions.LowerStep(step, job.ID, input.Workflow)
+			lowered, err := actions.StepForInspection(step, job.ID, input.Workflow)
 			if err != nil {
 				failures = append(failures, fmt.Errorf("%s cannot inspect %s: invalid Actions step; correct the step before linting", ruleID, stepPath))
 				continue

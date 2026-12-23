@@ -1,25 +1,17 @@
 package actions
 
-import "strings"
+import "github.com/goccy/go-yaml"
+
+// WorkflowForInspection is the analysis-only counterpart of Lower.
+func WorkflowForInspection(input *Workflow) (yaml.MapSlice, error) {
+	return lowerWorkflow(input, StepForInspection)
+}
 
 // SourceForInspection retains source comments and graph edits while permitting
 // typed script interpolation for analysis. Use Emit for executable workflows;
 // its rejection of interpolated typed scripts remains unchanged.
 func SourceForInspection(input *Workflow) (string, error) {
-	value, err := lowerWorkflow(input, func(step Step, consumer JobID, resolved *Workflow) (map[string]any, error) {
-		run, ok := step.(RunStep)
-		if !ok || !strings.Contains(run.Run, "${{") {
-			return LowerStep(step, consumer, resolved)
-		}
-		script := run.Run
-		run.Run = "gh-aw-lint-script"
-		fields, err := LowerStep(run, consumer, resolved)
-		if err != nil {
-			return nil, err
-		}
-		fields["run"] = script
-		return fields, nil
-	})
+	value, err := WorkflowForInspection(input)
 	if err != nil {
 		return "", err
 	}
