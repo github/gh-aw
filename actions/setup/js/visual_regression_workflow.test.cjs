@@ -27,6 +27,7 @@ describe("visual regression workflow contract", () => {
     expect(workflow).toContain(`- "${probe}"`);
     const config = JSON.parse(compiledWorkflow.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG: '([^'\n]+)'/)[1]);
     expect(config.permissions.allowedTools).toContain(`shell(${probe})`);
+    expect(compiledWorkflow).toContain(`"shell(${probe})"`);
     for (const source of [workflow, compiledWorkflow]) {
       expect(source).not.toContain("curl http://localhost:*");
       expect(source).not.toContain("curl http://localhost:4321/gh-aw/:*");

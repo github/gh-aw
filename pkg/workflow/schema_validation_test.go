@@ -301,6 +301,42 @@ jobs:
 	}
 }
 
+func TestGitHubActionsSchemaCancelTimeout(t *testing.T) {
+	schema, err := getCompiledSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name  string
+		value any
+		valid bool
+	}{
+		{"number", 5, true},
+		{"expression", "${{ github.run_number }}", true},
+		{"boolean", true, false},
+		{"plain string", "five", false},
+		{"object", map[string]any{}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			workflow := map[string]any{
+				"on": "push",
+				"jobs": map[string]any{
+					"test": map[string]any{
+						"runs-on":                "ubuntu-latest",
+						"cancel-timeout-minutes": tt.value,
+						"steps":                  []any{map[string]any{"run": "echo hello"}},
+					},
+				},
+			}
+			err := schema.Validate(workflow)
+			if (err == nil) != tt.valid {
+				t.Errorf("schema.Validate() error = %v, want valid = %v", err, tt.valid)
+			}
+		})
+	}
+}
+
 func TestExtractSchemaErrorField(t *testing.T) {
 	tests := []struct {
 		name     string
