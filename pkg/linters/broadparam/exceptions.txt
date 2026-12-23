@@ -94,7 +94,6 @@ behavior_defined_engine_python.go validatePipInstallationRuntime
 behavior_defined_engine_scripts.go BehaviorDefinedEngine.RenderMCPConfig
 behavior_defined_engine_scripts.go BehaviorDefinedEngine.renderMCPConfig
 byok_provider_host_validation.go compilation.validateBYOKProviderHostAllowlist
-cache_import_merge.go resolver.mergeImportedCaches
 cache_memory.go compilation.buildUpdateCacheMemoryJob
 cache_memory.go compilation.generateCacheMemorySteps
 cache_memory.go generateCacheMemoryArtifactUpload
@@ -476,7 +475,6 @@ compiler_orchestrator_workflow.go resolver.formatEngineSetupError
 compiler_orchestrator_workflow.go resolver.formatToolsProcessingError
 compiler_orchestrator_workflow.go resolver.formatWorkflowSettingsError
 compiler_orchestrator_workflow.go resolver.mergeImportedWorkflowConfiguration
-compiler_orchestrator_workflow.go resolver.mergeWorkflowEnv
 compiler_orchestrator_workflow.go resolver.newResolver
 compiler_orchestrator_workflow.go resolver.populateWorkflowBuildContext
 compiler_orchestrator_workflow.go resolver.processOnSectionAndFilters
@@ -1025,14 +1023,12 @@ feature_ambient_folders.go hasAmbientFolders
 feature_ambient_folders.go restoreAmbientFoldersSteps
 feature_budgets.go applyDryRunBudgets
 feature_budgets.go resolver.resolveBudgets
-feature_checkout.go resolver.resolveCheckout
 feature_commands.go resolver.resolveCommands
 feature_daily_ai_credits.go applyDryRunDailyAICredits
 feature_daily_ai_credits.go dailyAICLimitPtr
 feature_daily_ai_credits.go hasMaxDailyAICFrontmatterConfig
 feature_daily_ai_credits.go hasMaxDailyAICGuardrail
 feature_daily_ai_credits.go validateDailyAICredits
-feature_memory.go resolver.resolveMemory
 feature_model_policy.go resolver.emitModelPolicyWarnings
 feature_network.go appendNetworkAllowedDomains
 feature_network.go resolver.resolveNetwork
@@ -1064,8 +1060,6 @@ feature_run_gating.go compilation.generateCooldownCheck
 feature_run_gating.go operation.bindRunGating
 feature_run_gating.go resolver.resolveRunGating
 feature_run_gating.go validateAdmissionWorkflowHashes
-feature_sandbox.go applySandboxCacheMemoryWritePaths
-feature_sandbox.go applySandboxRepoMemoryWritePaths
 feature_sandbox.go resolver.resolveSandbox
 feature_secret_masking.go hasSecretMaskingSteps
 feature_secret_masking.go secretMaskingSteps
@@ -1080,7 +1074,6 @@ feature_skip_conditions.go compilation.appendSkipIfNoMatchStep
 feature_skip_conditions.go compilation.appendSkipRolesStep
 feature_skip_conditions.go hasSkipAuthorAssociations
 feature_skip_conditions.go skipConditionsRequirePreActivationJob
-feature_skip_if_decision.go resolver.resolveSkipIfDecision
 feature_trigger_access.go compilation.generateMembershipCheck
 feature_trigger_access.go compilation.generateRateLimitCheck
 feature_workflow_policy.go operation.workflowStrict
@@ -1135,7 +1128,6 @@ job_timeouts.go safeOutputsJobTimeoutMinutes
 known_needs_expressions.go generateKnownNeedsExpressions
 known_needs_expressions.go getCustomJobsBeforeActivation
 labels_validation.go validateLabels
-ledger.go resolver.resolveLedgerSchemas
 ledger_job.go compilation.buildPushLedgerChangesJob
 ledger_job.go compilation.ledgerPersistenceStagedEnv
 ledger_job.go ledgerCommentMemoryCredentialEnv
@@ -1745,4 +1737,3 @@ workflow_builder_steps.go resolver.processAndMergePreSteps
 workflow_builder_steps.go resolver.processAndMergeSteps
 workflow_github_app.go applyTopLevelGitHubAppFallbacks
 workflow_import_merge.go resolver.mergeJobsFromImports
-workflow_import_merge.go resolver.processAndMergeServices

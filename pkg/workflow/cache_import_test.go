@@ -148,26 +148,21 @@ Run check.
 }
 
 func TestMergeImportedCachesSkipsEmptyMapAndRejectsInvalidShape(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("skips empty cache map without overwriting main cache", func(t *testing.T) {
-		workflowData := &WorkflowData{Cache: "cache:\n  key: main-only\n  path: ./main\n"}
-		err := compiler.mergeImportedCaches(
+		cache, err := mergeImportedCaches(
 			map[string]any{"cache": map[string]any{"key": "main-only", "path": "./main"}},
-			workflowData,
 			[]parser.ImportedFrontmatter{
 				{Path: "shared/empty.md", Frontmatter: map[string]any{"cache": map[string]any{}}},
 			},
 		)
 		require.NoError(t, err)
-		assert.Equal(t, "cache:\n  key: main-only\n  path: ./main\n", workflowData.Cache)
+		assert.Equal(t, "cache:\n  key: main-only\n  path: ./main", cache)
 	})
 
 	t.Run("rejects invalid imported cache shape", func(t *testing.T) {
-		workflowData := &WorkflowData{}
-		err := compiler.mergeImportedCaches(
+		_, err := mergeImportedCaches(
 			map[string]any{},
-			workflowData,
 			[]parser.ImportedFrontmatter{
 				{Path: "shared/bad.md", Frontmatter: map[string]any{"cache": "invalid"}},
 			},

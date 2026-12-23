@@ -11,9 +11,12 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
@@ -40,6 +43,7 @@ type workflowBuildContext struct {
 
 	engineSetup  *engineSetupResult
 	toolsResult  *toolsProcessingResult
+	envValues    map[string]any
 	workflowData *WorkflowData
 }
 
@@ -156,12 +160,38 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
+	fm, imports := ctx.frontmatter.Frontmatter, r.engine.importsResult
+	r.jobs, err = resolveJobSettings(&c.report, fm, imports)
+	if err != nil {
+		return err
+	}
+	r.env, ctx.envValues, err = mergeWorkflowEnv(fm, imports)
+	if err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
+	if frontmatterDeclaresImports(fm) {
+		if err := c.validateEnvSecretsSection(c.bindStrictMode(r.policy.Strict()), map[string]any{"env": ctx.envValues}, "env", nil); err != nil {
+			return c.formatToolsProcessingError(ctx.cleanPath, err)
+		}
+	}
+	r.checkout, err = resolveCheckout(&c.report, fm, initial.Triggers.PullRequestTargetOnly(), imports)
+	if err != nil {
+		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	ledgerCheckout := !r.checkout.Disabled && !r.checkout.SkipDefault && !r.jobs.Permissions.IsExplicitEmpty()
+	r.memory, err = c.workflowReads.resolveMemory(r.tools.tools, ctx.markdownDir, r.id, ledgerCheckout)
+	if err != nil {
+		return formatMemoryError(ctx, err)
+	}
+	r.sandbox = initial.Sandbox.WithAllowWritePaths(memoryWritePaths(r.memory.Cache, r.memory.Repo)...)
+	r.sandbox.DockerImagePullPolicy = r.pullPolicy
+	r.decision, err = resolveSkipIfDecision(fm, isFirewallEnabled(r.sandbox, r.engine.networkSlice), r.engine.agenticEngine)
+	if err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
 	ctx.engineSetup = r.engine
 	ctx.toolsResult = r.tools
 	ctx.workflowData = applyResolutionResults(initial, r)
-	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, r.engine.importsResult); err != nil {
-		return c.formatWorkflowSettingsError(ctx, err)
-	}
 	if err := validateCopilotWebToolsSupport(r.engine.agenticEngine, r.engine.engineConfig, r.engine.model, initial.EffectiveTools()); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
@@ -275,7 +305,31 @@ type triggerResult struct {
 	commandGenerated bool
 }
 
+func formatMemoryError(ctx *workflowBuildContext, err error) error {
+	var validationErr *WorkflowValidationError
+	if errors.As(err, &validationErr) && strings.HasPrefix(validationErr.Field, "tools.repo-memory") {
+		fieldPath, pathErr := yaml.PathString("$." + validationErr.Field)
+		if pathErr == nil {
+			node, nodeErr := fieldPath.ReadNode(strings.NewReader(strings.Join(ctx.frontmatter.FrontmatterLines, "\n")))
+			if nodeErr == nil && node != nil && node.GetToken() != nil && node.GetToken().Position != nil {
+				position := node.GetToken().Position
+				validationErr.File = ctx.cleanPath
+				validationErr.Line = ctx.frontmatter.FrontmatterStart + position.Line - 1
+				validationErr.Column = position.Column
+			}
+		}
+		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+	}
+	return err
+}
+
 type resolutionResults struct {
+	jobs        jobSettings
+	env         model.WorkflowEnv
+	checkout    checkout.Resolved
+	memory      memory.Config
+	sandbox     sandbox.Config
+	decision    skipifdecision.Config
 	triggers    *triggerResult
 	policy      workflowpolicy.Resolved
 	metadata    WorkflowMetadata
@@ -306,6 +360,20 @@ func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowD
 	data.Skills = r.skills
 	// External engines expect the original pre-connector capability inputs.
 	data.WebFetchFallback = r.engine.agenticEngine.UsesWebFetchFallback(workflowEngineSettings(data))
+	data.Permissions = r.jobs.Permissions
+	data.RunsOn = r.jobs.RunsOn
+	data.AgentImageRunner = r.jobs.AgentImageRunner
+	data.RunsOnSlim = r.jobs.RunsOnSlim
+	data.Environment = r.jobs.Environment
+	data.Container = r.jobs.Container
+	data.Cache = r.jobs.Cache
+	data.Services = r.jobs.Services
+	data.ServicePortExpressions = r.jobs.ServicePortExpressions
+	data.Env = r.env
+	data.Checkout = r.checkout
+	data.Tools.Memory = r.memory
+	data.Sandbox = r.sandbox
+	data.SkipIfDecision = r.decision
 	data.Connectors = r.connectors
 	data.WorkflowID = r.id
 	data.EngineDefinitions = r.definitions
@@ -389,6 +457,13 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.warnRoutedSubAgentModels(ctx.workflowData)
 	if err := validateModelRoutingWithCache(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return c.formatEngineSetupError(ctx, err)
+	}
+	// Diagnose unsupported providers before checking their inferred API targets.
+	if err := validateDeclarativeModelRoutingTarget(ctx.workflowData, ctx.envValues); err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
+	if err := validateSubagentRoutingEnv(ctx.workflowData, ctx.envValues); err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	resolution := engineResolution{c, ctx.engineSetup.engines}
 	if err := resolution.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
@@ -486,9 +561,6 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	}
 	// Credential fallbacks and token resolution need the imported activation settings.
 	applyResolutionResults(ctx.workflowData, &resolutionResults{triggers: activation})
-	if err := c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
 	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {
 		return err
 	}
@@ -506,22 +578,7 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	}
 	ctx.workflowData.SandboxedInstallSection = ctx.sandboxedSteps.firstSandboxedSection()
 	ctx.workflowData.SandboxedAgentStepCount = ctx.sandboxedSteps.count
-	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
-	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
-		var validationErr *WorkflowValidationError
-		if errors.As(err, &validationErr) && strings.HasPrefix(validationErr.Field, "tools.repo-memory") {
-			fieldPath, pathErr := yaml.PathString("$." + validationErr.Field)
-			if pathErr == nil {
-				node, nodeErr := fieldPath.ReadNode(strings.NewReader(strings.Join(ctx.frontmatter.FrontmatterLines, "\n")))
-				if nodeErr == nil && node != nil && node.GetToken() != nil && node.GetToken().Position != nil {
-					position := node.GetToken().Position
-					validationErr.File = ctx.cleanPath
-					validationErr.Line = ctx.frontmatter.FrontmatterStart + position.Line - 1
-					validationErr.Column = position.Column
-				}
-			}
-			return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-		}
+	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
 		return err
 	}
 	if err := c.resolveTokenBroker(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
@@ -538,7 +595,6 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := validateRouterModelValuePlacement(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	// runs-on is resolved only now, so explicit routing's host check runs here.
 	if err := validateModelRoutingRuntimeCompatibility(ctx.workflowData); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
@@ -584,13 +640,6 @@ func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {
 }
 
 func (c *resolver) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext) error {
-	if err := c.mergeImportedCaches(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult.Frontmatters); err != nil {
-		return fmt.Errorf("failed to merge cache from imports: %w", err)
-	}
-	if runsOn, fromImport := resolveEffectiveRunsOn(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.Frontmatters); fromImport {
-		ctx.workflowData.RunsOn = c.extractTopLevelYAMLSection(map[string]any{"runs-on": runsOn}, "runs-on")
-		ctx.workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)
-	}
 	if ctx.workflowData.ConcurrencyJobDiscriminator == "" {
 		ctx.workflowData.ConcurrencyJobDiscriminator = resolveImportedConcurrencyJobDiscriminator(ctx.engineSetup.importsResult.Frontmatters)
 	}
@@ -600,14 +649,11 @@ func (c *resolver) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 	if err := validateOTLPMetricsURLs(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.mergeWorkflowEnv(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
 	c.injectOTLPConfig(ctx.workflowData)
 	return nil
 }
 
-func (c *resolver) mergeWorkflowEnv(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
+func mergeWorkflowEnv(frontmatter map[string]any, importsResult *parser.ImportsResult) (model.WorkflowEnv, map[string]any, error) {
 	topEnv := ExtractMapField(frontmatter, "env")
 	var frontmatters []parser.ImportedFrontmatter
 	if importsResult != nil {
@@ -616,24 +662,13 @@ func (c *resolver) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 
 	mergedEnvMap, err := mergeEnv(topEnv, frontmatters)
 	if err != nil {
-		return fmt.Errorf("failed to merge env from imports: %w", err)
+		return model.WorkflowEnv{}, nil, fmt.Errorf("failed to merge env from imports: %w", err)
 	}
 	if err := conditions.ValidateTopLevelEnvExpressions(mergedEnvMap); err != nil {
-		return wrapConditionValidationError(err)
-	}
-	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.validateEnvSecretsSection(c.workflowStrict(workflowData), map[string]any{"env": mergedEnvMap}, "env", nil); err != nil {
-			return err
-		}
-	}
-	if err := validateDeclarativeModelRoutingTarget(workflowData, mergedEnvMap); err != nil {
-		return err
-	}
-	if err := validateSubagentRoutingEnv(workflowData, mergedEnvMap); err != nil {
-		return err
+		return model.WorkflowEnv{}, nil, wrapConditionValidationError(err)
 	}
 	if len(mergedEnvMap) == 0 {
-		return nil
+		return model.WorkflowEnv{YAML: renderTopLevelYAMLSection(frontmatter, "env")}, mergedEnvMap, nil
 	}
 	envSources := collectImportedEnvSources(frontmatters)
 	if envSources == nil {
@@ -642,15 +677,12 @@ func (c *resolver) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 	for key := range topEnv {
 		envSources[key] = "(main workflow)"
 	}
-	workflowData.Env.Sources = envSources
-	workflowData.Env.YAML = c.extractTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")
-	return nil
+	return model.WorkflowEnv{Sources: envSources, YAML: renderTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")}, mergedEnvMap, nil
 }
 
-// extractAdditionalConfigurations extracts cache-memory, repo-memory, and safe-outputs configurations
+// extractAdditionalConfigurations extracts jobs and safe-outputs configurations
 func (c *resolver) extractAdditionalConfigurations( //nolint:largefunc // Existing orchestration phase remains centralized; this change only adds SDK validation state.
 	frontmatter map[string]any,
-	tools map[string]any,
 	markdownDir string,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
@@ -658,10 +690,6 @@ func (c *resolver) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	safeOutputs *SafeOutputsConfig,
 ) error {
 	orchestratorWorkflowLog.Print("Extracting additional configurations")
-
-	if err := c.resolveMemory(tools, markdownDir, workflowData); err != nil {
-		return err
-	}
 
 	// Extract and process jobs and safe-outputs
 	workflowData.Jobs = c.extractJobsFromFrontmatter(frontmatter)

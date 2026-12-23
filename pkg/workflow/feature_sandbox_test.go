@@ -184,15 +184,15 @@ func TestSandboxSliceImmutableMemoryWritePaths(t *testing.T) {
 	// Shallow copy simulates dry-run / derived workflow data sharing pointers.
 	copied := *original
 
-	applySandboxCacheMemoryWritePaths(&copied, &CacheMemoryConfig{
+	paths := memoryWritePaths(&CacheMemoryConfig{
 		Caches: []CacheMemoryEntry{{ID: "default"}, {ID: "session"}},
-	})
-	applySandboxRepoMemoryWritePaths(&copied, &RepoMemoryConfig{
+	}, &RepoMemoryConfig{
 		Memories: []RepoMemoryEntry{
 			{ID: "notes"},
 			{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
 		},
 	})
+	copied.Sandbox = copied.Sandbox.WithAllowWritePaths(paths...)
 
 	expected := []string{
 		sandbox.DefaultAgentWorkspaceWritePath,
