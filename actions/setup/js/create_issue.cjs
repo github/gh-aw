@@ -8,7 +8,7 @@ const { parseReportMarkdown } = require("./report_markdown.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
-const { filterAgentLabels } = require("./safe_output_validator.cjs");
+const { creationLabels } = require("./safe_output_validator.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { sanitizeContent, expandAllowedAliases } = require("./sanitize_content.cjs");
 const { normalizeCloseOlderKey } = require("./generate_footer.cjs");
@@ -1011,14 +1011,7 @@ async function main(config = {}) {
     }
 
     // Build labels array
-    const labels = [...envLabels, ...filterAgentLabels(message.labels, config.allowed_labels)]
-      .filter(Boolean)
-      .map(label => String(label).trim())
-      .filter(Boolean)
-      .map(label => sanitizeLabelContent(label))
-      .filter(Boolean)
-      .map(label => (label.length > 64 ? label.substring(0, 64) : label))
-      .filter((label, index, arr) => arr.indexOf(label) === index);
+    const labels = creationLabels(config, message.labels, "create_issue");
 
     // Build assignees array (merge config default assignees with message-specific assignees)
     let assignees = [...envAssignees, ...(Array.isArray(message.assignees) ? message.assignees : [])]
@@ -1572,6 +1565,7 @@ async function main(config = {}) {
       // Return result with temporary ID mapping info
       return {
         success: true,
+        labels,
         repo: qualifiedItemRepo,
         number: issue.number,
         url: issue.html_url,

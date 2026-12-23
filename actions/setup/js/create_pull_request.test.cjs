@@ -3782,10 +3782,11 @@ describe("create_pull_request - configured reviewers", () => {
 
   it("keeps workflow labels and only allowed agent labels on a pull request", async () => {
     const { main } = require("./create_pull_request.cjs");
-    const handler = await main({ labels: ["automation"], allowed_labels: ["bug"], allow_empty: true });
-    const result = await handler({ title: "Test PR", body: "Test body", labels: ["bug", "deploy"] }, {});
+    const handler = await main({ labels: ["automation"], allowed_labels: ["R&D"], allow_empty: true });
+    const result = await handler({ title: "Test PR", body: "Test body", labels: ["R&D", "deploy"] }, {});
     expect(result.success).toBe(true);
-    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ labels: ["automation", "bug"] }));
+    expect(result.labels).toEqual(["automation", "R&D"]);
+    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ labels: result.labels }));
   });
 
   it("should retry addLabels on race condition and warn after all retries exhausted", async () => {

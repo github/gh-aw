@@ -45,7 +45,7 @@ const { renderTemplateFromFile, renderFilesList, buildProtectedFileBlocks, getPr
 const { withGitHubHostToken } = require("./git_auth_helpers.cjs");
 const { COPILOT_REVIEWER_BOT, FAQ_CREATE_PR_PERMISSIONS_URL } = require("./constants.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
-const { filterAgentLabels } = require("./safe_output_validator.cjs");
+const { creationLabels } = require("./safe_output_validator.cjs");
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { createOrUpdatePullRequest, findReusablePullRequest } = require("./create_or_update_pull_request.cjs");
@@ -1011,10 +1011,7 @@ async function main(config = {}) {
     processedCount++;
 
     const pullRequestItem = message;
-    const labels = [...envLabels, ...filterAgentLabels(pullRequestItem.labels, config.allowed_labels)]
-      .filter(Boolean)
-      .map(label => String(label).trim())
-      .filter(Boolean);
+    const labels = creationLabels(config, pullRequestItem.labels, "create_pull_request");
 
     const tempIdResult = getOrGenerateTemporaryId(pullRequestItem, "pull request");
     if (tempIdResult.error) {
@@ -2908,6 +2905,7 @@ async function main(config = {}) {
         stackTracker.record({ branch: branchName, number: pullRequest.number, url: pullRequest.html_url, repo: itemRepo }, { agentBranch: originalAgentBranch, baseBranch });
 
         // Add labels if specified
+        let appliedLabels = [];
         if (labels.length > 0) {
           try {
             await withRetry(
@@ -2927,6 +2925,7 @@ async function main(config = {}) {
               },
               `add labels to PR #${pullRequest.number}`
             );
+            appliedLabels = labels;
             core.info(`Added labels to pull request: ${JSON.stringify(labels)}`);
           } catch (labelError) {
             // Label addition is non-critical - warn but don't fail the PR creation.
@@ -3174,6 +3173,7 @@ async function main(config = {}) {
           success: true,
           number: pullRequest.number,
           url: pullRequest.html_url,
+          labels: appliedLabels,
           id: pullRequest.id,
           metadata: { node_id: pullRequest.node_id },
           managedBody: body,

@@ -1396,6 +1396,14 @@ describe("remove_labels authorization-to-execution consistency", () => {
     expect(results[0]).toMatchObject({ success: true, staged: true, authorization: { state: "skipped_staged" } });
   });
 
+  it.each(["create_discussion", "create_pull_request"])("filters protected staged labels without initializing %s", async type => {
+    const factory = vi.spyOn(require(`./${type}.cjs`), "main");
+    const handlers = await loadHandlers({ [type]: { authorization: requirement, staged: true, labels: ["workflow"], allowed_labels: ["bug"] } });
+    const { results } = await processMessages(handlers, [{ type, title: "Report", body: "Summary", labels: ["deploy", "bug"] }]);
+    expect(results[0]).toMatchObject({ success: true, staged: true, result: { previewInfo: { labels: ["workflow", "bug"] } } });
+    expect(factory).not.toHaveBeenCalled();
+  });
+
   it("checks the category without authorizing or mutating a staged discussion", async () => {
     const graphql = vi.fn().mockResolvedValue({ repository: { discussion: { id: "D_7", category: { name: "General" } } } });
     vi.stubGlobal("github", { graphql, rest: {} });

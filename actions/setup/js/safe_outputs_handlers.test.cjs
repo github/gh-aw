@@ -4749,6 +4749,13 @@ describe("safe_outputs_handlers", () => {
       expect(JSON.parse(second.content[0].text).result).toBe(expected);
     });
 
+    it("does not count filtered labels toward MCP issue deduplication", () => {
+      const h = createHandlers(mockServer, mockAppendSafeOutput, { create_issue: { allowed_labels: ["bug"], deduplicate_by_labels: ["deploy"] } });
+      h.createIssueHandler({ title: "First", labels: ["deploy"] });
+      const second = h.createIssueHandler({ title: "Second", labels: ["bug"] });
+      expect(JSON.parse(second.content[0].text).result).toBe("success");
+    });
+
     it.each([" aw_canonical ", "invalid-id", undefined])("keeps the canonical temporary ID consistent for MCP duplicate aliases (%j)", temporary_id => {
       const h = createHandlers(mockServer, mockAppendSafeOutput, { create_issue: { deduplicate_by_title: true } });
       h.createIssueHandler({ title: "Weekly Audit", temporary_id });

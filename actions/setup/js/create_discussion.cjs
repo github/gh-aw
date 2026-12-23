@@ -23,8 +23,7 @@ const { getBodyFooterMessage } = require("./messages_footer.cjs");
 const { getBodyHeader, getDisclosureHeader } = require("./messages_header.cjs");
 const { generateWorkflowIdMarker, generateWorkflowCallIdMarker, generateCloseKeyMarker, normalizeCloseOlderKey } = require("./generate_footer.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
-const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
-const { filterAgentLabels } = require("./safe_output_validator.cjs");
+const { creationLabels } = require("./safe_output_validator.cjs");
 const { tryEnforceArrayLimit } = require("./limit_enforcement_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
@@ -329,15 +328,6 @@ async function main(config = {}) {
   // Check if we're in staged mode
   const isStaged = isStagedMode(config);
 
-  // Parse labels from config
-  const labelsConfig = config.labels || [];
-  const labels = Array.isArray(labelsConfig)
-    ? labelsConfig
-    : String(labelsConfig)
-        .split(",")
-        .map(l => l.trim())
-        .filter(l => l.length > 0);
-
   core.info(`Create discussion configuration: max=${maxCount}`);
   if (minBodyLength > 0) {
     core.info(`Minimum discussion body length guard enabled: ${minBodyLength}`);
@@ -486,14 +476,7 @@ async function main(config = {}) {
     core.info(`Processing create_discussion: title=${message.title}, bodyLength=${message.body?.length ?? 0}, temporaryId=${temporaryId}, repo=${qualifiedItemRepo}`);
 
     // Build labels array (merge config labels with item-specific labels)
-    const discussionLabels = [...labels, ...filterAgentLabels(item.labels, config.allowed_labels)]
-      .filter(Boolean)
-      .map(label => String(label).trim())
-      .filter(Boolean)
-      .map(label => sanitizeLabelContent(label))
-      .filter(Boolean)
-      .map(label => (label.length > 64 ? label.substring(0, 64) : label))
-      .filter((label, index, arr) => arr.indexOf(label) === index);
+    const discussionLabels = creationLabels(config, item.labels, "create_discussion");
 
     // Enforce max limits on labels before API calls
     const limitResult = tryEnforceArrayLimit(discussionLabels, MAX_LABELS, "labels");
@@ -717,13 +700,15 @@ async function main(config = {}) {
       }
 
       // Apply labels if configured
+      let appliedLabels = [];
       if (discussionLabels.length > 0) {
         core.info(`Applying ${discussionLabels.length} labels to discussion: ${discussionLabels.join(", ")}`);
         const labelIdsData = await fetchLabelIds(githubClient, repoParts.owner, repoParts.repo, discussionLabels);
         if (labelIdsData.length > 0) {
           const labelsApplied = await applyLabelsToDiscussion(githubClient, repoParts.owner, repoParts.repo, discussion.id, labelIdsData);
           if (labelsApplied) {
-            core.info(`✓ Applied labels: ${labelIdsData.map(l => l.name).join(", ")}`);
+            appliedLabels = labelIdsData.map(l => l.name);
+            core.info(`✓ Applied labels: ${appliedLabels.join(", ")}`);
           }
         } else if (discussionLabels.length > 0) {
           core.warning(`⚠ No matching labels found in repository for: ${discussionLabels.join(", ")}`);
@@ -735,6 +720,7 @@ async function main(config = {}) {
         repo: qualifiedItemRepo,
         number: discussion.number,
         url: discussion.url,
+        labels: appliedLabels,
         temporaryId,
         body,
       };
