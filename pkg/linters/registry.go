@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/appendoneelement"
 	"github.com/github/gh-aw/pkg/linters/blankassigncomma"
 	"github.com/github/gh-aw/pkg/linters/blankassignedcleanuperror"
+	"github.com/github/gh-aw/pkg/linters/broadparam"
 	"github.com/github/gh-aw/pkg/linters/bufferresetbeforereuse"
 	"github.com/github/gh-aw/pkg/linters/bufioscannererunchecked"
 	"github.com/github/gh-aw/pkg/linters/bytesbufferstring"
@@ -193,6 +194,7 @@ var allAnalyzers = []*analysis.Analyzer{
 	slicemakezerolength.Analyzer,
 	sortbasicslices.Analyzer,
 	sortslice.Analyzer,
+	broadparam.Analyzer,
 	stepyaml.Analyzer,
 	splitindexzero.Analyzer,
 	splitlinesonnewline.Analyzer,
