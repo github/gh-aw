@@ -2,11 +2,11 @@ package workflow
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"path"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 

@@ -3,11 +3,12 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/model"
@@ -90,7 +91,7 @@ func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath strin
 	customEnvVars := scriptEnv{
 		{"GH_AW_ASSETS_DIR", constants.TmpGhAwAssetsDir},
 		{"GH_AW_ASSETS_BRANCH", assets.BranchName},
-		{"GH_AW_ASSETS_MAX_SIZE_KB", fmt.Sprint(assets.MaxSizeKB)},
+		{"GH_AW_ASSETS_MAX_SIZE_KB", strconv.Itoa(assets.MaxSizeKB)},
 		{"GH_AW_ASSETS_ALLOWED_EXTS", strings.Join(assets.AllowedExts, ",")},
 	}
 	if data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil {
@@ -225,7 +226,7 @@ func assetGitEnv(env scriptEnv, token string) scriptEnv {
 		{"http.${{ github.server_url }}/${{ github.repository }}.extraheader", ""},
 		{"http.${{ github.server_url }}/${{ github.repository }}.git.extraheader", ""},
 	}
-	env.add("GIT_CONFIG_COUNT", fmt.Sprint(len(settings)))
+	env.add("GIT_CONFIG_COUNT", strconv.Itoa(len(settings)))
 	for i, setting := range settings {
 		env.add(fmt.Sprintf("GIT_CONFIG_KEY_%d", i), setting.key)
 		env.add(fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), setting.value)
