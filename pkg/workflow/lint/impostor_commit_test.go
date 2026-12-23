@@ -29,6 +29,29 @@ const (
 	unknownSHA   = "cccccccccccccccccccccccccccccccccccccccc"
 )
 
+func TestInterpolatedScriptStillChecksActionReferences(t *testing.T) {
+	const pin = "actions/github-script@" + impostorSHA
+	step := actions.GitHubScript(pin, "core.info('${{ github.actor }}')")
+	workflow := &actions.Workflow{On: "push", Jobs: []*actions.Job{{
+		ID: "build", RunsOn: "ubuntu-latest", Steps: []actions.Step{step},
+	}}}
+	verifier := &fakeCommitVerifier{results: map[string]CommitReachability{pin: CommitReachabilityUnreachable}}
+	advisory := knownVulnerableAdvisory("critical", "9.0.0")
+	advisory.Package = "actions/github-script"
+	runner, err := Default().Select("action-pin", "bot-conditions", "impostor-commit", "known-vulnerable-actions", "step-reference")
+	require.NoError(t, err)
+	diagnostics, err := runner.Run(context.Background(), Input{
+		Workflow: workflow, CommitVerifier: verifier,
+		ActionAdvisories: map[string][]ActionAdvisory{pin: {advisory}},
+	})
+	require.NoError(t, err)
+	var rules []string
+	for _, diagnostic := range diagnostics {
+		rules = append(rules, diagnostic.RuleID)
+	}
+	assert.ElementsMatch(t, []string{"impostor-commit", "known-vulnerable-actions"}, rules)
+}
+
 func TestImpostorCommitRule(t *testing.T) {
 	source := `on: push
 jobs:

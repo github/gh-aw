@@ -79,7 +79,7 @@ func checkImpostorCommits(ctx context.Context, input Input) ([]Diagnostic, error
 			if err := ctx.Err(); err != nil {
 				return diagnostics, err
 			}
-			fields, err := actions.LowerStep(step, job.ID, input.Workflow)
+			fields, err := actions.StepForInspection(step, job.ID, input.Workflow)
 			if err != nil {
 				continue
 			}
