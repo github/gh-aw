@@ -28,7 +28,7 @@ tools:
     - "npm *"
     - "npx *"
     - "node *"
-    - "curl http://localhost:4321/gh-aw/:*"
+    - "curl http://localhost:4321/gh-aw/ --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 25 --connect-timeout 2 --max-time 5"
 network:
   allowed:
     - defaults

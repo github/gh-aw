@@ -72,6 +72,15 @@ func hasSplitGuard(condition string) bool {
 	if condition == guard+" }}" {
 		return true
 	}
+	if rest, ok := strings.CutPrefix(condition, guard+" && needs.pre_activation.outputs.activated == 'true'"); ok {
+		if rest == " }}" {
+			return true
+		}
+		if inner, ok := strings.CutPrefix(rest, " && ("); ok {
+			inner, suffix := strings.CutSuffix(inner, ") }}")
+			return suffix && isGatewayProvenanceCondition(inner)
+		}
+	}
 	rest, prefix := strings.CutPrefix(condition, guard+" && (")
 	inner, suffix := strings.CutSuffix(rest, ") }}")
 	return prefix && suffix && isGatewayProvenanceCondition(inner)
@@ -119,7 +128,7 @@ func verifyPublishedSplit(content []byte, m *SplitMetadata, deps *SplitDependenc
 			return c, errors.New("nested split workflow calls are unsupported")
 		}
 		for _, step := range job.Steps {
-			if strings.HasPrefix(step.Uses, "./") {
+			if strings.HasPrefix(step.Uses, "./") || strings.HasPrefix(step.Uses, "$/") {
 				return c, errors.New("split compilation requires remote actions; use release mode")
 			}
 			if deps != nil {
@@ -164,7 +173,7 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 		return nil, err
 	}
 	if m == nil || m.SplitRole != "callee" || m.SplitFormatVersion != splitFormatVersion {
-		return nil, errors.New("expected a compatible central lock published with compile --split")
+		return nil, errors.New("expected a compatible central lock published from a workflow with split: true")
 	}
 	var deps SplitDependencies
 	c, err := verifyPublishedSplit(callee, m, &deps)

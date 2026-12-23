@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -635,24 +634,22 @@ func (s *updatePRSummary) changedFiles(after map[string]updatePRFile) (changed, 
 }
 
 func (s *updatePRSummary) render(command string, after map[string]updatePRFile) string {
+	changed, sources, compilers, pins := s.changedFiles(after)
 	var body strings.Builder
-	body.WriteString("## " + strings.ToUpper(command[:1]) + command[1:] + " summary\n\nChanges produced by this run of `gh aw " + command + "`.\n")
-	body.WriteString("\n### Tool version\n\n" + summaryCode(GetVersion()))
-	if release := summaryReleaseLink(ghawReleaseRepo, normalizeDisplayVersion(GetVersion())); release != "" {
+	fmt.Fprintf(&body, "### %s summary\n\n`gh aw %s` changed **%d %s**.\n\n",
+		strings.ToUpper(command[:1])+command[1:], command, len(changed), pluralize("file", len(changed)))
+	version := GetVersion()
+	body.WriteString("**Tool version:** " + summaryCode(version))
+	if release := summaryReleaseLink(ghawReleaseRepo, normalizeDisplayVersion(version)); release != "" {
 		body.WriteString(" — " + release)
 	}
-	body.WriteString("\n\n### Changed workflows and artifacts\n\n")
-	changed, sources, compilers, pins := s.changedFiles(after)
-	writeSummaryChangedFiles(&body, changed)
-	body.WriteString("\n### Source updates\n\n")
-	writeSummaryList(&body, sources, "No source reference changes.")
-	body.WriteString("\n### Action and container pin changes\n\n")
-	writeSummaryList(&body, pins, "No action or container pin changes.")
-	body.WriteString("\n### Compiler changes\n\n")
-	writeSummaryList(&body, compilers, "No compiler version changes in generated workflows.")
+	body.WriteString("\n")
+	writeUpdatePRDetails(&body, "Changed workflows and artifacts", changed, 50)
+	writeUpdatePRDetails(&body, "Source updates", sources, 0)
+	writeUpdatePRDetails(&body, "Action and container pin changes", pins, 0)
+	writeUpdatePRDetails(&body, "Compiler version changes", compilers, 0)
 	if command == "upgrade" {
-		body.WriteString("\n### Applied codemods\n\n")
-		writeSummaryList(&body, s.codemodSummary(), "No workflow codemods were applied.")
+		writeUpdatePRDetails(&body, "Applied codemods", s.codemodSummary(), 0)
 	}
 	return body.String()
 }
@@ -674,15 +671,20 @@ func (s *updatePRSummary) codemodSummary() []string {
 	return fixes
 }
 
-func writeSummaryChangedFiles(body *strings.Builder, changed []string) {
-	const displayLimit = 50
-	slices.Sort(changed)
-	if len(changed) <= displayLimit {
-		writeSummaryList(body, changed, "No file changes detected.")
+func writeUpdatePRDetails(body *strings.Builder, title string, rows []string, limit int) {
+	total := len(rows)
+	if total == 0 {
 		return
 	}
-	writeSummaryList(body, changed[:displayLimit], "")
-	body.WriteString("\n" + strconv.Itoa(len(changed)-displayLimit) + " additional changed files. See **Files changed** for the complete list.\n")
+	fmt.Fprintf(body, "\n<details>\n<summary>%s (%d)</summary>\n\n", title, total)
+	slices.Sort(rows)
+	if limit > 0 && total > limit {
+		body.WriteString(strings.Join(rows[:limit], "\n"))
+		fmt.Fprintf(body, "\n\n%d additional changed files. See **Files changed** for the complete list.", total-limit)
+	} else {
+		body.WriteString(strings.Join(rows, "\n"))
+	}
+	body.WriteString("\n\n</details>\n")
 }
 
 func summarySource(source string) string {
@@ -720,13 +722,4 @@ func summarySource(source string) string {
 		}
 	}
 	return rendered
-}
-
-func writeSummaryList(body *strings.Builder, lines []string, empty string) {
-	if len(lines) == 0 {
-		body.WriteString(empty + "\n")
-		return
-	}
-	slices.Sort(lines)
-	body.WriteString(strings.Join(lines, "\n") + "\n")
 }

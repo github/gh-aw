@@ -1,5 +1,14 @@
 # Checkout ownership
 
+`FieldName` identifies the frontmatter key. `Decode` reads that section into
+`Config`; `DecodeEntries` and `DecodeEntry` decode individual checkout entries.
+`ValidateRuntimeEntries` checks runtime repository-list and expression
+constraints, while `ValidatePath` rejects paths escaping the workspace.
+`Options` supplies the permission and trigger facts used by `Resolve`.
+`Entry`, `Resolved`, `Target`, `Effective`, and `Workspace` represent the
+successive declarations, targets, and selected workspace. `DefaultMaxRepos`
+is the default repository-list limit.
+
 `Resolve` keeps main workflow declarations before imports. Validation and
 trust checks need each declaration, so decoding does not collapse duplicates.
 The compiler applies applicable GitHub App fallbacks and derives missing

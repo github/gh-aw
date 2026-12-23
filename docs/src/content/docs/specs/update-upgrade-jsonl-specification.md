@@ -19,7 +19,7 @@ sidebar:
 
 ## Scope
 
-`gh aw update --jsonl` and `gh aw upgrade --jsonl` provide structured messages for automation. Consumers can identify changes and created pull requests without parsing terminal formatting or human-readable descriptions.
+`gh aw update --jsonl`, `gh aw upgrade --jsonl` and `gh aw deploy --jsonl` provide structured messages for automation. Consumers can identify changes and created pull requests without parsing terminal formatting or human-readable descriptions. `deploy --json` returns the same events as a single JSON array.
 
 The flag changes reporting, not authorization or execution: it does not imply `--yes`, create a pull request, or turn an operation into a dry run. Existing update, upgrade, and rollout policies continue to apply. Without `--jsonl`, output remains unchanged.
 
@@ -36,7 +36,7 @@ Every message MUST contain these fields:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `schema_version` | integer | `1` for this specification. Incompatible changes require a new version. |
-| `command` | string | `update` or `upgrade`. |
+| `command` | string | `update`, `upgrade` or `deploy`. |
 | `event` | string | Message discriminator from the table below. |
 
 Other fields are omitted when not applicable:
@@ -63,7 +63,7 @@ Other fields are omitted when not applicable:
 | `change` | An observed change, with `kind`, `path`, and `operation` where applicable. |
 | `warning` | A phase or per-item diagnostic, with category in `kind` and diagnostic in `error`. The command may continue; its terminal outcome is reported separately. |
 | `codemod` | Codemods applied to `path`, listed in `codemods`. |
-| `pull_request` | A pull request was created: `status` is `created` and `url` identifies it. |
+| `pull_request` | `status: created` identifies a new PR by `url`. Split deployment can also report `compatible_open_pr` with the existing PR's `url` and caller `path`. |
 | `issue` | An issue was created: `status` is `created` and `url` identifies it when the API response provides a decodable URL. If the response cannot be decoded or has no URL, `error` explains that limitation and the command reports an error; the issue may nevertheless exist. |
 | `repository_preview` | Planned work or a preview outcome; MUST NOT be interpreted as an applied change. |
 | `repository_completed` | One rollout repository's outcome, with `repository`, `status`, and optional `url` or `error`. |

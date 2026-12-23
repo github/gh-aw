@@ -248,7 +248,9 @@ func fetchRateLimitForHost(ctx context.Context, host string) (rateLimitResource,
 	if host != "" && host != "github.com" {
 		args = append(args, "--hostname", host)
 	}
-	output, err := ghcli.RunGHCombinedContext(ctx, "Verifying API quota...", args...)
+	// The result is parsed as JSON, so capture stdout only; gh warnings on
+	// stderr must not corrupt the payload. Error text is carried by err.
+	output, err := ghcli.RunGHContext(ctx, "Verifying API quota...", args...)
 	if err != nil {
 		return rateLimitResource{}, fmt.Errorf("failed to query rate limit: %w", err)
 	}
