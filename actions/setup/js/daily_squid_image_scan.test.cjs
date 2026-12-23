@@ -20,8 +20,8 @@ const lock = readFileSync(new URL("../../../.github/workflows/daily-squid-image-
 const safeOutputsConfigLine = lock.match(/^\s+GH_AW_SAFE_OUTPUTS_CONFIG: (".+")$/m);
 const handlerConfigLine = lock.match(/^\s+GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: (".+")$/m);
 const compiledCloseConfig = JSON.parse(JSON.parse(handlerConfigLine[1])).close_issue;
-const configLine = lock.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: '(.+)'$/m);
-const config = parseCopilotSDKToolConfig(configLine?.[1]);
+const configLine = lock.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: (".+")$/m);
+const config = parseCopilotSDKToolConfig(JSON.parse(configLine[1]));
 const onPermission = buildCopilotSDKPermissionHandler(config.permissions, () => {
   throw new Error("The scanner must not rely on unrestricted permission approval");
 });
