@@ -31,6 +31,30 @@ func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
 	}
 }
 
+func TestRenderStepLeadingBlankLines(t *testing.T) {
+	for _, tc := range []struct{ value, header string }{
+		{"\nfirst", "|-"}, {"\n\nfirst\n", "|"}, {"\n first", "|2-"},
+	} {
+		step := RunStep{Run: "echo ok"}
+		step.SetEnv("TEXT", Literal(tc.value))
+		fields, err := LowerStep(step, "", &Workflow{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := RenderStep(step, fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded []struct{ Env map[string]string }
+		if err := yaml.Unmarshal([]byte(text), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(text, "TEXT: "+tc.header+"\n") || decoded[0].Env["TEXT"] != tc.value {
+			t.Errorf("bad block layout or value for %q: %s", tc.value, text)
+		}
+	}
+}
+
 func TestGeneratedStepScalarQuotes(t *testing.T) {
 	for _, tc := range []struct {
 		field string
