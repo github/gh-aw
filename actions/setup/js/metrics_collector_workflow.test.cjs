@@ -106,12 +106,12 @@ describe("Metrics Collector serialized storage contract", () => {
 
   it("emits the same validator and budgets before upload and in the push job", () => {
     const lock = fs.readFileSync(path.join(repoRoot, ".github/workflows/metrics-collector.lock.yml"), "utf8");
-    const scripts = [...lock.matchAll(/VALIDATION_SCRIPT_B64: "([A-Za-z0-9+/=]+)"/g)];
+    const scripts = [...lock.matchAll(/VALIDATION_SCRIPT_B64: "?([A-Za-z0-9+/=]+)"?/g)];
     expect(scripts.length).toBeGreaterThanOrEqual(3);
     for (const [, encoded] of scripts) expect(Buffer.from(encoded, "base64").toString("utf8").trim()).toBe(gate.trim());
-    expect(Number(lock.match(/MAX_FILE_SIZE: "(\d+)"/)[1])).toBe(maxFileBytes);
-    expect(Number(lock.match(/MAX_PATCH_SIZE: "(\d+)"/)[1])).toBe(maxPatchBytes);
-    const countLimit = Number(lock.match(/MAX_FILE_COUNT: "(\d+)"/)[1]);
+    expect(Number(lock.match(/MAX_FILE_SIZE: "?(\d+)"?/)[1])).toBe(maxFileBytes);
+    expect(Number(lock.match(/MAX_PATCH_SIZE: "?(\d+)"?/)[1])).toBe(maxPatchBytes);
+    const countLimit = Number(lock.match(/MAX_FILE_COUNT: "?(\d+)"?/)[1]);
     expect(Number(gate.match(/maxArtifactFiles = (\d+)/)[1])).toBe(countLimit);
     expect(lock.indexOf("Validate repo-memory domain content (default)")).toBeLessThan(lock.indexOf("Upload repo-memory artifact (default)"));
     const upload = lock.match(/- name: Upload repo-memory artifact \(default\)\n([\s\S]*?)\n      - name:/)[1];
