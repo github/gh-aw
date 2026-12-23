@@ -25,6 +25,8 @@ const RESULTS_SCOPE_PREFIX = "Actions.Results:";
 const TWIRP_ARTIFACT_SERVICE = "github.actions.results.api.v1.ArtifactService";
 const MAX_ARTIFACTS = 1000;
 const PAGE_SIZE = 100;
+const MAX_ARCHIVE_ENTRIES = 10000;
+const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = getSetupTimeoutMs("artifactFetch");
 const FETCH_TRANSFER_TIMEOUT_MS = getSetupTimeoutMs("artifactTransfer");
 const ARCHIVE_COMMAND_TIMEOUT_MS = getSetupTimeoutMs("artifactArchive");
@@ -216,6 +218,33 @@ function ensureUnzipAvailable() {
   }
   if (result.status !== 0) {
     throw new Error("unzip command is required to download artifacts (for example: apt-get install unzip)");
+  }
+}
+
+/**
+ * Rejects archives whose central directory declares too many entries or too much
+ * uncompressed data, before anything is extracted to disk.
+ * @param {string} archivePath
+ */
+function validateArchiveLimits(archivePath) {
+  const result = spawnSync("unzip", ["-Z", "-t", archivePath], { encoding: "utf8", timeout: ARCHIVE_COMMAND_TIMEOUT_MS });
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(`unable to inspect artifact archive: ${result.stderr || result.stdout || "unknown error"}`);
+  }
+  const totals = /(\d+) files?, (\d+) bytes uncompressed/.exec(result.stdout || "");
+  if (!totals) {
+    throw new Error("unable to inspect artifact archive: unrecognized archive summary");
+  }
+  const entries = Number(totals[1]);
+  const uncompressedBytes = Number(totals[2]);
+  if (entries > MAX_ARCHIVE_ENTRIES) {
+    throw new Error(`artifact archive has too many entries (${entries} > ${MAX_ARCHIVE_ENTRIES})`);
+  }
+  if (uncompressedBytes > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+    throw new Error(`artifact archive is too large when uncompressed (${uncompressedBytes} > ${MAX_ARCHIVE_UNCOMPRESSED_BYTES} bytes)`);
   }
 }
 
@@ -474,6 +503,7 @@ class DefaultArtifactClient {
       const contentType = blobResponse.headers.get("content-type") || "";
       if (isZipResponse(location, contentType) && !options.skipDecompress) {
         ensureUnzipAvailable();
+        validateArchiveLimits(tempFile);
         const unzipResult = spawnSync("unzip", ["-q", tempFile, "-d", destination], { encoding: "utf8", timeout: ARCHIVE_COMMAND_TIMEOUT_MS });
         if (unzipResult.error) {
           throw unzipResult.error;
