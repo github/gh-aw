@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.44.3<br>
+**Version**: 1.45.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-21<br>
+**Publication Date**: 2026-12-23<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -2305,6 +2305,28 @@ Test Case 3: Preview Content
 
 **Requirement FA7**: Type-specific `footer` settings MUST override global settings.
 
+**Requirement FA8**: Outside a native Claim execution, when both
+`GH_AW_WORK_QUEUE_WORK_ID` and `GH_AW_WORK_QUEUE_CLAIM_ID` are nonempty,
+implementations MUST append one queue-attribution line to the footer in the
+following form:
+
+> Work `<work_id>` · Claim `<claim_id>`
+
+The identifiers MUST be rendered as inert code spans.
+
+**Requirement FA9**: During a native Claim execution, the trusted Claim identity
+MUST take precedence over `GH_AW_WORK_QUEUE_WORK_ID` and
+`GH_AW_WORK_QUEUE_CLAIM_ID`. Environment values MUST NOT replace or supplement
+the native Work and Claim identifiers.
+
+**Requirement FA10**: Implementations MUST emit queue attribution only when both
+Work and Claim identifiers are nonempty. If either identifier is empty or
+unset, implementations MUST omit the queue-attribution line.
+
+**Requirement FA11**: Queue attribution MUST remain subject to FA6. When
+`footer: false`, implementations MUST NOT emit Work or Claim attribution,
+regardless of native Claim state or environment variables.
+
 **Footer Template Specification**:
 
 ```markdown
@@ -2342,6 +2364,28 @@ Test Case 3: Context Inclusion
 - Trigger workflow from issue #42
 - Create comment
 - Expected: Footer includes "for #42"
+
+Test Case 4: Driver-Bound Queue Fallback
+
+- Execute outside a native Claim context.
+- Set both `GH_AW_WORK_QUEUE_WORK_ID` and `GH_AW_WORK_QUEUE_CLAIM_ID`.
+- Expected: The footer contains exactly one inert `Work`/`Claim` attribution line.
+
+Test Case 5: Native Claim Precedence
+
+- Execute inside a native Claim context while setting different environment
+  Work and Claim identifiers.
+- Expected: The footer contains only the trusted native Claim identity.
+
+Test Case 6: Incomplete Queue Identity
+
+- Set only one of the two queue environment variables.
+- Expected: No queue-attribution line is emitted.
+
+Test Case 7: Disabled Footer
+
+- Set both queue environment variables and configure `footer: false`.
+- Expected: No footer or queue attribution is emitted.
 
 ### 6.4 Content Sanitization Semantics
 
@@ -9032,6 +9076,15 @@ safe-outputs:
 
 ## Appendix F: Document History
 
+**Version 1.45.0** (2026-12-23):
+
+- **Added**: FA8–FA11 queue attribution semantics for driver-bound workers,
+  including environment fallback outside native Claim execution, native Claim
+  precedence, paired nonempty-identifier validation, inert code-span rendering,
+  and preservation of `footer: false`.
+- **Preserved**: Existing FA1–FA7 footer placement, formatting, provenance,
+  configuration precedence, and security obligations.
+
 **Version 1.44.3** (2026-12-21):
 
 - **Clarified**: Section 5.4 bounds generated `excluded-files` Git pathspec
@@ -9565,7 +9618,7 @@ This section maps normative specification requirements (§3–§11) to implement
 | §4.3 Configuration Propagation | Compiler-to-runtime config passing | `pkg/workflow/compiler_safe_outputs.go`, `pkg/workflow/compiler_safe_outputs_builder.go` |
 | §5 Configuration Semantics | Frontmatter YAML parsing, type-specific config | `pkg/workflow/compiler_safe_outputs.go`, `pkg/workflow/safe_output_handlers.go` |
 | §5.2 Global Parameters | `footer`, `staged`, `steer`, global max limits | `actions/setup/js/safe_outputs_config.cjs`, `pkg/workflow/compiler_safe_outputs.go`, `pkg/workflow/compiler_steering_issue.go` |
-| §6 Universal Feature Interpretation | Max limit semantics (MR1–MR4), staged mode (SM1–SM4), footer attribution (FA1–FA6) | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_outputs_mcp_server.cjs` |
+| §6 Universal Feature Interpretation | Max limit semantics (MR1–MR4), staged mode (SM1–SM4), footer attribution (FA1–FA11) | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_outputs_mcp_server.cjs`, `actions/setup/js/messages_footer.cjs` |
 | §7 Safe Output Type Definitions | Handler implementations for each type | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_outputs_tools.json` |
 | §7.0.3 Declared Field Payload Construction | Normalized payload construction, undeclared field stripping, `x-strip-on-error` advisory field handling | `actions/setup/js/collect_ndjson_output.cjs`, `actions/setup/js/safe_output_type_validator.cjs`, `pkg/workflow/safeoutputs/validation.go` |
 | §7.1 Core Issue Operations | `create_issue`, `add_comment`, `hide_comment`, `close_issue` | `actions/setup/js/add_comment.cjs`, `actions/setup/js/safe_outputs_handlers.cjs` |
