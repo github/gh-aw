@@ -205,14 +205,17 @@ describe("route_slash_command", () => {
     expect(summaryMock.write).toHaveBeenCalledWith({ overwrite: false });
   });
 
-  it("forwards the pull request head, base and state for a comment on a pull request", async () => {
+  it("does not forward a comment-time PR snapshot for a comment on a pull request", async () => {
     globals.context.payload.issue.pull_request = { url: "https://example.test/pr/1" };
     globals.context.payload.issue.number = 1;
     globals.context.payload.comment.body = "/archie please";
     globals.github.rest.pulls.get.mockResolvedValue({ data: { number: 1, state: "open", head: { ref: "feature/pr-branch", sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } } });
     await main();
     expect(globals.github.rest.pulls.get).toHaveBeenCalledOnce();
-    expect(JSON.parse(dispatchCalls[0].inputs.aw_context).pr_snapshot).toEqual({ head_sha: "a".repeat(40), base_sha: "b".repeat(40), state: "open" });
+    const awContext = JSON.parse(dispatchCalls[0].inputs.aw_context);
+    expect(awContext).not.toHaveProperty("pr_snapshot");
+    expect(awContext.pr_head_sha).toBe("");
+    expect(awContext.event_type).toBe("issue_comment");
   });
 
   it("skips routing when the pull request closed before the router API read", async () => {
@@ -626,7 +629,7 @@ describe("route_slash_command", () => {
       repository: { default_branch: "main" },
       repository: { default_branch: "main" },
       label: { name: "ci-doctor" },
-      pull_request: { number: 23 },
+      pull_request: { number: 23, state: "open", head: { ref: "feature", sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } },
     };
     process.env.GH_AW_LABEL_ROUTING = JSON.stringify({
       "ci-doctor": [{ workflow: "ci-doctor", events: ["pull_request"], ai_reaction: "eyes", emoji: "🏷️", status_comment: true }],
@@ -640,6 +643,8 @@ describe("route_slash_command", () => {
     const awContext = JSON.parse(dispatchCalls[0].inputs.aw_context);
     expect(awContext.command_name).toBe("");
     expect(awContext.trigger_label).toBe("ci-doctor");
+    expect(awContext.pr_head_sha).toBe("a".repeat(40));
+    expect(awContext.pr_snapshot).toEqual({ head_sha: "a".repeat(40), base_sha: "b".repeat(40), state: "open" });
     expect(awContext.desired_ai_reaction).toBe("eyes");
     expect(awContext.status_comment_id).toBe("1");
     expect(globals.github.request).toHaveBeenCalledWith("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", expect.objectContaining({ body: expect.stringMatching(/^🏷️ .*has started processing this pull request/s) }));

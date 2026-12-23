@@ -698,7 +698,7 @@ async function main() {
   const { buildAwContext } = require("./aw_context.cjs");
   const issuePullRequest = await readIssueBackedPullRequest();
   const ref = resolveDispatchRef(issuePullRequest);
-  const snapshot = pullRequestSnapshot(context.payload?.pull_request ?? issuePullRequest);
+  const snapshot = context.eventName === "issue_comment" ? {} : pullRequestSnapshot(context.payload?.pull_request ?? issuePullRequest);
   if (!ref) {
     core.warning("Unable to determine the trusted default branch for pull request routing; skipping dispatch.");
     return;

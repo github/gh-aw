@@ -24,7 +24,7 @@ describe("review snapshot verification", () => {
   }
 
   function publishDispatched(awContext = {}, actor = "github-actions[bot]") {
-    const aw = { command_name: "review", item_type: "pull_request", item_number: "42", pr_snapshot: { head_sha: head, base_sha: base, state: "open" }, ...awContext };
+    const aw = { command_name: "review", event_type: "pull_request", item_type: "pull_request", item_number: "42", pr_head_sha: head, pr_snapshot: { head_sha: head, base_sha: base, state: "open" }, ...awContext };
     vi.stubGlobal("context", { eventName: "workflow_dispatch", actor, repo: target, payload: { sender: { type: "Bot" }, inputs: { aw_context: JSON.stringify(aw) } } });
     const buffer = createReviewBuffer(true);
     buffer.setReviewContext({ repo: "owner/repo", repoParts: target, pullRequestNumber: pr.number, pullRequest: pr });
@@ -67,13 +67,72 @@ describe("review snapshot verification", () => {
   });
 
   it.each([
-    ["a user's direct dispatch", {}, "octocat"],
-    ["no command or label marker", { command_name: "" }, "github-actions[bot]"],
     ["another pull request", { item_number: "43" }, "github-actions[bot]"],
     ["a state other than open or closed", { pr_snapshot: { head_sha: head, base_sha: base, state: "" } }, "github-actions[bot]"],
+    ["a missing event-recorded PR head", { pr_head_sha: "" }, "github-actions[bot]"],
+    ["an event head that differs from the router snapshot", { pr_head_sha: "c".repeat(40) }, "github-actions[bot]"],
   ])("fails closed on %s", async (_label, awContext, actor) => {
     expect(await publishDispatched(awContext, actor)).toMatchObject({ success: false, error: expect.stringContaining("needs head and base SHAs") });
     expect(pulls.createReview).not.toHaveBeenCalled();
+  });
+
+  it("uses the live PR snapshot for issue-comment router dispatches", async () => {
+    const live = { ...pr, head: { sha: "c".repeat(40) }, base: { sha: "d".repeat(40) } };
+    freshRead.mockResolvedValue({ data: live });
+
+    expect(
+      await publishDispatched({
+        event_type: "issue_comment",
+        pr_head_sha: "",
+        pr_snapshot: { head_sha: head, base_sha: base, state: "open" },
+      })
+    ).toMatchObject({ success: true, review_id: review.id });
+    expect(pulls.get).toHaveBeenCalledWith(expect.objectContaining({ headers: { "cache-control": "no-cache" } }));
+    expect(pulls.createReview.mock.lastCall[0]).toMatchObject({ pull_number: 42, commit_id: live.head.sha });
+  });
+
+  it("refuses an issue-comment review if the live PR head changes before publication", async () => {
+    const selected = { ...pr, head: { sha: "c".repeat(40) }, base: { sha: "d".repeat(40) } };
+    const moved = { ...selected, head: { sha: "e".repeat(40) } };
+    freshRead.mockResolvedValueOnce({ data: selected }).mockResolvedValue({ data: moved });
+
+    expect(
+      await publishDispatched({
+        event_type: "issue_comment",
+        pr_head_sha: "",
+        pr_snapshot: { head_sha: head, base_sha: base, state: "open" },
+      })
+    ).toMatchObject({ success: true, skipped: true, skipCode: "stale_review_snapshot" });
+    expect(pulls.createReview).not.toHaveBeenCalled();
+  });
+
+  it("does not publish an issue-comment review after the PR closes", async () => {
+    freshRead.mockResolvedValue({ data: { ...pr, state: "closed" } });
+
+    expect(
+      await publishDispatched({
+        event_type: "issue_comment",
+        pr_head_sha: "",
+      })
+    ).toMatchObject({ success: true, skipped: true, skipCode: "stale_review_snapshot" });
+    expect(pulls.createReview).not.toHaveBeenCalled();
+  });
+
+  it("uses the live PR snapshot for an unmarked manual dispatch", async () => {
+    const live = { ...pr, head: { sha: "c".repeat(40) }, base: { sha: "d".repeat(40) } };
+    freshRead.mockResolvedValue({ data: live });
+
+    expect(
+      await publishDispatched(
+        {
+          command_name: "",
+          pr_head_sha: head,
+          pr_snapshot: { head_sha: head, base_sha: base, state: "open" },
+        },
+        "octocat"
+      )
+    ).toMatchObject({ success: true, review_id: review.id });
+    expect(pulls.createReview.mock.lastCall[0]).toMatchObject({ pull_number: 42, commit_id: live.head.sha });
   });
 
   it("re-verifies the snapshot before retrying a transient createReview failure", async () => {

@@ -432,7 +432,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
       return { success: true, skipped: true, reason: `Review for ${repo}#${pullRequestNumber} was not published because the agent did not complete successfully`, skipCode: "incomplete_review" };
     }
     const target = { ...repoParts, pull_number: pullRequestNumber };
-    const snapshot = requireFreshSnapshot && !isStaged ? bindReviewSnapshot(githubClient, global.context, target, configuredPins, REVIEW_RATE_LIMIT_RETRY_CONFIG) : null;
+    const snapshot = requireFreshSnapshot && !isStaged ? await bindReviewSnapshot(githubClient, global.context, target, configuredPins, REVIEW_RATE_LIMIT_RETRY_CONFIG) : null;
 
     if (!pullRequest || !pullRequest.head || !pullRequest.head.sha) {
       core.warning("Pull request head SHA not available - cannot submit review");
