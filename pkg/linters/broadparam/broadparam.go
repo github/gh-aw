@@ -170,23 +170,23 @@ func interfaceMethods(pass *analysis.Pass) map[string][]*types.Interface {
 		if !ok || seen[iface] || !iface.IsMethodSet() {
 			return
 		}
-		for _, tv := range pass.TypesInfo.Types {
-			if tv.IsType() {
-				add(tv.Type)
-			}
-		}
-		// A plugin can implement an imported interface without naming it.
-		for _, pkg := range pass.Pkg.Imports() {
-			scope := pkg.Scope()
-			for _, name := range scope.Names() {
-				if obj, ok := scope.Lookup(name).(*types.TypeName); ok && obj.Exported() {
-					add(obj.Type())
-				}
-			}
-		}
 		seen[iface] = true
 		for m := range iface.Methods() {
 			methods[m.Name()] = append(methods[m.Name()], iface)
+		}
+	}
+	for _, tv := range pass.TypesInfo.Types {
+		if tv.IsType() {
+			add(tv.Type)
+		}
+	}
+	// A plugin can implement an imported interface without naming it.
+	for _, pkg := range pass.Pkg.Imports() {
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			if obj, ok := scope.Lookup(name).(*types.TypeName); ok && obj.Exported() {
+				add(obj.Type())
+			}
 		}
 	}
 	return methods
