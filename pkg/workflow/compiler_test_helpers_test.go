@@ -27,16 +27,20 @@ func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 	return workflow.Jobs
 }
 
-// stepEnv is shared by default and integration-tagged compilation tests.
-func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {
+func lockStep(t *testing.T, job map[string]any, field, value string) map[string]any {
 	t.Helper()
 	for _, step := range job["steps"].([]any) {
-		if step := step.(map[string]any); step["id"] == id {
-			return step["env"].(map[string]any)
+		if step := step.(map[string]any); step[field] == value {
+			return step
 		}
 	}
-	t.Fatalf("step %s not found", id)
+	t.Fatalf("step with %s %q not found", field, value)
 	return nil
+}
+
+func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {
+	t.Helper()
+	return lockStep(t, job, "id", id)["env"].(map[string]any)
 }
 
 // Standalone builders share a fixture graph, never a graph on the host.

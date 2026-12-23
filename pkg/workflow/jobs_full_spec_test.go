@@ -62,7 +62,7 @@ jobs:
 				"id: run-cmd",
 				"run: echo \"test\"",
 				"env:",
-				"NODE_ENV: test",
+				`NODE_ENV: "test"`,
 				"continue-on-error: false",
 				"shell: bash",
 				"working-directory: ./src",
