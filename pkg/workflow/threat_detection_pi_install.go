@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const (
@@ -24,15 +25,15 @@ func usesLockedPiDetector(source *WorkflowData, detector *EngineRun) bool {
 		(config.Version == "" || config.Version == string(constants.DefaultPiVersion))
 }
 
-func lockedPiDetectorInstallStep(detector *EngineRun) GitHubActionStep {
-	return GitHubActionStep{
-		"      - name: Install locked Pi detector SDK",
-		"        id: " + detectionPiInstallStepID,
-		"        shell: bash",
-		"        env:",
-		fmt.Sprintf("          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", resolveEngineCooldownDays(detector)),
-		"        run: |",
-		fmt.Sprintf(`          bash "%s/install_pi_detection.sh" %x %x`,
+func lockedPiDetectorInstallStep(detector *EngineRun) actions.RunStep {
+	return actions.RunStep{
+		StepOptions: actions.StepOptions{
+			ID:   actions.StepID(detectionPiInstallStepID),
+			Name: "Install locked Pi detector SDK",
+		},
+		Shell: "bash",
+		Run: fmt.Sprintf(`NPM_CONFIG_MIN_RELEASE_AGE='%d' bash "%s/install_pi_detection.sh" %x %x`,
+			resolveEngineCooldownDays(detector),
 			SetupActionDestinationShell, sha256.Sum256(setup.PiDetectionManifest), sha256.Sum256(setup.PiDetectionLock)),
 	}
 }

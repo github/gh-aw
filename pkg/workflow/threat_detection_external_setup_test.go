@@ -97,7 +97,8 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		// Read just the two renderer outputs; the job also includes comments
 		// and unrelated setup steps which aren't part of this contract.
-		setup := c.installDetectorEngine(engines, data, id)
+		setup, typedSteps := c.installDetectorEngine(engines, data, id)
+		require.Empty(t, typedSteps)
 		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(setup, "")), &steps))
 		found := false
 		for _, step := range steps {

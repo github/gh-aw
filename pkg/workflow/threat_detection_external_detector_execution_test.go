@@ -71,6 +71,20 @@ func TestPiDetectorLockedInstallPreservesVersionSelection(t *testing.T) {
 			require.Contains(t, execution, "steps."+detectionPiInstallStepID+".outcome == 'success'")
 			require.Contains(t, execution, `GH_AW_PI_PACKAGE_ROOT="`+piDetectionProjectDir+`/node_modules/`+piNpmPackageName+`"`)
 			require.Contains(t, execution, `PATH="`+piDetectionProjectDir+`/node_modules/.bin:$PATH"`)
+			if test.name == "default" {
+				job, err := c.assembleDetectionJob(c.engines, data, activationResult{hasActivation: true}, nil)
+				require.NoError(t, err)
+				require.NotNil(t, job)
+				require.True(t, job.steps.HasTypedSteps())
+				require.NoError(t, job.steps.Lower(job.Name, nil, nil, convertStepToYAML))
+				var rendered strings.Builder
+				require.NoError(t, job.steps.WriteYAML(&rendered))
+				setupIndex := strings.Index(rendered.String(), "- name: Setup Node.js")
+				installIndex := strings.Index(rendered.String(), "id: "+detectionPiInstallStepID)
+				require.NotEqual(t, -1, setupIndex)
+				require.NotEqual(t, -1, installIndex)
+				require.Less(t, setupIndex, installIndex)
+			}
 		} else {
 			require.Contains(t, steps, piNpmPackageName+"@"+test.version)
 			require.NotContains(t, steps, "install_pi_detection.sh")

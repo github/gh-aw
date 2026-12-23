@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -116,11 +117,32 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	return c.assembleDetectionSteps(c.engines, data, prompt, false, preceding...)
+	steps, slots := c.assembleDetectionSteps(c.engines, data, prompt, false, preceding...)
+	for i := range slots {
+		slots[i].Before -= len(preceding)
+	}
+	return renderDetectionTestSteps(steps, slots)
 }
 
 func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
-	return c.installDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	steps, typedSteps := c.installDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	var slots []jobsteps.Slot
+	if len(typedSteps) > 0 {
+		slots = append(slots, jobsteps.Slot{Name: "detector-install", Before: len(steps), Steps: typedSteps})
+	}
+	return renderDetectionTestSteps(steps, slots)
+}
+
+func renderDetectionTestSteps(fragments []string, slots []jobsteps.Slot) []string {
+	list := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: slots})
+	if err := list.Lower("detection", nil, nil, convertStepToYAML); err != nil {
+		panic(err)
+	}
+	var rendered strings.Builder
+	if err := list.WriteYAML(&rendered); err != nil {
+		panic(err)
+	}
+	return []string{rendered.String()}
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {

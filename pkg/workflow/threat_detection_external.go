@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	yamlparser "github.com/goccy/go-yaml"
@@ -410,18 +411,19 @@ func (c *compilation) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool
 
 // Bundled setup starts with the main Node pin before merged overrides are
 // applied. Keep this installation-only input out of detector network grants.
-func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) installation {
+func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) (installation, []actions.Step) {
 	if version := data.Runtimes.Main["node"].Version; version != "" {
 		detector = detector.WithInstallNode(version)
 	}
 	var steps installation
+	var typedSteps []actions.Step
 	lockedPi := usesLockedPiDetector(data, detector)
 	if lockedPi {
-		steps = steps.appendActions(lockedPiDetectorInstallStep(detector))
+		typedSteps = append(typedSteps, lockedPiDetectorInstallStep(detector))
 	} else {
 		steps = getEngineInstallationStepsWithPins(engine, detector, pins)
 	}
-	return detectorInstallation(steps, engineRequiresNodeHarness(engine) || lockedPi, data, pins)
+	return detectorInstallation(steps, engineRequiresNodeHarness(engine) || lockedPi, data, pins), typedSteps
 }
 
 func detectorInstallation(steps installation, needsNode bool, data *WorkflowData, pins actionPinServices) installation {
@@ -447,28 +449,28 @@ func detectorInstallation(steps installation, needsNode bool, data *WorkflowData
 
 // installDetectorEngine installs the selected detection
 // engine in the external detector path so threat-detect can invoke the engine binary.
-func (c *compilation) installDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []string {
+func (c *compilation) installDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) ([]string, []actions.Step) {
 	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		threatLog.Printf("Failed to resolve detection engine %q for external detector installation: %v (compilation will continue without engine install steps; threat-detect will only succeed if the engine binary is already available at runtime)", engineID, err)
-		return nil
+		return nil, nil
 	}
 
 	pins := c.pinServicesFor(engines)
 	threatDetectionData := engines.externalDetectorSetupData(data, engineID, pins)
 
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engineID) {
-		return c.buildImportedDetectorInstallation(data, threatDetectionData, imported, pins)
+		return c.buildImportedDetectorInstallation(data, threatDetectionData, imported, pins), nil
 	}
 
-	installSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
+	installSteps, typedSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(threatDetectionData)
 	if arcDind && installSteps.hasNode() {
 		c.generateArcDindToolCacheRedirectStep(&yaml, "")
 	}
 	c.emitRuntimeSetupSteps(&yaml, installSteps, arcDind)
-	return []string{yaml.String()}
+	return []string{yaml.String()}, typedSteps
 }
 
 func (c engineBinding) externalDetectorSetupData(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
