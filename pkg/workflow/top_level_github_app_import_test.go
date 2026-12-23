@@ -401,7 +401,9 @@ func TestTopLevelGitHubAppSafeOutputsFallback(t *testing.T) {
 	require.NoError(t, os.MkdirAll(workflowsDir, 0755))
 
 	workflowContent := `---
-on: issues
+on:
+  pull_request:
+  issue_comment:
 permissions:
   contents: read
 github-app:
@@ -430,6 +432,8 @@ engine: copilot
 		"SafeOutputs.GitHubApp should be populated from top-level fallback")
 	assert.Equal(t, "${{ vars.APP_ID }}", data.SafeOutputs.GitHubApp.AppID,
 		"SafeOutputs should use the top-level github-app fallback")
+	assert.Contains(t, data.Concurrency, "contains(github.actor, '[bot]') && github.run_id",
+		"App-authored comments must not cancel the originating run")
 }
 
 // TestTopLevelGitHubAppSafeOutputsOverride tests that a section-specific safe-outputs.github-app
