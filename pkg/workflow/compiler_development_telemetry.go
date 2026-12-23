@@ -162,10 +162,6 @@ var dryRunTelemetryOptOuts = map[string]string{
 	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 }
 
-func disableDryRunTelemetryEnv(content string) (string, error) {
-	return rewriteDryRunTelemetryEnv(content, dryRunTelemetryOptOuts)
-}
-
 func rewriteDryRunTelemetryEnv(content string, optOuts map[string]string) (string, error) {
 	prefix, rewritten, err := rewriteDryRunTelemetryEnvWithPrefix(content, optOuts)
 	if err != nil {
