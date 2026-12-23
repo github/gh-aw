@@ -1008,17 +1008,21 @@ download-github-actions-schema:
 	@$(MAKE) patch-github-actions-schema
 	@echo "✓ Downloaded and formatted GitHub Actions schema to pkg/workflow/schemas/github-workflow.json"
 
-# Patch the GitHub Actions workflow schema with custom permissions not yet in SchemaStore.
+# Patch the GitHub Actions workflow schema with supported fields not yet in SchemaStore.
 # This must be run after download-github-actions-schema to preserve local additions.
 .PHONY: patch-github-actions-schema
 patch-github-actions-schema:
-	@echo "Patching GitHub Actions schema with custom permissions..."
+	@echo "Patching GitHub Actions schema with supported fields..."
 	@tmpfile=$$(mktemp) && \
 		jq 'def append_missing($$items): reduce $$items[] as $$item (. ; if index($$item) then . else . + [$$item] end); def issue_types: [.properties.on.oneOf[] | select(.properties?.issues?.oneOf?) | .properties.issues.oneOf[] | select(.properties?.types?.items?.enum? and .properties?.types?.default?)]; if (issue_types | length) == 0 then error("issues types selector matched nothing") else . end | .definitions["permissions-event"].properties += {"copilot-requests": {"type": "string", "enum": ["write", "none"]}, "drives": {"$$ref": "#/definitions/permissions-level"}, "vulnerability-alerts": {"type": "string", "enum": ["read", "none"]}} | (.properties.on.oneOf[] | select(.properties?.issues?.oneOf?) | .properties.issues.oneOf[] | select(.properties?.types?).properties.types.items.enum) |= append_missing(["typed", "untyped", "field_added", "field_removed", "status_changed"]) | (.properties.on.oneOf[] | select(.properties?.issues?.oneOf?) | .properties.issues.oneOf[] | select(.properties?.types?).properties.types.default) |= append_missing(["typed", "untyped", "field_added", "field_removed", "status_changed"]) | if ([issue_types[] | select((.properties.types.items.enum | index("status_changed")) != null and (.properties.types.default | index("status_changed")) != null)] | length) != (issue_types | length) then error("issues types patch did not add status_changed") else . end' \
 			pkg/workflow/schemas/github-workflow.json > "$$tmpfile" && \
 		mv "$$tmpfile" pkg/workflow/schemas/github-workflow.json
+	@tmpfile=$$(mktemp) && \
+		jq '.definitions.normalJob.properties["cancel-timeout-minutes"] //= {"$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes", "description": "Maximum time to wait for a job to cancel before forcefully terminating it", "oneOf": [{"type": "number"}, {"$ref": "#/definitions/expressionSyntax"}]} | (.definitions.snapshot.oneOf[] | select(.type? == "object").properties.if) //= {"description": "Condition for creating or updating the image", "anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string"}]}' \
+			pkg/workflow/schemas/github-workflow.json > "$$tmpfile" && \
+		mv "$$tmpfile" pkg/workflow/schemas/github-workflow.json
 	@cd actions/setup/js && npm run format:schema >/dev/null 2>&1
-	@echo "✓ Patched GitHub Actions schema with custom permissions"
+	@echo "✓ Patched GitHub Actions schema with supported fields"
 
 # Run linter (full repository scan)
 .PHONY: golint

@@ -481,6 +481,20 @@
           "additionalProperties": false,
           "description": "You can use the mapping syntax with `snapshot` to define both the `image-name` and the optional `version`. When you specify a major version, the minor versioning automatically increments if that major version already exists. Patch versions are not supported.",
           "properties": {
+            "if": {
+              "description": "Condition for creating or updating the image",
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
             "image-name": {
               "type": "string"
             },
@@ -1020,6 +1034,18 @@
             }
           ],
           "default": 360
+        },
+        "cancel-timeout-minutes": {
+          "$comment": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idcancel-timeout-minutes",
+          "description": "Maximum time to wait for a job to cancel before forcefully terminating it",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/expressionSyntax"
+            }
+          ]
         },
         "strategy": {
           "$comment": "https://help.github.com/en/actions/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#jobsjob_idstrategy",
