@@ -21,6 +21,18 @@ type wrapped struct{ op operation }        // want "store only"
 type compilerList []*Compiler              // want "store only"
 type holder struct{ inputs compilerList }  // want "store only"
 type recursive []recursive
+type hiddenAlias = struct{ c *Compiler } // want "store only"
+func box(c *Compiler)                    { _ = struct{ c *Compiler }{c} }           // want "store only"
+func multi(w *WorkflowData) string       { x, n := w, 1; _ = n; return x.Name }     // want "pass Name"
+func multiVar(w WorkflowData) string     { var n, x = 1, w; _ = n; return x.Tools } // want "pass Tools"
+func callbacks() {
+	before := func() {}
+	report := func(c *Compiler) { c.report.warn() }
+	_, _ = before, report
+}
+
+var callback = func(*Compiler) {}
+
 type copied WorkflowData               // want "store only"
 type indirect struct{ config *hidden } // want "store only"
 func discard(c *Compiler)              { _ = c }         // want "drop unused Compiler"

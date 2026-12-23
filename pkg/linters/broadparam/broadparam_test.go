@@ -21,7 +21,7 @@ func TestBroadParam(t *testing.T) {
 	t.Parallel()
 	analyzer := *Analyzer
 	analyzer.Run = func(pass *analysis.Pass) (any, error) {
-		check(pass, "sample.go existing\nsample.go stillNeeded\nsample.go narrowed\nsample.go removed", false)
+		check(pass, "sample.go existing\nsample.go stillNeeded\nsample.go narrowed\nsample.go removed\nsample.go package.callback.func1\nsample.go callbacks.report.func1", false)
 		return nil, nil
 	}
 	analysistest.Run(t, analysistest.TestData(), &analyzer, workflow)

@@ -9,6 +9,7 @@ import (
 	"go/types"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -59,8 +60,11 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 			}
 		}
 		owner := "package"
-		literal := 0
-		ast.Inspect(file, func(n ast.Node) bool {
+		literals := make(map[string]int)
+		ast.PreorderStack(file, nil, func(n ast.Node, stack []ast.Node) bool {
+			if len(stack) == 1 {
+				owner = "package"
+			}
 			switch x := n.(type) {
 			case *ast.FuncDecl:
 				sig, ok := pass.TypesInfo.Defs[x.Name].Type().(*types.Signature)
@@ -71,26 +75,41 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 				if recv := sig.Recv(); recv != nil {
 					owner = strings.TrimPrefix(types.TypeString(recv.Type(), types.RelativeTo(pass.Pkg)), "*") + "." + owner
 				}
-				literal = 0
 				if x.Body != nil {
 					checkFunction(pass.TypesInfo, sig, x.Body, implements(sig, x.Name.Name, interfaces), func(reason string) {
 						record(x.Pos(), owner, reason)
 					})
 				}
 			case *ast.FuncLit:
-				literal++
 				sig, ok := pass.TypesInfo.TypeOf(x).(*types.Signature)
 				if !ok {
 					return false
 				}
 				checkFunction(pass.TypesInfo, sig, x.Body, false, func(reason string) {
-					record(x.Pos(), fmt.Sprintf("%s.func%d", owner, literal), reason)
+					key := owner
+					for _, parent := range stack {
+						switch p := parent.(type) {
+						case *ast.ValueSpec:
+							key += "." + p.Names[0].Name
+						case *ast.AssignStmt:
+							if id, ok := p.Lhs[0].(*ast.Ident); ok {
+								key += "." + id.Name
+							}
+						case *ast.KeyValueExpr:
+							if id, ok := p.Key.(*ast.Ident); ok {
+								key += "." + id.Name
+							}
+						}
+					}
+					literals[key]++
+					record(x.Pos(), fmt.Sprintf("%s.func%d", key, literals[key]), reason)
 				})
 			case *ast.TypeSpec:
-				if x.Assign.IsValid() {
+				t := pass.TypesInfo.TypeOf(x.Type)
+				_, named := types.Unalias(t).(*types.Named)
+				if x.Assign.IsValid() && (named || broad(t) != "") {
 					break
 				}
-				t := pass.TypesInfo.TypeOf(x.Type)
 				if s, ok := t.Underlying().(*types.Struct); ok && broad(t) == "" {
 					for field := range s.Fields() {
 						if storesBroad(field.Type(), make(map[types.Type]bool)) {
@@ -99,6 +118,10 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 					}
 				} else if storesBroad(t, make(map[types.Type]bool)) {
 					record(x.Pos(), x.Name.Name, "store only the required inputs, not "+t.String())
+				}
+			case *ast.StructType:
+				if _, named := stack[len(stack)-1].(*ast.TypeSpec); !named && storesBroad(pass.TypesInfo.TypeOf(x), make(map[types.Type]bool)) {
+					record(x.Pos(), owner+".anonymous", "store only the required inputs in anonymous structs")
 				}
 			}
 			return true
@@ -238,9 +261,11 @@ func narrower(info *types.Info, body *ast.BlockStmt, param *types.Var, kind stri
 		if whole || !ok || !aliases[info.Uses[ident]] {
 			return !whole
 		}
+		var rhs ast.Expr = ident
 		for {
 			switch stack[len(stack)-1].(type) {
 			case *ast.ParenExpr, *ast.StarExpr:
+				rhs, _ = stack[len(stack)-1].(ast.Expr)
 				stack = stack[:len(stack)-1]
 				continue
 			}
@@ -251,12 +276,12 @@ func narrower(info *types.Info, body *ast.BlockStmt, param *types.Var, kind stri
 		var local *ast.Ident
 		switch p := parent.(type) {
 		case *ast.AssignStmt:
-			if len(p.Lhs) == 1 {
-				local, _ = p.Lhs[0].(*ast.Ident)
+			if i := slices.Index(p.Rhs, rhs); i >= 0 && len(p.Lhs) == len(p.Rhs) {
+				local, _ = p.Lhs[i].(*ast.Ident)
 			}
 		case *ast.ValueSpec:
-			if len(p.Names) == 1 {
-				local = p.Names[0]
+			if i := slices.Index(p.Values, rhs); i >= 0 && len(p.Names) == len(p.Values) {
+				local = p.Names[i]
 			}
 		}
 		if local != nil && local.Name == "_" {
