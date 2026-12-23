@@ -43,7 +43,7 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 	for line := range strings.Lines(baseline) {
 		left[strings.TrimSpace(line)] = true
 	}
-	interfaces := interfaceMethods(pass.TypesInfo)
+	interfaces := interfaceMethods(pass)
 	for _, file := range pass.Files {
 		name := filepath.Base(pass.Fset.PositionFor(file.Pos(), false).Filename)
 		if strings.HasSuffix(name, "_test.go") || ast.IsGenerated(file) {
@@ -91,7 +91,7 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 					break
 				}
 				t := pass.TypesInfo.TypeOf(x.Type)
-				if s, ok := t.Underlying().(*types.Struct); ok {
+				if s, ok := t.Underlying().(*types.Struct); ok && broad(t) == "" {
 					for field := range s.Fields() {
 						if storesBroad(field.Type(), make(map[types.Type]bool)) {
 							record(x.Pos(), x.Name.Name+"."+field.Name(), "store only the required inputs, not "+field.Type().String())
@@ -147,9 +147,7 @@ func storesBroad(t types.Type, seen map[types.Type]bool) bool {
 	seen[t] = true
 	switch v := t.(type) {
 	case *types.Named:
-		// Named structs are checked at their own declaration.
-		_, isStruct := v.Underlying().(*types.Struct)
-		return !isStruct && storesBroad(v.Underlying(), seen)
+		return storesBroad(v.Underlying(), seen)
 	case *types.Struct:
 		for f := range v.Fields() {
 			if storesBroad(f.Type(), seen) {
@@ -164,16 +162,27 @@ func storesBroad(t types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-func interfaceMethods(info *types.Info) map[string][]*types.Interface {
+func interfaceMethods(pass *analysis.Pass) map[string][]*types.Interface {
 	methods := make(map[string][]*types.Interface)
 	seen := make(map[*types.Interface]bool)
-	for _, tv := range info.Types {
-		if tv.Type == nil || !tv.IsType() {
-			continue
-		}
-		iface, ok := tv.Type.Underlying().(*types.Interface)
+	add := func(t types.Type) {
+		iface, ok := t.Underlying().(*types.Interface)
 		if !ok || seen[iface] || !iface.IsMethodSet() {
-			continue
+			return
+		}
+		for _, tv := range pass.TypesInfo.Types {
+			if tv.IsType() {
+				add(tv.Type)
+			}
+		}
+		// A plugin can implement an imported interface without naming it.
+		for _, pkg := range pass.Pkg.Imports() {
+			scope := pkg.Scope()
+			for _, name := range scope.Names() {
+				if obj, ok := scope.Lookup(name).(*types.TypeName); ok && obj.Exported() {
+					add(obj.Type())
+				}
+			}
 		}
 		seen[iface] = true
 		for m := range iface.Methods() {
@@ -242,13 +251,16 @@ func narrower(info *types.Info, body *ast.BlockStmt, param *types.Var, kind stri
 		var local *ast.Ident
 		switch p := parent.(type) {
 		case *ast.AssignStmt:
-			if p.Tok == token.DEFINE && len(p.Lhs) == 1 {
+			if len(p.Lhs) == 1 {
 				local, _ = p.Lhs[0].(*ast.Ident)
 			}
 		case *ast.ValueSpec:
 			if len(p.Names) == 1 {
 				local = p.Names[0]
 			}
+		}
+		if local != nil && local.Name == "_" {
+			return true
 		}
 		if obj := info.Defs[local]; obj != nil && broad(obj.Type()) == kind {
 			aliases[obj] = true

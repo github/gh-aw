@@ -21,6 +21,10 @@ type wrapped struct{ op operation }        // want "store only"
 type compilerList []*Compiler              // want "store only"
 type holder struct{ inputs compilerList }  // want "store only"
 type recursive []recursive
+type copied WorkflowData               // want "store only"
+type indirect struct{ config *hidden } // want "store only"
+func discard(c *Compiler)              { _ = c }         // want "drop unused Compiler"
+func discardCopy(w *WorkflowData)      { x := w; _ = x } // want "drop unused Workflow"
 
 //nolint:broadparam
 func unused(*Compiler) {} // want "drop unused Compiler"
@@ -46,6 +50,8 @@ func narrowed()                                             {}
 
 type engine interface{ Execute(*WorkflowData) }
 type runner struct{}
+
+func (runner) Install(w *WorkflowData) { _ = w.Tools }
 
 func (runner) Execute(w *WorkflowData) { _ = w.Tools }
 func (runner) Other(w *WorkflowData)   { _ = w.Tools } // want "pass Tools"

@@ -1,5 +1,7 @@
 package model
 
+type Provider interface{ Install(*Workflow) }
+
 type Workflow struct {
 	Tools string
 	Name  string

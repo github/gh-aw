@@ -1,7 +1,7 @@
 # ADR-92113: Reject Compiler Helpers That Take More Inputs Than They Use
 
 - **Date:** 2026-12-23
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Related:** [PR #92113](https://github.com/github/gh-aw/pull/92113), [issue #92085](https://github.com/github/gh-aw/issues/92085), [ADR-88379](88379-use-narrow-execution-inputs-for-decisions-and-graders.md)
 
@@ -25,7 +25,7 @@ Add a `broadparam` analyzer in `pkg/linters/broadparam` and run it in required C
 - Pass settings, action references, engines, and file inputs directly.
 - Interface-required methods are exempt.
 
-Existing violations are recorded one per line in `pkg/linters/broadparam/exceptions.txt` (1,774 entries). The list can only shrink. `check-broadparam-exceptions` rejects added lines in the PR diff, a unit test caps the baseline size, stale entries are reported, and `//nolint` has no effect.
+The baseline in `pkg/linters/broadparam/exceptions.txt` records existing fields and functions, including functions that still need their broad input. That way, narrowing a callee does not immediately break its callers. `check-broadparam-exceptions` rejects added lines in the PR diff, a unit test caps the baseline size, stale entries are reported, and `//nolint` has no effect.
 
 ## Alternatives Considered
 
@@ -40,13 +40,15 @@ Existing violations are recorded one per line in `pkg/linters/broadparam/excepti
 **Positive**
 
 - New compiler helpers must name their real inputs, which keeps their dependencies and test setups small.
-- Existing violations cannot grow. CI rejects new baseline entries.
+- CI rejects new baseline entries.
 - Narrowing one helper does not force a chain of edits, because its callers keep their baseline entries until they are changed.
 - No compiled workflow output changes.
 
 **Negative**
 
-- The baseline has 1,774 entries to maintain. Progress means removing lines as code is migrated.
+- Contributors must remove entries as code is migrated.
 - The check runs on both native and wasm builds, which adds a lint step to CI.
 - The analysis is conservative. Passing a whole value to another function counts as using all of it, so some broad parameters that could be narrowed are not reported.
-- New code cannot suppress a legitimate broad input. It must be restructured, because `//nolint` has no effect and new baseline entries are rejected.
+- False positives require fixing the rule rather than adding suppressions.
+
+Reviewed by the PR author.
