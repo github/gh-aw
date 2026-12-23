@@ -25,6 +25,11 @@ The resolver validates output references and job dependencies without changing t
 | `RenderExpression` | `func(expr Expression, consumer JobID, resolved *Workflow, wrap bool) (string, error)` renders an expression using resolved output bindings; call `Resolve` first to validate dependencies and populate bindings. |
 | `SourceForInspection` | Emits source-preserving YAML for analysis, allowing typed script interpolation that executable workflow emission rejects. |
 
+For generated lock files, `RenderStep` consumes the compiler's ordering and
+comment metadata (`SetEnv`, `SetWith`, `Comment`, `Before`, `RunComment`).
+Native `Emit` does not use this layout for constructed workflows. It preserves
+source formatting for parsed workflows.
+
 Workflow and step IDs are job-scoped. A step can read only outputs from earlier steps in its job, and workflow-level environment values cannot reference job or step outputs.
 
 Expression nodes also include `Binary`, `Boolean`, `Call`, `Context`, `Literal`,
