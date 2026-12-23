@@ -591,7 +591,7 @@ func TestModelAliasesEnvCarriesOnlyWorkflowAliases(t *testing.T) {
 		lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 		require.NoError(t, err)
 		lock := string(lockBytes)
-		assert.Equal(t, `{"opus":["copilot/claude-opus-5*"],"sonnet":["copilot/imported-sonnet"],"team":["copilot/gpt-5.4*"]}`, agentStepEnvValue(t, lock, "GH_AW_MODEL_ALIASES"),
+		assert.JSONEq(t, `{"opus":["copilot/claude-opus-5*"],"sonnet":["copilot/imported-sonnet"],"team":["copilot/gpt-5.4*"]}`, agentStepEnvValue(t, lock, "GH_AW_MODEL_ALIASES"),
 			"effective workflow and imported aliases (including imported overrides of built-ins) are emitted")
 	})
 

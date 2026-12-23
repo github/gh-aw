@@ -353,6 +353,6 @@ imports:
 	lockBytes, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
 	require.NoError(t, err)
 	lock := string(lockBytes)
-	assert.Equal(t, `{"providers":{"openai":{"models":{"custom-model":{"cost":{"input":2.5,"output":10}}}}}}`, stepEnv(t, lockJobs(t, lock)["activation"], "generate_aw_info")["GH_AW_INFO_MODEL_COSTS"])
+	assert.JSONEq(t, `{"providers":{"openai":{"models":{"custom-model":{"cost":{"input":2.5,"output":10}}}}}}`, stepEnv(t, lockJobs(t, lock)["activation"], "generate_aw_info")["GH_AW_INFO_MODEL_COSTS"].(string))
 	assert.Contains(t, lock, `\"custom-model\":{\"cost\":{\"input\":2.5,\"output\":10}}`)
 }
