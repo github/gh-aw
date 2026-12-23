@@ -12,6 +12,7 @@ on:
     events: [pull_request_comment, pull_request_review_comment]
 permissions:
   contents: read
+  issues: read
   pull-requests: read
   copilot-requests: write
 model: router/economy
