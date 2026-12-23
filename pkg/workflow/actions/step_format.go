@@ -161,8 +161,12 @@ func formatStepValue(lines []string, key, value *yaml.Node, parent string) {
 	if value.Style == 0 && source != value.Value || value.Style != 0 && (len(source) < 2 || source[0] != source[len(source)-1]) {
 		return
 	}
+	// Doubled apostrophes at the end of a line do not close a multiline scalar.
+	if value.Style == yaml.SingleQuotedStyle && strings.Count(source, "'")%2 != 0 {
+		return
+	}
 	if parent == "env" && !strings.Contains(text, "${{") || needsStepQuotes(text) {
-		if value.Style != 0 && text == value.Value {
+		if value.Style == yaml.DoubleQuotedStyle && text == value.Value {
 			return
 		}
 		text = strconv.Quote(text)

@@ -16,8 +16,6 @@ import (
 
 const routerValueBase = "---\non: workflow_dispatch\npermissions:\n  contents: read\n"
 
-var awInfoModelConfigPattern = regexp.MustCompile(`GH_AW_INFO_MODEL_CONFIG: '([^']*)'`)
-
 // routedObjective returns the routing objective and candidate models of the
 // compiled workflow's (single) routed AWF config.
 func routedObjective(t *testing.T, c defaultRoutingCompilation) (map[string]any, any) {
@@ -107,7 +105,7 @@ func TestCompileRouterModelValue_Accepted(t *testing.T) {
 			require.Empty(t, compiled.data.Model, "a router value is not a model")
 			require.NotContains(t, compiled.stderr, defaultRoutingNoticeMarker, "an explicit router value is not the implicit default")
 			require.NotContains(t, compiled.lock, "id: resolve-model-routing", "an explicit router value is not runtime-guarded")
-			require.Contains(t, compiled.lock, `"requested":"`+tc.requested+`"`)
+			require.Equal(t, tc.requested, lockModelConfig(t, compiled.lock)["routing"].(map[string]any)["requested"])
 		})
 	}
 }
@@ -119,7 +117,7 @@ func TestCompileRouterModelValue_ImportedValueLosesToOwnModel(t *testing.T) {
 	})
 	require.NoError(t, compiled.err)
 	require.Equal(t, "gpt-5.6-luna", compiled.data.Model)
-	require.NotContains(t, compiled.lock, `\"routing\":{`)
+	requireNoAWFRouting(t, compiled)
 	require.NotContains(t, compiled.lock, "router/economy")
 }
 
@@ -442,10 +440,9 @@ func TestCompileRouterOptOutImportPrecedence(t *testing.T) {
 
 func lockModelConfig(t *testing.T, lock string) map[string]any {
 	t.Helper()
-	match := awInfoModelConfigPattern.FindStringSubmatch(lock)
-	require.NotNil(t, match, "GH_AW_INFO_MODEL_CONFIG must be emitted")
+	env := stepEnv(t, lockJobs(t, lock)["activation"], "generate_aw_info")
 	var config map[string]any
-	require.NoError(t, json.Unmarshal([]byte(match[1]), &config))
+	require.NoError(t, json.Unmarshal([]byte(env["GH_AW_INFO_MODEL_CONFIG"].(string)), &config))
 	return config
 }
 

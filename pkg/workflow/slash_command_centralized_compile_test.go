@@ -51,7 +51,7 @@ tools:
 	}))
 	routerContent, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
-	require.Contains(t, string(routerContent), `"matt":[{"workflow":"matt","events":["pull_request_comment","pull_request_review_comment"]`)
+	require.Contains(t, routeEnv(t, string(routerContent))["GH_AW_SLASH_ROUTING"], `"matt":[{"workflow":"matt","events":["pull_request_comment","pull_request_review_comment"]`)
 }
 
 func TestCompileWorkflow_SlashCommandCentralizedStrategy(t *testing.T) {

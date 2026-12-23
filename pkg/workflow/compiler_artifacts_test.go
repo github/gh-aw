@@ -134,7 +134,7 @@ Test protected publication.
 				assert.Contains(t, parserStep, "        if: always() && steps.agentic_execution.outcome != 'skipped'\n")
 				assert.Less(t, parserPosition, redactionPosition)
 				assert.Less(t, parserPosition, ingestPosition)
-				assert.Contains(t, parserStep, "GH_AW_SECRET_NAMES: 'CAPTURE_GLOBAL_SECRET,CAPTURE_TEST_SECRET,")
+				assert.Contains(t, parserStep, `GH_AW_SECRET_NAMES: "CAPTURE_GLOBAL_SECRET,CAPTURE_TEST_SECRET,`)
 				assert.Contains(t, parserStep, "SECRET_CAPTURE_TEST_SECRET: ${{ secrets.CAPTURE_TEST_SECRET }}")
 				assert.Contains(t, parserStep, "SECRET_CAPTURE_GLOBAL_SECRET: ${{ secrets.CAPTURE_GLOBAL_SECRET }}")
 				assert.Contains(t, ingestStep, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)

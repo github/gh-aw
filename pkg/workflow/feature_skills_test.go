@@ -126,7 +126,7 @@ skills:
 
 	yaml, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
-	assert.Contains(t, yaml, `GH_AW_INFO_SKILLS: '["`+editedSpec+`"]'`)
+	assert.Equal(t, `["`+editedSpec+`"]`, stepEnv(t, lockJobs(t, yaml)["activation"], "generate_aw_info")["GH_AW_INFO_SKILLS"])
 	assert.Contains(t, yaml, "Install frontmatter skill: githubnext/replacement")
 	assert.Contains(t, yaml, "GH_TOKEN: ${{ secrets.REPLACEMENT_SKILL_TOKEN }}")
 	assert.NotContains(t, yaml, "githubnext/original")

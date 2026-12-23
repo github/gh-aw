@@ -963,6 +963,13 @@ func (c defaultRoutingCompilation) awfConfigs(t *testing.T) []map[string]any {
 
 const defaultRoutingNoticeMarker = "Set model-routing: false to opt out"
 
+func requireNoAWFRouting(t *testing.T, c defaultRoutingCompilation) {
+	t.Helper()
+	for _, config := range c.awfConfigs(t) {
+		require.NotContains(t, config["apiProxy"], "routing")
+	}
+}
+
 // requireNoDefaultRouting asserts the compiled lock keeps today's non-routed
 // behavior: no routing config, router image, decision step, conversation step,
 // or default notice.
@@ -972,7 +979,7 @@ func requireNoDefaultRouting(t *testing.T, c defaultRoutingCompilation) {
 	require.NotContains(t, c.lock, "id: "+modelRoutingDecisionStepID)
 	require.NotContains(t, c.lock, "Prepare model-routing conversation")
 	require.NotContains(t, c.lock, "gh-aw-firewall/router")
-	require.NotContains(t, c.lock, `\"routing\":{`)
+	requireNoAWFRouting(t, c)
 	require.NotContains(t, c.lock, "GH_AW_MODEL_ROUTING: ")
 	require.NotContains(t, c.stderr, defaultRoutingNoticeMarker)
 	for line := range strings.SplitSeq(strings.ToLower(c.stderr), "\n") {

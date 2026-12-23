@@ -78,7 +78,7 @@ func assertBareRuntimeSkillLoading(t *testing.T, lock string) {
 	assert.Contains(t, args, bareInlineSkillArgsFragment, "bare pi should load the workflow skills activation staged")
 	assert.Equal(t, 1, strings.Count(lock, bareInlineSkillArgsFragment), "the runtime skill list should be expanded once")
 	assert.NotContains(t, lock, "--skill", "no compile-time skill list should be emitted")
-	assert.Contains(t, lock, `"--no-themes"]`, "pi sub-agents should inherit bare mode and receive the runtime skill list")
+	assert.Contains(t, agentStepEnvValue(t, lock, "GH_AW_PI_SUBAGENT_ARGS"), `"--no-themes"]`, "pi sub-agents should inherit bare mode and receive the runtime skill list")
 	assert.Contains(t, lock, `GH_AW_SKILL_DIR: ".pi/skills"`, "inline skills should be restored from the activation artifact")
 	assert.NotContains(t, lock, bareInlineSkillAmbientName, "ambient repository skills must not be loaded")
 }
@@ -311,7 +311,7 @@ Say hello.
 			assert.Contains(t, lock, `"${RUNNER_TEMP}/gh-aw/actions/pi_runtime.cjs"`, "pi_runtime.cjs should derive the runtime skill list before the driver starts")
 			assert.NotContains(t, lock, bareInlineSkillArgsFragment, "drivers load the runtime skill list themselves")
 			assert.NotContains(t, lock, "--skill", "no compile-time skill list should be emitted")
-			assert.Contains(t, lock, `"--no-themes"]`, "pi sub-agents should inherit bare mode and receive the runtime skill list")
+			assert.Contains(t, agentStepEnvValue(t, lock, "GH_AW_PI_SUBAGENT_ARGS"), `"--no-themes"]`, "pi sub-agents should inherit bare mode and receive the runtime skill list")
 			assert.Contains(t, lock, `GH_AW_SKILL_DIR: ".pi/skills"`, "inline skills should be restored from the activation artifact")
 			assert.NotContains(t, lock, bareInlineSkillAmbientName, "ambient repository skills must not be loaded")
 			if driver == "pi_rpc_driver.cjs" {

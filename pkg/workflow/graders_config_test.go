@@ -11,13 +11,17 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 )
 
-func graderEnvironmentPayload(yaml, prefix string) []byte {
+func graderEnvironmentPayload(t *testing.T, section, prefix string) []byte {
+	t.Helper()
 	var payload strings.Builder
-	pattern := regexp.MustCompile(prefix + `_\d+: '((?:[^']|'')*)'`)
-	for _, match := range pattern.FindAllStringSubmatch(yaml, -1) {
-		payload.WriteString(strings.ReplaceAll(match[1], "''", "'"))
+	pattern := regexp.MustCompile(prefix + `_\d+: (.+)`)
+	for _, match := range pattern.FindAllStringSubmatch(section, -1) {
+		var part string
+		require.NoError(t, yaml.Unmarshal([]byte(match[1]), &part))
+		payload.WriteString(part)
 	}
 	return []byte(payload.String())
 }
@@ -67,7 +71,7 @@ func TestGraderManifestPreservesExplicitDefaults(t *testing.T) {
 		environment, err := graderEnvironment(cfg)
 		require.NoError(t, err)
 		var manifest graderManifest
-		require.NoError(t, json.Unmarshal(graderEnvironmentPayload(environment, "GH_AW_GRADER_MANIFEST"), &manifest))
+		require.NoError(t, json.Unmarshal(graderEnvironmentPayload(t, environment, "GH_AW_GRADER_MANIFEST"), &manifest))
 		require.Len(t, manifest.Graders, 1)
 		assert.Equal(t, id, manifest.Graders[0].ID)
 		assert.True(t, manifest.Graders[0].Enabled)
@@ -207,7 +211,7 @@ func TestGraderEnvironmentRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, env, "${{")
 	var actual graderManifest
-	require.NoError(t, json.Unmarshal(graderEnvironmentPayload(env, "GH_AW_GRADER_MANIFEST"), &actual))
+	require.NoError(t, json.Unmarshal(graderEnvironmentPayload(t, env, "GH_AW_GRADER_MANIFEST"), &actual))
 	assert.Equal(t, buildGraderManifest(cfg, false), &actual)
 	assert.NotContains(t, env, "GH_AW_GRADER_EXEC")
 }
@@ -217,7 +221,7 @@ func TestGraderDefaultEnvironmentIsCompact(t *testing.T) {
 	require.NoError(t, err)
 	env, err := graderEnvironment(cfg)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"version":2,"graders":[]}`, string(graderEnvironmentPayload(env, "GH_AW_GRADER_MANIFEST")))
+	assert.JSONEq(t, `{"version":2,"graders":[]}`, string(graderEnvironmentPayload(t, env, "GH_AW_GRADER_MANIFEST")))
 }
 
 func TestGradersRunOnlyInConclusion(t *testing.T) {
@@ -278,7 +282,7 @@ func TestCustomGradersRunAfterConclusionWithoutCredentials(t *testing.T) {
 	assert.NotContains(t, conclusion, source)
 	assert.NotContains(t, conclusion, "custom_graders.cjs")
 	assert.NotContains(t, conclusion, "GH_AW_CUSTOM_GRADER")
-	assert.Contains(t, conclusion, `"customGraders":["custom-count"]`)
+	assert.Contains(t, string(graderEnvironmentPayload(t, conclusion, "GH_AW_GRADER_MANIFEST")), `"customGraders":["custom-count"]`)
 	assert.Contains(t, custom, source)
 	assert.Contains(t, custom, "custom_graders.cjs")
 	assert.Contains(t, custom, "needs:\n      - activation\n      - conclusion")

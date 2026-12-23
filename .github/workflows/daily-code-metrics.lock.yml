@@ -193,7 +193,7 @@ jobs:
         id: pick-experiment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_EXPERIMENT_SPEC: '{"output_format":{"variants":["full_detail","executive_summary","ste"],"description":"Tests whether a concise executive summary report or a Simplified Technical English (STE) report drives higher reader engagement than the current full-detail 6-chart report.","hypothesis":"H0: no change in discussion engagement rate. H1: executive_summary variant increases discussion reactions+comments by ≥20% due to improved readability; ste variant improves readability further via simplified language.","metric":"discussion_engagement_score","secondary_metrics":["output_token_count","run_duration_seconds","chart_count","eval:output_format_adherence"],"guardrail_metrics":[{"name":"report_empty_rate","threshold":"\u003c=0"},{"name":"quality_score_present","threshold":"\u003e=1"}],"min_samples":20,"weight":[34,33,33],"issue":1,"start_date":"2026-05-16"}}'
+          GH_AW_EXPERIMENT_SPEC: "{\"output_format\":{\"variants\":[\"full_detail\",\"executive_summary\",\"ste\"],\"description\":\"Tests whether a concise executive summary report or a Simplified Technical English (STE) report drives higher reader engagement than the current full-detail 6-chart report.\",\"hypothesis\":\"H0: no change in discussion engagement rate. H1: executive_summary variant increases discussion reactions+comments by ≥20% due to improved readability; ste variant improves readability further via simplified language.\",\"metric\":\"discussion_engagement_score\",\"secondary_metrics\":[\"output_token_count\",\"run_duration_seconds\",\"chart_count\",\"eval:output_format_adherence\"],\"guardrail_metrics\":[{\"name\":\"report_empty_rate\",\"threshold\":\"\\u003c=0\"},{\"name\":\"quality_score_present\",\"threshold\":\"\\u003e=1\"}],\"min_samples\":20,\"weight\":[34,33,33],\"issue\":1,\"start_date\":\"2026-05-16\"}}"
           GH_AW_EXPERIMENT_STATE_FILE: "/tmp/gh-aw/experiments/state.jsonl"
           GH_AW_EXPERIMENT_STATE_DIR: "/tmp/gh-aw/experiments"
           GH_AW_HARNESS_VERSION: "4777799e0ed167fb0d7d4d75ba27720f67c144afe36c23e0bb4098914f6ccffc:da5b6be9378f64d99b94fc7028d12c3d56281a13a353703dbb5956d5e9a01ecb"
@@ -217,7 +217,7 @@ jobs:
         id: generate_aw_info
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_INFO_MARKDOWN_METADATA: '{"version":2,"records":[{"sha256":"b77c1340878a5976518536df97716c91c46e3ac695d35fc57f5ac51b0f4b6019","kind":"artifact","value":{"skill_description":"Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)"}},{"sha256":"d6dbeec36bfb27ab52a98cead15d2dedd2ed479b1e39b7c96cb0f4c0ac4f2366","kind":"artifact","value":{"skill_description":"Metric definitions, calculation rules, quality scoring, and discussion format for daily code metrics."}}]}'
+          GH_AW_INFO_MARKDOWN_METADATA: "{\"version\":2,\"records\":[{\"sha256\":\"b77c1340878a5976518536df97716c91c46e3ac695d35fc57f5ac51b0f4b6019\",\"kind\":\"artifact\",\"value\":{\"skill_description\":\"Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)\"}},{\"sha256\":\"d6dbeec36bfb27ab52a98cead15d2dedd2ed479b1e39b7c96cb0f4c0ac4f2366\",\"kind\":\"artifact\",\"value\":{\"skill_description\":\"Metric definitions, calculation rules, quality scoring, and discussion format for daily code metrics.\"}}]}"
           GH_AW_INFO_ENGINE_ID: "pi"
           GH_AW_INFO_ENGINE_NAME: "Pi"
           GH_AW_INFO_MODEL: ${{ vars.GH_AW_MODEL_AGENT_CUSTOM || 'agent' }}
@@ -229,13 +229,13 @@ jobs:
           GH_AW_INFO_EXPERIMENTAL: "false"
           GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: "true"
           GH_AW_INFO_STAGED: "false"
-          GH_AW_INFO_ALLOWED_DOMAINS: '["*.grafana.net","*.sentry.io","defaults","python"]'
+          GH_AW_INFO_ALLOWED_DOMAINS: "[\"*.grafana.net\",\"*.sentry.io\",\"defaults\",\"python\"]"
           GH_AW_INFO_FIREWALL_ENABLED: "true"
           GH_AW_INFO_AWF_VERSION: "v0.30.2"
           GH_AW_INFO_AWMG_VERSION: ""
           GH_AW_INFO_FIREWALL_TYPE: "squid"
           GH_AW_INFO_AGENT_RUNTIME: ""
-          GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":true,"goal":"cost","mode":"economy","requested":"router/economy"},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"default"}'
+          GH_AW_INFO_MODEL_CONFIG: "{\"routing\":{\"enabled\":true,\"goal\":\"cost\",\"mode\":\"economy\",\"requested\":\"router/economy\"},\"models\":{\"allowed\":[],\"blocked\":[]},\"max_ai_credits_source\":\"default\"}"
           GH_AW_INFO_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
           GH_AW_INFO_CACHE_MEMORY: "true"
           GH_AW_INFO_FRONTMATTER_EMOJI: "📊"
@@ -627,7 +627,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       - name: Setup uv
         # zizmor: ignore[github_action_from_unverified_creator_used]
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -674,11 +674,11 @@ jobs:
       - name: Install AWF binary for sandboxed run steps
         if: always()
         env:
-          BASH_ENV: ''
-          GLIBC_TUNABLES: ''
-          LD_AUDIT: ''
-          LD_LIBRARY_PATH: ''
-          LD_PRELOAD: ''
+          BASH_ENV: ""
+          GLIBC_TUNABLES: ""
+          LD_AUDIT: ""
+          LD_LIBRARY_PATH: ""
+          LD_PRELOAD: ""
         shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
         run: |
           export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -740,14 +740,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.2 --rootless
       - name: Install Pi CLI
         env:
-          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @earendil-works/pi-coding-agent@1.10.0
       - name: Record Pi package location
         run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.
@@ -1103,7 +1103,7 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_MCP_CLI_MOUNT_SERVERS: '["safeoutputs"]'
+          GH_AW_MCP_CLI_MOUNT_SERVERS: "[\"safeoutputs\"]"
           MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}
           MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}
           MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}
@@ -1172,11 +1172,11 @@ jobs:
           GH_AW_MODEL_ROUTING: "1"
           GH_AW_PHASE: "agent"
           GH_AW_PI_BARE: "false"
-          GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}'
-          GH_AW_PI_SUBAGENT_ARGS: '["--print","--mode","json","--no-session","--no-approve"]'
+          GH_AW_PI_CONFIG: "{\"mcp\":{\"exposure\":\"direct\"}}"
+          GH_AW_PI_SUBAGENT_ARGS: "[\"--print\",\"--mode\",\"json\",\"--no-session\",\"--no-approve\"]"
           GH_AW_PI_SYSTEM_PROMPT: "/tmp/gh-aw/aw-prompts/system.txt"
           GH_AW_PI_TOOL_BUDGET_DIR: "/tmp/gh-aw/pi-agent-dir/tool-budget"
-          GH_AW_PI_TOOL_POLICY: '{"bash":["*"],"edit":true}'
+          GH_AW_PI_TOOL_POLICY: "{\"bash\":[\"*\"],\"edit\":true}"
           GH_AW_PI_USER_PROMPT: "/tmp/gh-aw/aw-prompts/user.txt"
           GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
@@ -1303,7 +1303,7 @@ jobs:
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN"
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1324,7 +1324,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[]"
         with:
           script: |
             const path = require('path');
@@ -1452,7 +1452,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           MEMORY_DIR: "/tmp/gh-aw/repo-memory/default"
-          ALLOWED_EXTENSIONS: '[]'
+          ALLOWED_EXTENSIONS: "[]"
           FILE_GLOB_FILTER: "*.json *.jsonl *.csv *.md"
         with:
           script: |
@@ -1471,7 +1471,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/repo-memory/default"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"/tmp/gh-aw/repo-memory/default\"]"
         with:
           script: |
             const path = require('path');
@@ -1507,7 +1507,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/cache-memory"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"/tmp/gh-aw/cache-memory\"]"
         with:
           script: |
             const path = require('path');
@@ -1535,11 +1535,11 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          BASH_ENV: ''
-          GLIBC_TUNABLES: ''
-          LD_AUDIT: ''
-          LD_LIBRARY_PATH: ''
-          LD_PRELOAD: ''
+          BASH_ENV: ""
+          GLIBC_TUNABLES: ""
+          LD_AUDIT: ""
+          LD_LIBRARY_PATH: ""
+          LD_PRELOAD: ""
         shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
         run: |
           export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -1565,7 +1565,7 @@ jobs:
         env:
           INPUT_JOB_NAME: ${{ github.job }}
           GH_AW_JOB_RESULT: ${{ job.status }}
-          GH_AW_OTEL_CONCLUSION_PREUPLOAD: 'true'
+          GH_AW_OTEL_CONCLUSION_PREUPLOAD: "true"
         run: node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"
       - name: Validate recovery envelopes for final agent uploads
         id: validate_final_recovery_envelopes
@@ -1576,7 +1576,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/aw-prompts/prompt.txt","/tmp/gh-aw/agent_execution.json","/tmp/gh-aw/agent_execution_exit_code.txt","/tmp/gh-aw/agent-session.jsonl","/tmp/gh-aw/agent-errors.jsonl","/tmp/gh-aw/aw-prompts/user.txt","/tmp/gh-aw/aw-prompts/system.txt","/tmp/gh-aw/sandboxed-run-steps.jsonl","/tmp/gh-aw/skill_inventory.json","/tmp/gh-aw/sandbox/agent/logs/pi-streaming.jsonl","/tmp/gh-aw/agent/pi-sessions","/tmp/gh-aw/pi-agent-dir/session.html","/tmp/gh-aw/redacted-urls.log","/tmp/gh-aw/mcp-logs/","/tmp/gh-aw/agent_usage.json","/tmp/gh-aw/agent/aw_info.json","/tmp/gh-aw/agent/awf-routing-outcome.json","/tmp/gh-aw/runtime/aw_info.json","/tmp/gh-aw/agent/model-resolution.json","/tmp/gh-aw/agent-stdio.log","/tmp/gh-aw/agent/harness_retry.json","/tmp/gh-aw/pre-agent-audit.txt","/tmp/gh-aw/github_rate_limits.jsonl","/tmp/gh-aw/otel.jsonl","/tmp/gh-aw/otlp-export-errors.jsonl","/tmp/gh-aw/safeoutputs.jsonl","/tmp/gh-aw/agent_output.json","/tmp/gh-aw","/tmp/gh-aw","/tmp/gh-aw/awf-config.json","/tmp/gh-aw/awf-resolved-config.json","/tmp/gh-aw/sandbox/firewall/logs/","/tmp/gh-aw/sandbox/firewall/audit/"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"/tmp/gh-aw/aw-prompts/prompt.txt\",\"/tmp/gh-aw/agent_execution.json\",\"/tmp/gh-aw/agent_execution_exit_code.txt\",\"/tmp/gh-aw/agent-session.jsonl\",\"/tmp/gh-aw/agent-errors.jsonl\",\"/tmp/gh-aw/aw-prompts/user.txt\",\"/tmp/gh-aw/aw-prompts/system.txt\",\"/tmp/gh-aw/sandboxed-run-steps.jsonl\",\"/tmp/gh-aw/skill_inventory.json\",\"/tmp/gh-aw/sandbox/agent/logs/pi-streaming.jsonl\",\"/tmp/gh-aw/agent/pi-sessions\",\"/tmp/gh-aw/pi-agent-dir/session.html\",\"/tmp/gh-aw/redacted-urls.log\",\"/tmp/gh-aw/mcp-logs/\",\"/tmp/gh-aw/agent_usage.json\",\"/tmp/gh-aw/agent/aw_info.json\",\"/tmp/gh-aw/agent/awf-routing-outcome.json\",\"/tmp/gh-aw/runtime/aw_info.json\",\"/tmp/gh-aw/agent/model-resolution.json\",\"/tmp/gh-aw/agent-stdio.log\",\"/tmp/gh-aw/agent/harness_retry.json\",\"/tmp/gh-aw/pre-agent-audit.txt\",\"/tmp/gh-aw/github_rate_limits.jsonl\",\"/tmp/gh-aw/otel.jsonl\",\"/tmp/gh-aw/otlp-export-errors.jsonl\",\"/tmp/gh-aw/safeoutputs.jsonl\",\"/tmp/gh-aw/agent_output.json\",\"/tmp/gh-aw\",\"/tmp/gh-aw\",\"/tmp/gh-aw/awf-config.json\",\"/tmp/gh-aw/awf-resolved-config.json\",\"/tmp/gh-aw/sandbox/firewall/logs/\",\"/tmp/gh-aw/sandbox/firewall/audit/\"]"
         with:
           script: |
             const path = require('path');
@@ -2024,8 +2024,8 @@ jobs:
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
           GH_AW_ADMISSION_MAX_AI_CREDITS_THREAT_DETECTION: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS: ${{ needs.activation.outputs.admission-max-ai-credits-evals }}
-          GH_AW_GRADER_MANIFEST_0: '{"version":2,"graders":[]}'
-          GH_AW_GRADER_MANIFEST_CHUNKS: '1'
+          GH_AW_GRADER_MANIFEST_0: "{\"version\":2,\"graders\":[]}"
+          GH_AW_GRADER_MANIFEST_CHUNKS: "1"
           GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
@@ -2340,12 +2340,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install Pi CLI
         env:
-          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @earendil-works/pi-coding-agent@1.10.0
       - name: Record Pi package location
         run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.
@@ -2367,15 +2367,15 @@ jobs:
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
           GH_AW_PHASE: "detection"
           GH_AW_PI_BARE: "true"
-          GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}'
+          GH_AW_PI_CONFIG: "{\"mcp\":{\"exposure\":\"direct\"}}"
           GH_AW_PI_GATEWAY_FALLBACK_PORT: "10002"
           GH_AW_PI_GATEWAY_SECRET_ENV: "COPILOT_GITHUB_TOKEN"
           GH_AW_PI_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_PI || vars.GH_AW_DEFAULT_MODEL_PI || 'detection' }}
           GH_AW_PI_NATIVE_PROVIDER: "github-copilot"
-          GH_AW_PI_SUBAGENT_ARGS: '["--print","--mode","json","--no-session","--no-approve","--no-context-files","--no-skills","--no-prompt-templates","--no-extensions","--no-themes"]'
+          GH_AW_PI_SUBAGENT_ARGS: "[\"--print\",\"--mode\",\"json\",\"--no-session\",\"--no-approve\",\"--no-context-files\",\"--no-skills\",\"--no-prompt-templates\",\"--no-extensions\",\"--no-themes\"]"
           GH_AW_PI_SYSTEM_PROMPT: "/tmp/gh-aw/aw-prompts/system.txt"
           GH_AW_PI_TOOL_BUDGET_DIR: "/tmp/gh-aw/pi-agent-dir/tool-budget"
-          GH_AW_PI_TOOL_POLICY: '{"bash":["threat_detection_result"]}'
+          GH_AW_PI_TOOL_POLICY: "{\"bash\":[\"threat_detection_result\"]}"
           GH_AW_PI_USER_PROMPT: "/tmp/gh-aw/aw-prompts/user.txt"
           GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"
           GH_AW_SYSTEM_PROMPT_OPT_IN: "true"
@@ -2467,7 +2467,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN"
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           SECRET_GH_AW_OTEL_GRAFANA_AUTHORIZATION: ${{ secrets.GH_AW_OTEL_GRAFANA_AUTHORIZATION }}
@@ -2508,7 +2508,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GH_AW_OTEL_GRAFANA_AUTHORIZATION,GH_AW_OTEL_GRAFANA_ENDPOINT,GH_AW_OTEL_SENTRY_AUTHORIZATION,GH_AW_OTEL_SENTRY_ENDPOINT,GITHUB_TOKEN"
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           SECRET_GH_AW_OTEL_GRAFANA_AUTHORIZATION: ${{ secrets.GH_AW_OTEL_GRAFANA_AUTHORIZATION }}
@@ -2530,7 +2530,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success'
         env:
           DETECTION_AGENTIC_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}
-        run: '"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs" /tmp/gh-aw/threat-detection'
+        run: "\"${GH_AW_NODE:-node}\" \"${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs\" /tmp/gh-aw/threat-detection"
       - name: Upload threat detection artifact
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.validate_detection_results.outcome == 'success' && steps.validate_detection_results.outputs.valid == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2650,7 +2650,7 @@ jobs:
           GH_AW_DECISIONS_BASE_URL: "https://api.githubcopilot.com/v1"
           GH_AW_DECISIONS_API_KEY: ${{ github.token }}
           GH_AW_DECISIONS_PROVIDER: "github-copilot"
-          GH_AW_EVALS_QUESTIONS: '[{"id":"metrics_collected","question":"Did the agent collect daily code metrics for the repository?"},{"id":"metrics_report_created","question":"Was a report or discussion created with code metrics trends and repository health indicators?"},{"id":"output_format_adherence","question":"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \"ste\")?"}]'
+          GH_AW_EVALS_QUESTIONS: "[{\"id\":\"metrics_collected\",\"question\":\"Did the agent collect daily code metrics for the repository?\"},{\"id\":\"metrics_report_created\",\"question\":\"Was a report or discussion created with code metrics trends and repository health indicators?\"},{\"id\":\"output_format_adherence\",\"question\":\"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \\\"ste\\\")?\"}]"
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
         with:
           script: |
@@ -2665,7 +2665,7 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_EVALS_QUESTIONS: '[{"id":"metrics_collected","question":"Did the agent collect daily code metrics for the repository?"},{"id":"metrics_report_created","question":"Was a report or discussion created with code metrics trends and repository health indicators?"},{"id":"output_format_adherence","question":"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \"ste\")?"}]'
+          GH_AW_EVALS_QUESTIONS: "[{\"id\":\"metrics_collected\",\"question\":\"Did the agent collect daily code metrics for the repository?\"},{\"id\":\"metrics_report_created\",\"question\":\"Was a report or discussion created with code metrics trends and repository health indicators?\"},{\"id\":\"output_format_adherence\",\"question\":\"Does the report match the writing style expected for the assigned output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is \\\"ste\\\")?\"}]"
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_EVALS_PHASE: "parse"
           GH_AW_EVALS_EXECUTION_OUTCOME: ${{ steps.evals_decisions_execution.outcome }}
@@ -3103,7 +3103,7 @@ jobs:
           MAX_FILE_SIZE: "262144"
           MAX_FILE_COUNT: "100"
           MAX_PATCH_SIZE: "131072"
-          ALLOWED_EXTENSIONS: '[]'
+          ALLOWED_EXTENSIONS: "[]"
           FILE_GLOB_FILTER: "*.json *.jsonl *.csv *.md"
         with:
           script: |
@@ -3399,8 +3399,8 @@ jobs:
         env:
           GH_AW_GIT_REPOSITORY: ${{ github.repository }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
-          GITHUB_TOKEN: ''
-          GIT_TOKEN: ''
+          GITHUB_TOKEN: ""
+          GIT_TOKEN: ""
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
       - name: Download agent output artifact
         id: download-agent-output
@@ -3435,33 +3435,33 @@ jobs:
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
           GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}
           GH_AW_MODEL_ROUTING_STATUS: ${{ needs.agent.outputs.model_routing_status }}
-          GH_AW_ASSET_GIT_AUTH_REQUIRED: 'true'
+          GH_AW_ASSET_GIT_AUTH_REQUIRED: "true"
           GH_AW_ASSET_GIT_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          GIT_CONFIG_COUNT: '7'
+          GIT_CONFIG_COUNT: "7"
           GIT_CONFIG_KEY_0: "credential.helper"
-          GIT_CONFIG_VALUE_0: ''
+          GIT_CONFIG_VALUE_0: ""
           GIT_CONFIG_KEY_1: "credential.helper"
           GIT_CONFIG_VALUE_1: "!f() { protocol= host=; while IFS= read -r line && [ -n \"$line\" ]; do case \"$line\" in protocol=*) protocol=${line#protocol=} ;; host=*) host=${line#host=} ;; esac; done; server=${GITHUB_SERVER_URL#https://}; if [ \"$server\" != \"$GITHUB_SERVER_URL\" ] && [ \"$protocol\" = https ] && [ \"$host\" = \"$server\" ] && [ -n \"$GH_AW_ASSET_GIT_TOKEN\" ]; then printf 'username=x-access-token\\npassword=%s\\n' \"$GH_AW_ASSET_GIT_TOKEN\"; else printf 'quit=true\\n'; fi; }; f"
           GIT_CONFIG_KEY_2: "http.extraheader"
-          GIT_CONFIG_VALUE_2: ''
+          GIT_CONFIG_VALUE_2: ""
           GIT_CONFIG_KEY_3: http.${{ github.server_url }}/.extraheader
-          GIT_CONFIG_VALUE_3: ''
+          GIT_CONFIG_VALUE_3: ""
           GIT_CONFIG_KEY_4: "http.followRedirects"
-          GIT_CONFIG_VALUE_4: 'false'
+          GIT_CONFIG_VALUE_4: "false"
           GIT_CONFIG_KEY_5: http.${{ github.server_url }}/${{ github.repository }}.extraheader
-          GIT_CONFIG_VALUE_5: ''
+          GIT_CONFIG_VALUE_5: ""
           GIT_CONFIG_KEY_6: http.${{ github.server_url }}/${{ github.repository }}.git.extraheader
-          GIT_CONFIG_VALUE_6: ''
-          GIT_TERMINAL_PROMPT: '0'
-          GIT_ASKPASS: 'false'
-          GIT_SSH_COMMAND: 'false'
-          GIT_TRACE: '0'
-          GIT_TRACE_CURL: '0'
-          GIT_TRACE_PACKET: '0'
-          GIT_TRACE2: '0'
-          GIT_TRACE2_EVENT: '0'
-          GIT_TRACE2_PERF: '0'
-          GIT_CURL_VERBOSE: '0'
+          GIT_CONFIG_VALUE_6: ""
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_ASKPASS: "false"
+          GIT_SSH_COMMAND: "false"
+          GIT_TRACE: "0"
+          GIT_TRACE_CURL: "0"
+          GIT_TRACE_PACKET: "0"
+          GIT_TRACE2: "0"
+          GIT_TRACE2_EVENT: "0"
+          GIT_TRACE2_PERF: "0"
+          GIT_CURL_VERBOSE: "0"
         with:
           github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           script: |
