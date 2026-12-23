@@ -46,7 +46,7 @@ func check(pass *analysis.Pass, baseline string) error {
 	}
 	for _, file := range pass.Files {
 		name := filepath.Base(pass.Fset.PositionFor(file.Pos(), false).Filename)
-		if strings.HasSuffix(name, "_test.go") || ast.IsGenerated(file) {
+		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
 		for _, decl := range file.Decls {
