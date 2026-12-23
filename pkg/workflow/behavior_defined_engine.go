@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -36,6 +37,12 @@ func NewBehaviorDefinedEngine(def *EngineDefinition) (*BehaviorDefinedEngine, er
 	}
 	if def.Behaviors == nil {
 		return nil, fmt.Errorf("engine definition %q is missing behaviors", def.ID)
+	}
+	if strings.Contains(def.Behaviors.HarnessScript, "${{") {
+		return nil, fmt.Errorf("engine definition %q behaviors.harness-script must pass Actions expressions through env", def.ID)
+	}
+	if mcp := def.Behaviors.MCP; mcp != nil && strings.Contains(mcp.ConfigAdapter, "${{") {
+		return nil, fmt.Errorf("engine definition %q behaviors.mcp.config-adapter must pass Actions expressions through env", def.ID)
 	}
 	if err := validateBehaviorOutputFiles(def.Behaviors.OutputFiles); err != nil {
 		return nil, fmt.Errorf("engine definition %q behaviors.output-files: %w", def.ID, err)

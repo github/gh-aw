@@ -126,11 +126,11 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	}
 	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	app := c.buildSafeOutputsSetupSteps(c.engines, data)
-	require.Contains(t, strings.Join(app.steps, ""), "create-github-app-token")
+	require.Contains(t, strings.Join(testPrepared(preparedJobSteps{steps: app.steps, stepSlots: app.stepSlots}), ""), "create-github-app-token")
 	require.False(t, app.requirements.telemetryOIDC)
 	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.OTLP_CLIENT_ID }}", WorkloadFederation: true}
 	federated := c.buildSafeOutputsSetupSteps(c.engines, data)
-	require.Contains(t, strings.Join(federated.steps, ""), "create-github-app-token")
+	require.Contains(t, strings.Join(testPrepared(preparedJobSteps{steps: federated.steps, stepSlots: federated.stepSlots}), ""), "create-github-app-token")
 	require.False(t, federated.requirements.telemetryOIDC, "App federation grants its own token independently of direct telemetry")
 }
 

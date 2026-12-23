@@ -137,7 +137,7 @@ func (setup setupResult) preStepSlots() []jobsteps.Slot {
 	if len(setup.steps) == 0 {
 		return nil
 	}
-	return append(setup.stepSlots, preStepsAt(len(setup.steps))...)
+	return append(preStepsAt(len(setup.steps)), setup.stepSlots...)
 }
 
 func (setup setupResult) slotsAt(start int) []jobsteps.Slot {
