@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 
@@ -101,11 +100,15 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if err := result.fillSteps(&list); err != nil {
 		return nil, nil, err
 	}
+	runsOn := data.RunsOn
+	if runsOn == "" {
+		runsOn = renderRunsOnSnippet("ubuntu-latest")
+	}
 	return &Job{
 		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
-		RunsOn:                c.indentYAMLLines(cmp.Or(data.RunsOn, "runs-on: ubuntu-latest"), "    "),
+		RunsOn:                c.indentYAMLLines(runsOn, "    "),
 		Environment:           c.indentYAMLLines(data.Environment, "    "),
 		Container:             c.indentYAMLLines(data.Container, "    "),
 		Services:              c.indentYAMLLines(data.Services, "    "),
