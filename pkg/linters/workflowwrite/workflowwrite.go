@@ -98,7 +98,10 @@ func pointerWriters(pass *analysis.Pass) map[*types.Func][]int {
 			if !ok || f.Body == nil {
 				continue
 			}
-			fn := pass.TypesInfo.Defs[f.Name].(*types.Func)
+			fn, ok := pass.TypesInfo.Defs[f.Name].(*types.Func)
+			if !ok {
+				continue
+			}
 			params := fn.Signature().Params()
 			for n := range ast.Preorder(f.Body) {
 				for _, dst := range destinations(pass.TypesInfo, n, nil) {
