@@ -216,8 +216,6 @@ Test that on.roles supports a single string permission value.`
 }
 
 func TestExtractRateLimitConfig(t *testing.T) {
-	c := &Compiler{}
-
 	resolveRateLimit := func(t *testing.T, fm map[string]any) *triggeraccess.RateLimitConfig {
 		t.Helper()
 		data := &WorkflowData{}

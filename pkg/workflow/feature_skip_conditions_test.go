@@ -18,7 +18,6 @@ import (
 
 func TestResolveSkipConditions(t *testing.T) {
 	t.Run("merges parse-time settings with ordered imports", func(t *testing.T) {
-		c := NewCompiler()
 		data := &WorkflowData{}
 		on := map[string]any{
 			"skip-if-match": map[string]any{"query": "is:issue", "max": 4, "scope": "none"},
@@ -108,7 +107,6 @@ func TestResolveSkipConditions(t *testing.T) {
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				c := NewCompiler()
 				data := &WorkflowData{}
 				var err error
 				data.Triggers.SkipConditions, err = resolveSkipConditions(tc.frontmatter, imports)
@@ -129,7 +127,6 @@ func TestResolveSkipConditions(t *testing.T) {
 	})
 
 	t.Run("non-mapping on metadata in imported markdown is ignored", func(t *testing.T) {
-		c := NewCompiler()
 		data := &WorkflowData{}
 		imports := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{

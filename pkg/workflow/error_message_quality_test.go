@@ -198,7 +198,6 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "skip-if-match query type error includes example",
 			testFunc: func() error {
-				c := NewCompiler()
 				frontmatter := map[string]any{
 					"on": map[string]any{
 						"skip-if-match": map[string]any{

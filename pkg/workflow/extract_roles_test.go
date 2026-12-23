@@ -12,7 +12,6 @@ import (
 
 func resolveRolesForTest(t *testing.T, frontmatter map[string]any) []string {
 	t.Helper()
-	compiler := &Compiler{}
 	data := &WorkflowData{}
 	var err error
 	data.Triggers.TriggerAccess, err = resolveTriggerAccess(frontmatter, nil)
