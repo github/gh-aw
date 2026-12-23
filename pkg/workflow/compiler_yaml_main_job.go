@@ -68,18 +68,22 @@ func (result *agentResult) position(start, offset int) jobsteps.TokenPosition {
 	return jobsteps.TokenPosition{Fragment: start, Offset: offset}
 }
 
-func (result *agentResult) assemble(text []string, start int, meta *jobsteps.Legacy) (jobsteps.List, error) {
+func (result *agentResult) stepSlots(start int) []jobsteps.Slot {
+	var slots []jobsteps.Slot
 	for _, insertion := range result.insertions {
 		at := result.position(start, insertion.offset)
-		meta.Slots = append(meta.Slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset})
+		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset})
 	}
-	list := jobsteps.LegacyText(text, meta)
+	return slots
+}
+
+func (result *agentResult) fillSteps(list *jobsteps.List) error {
 	for _, insertion := range result.insertions {
 		if err := list.Fill("agent", insertion.name, insertion.steps); err != nil {
-			return jobsteps.List{}, err
+			return err
 		}
 	}
-	return list, list.Err()
+	return nil
 }
 
 func (result *agentResult) secrets(text string) jobsteps.References {
