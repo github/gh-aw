@@ -78,9 +78,13 @@ func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef strin
 		enableArtifactClient: enableArtifactClient, traceID: traceID, parentSpanID: parentSpanID,
 		telemetry: resolvedObservability(data),
 	}, nil)
+	return strings.SplitAfter(strings.Join(setup.fragments(), ""), "\n")
+}
+
+func (setup setupResult) fragments() []string {
 	job := &Job{}
 	job.addSetup(setup)
-	return strings.SplitAfter(strings.Join(job.stepFragments(), ""), "\n")
+	return job.stepFragments()
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
