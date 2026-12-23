@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
@@ -122,15 +123,10 @@ func observabilitySecretsSerializationExpressions(workflowData *WorkflowData) []
 	return found
 }
 
-func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
-	lines, _, _ := c.generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", resolvedObservability(data))
-	return lines
-}
-
-func (c *compilation) generateOTLPOIDCMintStepForJob(appTokens *appTokenOrigins, jobName string, resolved observability.Resolved) ([]string, string, bool) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
+func (refs jobActionRefs) generateOTLPOIDCMintStepForJob(appTokens *appTokenOrigins, jobName string, resolved observability.Resolved) ([]actions.Step, string, bool) {
 	if app := resolved.GitHubAppCredentials(); app != nil {
 		otlpLog.Print("Generating OTLP GitHub App token mint step before setup")
-		return c.buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID), otlpOIDCMintStepID, false
+		return refs.buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID), otlpOIDCMintStepID, false
 	}
 
 	workloadIdentity := resolved.ActiveWorkloadIdentity()
@@ -139,21 +135,21 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(appTokens *appTokenOrigins,
 		return nil, "", false
 	}
 
-	if workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "azure") {
-		lines := []string{
-			"      - name: Exchange OTLP workload identity token\n",
-			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-			"        env:\n",
-		}
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLIENT_ID", workloadIdentity.AzureClientID))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLOUD", workloadIdentity.AzureCloud))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", workloadIdentity.Audience))
-		lines = append(lines, "        with:\n", "          script: |\n")
-		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPAzureWorkloadIdentityScript())...), otlpWIFExchangeStepID, true
+	pin := refs.Pin("actions/github-script")
+	exchange := func(script string) actions.ActionStep {
+		step := actions.GitHubScript(pin, strings.TrimRight(script, "\n")+"\n")
+		step.ID = otlpWIFExchangeStepID
+		step.Name = "Exchange OTLP workload identity token"
+		return step
 	}
-
+	if workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "azure") {
+		step := exchange(getExchangeOTLPAzureWorkloadIdentityScript())
+		step.SetEnv("GH_AW_OTLP_AZURE_TENANT_ID", actions.Literal(workloadIdentity.AzureTenantID))
+		step.SetEnv("GH_AW_OTLP_AZURE_CLIENT_ID", actions.Literal(workloadIdentity.AzureClientID))
+		step.SetEnv("GH_AW_OTLP_AZURE_CLOUD", actions.Literal(workloadIdentity.AzureCloud))
+		step.SetEnv("GH_AW_OTLP_WIF_AUDIENCE", actions.Literal(workloadIdentity.Audience))
+		return []actions.Step{step}, otlpWIFExchangeStepID, true
+	}
 	otlpLog.Print("Generating OTLP OIDC token mint step before setup")
 	var audience string
 	var stsAudience string
@@ -162,44 +158,26 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(appTokens *appTokenOrigins,
 	} else {
 		audience = strings.TrimSpace(githubApp.Audience)
 	}
-	lines := []string{
-		"      - name: Mint OTLP OIDC token\n",
-		fmt.Sprintf("        id: %s\n", otlpOIDCMintStepID),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-		"        with:\n",
-		"          script: |\n",
-		"            const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();\n",
-		"            const token = audience ? await core.getIDToken(audience) : await core.getIDToken();\n",
-		"            core.setSecret(token);\n",
-		"            core.setOutput('token', token);\n",
-	}
-
+	mint := actions.GitHubScript(pin, `const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();
+const token = audience ? await core.getIDToken(audience) : await core.getIDToken();
+core.setSecret(token);
+core.setOutput('token', token);
+`)
+	mint.ID = otlpOIDCMintStepID
+	mint.Name = "Mint OTLP OIDC token"
 	if audience != "" {
-		lines = append(lines, "        env:\n")
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_OIDC_AUDIENCE", audience))
+		mint.SetEnv("GH_AW_OTLP_OIDC_AUDIENCE", actions.Literal(audience))
 	}
-
-	if workloadIdentity != nil {
-		otlpLog.Print("Generating Google OTLP workload identity token exchange step before setup")
-		lines = append(lines,
-			"      - name: Exchange OTLP workload identity token\n",
-			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-			"        env:\n",
-			fmt.Sprintf("          GH_AW_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpOIDCMintStepID),
-		)
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", stsAudience))
-		if serviceAccount := strings.TrimSpace(workloadIdentity.ServiceAccount); serviceAccount != "" {
-			lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_SERVICE_ACCOUNT", serviceAccount))
-		}
-		lines = append(lines,
-			"        with:\n",
-			"          script: |\n",
-		)
-		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPWorkloadIdentityScript())...), otlpWIFExchangeStepID, true
+	if workloadIdentity == nil {
+		return []actions.Step{mint}, otlpOIDCMintStepID, true
 	}
-
-	return lines, otlpOIDCMintStepID, true
+	step := exchange(getExchangeOTLPWorkloadIdentityScript())
+	step.SetEnv("GH_AW_OTLP_OIDC_TOKEN", actions.Literal("${{ steps."+otlpOIDCMintStepID+".outputs.token }}"))
+	step.SetEnv("GH_AW_OTLP_WIF_AUDIENCE", actions.Literal(stsAudience))
+	if account := strings.TrimSpace(workloadIdentity.ServiceAccount); account != "" {
+		step.SetEnv("GH_AW_OTLP_WIF_SERVICE_ACCOUNT", actions.Literal(account))
+	}
+	return []actions.Step{mint, step}, otlpWIFExchangeStepID, true
 }
 
 // isOTLPEnabled returns true when OTLP has been configured in the workflow (including
@@ -240,11 +218,8 @@ func isOTLPDefaultCredentialsCheckNeeded(data *WorkflowData) bool {
 // check_otlp_default_credentials.sh. The script is a no-op when the enterprise
 // default endpoint variable is empty and fails the job when the endpoint is set
 // without the matching headers secret.
-func generateOTLPDefaultCredentialsCheckStep() string {
-	var sb strings.Builder
-	sb.WriteString("      - name: Check OTLP telemetry configuration\n")
-	sb.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/check_otlp_default_credentials.sh\"\n")
-	return sb.String()
+func generateOTLPDefaultCredentialsCheckStep() actions.RunStep {
+	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Check OTLP telemetry configuration"}, Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/check_otlp_default_credentials.sh\""}
 }
 
 // isOTLPHeadersPresent returns true when OTEL_EXPORTER_OTLP_HEADERS or
@@ -276,11 +251,8 @@ func isOTLPHeadersPresent(data *WorkflowData) bool {
 //
 // When GH_AW_OTLP_ALL_HEADERS is set (multi-endpoint case), the same masking
 // logic is applied to all headers from all endpoints.
-func generateOTLPHeadersMaskStep() string {
-	var sb strings.Builder
-	sb.WriteString("      - name: Mask OTLP telemetry headers\n")
-	sb.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh\"\n")
-	return sb.String()
+func generateOTLPHeadersMaskStep() actions.RunStep {
+	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Mask OTLP telemetry headers"}, Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh\""}
 }
 
 // isOTLPAttributesPresent returns true when GH_AW_OTLP_ATTRIBUTES has been
@@ -299,11 +271,8 @@ func isOTLPAttributesPresent(data *WorkflowData) bool {
 // value in the GH_AW_OTLP_ATTRIBUTES JSON object. Masking the values prevents
 // user-supplied custom span attribute values (e.g. session IDs, user IDs) from
 // appearing in plaintext in GitHub Actions runner logs.
-func generateOTLPAttributesMaskStep() string {
-	var sb strings.Builder
-	sb.WriteString("      - name: Mask OTLP custom attribute values\n")
-	sb.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/mask_otlp_attributes.sh\"\n")
-	return sb.String()
+func generateOTLPAttributesMaskStep() actions.RunStep {
+	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Mask OTLP custom attribute values"}, Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/mask_otlp_attributes.sh\""}
 }
 
 func getOTLPResourceAttributes(workflowData *WorkflowData) map[string]string {

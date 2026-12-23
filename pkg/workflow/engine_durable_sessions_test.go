@@ -88,7 +88,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 	require.NoError(t, c.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID(), Durable: &DurableConfig{RetentionDays: 7}}}
 	prepare := func() (*preparedAgent, error) {
-		return c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
+		return c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 	}
 	_, err := prepare()
 	require.ErrorContains(t, err, "incomplete durable execution plan")
@@ -104,7 +104,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 
 	// Preparing a different job must not clear the first agent's execution steps.
 	ordinary := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID()}}
-	other, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, ordinary, nil, nil, false, nil)
+	other, err := c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, ordinary, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Nil(t, other.durablePlan)
 	var execution strings.Builder

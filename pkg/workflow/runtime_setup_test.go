@@ -477,7 +477,7 @@ func TestGenerateRuntimeSetupSteps(t *testing.T) {
 			checkContent: []string{
 				"Setup Go",
 				"actions/setup-go@",
-				"go-version: '1.27.5'",
+				"go-version: 1.27.5",
 				"cache: false",
 				"Capture GOROOT for AWF chroot mode",
 			},
@@ -701,12 +701,12 @@ func TestGenerateRuntimeSetupSteps_MergesAndSortsRuntimeExtraFields(t *testing.T
 	require.NotEmpty(t, steps)
 
 	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "cache-dependency-path: 'frontend/package-lock.json'")
+	assert.Contains(t, content, "cache-dependency-path: frontend/package-lock.json")
 	assert.Contains(t, content, "package-manager-cache: true")
 	assert.NotContains(t, content, "package-manager-cache: false")
-	assert.Less(t, strings.Index(content, "node-version: '24'"), strings.Index(content, "cache-dependency-path: 'frontend/package-lock.json'"))
+	assert.Less(t, strings.Index(content, "node-version: '24'"), strings.Index(content, "cache-dependency-path: frontend/package-lock.json"))
 	assert.Less(t, strings.Index(content, "node-version: '24'"), strings.Index(content, "package-manager-cache: true"))
-	assert.Less(t, strings.Index(content, "cache-dependency-path: 'frontend/package-lock.json'"), strings.Index(content, "package-manager-cache: true"))
+	assert.Less(t, strings.Index(content, "cache-dependency-path: frontend/package-lock.json"), strings.Index(content, "package-manager-cache: true"))
 }
 
 func TestGenerateRuntimeSetupSteps_GoVersionFileMergesAndSortsRuntimeExtraFields(t *testing.T) {
@@ -748,14 +748,14 @@ func TestGenerateRuntimeSetupSteps_GoVersionFileFromExtraFieldsWhenGoModFileNotS
 	require.NotEmpty(t, steps)
 
 	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "go-version-file: 'go.work.mod'")
+	assert.Contains(t, content, "go-version-file: go.work.mod")
 	assert.Equal(t, 1, strings.Count(content, "go-version-file:"))
 }
 
 func TestGenerateRuntimeSetupSteps_UVWithoutVersionRendersRuntimeExtraWithFields(t *testing.T) {
 	uvRuntime := *findRuntimeByID("uv")
 	uvRuntime.ExtraWithFields = map[string]string{
-		"python-version": "'3.12'",
+		"python-version": "3.12",
 	}
 
 	steps := GenerateRuntimeSetupSteps([]RuntimeRequirement{{

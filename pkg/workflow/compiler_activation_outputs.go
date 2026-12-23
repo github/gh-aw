@@ -22,7 +22,10 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJob
 		ctx.hasReaction, ctx.hasStatusComment, ctx.shouldRemoveLabel, ctx.needsAppTokenForAccess)
 	c.maybeAddActivationAppTokenMintStep(ctx)
 	if hasMaxDailyAICGuardrail(data) {
-		ctx.steps = append(ctx.steps, c.buildActivationDailyAICGuardrailStep(&ctx.appTokens, data)...)
+		if app := data.DailyAICredits.GitHubApp; app != nil {
+			ctx.addGenerated(c.jobRefs().buildDailyAICAppTokenMintStep(app))
+		}
+		ctx.steps = append(ctx.steps, c.buildActivationDailyAICGuardrailStep(ctx, data)...)
 		ctx.outputs["daily_ai_credits_exceeded"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded == 'true' }}"
 		ctx.outputs["daily_ai_credits_guardrail_status"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status || '' }}"
 		ctx.outputs["daily_ai_credits_guardrail_error"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_error || '' }}"
@@ -268,7 +271,7 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation-time work queue snapshot")
 	broker := usesTokenBrokerSafeOutputs(ctx.data)
 	if broker {
-		ctx.steps = append(ctx.steps, c.buildGitHubBrokerTokenStep(ctx.data, "work-queue-activation-broker-token")...)
+		ctx.addGenerated(c.jobRefs().buildGitHubBrokerTokenStep("work-queue-activation-broker-token")...)
 	}
 	token := workQueueDefaultToken
 	if broker {
@@ -287,7 +290,7 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	}
 	ctx.steps = append(ctx.steps, step.lines()...)
 	if broker {
-		ctx.steps = append(ctx.steps, c.buildBrokerInvalidationStep(ctx.data)...)
+		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(ctx.data)...)
 	}
 	if workQueueRequiresAssignment(ctx.data) {
 		ctx.outputs[workQueueAssignmentSettledOutput] = "${{ steps.work_queue_snapshot.outputs." + workQueueAssignmentSettledOutput + " }}"

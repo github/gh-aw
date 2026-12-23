@@ -2,12 +2,15 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var nodejsLog = logger.New("workflow:nodejs")
@@ -30,20 +33,24 @@ func GenerateNodeJsSetupStep() GitHubActionStep {
 	return generateNodeJsSetupStep(nil)
 }
 
-func generateNodeJsSetupStep(data *WorkflowData) GitHubActionStep {
+func generateNodeJsSetupStep(data engineInput) GitHubActionStep {
 	return generateNodeJsSetupStepWithPins(data, actionPinServices{})
 }
 
 func generateNodeJsSetupStepWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := pins.settings(input)
-	step := GitHubActionStep{
-		"      - name: Setup Node.js",
-		"        uses: " + getCachedActionPinWithPins("actions/setup-node", data, pins),
-		"        with:",
-		fmt.Sprintf("          node-version: '%s'", constants.DefaultNodeVersion),
-		"          package-manager-cache: false",
+	return workflowyaml.EngineStep(nodeSetupStep(getCachedActionPinWithPins("actions/setup-node", data, pins), resolveNodeSetupVersion(data)))
+}
+
+func nodeSetupStep(ref, version string) actions.ActionStep {
+	if version == "" || strings.IndexFunc(version, unicode.IsControl) >= 0 {
+		version = string(constants.DefaultNodeVersion)
 	}
-	return rewriteNodeSetupStep(step, "", resolveNodeSetupVersion(data))
+	step := actions.ActionStep{Uses: ref}
+	step.Name = "Setup Node.js"
+	step.SetWith("node-version", actions.Literal(version))
+	step.SetWith("package-manager-cache", actions.Boolean(false))
+	return step
 }
 
 // resolveNodeSetupActionOverride returns the runtimes.node.action-repo and
@@ -86,41 +93,37 @@ func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices
 // the main agent job does (see applyRuntimeOverrides and generateSetupStep).
 func generateNodeJsSetupStepForWorkflowWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := pins.settings(input)
-	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
+	return workflowyaml.EngineStep(nodeSetupStep(resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data)))
 }
 
 // rewriteNodeSetupStep returns a copy of step with its action and version overrides.
 func rewriteNodeSetupStep(step GitHubActionStep, actionRef, version string) GitHubActionStep {
-	quotedVersion := ""
-	if version != "" {
-		var ok bool
-		quotedVersion, ok = quoteYAMLSingleQuotedString(version)
-		if !ok {
-			version = ""
-		}
+	if strings.IndexFunc(version, unicode.IsControl) >= 0 {
+		version = ""
 	}
 	if actionRef == "" && version == "" {
 		return step
 	}
-	rewritten := make(GitHubActionStep, 0, len(step))
-	for _, line := range step {
-		if actionRef != "" && strings.HasPrefix(strings.TrimSpace(line), "uses:") {
-			indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
-			line = indent + "uses: " + actionRef
-		} else if version != "" && strings.HasPrefix(strings.TrimSpace(line), "node-version:") {
-			indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
-			line = fmt.Sprintf("%snode-version: %s", indent, quotedVersion)
+	// Public engine steps can carry their own conditions and additional inputs.
+	// Only replace the two overridden fields, using the same renderer as setup.
+	ref := actionRef
+	if ref == "" {
+		ref = getActionPin("actions/setup-node")
+	}
+	rewritten := slices.Clone(step)
+	for _, field := range workflowyaml.EngineStep(nodeSetupStep(ref, version)) {
+		key, _, found := strings.Cut(strings.TrimSpace(field), ":")
+		if !found || !(key == "uses" && actionRef != "" || key == "node-version" && version != "") {
+			continue
 		}
-		rewritten = append(rewritten, line)
+		for i, line := range rewritten {
+			trimmed := strings.TrimLeft(line, " ")
+			if strings.HasPrefix(trimmed, key+":") {
+				rewritten[i] = line[:len(line)-len(trimmed)] + strings.TrimSpace(field)
+			}
+		}
 	}
 	return rewritten
-}
-
-func quoteYAMLSingleQuotedString(value string) (string, bool) {
-	if strings.IndexFunc(value, unicode.IsControl) >= 0 {
-		return "", false
-	}
-	return "'" + strings.ReplaceAll(value, "'", "''") + "'", true
 }
 
 // By default, npm install scripts are disabled to prevent pre/post install
@@ -252,16 +255,13 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps installation, input engineInput,
 	// On ARC/DinD, the AWF command references ${RUNNER_TEMP}/gh-aw/bin/copilot which is
 	// daemon-visible, so copy only when the installed CLI is a different file.
 	if stageCopilotCLI && runFirewallEnabled(workflowData) && isArcDindTopology(workflowData) {
-		copyStep := GitHubActionStep([]string{
-			"      - name: Copy Copilot CLI to daemon-visible path",
-			"        run: |",
-			"          mkdir -p \"${RUNNER_TEMP}/gh-aw/bin\"",
-			`          COPILOT_SRC="$(command -v copilot)"`,
-			`          COPILOT_DST="${RUNNER_TEMP}/gh-aw/bin/copilot"`,
-			`          [[ "$COPILOT_SRC" -ef "$COPILOT_DST" ]] || cp "$COPILOT_SRC" "$COPILOT_DST"`,
-			`          chmod +x "$COPILOT_DST"`,
-		})
-		steps = steps.appendActions(copyStep)
+		copyStep := actions.RunStep{StepOptions: actions.StepOptions{Name: "Copy Copilot CLI to daemon-visible path"}, Run: `mkdir -p "${RUNNER_TEMP}/gh-aw/bin"
+COPILOT_SRC="$(command -v copilot)"
+COPILOT_DST="${RUNNER_TEMP}/gh-aw/bin/copilot"
+[[ "$COPILOT_SRC" -ef "$COPILOT_DST" ]] || cp "$COPILOT_SRC" "$COPILOT_DST"
+chmod +x "$COPILOT_DST"
+`}
+		steps = steps.appendActions(workflowyaml.EngineStep(copyStep))
 	}
 
 	return steps

@@ -61,6 +61,10 @@ type memoryUpstream struct {
 
 func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) *Job {
 	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...)
+	if len(ledger.slot.Steps) > 0 {
+		ledger.slot.Before += len(steps)
+		setup.slots = append(setup.slots, ledger.slot)
+	}
 	steps = append(steps, ledger.steps...)
 	tokens := ledger.tokens
 	permissions := tokenperms.NewContentsRead()
@@ -73,7 +77,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		if app != nil {
 			mint, origins := repoMemoryMint(memory, PermissionWrite, pushRepoMemoryJobName, refs.federatedPin)
 			tokens.merge(origins)
-			steps = append(steps, mint...)
+			setup.slots = append(setup.slots, jobsteps.Slot{Before: len(steps), Steps: mint})
 		}
 		if app == nil || app.IgnoreIfMissing {
 			permissions = tokenperms.NewContentsWrite()
@@ -99,7 +103,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), nil),
+		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), &jobsteps.Legacy{Slots: setup.slots}),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}
@@ -113,7 +117,7 @@ type stateJobSetup struct {
 
 func (c *compilation) prepareStateSetup(data *WorkflowData, job string) stateJobSetup {
 	result := c.workflowSetup(c.engines, data, jobSetup{jobName: job, traceFrom: constants.ActivationJobName})
-	return stateJobSetup{setupResult: result, hasRef: len(result.steps) > 0, dev: c.settings.GetActionMode().IsDev()}
+	return stateJobSetup{setupResult: result, slots: result.stepSlots, hasRef: len(result.steps) > 0, dev: c.settings.GetActionMode().IsDev()}
 }
 
 func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) stateJobSetup {

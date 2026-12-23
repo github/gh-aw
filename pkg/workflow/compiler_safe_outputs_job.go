@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -65,7 +66,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Combine the setup steps with the handler steps
-	job.steps.Append(jobsteps.LegacyText(handlerSteps, nil))
+	job.steps.Append(jobsteps.LegacyText(handlerSteps.steps, &jobsteps.Legacy{Slots: handlerSteps.stepSlots}))
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
@@ -119,10 +120,10 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
 	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
 	job.steps.Reserve(jobsteps.Slot{Name: builtinPreStepsSlot, Before: job.steps.Len()})
-	job.steps.Append(jobsteps.LegacyText(appendSafeOutputsMasks(nil, data), nil))
+	job.steps.Append(generatedSteps(safeOutputsMasks(data)))
 	job.steps.Append(jobsteps.LegacyText(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix), nil))
 	if c.workQueueProjectsIssues(data) {
-		job.steps.Append(jobsteps.LegacyText(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs"), nil))
+		job.steps.Append(generatedSteps(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs")))
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
@@ -157,7 +158,8 @@ func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *Wo
 		enableArtifactClient: data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil})
 }
 
-func appendSafeOutputsMasks(steps []string, data *WorkflowData) []string {
+func safeOutputsMasks(data *WorkflowData) []actions.Step {
+	var steps []actions.Step
 	// Mask OTLP telemetry headers immediately after setup so authentication tokens cannot
 	// leak into runner debug logs for any subsequent step in the safe outputs job.
 	if isOTLPHeadersPresent(data) {
@@ -276,7 +278,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(&job.appTokens, data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, jobsteps.LegacyText(preambleTokenSteps, nil)); err != nil {
+		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, generatedSteps(preambleTokenSteps)); err != nil {
 			return nil, nil, err
 		}
 	}

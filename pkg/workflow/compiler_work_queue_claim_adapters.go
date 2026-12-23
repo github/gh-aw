@@ -176,7 +176,8 @@ func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, 
 	preparationData := *data
 	preparationData.Observability = preparationData.Observability.DryRun()
 	setup := c.buildSafeOutputsSetupSteps(engines, &preparationData)
-	steps := appendSafeOutputsMasks(setup.steps, &preparationData)
+	steps := setup.steps
+	setup.stepSlots = append(setup.stepSlots, jobsteps.Slot{Before: len(steps), Steps: safeOutputsMasks(&preparationData)})
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),

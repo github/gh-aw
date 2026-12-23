@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
@@ -86,7 +87,7 @@ func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 	job.setup = prepared.setup
 	job.appTokens = prepared.appTokens
 	job.storage = prepared.storage
-	job.steps.Append(jobsteps.LegacyText(prepared.steps, nil))
+	job.steps.Append(jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}))
 }
 
 func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string]any, data *WorkflowData, container, defaults bool) (customJobSteps, error) {
@@ -152,6 +153,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		addScaffold := func(setup setupResult, lines []string) {
 			if len(setup.steps) > 0 {
 				result.setup = setup.requirements
+				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
 				scaffold = append(scaffold, setup.steps...)
 			}
 			scaffold = append(scaffold, lines...)
@@ -162,7 +164,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Memory lines follow immediately after (restore/clone/prepare steps).
 		hasSetupAction := false
 		if hasRestoreMemory {
-			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.appTokens, restoreMemCfg, jobName, data)
+			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.stepSlots, len(result.steps)+len(scaffold), &result.appTokens, restoreMemCfg, jobName, data)
 			hasSetupAction = len(memorySetup.steps) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {
@@ -177,7 +179,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		}
 
 		if defaults {
-			scaffold = isolateCustomJobRunSteps(scaffold, container)
+			scaffold = isolateCustomScaffold(scaffold, result.stepSlots, len(result.steps), container)
 		}
 		result.steps = append(result.steps, scaffold...)
 		result.steps = append(result.steps, preSteps...)
@@ -185,6 +187,45 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	}
 
 	return result, nil
+}
+
+// Isolate between insertion points so added lines never move a mint past its consumer.
+func isolateCustomScaffold(chunks []string, slots []jobsteps.Slot, start int, container bool) []string {
+	offsets := make([]int, len(chunks)+1)
+	for i, chunk := range chunks {
+		offsets[i+1] = offsets[i] + len(chunk)
+	}
+	for i := range slots {
+		slot := &slots[i]
+		slot.Offset += offsets[slot.Before-start]
+		for j, step := range slot.Steps {
+			run, ok := step.(actions.RunStep)
+			if !ok {
+				continue
+			}
+			if run.Shell == "" {
+				run.Shell = "bash"
+				if container {
+					run.Shell = "sh"
+				}
+			}
+			if run.WorkingDirectory == "" {
+				run.WorkingDirectory = "${{ github.workspace }}"
+			}
+			slot.Steps[j] = run
+		}
+	}
+	slices.SortStableFunc(slots, func(a, b jobsteps.Slot) int { return a.Offset - b.Offset })
+	source := strings.Join(chunks, "")
+	var result []string
+	last := 0
+	for i := range slots {
+		slot := &slots[i]
+		result = append(result, isolateCustomJobRunSteps([]string{source[last:slot.Offset]}, container)...)
+		last = slot.Offset
+		slot.Before, slot.Offset = start+len(result), 0
+	}
+	return append(result, isolateCustomJobRunSteps([]string{source[last:]}, container)...)
 }
 
 // isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.

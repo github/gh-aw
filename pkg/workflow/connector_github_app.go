@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -164,22 +166,29 @@ func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) co
 	return routes
 }
 
-func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string, selected connectorRoutes) []string {
+func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string, selected connectorRoutes) []actions.Step {
 	routes := selected[phase]
-	var steps []string
+	var steps []actions.Step
 	for _, route := range routes.apps {
 		app := data.Connectors.Resolved[route.alias].GitHubApps[route.name]
-		mint := c.buildGitHubAppTokenMintStepWithMeta(&app.GitHubAppConfig,
-			&Permissions{}, "${{ github.event.repository.name }}", "",
-			fmt.Sprintf("Mint connector GitHub App token %s/%s", route.alias, route.name), connectorAppStepID(route.secret))
-		if route.condition != "" {
-			mint = slices.Insert(mint, 2, route.condition)
-			mint = appendStepEnvAssignments(mint, []stepEnvAssignment{{
-				Name: "GH_AW_CONNECTOR_STAGED", Value: route.staged,
-			}})
+		opts := apptoken.Options{
+			Name: fmt.Sprintf("Mint connector GitHub App token %s/%s", route.alias, route.name),
+			ID:   connectorAppStepID(route.secret),
 		}
-		steps = append(steps, mint...)
+		if route.condition != "" {
+			opts.Conditions = []string{"env.GH_AW_CONNECTOR_STAGED != 'true'"}
+		}
+		owner, mint := apptoken.BuildMint(&app.GitHubAppConfig, &Permissions{}, opts, c.federatedAppTokenPin)
+		if route.condition != "" {
+			mint.SetEnv("GH_AW_CONNECTOR_STAGED", actions.Literal(route.staged))
+		}
+		steps = append(steps, owner...)
+		steps = append(steps, mint)
 	}
-	steps = append(steps, c.connectorOIDCSteps(data, routes.oidc)...)
+	return steps
+}
+
+func (c *compilation) connectorIdentitySteps(data *WorkflowData, phase string, selected connectorRoutes) []string {
+	steps := c.connectorOIDCSteps(data, selected[phase].oidc)
 	return append(steps, c.connectorAzureBrokerStartSteps(data, phase, selected)...)
 }

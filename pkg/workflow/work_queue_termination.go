@@ -1,19 +1,21 @@
 package workflow
 
+import "github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 // buildWorkQueueTerminationStep releases the run's Claims that are still open
 // when the worker run ends without a finish commit, then projects Issues.
-func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, data *WorkflowData) []string {
+func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, data *WorkflowData) preparedJobSteps {
 	if !workQueueRequiresAssignment(data) {
-		return nil
+		return preparedJobSteps{}
 	}
 	issues := workQueueIssuesConfig(data) != nil
-	var steps []string
+	var steps preparedJobSteps
 	token := workQueueDefaultToken
 	projectorStep := false
 	if issues {
 		projectorSteps := c.workQueueProjectorTokenSteps(appTokens, data, "conclusion")
 		projectorStep = len(projectorSteps) > 0
-		steps = append(steps, projectorSteps...)
+		steps.stepSlots = []jobsteps.Slot{{Steps: projectorSteps}}
 		token = c.workQueueProjectorToken(data, "conclusion")
 		if projectorStep {
 			token = combineTokenExpressions(token, workQueueDefaultToken)
@@ -30,7 +32,7 @@ func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, 
 	if issues && data.TrackerID != "" {
 		env = append(env, formatYAMLEnv("          ", "GH_AW_TRACKER_ID", data.TrackerID))
 	}
-	return append(steps, workQueueStep{
+	steps.steps = workQueueStep{
 		Name:  "Terminate work queue worker",
 		ID:    "worker_termination",
 		If:    "always()",
@@ -38,5 +40,6 @@ func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, 
 		Token: token,
 		Env:   append(env, workQueueStagedEnv(c.settings.trialMode, data)...),
 		Step:  "terminate",
-	}.lines()...)
+	}.lines()
+	return steps
 }

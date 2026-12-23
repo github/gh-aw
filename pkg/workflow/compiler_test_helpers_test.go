@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,11 +74,15 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 }
 
 func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.prepareSetup(setupStep{
+	setup := c.prepareSetup(setupStep{
 		ref: setupActionRef, destination: destination, env: c.engines.setupJobEnv(data, c.settings.split),
 		enableArtifactClient: enableArtifactClient, traceID: traceID, parentSpanID: parentSpanID,
 		telemetry: resolvedObservability(data),
-	}, nil).steps
+	}, nil)
+	if len(setup.stepSlots) == 0 {
+		return setup.steps
+	}
+	return testRenderedList(jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: setup.stepSlots}))
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
@@ -86,7 +92,8 @@ func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, p
 }
 
 func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
-	return c.buildBoundHandlerManagerStep(new(appTokenOrigins), c.engines, data)
+	lines, err := c.buildBoundHandlerManagerStep(c.engines, data)
+	return append(standaloneCheckoutMints(c.addAppTokenMintingSteps(new(appTokenOrigins), data)), lines...), err
 }
 
 func (c *compilation) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
@@ -116,15 +123,22 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	return c.assembleDetectionSteps(c.engines, data, prompt, false, preceding...)
+	var slots []jobsteps.Slot
+	lines := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
+	for i := range slots {
+		slots[i].Before -= len(preceding)
+	}
+	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: slots}))
 }
 
 func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
-	return c.installDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	return c.testDetectorInstall(c.engines, data, c.engines.getThreatDetectionEngineID(data))
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	return c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	var request jobsteps.Slot
+	lines := c.executeDetectorEngine(&request, c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	return append(standaloneCheckoutMints(request.Steps), lines...)
 }
 
 func (c *compilation) builderInputs() jobInputs {
@@ -286,4 +300,37 @@ func TestExtractJobSection(t *testing.T) {
 func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, idMap bool) string {
 	entry, _ := dailyAICRepoMemoryEntry(data)
 	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
+}
+
+func testRenderedList(list jobsteps.List) []string {
+	if err := list.Lower("test", nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+		panic(err)
+	}
+	return (&Job{steps: list}).stepFragments()
+}
+func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
+	var mixed agentResult
+	lines := c.installDetectorEngine(&mixed, engines, data, id)
+	if len(mixed.insertions) == 0 {
+		return lines
+	}
+	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
+}
+func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
+	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", resolvedObservability(data))
+	return standaloneCheckoutMints(steps)
+}
+func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Builder, data *WorkflowData, job string) {
+	var mixed agentResult
+	c.generateRepoMemorySteps(&mixed, tokens, b, data, job)
+	if len(mixed.insertions) == 0 {
+		return
+	}
+	fragments := testRenderedList(jobsteps.LegacyText([]string{b.String()}, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
+	b.Reset()
+	b.WriteString(strings.Join(fragments, ""))
+}
+
+func testPrepared(p preparedJobSteps) []string {
+	return testRenderedList(jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots}))
 }

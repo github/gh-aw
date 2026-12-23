@@ -454,8 +454,10 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 	if authorizationRequired {
 		setup := c.buildSafeOutputsSetupSteps(engines, data)
-		slots = preStepsAt(len(steps) + len(setup.steps))
-		steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
+		slots = setup.slotsAt(len(steps))
+		steps = append(steps, setup.steps...)
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: safeOutputsMasks(data)})
+		slots = append(slots, preStepsAt(len(steps))...)
 		prepared.setup = setup.requirements
 	}
 	authorStepOffset := len(steps)
@@ -478,9 +480,9 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		if prepared.permissions == nil && jobConfig.RawPermissions == nil && data.Permissions != nil {
 			prepared.permissions = data.Permissions.Clone()
 		}
-		steps = append(steps, c.jobRefs().mint(&prepared.origins, normalizedJobName, jobConfig.GitHubApp, prepared.permissions, appTokenMintOptions{
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().mint(&prepared.origins, normalizedJobName, jobConfig.GitHubApp, prepared.permissions, appTokenMintOptions{
 			name: "Generate GitHub App token for safe job", id: "safe-job-app-token", conditions: []string{condition},
-		})...)
+		})})
 	}
 
 	// the download artifacts always creates a folder, then unpacks in that folder

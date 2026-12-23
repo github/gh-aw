@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +73,7 @@ func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 			},
 			ownerSourceRepo:  "just-a-repo",
 			expectedOwner:    "owner: ${{ steps.safe-outputs-app-token-owner.outputs.owner }}",
-			expectedContains: "GH_AW_TARGET_REPOSITORY: just-a-repo",
+			expectedContains: `GH_AW_TARGET_REPOSITORY: "just-a-repo"`,
 		},
 		{
 			name: "repository expression includes wiki stripping",
@@ -98,7 +99,7 @@ func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
+			steps := compiler.standaloneSteps().jobRefs().buildGitHubAppTokenMintStepWithMeta(
 				tt.app,
 				nil,
 				"",
@@ -106,7 +107,7 @@ func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 				"Generate GitHub App token",
 				"safe-outputs-app-token",
 			)
-			stepsStr := strings.Join(steps, "")
+			stepsStr := workflowyaml.SharedSteps(steps...)
 
 			assert.Contains(t, stepsStr, tt.expectedOwner, "case %q should include expected owner", tt.name)
 			if tt.expectedContains != "" {
@@ -119,7 +120,7 @@ func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 			if strings.Contains(stepsStr, "id: safe-outputs-app-token-owner") {
 				ownerIdx := -1
 				mintIdx := -1
-				for i, step := range steps {
+				for i, step := range standaloneCheckoutMints(steps) {
 					if strings.Contains(step, "id: safe-outputs-app-token-owner") {
 						ownerIdx = i
 					}
@@ -174,12 +175,12 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 	}
 
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
-	checkoutSteps := strings.Join(checkoutMgr.generateCheckoutAppTokenStepsForJob(new(appTokenOrigins), compiler.compilation, nil, "agent"), "")
+	checkoutSteps := workflowyaml.SharedSteps(checkoutMgr.generateCheckoutAppTokenStepsForJob(new(appTokenOrigins), compiler.compilation, nil, "agent")...)
 	assert.Contains(t, checkoutSteps, "id: checkout-app-token-0-owner", "checkout app token should include owner helper step")
 	assert.Contains(t, checkoutSteps, "owner: ${{ steps.checkout-app-token-0-owner.outputs.owner }}", "checkout app token should consume derived owner output")
 	assert.Contains(t, checkoutSteps, "GH_AW_TARGET_REPOSITORY: ${{ github.event.inputs.trigger_ref }}", "checkout owner helper should read target repository expression")
 
-	mcpSteps := strings.Join(compiler.generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data), "")
+	mcpSteps := workflowyaml.SharedSteps(compiler.generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)...)
 	assert.Contains(t, mcpSteps, "id: github-mcp-app-token-owner", "github MCP token should include owner helper step")
 	assert.Contains(t, mcpSteps, "owner: ${{ steps.github-mcp-app-token-owner.outputs.owner }}", "github MCP token should consume derived owner output")
 	assert.Contains(t, mcpSteps, "GH_AW_TARGET_REPOSITORY: ${{ github.event.inputs.trigger_ref }}", "github MCP owner helper should read target repository expression")

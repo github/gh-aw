@@ -2,12 +2,14 @@ package workflow
 
 import (
 	"fmt"
-	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var runtimeStepGeneratorLog = logger.New("workflow:runtime_step_generator")
@@ -25,23 +27,20 @@ func (c *Compiler) GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, 
 	return generateRuntimeSetupStepsWithPins(requirements, data, c.pinServices())
 }
 
-func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data engineInput, pins actionPinServices) []GitHubActionStep {
 	return runtimeInstallation(requirements, data, pins, "").actions()
 }
 
-func runtimeInstallation(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices, gate string) installation {
+func runtimeInstallation(requirements []RuntimeRequirement, data engineInput, pins actionPinServices, gate string) installation {
 	runtimeStepGeneratorLog.Printf("Generating runtime setup steps: requirement_count=%d", len(requirements))
 	runtimeSetupLog.Printf("Generating runtime setup steps for %d requirements", len(requirements))
 	var steps installation
 
 	for _, req := range requirements {
-		// Preserve key order: a new gate follows the name, an existing
-		// runtime condition keeps its position after uses.
-		earlyGate := gate != "" && req.IfCondition == ""
 		if gate != "" {
 			req.IfCondition = combineInstallCondition(gate, req.IfCondition)
 		}
-		step := installStep{lines: generateSetupStepWithPins(&req, data, pins, earlyGate), condition: req.IfCondition}
+		step := installStep{typed: generateSetupStepWithPins(&req, data, pins), condition: req.IfCondition}
 		if req.Runtime.ID == "node" {
 			step.kind = installNode
 		}
@@ -56,7 +55,7 @@ func runtimeInstallation(requirements []RuntimeRequirement, data *WorkflowData, 
 			// for /proc/self/exe resolution. actions/setup-go does NOT export GOROOT to the
 			// environment, so we must capture it explicitly.
 			runtimeStepGeneratorLog.Print("Adding GOROOT capture step for chroot mode compatibility")
-			steps = steps.appendActions(generateGoRootCaptureStep(gate))
+			steps = append(steps, installStep{typed: generateGoRootCaptureStep(gate)})
 		case "elixir":
 			// erlef/setup-beam installs OTP to ${RUNNER_TEMP}/.setup-beam/otp/ via core.addPath(),
 			// not to RUNNER_TOOL_CACHE. GetNpmBinPathSetup() only scans RUNNER_TOOL_CACHE, so
@@ -64,7 +63,7 @@ func runtimeInstallation(requirements []RuntimeRequirement, data *WorkflowData, 
 			// Capture ERLANG_HOME (the OTP root) so GetNpmBinPathSetup() can add ERLANG_HOME/bin
 			// to PATH inside the AWF container, making erl accessible to mix and elixir.
 			runtimeStepGeneratorLog.Print("Adding ERLANG_HOME capture step for AWF chroot mode compatibility")
-			steps = steps.appendActions(generateEnvCaptureStep("ERLANG_HOME", `erl -noshell -eval 'io:format("~s", [code:root_dir()]), halt().'`, gate))
+			steps = append(steps, installStep{typed: generateEnvCaptureStep("ERLANG_HOME", `erl -noshell -eval 'io:format("~s", [code:root_dir()]), halt().'`, gate)})
 		}
 		// Note: Java and .NET don't need capture steps because:
 		// - AWF_HOST_PATH captures the complete host PATH including $JAVA_HOME/bin and $DOTNET_ROOT
@@ -75,131 +74,93 @@ func runtimeInstallation(requirements []RuntimeRequirement, data *WorkflowData, 
 	return steps
 }
 
-func installHeader(name, condition string) GitHubActionStep {
-	step := GitHubActionStep{"      - name: " + name}
+func installHeader(name, condition string) actions.StepOptions {
+	opts := actions.StepOptions{Name: name}
 	if condition != "" {
-		step = append(step, "        if: "+condition)
+		opts.If = actions.Context(conditions.StripExpressionWrapper(condition))
 	}
-	return step
+	return opts
 }
 
-func generateGoRootCaptureStep(gate string) GitHubActionStep {
-	return append(installHeader("Capture GOROOT for AWF chroot mode", gate),
-		"        shell: bash",
-		"        run: |",
-		"          set -euo pipefail",
-		"          unset GOROOT",
-		`          go_root="$(GOTOOLCHAIN=local go env GOROOT)"`,
-		`          if [ -z "$go_root" ] || [ ! -x "$go_root/bin/go" ]; then`,
-		`            echo "ERROR: Selected Go toolchain has no executable bin/go; check actions/setup-go." >&2`,
-		"            exit 1",
-		"          fi",
-		`          printf 'GOROOT=%s\n' "$go_root" >> "$GITHUB_ENV"`,
-	)
+func generateGoRootCaptureStep(gate string) actions.RunStep {
+	return actions.RunStep{StepOptions: installHeader("Capture GOROOT for AWF chroot mode", gate), Shell: "bash", Run: `set -euo pipefail
+unset GOROOT
+go_root="$(GOTOOLCHAIN=local go env GOROOT)"
+if [ -z "$go_root" ] || [ ! -x "$go_root/bin/go" ]; then
+  echo "ERROR: Selected Go toolchain has no executable bin/go; check actions/setup-go." >&2
+  exit 1
+fi
+printf 'GOROOT=%s\n' "$go_root" >> "$GITHUB_ENV"
+`}
 }
 
-// generateEnvCaptureStep creates a step to capture an environment variable and export it.
-// This is required because some setup actions don't export env vars, but AWF chroot mode
-// needs them to be set in the environment to pass them to the container.
-func generateEnvCaptureStep(envVar string, captureCmd string, gate string) GitHubActionStep {
-	return append(installHeader(fmt.Sprintf("Capture %s for AWF chroot mode", envVar), gate),
-		fmt.Sprintf("        run: echo \"%s=$(%s)\" >> \"$GITHUB_ENV\"", envVar, captureCmd),
-	)
+func generateEnvCaptureStep(envVar, captureCmd, gate string) actions.RunStep {
+	return actions.RunStep{StepOptions: installHeader(fmt.Sprintf("Capture %s for AWF chroot mode", envVar), gate),
+		Run: fmt.Sprintf(`echo "%s=$(%s)" >> "$GITHUB_ENV"`, envVar, captureCmd)}
 }
 
-// mergeRuntimeWithFields combines pre-formatted runtime defaults with user
-// overrides, formatting req.ExtraFields for YAML as they are merged.
-// User-provided fields take precedence over runtime defaults.
-func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]string {
-	allExtraFields := make(map[string]string)
-
-	maps.Copy(allExtraFields, req.Runtime.ExtraWithFields)
-
+func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]actions.Expression {
+	fields := make(map[string]actions.Expression)
+	for k, v := range req.Runtime.ExtraWithFields {
+		switch v {
+		case "false", "true":
+			fields[k] = actions.Boolean(v == "true")
+		default:
+			if n, err := strconv.Atoi(v); err == nil {
+				fields[k] = actions.Number(n)
+			} else {
+				fields[k] = actions.Literal(v)
+			}
+		}
+	}
 	for k, v := range req.ExtraFields {
-		allExtraFields[k] = formatYAMLValue(v)
+		switch value := v.(type) {
+		case bool:
+			fields[k] = actions.Boolean(value)
+		case int:
+			fields[k] = actions.Number(value)
+		case float64:
+			fields[k] = actions.Number(value)
+		default:
+			fields[k] = actions.Literal(fmt.Sprint(value))
+		}
 	}
-
 	if req.Runtime.ID == "uv" {
-		allExtraFields["enable-cache"] = "false"
+		fields["enable-cache"] = actions.Boolean(false)
 	}
-
-	return allExtraFields
+	return fields
 }
 
-// appendSortedWithFieldEntries appends pre-formatted with: entries in stable
-// sorted key order so generated workflow output is deterministic.
-func appendSortedWithFieldEntries(step GitHubActionStep, withFields map[string]string) GitHubActionStep {
-	for _, key := range sliceutil.SortedKeys(withFields) {
-		step = append(step, fmt.Sprintf("          %s: %s", key, withFields[key]))
-		workflowLog.Printf("  Added extra with-field: %s = %s", key, withFields[key])
+func setRuntimeInputs(step *actions.ActionStep, fields map[string]actions.Expression) {
+	for _, key := range sliceutil.SortedKeys(fields) {
+		step.SetWith(key, fields[key])
 	}
-
-	return step
 }
 
-// generateSetupStepWithPins creates a setup step for a given runtime requirement
-func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins actionPinServices, earlyGate bool) GitHubActionStep {
+func generateSetupStepWithPins(req *RuntimeRequirement, data engineInput, pins actionPinServices) actions.Step {
 	runtime := req.Runtime
-	version := req.Version
-	runtimeStepGeneratorLog.Printf("Generating setup step for runtime: %s, version=%s, if=%s", runtime.ID, version, req.IfCondition)
-	runtimeSetupLog.Printf("Generating setup step for runtime: %s, version=%s, if=%s", runtime.ID, version, req.IfCondition)
-
 	if runtime.ID == "gh-aw" {
 		return generateGhAWRuntimeSetupStepWithPins(req, data, pins)
 	}
-
-	// Use default version if none specified.
-	if version == "" {
-		version = runtime.DefaultVersion
-	}
-
-	// Use SHA-pinned action reference for security if available
-	actionRef := resolveRuntimeSetupActionRefWithPins(runtime, data, pins)
-
-	var gate string
-	if earlyGate {
-		gate = req.IfCondition
-	}
-	step := installHeader("Setup "+runtime.Name, gate)
-
-	// Add zizmor suppression for actions from creators not GitHub-verified on the Marketplace.
-	// SHA-pinning mitigates mutable-ref risk, but publisher-identity risk remains; suppress
-	// the informational finding since no verified-creator alternative exists.
+	step := actions.ActionStep{StepOptions: installHeader("Setup "+runtime.Name, req.IfCondition), Uses: resolveRuntimeSetupActionRefWithPins(runtime, data, pins)}
 	if runtime.UnverifiedCreator {
-		step = append(step, "        # zizmor: ignore[github_action_from_unverified_creator_used]")
+		step.Before = map[string]string{"uses": "zizmor: ignore[github_action_from_unverified_creator_used]"}
 	}
-
-	step = append(step, "        uses: "+actionRef)
-
-	// Add if condition if specified
-	if !earlyGate && req.IfCondition != "" {
-		step = append(step, "        if: "+req.IfCondition)
-	}
-
-	// Special handling for Go when go-mod-file is explicitly specified
+	fields := mergeRuntimeWithFields(req)
 	if runtime.ID == "go" && req.GoModFile != "" {
-		withFields := mergeRuntimeWithFields(req)
-		delete(withFields, "go-version-file")
-		step = append(step, "        with:")
-		step = append(step, "          go-version-file: "+req.GoModFile)
-		return appendSortedWithFieldEntries(step, withFields)
-	}
-
-	withFields := mergeRuntimeWithFields(req)
-
-	// Add version field if we have a version
-	if version != "" {
-		step = append(step, "        with:")
-		step = append(step, fmt.Sprintf("          %s: '%s'", runtime.VersionField, version))
-	} else if runtime.ID == "uv" {
-		// For uv without version, no with block needed (unless there are extra fields)
-		if len(withFields) == 0 {
-			return step
+		delete(fields, "go-version-file")
+		step.SetWith("go-version-file", actions.Literal(req.GoModFile))
+	} else {
+		version := req.Version
+		if version == "" {
+			version = runtime.DefaultVersion
 		}
-		step = append(step, "        with:")
+		if version != "" {
+			step.SetWith(runtime.VersionField, actions.Literal(version))
+		}
 	}
-
-	return appendSortedWithFieldEntries(step, withFields)
+	setRuntimeInputs(&step, fields)
+	return step
 }
 
 func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, input engineInput, pins actionPinServices) string {
@@ -226,7 +187,7 @@ func actionRefMatchesVersion(ref, version string) bool {
 	return resolvedVersion == version || semverutil.IsActionVersionTag(version) && strings.HasPrefix(resolvedVersion, version+".")
 }
 
-func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins actionPinServices) GitHubActionStep {
+func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, data engineInput, pins actionPinServices) actions.Step {
 	build := pins.build
 	if build == nil {
 		defaults := defaultCompilerBuild()

@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -63,9 +65,10 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engines engineBinding, data *WorkflowData, routes connectorRoutes) preparedJobSteps {
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "conclusion", traceFrom: constants.ActivationJobName})
 	steps := setup.steps
+	var mint []actions.Step
 
 	if usesTokenBrokerSafeOutputs(data) {
-		steps = append(steps, c.buildGitHubBrokerTokenStep(data, "safe-outputs-app-token")...)
+		mint = append(mint, c.jobRefs().buildGitHubBrokerTokenStep("safe-outputs-app-token")...)
 	}
 	if data.SafeOutputs.GitHubApp != nil {
 		// Reaction cleanup uses the activation credential, not the safe-output App.
@@ -74,7 +77,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			appTokenFallbackRepo = activationTargetRepoNameExpr
 		}
-		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(appTokens,
+		mint = append(mint, c.jobRefs().buildGitHubAppTokenMintStepForRepository(appTokens,
 			"conclusion",
 			data.SafeOutputs.GitHubApp,
 			permissions,
@@ -113,7 +116,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
 	}
-	return preparedJobSteps{steps: append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data, routes)...), setup: setup.requirements}
+	return preparedJobSteps{stepSlots: append(setup.stepSlots, jobsteps.Slot{Before: len(setup.steps), Steps: mint}), steps: append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data, routes)...), setup: setup.requirements}
 }
 
 func (c *compilation) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {

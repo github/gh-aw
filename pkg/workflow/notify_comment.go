@@ -62,7 +62,7 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	conclusionPerms := computeConclusionJobPermissions(data)
 	if usesTokenBrokerSafeOutputs(data) {
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-		job.steps.Append(jobsteps.LegacyText(c.buildBrokerInvalidationStep(data), nil))
+		job.steps.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(data)))
 	}
 	job.Name = "conclusion"
 	job.If = RenderCondition(in.buildConclusionJobCondition(conditionData, mainJobName, safeOutputJobNames))
@@ -155,9 +155,10 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
 	job := &Job{Outputs: map[string]string{}, Env: memory.jobEnv}
 	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
-	job.steps = jobsteps.LegacyText(prepared.steps, nil)
+	job.steps = jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots})
 	job.setup = prepared.setup
-	job.steps.Append(jobsteps.LegacyText(c.buildWorkQueueTerminationStep(&job.appTokens, data), nil))
+	termination := c.buildWorkQueueTerminationStep(&job.appTokens, data)
+	job.steps.Append(jobsteps.LegacyText(termination.steps, &jobsteps.Legacy{Slots: termination.stepSlots}))
 	job.steps.Append(jobsteps.LegacyText(c.buildConclusionWorkQueueSummaryStep(data), nil))
 	addReport := func(report conclusionReport, condition string) {
 		if report.step == nil {
@@ -198,7 +199,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		addReport(incompleteConclusion(so.ReportIncomplete, metadata), condition)
 
 		messagesJSON := serializeConclusionMessagesJSON(data)
-		job.steps.Append(jobsteps.LegacyText(steeringTokenSteps, nil))
+		job.steps.Append(generatedSteps(steeringTokenSteps))
 		failure, err := c.buildAgentFailureStep(in, data, mainJobName, conclusionFailureInputs{
 			messagesJSON: messagesJSON, steeringToken: steeringToken, hasAddCommentJob: hasAddCommentJob, memory: memory,
 		})
@@ -222,12 +223,14 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 			job.steps.Append(jobsteps.LegacyText(comment, nil))
 		}
 	}
-	job.steps.Append(jobsteps.LegacyText(c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken), nil))
-	steps, err := c.appendConclusionUsageSteps(&job.appTokens, nil, data, mainJobName)
+	steering := c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken)
+	steps, err := c.appendConclusionUsageSteps(&job.appTokens, steering, data, mainJobName)
 	if err != nil {
 		return nil, err
 	}
 	job.steps.Append(jobsteps.LegacyText(steps, nil))
+	cleanup := c.buildReactionCleanupSteps(&job.appTokens, data)
+	job.steps.Append(jobsteps.LegacyText(cleanup.steps, &jobsteps.Legacy{Slots: cleanup.stepSlots}))
 	return job, nil
 }
 
@@ -303,7 +306,7 @@ func (c *compilation) appendConclusionUsageSteps(appTokens *appTokenOrigins, ste
 	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	steps = append(steps, c.buildReactionCleanupSteps(appTokens, data)...)
+
 	return steps, nil
 }
 

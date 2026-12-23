@@ -474,7 +474,7 @@ func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup,
 		If:             condition,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(buildPushRoutingHistorySteps(refs, setup, cleanup, history), nil),
+		steps:          jobsteps.LegacyText(buildPushRoutingHistorySteps(refs, setup, cleanup, history), &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:          setup.requirements,
 	}
 }

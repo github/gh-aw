@@ -138,7 +138,7 @@ func effectiveSideRepoToken(checkout SideRepoTarget) string {
 // maintenance job. The step ID is sideRepoAppTokenStepID so the minted token is
 // referenced via sideRepoAppTokenRef by subsequent steps in the same job.
 func SideRepoAppTokenMintStepYAML(app *githubapp.Config, targetRepo string, resolver actionpins.SHAResolver) string {
-	lines := apptoken.Render(
+	steps := apptoken.Build(
 		app,
 		permissions.NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
 			permission.PermissionActions:      permission.PermissionRead,
@@ -153,7 +153,7 @@ func SideRepoAppTokenMintStepYAML(app *githubapp.Config, targetRepo string, reso
 		},
 		func() string { return actionrefs.CachedPin(apptoken.Action, resolver) },
 	)
-	return strings.Join(lines, "")
+	return workflowyaml.SharedSteps(steps...)
 }
 
 // generateAllSideRepoMaintenanceWorkflowsOptions configures side-repo maintenance workflow generation.

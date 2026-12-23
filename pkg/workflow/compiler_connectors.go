@@ -279,11 +279,12 @@ func connectorSafeOutputScript(planEnvName, operation, prefix string, secrets []
 	return script.String()
 }
 
-func (c *compilation) generateAgentConnectorSteps(yaml *strings.Builder, data *WorkflowData, routes connectorRoutes) error {
+func (c *compilation) generateAgentConnectorSteps(result *agentResult, yaml *strings.Builder, data *WorkflowData, routes connectorRoutes) error {
 	if err := validateConnectorContextInputs(data); err != nil {
 		return err
 	}
-	yaml.WriteString(strings.Join(c.connectorGitHubAppSteps(data, "agent", routes), ""))
+	result.addGenerated(yaml, c.connectorGitHubAppSteps(data, "agent", routes))
+	yaml.WriteString(strings.Join(c.connectorIdentitySteps(data, "agent", routes), ""))
 	return nil
 }
 

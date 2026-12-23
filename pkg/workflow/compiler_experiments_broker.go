@@ -107,7 +107,7 @@ func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string,
 		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
-		steps:                     jobsteps.LegacyText(setup.steps, nil),
+		steps:                     jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:                     setup.requirements,
 		experimentsBrokerReporter: true,
 	}

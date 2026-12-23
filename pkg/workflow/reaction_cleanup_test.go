@@ -75,7 +75,7 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	assert.NotContains(t, steps, "Update reaction comment")
 
 	data.Triggers.ActivationCredentials.GitHubToken = "${{ secrets.REACTION_TOKEN }}"
-	steps = strings.Join(c.buildReactionCleanupSteps(new(appTokenOrigins), data), "")
+	steps = strings.Join(testPrepared(c.buildReactionCleanupSteps(new(appTokenOrigins), data)), "")
 	assert.Contains(t, steps, "github-token: ${{ secrets.REACTION_TOKEN }}")
 	baseline := *data
 	baseline.Triggers.ActivationFeedback.Reaction.RemoveOnComplete = false
@@ -84,7 +84,7 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	data.Triggers.ActivationCredentials.GitHubApp = &GitHubAppConfig{
 		AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}",
 	}
-	steps = strings.Join(c.buildReactionCleanupSteps(new(appTokenOrigins), data), "")
+	steps = strings.Join(testPrepared(c.buildReactionCleanupSteps(new(appTokenOrigins), data)), "")
 	assert.Contains(t, steps, "id: activation-app-token")
 	assert.Contains(t, steps, "permission-issues: write")
 	assert.Contains(t, steps, "github-token: ${{ steps.activation-app-token.outputs.token }}")
@@ -92,7 +92,7 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	assert.Contains(t, steps, "skip-token-revoke: false")
 
 	data.Triggers.YAML = "on:\n  workflow_call:"
-	steps = strings.Join(c.buildReactionCleanupSteps(new(appTokenOrigins), data), "")
+	steps = strings.Join(testPrepared(c.buildReactionCleanupSteps(new(appTokenOrigins), data)), "")
 	assert.Contains(t, steps, "repositories: ${{ github.event.repository.name }}")
 	assert.NotContains(t, steps, "repositories: ${{ needs.activation.outputs.target_repo_name }}")
 	assert.Contains(t, steps, "owner: ${{ github.repository_owner }}")
@@ -188,7 +188,7 @@ func TestReactionCleanupDoesNotExpandSafeOutputAppToken(t *testing.T) {
 	assert.Contains(t, computeConclusionJobPermissions(data).RenderToYAML(), "discussions: write")
 	setup := strings.Join(c.buildConclusionSetupSteps(new(appTokenOrigins), c.engines, data, c.bindConnectorRoutes(data)).steps, "")
 	assert.NotContains(t, setup, "permission-discussions:")
-	cleanup := strings.Join(c.buildReactionCleanupSteps(new(appTokenOrigins), data), "")
+	cleanup := strings.Join(testPrepared(c.buildReactionCleanupSteps(new(appTokenOrigins), data)), "")
 	assert.Contains(t, cleanup, "github-token: ${{ secrets.GITHUB_TOKEN }}")
 	assert.NotContains(t, cleanup, "safe-outputs-app-token")
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -132,10 +133,11 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		jobPerms.Merge(perms)
 	}
 	steps := setup.steps
+	var mint []actions.Step
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
-		steps = append(steps, refs.mint(&origins, commandFailureStatusJob, app, perms, appTokenMintOptions{
+		mint = refs.mint(&origins, commandFailureStatusJob, app, perms, appTokenMintOptions{
 			name: "Generate GitHub App token for failure status comment", id: "activation-app-token",
-		})...)
+		})
 	}
 	steps = append(steps,
 		"      - name: Post command failure status comment\n",
@@ -181,7 +183,7 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		Permissions:      jobPerms,
 		Environment:      placement.environment,
 		Needs:            needs,
-		steps:            jobsteps.LegacyText(steps, nil),
+		steps:            jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(setup.stepSlots, jobsteps.Slot{Before: len(setup.steps), Steps: mint})}),
 		setup:            setup.requirements,
 	}, nil
 }

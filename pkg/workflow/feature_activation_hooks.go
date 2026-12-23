@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -82,7 +83,7 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *compilation) buildActivationHooksMemoryRestoreSteps(appTokens *appTokenOrigins, data *WorkflowData, steps []string) ([]string, PermissionLevel) {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.Slot, appTokens *appTokenOrigins, data *WorkflowData, steps []string) ([]string, PermissionLevel) {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
@@ -105,7 +106,9 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(appTokens *appToken
 
 	if plan.Repo {
 		var repoMemorySteps strings.Builder
-		c.generateRepoMemorySteps(appTokens, &repoMemorySteps, data, string(constants.PreActivationJobName))
+		var mixed agentResult
+		c.generateRepoMemorySteps(&mixed, appTokens, &repoMemorySteps, data, string(constants.PreActivationJobName))
+		*slots = append(*slots, mixed.generatedSlots(len(steps))...)
 		if repoMemorySteps.Len() > 0 {
 			steps = append(steps, repoMemorySteps.String())
 		}
@@ -113,7 +116,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(appTokens *appToken
 
 	if plan.Comment {
 		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
-			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)...)
+			*slots = append(*slots, jobsteps.Slot{Before: len(steps), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)})
 			steps = append(steps, strings.Join(configLines, ""))
 			var commentMemorySteps strings.Builder
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")

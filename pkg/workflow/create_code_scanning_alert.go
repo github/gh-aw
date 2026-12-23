@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -55,7 +56,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	var restoreToken string
-	var tokenMintSteps []string
+	var tokenMintSteps []actions.Step
 
 	// Check if the default checkout uses GitHub App auth. If so, mint a fresh token
 	// in this job — activation/safe_outputs app tokens have expired by this point.
@@ -91,7 +92,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 
 	uploadSteps := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
 	steps := make([]string, 0, typeutil.SafeAllocationCapacity(len(tokenMintSteps), len(uploadSteps)))
-	steps = append(steps, tokenMintSteps...)
+
 	steps = append(steps, uploadSteps...)
 
 	// The job only runs when the safe_outputs job exported a non-empty SARIF file path.
@@ -120,7 +121,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: preStepsAt(0)}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(preStepsAt(0), jobsteps.Slot{Steps: tokenMintSteps})}),
 		// App mint or checkout is always first.
 		Needs: needs,
 	}

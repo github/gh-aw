@@ -394,7 +394,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult, appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -456,7 +456,10 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenO
 
 	lsp := buildLSPAgentSteps(data)
 	lsp.afterEngineInstall.writeTo(yaml)
-	c.buildPluginAgentSteps(appTokens, data, engine, pins).afterEngineInstall.writeTo(yaml)
+	if _, ok := engine.(PluginInstallationProvider); ok {
+		result.addGenerated(yaml, c.generatePluginAuthTokenSteps(appTokens, data))
+		agentSteps(getEnginePluginInstallationStepsWithPins(engine, data, pins)).writeTo(yaml)
+	}
 	// A custom engine command skips the engine's own Node.js setup.
 	buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
@@ -471,9 +474,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenO
 	// GitHub Actions runner silently drops masked values in job outputs (runner v2.308+).
 	// By minting the token here, the app-id / private-key secrets are accessed only
 	// within this job and the minted token is available as steps.github-mcp-app-token.outputs.token.
-	for _, step := range c.generateGitHubMCPAppTokenMintingSteps(appTokens, data) {
-		yaml.WriteString(step)
-	}
+	result.addGenerated(yaml, c.generateGitHubMCPAppTokenMintingSteps(appTokens, data))
 
 	// Add GitHub MCP lockdown detection step if needed
 	if err := c.generateGitHubMCPLockdownDetectionStep(yaml, data); err != nil {
@@ -536,7 +537,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenO
 		nvx.beforeMCPSetup.writeTo(yaml)
 	}
 
-	inputs, err := c.generateMCPSetup(in, yaml, engine, data, agentJobNeeds)
+	inputs, err := c.generateMCPSetup(result, in, yaml, engine, data, agentJobNeeds)
 	if err != nil {
 		return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
 	}

@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -154,14 +156,14 @@ func TestGeneratedAppTokenPostJobRevocation(t *testing.T) {
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead})
 	for _, tc := range []struct {
 		name  string
-		steps []string
+		steps []actions.Step
 	}{
-		{"runtime", compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
-		{"activation", compiler.standaloneSteps().buildActivationAppTokenMintStep(app, permissions)},
-		{"daily-aic", compiler.standaloneSteps().buildDailyAICAppTokenMintStep(app)},
+		{"runtime", compiler.standaloneSteps().jobRefs().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
+		{"activation", []actions.Step{compiler.standaloneSteps().jobRefs().buildActivationAppTokenMintStep(app, permissions)}},
+		{"daily-aic", []actions.Step{compiler.standaloneSteps().jobRefs().buildDailyAICAppTokenMintStep(app)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			output := strings.Join(tc.steps, "")
+			output := workflowyaml.SharedSteps(tc.steps...)
 			assert.Contains(t, output, "uses: "+privateKeyAppTokenPin)
 			assert.Contains(t, output, "skip-token-revoke: false\n")
 			assert.Contains(t, output, "env.GH_AW_IGNORE_IF_MISSING_APP_ID != ''")

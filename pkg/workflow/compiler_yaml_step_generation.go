@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -124,6 +125,7 @@ type preparedJobSteps struct {
 }
 
 type setupResult struct {
+	stepSlots    []jobsteps.Slot
 	steps        []string
 	requirements setupRequirements
 }
@@ -135,7 +137,15 @@ func (setup setupResult) preStepSlots() []jobsteps.Slot {
 	if len(setup.steps) == 0 {
 		return nil
 	}
-	return preStepsAt(len(setup.steps))
+	return append(setup.stepSlots, preStepsAt(len(setup.steps))...)
+}
+
+func (setup setupResult) slotsAt(start int) []jobsteps.Slot {
+	slots := slices.Clone(setup.stepSlots)
+	for i := range slots {
+		slots[i].Before += start
+	}
+	return slots
 }
 
 func preStepsAt(before int) []jobsteps.Slot {
@@ -146,7 +156,7 @@ func (job *Job) addSetup(setup setupResult) {
 	if len(setup.steps) == 0 {
 		return
 	}
-	job.steps.Append(jobsteps.LegacyText(setup.steps, nil))
+	job.steps.Append(jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: setup.stepSlots}))
 	job.setup = setup.requirements
 }
 
@@ -189,12 +199,14 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 
 func (c *compilation) prepareSetup(setup setupStep, checkout []string) setupResult {
 	var appTokens appTokenOrigins
-	lines, otlpAuthTokenStepID, telemetryOIDC := c.generateOTLPOIDCMintStepForJob(&appTokens, setup.jobName, setup.telemetry)
-	if len(lines) > 0 {
+	mint, otlpAuthTokenStepID, telemetryOIDC := c.jobRefs().generateOTLPOIDCMintStepForJob(&appTokens, setup.jobName, setup.telemetry)
+	var slots []jobsteps.Slot
+	if len(mint) > 0 {
+		slots = append(slots, jobsteps.Slot{Before: len(checkout), Steps: mint})
 		setup.otlpAuthTokenStepID = otlpAuthTokenStepID
 	}
 	return setupResult{
-		steps: append(append(checkout, lines...), c.renderSetupStep(setup)...),
+		stepSlots: slots, steps: append(checkout, c.renderSetupStep(setup)...),
 		requirements: setupRequirements{
 			appTokens:       appTokens,
 			actionsCheckout: len(checkout) > 0,

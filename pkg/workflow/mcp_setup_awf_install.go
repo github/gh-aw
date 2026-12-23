@@ -1,21 +1,17 @@
 package workflow
 
-import "strings"
+import (
+	"strings"
 
-func generateAgenticWorkflowsInstallStep(c *compilation, yaml *strings.Builder, hasAgenticWorkflows bool, workflowData *WorkflowData) {
-	if !hasAgenticWorkflows {
-		return
-	}
+	"github.com/github/gh-aw/pkg/workflow/actions"
+)
 
-	config := c.ghAwCLISetupConfig(workflowData, resolveGitHubToken(""))
-	config.actionMode = c.settings.GetActionMode()
+func generateAgenticWorkflowsInstallStep(result *agentResult, yaml *strings.Builder, config ghAwSetupStepConfig) {
 	installStep, err := generateGhAwSetupStep(config)
 	if err != nil {
 		mcpSetupGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", config.actionRepo, config.cliVersion, err)
 	}
-	for _, line := range installStep {
-		yaml.WriteString(line + "\n")
-	}
+	result.addGenerated(yaml, []actions.Step{installStep})
 	writeCopyGhAwBinaryStep(yaml)
 }
 
@@ -34,7 +30,7 @@ func (c *compilation) ghAwCLISetupConfig(data *WorkflowData, token string) ghAwS
 		actionRepo:           GitHubActionsOrgRepo + "/setup-cli",
 		fallbackActionRefTag: cliVersion,
 		workflowData:         data,
-		withFields:           map[string]string{"github-token": token},
+		withFields:           map[string]actions.Expression{"github-token": actions.Literal(token)},
 		actionPins:           c.pinServices(),
 	}
 }

@@ -100,7 +100,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
-		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: []jobsteps.Slot{ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot}}),
+		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: append(ctx.generated, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot)}),
 		setup:                      ctx.setup,
 
 		Outputs: ctx.outputs,

@@ -57,7 +57,12 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 }
 
 func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement stateJobPlacement, decisionsData DecisionsInput, evidence evalsEvidence, detection bool) *Job {
-	steps := append(setup.steps, buildEvalsJobSteps(refs, evidence, decisionsData)...)
+	body, request := buildEvalsJobSteps(refs, evidence, decisionsData)
+	if len(request.Steps) > 0 {
+		request.Before += len(setup.steps)
+		setup.slots = append(setup.slots, request)
+	}
+	steps := append(setup.steps, body...)
 	steps = setup.finish(refs, steps)
 	hasEvals := len(decisionsData.Questions()) > 0
 	// Determine job dependencies.
@@ -86,7 +91,7 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 
 	permissions := buildEvalsJobPermissions(decisionsData)
 	if decisionsData.APIKey() == tokenBrokerCopilotRequestOutput {
-		steps = append(steps, renderBrokerInvalidationStep(refs.Pin("actions/github-script"), false)...)
+		setup.slots = append(setup.slots, jobsteps.Slot{Before: len(steps), Steps: renderBrokerInvalidationStep(refs.Pin("actions/github-script"), false)})
 	}
 
 	job := &Job{

@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -313,7 +314,7 @@ func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 	}
 	var generated strings.Builder
 
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
 
 	output := generated.String()
@@ -626,7 +627,7 @@ func TestGeneratePluginAuthTokenSteps(t *testing.T) {
 		}
 		steps := compiler.generatePluginAuthTokenSteps(new(appTokenOrigins), data)
 		require.NotEmpty(t, steps)
-		joined := strings.Join(steps[len(steps)-1], "\n")
+		joined := workflowyaml.SharedSteps(steps[len(steps)-1])
 		assert.Contains(t, joined, "id: plugin-app-token-0")
 		assert.Contains(t, joined, "actions/create-github-app-token")
 		assert.Contains(t, joined, "owner: octo-org")
