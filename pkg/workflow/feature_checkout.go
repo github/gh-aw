@@ -2,15 +2,16 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func resolveCheckout(report *diagnostics.Reporter,
+func resolveCheckout(
+	report *diagnostics.Reporter,
 	frontmatter map[string]any,
 	targetOnly bool,
 	importsResult *parser.ImportsResult,
