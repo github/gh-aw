@@ -77,6 +77,10 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 		default:
 			var comment string
 			switch key {
+			case "continue-on-error":
+				if literal, ok := opts.ContinueOnError.(Boolean); ok {
+					value = bool(literal)
+				}
 			case "uses":
 				value, comment, _ = strings.Cut(action.Uses, " # ")
 			case "if":
