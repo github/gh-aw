@@ -324,6 +324,7 @@ func formatMemoryError(ctx *workflowBuildContext, err error) error {
 }
 
 type resolutionResults struct {
+	defaults    *resolvedDefaults
 	safeOutputs *safeOutputResult
 	agentSteps  *resolvedAgentSteps
 	jobs        jobSettings
@@ -349,6 +350,20 @@ type resolutionResults struct {
 }
 
 func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowData {
+	if d := r.defaults; d != nil {
+		data.Concurrency = d.concurrency
+		data.ConcurrencyJobDiscriminator = d.discriminator
+		data.RunName = d.runName
+		data.TimeoutMinutes = d.timeout
+		data.RunsOn = d.runsOn
+		data.Permissions = d.permissions
+		data.Tools = d.tools
+		data.SafeOutputs = d.outputs
+		data.Checkout.Entries = d.checkouts
+		data.Triggers.ActivationCredentials = d.activation
+		data.TokenBroker = d.broker
+		return data
+	}
 	if result := r.safeOutputs; result != nil {
 		data.SafeOutputs = result.config
 		return data
@@ -589,17 +604,16 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.extractAdditionalConfigurations(ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
 		return err
 	}
-	if err := c.resolveTokenBroker(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
 	resolved, err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath)
 	if err != nil {
 		return err
 	}
 	applyResolutionResults(ctx.workflowData, &resolutionResults{triggers: resolved})
-	if err := c.applyDefaults(ctx.workflowData, resolved.commandGenerated); err != nil {
+	defaults, err := applyDefaults(ctx, resolved.commandGenerated)
+	if err != nil {
 		return err
 	}
+	applyResolutionResults(ctx.workflowData, &resolutionResults{defaults: defaults})
 	if err := validateRouterModelValuePlacement(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
@@ -648,9 +662,6 @@ func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {
 }
 
 func (c *resolver) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext) error {
-	if ctx.workflowData.ConcurrencyJobDiscriminator == "" {
-		ctx.workflowData.ConcurrencyJobDiscriminator = resolveImportedConcurrencyJobDiscriminator(ctx.engineSetup.importsResult.Frontmatters)
-	}
 	if err := validateOTLPWorkloadIdentity(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
@@ -703,10 +714,6 @@ func (c *resolver) extractAdditionalConfigurations(
 		return err
 	}
 	applyResolutionResults(workflowData, &resolutionResults{safeOutputs: result})
-
-	// Apply the top-level github-app as a fallback for all nested github-app token minting operations.
-	// This runs last so that all section-specific configurations have been resolved first.
-	applyTopLevelGitHubAppFallbacks(workflowData)
 
 	// Rewrite ${{ experiments.<name> }} references that ended up in engine.model (e.g.
 	// `engine: { model: ${{ experiments.model }} }`) so the compiled workflow reads the
