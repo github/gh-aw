@@ -222,21 +222,9 @@ func (a *analyzer) jobSteps(job *actions.Job, workflow *actions.Workflow, path s
 	workflowRunDefaults := runDefaults(workflow.Defaults)
 	jobRunDefaults := runDefaults(job.Defaults)
 	for i, step := range job.Steps {
-		// Analysis inspects typed interpolation without changing declarations
-		// or bypassing the emitter's guard on the caller's graph.
-		run, typed := step.(actions.RunStep)
-		typed = typed && strings.Contains(run.Run, "${{")
-		if typed {
-			placeholder := run
-			placeholder.Run = "true"
-			step = placeholder
-		}
-		fields, err := actions.LowerStep(step, job.ID, workflow)
+		fields, err := actions.StepForInspection(step, job.ID, workflow)
 		if err != nil {
 			return err
-		}
-		if typed {
-			fields["run"] = run.Run
 		}
 		stepPath := fmt.Sprintf("%s.steps[%d]", path, i)
 		if _, exists := fields["shell"]; !exists {

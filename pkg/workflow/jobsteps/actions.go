@@ -60,7 +60,7 @@ func (job *List) HasTypedSteps() bool {
 	return slices.ContainsFunc(job.slots, func(s Slot) bool { return len(s.Steps) != 0 })
 }
 
-type Renderer func(map[string]any, []string) (string, error)
+type Renderer func(actions.Step, map[string]any) (string, error)
 
 func (job *List) Lower(name string, trailing []actions.Step, resolved *actions.Workflow, render Renderer) error {
 	job.steps = slices.Clone(job.steps)
@@ -84,7 +84,7 @@ func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, r
 		if err != nil {
 			return err
 		}
-		lowered.steps = append(lowered.steps, step{fields: fields, order: slot.FieldOrder, render: render})
+		lowered.steps = append(lowered.steps, step{fields: fields, typed: input, render: render})
 	}
 	return job.Insert(name, slot.Before, lowered)
 }

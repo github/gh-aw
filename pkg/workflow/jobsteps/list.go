@@ -18,17 +18,16 @@ type List struct {
 type step struct {
 	legacy   *legacyStep
 	fields   map[string]any
-	order    []string
+	typed    actions.Step
 	render   Renderer
 	checkout bool
 }
 
 type Slot struct {
-	Name       string
-	Before     int
-	Steps      []actions.Step
-	FieldOrder []string
-	err        error
+	Name   string
+	Before int
+	Steps  []actions.Step
+	err    error
 }
 
 func (job *List) Len() int              { return len(job.steps) }
@@ -62,7 +61,7 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 			text = s.legacy.yaml()
 		} else {
 			var err error
-			text, err = s.render(s.fields, s.order)
+			text, err = s.render(s.typed, s.fields)
 			if err != nil {
 				return err
 			}

@@ -43,7 +43,7 @@ func checkObfuscation(ctx context.Context, input Input) ([]Diagnostic, error) {
 		})
 	}
 	if input.Workflow != nil {
-		root, err := actions.Lower(input.Workflow)
+		root, err := actions.WorkflowForInspection(input.Workflow)
 		if err != nil {
 			return nil, errors.New("obfuscation cannot lower the Actions AST; correct the workflow before linting")
 		}
