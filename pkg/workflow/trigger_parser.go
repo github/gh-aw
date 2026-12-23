@@ -34,7 +34,8 @@ func (c *resolver) parseOnSection(frontmatter map[string]any, t TriggerSummary, 
 		t.YAML = ""
 		return t, nil
 	}
-	if len(otherEvents) == 0 || !(t.ActivationFeedback.Reaction.Configured() || t.RunGating.StopAfterDeclared || t.ActivationFeedback.StatusComment.Configured()) {
+	hasExtensions := t.ActivationFeedback.Reaction.Configured() || t.RunGating.StopAfterDeclared || t.ActivationFeedback.StatusComment.Configured()
+	if len(otherEvents) == 0 || !hasExtensions {
 		return t, nil
 	}
 	addDisplayImportedSkipSearchGates(otherEvents, t.SkipConditions)
