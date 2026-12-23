@@ -7,6 +7,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 
+const BASH_ALLOWLIST_DENIAL = "Command is outside the workflow tools.bash allowlist";
+
 /** @param {string} kind @param {number} count @param {number|undefined} limit @returns {number} */
 function reservePiBudget(kind, count, limit) {
   const root = process.env.GH_AW_PI_TOOL_BUDGET_DIR;
@@ -31,28 +33,36 @@ function reservePiBudget(kind, count, limit) {
 }
 
 /**
- * Replaces the contents of literal quoted strings with inert placeholders so
- * JSON arguments such as `safeoutputs add_comment '{"body":"(x)"}'` are not
- * mistaken for shell syntax. Returns null for unterminated quotes or double
- * quotes containing expansions or escapes.
+ * Rejects unsupported syntax without mistaking quoted arguments for operators.
+ * Recognizes heredoc openers before scanning the body, which is not shell text.
  * @param {string} command @returns {string|null}
  */
-function maskQuotedLiterals(command) {
-  let masked = "";
+function getPiBashSyntaxDenial(command) {
+  let quote = "";
   for (let i = 0; i < command.length; i++) {
-    const quote = command[i];
-    if (quote !== "'" && quote !== '"') {
-      masked += quote;
-      continue;
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = "";
+      } else if (quote === '"') {
+        if (ch === "$" || ch === "`") return BASH_ALLOWLIST_DENIAL;
+        if (ch === "\\") {
+          const next = command[i + 1];
+          // Keep line continuations out of restricted commands: they can alter
+          // words that are checked separately, such as printf options.
+          if (next === "\n") return BASH_ALLOWLIST_DENIAL;
+          if (next === '"' || next === "\\" || next === "$" || next === "`") i++;
+        }
+      }
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
+      return "Here-documents are not supported by Pi's restricted tools.bash allowlist";
+    } else if (/[$`\\()<>{}#]/.test(ch) || (ch === "&" && command[i - 1] !== "&" && command[i + 1] !== "&")) {
+      return BASH_ALLOWLIST_DENIAL;
     }
-    const end = command.indexOf(quote, i + 1);
-    if (end < 0) return null;
-    const literal = command.slice(i + 1, end);
-    if (quote === '"' && /[$`\\]/.test(literal)) return null;
-    masked += quote + "_".repeat(literal.length) + quote;
-    i = end;
   }
-  return masked;
+  return quote ? BASH_ALLOWLIST_DENIAL : null;
 }
 
 /**
@@ -71,18 +81,15 @@ function resolvePiExecutable(segment) {
   return commandText.split(/[ \t\n]/, 1)[0] === executable ? executable : null;
 }
 
-/** @param {unknown} command @param {unknown} allowed @returns {boolean} */
-function isPiBashAllowed(command, allowed) {
-  if (allowed === false || (Array.isArray(allowed) && allowed.length === 0)) return false;
-  if (!Array.isArray(allowed) || allowed.includes("*") || allowed.includes(":*")) return true;
-  if (typeof command !== "string" || !command.trim()) return false;
-  // Dynamic expansions, redirections, grouping, comments, and background execution
-  // outside literal quotes are deliberately refused rather than attempting to infer
-  // their executable scope.
-  const unquoted = maskQuotedLiterals(command);
-  if (unquoted === null || /[$`\\()<>{}#]/.test(unquoted) || /(^|[^&])&([^&]|$)/.test(unquoted)) return false;
+/** @param {unknown} command @param {unknown} allowed @returns {string|null} */
+function getPiBashDenial(command, allowed) {
+  if (allowed === false || (Array.isArray(allowed) && allowed.length === 0)) return BASH_ALLOWLIST_DENIAL;
+  if (!Array.isArray(allowed) || allowed.includes("*") || allowed.includes(":*")) return null;
+  if (typeof command !== "string" || !command.trim()) return BASH_ALLOWLIST_DENIAL;
+  const syntaxDenial = getPiBashSyntaxDenial(command);
+  if (syntaxDenial) return syntaxDenial;
   const segments = splitOnPipelineOperators(command, true);
-  return (
+  const permitted =
     segments.length > 0 &&
     segments.every(segment => {
       if (hasUnsafePrintfOption(segment)) return false;
@@ -96,8 +103,13 @@ function isPiBashAllowed(command, allowed) {
         if (!prefix.includes(" ") && !wildcard) return executable === prefix;
         return wildcard && segment.startsWith(prefix + " ") && extractCommandName(prefix) === executable;
       });
-    })
-  );
+    });
+  return permitted ? null : BASH_ALLOWLIST_DENIAL;
+}
+
+/** @param {unknown} command @param {unknown} allowed @returns {boolean} */
+function isPiBashAllowed(command, allowed) {
+  return getPiBashDenial(command, allowed) === null;
 }
 
 /** @param {unknown} file @param {unknown} allowed @param {string} cwd @returns {boolean} */
@@ -133,7 +145,7 @@ function piToolPolicy(pi) {
       if (limit !== undefined && callCount > limit) reason = `Workflow tool-call budget exhausted (${limit} calls)`;
       else if (process.env.GH_AW_PI_SUBAGENT_CHILD === "1" && /(?:^|[^a-z0-9])(?:noop|request_continuation|report_incomplete|create_report_incomplete_issue)$/i.test(event.toolName || ""))
         reason = "Workflow-completion reporting is owned by the parent agent";
-      else if (event.toolName === "bash" && !isPiBashAllowed(event.input?.command, policy.bash)) reason = "Command is outside the workflow tools.bash allowlist";
+      else if (event.toolName === "bash") reason = getPiBashDenial(event.input?.command, policy.bash);
       else if (["edit", "write"].includes(event.toolName) && !isPiEditAllowed(event.input?.path, policy.edit, ctx.cwd || process.cwd())) reason = "File editing is disabled for this path by the workflow";
       if (!reason) return;
       denialCount = reservePiBudget("denials", denialCount, denialLimit);
