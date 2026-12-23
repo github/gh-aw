@@ -177,7 +177,7 @@ function validateMaxCount(envValue, configDefault, fallbackDefault = 1) {
 
 /**
  * Match the exact values sent to GitHub. PR labels historically use trim only.
- * @param {{labels?: string|string[], allowed_labels?: string[]}} config
+ * @param {import("./types/handler-factory").HandlerConfig} config
  * @param {unknown} requested
  * @param {string} type
  * @returns {string[]}
