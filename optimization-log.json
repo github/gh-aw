@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-09",
-    "workflow_name": "Dead Code Removal Agent",
-    "workflow_file": "dead-code-remover",
-    "total_aic_analyzed": 43.90318,
-    "runs_audited": 1,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 15
-  },
-  {
     "date": "2026-11-10",
     "workflow_name": "PR Code Quality Reviewer",
     "workflow_file": "pr-code-quality-reviewer",
@@ -312,5 +302,16 @@
     "recommendations_count": 5,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 20
+  },
+  {
+    "date": "2026-12-23",
+    "workflow_name": "Daily AWF Spec Compiler Surfacing Review",
+    "workflow_file": "daily-awf-spec-compiler-surfacing",
+    "total_ai_credits_analyzed": 408.52657,
+    "total_tokens_analyzed": 20771379,
+    "runs_audited": 7,
+    "recommendations_count": 4,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 9.2
   }
 ]
