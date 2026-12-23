@@ -1,5 +1,15 @@
 # Agent Performance Analyzer - Latest Run (2026-12-20)
 
+## 2026-12-23 run (noop; weekly discussion next due Mon 2026-12-28)
+- Data basis: `metrics/daily/2026-12-23.json` (= latest.json; window 2026-12-22T02:41Z to 2026-12-23T02:41Z; api fallback; partial). Last complete day used for comparison: 12-22.
+- Fleet, 12-22 to 12-23: executed 1,754 to 2,092; success 1,445 to 1,172; failed 309 to 920; action_required 89 to 199. Largest drops: pr-sous-chef 121/126 to 57/129, ponytail-reviewer 64/77 to 26/76, ai-moderator 131/142 to 94/103, auto-triage-issues 80/81 to 31/51, mattpocock-skills-reviewer 60/74 to 28/75, test-quality-sentinel 58/76 to 29/77, ponytail-sec-reviewer 62/74 to 34/76, smoke-work-queue-worker 41/44 to 18/44.
+- Run-list check (last 100 runs per workflow, `structuredContent.workflow_runs.workflow_runs`): failures cluster 12-22 17:00Z to 02:00Z. pr-sous-chef had 7 ok and 37 failed in that span, then about 6 ok per hour from 02:00Z. ponytail-reviewer failures are mostly in 12-22 15:00-23:00Z. Cancelled runs are 1 of 100, so the drop is not the cancelled-as-failed artifact. Window-aligned sample counts match metrics (ponytail about 50 failures).
+- Earlier mismatch was my error: I bucketed sample runs by calendar day, not the metrics window. Not a collector fault.
+- Already tracked, not re-filed: per-run trackers #92155, #92114 (Ponytail), #92154, #92127 (Test Quality Sentinel), #92131, #92115 (Matt Pocock), #91899 (auto-triage). WH covers the systemic gate failures and CI red (release alignment).
+- WH P1s #91630 to #91633 were closed not_planned on 12-23 about 05:14Z by github-actions[bot] under `expires: 1d` (workflow-health-manager.md line 28). This is expiry, not a fix.
+- Unverified: ai-moderator and auto-triage-issues drops were not sampled. ai-moderator has no open tracker. Check in next run.
+- Decision: noop. The failure cluster has largely cleared, and existing trackers cover it.
+
 ## 2026-12-20 run (noop; weekly discussion next due Mon 2026-12-21)
 - Data basis: `metrics/latest.json` 24h window (2026-12-19T02:39Z to 2026-12-20T02:39Z), `collection_status: partial`, `github_api_fallback`. 382 workflows, 1,202 executed, 924 succeeded (76.9%; 12-19 was 75.3%). Quality, token, cost, and safe-output fields are null, so no quality scores and no output-count labels. Run-level success is the only scored signal.
 - Bottom (executed >= 3, command gating excluded): code-scanning-fixer-worker 0/18, daily-go-test-parallelizer 0/11, scooby-doo-dispatcher 0/23, smoke-work-queue-worker 0/17, eslint-monster 0/6, smoke-work-queue-monitor 0/4, pr-triage-agent 0/4. All are WH-owned. eslint-refiner recovered to 5/6.

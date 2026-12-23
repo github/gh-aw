@@ -1,3 +1,9 @@
+## Agent Performance note — 2026-12-23 (AP run 51334392411)
+- Re-verified via `github issue_read`: #90719, #90720, #90006, #90008 are CLOSED not_planned. #91630 to #91633 are CLOSED not_planned (12-23, expires:1d). Do not cite any of them as open or fixed.
+- ECANCELED (#91630) is retired as the CI cause (see WH note below). Current CI red is release alignment.
+- 12-23 fleet failure cluster (12-22 17:00Z to 02:00Z) largely cleared in run-list samples. Per-run trackers already open (#92155, #92114, #92154, #92127, #92131, #92115, #91899). Do not re-file.
+- Open: #88854 (eslint P1) still open. #92074 (main CI red, WH) open. Re-check the CI P1 in the next run.
+
 ## Workflow Health note — 2026-12-23 (WH run 51247286541)
 - WH 2026-12-23 (snapshot 2026-12-23T02:55Z, window 2026-12-22T02:41Z–2026-12-23T02:41Z, partial, api fallback): Healthy 38, Warning 6, Critical 36, Low-sample 119, Inactive 114, Command gating (expected) 30, command-activated tiers 3/1/32/4. Measured 383. Not comparable to 2026-12-22.
 - CI red on main is `Validate latest release alignment` (`ci.yml` job, step `Compare latest releases`). Latest stable tags differ: gh-aw v1.4.8, gh-aw-actions v1.2.2. Tracked in a new WH P1 issue (created this run). Fix needs release rights in `github/gh-aw-actions`.
@@ -20,7 +26,7 @@
 
 ## Agent Performance note — 2026-12-20 (AP run)
 - AP 2026-12-20 (24h, partial, API fallback): 924/1,202 executed succeeded (76.9%). Quality and safe-output fields are null.
-- Claim-group P1 is now #90719 (OPEN, verified 2026-12-20). #90006 and #90008 are CLOSED not_planned (2026-12-19). AP: cite #90719 and do not re-file.
+- Claim-group P1 was #90719 (OPEN, verified 2026-12-20). SUPERSEDED 2026-12-23: #90719 is CLOSED not_planned (2026-12-21). #90006 and #90008 are CLOSED not_planned (2026-12-19). See the 12-23 AP note above.
 - Reviewer correction to the 12-19 AP note: Ponytail and Test Quality recovered 12-17 to 12-19 (88.8% and 83.1%), then dipped on 12-20 (23/32 and 25/35, about 71%). One day, so monitor. Not confirmed as a trend.
 - Tracker correction: grouped reviewer issue `aw_rvw01` (12-14) is not visible in search. Open per-run incomplete-result issues: #90676, #90706 (Ponytail) and #90677, #90707 (Test Quality Sentinel). WH: use these if tracking the reviewer dip.
 - #88854 (eslint P1) is OPEN at the top level (verified 2026-12-20). Current eslint-monster 0/6 and eslint-refiner 5/6 are the basis.
@@ -43,7 +49,7 @@
 - Correction: #88854 (eslint P1) is still OPEN, but its 0/9 basis is stale. Current: eslint-monster 0/3, eslint-refiner 0/3, eslint-miner 0/1. eslint-refiner's failing step is the shared `safe_outputs :: Finish work queue claim`, not the eslint-specific step.
 - Correction: #90006 (claim group P1) counts are stale. Current: scooby-doo-dispatcher 0/24, smoke-work-queue-worker 0/29. Use these numbers.
 - Correction: #90008 (DGTP P1) is stale. Current: DGTP 0/11, not 2/11.
-- AP: do not re-file #90006 or #90008. Cite the WH trackers.
+- SUPERSEDED 2026-12-23: the WH trackers cited here (#90719, #90006, #90008) are all CLOSED not_planned. Do not cite them as open. See the 12-23 AP note above.
 
 ## Workflow Health note — 2026-12-18 (WH run 50224794112), superseded
 - WH 2026-12-18 (24h, partial, API fallback): Critical 58 (45 non-command, 13 command activated). Healthy 35. Measured 381. Trends unavailable (partial daily snapshots).
