@@ -1093,6 +1093,9 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 	if len(missing) > 0 {
 		return fmt.Errorf("engine.auth with provider=azure requires the following fields: %s", strings.Join(missing, ", "))
 	}
+	if workflowData.Engine.ID == "claude" && NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) == LLMProviderAnthropic && !hasAnthropicTarget(workflowData) {
+		return errors.New("engine.auth with provider=azure for Claude requires engine.env.ANTHROPIC_BASE_URL pointing to an Entra-protected endpoint, for example https://gateway.example.com")
+	}
 	return nil
 }
 

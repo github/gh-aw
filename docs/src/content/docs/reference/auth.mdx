@@ -33,6 +33,7 @@ Configure the authentication method your AI engine needs before running your fir
 ### Claude
 
 - **Standard:** [`ANTHROPIC_API_KEY`](#anthropic_api_key) — static API key from Anthropic Console
+- **Keyless alternative:** [Azure Entra OIDC](#claude-azure-entra-oidc) through the AWF API proxy
 - **Keyless alternative:** [`engine.auth` Anthropic WIF](#anthropic-workload-identity-federation-wif) — short-lived OIDC token via federation rule; no long-lived secret on the repo
 
 ### Codex
@@ -213,7 +214,7 @@ Like `COPILOT_GITHUB_TOKEN`, this secret must be a PAT rather than an OAuth user
 
 ### `ANTHROPIC_API_KEY`
 
-If using the Claude by Anthropic engine, you need to set a GitHub Actions secret `ANTHROPIC_API_KEY` to be an API key from Anthropic.
+For Claude using API-key authentication, set the GitHub Actions secret `ANTHROPIC_API_KEY` to an API key from Anthropic.
 
 **Setup**:
 
@@ -234,6 +235,37 @@ To route Claude through a custom Anthropic-compatible endpoint (e.g., an interna
 `CLAUDE_CODE_OAUTH_TOKEN` is not supported by GitHub Agentic Workflows. Provider-based OAuth authentication (such as billing through a Claude Teams or Claude Max subscription) is not supported. If you have set `CLAUDE_CODE_OAUTH_TOKEN` as a repository secret, it will be ignored — configure `ANTHROPIC_API_KEY` instead. For keyless authentication via Workload Identity Federation, see [Anthropic WIF](#anthropic-workload-identity-federation-wif) below.
 
 See also [AI Engines](/gh-aw/reference/engines/#built-in-ai-engines) for additional configuration needed when using Claude with GitHub MCP.
+
+---
+
+### Claude Azure Entra OIDC
+
+Claude can use an Entra-protected Anthropic Messages endpoint without `ANTHROPIC_API_KEY`. This requires an enabled firewall and an AWF version that [routes Claude through the Azure OIDC proxy](https://github.com/github/gh-aw-firewall/issues/13074). The proxy exchanges the GitHub OIDC assertion for an Entra access token and sends it to the gateway, not to Claude.
+
+```aw wrap
+permissions:
+  contents: read
+  id-token: write
+engine:
+  id: claude
+  auth:
+    type: github-oidc
+    provider: azure
+    azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+    azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+    azure-scope: ${{ vars.AI_GATEWAY_SCOPE }}
+  env:
+    ANTHROPIC_BASE_URL: ${{ vars.AI_GATEWAY_BASE_URL }}
+network:
+  allowed:
+    - defaults
+    - gateway.example.com
+    - login.microsoftonline.com
+```
+
+Set `AI_GATEWAY_BASE_URL` to the trusted gateway URL and replace `gateway.example.com` with its host. Compilation requires an explicit `engine.env.ANTHROPIC_BASE_URL` because AWF does not bind Azure OIDC to the default Anthropic endpoint. Set `AI_GATEWAY_SCOPE` to the target API's scope. The Entra application needs access to that API and a federated credential matching the workflow's GitHub OIDC issuer, subject, and audience.
+
+Threat detection that inherits the engine and Anthropic fallback models use the same authentication. Other fallback providers still require their own credentials.
 
 ---
 

@@ -121,7 +121,7 @@ func fallbackProviderSecretNames(input engineInput) []string {
 	data := engineSettings(input)
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
+		if provider == LLMProviderAnthropic && anthropicUsesOIDC(data) ||
 			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
 			continue
 		}
@@ -132,7 +132,7 @@ func fallbackProviderSecretNames(input engineInput) []string {
 
 func applyFallbackProviderEnv(env map[string]string, data *EngineRun) {
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
+		if provider == LLMProviderAnthropic && anthropicUsesOIDC(data) ||
 			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
 			continue
 		}
@@ -176,7 +176,7 @@ func buildFallbackProviderValidationSteps(data *WorkflowData) []fallbackValidati
 	var steps []fallbackValidationStep
 	for _, provider := range providers[1:] {
 		if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(data) ||
-			provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) {
+			provider == LLMProviderAnthropic && anthropicUsesOIDC(data) {
 			continue
 		}
 		id := fallbackProviderValidationStepID(provider)
