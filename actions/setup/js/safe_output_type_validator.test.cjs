@@ -328,6 +328,17 @@ describe("safe_output_type_validator", () => {
     });
   });
 
+  it("preserves maximum-length assignees and rejects oversized usernames without truncation", async () => {
+    const { validateField } = await import("./safe_output_type_validator.cjs");
+    const config = { type: "array", itemType: "string", itemSanitize: true, itemMaxLength: 39 };
+    const login = "a".repeat(39);
+    const valid = validateField([` ${login} `], "assignees", config, "assign_to_user", 1);
+    expect(valid.normalizedValue).toEqual([login]);
+    const oversized = validateField([login, `${login}b`], "assignees", config, "assign_to_user", 1);
+    expect(oversized.isValid).toBe(false);
+    expect(oversized.error).toContain("39");
+  });
+
   describe("validateItem", () => {
     it.each(["depends-on", "depends_on"])("preserves validated dependency metadata from %s", async key => {
       const { validateItem } = await import("./safe_output_type_validator.cjs");

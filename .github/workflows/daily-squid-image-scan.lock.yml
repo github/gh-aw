@@ -817,9 +817,10 @@ jobs:
                     "maxLength": 39
                   },
                   "assignees": {
-                    "type": "[]string",
-                    "sanitize": true,
-                    "maxLength": 39
+                    "type": "array",
+                    "itemType": "string",
+                    "itemSanitize": true,
+                    "itemMaxLength": 39
                   },
                   "confidence": {
                     "type": "string",
