@@ -43,6 +43,9 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{
 				UploadArtifact: &UploadArtifactConfig{},
+				Scripts: map[string]*SafeScriptConfig{
+					"upload_artifact_metadata": {},
+				},
 			},
 		}
 		generateSafeOutputsArtifactStagingUpload(&b, data, getActionPin)
@@ -50,7 +53,8 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		assert.Contains(t, result, "safe-outputs-upload-artifacts", "should reference staging artifact name")
 		assert.Contains(t, result, artifactStagingDirExpr, "should reference staging directory")
 		assert.Contains(t, result, "if: always()", "should have always() condition")
-		assert.Contains(t, result, "contains(steps.collect_output.outputs.output_types, 'upload_artifact')", "should only upload when an upload_artifact request was emitted")
+		assert.Contains(t, result, "contains(format(',{0},', steps.collect_output.outputs.output_types), ',upload_artifact,')", "should only upload when an upload_artifact request was emitted")
+		assert.NotContains(t, result, ",upload_artifact_metadata,", "a non-staging output with an overlapping name must not open the gate")
 	})
 
 	t.Run("generates nothing when UploadArtifact is nil", func(t *testing.T) {
