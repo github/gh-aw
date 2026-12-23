@@ -10,7 +10,7 @@ function readWorkflow(id) {
 }
 
 describe("Scooby Doo work-queue contract", () => {
-  const { frontmatter, prompt } = readWorkflow("scooby-doo-dispatcher");
+  const { frontmatter, prompt } = readWorkflow("scooby-doo-producer");
 
   it("admits scooby-snack issues hourly to the work queue instead of assigning directly", () => {
     expect(frontmatter).toContain("schedule: every 1h");
