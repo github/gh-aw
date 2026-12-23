@@ -10734,6 +10734,101 @@
                     "started"
                   ],
                   "additionalProperties": false
+                },
+                "dependency_evidence": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer"
+                      },
+                      "hostname": {
+                        "type": "string"
+                      },
+                      "repository": {
+                        "type": "string"
+                      },
+                      "workflow_id": {
+                        "type": "integer"
+                      },
+                      "workflow_path": {
+                        "type": "string"
+                      },
+                      "head_sha": {
+                        "type": "string"
+                      },
+                      "run_id": {
+                        "type": "integer"
+                      },
+                      "attempt": {
+                        "type": "integer"
+                      },
+                      "job_id": {
+                        "type": "integer"
+                      },
+                      "step_number": {
+                        "type": "integer"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "diagnostic": {
+                        "type": [
+                          "null",
+                          "object"
+                        ],
+                        "properties": {
+                          "record_version": {
+                            "type": "string"
+                          },
+                          "runtime_id": {
+                            "type": "string"
+                          },
+                          "package_manager": {
+                            "type": "string"
+                          },
+                          "operation": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string"
+                          },
+                          "native_code": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "record_version",
+                          "runtime_id",
+                          "package_manager",
+                          "operation",
+                          "category"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "hostname",
+                      "repository",
+                      "workflow_id",
+                      "workflow_path",
+                      "head_sha",
+                      "run_id",
+                      "attempt",
+                      "job_id",
+                      "step_number",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
