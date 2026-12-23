@@ -135,7 +135,7 @@ func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *W
 
 func renderDetectionTestSteps(fragments []string, slots []jobsteps.Slot) []string {
 	list := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: slots})
-	if err := list.Lower("detection", nil, nil, convertStepToYAML); err != nil {
+	if err := list.Lower("detection", nil, nil, renderGeneratedStep); err != nil {
 		panic(err)
 	}
 	var rendered strings.Builder

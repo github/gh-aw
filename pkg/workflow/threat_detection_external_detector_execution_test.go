@@ -76,7 +76,7 @@ func TestPiDetectorLockedInstallPreservesVersionSelection(t *testing.T) {
 				require.NoError(t, err)
 				require.NotNil(t, job)
 				require.True(t, job.steps.HasTypedSteps())
-				require.NoError(t, job.steps.Lower(job.Name, nil, nil, convertStepToYAML))
+				require.NoError(t, job.steps.Lower(job.Name, nil, nil, renderGeneratedStep))
 				var rendered strings.Builder
 				require.NoError(t, job.steps.WriteYAML(&rendered))
 				setupIndex := strings.Index(rendered.String(), "- name: Setup Node.js")
