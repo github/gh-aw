@@ -416,7 +416,7 @@ func TestSafeOutputAuthorizationIncludesInheritedMintPermissions(t *testing.T) {
 				"github-app":    map[string]any{"client-id": "Iv1.notify", "workload-federation": true},
 			}},
 		})
-		data := &WorkflowData{SafeOutputs: config, Permissions: permissions.NewParser(map[string]any{"issues": access}).ToPermissions()}
+		data := &WorkflowData{SafeOutputs: config, Permissions: permissions.NewParser("permissions:\n  issues: " + access).ToPermissions()}
 		_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), data, false)
 		require.NoError(t, err)
 		job, ok := c.jobManager.GetJob("notify")
