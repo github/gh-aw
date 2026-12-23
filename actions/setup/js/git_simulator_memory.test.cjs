@@ -314,6 +314,11 @@ describe("git simulator memory isolation", () => {
     const postStep = workflowLock.indexOf("name: Replace staged memory with reconstructed producer evidence");
     expect(memoryUpload).toBeGreaterThanOrEqual(0);
     expect(postStep).toBeGreaterThan(memoryUpload);
+    const compiler = fs.readFileSync(path.join(process.cwd(), "../../../pkg/workflow/compiler_yaml_post_agent.go"), "utf8");
+    const uploadIndex = compiler.indexOf("generateRepoMemoryArtifactUpload(yaml");
+    const postStepsIndex = compiler.indexOf('writeAgentSection(yaml, data, "post-steps"');
+    expect(uploadIndex).toBeGreaterThanOrEqual(0);
+    expect(postStepsIndex).toBeGreaterThan(uploadIndex);
   });
 
   it("restores a cold-start snapshot and prevents duplicate appends", () => {

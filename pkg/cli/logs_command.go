@@ -108,6 +108,7 @@ const logsCommandExampleTemplate = `  # Basic usage
   %[1]s logs --train --drain3-weights drain3_weights.json # Continue training from existing weights
 
   # Cross-repository
+  %[1]s logs --repo owner/repo                  # Discover agentic workflows without a checkout
   %[1]s logs weekly-research --repo owner/repo  # Download logs from specific repository
 
   # Resource budgets
