@@ -482,7 +482,7 @@ func conclusionMayCreateIssue(data *WorkflowData) bool {
 func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experimentArtifactName string, pinAction func(string) string) []actions.Step {
 	download := func(name, id, artifact, dir string) actions.Step {
 		step := mergedArtifactDownload(name, artifact, dir, pinAction("actions/download-artifact"))
-		step.ID = id
+		step.ID = actions.StepID(id)
 		step.If = actions.Context("always()")
 		return step
 	}
@@ -494,19 +494,6 @@ func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experime
 		steps = append(steps, download("Download evals artifact", "download-evals-artifact", prefix+constants.EvalsArtifactName.String(), "/tmp/gh-aw/evals/"))
 	}
 	return steps
-}
-
-// buildUsageArtifactUploadSteps creates steps that collect and upload a compact usage artifact.
-// The artifact includes aw_info.json, aw-info.jsonl, agent_usage.json, agent_usage.jsonl, detection_usage.jsonl,
-// evals.jsonl, evals token usage, execution evidence and not-evaluated marker, A/B experiment state and assignments,
-// grader results, threat-detection outcome/verdict, and agent/detection token usage and
-// model-routing JSONL files
-// (when present), so the audit command can mine these results from the usage artifact alone.
-// It also downloads the safe-outputs-items artifact so that generate_usage_activity_summary.cjs
-// can include safe-output item counts in the activity summary without requiring a separate artifact download.
-func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtifactName string, hasDetection bool, pinAction func(string) string) []string {
-	steps := buildUsageArtifactInputDownloadSteps(prefix, hasEvals, experimentArtifactName, pinAction)
-	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
 }
 
 func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string) []string {

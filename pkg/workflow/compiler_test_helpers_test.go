@@ -335,3 +335,19 @@ func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {
 	}
 	return lines
 }
+
+// buildUsageArtifactUploadSteps creates steps that collect and upload a compact usage artifact.
+// The artifact includes aw_info.json, aw-info.jsonl, agent_usage.json, agent_usage.jsonl, detection_usage.jsonl,
+// evals.jsonl, evals token usage, execution evidence and not-evaluated marker, A/B experiment state and assignments,
+// grader results, threat-detection outcome/verdict, and agent/detection token usage and
+// model-routing JSONL files
+// (when present), so the audit command can mine these results from the usage artifact alone.
+// It also downloads the safe-outputs-items artifact so that generate_usage_activity_summary.cjs
+// can include safe-output item counts in the activity summary without requiring a separate artifact download.
+func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtifactName string, hasDetection bool, pinAction func(string) string) []string {
+	var steps []string
+	for _, step := range buildUsageArtifactInputDownloadSteps(prefix, hasEvals, experimentArtifactName, pinAction) {
+		steps = append(steps, renderedSharedStep(step))
+	}
+	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
+}

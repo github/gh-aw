@@ -2,15 +2,17 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 )
 
 type dailyAICLedger struct {
-	steps  []string
-	writer string
-	tokens appTokenOrigins
+	downloads jobsteps.Slot
+	steps     []string
+	writer    string
+	tokens    appTokenOrigins
 }
 
 type usageArtifacts struct {
@@ -26,7 +28,7 @@ func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID
 	if artifacts.detection {
 		steps = append(steps, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
 	}
-	steps = append(steps, buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
+	downloads := generatedAt(len(steps), buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
 	ledgerDir := dailyAICRepoMemoryDir(entry)
 	hydrationDir := dailyAICLedgerHydrationDir(entry)
 	if entry.GitHubAppForRead() != nil {
@@ -36,7 +38,7 @@ func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
 	steps = append(steps, buildDailyAICRepoMemoryAppendStep(refs.References, workflowID, limit, ledgerDir))
-	return dailyAICLedger{steps: steps, writer: entry.ID, tokens: tokens}
+	return dailyAICLedger{downloads: downloads, steps: steps, writer: entry.ID, tokens: tokens}
 }
 
 func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hydrationDir string) []string {
