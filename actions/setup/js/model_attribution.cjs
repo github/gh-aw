@@ -439,6 +439,21 @@ function resolveRoutingSelectionProvenance({ ghAwDir = process.env.GH_AW_TMP_DIR
 }
 
 /**
+ * Resolve how AWF's model list loaded, strictly from protected AWF logs, matching §10.3.2.
+ * A run that stopped before selecting a model has this on its failure record instead.
+ *
+ * @param {{ ghAwDir?: string, env?: Record<string, string | undefined> }} [options]
+ * @returns {{ attempts?: number, result?: string }}
+ */
+function resolveModelListTelemetry({ ghAwDir = process.env.GH_AW_TMP_DIR || "/tmp/gh-aw", env = process.env } = {}) {
+  const records = readFirewallProxyRecords(ghAwDir, PROTECTED_MODEL_ROUTING_LOG_PATHS, isModelRoutingRecord, env);
+  const record = records.filter(({ stage }) => stage === "selection").at(-1) ?? records.filter(({ stage }) => stage === "failure").at(-1);
+  const attempts = record?.model_list_attempts;
+  const result = firstErrorIdentifier(record?.model_list_result);
+  return { ...(Number.isSafeInteger(attempts) && attempts > 0 ? { attempts } : {}), ...(result ? { result } : {}) };
+}
+
+/**
  * Resolve bounded adaptive routing telemetry for the agent job's conclusion OTLP span.
  * Reads ONLY AWF-protected proxy logs (never agent-writable aw_session.jsonl or
  * sandbox/firewall-audit-logs) across GH_AW_TMP_DIR and ARC/DinD RUNNER_TEMP/gh-aw.
@@ -691,6 +706,7 @@ module.exports = {
   recordModelRouting,
   getModelRouting,
   resolveAdaptiveRoutingTelemetry,
+  resolveModelListTelemetry,
   resolveRoutingSelectionProvenance,
   resolveModelRoutingSummary,
   resolveRoutingObservation,

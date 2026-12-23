@@ -18,7 +18,7 @@ const { resolveAICreditsFailureState } = require("./ai_credits_context.cjs");
 const { collectCodexMixedRecords } = require("./parse_codex_log.cjs");
 const { normalizeCodexSession } = require("./codex_session.cjs");
 const { projectSessionResult, observedSessionModel } = require("./agent_session.cjs");
-const { resolveEffectiveModel, resolveModelRoutingSummary, resolveAdaptiveRoutingTelemetry, resolveRoutingObservation, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
+const { resolveEffectiveModel, resolveModelRoutingSummary, resolveAdaptiveRoutingTelemetry, resolveModelListTelemetry, resolveRoutingObservation, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { readEvalsNotEvaluatedStatus } = require("./evals_status.cjs");
@@ -3094,8 +3094,8 @@ async function sendJobConclusionSpan(spanName, options = {}) {
   // which may have downloaded the agent artifact.
   attributes.push(...graderTelemetry.attributes);
   attributes.push(...evalTelemetry.attributes);
-  // Emit selection provenance and adaptive routing telemetry exclusively on the agent job's
-  // conclusion span so neither duplicates onto the dedicated agent span and provenance still
+  // Emit selection provenance, model list, and adaptive routing telemetry exclusively on the agent job's
+  // conclusion span so none duplicates onto the dedicated agent span and provenance still
   // lands when optional runner routing status is absent.
   const selectionProvenance = jobName === "agent" ? resolveRoutingSelectionProvenance({ ghAwDir: getGhAwPath("") }) : null;
   if (selectionProvenance) {
@@ -3104,6 +3104,9 @@ async function sendJobConclusionSpan(spanName, options = {}) {
       attributes.push(buildAttr("gh-aw.model_routing.fallback_reason", selectionProvenance.fallback_reason));
     }
   }
+  const modelList = jobName === "agent" ? resolveModelListTelemetry({ ghAwDir: getGhAwPath("") }) : {};
+  if (modelList.attempts) attributes.push(buildAttr("gh-aw.model_routing.model_list_attempts", modelList.attempts));
+  if (modelList.result) attributes.push(buildAttr("gh-aw.model_routing.model_list_result", modelList.result));
   const adaptiveRoutingTelemetry = jobName === "agent" ? resolveAdaptiveRoutingTelemetry({ ghAwDir: getGhAwPath("") }) : null;
   if (adaptiveRoutingTelemetry) {
     attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_EXPLORE_REASON, adaptiveRoutingTelemetry.explore_reason));

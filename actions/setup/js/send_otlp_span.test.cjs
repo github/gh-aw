@@ -4239,7 +4239,17 @@ describe("sendJobConclusionSpan", () => {
     );
     nodeFs.writeFileSync(
       path.join(proxyDir, "model-routing.jsonl"),
-      JSON.stringify({ _schema: "model-routing/v0.29.21", stage: "selection", selected_provider: "copilot", wire_model: "model-a", selected_effort: "high", selection_source: "fallback", fallback_reason: "no_route" }) + "\n"
+      JSON.stringify({
+        _schema: "model-routing/v0.29.21",
+        stage: "selection",
+        selected_provider: "copilot",
+        wire_model: "model-a",
+        selected_effort: "high",
+        selection_source: "fallback",
+        fallback_reason: "no_route",
+        model_list_attempts: 2,
+        model_list_result: "loaded",
+      }) + "\n"
     );
     nodeFs.writeFileSync(
       path.join(proxyDir, "adaptive-selection.jsonl"),
@@ -4309,6 +4319,10 @@ describe("sendJobConclusionSpan", () => {
     expect(conclusionAttrs["test.custom_label"]).toBe("kept");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.selection_source");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.fallback_reason");
+    const modelListAttrs = attrs => Object.fromEntries(Object.entries(attrs).filter(([key]) => key.startsWith("gh-aw.model_routing.model_list_")));
+    expect(modelListAttrs(conclusionAttrs)).toEqual({ "gh-aw.model_routing.model_list_attempts": 2, "gh-aw.model_routing.model_list_result": "loaded" });
+    expect(modelListAttrs(agentAttrs)).toEqual({});
+    expect(modelListAttrs(toMap(downstreamSpan))).toEqual({});
 
     for (const badLine of ["\u00a0" + JSON.stringify({ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion" } }), "\u00a0", "42", "{}"]) {
       const attrs = await emitConclusionWithSession([{ type: "routing.observation", data: { outcome: "skip", reason: "rate_limited" }, provenance: { component: "collector", phase: "conclusion" } }, badLine]);

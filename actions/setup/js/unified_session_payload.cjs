@@ -496,6 +496,8 @@ const EVENT_FIELDS = {
     rankedChoices: ["ranked_choices", "rankedChoices"],
     eligibleChoices: ["eligible_choices", "eligibleChoices"],
     catalogueOverlap: ["catalogue_overlap", "catalogueOverlap"],
+    modelListAttempts: ["model_list_attempts", "modelListAttempts"],
+    modelListResult: ["model_list_result", "modelListResult"],
     selectedEndpoint: ["selected_endpoint", "selectedEndpoint"],
     requestedEndpoint: ["requested_endpoint", "requestedEndpoint"],
     upstreamEndpoint: ["upstream_endpoint", "upstreamEndpoint"],
@@ -1050,7 +1052,8 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     for (const key of ["eligibleChoices", "catalogueOverlap", "selectedEndpoint", "requestedEndpoint", "upstreamEndpoint", "status", "phase"]) {
       if (data[key] !== null && typeof data[key] === "object") delete data[key];
     }
-    for (const key of ["errorCode", "errorType"]) {
+    if (Object.hasOwn(data, "modelListAttempts") && !(Number.isSafeInteger(data.modelListAttempts) && data.modelListAttempts > 0)) delete data.modelListAttempts;
+    for (const key of ["errorCode", "errorType", "modelListResult"]) {
       if (Object.hasOwn(data, key) && !isErrorIdentifier(data[key])) delete data[key];
     }
     if (Object.hasOwn(data, "errorSource") && !ERROR_SOURCES.has(data.errorSource)) delete data.errorSource;

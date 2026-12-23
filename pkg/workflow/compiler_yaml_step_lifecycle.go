@@ -535,7 +535,17 @@ func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
 	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/collect_ndjson_output.cjs');\n")
-	yaml.WriteString("            await main();\n")
+	if types := safeOutputsArtifactStagingTypes(data.SafeOutputs); len(types) > 0 {
+		encoded, err := json.Marshal(types)
+		if err != nil {
+			return err
+		}
+		writeFormattedYAML(yaml, "            const requested = await main(%s);\n", encoded)
+		yaml.WriteString("            if (typeof requested !== 'boolean') throw new Error('Update the pinned gh-aw setup action to support artifact staging requests.');\n")
+		yaml.WriteString("            core.setOutput('staging_requested', requested);\n")
+	} else {
+		yaml.WriteString("            await main();\n")
+	}
 
 	return nil
 }
