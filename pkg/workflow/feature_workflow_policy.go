@@ -14,6 +14,10 @@ func resolveWorkflowPolicy(frontmatter map[string]any, imports []parser.Imported
 	if err != nil {
 		return workflowpolicy.Resolved{}, &frontmatterConfigError{field: "features", cause: err}
 	}
+	split, err := workflowpolicy.DecodeSplit(frontmatter["split"])
+	if err != nil {
+		return workflowpolicy.Resolved{}, &frontmatterConfigError{field: "split", cause: err}
+	}
 	var imported []workflowpolicy.Config
 	for _, imp := range imports {
 		// Relaxed Markdown imports may use features for unrelated content.
@@ -21,7 +25,7 @@ func resolveWorkflowPolicy(frontmatter map[string]any, imports []parser.Imported
 			imported = append(imported, workflowpolicy.Config{Features: features})
 		}
 	}
-	return workflowpolicy.Resolve(workflowpolicy.Config{Strict: strict, Features: features}, imported), nil
+	return workflowpolicy.Resolve(workflowpolicy.Config{Strict: strict, Split: split, Features: features}, imported), nil
 }
 
 // resolveEngineStagePolicy decodes only the policy fields needed by engine setup

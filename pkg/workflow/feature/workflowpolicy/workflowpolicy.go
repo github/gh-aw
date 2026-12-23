@@ -13,6 +13,7 @@ const samplesFeatureName = "samples"
 // Its zero value means none of these settings were configured.
 type Config struct {
 	Strict   *bool
+	Split    *bool
 	Features map[string]any
 }
 
@@ -28,6 +29,7 @@ type Resolved struct {
 	MainFeatures    map[string]any
 	Features        map[string]any
 	ImportedSamples bool
+	AuthoredSplit   *bool `json:"-" yaml:"-"`
 	// Split affects import expansion, so a later build must not re-read the lock.
 	Split bool `json:"-" yaml:"-"`
 }
@@ -56,6 +58,17 @@ func DecodeStrict(raw any) (*bool, error) {
 	return &strict, nil
 }
 
+func DecodeSplit(raw any) (*bool, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	split, ok := raw.(bool)
+	if !ok {
+		return nil, fmt.Errorf("split must be a boolean, got %T", raw)
+	}
+	return &split, nil
+}
+
 func DecodeFeatures(raw any) (map[string]any, error) {
 	if raw == nil {
 		return nil, nil
@@ -81,6 +94,7 @@ func Resolve(main Config, imports []Config) Resolved {
 
 	return Resolved{
 		StrictDisabled:  main.Strict != nil && !*main.Strict,
+		AuthoredSplit:   main.Split,
 		MainFeatures:    mainFeatures,
 		Features:        mergedFeatures,
 		ImportedSamples: slices.ContainsFunc(imports, Config.SamplesEnabled),
