@@ -198,6 +198,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				t.Fatal("buildDetectionJob() returned nil job")
 			}
 
+			job.steps = job.loweredTestSteps()
 			if err := compiler.jobManager.AddJob(job); err != nil {
 				t.Fatalf("AddJob() error: %v", err)
 			}
