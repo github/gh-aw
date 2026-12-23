@@ -52,6 +52,80 @@ func TestSanitizeRunStepExpressionsAdjacentSuffixes(t *testing.T) {
 	}
 }
 
+func TestSanitizeRunStepExpressionsQuotesUnquotedWords(t *testing.T) {
+	t.Parallel()
+	const name = "GH_AW_INPUTS_VALUE"
+	const value = "one  two *"
+	tests := []struct {
+		name     string
+		run      string
+		expected string
+		output   string
+	}{
+		{"bare argument", `printf '[%s]' ${{ inputs.value }}`, `printf '[%s]' "$` + name + `"`, "[" + value + "]"},
+		{"path component", `printf '[%s]' dir/${{ inputs.value }}/x`, `printf '[%s]' dir/"$` + name + `"/x`, "[dir/" + value + "/x]"},
+		{"double quoted unchanged", `printf '[%s]' "${{ inputs.value }}"`, `printf '[%s]' "$` + name + `"`, "[" + value + "]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			step, _, changed := sanitizeRunStepExpressions(map[string]any{"run": tt.run})
+			require.True(t, changed)
+			assert.Equal(t, tt.expected, step["run"])
+			command := exec.Command("bash", "-c", step["run"].(string))
+			command.Env = []string{"PATH=" + os.Getenv("PATH"), name + "=" + value}
+			command.Dir = t.TempDir()
+			output, err := command.CombinedOutput()
+			require.NoError(t, err, "%s", output)
+			assert.Equal(t, tt.output, string(output))
+		})
+	}
+}
+
+func TestSanitizeRunStepExpressionsShellContexts(t *testing.T) {
+	t.Parallel()
+	const ref = "$GH_AW_INPUTS_VALUE"
+	tests := []struct {
+		name, run, expected, value, output string
+	}{
+		{"arithmetic command substitution", `n=$(( $(set -- ${{ inputs.value }}; printf '%s' "$#") )); echo "$n"`, `n=$(( $(set -- "` + ref + `"; printf '%s' "$#") )); echo "$n"`, "one two", "1\n"},
+		{"adjacent variable", `printf '[%s]' $SRC${{ inputs.value }}`, `printf '[%s]' $SRC"` + ref + `"`, "one two *", "[prefix-one two *]"},
+		{"escaped", `printf '[%s]' \${{ inputs.value }}`, `printf '[%s]' \` + ref, "one two", "[" + ref + "]"},
+		{"even backslashes", `printf '[%s]' \\${{ inputs.value }}`, `printf '[%s]' \\"` + ref + `"`, "one two", `[\one two]`},
+		{"heredoc delimiter", "cat <<${{ inputs.value }}\n$HOME\n${{ inputs.value }}\n", "cat <<" + ref + "\n$HOME\n" + ref + "\n", "unused", "/test-home\n"},
+		{"heredoc command substitution", "cat <<EOF\n$(printf '[%s]' ${{ inputs.value }})\nEOF\n", "cat <<EOF\n$(printf '[%s]' \"" + ref + "\")\nEOF\n", "one two", "[one two]\n"},
+		{"regex", `[[ v12 =~ ${{ inputs.value }} ]] && echo matched`, `[[ v12 =~ ` + ref + ` ]] && echo matched`, `^v[0-9]+$`, "matched\n"},
+		{"test glob", `[[ v12 == ${{ inputs.value }} ]] && echo matched`, `[[ v12 == ` + ref + ` ]] && echo matched`, `v*`, "matched\n"},
+		{"test negative glob", `[[ v12 != ${{ inputs.value }} ]] || echo matched`, `[[ v12 != ` + ref + ` ]] || echo matched`, `v*`, "matched\n"},
+		{"case glob", `case v12 in ${{ inputs.value }}) echo matched;; esac`, `case v12 in ` + ref + `) echo matched;; esac`, `v*`, "matched\n"},
+		{"parameter prefix pattern", `v=abc; echo "${v#${{ inputs.value }}}"`, `v=abc; echo "${v#` + ref + `}"`, `a*`, "bc\n"},
+		{"parameter replacement pattern", `v=abc; echo "${v/${{ inputs.value }}/X}"`, `v=abc; echo "${v/` + ref + `/X}"`, `a*`, "X\n"},
+		{"case command substitution", `case "one two" in $(printf '%s' ${{ inputs.value }})) echo matched;; esac`, `case "one two" in $(printf '%s' "` + ref + `")) echo matched;; esac`, "one two", "matched\n"},
+		{"case process substitution", `case 1 in $(cat <(set -- ${{ inputs.value }}; printf '%s' "$#"))) echo matched;; esac`, `case 1 in $(cat <(set -- "` + ref + `"; printf '%s' "$#"))) echo matched;; esac`, "one two", "matched\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			step, _, changed := sanitizeRunStepExpressions(map[string]any{"run": tt.run})
+			require.True(t, changed)
+			assert.Equal(t, tt.expected, step["run"])
+			command := exec.Command("bash", "-c", step["run"].(string))
+			command.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/test-home", "SRC=prefix-", "GH_AW_INPUTS_VALUE=" + tt.value}
+			command.Dir = t.TempDir()
+			output, err := command.CombinedOutput()
+			require.NoError(t, err, "%s", output)
+			assert.Equal(t, tt.output, string(output))
+		})
+	}
+}
+
+func TestSanitizeRunStepExpressionsMultipleBareWords(t *testing.T) {
+	t.Parallel()
+	step, _, changed := sanitizeRunStepExpressions(map[string]any{"run": `printf '[%s]' ${{ inputs.a }} ${{ inputs.b }}`})
+	require.True(t, changed)
+	assert.Equal(t, `printf '[%s]' "$GH_AW_INPUTS_A" "$GH_AW_INPUTS_B"`, step["run"])
+}
+
 func TestSanitizeRunStepExpressionsPowerShellSpellingUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, shell := range []string{"pwsh", "powershell", "PwSh"} {

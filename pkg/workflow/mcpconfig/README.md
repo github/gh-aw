@@ -40,3 +40,13 @@ workspace and runner temporary directory. Shell computations stay literal.
 their values. The compiler writes the bindings and renders the configuration.
 At startup, runner references are substituted after JSON parsing. Escaped
 gateway references stay deferred and cannot share a value with runner bindings.
+
+`ReplaceExpressions` returns transformed text and its bindings, using
+`ExpressionEnvPrefix` for generated names. `ReplaceTemplateExpressionsWithEnvVars`
+provides legacy substitutions. `ShellReferences` finds shell references,
+`NormalizeShellReferences` prepares them for transport, and `CertificatePath`
+replaces supported workspace and runner-temp expressions.
+
+`MapToolConfig` provides typed accessors for declaration fields;
+`WellKnownContainer` describes an image and entrypoint for a known command.
+`ValidationError` identifies an invalid authored field.

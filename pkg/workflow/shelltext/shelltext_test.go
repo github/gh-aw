@@ -20,6 +20,10 @@ func TestExpressionOffsets(t *testing.T) {
 	assert.Equal(t, []string{expression, "${{ incomplete"}, Expressions(script))
 }
 
+func TestUnquotedExpressionStartsParseFailure(t *testing.T) {
+	assert.Empty(t, UnquotedExpressionStarts("echo ${{ inputs.value }}\nif"))
+}
+
 func TestNestedBoundaries(t *testing.T) {
 	const script = "# old\ncat <<OUT\n$(cat <<'IN'\nold\nIN\n)\nold\nOUT\n"
 	replace := func(s string) string { return strings.ReplaceAll(s, "old", "new") }
