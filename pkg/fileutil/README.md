@@ -14,10 +14,10 @@ All functions emit debug output only when `DEBUG=fileutil:*` is active, and neve
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `ValidateAbsolutePath` | `func(path string) (string, error)` | Validates that a file path is absolute and safe; rejects empty paths, cleans with `filepath.Clean`, and verifies the result is absolute |
+| `ValidateAbsolutePath` | `func(path string) (string, error)` | Validates that a file path is absolute and safe; rejects empty paths and paths containing control characters, cleans with `filepath.Clean`, and verifies the result is absolute |
 | `ValidatePathWithinBase` | `func(base, candidate string) error` | Checks that `candidate` is located within the `base` directory tree; resolves symlinks before comparison to prevent traversal and symlink escapes |
 | `ResolvePathWithinBase` | `func(base, candidate string) (string, error)` | Resolves the candidate path, including existing ancestor symlinks, and returns its absolute path only when it remains within the resolved base; preserves nonexistent path suffixes |
-| `FileExists` | `func(path string) bool` | Returns `true` if `path` exists and is a regular file (not a directory) |
+| `FileExists` | `func(path string) bool` | Returns `true` if `path` exists (following symlinks) and is not a directory; it does not check for a regular file, so other non-directory entries also return `true` |
 | `DirExists` | `func(path string) bool` | Returns `true` if `path` exists and is a directory |
 | `IsDirEmpty` | `func(path string) bool` | Returns `true` if the directory at `path` contains no entries; also returns `true` if the directory cannot be read |
 | `CopyFile` | `func(src, dst string) error` | Copies the file at `src` to `dst` using buffered I/O; calls `Sync` on the destination before closing; removes the partial destination file on write error |
@@ -29,8 +29,8 @@ All functions emit debug output only when `DEBUG=fileutil:*` is active, and neve
 
 **Behavioral contracts**:
 
-- `ValidateAbsolutePath` MUST reject empty paths and MUST return an error for any path that is not absolute after `filepath.Clean`.
-- `ValidatePathWithinBase` MUST resolve symlinks via `filepath.EvalSymlinks` (falling back to `filepath.Abs` for non-existent paths) before comparing, so neither `..` components nor symlinks pointing outside `base` can escape the boundary.
+- `ValidateAbsolutePath` MUST reject empty paths and any path containing control characters (`unicode.IsControl`), and MUST return an error for any path that is not absolute after `filepath.Clean`.
+- `ValidatePathWithinBase` MUST resolve `candidate` through `ResolvePathWithinBase` (existing ancestor symlinks are resolved and nonexistent suffixes are preserved) before comparing, so neither `..` components nor symlinks pointing outside `base` can escape the boundary.
 - `IsDirEmpty` MUST return `true` when the directory cannot be read (treats unreadable as empty).
 - `CopyFile` MUST call `Sync` on the destination before closing, and MUST remove the partial destination file if a write error occurs mid-copy.
 - `ExtractFileFromTar` MUST reject the caller-supplied `path` and skip tar entry names that do not satisfy `filepath.IsLocal`; it returns an error when the requested file is absent or its logical size exceeds 32 MiB.

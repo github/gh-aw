@@ -63,6 +63,7 @@ describe("buildStalePrCleanupPlan", () => {
       expect(node).not.toHaveProperty("subject");
       expect(node).not.toHaveProperty("tracker");
       expect(node.payload.pull_request).toEqual({ number, title: `PR ${number}` });
+      expect(node.payload.effect_contract.targets).toEqual([{ repository, repository_id: repositoryId, kind: "pull_request", number: String(number) }]);
     }
     expect(policyAllowsWorker(compiledPolicy, POOL, WORKER)).toBe(true);
     expect(compiledPolicy.pools[POOL]).toMatchObject({ concurrency: BATCH, max_attempts: 2 });

@@ -94,14 +94,18 @@ func (c *resolver) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 // - Workflow name extraction
 func (c *resolver) processToolsAndMarkdown(result *parser.FrontmatterResult, cleanPath string, markdownDir string,
 	setup *engineSetupResult, inlinedImports bool) (*toolsProcessingResult, error) {
-	orchestratorToolsLog.Printf("Processing tools and markdown")
-	workflowLog.Print("Processing tools and includes...")
-
 	parsedFrontmatter, err := ParseFrontmatterConfig(result.Frontmatter)
 	if err != nil {
 		orchestratorToolsLog.Printf("Failed to parse frontmatter config: %v", err)
 		return nil, err
 	}
+	return c.processToolsAndMarkdownWithFrontmatter(result, cleanPath, markdownDir, setup, inlinedImports, parsedFrontmatter)
+}
+
+func (c *resolver) processToolsAndMarkdownWithFrontmatter(result *parser.FrontmatterResult, cleanPath string, markdownDir string,
+	setup *engineSetupResult, inlinedImports bool, parsedFrontmatter *FrontmatterConfig) (*toolsProcessingResult, error) {
+	orchestratorToolsLog.Printf("Processing tools and markdown")
+	workflowLog.Print("Processing tools and includes...")
 
 	mainRuntimes, err := decodeMainRuntimes(result.Frontmatter)
 	if err != nil {
