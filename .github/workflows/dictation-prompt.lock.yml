@@ -2065,11 +2065,8 @@ jobs:
           package-manager-cache: false
       - name: Install locked Pi detector SDK
         id: detection_pi_install
-        env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
         shell: bash
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/install_pi_detection.sh" b9bc6ab3c97824f4d8bebdbda6100cc73efe863d7b066417a5a783646751a87f 850554768a1f8dde13ecd678ceb38bc98cb155d71e59013da8dfd8f7e7921a7d
+        run: NPM_CONFIG_MIN_RELEASE_AGE='3' bash "${RUNNER_TEMP}/gh-aw/actions/install_pi_detection.sh" b9bc6ab3c97824f4d8bebdbda6100cc73efe863d7b066417a5a783646751a87f 850554768a1f8dde13ecd678ceb38bc98cb155d71e59013da8dfd8f7e7921a7d
       - name: Execute threat detection with AWF
         id: detection_agentic_execution
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.detection_awf_install.outcome == 'success' && steps.detection_pi_install.outcome == 'success'
