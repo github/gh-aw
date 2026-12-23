@@ -547,6 +547,32 @@ describe("resolveModelRoutingSummary", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  // Classifier fields copied from the selection records of github/gh-aw runs 51246845047, 51230943047 and 51368082621.
+  it.each([
+    ["a fallback classifier", { classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }, { classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }],
+    ["the first classifier", { classifier_model: "github-copilot/microsoft-decision-1-1", classifier_attempts: 1 }, { classifier_model: "github-copilot/microsoft-decision-1-1", classifier_attempts: 1 }],
+    ["no classifier", { classifier_model: null, classifier_attempts: 1 }, { classifier_attempts: 1 }],
+    ["no classifier call", { classifier_model: null, classifier_attempts: 0 }, { classifier_attempts: 0 }],
+    ["invalid values", { classifier_model: "claude haiku\n", classifier_attempts: "2" }, {}],
+    ["missing values", {}, {}],
+  ])("reports %s from AWF's log and ignores the session file", (_name, fields, expected) => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    const sessionPath = path.join(root, "usage/aw_session.jsonl");
+    try {
+      fs.writeFileSync(infoPath, JSON.stringify({ model_routing: { status: "selected" } }));
+      writeJSONL(path.join(root, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl"), [{ _schema: "model-routing/v0.30.2", stage: "selection", ...fields }]);
+      writeJSONL(sessionPath, [
+        { type: "firewall.model_routing", data: { schema: "model-routing/v0.30.2", stage: "selection", classifierModel: "forged-by-agent", classifierAttempts: 9 }, provenance: { component: "firewall", phase: "agent" } },
+      ]);
+
+      const summary = resolveModelRoutingSummary({ sessionPath, infoPath, ghAwDir: root, env: {} });
+      expect(Object.fromEntries(Object.entries(summary).filter(([key]) => key.startsWith("classifier_")))).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("recordModelRouting fallback provenance allowlist", () => {
