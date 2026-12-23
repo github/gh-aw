@@ -462,23 +462,7 @@ func emitPartialForecastResults(results []ForecastWorkflowResult, config Forecas
 		fmt.Sprintf("Forecast interrupted; emitting partial results for %d workflow(s) processed so far.", len(results))))
 
 	// Sort partial results by Monte Carlo P50 descending (mirrors the full-results sort).
-	slices.SortFunc(results, func(a, b ForecastWorkflowResult) int {
-		pi := a.ProjectedAIC
-		if mc := a.MonteCarlo; mc != nil {
-			pi = mc.P50ProjectedAIC
-		}
-		pj := b.ProjectedAIC
-		if mc := b.MonteCarlo; mc != nil {
-			pj = mc.P50ProjectedAIC
-		}
-		if pi > pj {
-			return -1
-		}
-		if pi < pj {
-			return 1
-		}
-		return 0
-	})
+	sortForecastResultsByP50(results)
 
 	output := ForecastResult{
 		Period:    config.Period,
@@ -602,6 +586,30 @@ func addValidationActuals(ctx context.Context, eval *ForecastEvaluation, runs []
 		eval.ActualRuns++
 		eval.ActualAIC += forecastLoadCachedRunAIC(ctx, r.DatabaseID, verbose)
 	}
+}
+
+// forecastP50 returns the Monte Carlo P50 projection when available, otherwise
+// the point-estimate ProjectedAIC.
+func forecastP50(result ForecastWorkflowResult) float64 {
+	if mc := result.MonteCarlo; mc != nil {
+		return mc.P50ProjectedAIC
+	}
+	return result.ProjectedAIC
+}
+
+// sortForecastResultsByP50 sorts results by Monte Carlo P50 (or the point
+// estimate when Monte Carlo is unavailable) in descending order.
+func sortForecastResultsByP50(results []ForecastWorkflowResult) {
+	slices.SortFunc(results, func(a, b ForecastWorkflowResult) int {
+		pa, pb := forecastP50(a), forecastP50(b)
+		if pa > pb {
+			return -1
+		}
+		if pa < pb {
+			return 1
+		}
+		return 0
+	})
 }
 
 func applyForecastEvaluationMetrics(eval *ForecastEvaluation, forecast ForecastWorkflowResult) {

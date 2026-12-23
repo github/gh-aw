@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"slices"
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -147,23 +146,7 @@ func RunForecast(config ForecastConfig) error {
 	}
 
 	// Sort results by Monte Carlo P50 (or point estimate when MC unavailable) descending.
-	slices.SortFunc(results, func(a, b ForecastWorkflowResult) int {
-		pi := a.ProjectedAIC
-		if mc := a.MonteCarlo; mc != nil {
-			pi = mc.P50ProjectedAIC
-		}
-		pj := b.ProjectedAIC
-		if mc := b.MonteCarlo; mc != nil {
-			pj = mc.P50ProjectedAIC
-		}
-		if pi > pj {
-			return -1
-		}
-		if pi < pj {
-			return 1
-		}
-		return 0
-	})
+	sortForecastResultsByP50(results)
 
 	output := ForecastResult{
 		Period:    config.Period,

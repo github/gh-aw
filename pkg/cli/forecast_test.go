@@ -709,3 +709,16 @@ func TestNewForecastCommand_ConcurrencyFlag(t *testing.T) {
 	assert.Equal(t, "0", flag.DefValue)
 	assert.Contains(t, flag.Usage, "concurrent")
 }
+
+func TestSortForecastResultsByP50(t *testing.T) {
+	results := []ForecastWorkflowResult{
+		{WorkflowID: "point-low", ProjectedAIC: 1},
+		{WorkflowID: "mc-high", ProjectedAIC: 1, MonteCarlo: &ForecastMonteCarloSummary{P50ProjectedAIC: 50}},
+		{WorkflowID: "point-mid", ProjectedAIC: 10},
+	}
+
+	sortForecastResultsByP50(results)
+
+	ids := []string{results[0].WorkflowID, results[1].WorkflowID, results[2].WorkflowID}
+	assert.Equal(t, []string{"mc-high", "point-mid", "point-low"}, ids, "results should be sorted by P50 descending, preferring Monte Carlo")
+}

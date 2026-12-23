@@ -177,10 +177,7 @@ func printEvalBreakdown(workflows []ForecastWorkflowResult) {
 		if ev == nil {
 			continue
 		}
-		p50 := wf.ProjectedAIC
-		if mc := wf.MonteCarlo; mc != nil {
-			p50 = mc.P50ProjectedAIC
-		}
+		p50 := forecastP50(wf)
 		inCI := "No"
 		if ev.InCI {
 			inCI = "Yes ✓"
