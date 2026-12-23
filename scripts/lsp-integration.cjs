@@ -315,7 +315,11 @@ function extractMcpServer(lock, server) {
 function stateDir(...parts) {
   if (!process.getuid) throw new Error("Private LSP integration state requires POSIX directory permissions");
   const uid = process.getuid();
-  const base = path.resolve(process.env.GH_AW_LSP_INTEGRATION_STATE || path.join(process.env.RUNNER_TEMP || os.tmpdir(), "lsp-integration"));
+  const requested = path.resolve(process.env.GH_AW_LSP_INTEGRATION_STATE || path.join(process.env.RUNNER_TEMP || os.tmpdir(), "lsp-integration"));
+  // Resolve platform aliases such as macOS /var, but never follow the state directory itself.
+  let parent = path.dirname(requested);
+  while (!fs.lstatSync(parent, { throwIfNoEntry: false })) parent = path.dirname(parent);
+  const base = path.join(fs.realpathSync(parent), path.relative(parent, requested));
   const parents = [];
   for (let dir = path.dirname(base); dir !== path.dirname(dir); dir = path.dirname(dir)) parents.unshift(dir);
   for (const dir of parents) {
