@@ -4,7 +4,7 @@ package actions
 // typed script interpolation for analysis. Use Emit for executable workflows;
 // its rejection of interpolated typed scripts remains unchanged.
 func SourceForInspection(input *Workflow) (string, error) {
-	value, err := lowerWorkflow(input, lowerStepForInspection)
+	value, err := lowerWorkflow(input, StepForInspection)
 	if err != nil {
 		return "", err
 	}

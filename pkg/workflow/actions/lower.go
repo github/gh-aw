@@ -150,7 +150,7 @@ func nativeJobFields(job *Job) (map[string]any, error) {
 // LowerStep is also used by the compiler, retaining its existing
 // field ordering, action-pin comments, and runner-specific rendering.
 func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, error) {
-	fields, err := lowerStepForInspection(step, consumer, resolved)
+	fields, err := StepForInspection(step, consumer, resolved)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,9 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 	return fields, nil
 }
 
-func lowerStepForInspection(step Step, consumer JobID, resolved *Workflow) (map[string]any, error) {
+// StepForInspection retains interpolated scripts for lint and taint analysis.
+// Use LowerStep for executable output.
+func StepForInspection(step Step, consumer JobID, resolved *Workflow) (map[string]any, error) {
 	opts, err := options(step)
 	if err != nil {
 		return nil, err
