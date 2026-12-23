@@ -288,7 +288,7 @@ function limitToMaxCount(items, maxCount) {
 }
 
 /**
- * Process items through the standard pipeline: filter by allowed, filter blocked, sanitize, dedupe, limit
+ * Process items through the standard pipeline: filter by allowed, sanitize, dedupe, filter blocked, limit
  * @param {any[]} rawItems - Raw items array from agent output
  * @param {string[]|undefined} allowed - Allowed items list
  * @param {number} maxCount - Maximum number of items
@@ -299,14 +299,12 @@ function processItems(rawItems, allowed, maxCount, blocked = undefined) {
   // Filter by allowed list first
   const filtered = filterByAllowed(rawItems, allowed);
 
-  // Filter out blocked items
-  const notBlocked = filterByBlocked(filtered, blocked);
-
-  // Sanitize and deduplicate
-  const sanitized = sanitizeItems(notBlocked);
+  // Check the same names that will be sent to GitHub.
+  const sanitized = sanitizeItems(filtered);
+  const notBlocked = filterByBlocked(sanitized, blocked);
 
   // Limit to max count
-  return limitToMaxCount(sanitized, maxCount);
+  return limitToMaxCount(notBlocked, maxCount);
 }
 
 module.exports = {
