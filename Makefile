@@ -1065,7 +1065,7 @@ golint-custom-slow:
 # Keep golint-custom unchanged for cleanup runs that need every analyzer.
 .PHONY: golint-custom-ci
 golint-custom-ci:
-	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=all LINTER_FLAGS="-errstringmatch -panicinlibrarycode -manualmutexunlock -osexitinlibrary -regexpcompileinfunction -fprintlnsprintf -strconvparseignorederror -jsonmarshalignoredeerror -fmterrorfnoverbs -httpnoctx -httprespbodyclose -httpstatuscode -timeafterleak -errortypeassertion -execcommandwithoutcontext -sprintfint -stringsindexcontains -stringscountcontains -bytesbufferstring -mapclearloop -mapdeletecheck -sprintfbool -appendoneelement -timenowsub -stringsjoinone -writebytestring -lenstringsplit -stringreplaceminusone -osgetenvlibrary -ossetenvlibrary -stringsindexhasprefix -contextcancelnotdeferred -ctxbackground -wgdonenotdeferred -trimleftright -walkfuncerrshadow -uncheckedflushreturn -bytescomparestring -nilctxpassed -stringbytesroundtrip -fileclosenotdeferred -timesleepnocontext -sprintferrorsnew -globwalkignorederror -appendbytestring -slicemakezerolength -sortslice -deferinloop -regexpdynamicpattern -generatedyamlheredoc -rawloginlib -logfatallibrary -uncheckedtypeassertion -tolowerequalfold -ioutildeprecated -goroutinemissingrecover -consolestderr -test=false"
+	@$(MAKE) --no-print-directory golint-custom LINTER_TIER=all LINTER_FLAGS="-errstringmatch -panicinlibrarycode -manualmutexunlock -osexitinlibrary -regexpcompileinfunction -fprintlnsprintf -strconvparseignorederror -jsonmarshalignoredeerror -fmterrorfnoverbs -httpnoctx -httprespbodyclose -httpstatuscode -timeafterleak -errortypeassertion -execcommandwithoutcontext -sprintfint -stringsindexcontains -stringscountcontains -bytesbufferstring -mapclearloop -mapdeletecheck -sprintfbool -appendoneelement -timenowsub -stringsjoinone -writebytestring -lenstringsplit -stringreplaceminusone -osgetenvlibrary -ossetenvlibrary -stringsindexhasprefix -contextcancelnotdeferred -ctxbackground -wgdonenotdeferred -trimleftright -walkfuncerrshadow -uncheckedflushreturn -bytescomparestring -nilctxpassed -stringbytesroundtrip -fileclosenotdeferred -timesleepnocontext -sprintferrorsnew -globwalkignorederror -appendbytestring -slicemakezerolength -sortslice -deferinloop -regexpdynamicpattern -generatedyamlheredoc -stepyaml -rawloginlib -logfatallibrary -uncheckedtypeassertion -tolowerequalfold -ioutildeprecated -goroutinemissingrecover -consolestderr -test=false"
 
 # Run incremental linter (only changed files since BASE_REF)
 # This provides 50-75% faster linting on PRs by only checking changed files
@@ -1350,8 +1350,23 @@ shellcheck-setup-sh:
 	fi
 
 # Validate all project files
+.PHONY: check-stepyaml-exceptions lint-stepyaml
+check-stepyaml-exceptions:
+	@set -e; lists="pkg/linters/stepyaml/steps.txt pkg/linters/stepyaml/jobs.txt"; \
+	for base in HEAD "$(BASE_REF)"; do \
+		changes=$$(git diff --diff-filter=M --numstat "$$base" -- $$lists); \
+		printf '%s\n' "$$changes" | awk 'NF && $$1 != 0 { print "Remove new YAML exceptions from " $$3; exit 1 }'; \
+	done; \
+	files=$$(awk 'NF != 4 { print "Invalid YAML exception: " $$0 > "/dev/stderr"; exit 1 } !seen[$$2]++ { print $$2 }' $$lists); \
+	for file in $$files; do \
+		test -f "pkg/workflow/$$file" || { echo "Remove stale YAML exceptions for $$file"; exit 1; }; \
+	done
+
+lint-stepyaml: check-stepyaml-exceptions
+	@$(MAKE) golint-custom LINTER_FLAGS="-stepyaml -test=false" LINTER_PACKAGES=./pkg/workflow/...
+
 .PHONY: lint
-lint: check-stale-lock-files check-skill-file-paths check-instruction-prefixes fmt-check fmt-check-json lint-cjs golint validate-model-alias-chains lint-action-sh shellcheck-setup-sh check-stale-schema-binary check-otel-attributes
+lint: check-stale-lock-files check-skill-file-paths check-instruction-prefixes fmt-check fmt-check-json lint-cjs golint lint-stepyaml validate-model-alias-chains lint-action-sh shellcheck-setup-sh check-stale-schema-binary check-otel-attributes
 	@echo "✓ All validations passed"
 
 # Install the binary locally

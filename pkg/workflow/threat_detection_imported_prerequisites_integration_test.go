@@ -128,7 +128,7 @@ Inspect the repository.
 			require.Contains(t, detection, "fixture-adapter==2.9.2 --hash=sha256:"+digest)
 			require.Contains(t, detection, "MODEL:")
 			require.Contains(t, detection, "copilot/gpt-5.2")
-			require.Contains(t, detection, "GH_AW_ENGINE_VERSION: 2.9.2")
+			require.Contains(t, detection, `GH_AW_ENGINE_VERSION: "2.9.2"`)
 			require.Contains(t, detection, "if: always() && steps.detection_guard.outputs.run_detection == 'true'")
 			require.Equal(t, 1, strings.Count(detection, "- name: Setup Node.js"))
 			last := -1

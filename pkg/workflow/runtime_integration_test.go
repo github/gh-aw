@@ -294,9 +294,8 @@ Test workflow that uses Go without go.mod file.
 	if !strings.Contains(lockStr, "actions/setup-go@") {
 		t.Error("Expected actions/setup-go action in lock file")
 	}
-	if !strings.Contains(lockStr, "go-version: '"+string(constants.DefaultGoVersion)+"'") {
-		t.Error("Expected patched default go-version in lock file")
-	}
+	setup := lockStep(t, lockJobs(t, lockStr)["agent"], "name", "Setup Go")
+	assert.Equal(t, string(constants.DefaultGoVersion), setup["with"].(map[string]any)["go-version"])
 	// Ensure it does NOT use go-version-file
 	if strings.Contains(lockStr, "go-version-file") {
 		t.Error("Should not use go-version-file when go.mod doesn't exist")
