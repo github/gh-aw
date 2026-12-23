@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.45.0<br>
+**Version**: 1.46.1<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-23<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -2986,6 +2986,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 2. **Temporary ID Resolution**: References to temporary IDs in issue bodies MUST be recognized in ordinary Markdown form and in Markdown-escaped or partially escaped forms, including `#aw_track1`, `\#aw_track1`, `#aw\_track1`, and `\#aw\_track1`. Implementations MUST remove only backslash escapes immediately preceding `#` or `_` for lookup and replacement, then replace resolved references with the actual resource numbers. Unresolved references and malformed identifiers MUST remain unchanged. Implementations MUST require a complete valid identifier and MUST NOT replace a valid prefix within a longer or malformed identifier.
 3. **Parent Linking**: When `parent` specified, tasklist entry added to parent issue.
 4. **Label Validation**: Labels must exist in repository; non-existent labels cause failure.
+4a. **Agent Label Filtering**: When `allowed-labels` is configured, each agent-supplied label MUST be evaluated independently against the configured exact names and simple glob patterns. Matching labels MUST be retained; unmatched labels MUST be logged and skipped. Creation MUST continue even when no agent labels match. Workflow and framework labels MUST remain unaffected. An empty list permits no agent labels; omission permits any. The same filtering MUST apply to staged previews.
 5. **Issue Field Validation**: Field names/values must match configured repository issue fields; invalid values return actionable errors.
 6. **Cross-Repository**: The effective issue repository MUST match the default `target-repo` or a pattern in `allowed-repos`.
 7. **Temporary ID collision norm**: A temporary ID (`aw_*`) is workflow-run scoped and MUST map to exactly one created object. Reusing the same temporary ID for a different target object in the same run MUST be rejected as ambiguous (`E005`). Reuse that references the same previously-created object is allowed and MUST resolve deterministically to the first mapping.
@@ -3011,7 +3012,7 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 - `close-older-issues`: Close previous workflow issues
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
-- `allowed-labels`: Agent label restrictions
+- `allowed-labels`: Optional exact-name and simple-glob allowlist applied only to agent-supplied labels
 - `footer`: Footer override
 - `staged`: Staged mode override
 
@@ -3407,6 +3408,7 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 15. **Transport Integrity**: Patch/bundle application and publication MUST satisfy the shared [transport integrity requirements](#patch-and-bundle-transport-integrity-requirements).
 16. **Bundle Git Operations**: Bundle inspection and prerequisite recovery MUST satisfy [BGO-001–003 and BGO-008](#bundle-git-operations-and-validation-baselines). Optional unsigned push baselines (BGO-004–007) apply only to `push_to_pull_request_branch`.
 17. **Review-First Merge Gate**: Auto-merge MUST satisfy [WTD4](#105-warn-mode-threat-detection-failure-policy) for both detection caution and protected-files `request-review` requirements, regardless of whether `REQUEST_CHANGES` succeeds. A failed required `REQUEST_CHANGES` review, including rejection because the authenticated bot authored the pull request, MUST leave auto-merge disabled and emit guidance requiring an independent reviewer. Implementations MUST NOT downgrade the only blocking review to `COMMENT` and continue into auto-merge.
+18. **Agent Label Filtering**: Apply the same `allowed-labels` rules as `create_issue`, including for agent labels carried over to fallback issues. Framework labels, including threat-detection labels, MUST remain unaffected. Staged previews MUST report the filtered label set.
 
 **Configuration Parameters**:
 
@@ -3422,6 +3424,7 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 - `commit-changes`: Auto-commit workspace
 - `reviewers`: Auto-request reviewers
 - `labels`: Auto-apply labels
+- `allowed-labels`: Optional exact-name and simple-glob allowlist applied only to agent-supplied labels
 - `title-prefix`: Prepend to titles
 - `footer`: Footer override
 - `github-token`: Optional credential for upstream pull request creation and related upstream metadata operations
@@ -4261,6 +4264,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
 4. **Cross-Repository**: When `target-repo` is configured, creates in that repository (must be in `allowed-repos`).
 5. **Temporary ID Support**: Supports `temporary_id` field for referencing before creation.
 6. **Body Length Guard**: When `min-body-length` is configured, discussion creation is rejected if the body is shorter than the configured minimum.
+7. **Agent Label Filtering**: Apply the same `allowed-labels` rules as `create_issue`. Staged previews MUST report the filtered label set.
 
 **Configuration Parameters**:
 
@@ -4268,6 +4272,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
 - `category`: Default discussion category
 - `title-prefix`: Prepend to titles
 - `min-body-length`: Minimum required body length (characters, before footer/metadata)
+- `allowed-labels`: Optional exact-name and simple-glob allowlist applied only to agent-supplied labels
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
 - `footer`: Footer override
@@ -4424,11 +4429,14 @@ Conformance tests MUST cover both handlers, fixed/default/explicit-triggering/wi
 4. **Idempotent Comment**: If the discussion is already closed, the closing comment is still posted.
 5. **Cross-Repository**: When `target-repo` is configured, operates on that repository (must be in `allowed-repos`).
 6. **Body Suppression**: When `allow-body` is `false`, the handler MUST NOT post a closing comment. Any `body` value provided by the agent SHALL be discarded before the close operation is executed. The implementation MUST log a warning if a non-empty `body` value was discarded.
+7. **Required Category**: When `required-category` is configured, the handler MUST resolve the discussion category and require either an exact category ID match or a case-insensitive match against the category name or slug. A mismatch MUST fail before posting a closing comment or changing discussion state, including in staged mode. The handler MUST obtain the category ID, name, and slug when validating the requirement.
+8. **Staged Preview**: When `required-category` is configured, a protected staged preview MUST validate the category without requesting external authorization or mutating the discussion.
 
 **Configuration Parameters**:
 
 - `max`: Operation limit (default: 1)
 - `target`: `"triggering"` (default), a fixed discussion number, or `"*"` for agent-selected discussions
+- `required-category`: Optional exact category ID, or case-insensitive category name or slug that MUST match before closing
 - `target-repo`: Cross-repository target
 - `allowed-repos`: Cross-repo allowlist
 - `footer`: Footer override
@@ -4441,6 +4449,8 @@ Conformance tests MUST cover both handlers, fixed/default/explicit-triggering/wi
 - Discussion number MUST be validated as a positive integer belonging to the target repository
 - Cross-repository targets MUST be validated against the `allowed-repos` allowlist
 - The `reason` field MUST be validated against the allowed enum values before submission
+- When `required-category` is configured, category validation MUST occur before commenting or closing
+- Category mismatch MUST fail closed and MUST NOT cause a closing comment or discussion mutation
 
 **Required Permissions**:
 
@@ -7220,8 +7230,9 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 
 **Operational Semantics**:
 
-1. **SHA Resolution**: When `target` is configured, the handler resolves the target pull request number via the shared target resolution logic, then fetches the current PR head SHA via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. The API fetch is intentional even when the event payload carries a SHA (e.g. `target: "triggering"` on a `pull_request` event) so that the check run always references the most recent head in the event of a force push between the triggering event and handler execution.
-2. **Fallback SHA** (no `target`): The handler uses `pull_request.head.sha` from the event payload when present (avoids the ephemeral merge commit SHA produced by `pull_request` events), falling back to `GITHUB_SHA`, then `context.sha`.
+1. **SHA Resolution**: When `target` is configured, the handler resolves the target pull request number via the shared target resolution logic and fetches the pull request via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. This fetch is REQUIRED to validate the target and obtain the current head SHA. A matching event pull request uses its captured `head.sha`, except review and review-comment events use their `commit_id`; a matching `workflow_run.pull_requests` entry uses `workflow_run.head_sha`. Missing captured SHA fails closed, as does a missing `workflow_run` PR association for any configured target. Otherwise, non-triggering targets use the fetched current PR head and are not bound to an analyzed revision. Checks with a PR target or PR event payload fail closed when floating-head checkout is enabled because its selected revision is unavailable to the handler.
+   For a configured target matching the effective triggering PR on `workflow_dispatch`, the handler MUST use the matching trusted router snapshot or fail closed. A configured target matching a PR identified only by an issue comment MUST fail closed because the comment has no captured revision.
+2. **Default SHA** (no `target`): A pull request payload MUST use the same captured revision as a matching target. Without a pull request payload, the handler uses `GITHUB_SHA`, then `context.sha`.
 3. **Check Run Creation**: Issues `POST /repos/{owner}/{repo}/check-runs` with status `completed` and the resolved `head_sha`. The check run name is taken from frontmatter configuration, defaulting to the workflow name (with `(Result)` suffix to avoid collapsing into the workflow's own check suite entry in compact UI views).
 4. **Staged Mode**: In staged mode the handler logs a preview message with the resolved PR number (when `target` is set) and returns without calling the Checks API or the Pulls API.
 5. **Error Handling**: Hard failures (target resolution failure, missing PR head SHA, Pulls API error) emit `core.error` for a red workflow annotation and return `{ success: false }`. Soft skips (e.g. `target: "triggering"` in a non-PR context) emit `core.info` and return `{ success: false, skipped: true }`.
@@ -7244,7 +7255,7 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 - Config-level `output.title` and `output.summary` fallbacks MUST be sanitized and bounded identically to agent-supplied values.
 - The check run MUST be created only in the current repository; cross-repository targets are not supported.
 - Pull request targeting MUST follow the standard target rules. Agent-supplied `pull_request_number` (and its aliases) MUST be honored only when `target` is `"*"`.
-- When `target` is configured, the head SHA MUST be fetched from the Pulls API at execution time rather than trusted from the event payload.
+- When `target` is configured, the handler MUST fetch the target pull request from the Pulls API at execution time. A matching triggering PR MUST use the corresponding event-captured revision and MUST fail closed if that SHA is missing. A `workflow_run` without a PR association MUST fail closed for any configured target. Otherwise, non-triggering targets use the fetched current PR head SHA. Checks with a PR target or PR event payload MUST fail closed when floating-head checkout is enabled.
 - In staged mode the handler MUST NOT call the Checks API or the Pulls API.
 
 **Required Permissions**:
@@ -9077,6 +9088,24 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.46.1** (2026-12-23):
+
+- **Fixed**: Bind matching PR targets to event-captured heads and fail closed for missing evidence or floating-head checkout.
+
+**Version 1.46.0** (2026-12-23):
+
+- **Added**: Precise `allowed-labels` semantics for `create_issue`,
+  `create_discussion`, and `create_pull_request`, including exact-name and
+  simple-glob matching, independent skipping and logging of unmatched
+  agent-supplied labels, preservation of workflow/framework labels, continued
+  creation when no agent labels match, staged-preview behavior, and
+  create-pull-request fallback-issue behavior.
+- **Added**: `close_discussion.required-category` semantics requiring an exact
+  category ID or case-insensitive category name/slug match before commenting or
+  closing, including read-only staged validation.
+- **Preserved**: Existing target authorization, sanitization, repository
+  authorization, permission, staging, and failure-handling requirements.
 
 **Version 1.45.0** (2026-12-23):
 

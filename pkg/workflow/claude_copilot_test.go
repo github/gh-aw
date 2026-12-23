@@ -159,7 +159,7 @@ func TestClaudeCopilotAuthoredDefaultModelCompilation(t *testing.T) {
 			require.Contains(t, agent, `${GH_AW_MODEL_AGENT_CLAUDE:+ --model`)
 			require.NotContains(t, agent, "GH_AW_MODEL_ROUTING:")
 			if tt.fallback == "" {
-				require.Contains(t, agent, `GH_AW_MODEL_ALIASES: '{"":["copilot/claude-haiku-4.5"]}'`)
+				require.Contains(t, agent, `GH_AW_MODEL_ALIASES: "{\"\":[\"copilot/claude-haiku-4.5\"]}"`)
 			}
 		})
 	}

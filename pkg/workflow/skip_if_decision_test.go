@@ -40,7 +40,7 @@ func TestResolveSkipIfDecision(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := firewallEnabledData()
-			err := NewCompiler().resolveSkipIfDecision(tc.raw, data, nil)
+			_, err := resolveSkipIfDecision(tc.raw, workflowFirewallEnabled(data), nil)
 			if (err != nil) != tc.fail {
 				t.Fatalf("resolveSkipIfDecision error = %v, want failure %v", err, tc.fail)
 			}

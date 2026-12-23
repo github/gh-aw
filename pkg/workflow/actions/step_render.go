@@ -113,37 +113,25 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 	text := out.String()
 	// yaml.v3 escapes supplementary Unicode and uses YAML-specific control
 	// escapes. Match the formatter without touching comments or block scripts.
-	if strings.Contains(text, "|2") || strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
+	if strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
 		var doc yaml.Node
 		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
 			return "", fmt.Errorf("reading generated step quotes: %w", err)
 		}
 		lines := strings.Split(text, "\n")
-		formatStepScalars(lines, &doc)
+		quoteStepValues(lines, &doc)
 		text = strings.Join(lines, "\n")
 	}
 	return indentStep(text), nil
 }
 
-func formatStepScalars(lines []string, node *yaml.Node) {
+func quoteStepValues(lines []string, node *yaml.Node) {
 	for i, child := range node.Content {
 		if node.Kind == yaml.MappingNode && i%2 == 0 {
 			continue
 		}
-		if child.Style&yaml.LiteralStyle != 0 {
-			// Leading blank lines alone don't require an indentation indicator.
-			first := strings.TrimLeft(child.Value, "\n")
-			if strings.HasPrefix(child.Value, "\n") && first != "" && first[0] != ' ' && first[0] != '\t' {
-				line := lines[child.Line-1]
-				start := len(string([]rune(line)[:child.Column-1]))
-				if strings.HasPrefix(line[start:], "|2") {
-					lines[child.Line-1] = line[:start+1] + line[start+2:]
-				}
-			}
-			continue
-		}
 		if child.Style&yaml.DoubleQuotedStyle == 0 {
-			formatStepScalars(lines, child)
+			quoteStepValues(lines, child)
 			continue
 		}
 		line := lines[child.Line-1]

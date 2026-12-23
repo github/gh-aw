@@ -107,7 +107,7 @@ Inspect the code.
 	}
 	require.Equal(t, 1, strings.Count(agent, "- name: Setup Node.js\n"))
 	require.NotContains(t, agent, "Setup Ruby")
-	require.Equal(t, 1, strings.Count(agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
+	require.Equal(t, 1, strings.Count(agent, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`))
 	require.Contains(t, agent, javaLSPBinDir+`:$PATH`)
 	require.NotContains(t, agent, "name: Setup Java")
 	require.Empty(t, extractJobSection(lock, structuralDiffsJobName))

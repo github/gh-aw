@@ -286,7 +286,7 @@ Inspect Python changes.
 	require.Contains(t, agent, `npm install -g pyright@1.1.398`)
 	require.Contains(t, agent, `"command":"custom-python-server"`)
 	require.Contains(t, analysis, `npm install -g --prefix "${RUNNER_TEMP}/gh-aw/lsp-analysis" --omit=optional pyright@1.1.399`)
-	require.Contains(t, analysis, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+	require.Contains(t, analysis, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`)
 	require.Contains(t, analysis, "package-manager-cache: false")
 	require.Contains(t, analysis, "persist-credentials: false")
 	require.Less(t, strings.Index(analysis, "Install Python LSP dependencies"), strings.Index(analysis, "Download structural diff snapshots"))

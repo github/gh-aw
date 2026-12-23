@@ -268,10 +268,11 @@ describe("create_pull_request - draft policy enforcement", () => {
 
   it("traces the staged preview rather than the no-change policy for a missing patch", async () => {
     const { main } = require("./create_pull_request.cjs");
-    const handler = await main({ staged: true, if_no_changes: "error" });
+    const handler = await main({ staged: true, if_no_changes: "error", allowed_labels: ["bug"] });
 
-    const result = await handler({ title: "Test PR" }, {});
+    const result = await handler({ title: "Test PR", labels: ["bug", "deploy"] }, {});
 
+    expect(result.previewInfo.labels).toEqual(["bug"]);
     expect(result.staged).toBe(true);
     expect(result.execution_trace).toBe("init_miss_stag_done");
     expect(global.core.summary.addRaw).toHaveBeenCalled();
@@ -3013,8 +3014,9 @@ ${diffs}
     const handler = await main({
       protected_path_prefixes: [".github/"],
       protected_files_policy: "fallback-to-issue",
+      allowed_labels: ["bug"],
     });
-    const result = await handler({ title: "Test PR", body: "Test body", branch: "feature/protected-identical" }, {});
+    const result = await handler({ title: "Test PR", body: "Test body", branch: "feature/protected-identical", labels: ["bug", "deploy"] }, {});
 
     expect(result.issue_number).toBe(76);
     expect(result.issue_url).toBe("https://github.com/failure-owner/failure-repo/issues/76");
@@ -3025,7 +3027,7 @@ ${diffs}
     const updateCall = global.github.rest.issues.update.mock.calls[0][0];
     expect(updateCall).toMatchObject({ issue_number: 76, title: "Test PR", state: "open" });
     expect(updateCall).not.toHaveProperty("labels");
-    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 76, labels: ["agentic-workflows", "pull-request-fallback"] }));
+    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ issue_number: 76, labels: ["agentic-workflows", "bug", "pull-request-fallback"] }));
     expect(global.github.rest.issues.addLabels.mock.invocationCallOrder[0]).toBeLessThan(global.github.rest.issues.update.mock.invocationCallOrder[0]);
     expect(updateCall.body).toContain("https://github.com/test-owner/test-repo/actions/runs/123");
     expect(updateCall.body).toContain(`<!-- gh-aw-protected-file-fallback:${fingerprint} -->`);
@@ -3776,6 +3778,15 @@ describe("create_pull_request - configured reviewers", () => {
         assignees: ["user1"],
       })
     );
+  });
+
+  it("keeps workflow labels and only allowed agent labels on a pull request", async () => {
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ labels: ["automation"], allowed_labels: ["R&D"], allow_empty: true });
+    const result = await handler({ title: "Test PR", body: "Test body", labels: ["R&D", "deploy"] }, {});
+    expect(result.success).toBe(true);
+    expect(result.labelsAdded).toEqual(["automation", "R&D"]);
+    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ labels: result.labelsAdded }));
   });
 
   it("should retry addLabels on race condition and warn after all retries exhausted", async () => {
@@ -6147,8 +6158,8 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     const patchPath = canonicalPatchPath("data/refresh");
     fs.writeFileSync(patchPath, buildOversizedPatch(101));
     const { main } = require("./create_pull_request.cjs");
-    const handler = await main({});
-    const result = await handler({ title: "Data refresh PR", body: "Daily update", branch: "data/refresh" }, {});
+    const handler = await main({ allowed_labels: ["bug"] });
+    const result = await handler({ title: "Data refresh PR", body: "Daily update", branch: "data/refresh", labels: ["bug", "deploy"] }, {});
 
     expect(result.success).toBe(true);
     expect(result.fallback_used).toBe(true);
@@ -6157,6 +6168,7 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     // A fallback issue should have been created
     expect(global.github.rest.issues.create).toHaveBeenCalledTimes(1);
     const issueCall = global.github.rest.issues.create.mock.calls[0][0];
+    expect(issueCall.labels).toEqual(["agentic-workflows"]);
 
     // The body should contain the E003 error message and the actionable fix
     expect(issueCall.body).toContain("E003");
@@ -6234,6 +6246,7 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     expect(result.success).toBe(true);
     expect(result.staged).toBe(true);
     expect(result.execution_trace).toBe("init_flim_stag_done");
+    expect(result.previewInfo.labels).toEqual(["agentic-workflows"]);
     expect(result.fallback_used).toBeUndefined();
     expect(global.github.rest.issues.create).not.toHaveBeenCalled();
     expect(global.github.rest.pulls.create).not.toHaveBeenCalled();

@@ -7,30 +7,19 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 )
 
-func (c *resolver) resolveSkipIfDecision(
-	frontmatter map[string]any,
-	workflowData *WorkflowData,
-	engine CodingAgentEngine,
-) error {
+func resolveSkipIfDecision(frontmatter map[string]any, firewall bool, engine CodingAgentEngine) (skipifdecision.Config, error) {
 	var cfg skipifdecision.Config
-	if frontmatter != nil {
-		if raw, exists := frontmatter["skip-if-decision"]; exists {
-			var err error
-			cfg, err = skipifdecision.Decode(raw)
-			if err != nil {
-				return err
-			}
+	if raw, exists := frontmatter["skip-if-decision"]; exists {
+		var err error
+		cfg, err = skipifdecision.Decode(raw)
+		if err != nil {
+			return skipifdecision.Config{}, err
 		}
 	}
-	resolved, err := skipifdecision.Resolve(cfg, skipifdecision.Capabilities{
-		FirewallEnabled:         workflowFirewallEnabled(workflowData),
+	return skipifdecision.Resolve(cfg, skipifdecision.Capabilities{
+		FirewallEnabled:         firewall,
 		ProtectedSessionCapture: engineHasProtectedSessionCapture(engine),
 	})
-	if err != nil {
-		return err
-	}
-	workflowData.SkipIfDecision = resolved
-	return nil
 }
 
 func engineHasProtectedSessionCapture(engine CodingAgentEngine) bool {

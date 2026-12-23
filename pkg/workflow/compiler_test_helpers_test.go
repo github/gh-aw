@@ -93,6 +93,18 @@ func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {
 	return lockStep(t, job, "id", id)["env"].(map[string]any)
 }
 
+func routeEnv(t *testing.T, lock string) map[string]any {
+	t.Helper()
+	return lockStep(t, lockJobs(t, lock)["route"], "name", "Route slash command")["env"].(map[string]any)
+}
+
+func agentStepEnvValue(t *testing.T, lock, key string) string {
+	t.Helper()
+	value := findCompiledEnvValue(t, lockJobs(t, lock)["agent"]["steps"], key)
+	require.IsType(t, "", value, key)
+	return value.(string)
+}
+
 // Standalone builders share a fixture graph, never a graph on the host.
 type jobBuilder struct {
 	*compilation

@@ -1032,6 +1032,15 @@ Decode the main value and ordered imports with `resolveImportedSectionValue` (or
 pass it directly to dependent checks, and copy it into the workflow only in
 [applyResolutionResults](pkg/workflow/compiler_orchestrator_workflow.go).
 
+For an `on:` option, return its typed value from the feature decoder and
+resolve it in [resolveActivationSettings](pkg/workflow/feature_slices.go)
+if imports or credential defaults need it. For example, a filter that depends
+on command events should instead return a condition after command lowering in
+[processOnSectionAndFilters](pkg/workflow/compiler_orchestrator_workflow.go).
+Use `combineTriggerConditions` in evaluation order rather than editing the
+workflow's `if`. Test the combined condition and check that `make recompile`
+preserves comments and leaves existing lock files unchanged.
+
 Use the pinned action reference when building a GitHub script step. `SetEnv`
 and `SetWith` keep insertion order. Pass comment text without the `#`:
 

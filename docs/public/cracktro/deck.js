@@ -5190,7 +5190,6 @@
         ),
       };
     };
-    const k = n => `${window.CracktroMeasurements.format({ value: Math.round(n) })}k`;
     // Draws grid and axes for turns 1..n against 0..max and returns the scales.
     const plot = (g, n, top, yTitle) => {
       const unit = 10 ** Math.floor(Math.log10(top)) / 5;
@@ -5376,8 +5375,6 @@
       },
     };
   };
-  // Escape text placed into SVG markup
-  const xEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   const timedStep = (end, paint, reset) => {
     let start, elapsed, held;
@@ -5469,8 +5466,6 @@
     const P = cfg.id,
       VW = 1800,
       VH = 600;
-    const ico = aw.icon;
-    const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     // cfg.ev maps a node id (Sched, Agent, Issue, Copilot, PR, Dev, Merge) to { evidence } for the button it opens
     const ev = id => (cfg.ev && cfg.ev[id]) || {};
     const agent = (id, x, y, w, label) => aw.agent({ id: P + id, x, y, w, label, ...ev(id) });

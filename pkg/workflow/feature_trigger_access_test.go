@@ -71,7 +71,6 @@ permissions:
 
 func TestResolveTriggerAccessImportsAndErrors(t *testing.T) {
 	t.Run("ignores non-mapping imported on and merges valid imported bots in order", func(t *testing.T) {
-		compiler := NewCompiler()
 		data := &WorkflowData{}
 		imports := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
@@ -80,9 +79,10 @@ func TestResolveTriggerAccessImportsAndErrors(t *testing.T) {
 				{Path: "bots-b.md", Frontmatter: map[string]any{"on": map[string]any{"bots": []any{"copilot"}}}},
 			},
 		}
-		err := compiler.resolveTriggerAccess(map[string]any{
+		var err error
+		data.Triggers.TriggerAccess, err = resolveTriggerAccess(map[string]any{
 			"on": map[string]any{"roles": []any{"admin", "write"}},
-		}, data, imports)
+		}, imports)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"admin", "write"}, data.Triggers.TriggerAccess.Roles)
 		assert.Equal(t, []string{
@@ -95,14 +95,15 @@ func TestResolveTriggerAccessImportsAndErrors(t *testing.T) {
 	})
 
 	t.Run("wraps imported on.bots decode error with import path", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		data := &WorkflowData{}
 		imports := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
 				{Path: "bad-bots.md", Frontmatter: map[string]any{"on": map[string]any{"bots": 42}}},
 			},
 		}
-		err := compiler.resolveTriggerAccess(map[string]any{}, data, imports)
+		var err error
+		data.Triggers.TriggerAccess, err = resolveTriggerAccess(map[string]any{}, imports)
 		require.ErrorContains(t, err, `import "bad-bots.md"`)
 		require.ErrorContains(t, err, "on.bots must be a string or list of strings")
 	})

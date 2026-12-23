@@ -76,7 +76,7 @@ func TestGenerateAutoUpdateWorkflow_UpgradeOptions(t *testing.T) {
 
 	data, err := os.ReadFile(filepath.Join(dir, AutoUpdateWorkflowFileName))
 	require.NoError(t, err)
-	assert.Contains(t, string(data), `GH_AW_UPGRADE_OPTIONS: '["--pre-releases"]'`)
+	assert.Contains(t, string(data), `GH_AW_UPGRADE_OPTIONS: "[\"--pre-releases\"]"`)
 }
 
 func TestGenerateAutoUpdateWorkflow_IssueLabel(t *testing.T) {

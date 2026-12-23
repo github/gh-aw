@@ -199,6 +199,13 @@ func TestNativeTrajectoryStatsUnsupportedInputs(t *testing.T) {
 	require.ErrorContains(t, err, "ERR_GRADER_SESSION_INVALID")
 }
 
+func TestNativeTrajectoryStatsObjectKeyOrder(t *testing.T) {
+	keys := nativeTrajStatsObjectKeys(map[string]any{
+		"4294967294": nil, "4294967295": nil, "0": nil, "01": nil, "2": nil,
+	})
+	require.Equal(t, []string{"0", "2", "4294967294", "01", "4294967295"}, keys)
+}
+
 func TestNativeTrajectoryStatsNumericHelpersMatchJavaScript(t *testing.T) {
 	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")

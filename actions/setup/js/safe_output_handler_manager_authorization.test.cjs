@@ -1396,6 +1396,27 @@ describe("remove_labels authorization-to-execution consistency", () => {
     expect(results[0]).toMatchObject({ success: true, staged: true, authorization: { state: "skipped_staged" } });
   });
 
+  it.each(["create_discussion", "create_pull_request"])("filters protected staged labels without initializing %s", async type => {
+    if (type === "create_pull_request") vi.stubEnv("GH_AW_DETECTION_CONCLUSION", "warning");
+    const factory = vi.spyOn(require(`./${type}.cjs`), "main");
+    const handlers = await loadHandlers({ [type]: { authorization: requirement, staged: true, labels: ["workflow"], allowed_labels: ["bug"] } });
+    const { results } = await processMessages(handlers, [{ type, title: "Report", body: "Summary", labels: ["deploy", "bug"] }]);
+    const labels = type === "create_pull_request" ? ["workflow", "bug", "agentic-threat-detected"] : ["workflow", "bug"];
+    expect(results[0]).toMatchObject({ success: true, staged: true, result: { previewInfo: { labels } } });
+    expect(factory).not.toHaveBeenCalled();
+  });
+
+  it("checks the category without authorizing or mutating a staged discussion", async () => {
+    const graphql = vi.fn().mockResolvedValue({ repository: { discussion: { id: "D_7", category: { name: "General" } } } });
+    vi.stubGlobal("github", { graphql, rest: {} });
+    const authorize = deny();
+    const handlers = await loadHandlers({ close_discussion: { authorization: requirement, staged: true, required_category: "Ideas", target: "*" } });
+    const { results } = await processMessages(handlers, [{ type: "close_discussion", discussion_number: 7, body: "Closing" }]);
+    expect(results[0]).toMatchObject({ success: false, staged: true, error: expect.stringContaining("required category") });
+    expect(graphql).toHaveBeenCalledOnce();
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
   it.each(["create_issue", "create_issue_artifact", "set_issue_status"])("runs %s read-only validation for protected staged previews", async type => {
     if (type === "create_issue_artifact") vi.stubEnv("GH_AW_DETECTION_CONCLUSION", "success");
     const validatePreview = vi.fn().mockResolvedValue({ success: false, error: "invalid planning status" });

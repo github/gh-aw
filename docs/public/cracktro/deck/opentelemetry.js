@@ -6,8 +6,7 @@ window.CracktroDeck.slide({
     // them over OTLP/HTTP into the collector you run, where credits are charted and alerted on; an outage never fails a run
     resetIndex();
     const BLUE = "#4493f8",
-      ORANGE = "#ffa657",
-      GREY = "#656c76";
+      ORANGE = "#ffa657";
     // [workflow, step it starts exporting (Infinity: never), config source once exporting, AI credits]
     const RUNS = [
       ["triage.lock.yml", 1, "frontmatter endpoint", 3.4],

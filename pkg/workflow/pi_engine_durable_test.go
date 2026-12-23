@@ -28,7 +28,7 @@ func TestCompilePiDurableNativeModes(t *testing.T) {
 			lock, err := os.ReadFile(filepath.Join(dir, "durable.lock.yml"))
 			require.NoError(t, err)
 			require.Contains(t, string(lock), "/tmp/gh-aw/agent/durable-sessions/pi/session.jsonl")
-			require.Contains(t, string(lock), `GH_AW_PI_SUBAGENT_ARGS: '["--print","--mode","json","--no-session","--no-approve"]'`)
+			require.Equal(t, `["--print","--mode","json","--no-session","--no-approve"]`, agentStepEnvValue(t, string(lock), "GH_AW_PI_SUBAGENT_ARGS"))
 			require.NotContains(t, string(lock), "pi_durable_")
 			if test.name == "SDK" {
 				require.Contains(t, string(lock), `GH_AW_PI_DRIVER: "pi_agent_core_driver.cjs"`)

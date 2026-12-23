@@ -24,6 +24,12 @@ func (c *compilation) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdow
 	addJobLevelEngineMetadata(envVars, data)
 	addJobLevelCommandMetadata(envVars, data)
 	c.addJobLevelSafeOutputConfig(envVars, data)
+	for _, entry := range data.Checkout.Entries {
+		if entry != nil && entry.PullRequestFloatingHead {
+			envVars["GH_AW_PULL_REQUEST_FLOATING_HEAD"] = `"true"`
+			break
+		}
+	}
 	if data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 		envVars["GH_AW_REVIEW_AGENT_RESULT"] = fmt.Sprintf("${{ needs.%s.result }}", constants.AgentJobName)
 	}

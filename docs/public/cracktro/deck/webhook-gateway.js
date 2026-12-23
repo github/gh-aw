@@ -9,8 +9,7 @@ window.CracktroDeck.slide({
     resetIndex();
     const BLUE = "#4493f8",
       SKY = "#79c0ff",
-      ORANGE = "#ffa657",
-      GREY = "#656c76";
+      ORANGE = "#ffa657";
     // [Jira native event, signature tag, fate: 0 batched, 1 rejected (bad signature), 2 dropped (no subscription)]
     const DEL = [
       ["jira:issue_created", "signed", 0],

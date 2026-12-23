@@ -1,3 +1,5 @@
+//go:build !integration
+
 package actions
 
 import (
@@ -31,34 +33,6 @@ func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
 	}
 }
 
-func TestRenderStepLeadingBlankLines(t *testing.T) {
-	for _, tc := range []struct{ value, header string }{
-		{"\nfirst", "|-"}, {"\n\nfirst\n", "|"}, {"\n first", "|2-"},
-	} {
-		step := RunStep{Run: "echo ok"}
-		step.SetEnv("TEXT", Literal(tc.value))
-		step.Run = "echo '|2'\necho done\n"
-		fields, err := LowerStep(step, "", &Workflow{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		text, err := RenderStep(step, fields)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var decoded []struct {
-			Env map[string]string
-			Run string
-		}
-		if err := yaml.Unmarshal([]byte(text), &decoded); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(text, "TEXT: "+tc.header+"\n") || decoded[0].Env["TEXT"] != tc.value || decoded[0].Run != step.Run {
-			t.Errorf("bad block layout or value for %q: %s", tc.value, text)
-		}
-	}
-}
-
 func TestGeneratedStepScalarQuotes(t *testing.T) {
 	for _, tc := range []struct {
 		field string
@@ -66,6 +40,7 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 		want  string
 	}{
 		{"env", "24", `"24"`},
+		{"env", "first\nsecond", `"first\nsecond"`},
 		{"env", "${{ inputs.version }}", "${{ inputs.version }}"},
 		{"with", "24", `"24"`},
 		{"with", "3.10", `"3.10"`},
@@ -74,16 +49,15 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 		{"with", "{a,b}", `"{a,b}"`},
 		{"run", `"tool" --flag`, `"\"tool\" --flag"`},
 	} {
-		node, err := stepScalar(tc.value, tc.field == "env")
+		fields := map[string]any{tc.field: tc.value}
+		if tc.field != "run" {
+			fields[tc.field] = map[string]any{"key": tc.value}
+		}
+		got, err := RenderStep(RunStep{Run: "echo ok"}, fields)
 		if err != nil {
 			t.Fatal(err)
 		}
-
-		got, err := yaml.Marshal(node)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != tc.want+"\n" {
+		if !strings.HasSuffix(got, ": "+tc.want+"\n") {
 			t.Errorf("%s %v: got %q, want %q", tc.field, tc.value, got, tc.want)
 		}
 	}

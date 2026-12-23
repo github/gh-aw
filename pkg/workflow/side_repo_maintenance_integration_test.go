@@ -488,6 +488,7 @@ This workflow uses a GitHub App for cross-repo authentication.
 	// Validate that the mint step appears before the first token-using step in at
 	// least one job by checking ordering within apply_safe_outputs.
 	applyJobContent := extractJobContent("apply_safe_outputs")
+	assert.Contains(t, applyJobContent, "GH_AW_REPLAY_SOURCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}")
 	mintIdx := strings.Index(applyJobContent, "id: side-repo-app-token")
 	tokenUseIdx := strings.Index(applyJobContent, "steps.side-repo-app-token.outputs.token")
 	assert.Greater(t, mintIdx, 0, "mint step must be present in apply_safe_outputs job")

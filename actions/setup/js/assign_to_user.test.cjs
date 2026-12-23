@@ -594,7 +594,7 @@ describe("assign_to_user (Handler Factory Architecture)", () => {
   });
 
   describe("blocked patterns", () => {
-    it("should filter out blocked users by exact match", async () => {
+    it("should exclude blocked users from the assignment request even with surrounding whitespace", async () => {
       const { main } = require("./assign_to_user.cjs");
       const handler = await main({
         max: 10,
@@ -605,7 +605,7 @@ describe("assign_to_user (Handler Factory Architecture)", () => {
 
       const message = {
         type: "assign_to_user",
-        assignees: ["user1", "copilot", "admin", "user2"],
+        assignees: ["user1", "copilot", " admin ", "user2"],
       };
 
       const result = await handler(message, {});
