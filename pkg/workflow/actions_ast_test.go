@@ -11,6 +11,100 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestActionsASTGeneratedStepFormat(t *testing.T) {
+	// Fragments from ab-testing-advisor, api-consumption-report and purelock.
+	cache := actions.RunStep{
+		StepOptions: actions.StepOptions{Name: "Create cache-memory directory", Comment: "Cache memory file share configuration from frontmatter processed below"},
+		Run:         `bash "${RUNNER_TEMP}/gh-aw/actions/create_cache_memory_dir.sh"`,
+	}
+	uv := actions.ActionStep{
+		StepOptions: actions.StepOptions{Name: "Setup uv", Before: map[string]string{"uses": "zizmor: ignore[github_action_from_unverified_creator_used]"}},
+		Uses:        "astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1",
+	}
+	uv.SetWith("enable-cache", actions.Boolean(false))
+	coverage := actions.ActionStep{
+		StepOptions: actions.StepOptions{Name: "Upload code coverage report", ID: "upload_code_coverage",
+			Before: map[string]string{"with.wait-for-processing-timeout": "Timeout is in seconds; 160 matches actions/upload-code-coverage's documented default."}},
+		Uses: "actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4",
+	}
+	coverage.SetWith("file", actions.Literal("/tmp/gh-aw/upload-code-coverage/${{ needs.safe_outputs.outputs.upload_code_coverage_file }}"))
+	coverage.SetWith("language", actions.Context("needs.safe_outputs.outputs.upload_code_coverage_language"))
+	coverage.SetWith("label", actions.Context("needs.safe_outputs.outputs.upload_code_coverage_label"))
+	coverage.SetWith("fail-on-error", actions.Boolean(true))
+	coverage.SetWith("wait-for-processing-timeout", actions.Number(160))
+	coverage.SetWith("token", actions.Context("secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN"))
+	host := actions.RunStep{
+		StepOptions: actions.StepOptions{Name: "Configure GH_HOST for enterprise compatibility", ID: "ghes-host-config"},
+		Shell:       "bash", RunComment: "zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.",
+		Run: `# Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
+# GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
+GH_HOST="${GITHUB_SERVER_URL#https://}"
+GH_HOST="${GH_HOST#http://}"
+echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
+`,
+	}
+	var list jobsteps.List
+	require.NoError(t, list.Lower("build", []actions.Step{cache, uv, coverage, host}, &actions.Workflow{}, renderGeneratedStep))
+	var out strings.Builder
+	require.NoError(t, list.WriteYAML(&out))
+	require.Equal(t, `      # Cache memory file share configuration from frontmatter processed below
+      - name: Create cache-memory directory
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/create_cache_memory_dir.sh"
+      - name: Setup uv
+        # zizmor: ignore[github_action_from_unverified_creator_used]
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: false
+      - name: Upload code coverage report
+        id: upload_code_coverage
+        uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          file: /tmp/gh-aw/upload-code-coverage/${{ needs.safe_outputs.outputs.upload_code_coverage_file }}
+          language: ${{ needs.safe_outputs.outputs.upload_code_coverage_language }}
+          label: ${{ needs.safe_outputs.outputs.upload_code_coverage_label }}
+          fail-on-error: true
+          # Timeout is in seconds; 160 matches actions/upload-code-coverage's documented default.
+          wait-for-processing-timeout: 160
+          token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Configure GH_HOST for enterprise compatibility
+        id: ghes-host-config
+        shell: bash
+        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
+          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
+          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
+          GH_HOST="${GITHUB_SERVER_URL#https://}"
+          GH_HOST="${GH_HOST#http://}"
+          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
+`, out.String())
+}
+
+func TestActionsASTGitHubScript(t *testing.T) {
+	step := actions.GitHubScript("actions/github-script@v9", "core.info(process.env.GH_AW_DEFAULT_ADMISSION_URL)\n")
+	step.If = actions.Context("vars.GH_AW_DEFAULT_ADMISSION_URL != ''")
+	step.SetEnv("GH_AW_DEFAULT_ADMISSION_URL", actions.Variable("GH_AW_DEFAULT_ADMISSION_URL"))
+	step.SetEnv("GH_AW_DEFAULT_ADMISSION_AUDIENCE", actions.Variable("GH_AW_DEFAULT_ADMISSION_AUDIENCE"))
+	step.SetEnv("ENGINE", actions.Literal("codex"))
+	step.Before = map[string]string{"env.ENGINE": "Engine\nrun: not a field"}
+	var list jobsteps.List
+	require.NoError(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}, renderGeneratedStep))
+	var out strings.Builder
+	require.NoError(t, list.WriteYAML(&out))
+	require.Equal(t, `      - if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
+        uses: actions/github-script@v9
+        env:
+          GH_AW_DEFAULT_ADMISSION_URL: ${{ vars.GH_AW_DEFAULT_ADMISSION_URL }}
+          GH_AW_DEFAULT_ADMISSION_AUDIENCE: ${{ vars.GH_AW_DEFAULT_ADMISSION_AUDIENCE }}
+          # Engine
+          # run: not a field
+          ENGINE: "codex"
+        with:
+          script: |
+            core.info(process.env.GH_AW_DEFAULT_ADMISSION_URL)
+`, out.String())
+	step.SetWith("script", actions.Literal("core.info('${{ github.actor }}')"))
+	require.ErrorContains(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}, renderGeneratedStep), "through env")
+}
+
 func TestActionsASTDerivesAndLowers(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{

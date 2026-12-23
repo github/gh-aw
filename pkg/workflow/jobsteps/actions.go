@@ -3,6 +3,7 @@ package jobsteps
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
@@ -60,7 +61,7 @@ func (job *List) HasTypedSteps() bool {
 	return slices.ContainsFunc(job.slots, func(s Slot) bool { return len(s.Steps) != 0 })
 }
 
-type Renderer func(map[string]any, []string) (string, error)
+type Renderer func(actions.Step, map[string]any) (string, error)
 
 func (job *List) Lower(name string, trailing []actions.Step, resolved *actions.Workflow, render Renderer) error {
 	job.steps = slices.Clone(job.steps)
@@ -84,7 +85,18 @@ func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, r
 		if err != nil {
 			return err
 		}
-		lowered.steps = append(lowered.steps, step{fields: fields, order: slot.FieldOrder, render: render})
+		if action, ok := input.(actions.ActionStep); ok {
+			slug, _, _ := strings.Cut(action.Uses, "@")
+			if strings.EqualFold(slug, "actions/github-script") {
+				with, _ := fields["with"].(map[string]any)
+				for key, value := range with {
+					if strings.EqualFold(key, "script") && strings.Contains(fmt.Sprint(value), "${{") {
+						return fmt.Errorf("job %q must pass GitHub script expressions through env", name)
+					}
+				}
+			}
+		}
+		lowered.steps = append(lowered.steps, step{fields: fields, typed: input, render: render})
 	}
 	return job.Insert(name, slot.Before, lowered)
 }
