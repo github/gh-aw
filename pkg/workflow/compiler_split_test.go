@@ -63,6 +63,37 @@ func TestSplitDecisionSurvivesLockChange(t *testing.T) {
 	require.Equal(t, header.SplitMetadata, metadata.SplitMetadata)
 }
 
+func TestSplitFrontmatterOverridesLock(t *testing.T) {
+	t.Chdir(t.TempDir())
+	lock := compileSplitFixture(t, "v1.0.0", "  workflow_dispatch:", "", "Run.")
+	for _, tc := range []struct {
+		name, value string
+		wantSplit   bool
+	}{
+		{name: "enabled", value: "true", wantSplit: true},
+		{name: "disabled", value: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile("doctor.lock.yml", lock, 0o600))
+			require.NoError(t, os.WriteFile("doctor.md", []byte("---\nsplit: "+tc.value+"\non: workflow_dispatch\nengine: copilot\n---\nRun.\n"), 0o600))
+			c := NewFileCompiler(CompilerOptions{Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+			data, err := c.ParseWorkflowFile("doctor.md")
+			require.NoError(t, err)
+			require.Equal(t, tc.wantSplit, data.Prompt.InlinedImportsForced)
+			rendered, err := c.CompileToYAML(data, "doctor.md")
+			require.NoError(t, err)
+			header, err := ReadLockMetadataHeader(strings.NewReader(rendered))
+			require.NoError(t, err)
+			if tc.wantSplit {
+				require.NotNil(t, header)
+				require.NotNil(t, header.SplitMetadata)
+			} else if header != nil {
+				require.Nil(t, header.SplitMetadata)
+			}
+		})
+	}
+}
+
 func TestSplitFleet(t *testing.T) {
 	const events = "  push:\n    branches: [main]\n  workflow_dispatch:"
 	callee := compileSplitFixture(t, "v1.0.0", events, "", "Private instructions.")

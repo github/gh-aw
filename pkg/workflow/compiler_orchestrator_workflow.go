@@ -180,13 +180,13 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
 	}
-	if parsedFrontmatter.Split != nil {
-		c.split = *parsedFrontmatter.Split
-	}
 	imports := engineSetup.importsResult.Frontmatters
 	workflowPolicy, err := resolveWorkflowPolicy(frontmatter, imports)
 	if err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	if workflowPolicy.AuthoredSplit != nil {
+		c.split = *workflowPolicy.AuthoredSplit
 	}
 	prompt, err := decodePromptConfig(frontmatter["inlined-imports"])
 	if err != nil {
