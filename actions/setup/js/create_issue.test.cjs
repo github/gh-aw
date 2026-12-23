@@ -619,8 +619,8 @@ describe("create_issue", () => {
     it("matches and reports the exact sanitized labels sent to GitHub", async () => {
       const handler = await main({ allowed_labels: ["@bot", "-triage"] });
       const result = await handler({ title: "Report", labels: ["@<bot", "-triage", "deploy"] });
-      expect(result.labels).toEqual(["@bot", "-triage"]);
-      expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ labels: result.labels }));
+      expect(result.labelsAdded).toEqual(["@bot", "-triage"]);
+      expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ labels: result.labelsAdded }));
     });
 
     it("keeps only workflow labels for an explicit empty allowlist", async () => {

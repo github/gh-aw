@@ -3785,8 +3785,8 @@ describe("create_pull_request - configured reviewers", () => {
     const handler = await main({ labels: ["automation"], allowed_labels: ["R&D"], allow_empty: true });
     const result = await handler({ title: "Test PR", body: "Test body", labels: ["R&D", "deploy"] }, {});
     expect(result.success).toBe(true);
-    expect(result.labels).toEqual(["automation", "R&D"]);
-    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ labels: result.labels }));
+    expect(result.labelsAdded).toEqual(["automation", "R&D"]);
+    expect(global.github.rest.issues.addLabels).toHaveBeenCalledWith(expect.objectContaining({ labels: result.labelsAdded }));
   });
 
   it("should retry addLabels on race condition and warn after all retries exhausted", async () => {
@@ -6168,7 +6168,7 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     // A fallback issue should have been created
     expect(global.github.rest.issues.create).toHaveBeenCalledTimes(1);
     const issueCall = global.github.rest.issues.create.mock.calls[0][0];
-    expect(issueCall.labels).toEqual(["agentic-workflows", "bug"]);
+    expect(issueCall.labels).toEqual(["agentic-workflows"]);
 
     // The body should contain the E003 error message and the actionable fix
     expect(issueCall.body).toContain("E003");
@@ -6246,6 +6246,7 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     expect(result.success).toBe(true);
     expect(result.staged).toBe(true);
     expect(result.execution_trace).toBe("init_flim_stag_done");
+    expect(result.previewInfo.labels).toEqual(["agentic-workflows"]);
     expect(result.fallback_used).toBeUndefined();
     expect(global.github.rest.issues.create).not.toHaveBeenCalled();
     expect(global.github.rest.pulls.create).not.toHaveBeenCalled();

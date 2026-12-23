@@ -5,6 +5,7 @@ const fs = require("fs");
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { matchesSimpleGlob } = require("./glob_pattern_helpers.cjs");
+const { getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 
 /**
  * Load and parse the safe outputs configuration from config.json
@@ -196,6 +197,9 @@ function creationLabels(config, requested, type) {
     return false;
   });
   const labels = [...normalize(defaults), ...agent];
+  if (isPR && getEffectiveDetectionConclusion(process.env.GH_AW_DETECTION_CONCLUSION, process.env.GH_AW_DETECTION_REASON) === "warning" && !labels.includes("agentic-threat-detected")) {
+    labels.push("agentic-threat-detected");
+  }
   return isPR ? labels : [...new Set(labels)];
 }
 

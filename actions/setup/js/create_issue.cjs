@@ -1565,7 +1565,7 @@ async function main(config = {}) {
       // Return result with temporary ID mapping info
       return {
         success: true,
-        labels,
+        labelsAdded: labels,
         repo: qualifiedItemRepo,
         number: issue.number,
         url: issue.html_url,

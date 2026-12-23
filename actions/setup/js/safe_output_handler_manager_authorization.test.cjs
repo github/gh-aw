@@ -1397,10 +1397,12 @@ describe("remove_labels authorization-to-execution consistency", () => {
   });
 
   it.each(["create_discussion", "create_pull_request"])("filters protected staged labels without initializing %s", async type => {
+    if (type === "create_pull_request") vi.stubEnv("GH_AW_DETECTION_CONCLUSION", "warning");
     const factory = vi.spyOn(require(`./${type}.cjs`), "main");
     const handlers = await loadHandlers({ [type]: { authorization: requirement, staged: true, labels: ["workflow"], allowed_labels: ["bug"] } });
     const { results } = await processMessages(handlers, [{ type, title: "Report", body: "Summary", labels: ["deploy", "bug"] }]);
-    expect(results[0]).toMatchObject({ success: true, staged: true, result: { previewInfo: { labels: ["workflow", "bug"] } } });
+    const labels = type === "create_pull_request" ? ["workflow", "bug", "agentic-threat-detected"] : ["workflow", "bug"];
+    expect(results[0]).toMatchObject({ success: true, staged: true, result: { previewInfo: { labels } } });
     expect(factory).not.toHaveBeenCalled();
   });
 

@@ -270,6 +270,9 @@ async function handleFallbackToIssue(createIssueHandler, item, qualifiedItemRepo
         url: issueResult.url,
         temporaryId: issueResult.temporaryId,
         body: issueResult.body,
+        labelsAdded: issueResult.labelsAdded,
+        previewInfo: issueResult.previewInfo,
+        staged: issueResult.staged,
         fallback: "issue", // Indicate this was a fallback
       };
     } else {
@@ -720,7 +723,7 @@ async function main(config = {}) {
         repo: qualifiedItemRepo,
         number: discussion.number,
         url: discussion.url,
-        labels: appliedLabels,
+        labelsAdded: appliedLabels,
         temporaryId,
         body,
       };

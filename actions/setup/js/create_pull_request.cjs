@@ -1402,6 +1402,7 @@ async function main(config = {}) {
         trace("flim");
         const errorMessage = getErrorMessage(error);
         core.warning(`Pull request limit exceeded: ${errorMessage}`);
+        const fallbackLabels = mergeFallbackIssueLabels(configFallbackLabels.length > 0 ? configFallbackLabels : envLabels);
 
         // In staged mode, show a preview instead of performing API side effects
         if (isStaged) {
@@ -1413,7 +1414,7 @@ async function main(config = {}) {
 
           await core.summary.addRaw(summaryContent).write();
           core.info("📝 Pull request creation preview written to step summary (file limit exceeded)");
-          return { success: true, staged: true, previewInfo: { labels } };
+          return { success: true, staged: true, previewInfo: { labels: fallbackAsIssue ? fallbackLabels : [] } };
         }
 
         if (!fallbackAsIssue) {
@@ -1425,9 +1426,6 @@ async function main(config = {}) {
         // issue/comment thread and the workflow operator knows exactly how to fix it.
         const rawFallbackTitle = pullRequestItem.title?.trim() || "Agent Output";
         const fallbackTitle = applyTitlePrefix(sanitizeTitle(rawFallbackTitle, titlePrefix), titlePrefix);
-        // Without an allowlist this early fallback historically used only workflow labels.
-        const defaultLabels = config.allowed_labels?.length ? labels : envLabels;
-        const fallbackLabels = mergeFallbackIssueLabels(configFallbackLabels.length > 0 ? configFallbackLabels : defaultLabels);
         const fallbackTemplatePath = getPromptPath("e003_file_limit_fallback.md");
         const fallbackBody = buildFallbackIssueBlocks(fallbackTemplatePath, {
           error_message: errorMessage,
@@ -1904,10 +1902,6 @@ async function main(config = {}) {
       // Prepare the body content
       const body = appendExecutionProvenance(bodyLines.join("\n").trim(), workflowName, runUrl);
 
-      // Add agentic-threat-detected label when threat detection produced a warning
-      if (detectionCaution && !labels.includes("agentic-threat-detected")) {
-        labels.push("agentic-threat-detected");
-      }
       // Use explicitly configured fallback labels when present; otherwise preserve
       // existing behavior by reusing pull request labels for fallback issues.
       const effectiveFallbackLabels = configFallbackLabels.length > 0 ? configFallbackLabels : labels;
@@ -3173,7 +3167,7 @@ async function main(config = {}) {
           success: true,
           number: pullRequest.number,
           url: pullRequest.html_url,
-          labels: appliedLabels,
+          labelsAdded: appliedLabels,
           id: pullRequest.id,
           metadata: { node_id: pullRequest.node_id },
           managedBody: body,
