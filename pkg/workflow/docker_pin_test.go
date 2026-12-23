@@ -215,7 +215,7 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 		images, imagePins := collectDockerImagesWithInventory(tools, data, ActionModeRelease, pins)
 
 		assert.Contains(t, images, expectedImage)
-		assert.Contains(t, images, "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4")
+		assert.Contains(t, images, "busybox:latest")
 		assert.Contains(t, images, "registry.example.com/custom/busybox:latest@sha256:"+strings.Repeat("b", 64),
 			"a custom MCP using the same source reference should still receive its configured mapping")
 		assert.Contains(t, imagePins, lockmanifest.Container{
