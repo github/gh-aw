@@ -21,6 +21,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	}
 	steps, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: "push_ledger_changes"})
+	setup.stepSlots = setup.slotsAt(len(steps))
 	steps = append(steps, setup.steps...)
 	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
@@ -29,7 +30,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	env := ledgerCommentMemoryCredentialEnv(data, commentMemoryLedgerAppTokenStepID)
 	env = append(env, c.ledgerPersistenceStagedEnv(data)...)
 	permissions, concurrency := ledgerPersistencePolicy(data)
-	prepared := ledgerSetup{setupResult: setupResult{steps: steps, requirements: setup.requirements}, tokens: tokens, env: env}
+	prepared := ledgerSetup{setupResult: setupResult{steps: steps, requirements: setup.requirements, stepSlots: setup.stepSlots}, tokens: tokens, env: env}
 	policy := ledgerPolicy{permissions: permissions, concurrency: concurrency}
 	return buildPushLedgerChangesJob(c.references().generated, prepared, ledgerConfig, policy, needs, c.formatFrameworkJobRunsOn(data)), nil
 }
@@ -85,7 +86,7 @@ func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, le
 		Permissions: policy.permissions,
 		Concurrency: policy.concurrency,
 		Needs:       needs,
-		steps:       jobsteps.LegacyText(steps, nil),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:       setup.requirements,
 	}
 }

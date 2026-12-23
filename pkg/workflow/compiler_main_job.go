@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -33,13 +34,6 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
 	steps := setup.steps
-	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
-	// These cannot be set in job-level env: because the runner context is not
-	// available there (only in step-level env: and run: blocks).
-	if data.SafeOutputs != nil {
-		compilerMainJobLog.Print("Adding runtime-paths step for safe-outputs")
-		steps = append(steps, c.generateSetRuntimePathsStep()...)
-	}
 	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
 	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
 	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)
@@ -55,6 +49,9 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	data = result.data
 	agentStart := len(steps)
 	slots := result.stepSlots(agentStart)
+	if data.SafeOutputs != nil {
+		slots = append([]jobsteps.Slot{{Before: agentStart, Steps: []actions.Step{runtimePathsStep()}}}, slots...)
+	}
 	fields := c.compileState.agentTokenFields
 	for i := range fields {
 		fields[i].TokenPosition = result.position(agentStart, fields[i].Offset)

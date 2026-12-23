@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 	"testing"
 
@@ -72,11 +73,14 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 }
 
 func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.prepareSetup(setupStep{
+	setup := c.prepareSetup(setupStep{
 		ref: setupActionRef, destination: destination, env: c.engines.setupJobEnv(data, c.settings.split),
 		enableArtifactClient: enableArtifactClient, traceID: traceID, parentSpanID: parentSpanID,
 		telemetry: resolvedObservability(data),
-	}, nil).steps
+	}, nil)
+	job := &Job{}
+	job.addSetup(setup)
+	return strings.SplitAfter(strings.Join(job.stepFragments(), ""), "\n")
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
@@ -286,4 +290,44 @@ func TestExtractJobSection(t *testing.T) {
 func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, idMap bool) string {
 	entry, _ := dailyAICRepoMemoryEntry(data)
 	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
+}
+
+func renderedSharedStep(step actions.Step) string {
+	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
+	if err != nil {
+		panic(err)
+	}
+	text, err := actions.RenderStep(step, fields)
+	if err != nil {
+		panic(err)
+	}
+	return text
+}
+
+func (c *compilation) generateCredentialsCleanerStep(env map[string]struct{}) []string {
+	return strings.SplitAfter(renderedSharedStep(credentialsCleanerStep(env)), "\n")
+}
+
+func (c *compilation) generateUnifiedArtifactUpload(order *StepOrderTracker, out *strings.Builder, paths []string, prefix string, data *WorkflowData, protected bool) {
+	if len(paths) == 0 {
+		return
+	}
+	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(renderedSharedStep(upload.step("Upload agent artifacts", "agent", paths)))
+}
+
+func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker, out *strings.Builder, data *WorkflowData, prefix string, protected bool) {
+	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
+		return
+	}
+	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data))))
+}
+
+func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {
+	var lines []string
+	for _, step := range checkoutActionsFolder(c.settings.GetActionMode(), c.settings.version, tag, c.getActionPin, actions.StepOptions{}) {
+		lines = append(lines, renderedSharedStep(step))
+	}
+	return lines
 }

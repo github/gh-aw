@@ -42,7 +42,7 @@ func (c *compilation) addGatewayProvenanceJob(jobs *JobManager, data *WorkflowDa
 	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(nil))
 	}
-	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.stepSlots}))
 }
 
 func buildGatewayProvenanceJob(runsOn string, prepared preparedJobSteps) *Job {
@@ -52,7 +52,7 @@ func buildGatewayProvenanceJob(runsOn string, prepared preparedJobSteps) *Job {
 		RunsOn:         runsOn,
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 5,
-		steps:          jobsteps.LegacyText(prepared.steps, nil),
+		steps:          jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},
 		Env: map[string]string{

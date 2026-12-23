@@ -258,7 +258,8 @@ func (c *compilation) generateOTLPMetricsConclusionStep(yaml *strings.Builder, d
 // step-summary generation via generateSummarySteps, safe-outputs/memory/staging artifact uploads,
 // post-steps, the unified artifact upload, token invalidation, dev-mode actions restore,
 // and step-order validation.
-func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
+func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
+	data := result.data
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
 	generateEnclaveDiagnosticsCollect(yaml, data)
 
@@ -358,8 +359,13 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	behaviorEngine, protectedSessionCapture := engine.(*BehaviorDefinedEngine)
 	protectedSessionCapture = protectedSessionCapture && behaviorEngine.protectedSessionCaptureEnabled()
 	c.generateContinuationEvidenceStep(yaml, data, protectedSessionCapture)
-	c.generateAgentOutputFallbackUpload(order, yaml, data, agentArtifactPrefix, protectedSessionCapture)
-	c.generateUnifiedArtifactUpload(order, yaml, artifactPaths, agentArtifactPrefix, data, protectedSessionCapture)
+	upload := agentUpload{order: order, pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)}
+	if (data.SafeOutputs != nil && !data.SafeOutputs.AutoInjectedCreateIssue) || c.adaptiveRoutingActive(data) {
+		result.insert(yaml, "fallback-upload", upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data)))
+	}
+	if len(artifactPaths) != 0 {
+		result.insert(yaml, "agent-upload", upload.step("Upload agent artifacts", "agent", artifactPaths))
+	}
 
 	// In dev mode the setup action is referenced via a local path (./actions/setup), so its files
 	// live in the workspace. When a checkout: entry targets an external repository without a path

@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -143,7 +144,7 @@ func getGitIdentityEnvVars() map[string]string {
 	}
 }
 
-// generateCredentialsCleanerStep generates a single "Clean credentials" step that removes
+// credentialsCleanerStep generates a single "Clean credentials" step that removes
 // git credentials from .git/config and, when known credential-leaking actions were
 // detected (envVars non-empty), also removes cloud-provider / registry credentials.
 //
@@ -151,27 +152,17 @@ func getGitIdentityEnvVars() map[string]string {
 // When envVars is non-empty the env block is included and both scripts are run in sequence.
 //
 // Cleanup and its postcondition fail closed. With no checkout, both scripts are no-ops.
-func (c *compilation) generateCredentialsCleanerStep(envVars map[string]struct{}) []string {
-	lines := []string{
-		"      - name: Clean credentials\n",
-	}
-
+func credentialsCleanerStep(envVars map[string]struct{}) actions.RunStep {
+	step := actions.RunStep{Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials.sh\"\n"}
+	step.Name = "Clean credentials"
 	if len(envVars) > 0 {
-		lines = append(lines, "        env:\n")
-		// Emit env vars in a stable, deterministic order (knownCredentialLeakingActions order)
 		for _, known := range knownCredentialLeakingActions {
 			if setutil.Contains(envVars, known.envVar) {
-				lines = append(lines, fmt.Sprintf("          %s: \"true\"\n", known.envVar))
+				step.SetEnv(known.envVar, actions.Literal("true"))
 			}
 		}
+		step.Run += "bash \"${RUNNER_TEMP}/gh-aw/actions/clean_known_action_credentials.sh\"\n"
 	}
-	lines = append(lines,
-		"        run: |\n",
-		"          bash \"${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials.sh\"\n",
-	)
-	if len(envVars) > 0 {
-		lines = append(lines, "          bash \"${RUNNER_TEMP}/gh-aw/actions/clean_known_action_credentials.sh\"\n")
-	}
-	lines = append(lines, "          bash \"${RUNNER_TEMP}/gh-aw/actions/verify_git_credentials.sh\"\n")
-	return lines
+	step.Run += "bash \"${RUNNER_TEMP}/gh-aw/actions/verify_git_credentials.sh\"\n"
+	return step
 }

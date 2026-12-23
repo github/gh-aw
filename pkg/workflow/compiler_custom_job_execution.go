@@ -156,7 +156,8 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		result.stepSlots = []jobsteps.Slot{{Before: len(result.steps), Steps: []actions.Step{host}}}
 		var scaffold []string
 		addScaffold := func(setup setupResult, lines []string) {
-			if len(setup.steps) > 0 {
+			if len(setup.stepSlots) > 0 {
+				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
 				result.setup = setup.requirements
 				scaffold = append(scaffold, setup.steps...)
 			}
@@ -169,7 +170,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		hasSetupAction := false
 		if hasRestoreMemory {
 			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.appTokens, restoreMemCfg, jobName, data)
-			hasSetupAction = len(memorySetup.steps) > 0
+			hasSetupAction = len(memorySetup.stepSlots) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {
 				result.storage.drive = PermissionRead

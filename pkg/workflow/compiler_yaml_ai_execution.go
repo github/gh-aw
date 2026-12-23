@@ -581,10 +581,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if err != nil {
 		return nil, "", err
 	}
-	credentialsCleanerSteps := c.generateCredentialsCleanerStep(cleanup)
-	for _, line := range credentialsCleanerSteps {
-		yaml.WriteString(line)
-	}
+	result.insert(yaml, "clean-credentials", credentialsCleanerStep(cleanup))
 
 	// Emit an audit step after credentials have been cleaned but before the agent begins
 	// execution. This captures a file listing of agent-related directories so the final

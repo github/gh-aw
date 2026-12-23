@@ -99,7 +99,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), nil),
+		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), &jobsteps.Legacy{Slots: setup.slots}),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}
@@ -113,7 +113,7 @@ type stateJobSetup struct {
 
 func (c *compilation) prepareStateSetup(data *WorkflowData, job string) stateJobSetup {
 	result := c.workflowSetup(c.engines, data, jobSetup{jobName: job, traceFrom: constants.ActivationJobName})
-	return stateJobSetup{setupResult: result, hasRef: len(result.steps) > 0, dev: c.settings.GetActionMode().IsDev()}
+	return stateJobSetup{setupResult: result, hasRef: len(result.stepSlots) > 0, dev: c.settings.GetActionMode().IsDev()}
 }
 
 func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) stateJobSetup {

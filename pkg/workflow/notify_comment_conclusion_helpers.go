@@ -113,7 +113,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
 	}
-	return preparedJobSteps{steps: append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data, routes)...), setup: setup.requirements}
+	return preparedJobSteps{steps: append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data, routes)...), setup: setup.requirements, stepSlots: setup.stepSlots}
 }
 
 func (c *compilation) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {

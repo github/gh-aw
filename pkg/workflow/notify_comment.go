@@ -155,7 +155,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
 	job := &Job{Outputs: map[string]string{}, Env: memory.jobEnv}
 	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
-	job.steps = jobsteps.LegacyText(prepared.steps, nil)
+	job.steps = jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots})
 	job.setup = prepared.setup
 	job.steps.Append(jobsteps.LegacyText(c.buildWorkQueueTerminationStep(&job.appTokens, data), nil))
 	job.steps.Append(jobsteps.LegacyText(c.buildConclusionWorkQueueSummaryStep(data), nil))

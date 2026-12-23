@@ -2,56 +2,36 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"path"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
-var compilerYamlArtifactsLog = logger.New("workflow:compiler_yaml_artifacts")
+type agentUpload struct {
+	order       *StepOrderTracker
+	pin, prefix string
+	condition   actions.Context
+}
 
-// generateUnifiedArtifactUpload generates a single step that uploads all agent job artifacts
-// This consolidates multiple individual upload steps into one, improving workflow readability
-// and reliability. The step always runs (even on cancellation) and ignores missing files.
-// Uploads require successful built-in and custom secret redaction.
-// prefix is prepended to the artifact name to avoid clashes in workflow_call context.
-func (c *compilation) generateUnifiedArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, paths []string, prefix string, data *WorkflowData, protectedSessionCapture bool) {
-	if len(paths) == 0 {
-		compilerYamlArtifactsLog.Print("No paths to upload, skipping unified artifact upload")
-		return
-	}
-
-	compilerYamlArtifactsLog.Printf("Generating unified artifact upload with %d paths", len(paths))
-
-	artifactName := prefix + "agent"
-
-	// Record the unified upload so the step-order validator can verify it comes after
-	// secret redaction, covering all collected paths in a single check.
-	order.RecordArtifactUpload("Upload agent artifacts", paths)
-
-	yaml.WriteString("      - name: Upload agent artifacts\n")
-	condition := "always() && " + secretRedactionSuccessCondition(data)
-	condition += " && steps.validate_final_recovery_envelopes.outcome == 'success'"
-	if protectedSessionCapture {
+func agentUploadCondition(redaction string, protected bool) actions.Context {
+	condition := "always() && " + redaction + " && steps.validate_final_recovery_envelopes.outcome == 'success'"
+	if protected {
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
-	yaml.WriteString("        if: " + condition + "\n")
-	yaml.WriteString("        continue-on-error: true\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/upload-artifact") + "\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          name: " + artifactName + "\n")
+	return actions.Context(condition)
+}
 
-	// Write paths as multi-line YAML string
-	yaml.WriteString("          path: |\n")
-	for _, path := range paths {
-		yaml.WriteString("            " + path + "\n")
-	}
-
-	yaml.WriteString("          if-no-files-found: ignore\n")
-
-	compilerYamlArtifactsLog.Printf("Generated unified artifact upload step with %d paths", len(paths))
+func (upload agentUpload) step(name, artifact string, paths []string) actions.ActionStep {
+	upload.order.RecordArtifactUpload(name, paths)
+	step := actions.ActionStep{Uses: upload.pin}
+	step.Name, step.If, step.ContinueOnError = name, upload.condition, actions.Boolean(true)
+	step.SetWith("name", actions.Literal(upload.prefix+artifact))
+	step.SetWith("path", actions.Literal(strings.Join(paths, "\n")+"\n"))
+	step.SetWith("if-no-files-found", actions.Literal("ignore"))
+	return step
 }
 
 func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
@@ -105,19 +85,7 @@ func recoveryArtifactScanRoots(paths []string) []string {
 	return roots
 }
 
-// generateAgentOutputFallbackUpload generates a small, dedicated artifact upload containing
-// processed agent output, accounting evidence, and routing verdict recovery signals. These
-// files are also part of the unified "agent" artifact (or derived from it), but that artifact
-// is large and its upload is best-effort (continue-on-error). When the upload times out,
-// downstream jobs cannot download the agent artifact and safe outputs or routing observations
-// are dropped or misclassified. Uploading the small payload separately gives those jobs a
-// reliable fallback source.
-// prefix is prepended to the artifact name to avoid clashes in workflow_call context.
-func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, prefix string, protectedSessionCapture bool) {
-	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
-		return
-	}
-
+func (upload agentUpload) fallback(firewall, arcDind bool) actions.ActionStep {
 	paths := []string{
 		constants.TmpGhAwDirSlash + constants.AgentOutputFilename.String(),
 		constants.TmpGhAwDirSlash + constants.SafeOutputsFilename.String(),
@@ -142,34 +110,15 @@ func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker,
 		path.Join(constants.AWFAuditDir.String(), "api-proxy-logs/adaptive-selection.jsonl"),
 		path.Join(constants.AWFAuditDir.String(), "api-proxy-logs/agent-runtime/host-outcome.json"),
 	}
-	if workflowFirewallEnabled(data) {
+	if firewall {
 		paths = append(paths, constants.AWFResolvedConfigFilePath.String())
 	}
 
-	if isArcDindTopology(data) {
+	if arcDind {
 		paths = rewriteTmpGhAwPathsForArcDind(paths)
 	}
 
-	order.RecordArtifactUpload("Upload agent output fallback artifact", paths)
-
-	yaml.WriteString("      # Small dedicated copy of the agent output so safe-output processing\n")
-	yaml.WriteString("      # survives a failed or timed-out upload of the larger agent artifact\n")
-	yaml.WriteString("      - name: Upload agent output fallback artifact\n")
-	condition := "always() && " + secretRedactionSuccessCondition(data)
-	condition += " && steps.validate_final_recovery_envelopes.outcome == 'success'"
-	if protectedSessionCapture {
-		condition += " && steps.parse_agent_logs.outcome == 'success'"
-	}
-	yaml.WriteString("        if: " + condition + "\n")
-	yaml.WriteString("        continue-on-error: true\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/upload-artifact") + "\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          name: " + prefix + constants.AgentOutputFallbackArtifactName.String() + "\n")
-	yaml.WriteString("          path: |\n")
-	for _, path := range paths {
-		yaml.WriteString("            " + path + "\n")
-	}
-	yaml.WriteString("          if-no-files-found: ignore\n")
-
-	compilerYamlArtifactsLog.Print("Generated agent output fallback artifact upload step")
+	step := upload.step("Upload agent output fallback artifact", constants.AgentOutputFallbackArtifactName.String(), paths)
+	step.Comment = "Small dedicated copy of the agent output so safe-output processing\nsurvives a failed or timed-out upload of the larger agent artifact"
+	return step
 }

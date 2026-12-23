@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -59,6 +60,10 @@ type agentInsertion struct {
 	name   string
 	offset int
 	steps  jobsteps.List
+}
+
+func (result *agentResult) insert(yaml *strings.Builder, name string, step actions.Step) {
+	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
 }
 
 func (result *agentResult) position(start, offset int) jobsteps.TokenPosition {
@@ -157,7 +162,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 5: Artifact collection, log parsing, upload, and cleanup
 	compilerYamlLog.Printf("Main job steps generation complete for workflow: %s", data.DisplayName)
-	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, data, agent.engine, artifactPaths, logFileFull, checkoutMgr)
+	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
 	if err != nil {
 		return nil, err
 	}

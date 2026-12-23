@@ -91,7 +91,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 		"          TMP: ${{ runner.temp }}\n",
 		"          TEMP: ${{ runner.temp }}\n",
 	}
-	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", stepEnv)
+	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", []string{"HOME", "TMPDIR", "TMP", "TEMP"})
 	setup.steps = buildReportExperimentsSteps(c.references().generated, data, setup.steps, stepEnv)
 	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, env))
 }
@@ -107,7 +107,7 @@ func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string,
 		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
-		steps:                     jobsteps.LegacyText(setup.steps, nil),
+		steps:                     jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:                     setup.requirements,
 		experimentsBrokerReporter: true,
 	}

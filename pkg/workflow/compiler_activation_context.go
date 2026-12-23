@@ -25,6 +25,7 @@ type activationJobBuildContext struct {
 	steps                  []string
 	setup                  setupRequirements
 	runInfoSlot            jobsteps.Slot
+	setupSlots             []jobsteps.Slot
 	preStepsSlot           jobsteps.Slot
 	contentSlot            jobsteps.Slot
 	outputs                map[string]string
@@ -148,6 +149,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 		request.artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
 	setup := c.workflowSetup(ctx.inputs.engineBinding, ctx.data, request)
+	ctx.setupSlots = setup.slotsAt(len(ctx.steps))
 	ctx.steps = append(ctx.steps, setup.steps...)
 	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"

@@ -454,7 +454,7 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 	if authorizationRequired {
 		setup := c.buildSafeOutputsSetupSteps(engines, data)
-		slots = preStepsAt(len(steps) + len(setup.steps))
+		slots = append(setup.slotsAt(len(steps)), preStepsAt(len(steps)+len(setup.steps))...)
 		steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
 		prepared.setup = setup.requirements
 	}
