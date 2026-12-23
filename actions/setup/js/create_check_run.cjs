@@ -8,6 +8,8 @@
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
 const { isStagedMode, resolveTarget } = require("./safe_output_helpers.cjs");
+const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
+const { routerSnapshot } = require("./pr_review_snapshot.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
@@ -177,8 +179,9 @@ async function main(config = {}) {
             core.error(msg);
             return { success: false, error: msg };
           }
-          const issue = context.payload?.issue;
-          const eventNumber = eventPr?.number ?? (issue?.pull_request ? issue.number : null);
+          const { eventPayload } = resolveInvocationContext(context);
+          const issue = eventPayload?.issue;
+          const eventNumber = eventPayload?.pull_request?.number ?? (issue?.pull_request ? issue.number : null);
           const isRunPr = Array.isArray(runPrs) && runPrs.some(pr => pr?.number != null && Number(pr.number) === Number(resolvedPrNumber));
           useEventRevision = isRunPr || (eventNumber != null && Number(eventNumber) === Number(resolvedPrNumber));
           if (!useEventRevision) {
@@ -201,7 +204,12 @@ async function main(config = {}) {
     if (!isStaged && useEventRevision) {
       let source = "captured_pull_request_head";
       headSha = eventPr?.head?.sha;
-      if (context.eventName === "workflow_run") {
+      if (context.eventName === "workflow_dispatch") {
+        // Dispatch inputs identify the target, but only the router can attest its revision.
+        const snapshot = routerSnapshot(context);
+        headSha = snapshot?.number === Number(resolvedPrNumber) ? snapshot.head.sha : "";
+        source = "captured_router_snapshot";
+      } else if (context.eventName === "workflow_run") {
         headSha = context.payload?.workflow_run?.head_sha;
         source = "captured_workflow_run_head";
       } else if (context.eventName === "pull_request_review") {

@@ -298,6 +298,38 @@ describe("create_check_run", () => {
         expect(capturedParams.head_sha).toBe("analyzed-sha-99");
       });
 
+      it.each([
+        ["github-actions[bot]", true, true],
+        ["github-actions[bot]", false, false],
+        ["user", true, false],
+      ])("requires a trusted routed PR snapshot (actor %s, snapshot %s)", async (actor, hasSnapshot, publish) => {
+        const sha = "a".repeat(40);
+        mockContext.eventName = "workflow_dispatch";
+        mockContext.actor = actor;
+        mockContext.payload = {
+          sender: { type: "Bot" },
+          inputs: {
+            aw_context: JSON.stringify({
+              event_type: "pull_request",
+              item_type: "pull_request",
+              item_number: 99,
+              repo: "test-owner/test-repo",
+              trigger_label: "review",
+              pr_head_sha: sha,
+              pr_snapshot: hasSnapshot ? { state: "open", head_sha: sha, base_sha: "b".repeat(40) } : undefined,
+            }),
+          },
+        };
+        mockGithub.rest.pulls = { get: async () => ({ data: { head: { sha: "new-head" } } }) };
+        const published = [];
+        mockGithub.rest.checks.create = makeChecksCreate(p => published.push(p.head_sha));
+        const { main } = require("./create_check_run.cjs");
+        const handler = await main({ target: "triggering" });
+        const result = await handler({ conclusion: "success", title: "T", summary: "S" }, {});
+        expect(result.success).toBe(publish);
+        expect(published).toEqual(publish ? [sha] : []);
+      });
+
       it("binds workflow_run checks to the associated run head", async () => {
         process.env.GH_AW_HEAD_SHA = "run-sha";
         mockContext.eventName = "workflow_run";

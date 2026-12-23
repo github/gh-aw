@@ -1382,7 +1382,7 @@ The `target` field controls which pull request the check run is attached to:
 
 For a target matching the triggering PR, the handler uses the event-captured head SHA (or the reviewed commit for review events). A later push leaves the check on the earlier commit, so the new head needs another run. A missing captured SHA fails closed. For `workflow_run`, every configured target fails closed if the PR association is missing. Otherwise, non-triggering targets use the current API head and are not bound to an analyzed revision. Checks with a PR target or a PR event payload fail closed when `checkout.pull-request-floating-head` is enabled because the selected checkout SHA is not available to the handler.
 
-An issue comment on a PR identifies the PR but not a revision, so a check targeting that PR is not published.
+For a centrally dispatched PR target, the handler requires a matching trusted router snapshot. An issue comment on a PR identifies the PR but not a revision, so a check targeting that PR is not published.
 
 When `target` is configured, the compiled workflow automatically adds the `pull-requests: read` permission required for PR head SHA resolution.
 
