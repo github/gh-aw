@@ -3,8 +3,9 @@ window.CracktroDeck.slide({
   scope: true,
   build: ({ deckChildren, endGroup, h, letters, resetIndex, sfx, startGroup, svgElement }) => {
     // Adaptive routing: the router hands a workflow its top three models, then each run, one column each, goes to one of them.
-    // Every run is judged and updates that model's success rate. The workflow starts on the router's first pick, tries the
-    // cheapest back to back and switches once it keeps passing; when that model fails, it tries the next cheapest, which
+    // Every run is graded and updates that model's success rate; failures with outside causes are excused. The workflow
+    // starts on the router's first pick, tries the cheapest back to back and switches once it keeps passing; when that
+    // model fails, it tries the next cheapest, which
     // takes over the same way. Below, the running total cost against always using the router's first pick. All illustrative.
     resetIndex();
     // the router's top three for this workflow, in its order; static routing always uses the first. cost is per run, in $
@@ -456,7 +457,7 @@ window.CracktroDeck.slide({
         },
       },
       notes:
-        "What: With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The workflow starts on the router's first pick and tries a cheaper pick on back-to-back runs, which takes over once its record, weighed against its price, earns it. When the model in use fails, another pick (here the next cheapest) gets tried the same way and takes over once it keeps passing, so the workflow keeps saving without repeating the failure. The chart compares total cost with always using the router's first pick. Models, efforts, prices, simplified success rates, trial lengths and runs are illustrative.\nWhy: The router is right on average, but one workflow may succeed on a cheaper model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
+        "What: With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is graded and updates that model's success rate on this workflow: a pass counts only if it really completed the task, and a failure counts against the model only when its run records (such as hitting a call or credit limit) or the routing judge show it was within the model's control. Failures with outside causes are excused, and runs the judge cannot settle stay uncounted. The workflow starts on the router's first pick and tries a cheaper pick on back-to-back runs, which takes over once its record, weighed against its price, earns it. When the model in use fails, another pick (here the next cheapest) gets tried the same way and takes over once it keeps passing, so the workflow keeps saving without repeating the failure. The chart compares total cost with always using the router's first pick. Models, efforts, prices, simplified success rates, trial lengths and runs are illustrative.\nWhy: The router is right on average, but one workflow may succeed on a cheaper model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
       enter(dir) {
         // forward: from the start, once the slide has slid in; back from the next slide: the outcome. Times use the deck's
         // slide clock, which tick also gets, so a tour parked and resumed keeps the story where it was
