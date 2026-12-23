@@ -101,12 +101,16 @@ function usesEventRevision() {
  * Issue comments have no historical PR head SHA. They authorize latest-head
  * execution, not approval of a revision. PR update timestamps also advance
  * for unrelated activity such as the router's own status comment.
+ * A recheck repeats the validation without repeating its warnings.
  */
-function validateCommentContext(commentTime, pullRequest) {
+function validateCommentContext(commentTime, pullRequest, recheck) {
   const commandTime = typeof commentTime === "string" ? Date.parse(commentTime) : NaN;
   const updateTime = typeof pullRequest.updated_at === "string" ? Date.parse(pullRequest.updated_at) : NaN;
   if (!Number.isFinite(commandTime) || !Number.isFinite(updateTime)) {
     throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: comment freshness metadata is missing or invalid; rerun from a PR event or disable PR checkout`);
+  }
+  if (recheck) {
+    return;
   }
   if (updateTime > commandTime) {
     core.warning("PR was updated after the triggering comment; selecting the current head, not an approved revision.");
@@ -114,7 +118,11 @@ function validateCommentContext(commentTime, pullRequest) {
   core.warning("Issue comments select the current PR head; they do not prove approval of that revision.");
 }
 
-async function resolvePRHeadSha(pullRequest, awContext) {
+/**
+ * Resolves the PR head SHA to check out. Pass `recheck: true` when resolving
+ * again after the fetch, so the selection warnings are logged once.
+ */
+async function resolvePRHeadSha(pullRequest, awContext, { recheck = false } = {}) {
   let expectedSha;
   if (allowsFloatingHead()) {
     expectedSha = pullRequest.head?.sha;
@@ -129,7 +137,7 @@ async function resolvePRHeadSha(pullRequest, awContext) {
       throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: missing or invalid review comment commit SHA; trigger a new review comment event`);
     }
   } else if (context.eventName === "issue_comment") {
-    validateCommentContext(context.payload.comment?.updated_at ?? context.payload.comment?.created_at, pullRequest);
+    validateCommentContext(context.payload.comment?.updated_at ?? context.payload.comment?.created_at, pullRequest, recheck);
   } else if (context.eventName === "workflow_dispatch") {
     const routerActor = context.actor || context.payload.sender?.login || process.env.GITHUB_ACTOR;
     const commandName = typeof awContext?.command_name === "string" ? awContext.command_name.trim() : "";
@@ -160,13 +168,13 @@ async function resolvePRHeadSha(pullRequest, awContext) {
         throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: pull request is closed; trigger a new PR event`);
       }
       expectedSha = undefined;
-      validateCommentContext(awContext.comment_updated_at, pullRequest);
+      validateCommentContext(awContext.comment_updated_at, pullRequest, recheck);
     } else if (hasCommandOrLabel) {
       throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: command/label dispatch has no immutable PR revision context; trigger a new PR event through the current router`);
     } else {
       expectedSha = undefined;
     }
-    if (!hasCommandOrLabel) {
+    if (!hasCommandOrLabel && !recheck) {
       core.warning("Manual PR dispatch selects the current head, not an approved revision.");
     }
   } else {
@@ -785,7 +793,7 @@ async function main() {
       await fetchPRHead([`+${expectedSha}:${PR_HEAD_BASE_REF}`, ...prFetchArgs]);
       if (!usesEventRevision()) {
         const currentDetails = await fetchPRDetails(prNumber);
-        const currentSha = await resolvePRHeadSha(currentDetails.pullRequest, workflowDispatchAwContext);
+        const currentSha = await resolvePRHeadSha(currentDetails.pullRequest, workflowDispatchAwContext, { recheck: true });
         if (currentSha !== expectedSha) {
           throw new Error(`${ERR_PERMISSION}: Refusing PR checkout: PR head changed while fetching the triggering revision; trigger a new event for the current revision`);
         }

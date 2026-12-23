@@ -65,7 +65,8 @@ func TestFormalRS05a_CheckoutGateConjunctionAllPass(t *testing.T) {
 	assertRS05aCheckoutSucceeded(t, result)
 	assertRS05aFetchedHeadSha(t, result, 123)
 	assert.Len(t, result.PermissionCalls, 1, "RS-05a actor trust gate must run before checkout")
-	assert.Empty(t, result.Warnings, "RS-05a all-pass case must not emit warnings")
+	assert.Equal(t, []string{"Manual PR dispatch selects the current head, not an approved revision."}, result.Warnings,
+		"RS-05a manual dispatch must warn once that it selects the current head")
 }
 
 func TestFormalRS05a_RepoScopeMismatchBlocksCheckout(t *testing.T) {
