@@ -202,6 +202,25 @@ function writesProhibited(work) {
   return plainObject(contract) && (contract.kind === "none" || contract.no_writes === true);
 }
 
+/**
+ * Requires an effect target to match a selector of the Work payload's effect_contract.targets, when it declares them:
+ * the target must carry every field of the selector with the same value.
+ * @param {Record<string, string | undefined>} env @param {unknown} work @param {unknown} resource
+ */
+function assertContractTarget(env, work, resource) {
+  const contract = plainObject(work) ? work.effect_contract : undefined;
+  if (!plainObject(contract) || !has(contract, "targets")) return;
+  const { targets } = contract;
+  if (!Array.isArray(targets) || targets.length < 1 || targets.length > 128) {
+    throw queueError("claim_scope_invalid", SCOPE_PREFIX + "Work effect_contract targets must list 1 to 128 effect resource selectors", BARE);
+  }
+  const { validateEffectResource } = require("./work_queue_effects.cjs");
+  const selectors = targets.map(target => validateEffectResource(env, target));
+  if (!plainObject(resource) || !selectors.some(selector => Object.keys(selector).every(field => resource[field] === selector[field]))) {
+    throw queueError("claim_scope_invalid", SCOPE_PREFIX + "effect target lies outside the Work effect_contract targets", BARE);
+  }
+}
+
 /** The decision of assertClaimAuthorized on a proof for handle. @param {Record_} proof @param {string} handle */
 function checkClaimProof(proof, handle) {
   const suppressed = proof.suppressed === true;
@@ -379,6 +398,7 @@ class ClaimExecution {
       }
       if (writesProhibited(assignmentMember(this.assignment).work)) throw queueError("claim_scope_invalid", SCOPE_PREFIX + "Work effect_contract prohibits resource writes", BARE);
       if (!hasResource) throw queueError("claim_scope_invalid", SCOPE_PREFIX + "resource effects require an independently resolved target", BARE);
+      assertContractTarget(this.runtime.env, assignmentMember(this.assignment).work, resource);
     }
     const proof = await this.prove(normalized, resource, hasResource, requireCompletion);
     try {
@@ -742,6 +762,7 @@ function failureNote(runtime, request) {
 }
 
 module.exports = {
+  assertContractTarget,
   ClaimDeniedError,
   ClaimExecution,
   queueEnabled,

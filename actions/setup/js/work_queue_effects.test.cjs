@@ -633,6 +633,34 @@ describe("work_queue_effects REST gate", () => {
       if (code !== "") expect(errorCode(error)).toBe(code);
     }, options);
   });
+
+  describe("Work effect_contract targets", () => {
+    const comment = { names: ["rest", "issues", "createComment"], url: "/repos/owner/repo/issues/7/comments", params: { owner: "owner", repo: "repo", issue_number: 7 }, body: { body: "x" } };
+    const selector = { repository: SCENARIO_REPOSITORY, repository_id: "1", kind: "pull_request", number: "7" };
+    /** @param {any} x @param {unknown} targets @param {Record<string, any>} call */
+    const boundGate = (x, targets, call) => {
+      const [member] = x.assignment.claims;
+      const assignment = { ...x.assignment, claims: [{ ...member, work: { ...member.work, effect_contract: { version: 1, targets } } }] };
+      return effects.effectGate(x.runtime, { assignment, protocol: "rest", method: "POST", ...call });
+    };
+
+    it("allows a write to the bound Pull Request", async () => {
+      await inClaimExecution(async x => {
+        expect((await boundGate(x, [selector], comment)).targets).toEqual([pull]);
+      }, pullRequest({}));
+    });
+
+    it.each([
+      ["another Pull Request", [{ ...selector, number: "8" }], comment, "effect target lies outside the Work effect_contract targets"],
+      ["a repository-level write", [selector], { names: ["rest", "issues", "createLabel"], url: "/repos/owner/repo/labels", body: { name: "stale" } }, "effect target lies outside the Work effect_contract targets"],
+      ["an empty selector list", [], comment, "Work effect_contract targets must list 1 to 128 effect resource selectors"],
+      ["a non-string selector field", [{ ...selector, number: 7 }], comment, "effect target fields must be closed bounded nonempty identities"],
+    ])("refuses %s", async (_name, targets, call, message) => {
+      await inClaimExecution(async x => {
+        await expect(boundGate(x, targets, call)).rejects.toThrow(message);
+      }, pullRequest({}));
+    });
+  });
 });
 
 // Claim clients call Octokit endpoints and GraphQL through the gate.
