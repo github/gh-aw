@@ -463,10 +463,10 @@ The `cli` package exports many types used across its command implementations. Th
 
 | Constant | Value | Description |
 |----------|-------|-------------|
-| `ZizmorImage` | `"ghcr.io/zizmorcore/zizmor:1.33.1@sha256:d2ad79dd451b9e3d0c9c0ef179609a8e5b8d121185f67640ab8c3b3b1fcb1b41"` | Default image for Zizmor security scanner. |
-| `PoutineImage` | `"ghcr.io/boostsecurityio/poutine:1.1.7@sha256:f1538f8c50d9f87d0906eeff023707f3c806b5afb61cc82ff5328db11a000ce9"` | Default image for Poutine supply-chain scanner. |
+| `ZizmorImage` | `"ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516"` | Default image for Zizmor security scanner. |
+| `PoutineImage` | `"ghcr.io/boostsecurityio/poutine:1.1.7@sha256:14eeef60f4af81a0216c06814904d22ab559ab43634b9fd1c31d922987e05fba"` | Default image for Poutine supply-chain scanner. |
 | `ActionlintImage` | `"rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667"` | Default image for Actionlint workflow linter. |
-| `RunnerGuardImage` | `"ghcr.io/vigilant-llc/runner-guard:3.1.5@sha256:4a233fc0ccc1ede64c0edc9e09edb5b261c73a9cf253811e2f16c7b9d4980e1b"` | Default image for Runner Guard sandbox. |
+| `RunnerGuardImage` | `"ghcr.io/vigilant-llc/runner-guard:3.1.5@sha256:2df426ef96d21f1622e05b21329f26bd263fc46110609cefb6afe43457613ac0"` | Default image for Runner Guard sandbox. |
 
 #### Timeline Event Constants
 
