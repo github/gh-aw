@@ -102,7 +102,9 @@ describe("create_check_run", () => {
       });
 
       const infoCalls = [];
+      const debugCalls = [];
       mockCore.info = msg => infoCalls.push(msg);
+      mockCore.debug = msg => debugCalls.push(msg);
 
       const { main } = require("./create_check_run.cjs");
       const handler = await main({ name: "Test Check", max: 10 });
@@ -110,7 +112,15 @@ describe("create_check_run", () => {
 
       expect(capturedParams.head_sha).toBe(prHeadSha);
       expect(capturedParams.head_sha).not.toBe("merge-commit-sha-xyz789");
-      expect(infoCalls.some(m => m.includes(prHeadSha) && m.includes("pull_request"))).toBe(true);
+      expect(debugCalls).toContain("create_check_run: revision_source=captured_pull_request_head");
+      const diagnostics = [...infoCalls, ...debugCalls].join("\n");
+      expect(diagnostics).not.toContain(prHeadSha);
+      expect(diagnostics).not.toContain("test-owner");
+      expect(diagnostics).not.toContain("test-repo");
+      expect(diagnostics).not.toContain("Test Check");
+      expect(diagnostics).not.toContain("All good");
+      expect(diagnostics).not.toContain("Tests passed.");
+      expect(diagnostics).not.toContain("77313480284");
     });
 
     it("falls back to GITHUB_SHA on push events (no PR payload)", async () => {
@@ -377,6 +387,10 @@ describe("create_check_run", () => {
         process.env.GH_AW_HEAD_SHA = "analyzed-sha-99";
         mockContext.eventName = "pull_request";
         mockContext.payload = { pull_request: { number: 99, head: { sha: "analyzed-sha-99" } } };
+        const debugCalls = [];
+        mockCore.debug = msg => debugCalls.push(msg);
+        const infoCalls = [];
+        mockCore.info = msg => infoCalls.push(msg);
         mockGithub.rest.pulls = {
           get: async ({ pull_number }) => ({
             data: { number: pull_number, head: { sha: "other-pr-sha" } },
@@ -394,6 +408,13 @@ describe("create_check_run", () => {
 
         expect(result.success).toBe(true);
         expect(capturedParams.head_sha).toBe("other-pr-sha");
+        expect(debugCalls).toContain("create_check_run: revision_source=live_pull_request_head");
+        const diagnostics = [...infoCalls, ...debugCalls].join("\n");
+        expect(diagnostics).not.toContain("other-pr-sha");
+        expect(diagnostics).not.toContain("analyzed-sha-99");
+        expect(diagnostics).not.toContain("test-owner");
+        expect(diagnostics).not.toContain("test-repo");
+        expect(diagnostics).not.toContain("99");
       });
 
       it("skips pulls.get API call and returns staged preview when target is set and staged mode is active", async () => {

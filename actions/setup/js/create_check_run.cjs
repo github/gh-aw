@@ -52,7 +52,7 @@ async function main(config = {}) {
     defaultName = `${defaultName} (Result)`;
   }
 
-  core.info(`Create check run configuration: name="${defaultName}", max=${maxCount}${checkRunTarget ? `, target=${checkRunTarget}` : ""}`);
+  core.info(`Create check run configuration: max=${maxCount}, target_configured=${Boolean(checkRunTarget)}`);
   if (configOutputTitle) core.info(`Config output.title fallback set (${configOutputTitle.length} chars)`);
   if (configOutputSummary) core.info(`Config output.summary fallback set (${configOutputSummary.length} chars)`);
 
@@ -117,6 +117,7 @@ async function main(config = {}) {
     let resolvedPrNumber = null;
 
     if (!isStaged && process.env.GH_AW_PULL_REQUEST_FLOATING_HEAD === "true" && (checkRunTarget || context.payload?.pull_request)) {
+      core.debug("create_check_run: revision_unavailable reason=floating_head_checkout");
       const msg = "create_check_run: cannot bind a check run to the analyzed revision with pull-request-floating-head enabled";
       core.error(msg);
       return { success: false, error: msg };
@@ -132,10 +133,11 @@ async function main(config = {}) {
         supportsIssue: false,
       });
       if (!targetResult.success) {
+        core.debug(`create_check_run: target_resolution outcome=${targetResult.shouldFail ? "failed" : "skipped"}`);
         if (targetResult.shouldFail) {
-          core.error(targetResult.error);
+          core.error("create_check_run: target resolution failed");
         } else {
-          core.info(targetResult.error);
+          core.info("create_check_run: target resolution skipped");
         }
         return {
           success: false,
@@ -160,7 +162,8 @@ async function main(config = {}) {
           );
           const currentHeadSha = pullRequest?.head?.sha || "";
           if (!currentHeadSha) {
-            const msg = `create_check_run: pull request #${resolvedPrNumber} has no head SHA`;
+            core.debug("create_check_run: revision_unavailable reason=pr_head_not_available");
+            const msg = "create_check_run: pull request has no head SHA";
             core.error(msg);
             return { success: false, error: msg };
           }
@@ -168,6 +171,7 @@ async function main(config = {}) {
           const workflowRun = context.eventName === "workflow_run" ? context.payload?.workflow_run : null;
           const runPrs = workflowRun?.pull_requests;
           if (context.eventName === "workflow_run" && (!Array.isArray(runPrs) || !runPrs.some(pr => Number.isSafeInteger(pr?.number) && pr.number > 0))) {
+            core.debug("create_check_run: revision_unavailable reason=workflow_run_pr_association_missing");
             const msg = "create_check_run: workflow_run has no trusted pull request association";
             core.error(msg);
             return { success: false, error: msg };
@@ -185,18 +189,29 @@ async function main(config = {}) {
               headSha = eventPr?.head?.sha || "";
             }
             if (!headSha) {
-              const msg = `create_check_run: triggering pull request #${resolvedPrNumber} has no captured head SHA`;
+              core.debug("create_check_run: revision_unavailable reason=trigger_pr_head_not_captured");
+              const msg = "create_check_run: triggering pull request has no captured head SHA";
               core.error(msg);
               return { success: false, error: msg };
             }
+            const revisionSource =
+              isRunPr && !isEventPr
+                ? "captured_workflow_run_head"
+                : context.eventName === "pull_request_review"
+                  ? "captured_review_commit"
+                  : context.eventName === "pull_request_review_comment"
+                    ? "captured_review_comment_commit"
+                    : "captured_pull_request_head";
+            core.debug(`create_check_run: revision_source=${revisionSource}`);
           } else {
             headSha = currentHeadSha;
+            core.debug("create_check_run: revision_source=live_pull_request_head");
           }
-          core.info(`Using PR #${resolvedPrNumber} head SHA ${headSha} (target=${checkRunTarget})`);
         } catch (error) {
           const errorMessage = getErrorMessage(error);
           const msg = `Failed to resolve pull request for create_check_run: ${errorMessage}`;
-          core.error(msg);
+          core.debug("create_check_run: revision_unavailable reason=pr_validation_failed");
+          core.error("Failed to resolve pull request for create_check_run");
           return { success: false, error: msg };
         }
       }
@@ -207,7 +222,11 @@ async function main(config = {}) {
       const prHeadSha = context.payload?.pull_request?.head?.sha;
       headSha = prHeadSha || process.env.GITHUB_SHA || context.sha;
       if (prHeadSha) {
-        core.info(`Using PR head SHA ${prHeadSha} (pull_request event)`);
+        core.debug("create_check_run: revision_source=captured_pull_request_head");
+      } else if (process.env.GITHUB_SHA) {
+        core.debug("create_check_run: revision_source=github_sha");
+      } else {
+        core.debug("create_check_run: revision_source=workflow_context_sha");
       }
     }
 
@@ -236,7 +255,7 @@ async function main(config = {}) {
 
     const checkRunName = defaultName;
 
-    core.info(`Creating check run "${checkRunName}" on ${owner}/${repo}@${headSha} with conclusion=${conclusion}`);
+    core.info(`Creating check run (conclusion=${conclusion})`);
 
     try {
       const output = {
@@ -263,7 +282,7 @@ async function main(config = {}) {
       const checkRunId = response.data.id;
       const checkRunUrl = response.data.html_url;
 
-      core.info(`✓ Created check run "${checkRunName}" #${checkRunId}: ${checkRunUrl}`);
+      core.info("Check run created successfully");
       processedCount++;
 
       return {
@@ -275,7 +294,8 @@ async function main(config = {}) {
       };
     } catch (error) {
       const errorMessage = getErrorMessage(error);
-      core.error(`Failed to create check run "${checkRunName}": ${errorMessage}`);
+      core.debug("create_check_run: publication_failed reason=github_api_error");
+      core.error("Failed to create check run");
       return {
         success: false,
         error: errorMessage,
