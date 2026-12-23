@@ -48,7 +48,7 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	var yaml strings.Builder
 	result := new(agentResult)
 	newJobBuilderCompiler().emitRuntimeSetupSteps(result, &yaml, steps, true)
-	rendered := renderAgentSteps(t, result, yaml.String())
+	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{yaml.String()}, stepSlots: result.generatedSlots(0)}), "")
 	require.Contains(t, rendered, "Ensure Node.js is at daemon-visible path")
 	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))
 }

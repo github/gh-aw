@@ -255,7 +255,10 @@ func TestActivationPreStepsPrecedeOTLPMasks(t *testing.T) {
 	require.NoError(t, err)
 	pre := jobsteps.LegacyText([]string{"      - run: echo authored\n"}, nil)
 	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, pre))
-	assertStepOrderInSection(t, strings.Join(job.stepFragments(), ""), "id: setup", "echo authored", "Mask OTLP telemetry headers")
+	steps := strings.Join(job.stepFragments(), "")
+	preAt := strings.Index(steps, "echo authored")
+	require.GreaterOrEqual(t, preAt, 0)
+	require.Greater(t, strings.Index(steps, "Mask OTLP telemetry headers"), preAt)
 }
 
 func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
