@@ -403,7 +403,9 @@ func TestTopLevelGitHubAppSafeOutputsFallback(t *testing.T) {
 	workflowContent := `---
 on:
   pull_request:
+    types: [opened, synchronize]
   issue_comment:
+    types: [created]
 permissions:
   contents: read
 github-app:
