@@ -58,7 +58,7 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement stateJobPlacement, decisionsData DecisionsInput, evidence evalsEvidence, detection bool) *Job {
 	steps := append(setup.steps, buildEvalsJobSteps(refs, evidence, decisionsData)...)
-	steps = setup.finish(refs, steps)
+	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)})
 	hasEvals := len(decisionsData.Questions()) > 0
 	// Determine job dependencies.
 	// Evals always depends on agent and activation, and additionally on detection when the detection job is enabled.
@@ -99,7 +99,7 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 		Outputs: map[string]string{
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
-		steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.slots}),
+		steps: list,
 		setup: setup.requirements,
 	}
 	if !hasEvals {
@@ -168,7 +168,7 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 		If:          RenderCondition(jobCondition),
 		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
-		steps:       jobsteps.LegacyText(setup.finish(refs, steps), &jobsteps.Legacy{Slots: setup.slots}),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)}),
 		setup:       setup.requirements,
 	}
 

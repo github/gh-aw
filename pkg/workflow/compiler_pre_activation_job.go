@@ -59,15 +59,16 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	}
 
 	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
+	slots := setup.preStepSlots()
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
 
 	placement := c.outputPlacement(data)
 	if activationHooksRequireUbuntuLatestRunner(data) {
 		placement.runsOn = "runs-on: ubuntu-latest"
 	}
-	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
+	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}
 	access := preActivationAccess{permissions: permissions, drive: driveAccess}
 	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
 	job := newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs)

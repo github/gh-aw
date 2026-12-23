@@ -223,11 +223,16 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		}
 	}
 	job.steps.Append(jobsteps.LegacyText(c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken), nil))
-	steps, err := c.appendConclusionUsageSteps(&job.appTokens, nil, data, mainJobName)
+	steps, err := c.appendConclusionUsageSteps(nil, data, mainJobName)
 	if err != nil {
 		return nil, err
 	}
-	job.steps.Append(jobsteps.LegacyText(steps, nil))
+	var slots []jobsteps.Slot
+	if c.settings.GetActionMode().IsScript() {
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
+	}
+	steps = append(steps, c.buildReactionCleanupSteps(&job.appTokens, data)...)
+	job.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}))
 	return job, nil
 }
 
@@ -262,7 +267,7 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 	}), nil
 }
 
-func (c *compilation) appendConclusionUsageSteps(appTokens *appTokenOrigins, steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
+func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
 	gradersEnv, err := graderEnvironment(&data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
@@ -300,10 +305,6 @@ func (c *compilation) appendConclusionUsageSteps(appTokens *appTokenOrigins, ste
 		}
 		steps = append(steps, c.buildConclusionAdmissionStep(data)...)
 	}
-	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
-	}
-	steps = append(steps, c.buildReactionCleanupSteps(appTokens, data)...)
 	return steps, nil
 }
 

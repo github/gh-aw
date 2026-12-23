@@ -84,7 +84,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 
 	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
 
 	cacheMode := ""

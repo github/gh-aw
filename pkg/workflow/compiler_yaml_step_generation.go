@@ -53,25 +53,25 @@ func scriptModeActionsSourcePath() string {
 // the post-step cleanup can always complete.
 //
 // Returns the YAML for the step as a single string (for inclusion in a []string steps slice).
-func (c *compilation) generateRestoreActionsSetupStep() string {
+func (c *compilation) generateRestoreActionsSetupStep() actions.ActionStep {
 	return restoreActionsSetupStep(c.getActionPin("actions/checkout"))
 }
 
-func restoreActionsSetupStep(checkout string) string {
-	compilerYamlStepGenerationLog.Print("Generating restore actions setup step")
-	var step strings.Builder
-	step.WriteString("      - name: Restore actions folder\n")
-	step.WriteString("        if: always()\n")
-	step.WriteString("        uses: " + checkout + "\n")
-	step.WriteString("        with:\n")
-	step.WriteString("          repository: github/gh-aw\n")
-	step.WriteString("          sparse-checkout: |\n")
-	step.WriteString("            actions/setup\n")
-	step.WriteString("          sparse-checkout-cone-mode: true\n")
-	step.WriteString("          fetch-depth: 1\n")
-	step.WriteString("          clean: false\n")
-	step.WriteString("          persist-credentials: false\n")
-	return step.String()
+func restoreActionsSetupStep(checkout string) actions.ActionStep {
+	step := actions.ActionStep{Uses: checkout}
+	step.Name = "Restore actions folder"
+	step.If = actions.Context("always()")
+	step.SetWith("repository", actions.Literal("github/gh-aw"))
+	step.SetWith("sparse-checkout", actions.Literal("actions/setup\n"))
+	step.SetWith("sparse-checkout-cone-mode", actions.Boolean(true))
+	step.SetWith("fetch-depth", actions.Number(1))
+	step.SetWith("clean", actions.Boolean(false))
+	step.SetWith("persist-credentials", actions.Boolean(false))
+	return step
+}
+
+func generatedAt(before int, steps ...actions.Step) jobsteps.Slot {
+	return jobsteps.Slot{Before: before, Steps: steps}
 }
 
 func setupWorkflowEnv(name, workflowID string, split bool) actions.StepOptions {
@@ -319,7 +319,7 @@ fi
 	return step
 }
 
-// generateScriptModeCleanupStep generates a cleanup step for script mode that sends an OTLP
+// scriptModeCleanupStep generates a cleanup step for script mode that sends an OTLP
 // conclusion span and removes /tmp/gh-aw/. This mirrors the post.js post step that runs
 // automatically when using a `uses:` action in dev/release/action mode.
 //
@@ -330,32 +330,29 @@ fi
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
 // Only call this in script mode (c.settings.GetActionMode().IsScript()).
-func (c *compilation) generateScriptModeCleanupStep(data *WorkflowData) string {
-	compilerYamlStepGenerationLog.Print("Generating script-mode cleanup step")
-	var step strings.Builder
-	step.WriteString("      - name: Clean Scripts\n")
-	step.WriteString("        if: always()\n")
-	step.WriteString("        run: |\n")
-	step.WriteString("          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"\n")
-	step.WriteString("        env:\n")
-	step.WriteString("          GH_AW_ACTIONS_SOURCE_DIR: " + scriptModeActionsSourcePath() + "\n")
-	step.WriteString("          INPUT_DESTINATION: " + SetupActionDestination + "\n")
-	step.WriteString("          INPUT_JOB_NAME: ${{ github.job }}\n")
+func (c *compilation) generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
+	step := actions.RunStep{Run: "bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"\n"}
+	step.Name = "Clean Scripts"
+	step.If = actions.Context("always()")
+	step.SetEnv("GH_AW_ACTIONS_SOURCE_DIR", actions.Literal(scriptModeActionsSourcePath()))
+	step.SetEnv("INPUT_DESTINATION", actions.Literal(SetupActionDestination))
+	step.SetEnv("INPUT_JOB_NAME", actions.Literal("${{ github.job }}"))
 	if engineID := ResolveEngineID(data); engineID != "" {
-		writeFormattedYAML(&step, "          GH_AW_INFO_ENGINE_ID: %q\n", engineID)
+		step.SetEnv("GH_AW_INFO_ENGINE_ID", actions.Literal(engineID))
 	}
 	if provider := resolveBYOKGenAIProviderName(data); provider != "" {
-		writeFormattedYAML(&step, "          GH_AW_INFO_GENAI_PROVIDER: %q\n", provider)
+		step.SetEnv("GH_AW_INFO_GENAI_PROVIDER", actions.Literal(provider))
 	}
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
-		writeFormattedYAML(&step, "          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint)
+		step.SetEnv("GH_AW_INFO_GENAI_ENDPOINT", actions.Literal(endpoint))
 	}
-	return step.String()
+	return step
 }
 
-// generateScriptModeCleanupStepWithJobResult appends GH_AW_JOB_RESULT to the
+// scriptModeCleanupStepWithJobResult appends GH_AW_JOB_RESULT to the
 // script-mode cleanup step so jobs that report their own failure status in OTLP
 // receive the final Actions job.status without changing other script-mode jobs.
-func (c *compilation) generateScriptModeCleanupStepWithJobResult(data *WorkflowData) string {
-	return c.generateScriptModeCleanupStep(data) + "          GH_AW_JOB_RESULT: ${{ job.status }}\n"
+func scriptModeCleanupStepWithJobResult(step actions.RunStep) actions.RunStep {
+	step.SetEnv("GH_AW_JOB_RESULT", actions.Literal("${{ job.status }}"))
+	return step
 }

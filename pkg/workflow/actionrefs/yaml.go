@@ -94,16 +94,9 @@ func MapPinnedUsesWithContext(content string, ctx *actionpins.PinContext) (strin
 					line = strings.TrimRight(withoutCommentMarker, " \t")
 				}
 			}
-			if strings.TrimSpace(strings.TrimPrefix(line, "name:")) == "" ||
-				strings.TrimSpace(strings.TrimPrefix(line, "      - name:")) == "" ||
-				strings.TrimSpace(strings.TrimPrefix(line, "        name:")) == "" {
-				if strings.HasPrefix(line, "      - name:") {
-					line = "      - name: \"\""
-				} else if strings.HasPrefix(line, "        name:") {
-					line = "        name: \"\""
-				} else {
-					line = "name: \"\""
-				}
+			switch strings.TrimRight(line, " \t") {
+			case "name:", "      - name:", "        name:":
+				line = strings.TrimRight(line, " \t") + ` ""`
 			}
 		}
 		if exactMappedStep {

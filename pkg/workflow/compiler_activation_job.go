@@ -78,8 +78,9 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
+	slots := append(ctx.setupSlots, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot)
 	if c.settings.GetActionMode().IsScript() {
-		ctx.steps = append(ctx.steps, c.generateScriptModeCleanupStep(data))
+		slots = append(slots, generatedAt(len(ctx.steps), c.generateScriptModeCleanupStep(data)))
 	}
 
 	permissions, err := c.buildActivationPermissions(ctx)
@@ -100,7 +101,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
-		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: append(ctx.setupSlots, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot)}),
+		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: slots}),
 		setup:                      ctx.setup,
 
 		Outputs: ctx.outputs,

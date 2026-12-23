@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -99,13 +100,14 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), &jobsteps.Legacy{Slots: setup.slots}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs.References, steps)}),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}
 }
 
 type stateJobSetup struct {
+	cleanup actions.Step
 	setupResult
 	hasRef, dev bool
 	slots       []jobsteps.Slot
@@ -131,11 +133,12 @@ func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) state
 	return setup
 }
 
-func (s stateJobSetup) finish(refs actionrefs.References, steps []string) []string {
+func (s stateJobSetup) finish(refs actionrefs.References, steps []string) []jobsteps.Slot {
+	slots := s.slots
 	if s.dev {
-		return append(steps, restoreActionsSetupStep(refs.StrictPin("actions/checkout")))
+		slots = append(slots, generatedAt(len(steps), restoreActionsSetupStep(refs.StrictPin("actions/checkout"))))
 	}
-	return steps
+	return slots
 }
 
 // buildPushRepoMemoryDownloadSteps builds download-artifact steps for all memory entries.

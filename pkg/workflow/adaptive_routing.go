@@ -448,7 +448,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	setup := c.prepareStateSetup(data, pushRoutingHistoryJobName)
 	var cleanup string
 	if c.settings.GetActionMode().IsScript() {
-		cleanup = c.generateScriptModeCleanupStepWithJobResult(data)
+		setup.cleanup = scriptModeCleanupStepWithJobResult(c.generateScriptModeCleanupStep(data))
 	} else if setup.hasRef {
 		cleanup = generateRecordJobResultStep()
 	}
@@ -466,6 +466,7 @@ type routingHistoryInput struct {
 }
 
 func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput, runsOn, condition string) *Job {
+	steps, slots := buildPushRoutingHistorySteps(refs, setup, cleanup, history)
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	return &Job{
 		Name:           pushRoutingHistoryJobName,
@@ -474,7 +475,7 @@ func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup,
 		If:             condition,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(buildPushRoutingHistorySteps(refs, setup, cleanup, history), &jobsteps.Legacy{Slots: setup.stepSlots}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:          setup.requirements,
 	}
 }
@@ -503,7 +504,7 @@ func buildVerifyPullRequestRoutingTrustStep(refs actionrefs.References, guarded 
 	return step.String()
 }
 
-func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput) []string {
+func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput) ([]string, []jobsteps.Slot) {
 	steps := setup.steps
 	verifyPR := history.verifyPR
 	verifiedCond := ""
@@ -528,11 +529,14 @@ func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetu
 		ContinueOnError: new(false),
 	}, refs.StrictPin)...)
 	steps = append(steps, buildPushRoutingHistoryScriptStep(refs, history.env, verifiedCond))
-	steps = setup.finish(refs, steps)
-	if cleanup != "" {
+	setup.slots = setup.stepSlots
+	slots := setup.finish(refs, steps)
+	if setup.cleanup != nil {
+		slots = append(slots, generatedAt(len(steps), setup.cleanup))
+	} else if cleanup != "" {
 		steps = append(steps, cleanup)
 	}
-	return steps
+	return steps, slots
 }
 
 func (c *compilation) routingHistoryEnv(data *WorkflowData) string {

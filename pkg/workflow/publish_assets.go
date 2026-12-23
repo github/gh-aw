@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -40,15 +41,15 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 	// "Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under .../actions/setup".
 	// We add a restore checkout step (if: always()) after the main step so the post-step
 	// can always find action.yml and complete its /tmp/gh-aw cleanup.
-	var postSteps []string
+	var restore actions.Step
 	if mode.IsDev() {
-		postSteps = append(postSteps, restoreActionsSetupStep(refs.StrictPin("actions/checkout")))
+		restore = restoreActionsSetupStep(refs.StrictPin("actions/checkout"))
 		publishAssetsLog.Print("Added restore actions folder step to upload_assets job (dev mode)")
 	}
 
 	config := assetJobConfig(data, mainJobName, threatDetectionEnabled)
 	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
-	parts.pre, parts.post = pre, postSteps
+	parts.pre, parts.restore = pre, restore
 	var actionRef string
 	if mode.UsesExternalActions() {
 		if path := DefaultScriptRegistry.GetActionPath("upload_assets"); path != "" {

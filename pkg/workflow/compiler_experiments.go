@@ -428,7 +428,7 @@ func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetu
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		steps:       jobsteps.LegacyText(setup.finish(refs, steps), &jobsteps.Legacy{Slots: setup.slots}),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)}),
 		setup:       setup.requirements,
 	}
 }
