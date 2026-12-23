@@ -13,6 +13,8 @@
  *   GH_AW_RUN_URL   - Run URL or run ID to replay safe outputs from.
  *                     Accepts a full URL (https://github.com/{owner}/{repo}/actions/runs/{runId})
  *                     or a plain run ID (digits only).
+ *                     Replay requires a completed, non-pull-request run from the
+ *                     workflow repository's default branch, not a fork.
  *   GH_TOKEN        - GitHub token for artifact download via `gh run download`.
  *
  * Optional environment variables:
@@ -51,7 +53,7 @@ function parseRunUrl(runUrl) {
 
   // Parse a full GitHub Actions URL
   // Pattern: https://github.com/{owner}/{repo}/actions/runs/{runId}[/job/{jobId}]
-  const match = trimmed.match(/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)/);
+  const match = trimmed.match(/^https:\/\/github\.com\/([a-z0-9-]+)\/([a-z0-9_.-]+)\/actions\/runs\/(\d+)(?:\/job\/\d+)?\/?(?:\?[^\s#]*)?(?:#[^\s]*)?$/i);
   if (match) {
     return { runId: match[3], owner: match[1], repo: match[2] };
   }
@@ -64,7 +66,7 @@ function parseRunUrl(runUrl) {
  *
  * @param {string} runId - The workflow run ID
  * @param {string} destDir - Destination directory for the downloaded artifact
- * @param {string|null} repoSlug - Optional repository slug (owner/repo)
+ * @param {string} repoSlug - Verified workflow repository slug (owner/repo)
  * @returns {Promise<string>} Path to the downloaded agent_output.json file
  */
 async function downloadAgentArtifact(runId, destDir, repoSlug) {
@@ -76,10 +78,7 @@ async function downloadAgentArtifact(runId, destDir, repoSlug) {
     throw new Error(`${ERR_SYSTEM}: Failed to create directory ${destDir}: ${getErrorMessage(err)}`, { cause: err });
   }
 
-  const args = ["run", "download", runId, "--name", "agent", "--dir", destDir];
-  if (repoSlug) {
-    args.push("--repo", repoSlug);
-  }
+  const args = ["run", "download", runId, "--name", "agent", "--dir", destDir, "--repo", repoSlug];
 
   const exitCode = await exec.exec("gh", args);
   if (exitCode !== 0) {
@@ -148,25 +147,49 @@ async function main() {
     ({ runId, owner, repo } = parseRunUrl(runUrl));
   } catch (error) {
     core.setFailed(getErrorMessage(error));
-    return;
+    throw error;
   }
 
   core.info(`Parsed run ID: ${runId}`);
 
-  // repoFromUrl is non-null only when the URL explicitly specified an owner/repo.
-  // displayRepoSlug falls back to the current workflow context for logging.
-  const repoFromUrl = owner && repo ? `${owner}/${repo}` : null;
-  const displayRepoSlug = repoFromUrl ?? `${context.repo.owner}/${context.repo.repo}`;
-  core.info(`Target repository: ${displayRepoSlug}`);
+  const workflowRepoSlug = `${context.repo.owner}/${context.repo.repo}`;
+  try {
+    if (owner && repo && `${owner}/${repo}`.toLowerCase() !== workflowRepoSlug.toLowerCase()) {
+      throw new Error(`${ERR_VALIDATION}: Replay run must belong to the workflow repository ${workflowRepoSlug}`);
+    }
+    if (!Number.isSafeInteger(Number(runId))) {
+      throw new Error(`${ERR_VALIDATION}: Replay run ID must be a safe integer`);
+    }
+
+    const { data: repository } = await github.rest.repos.get(context.repo);
+    const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(runId) });
+    if (
+      String(run.id) !== runId ||
+      !Number.isSafeInteger(repository.id) ||
+      run.repository?.id !== repository.id ||
+      run.head_repository?.id !== repository.id ||
+      !repository.default_branch ||
+      run.head_branch !== repository.default_branch ||
+      typeof run.event !== "string" ||
+      ["pull_request", "pull_request_target"].includes(run.event) ||
+      run.status !== "completed"
+    ) {
+      throw new Error(`${ERR_VALIDATION}: Replay requires a completed, non-pull-request run from the workflow repository's default branch, not a fork`);
+    }
+  } catch (error) {
+    core.setFailed(`Failed to validate replay run: ${getErrorMessage(error)}`);
+    throw error;
+  }
+  core.info(`Source repository: ${workflowRepoSlug}`);
 
   // Download the agent artifact into /tmp/gh-aw/
   const destDir = TMP_GH_AW_PATH;
   let agentOutputFile;
   try {
-    agentOutputFile = await downloadAgentArtifact(runId, destDir, repoFromUrl);
+    agentOutputFile = await downloadAgentArtifact(runId, destDir, workflowRepoSlug);
   } catch (error) {
     core.setFailed(getErrorMessage(error));
-    return;
+    throw error;
   }
 
   // Set GH_AW_AGENT_OUTPUT so the handler manager can find the output file
@@ -181,7 +204,7 @@ async function main() {
       core.info("Auto-configured GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG from agent output");
     } catch (error) {
       core.setFailed(`Failed to build handler config: ${getErrorMessage(error)}`);
-      return;
+      throw error;
     }
   }
 

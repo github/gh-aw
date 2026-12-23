@@ -123,15 +123,32 @@ describe("main", () => {
 
   it("uses a canonical workflow link when the existing marker contains only a numeric run ID", async () => {
     global.context.payload.issue.body = "<!-- gh-aw-agentic-workflow: my-workflow, id: 456 -->";
+    const replayModule = req("./apply_safe_outputs_replay.cjs");
+    const replay = vi.spyOn(replayModule, "main").mockResolvedValue(undefined);
+
+    try {
+      await main();
+
+      expect(process.env.GH_AW_RUN_URL).toBe("456");
+      expect(mockGithub.rest.issues.createComment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.stringContaining("[run `456`](https://github.com/test-owner/test-repo/actions/runs/456)"),
+        })
+      );
+    } finally {
+      replay.mockRestore();
+    }
+  });
+
+  it("posts a failure instead of success and keeps the label when replay validation fails", async () => {
+    global.context.payload.issue.body = "<!-- gh-aw-run-url: https://github.com/other-owner/other-repo/actions/runs/99 -->";
 
     await main();
 
-    expect(process.env.GH_AW_RUN_URL).toBe("456");
-    expect(mockGithub.rest.issues.createComment).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: expect.stringContaining("[run `456`](https://github.com/test-owner/test-repo/actions/runs/456)"),
-      })
-    );
+    expect(mockCore.setFailed).toHaveBeenCalledWith(expect.stringContaining("must belong to the workflow repository"));
+    expect(mockGithub.rest.issues.createComment).toHaveBeenCalledOnce();
+    expect(mockGithub.rest.issues.createComment).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("Safe outputs failed") }));
+    expect(mockGithub.rest.issues.removeLabel).not.toHaveBeenCalled();
   });
 
   it("skips silently when event type is not 'issues'", async () => {

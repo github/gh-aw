@@ -4,6 +4,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 /** Environment variables managed by tests */
 const TEST_ENV_VARS = ["GH_AW_RUN_URL", "GH_TOKEN", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", "GH_AW_AGENT_OUTPUT"];
 
+const trustedRun = {
+  id: 23560193313,
+  repository: { id: 7 },
+  head_repository: { id: 7 },
+  head_branch: "main",
+  event: "workflow_dispatch",
+  status: "completed",
+};
+
 describe("apply_safe_outputs_replay", () => {
   let originalEnv;
   let originalGlobals;
@@ -26,7 +35,12 @@ describe("apply_safe_outputs_replay", () => {
       setOutput: vi.fn(),
     };
 
-    global.github = {};
+    global.github = {
+      rest: {
+        repos: { get: vi.fn().mockResolvedValue({ data: { id: 7, default_branch: "main" } }) },
+        actions: { getWorkflowRun: vi.fn().mockResolvedValue({ data: trustedRun }) },
+      },
+    };
 
     global.context = {
       repo: {
@@ -107,6 +121,18 @@ describe("apply_safe_outputs_replay", () => {
     it("throws for a URL without a run ID", async () => {
       const { parseRunUrl } = await import("./apply_safe_outputs_replay.cjs");
       expect(() => parseRunUrl("https://github.com/owner/repo/actions"), "should throw for URL without run ID").toThrow(/Cannot parse run ID/);
+    });
+
+    it.each([
+      "http://github.com/owner/repo/actions/runs/23560193313",
+      "https://evil.example/github.com/owner/repo/actions/runs/23560193313",
+      "https://github.com.evil.example/owner/repo/actions/runs/23560193313",
+      "https://user@github.com/owner/repo/actions/runs/23560193313",
+      "prefix https://github.com/owner/repo/actions/runs/23560193313",
+      "https://github.com/owner/repo/actions/runs/23560193313/unexpected",
+    ])("rejects a noncanonical or embedded run URL: %s", async runUrl => {
+      const { parseRunUrl } = await import("./apply_safe_outputs_replay.cjs");
+      expect(() => parseRunUrl(runUrl)).toThrow(/Cannot parse run ID/);
     });
   });
 
@@ -268,7 +294,7 @@ describe("apply_safe_outputs_replay", () => {
     it("calls setFailed for an invalid GH_AW_RUN_URL", async () => {
       const { main } = await import("./apply_safe_outputs_replay.cjs");
       process.env.GH_AW_RUN_URL = "not-a-valid-run-url";
-      await main();
+      await expect(main()).rejects.toThrow(/Cannot parse run ID/);
       expect(global.core.setFailed, "should call setFailed for unparseable URL").toHaveBeenCalledOnce();
       expect(global.core.setFailed.mock.calls[0][0], "should describe the parse error").toMatch(/Cannot parse run ID/);
     });
@@ -277,9 +303,75 @@ describe("apply_safe_outputs_replay", () => {
       const { main } = await import("./apply_safe_outputs_replay.cjs");
       process.env.GH_AW_RUN_URL = "23560193313";
       global.exec.exec = vi.fn().mockResolvedValue(1); // non-zero exit code
-      await main();
+      await expect(main()).rejects.toThrow(/Failed to download agent artifact/);
       expect(global.core.setFailed, "should call setFailed on download failure").toHaveBeenCalledOnce();
       expect(global.core.setFailed.mock.calls[0][0], "error should mention ERR_SYSTEM").toMatch(/Failed to download agent artifact/);
+      expect(global.exec.exec).toHaveBeenCalledWith("gh", expect.arrayContaining(["--repo", "testowner/testrepo"]));
+      expect(global.github.rest.actions.getWorkflowRun).toHaveBeenCalledWith({ owner: "testowner", repo: "testrepo", run_id: trustedRun.id });
+    });
+
+    it("rejects a run URL from another repository before any metadata read or download", async () => {
+      const { main } = await import("./apply_safe_outputs_replay.cjs");
+      process.env.GH_AW_RUN_URL = "https://github.com/otherowner/otherrepo/actions/runs/23560193313";
+
+      await expect(main()).rejects.toThrow(/must belong to the workflow repository/);
+      expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("must belong to the workflow repository"));
+      expect(global.github.rest.repos.get).not.toHaveBeenCalled();
+      expect(global.github.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+      expect(global.exec.exec).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { repository: { id: 8 } },
+      { head_repository: { id: 8 } },
+      { head_repository: null },
+      { head_branch: "untrusted-branch" },
+      { event: "pull_request" },
+      { event: "pull_request_target" },
+      { event: undefined },
+      { status: "in_progress" },
+      { id: 12345 },
+    ])("rejects untrusted or incomplete source-run metadata: %j", async overrides => {
+      const { main } = await import("./apply_safe_outputs_replay.cjs");
+      process.env.GH_AW_RUN_URL = String(trustedRun.id);
+      global.github.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...trustedRun, ...overrides } });
+
+      await expect(main()).rejects.toThrow(/Replay requires a completed, non-pull-request run/);
+      expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Replay requires a completed, non-pull-request run"));
+      expect(global.exec.exec).not.toHaveBeenCalled();
+      expect(process.env.GH_AW_AGENT_OUTPUT).toBeUndefined();
+      expect(process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).toBeUndefined();
+    });
+
+    it("rejects a run when the default branch cannot be verified", async () => {
+      const { main } = await import("./apply_safe_outputs_replay.cjs");
+      process.env.GH_AW_RUN_URL = String(trustedRun.id);
+      global.github.rest.repos.get.mockResolvedValue({ data: { id: 7 } });
+
+      await expect(main()).rejects.toThrow(/Replay requires a completed, non-pull-request run/);
+      expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Failed to validate replay run"));
+      expect(global.exec.exec).not.toHaveBeenCalled();
+    });
+
+    it("fails closed when source-run metadata cannot be read", async () => {
+      const { main } = await import("./apply_safe_outputs_replay.cjs");
+      process.env.GH_AW_RUN_URL = String(trustedRun.id);
+      global.github.rest.actions.getWorkflowRun.mockRejectedValue(new Error("Run metadata unavailable"));
+
+      await expect(main()).rejects.toThrow(/Run metadata unavailable/);
+      expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Run metadata unavailable"));
+      expect(global.exec.exec).not.toHaveBeenCalled();
+    });
+
+    it("accepts a case-insensitive repository URL and downloads only from the workflow repository", async () => {
+      const { main } = await import("./apply_safe_outputs_replay.cjs");
+      process.env.GH_AW_RUN_URL = "https://github.com/TESTOWNER/TESTREPO/actions/runs/23560193313";
+      global.exec.exec.mockResolvedValue(1);
+
+      await expect(main()).rejects.toThrow(/Failed to download agent artifact/);
+
+      expect(global.exec.exec).toHaveBeenCalledWith("gh", expect.arrayContaining(["--repo", "testowner/testrepo"]));
+      expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Failed to download agent artifact"));
     });
   });
 
