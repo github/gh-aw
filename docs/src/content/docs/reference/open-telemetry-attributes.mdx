@@ -174,7 +174,7 @@ Token and harness retry attributes appear only on the span that owns the job's t
 
 ## Model-routing attributes
 
-These attributes are emitted at most once per run, on the agent job's conclusion span, when model routing is active. Values are selected from agent-provenance routing records, with routing metadata and proxy-log fallbacks when the unified session file is unavailable.
+These attributes are emitted when model routing is active, on the agent job's conclusion span and, when present, its dedicated agent span. Values are selected from agent-provenance routing records, with routing metadata and proxy-log fallbacks when the unified session file is unavailable.
 
 <table>
   <thead>
@@ -195,11 +195,13 @@ These attributes are emitted at most once per run, on the agent job's conclusion
     <tr><td><code>gh-aw.model_routing.complexity</code></td><td>string</td><td>Validated task-complexity classification label when present.</td></tr>
     <tr><td><code>gh-aw.model_routing.degraded</code></td><td>boolean</td><td>Whether classification was degraded, when a selection record provides the flag.</td></tr>
     <tr><td><code>gh-aw.model_routing.classifier_aic</code></td><td>double</td><td>AI credits summed from agent-provenance token-usage events attributed to routing classification, when available. This value is separate from, and is not added to, <code>gh-aw.aic</code>.</td></tr>
+    <tr><td><code>gh-aw.model_routing.classifier_model</code></td><td>string</td><td>Classifier model that labeled the task, such as <code>github-copilot/claude-haiku-5.5</code>. Omitted when no classifier answered.</td></tr>
+    <tr><td><code>gh-aw.model_routing.classifier_attempts</code></td><td>integer</td><td>Number of classifiers tried, including the one that answered. A value of <code>2</code> or more means at least one classifier failed first. <code>0</code> means routing chose a model without calling a classifier.</td></tr>
     <tr><td><code>gh-aw.model_routing.deviated_requests</code></td><td>integer</td><td>Count of requests not served as selected, using the same endpoint-only deviation normalization as routing audit.</td></tr>
   </tbody>
 </table>
 
-Routing spans do not include ranked choices, selected IDs, conversation hashes, classifier rationale or degraded-reason text, or per-request details. Non-routed runs do not include <code>gh-aw.model_routing.*</code> attributes. The eleven attributes above appear only on the agent job's conclusion span (<code>gh-aw.agent.conclusion</code>); non-agent conclusion spans omit them. Classifier AI credits are not added to or subtracted from <code>gh-aw.aic</code>.
+Routing spans do not include ranked choices, selected IDs, conversation hashes, classifier rationale or degraded-reason text, or per-request details. Non-routed runs do not include <code>gh-aw.model_routing.*</code> attributes. The attributes above appear only on the agent job's spans (<code>gh-aw.agent.conclusion</code> and the dedicated agent span); other jobs' conclusion spans omit them. Classifier AI credits are not added to or subtracted from <code>gh-aw.aic</code>.
 
 ### Routing observation attributes
 

@@ -52,7 +52,7 @@ const ADAPTIVE_ROUTING_EXPLORE_REASONS = new Set([
   "summary_too_large",
   "summary_write_failed",
 ]);
-/** @typedef {{ status: string, mode: string, router_version: string, failure_code?: string, objective: string, task_type: string, scope: string, complexity: string, degraded?: boolean, classifier_aic?: number, deviated_requests?: number, selection_source?: string, fallback_reason?: string }} ModelRoutingSummary */
+/** @typedef {{ status: string, mode: string, router_version: string, failure_code?: string, objective: string, task_type: string, scope: string, complexity: string, degraded?: boolean, classifier_aic?: number, classifier_model?: string, classifier_attempts?: number, deviated_requests?: number, selection_source?: string, fallback_reason?: string }} ModelRoutingSummary */
 
 /** @param {unknown} value @returns {string} */
 function validateModelIdentifier(value) {
@@ -372,6 +372,8 @@ function resolveModelRoutingSummary({
   const objective = selection.objective?.goal ?? selection.objective?.Goal;
   const labels = selection.labels ?? {};
   const classifierAic = classifierAIC(sessionEvents);
+  const classifierModel = firstValidated(selection.classifierModel, selection.classifier_model);
+  const classifierAttempts = selection.classifierAttempts ?? selection.classifier_attempts;
   const selectionSource = firstAllowed(ROUTING_SELECTION_SOURCES, runnerRouting.selection_source, sessionRouting.selectionSource, sessionRouting.selection_source, selection.selectionSource, selection.selection_source);
   const fallbackReason = selectionSource === "fallback" ? firstErrorIdentifier(runnerRouting.fallback_reason, sessionRouting.fallbackReason, sessionRouting.fallback_reason, selection.fallbackReason, selection.fallback_reason) : "";
   /** @type {ModelRoutingSummary} */
@@ -389,6 +391,8 @@ function resolveModelRoutingSummary({
     scope: firstAllowed(ROUTING_SCOPES, labels.scope),
     complexity: firstAllowed(ROUTING_COMPLEXITIES, labels.task_complexity, labels.taskComplexity),
     ...(typeof classifierAic === "number" ? { classifier_aic: classifierAic } : {}),
+    ...(classifierModel ? { classifier_model: classifierModel } : {}),
+    ...(Number.isSafeInteger(classifierAttempts) && classifierAttempts >= 0 ? { classifier_attempts: classifierAttempts } : {}),
     ...(selectionSource ? { selection_source: selectionSource } : {}),
     ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
   };

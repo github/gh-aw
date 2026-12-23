@@ -2788,6 +2788,8 @@ async function sendJobConclusionSpan(spanName, options = {}) {
     if (modelRoutingSummary.complexity) attributes.push(buildAttr("gh-aw.model_routing.complexity", modelRoutingSummary.complexity));
     if (typeof modelRoutingSummary.degraded === "boolean") attributes.push(buildAttr("gh-aw.model_routing.degraded", modelRoutingSummary.degraded));
     if (typeof modelRoutingSummary.classifier_aic === "number") attributes.push(buildDoubleAttr("gh-aw.model_routing.classifier_aic", modelRoutingSummary.classifier_aic));
+    if (modelRoutingSummary.classifier_model) attributes.push(buildAttr("gh-aw.model_routing.classifier_model", modelRoutingSummary.classifier_model));
+    if (typeof modelRoutingSummary.classifier_attempts === "number") attributes.push(buildAttr("gh-aw.model_routing.classifier_attempts", modelRoutingSummary.classifier_attempts));
     if (typeof modelRoutingSummary.deviated_requests === "number") attributes.push(buildAttr("gh-aw.model_routing.deviated_requests", modelRoutingSummary.deviated_requests));
   }
   if (trackerId) attributes.push(buildAttr("gh-aw.tracker.id", trackerId));

@@ -3899,6 +3899,8 @@ describe("sendJobConclusionSpan", () => {
           objective: { goal: "cost" },
           labels: { task_type: "fix", scope: "local", task_complexity: "medium" },
           degraded_classification: true,
+          classifier_model: null,
+          classifier_attempts: 1,
         }),
         JSON.stringify({ _schema: "model-routing/v0.28.49", stage: "request", routed: "deviated", deviations: ["effort"] }),
       ].join("\n")
@@ -3925,6 +3927,8 @@ describe("sendJobConclusionSpan", () => {
     expect(attrs["gh-aw.model_routing.scope"]).toBe("local");
     expect(attrs["gh-aw.model_routing.complexity"]).toBe("medium");
     expect(attrs["gh-aw.model_routing.degraded"]).toBe(true);
+    expect(attrs["gh-aw.model_routing.classifier_attempts"]).toBe(1);
+    expect(attrs).not.toHaveProperty("gh-aw.model_routing.classifier_model");
     expect(attrs["gh-aw.model_routing.deviated_requests"]).toBe(1);
   });
 
@@ -3955,6 +3959,8 @@ describe("sendJobConclusionSpan", () => {
             stage: "selection",
             objective: { goal: "cost" },
             labels: { task_type: "fix", scope: "local", task_complexity: "medium" },
+            classifierModel: "github-copilot/claude-haiku-5.5",
+            classifierAttempts: 2,
             degraded_classification: false,
             degraded_reason: "not for telemetry",
             selected_id: "not-for-telemetry",
@@ -3996,6 +4002,8 @@ describe("sendJobConclusionSpan", () => {
       "gh-aw.model_routing.complexity": "medium",
       "gh-aw.model_routing.degraded": false,
       "gh-aw.model_routing.classifier_aic": 0.04,
+      "gh-aw.model_routing.classifier_model": "github-copilot/claude-haiku-5.5",
+      "gh-aw.model_routing.classifier_attempts": 2,
       "gh-aw.model_routing.deviated_requests": 1,
     });
     expect(span.attributes.find(attr => attr.key === "gh-aw.model_routing.classifier_aic").value).toEqual({ doubleValue: 0.04 });
