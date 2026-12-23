@@ -13,8 +13,8 @@
  *   GH_AW_RUN_URL   - Run URL or run ID to replay safe outputs from.
  *                     Accepts a full URL (https://github.com/{owner}/{repo}/actions/runs/{runId})
  *                     or a plain run ID (digits only).
- *                     Replay requires a completed, non-pull-request run from the
- *                     workflow repository's default branch, not a fork.
+ *                     Replay requires a completed default-branch event whose
+ *                     origin is verifiable from workflow run metadata.
  *   GH_TOKEN        - GitHub token for artifact download via `gh run download`.
  *
  * Optional environment variables:
@@ -27,6 +27,9 @@ const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_CONFIG, ERR_SYSTEM, ERR_VALIDATION, ERR_PARSE } = require("./error_codes.cjs");
 const { AGENT_OUTPUT_FILENAME, TMP_GH_AW_PATH } = require("./constants.cjs");
+
+// Run metadata omits dispatch inputs, upstream events and the full triggering ref.
+const DEFAULT_BRANCH_EVENTS = new Set(["schedule", "issues", "discussion", "discussion_comment", "milestone", "label", "watch", "public", "page_build", "gollum", "delete", "branch_protection_rule"]);
 
 /**
  * Parse a run ID from a run URL or plain run ID string.
@@ -153,6 +156,7 @@ async function main() {
   core.info(`Parsed run ID: ${runId}`);
 
   const workflowRepoSlug = `${context.repo.owner}/${context.repo.repo}`;
+  let source, run;
   try {
     if (owner && repo && `${owner}/${repo}`.toLowerCase() !== workflowRepoSlug.toLowerCase()) {
       throw new Error(`${ERR_VALIDATION}: Replay run must belong to the workflow repository ${workflowRepoSlug}`);
@@ -162,9 +166,9 @@ async function main() {
     }
 
     const sourceToken = process.env.GH_AW_REPLAY_SOURCE_TOKEN;
-    const source = sourceToken ? global.getOctokit(sourceToken) : github;
+    source = sourceToken ? global.getOctokit(sourceToken) : github;
     const { data: repository } = await source.rest.repos.get(context.repo);
-    const { data: run } = await source.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(runId) });
+    ({ data: run } = await source.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(runId) }));
     if (
       String(run.id) !== runId ||
       !Number.isSafeInteger(repository.id) ||
@@ -173,8 +177,10 @@ async function main() {
       !repository.default_branch ||
       run.head_branch !== repository.default_branch ||
       !/^[a-f0-9]{40}$/i.test(run.head_sha) ||
-      !run.event ||
-      run.event.startsWith("pull_request") ||
+      !DEFAULT_BRANCH_EVENTS.has(run.event) ||
+      run.run_attempt === undefined ||
+      !Number.isSafeInteger(run.run_attempt) ||
+      run.run_attempt < 1 ||
       run.status !== "completed"
     ) {
       throw new Error(`${ERR_VALIDATION}: Replay requires a completed, non-pull-request run from the workflow repository's default branch, not a fork`);
@@ -198,6 +204,11 @@ async function main() {
   let agentOutputFile;
   try {
     agentOutputFile = await downloadAgentArtifact(runId, destDir, workflowRepoSlug);
+    // Attempt numbers increase monotonically, even if a rerun finishes during download.
+    const { data: latest } = await source.rest.actions.getWorkflowRun({ ...context.repo, run_id: run.id });
+    if (latest.id !== run.id || latest.status !== "completed" || latest.run_attempt !== run.run_attempt) {
+      throw new Error(`${ERR_VALIDATION}: Replay run changed during download`);
+    }
   } catch (error) {
     core.setFailed(getErrorMessage(error));
     throw error;

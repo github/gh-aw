@@ -14,7 +14,8 @@ const trustedRun = {
   head_repository: { id: 7 },
   head_branch: "main",
   head_sha: "a".repeat(40),
-  event: "workflow_dispatch",
+  event: "schedule",
+  run_attempt: 1,
   status: "completed",
 };
 
@@ -346,6 +347,11 @@ describe("apply_safe_outputs_replay", () => {
       { event: "pull_request_target" },
       { event: "pull_request_review" },
       { event: "pull_request_review_comment" },
+      { event: "issue_comment" },
+      { event: "workflow_dispatch" },
+      { event: "workflow_run" },
+      { event: "push" },
+      { run_attempt: undefined },
       { head_sha: undefined },
       { event: undefined },
       { status: "in_progress" },
@@ -362,14 +368,23 @@ describe("apply_safe_outputs_replay", () => {
       expect(process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).toBeUndefined();
     });
 
-    it("rejects a same-named tag outside the default branch history", async () => {
+    it("rejects a commit outside the default branch history", async () => {
       const { main } = await import("./apply_safe_outputs_replay.cjs");
       process.env.GH_AW_RUN_URL = String(trustedRun.id);
-      global.github.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...trustedRun, event: "push" } });
       global.github.rest.repos.compareCommits.mockResolvedValue({ data: { status: "diverged" } });
       await expect(main()).rejects.toThrow(/default branch history/);
       expect(global.github.rest.repos.compareCommits).toHaveBeenCalledWith(expect.objectContaining({ base: trustedRun.head_sha, head: "b".repeat(40) }));
       expect(global.exec.exec).not.toHaveBeenCalled();
+    });
+
+    it.each([{ status: "in_progress" }, { run_attempt: 2 }])("stops before configuring handlers if the run changes during download: %j", async change => {
+      const { main } = req("./apply_safe_outputs_replay.cjs");
+      process.env.GH_AW_RUN_URL = String(trustedRun.id);
+      global.github.rest.actions.getWorkflowRun.mockResolvedValueOnce({ data: trustedRun }).mockResolvedValueOnce({ data: { ...trustedRun, ...change } });
+      vi.spyOn(fs, "existsSync").mockReturnValue(true);
+      await expect(main()).rejects.toThrow(/run changed during download/);
+      expect(process.env.GH_AW_AGENT_OUTPUT).toBeUndefined();
+      expect(process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).toBeUndefined();
     });
 
     it.each([false, true])("applies a completed default-branch run (side repository: %s)", async sideRepo => {
