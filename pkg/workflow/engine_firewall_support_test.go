@@ -304,10 +304,7 @@ func TestValidateCopilotWebToolsSupport(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithFailFast(false))
-			compiler.strictMode = tt.strictMode
-
-			err := compiler.validateCopilotWebToolsSupport(tt.engine, tt.engineConfig, "", NewTools(tt.tools))
+			err := validateCopilotWebToolsSupport(tt.engine, tt.engineConfig, "", NewTools(tt.tools))
 
 			if tt.wantErr {
 				require.Error(t, err)

@@ -160,7 +160,7 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, r.engine.importsResult); err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
 	}
-	if err := c.validateCopilotWebToolsSupport(r.engine.agenticEngine, r.engine.engineConfig, r.engine.model, initial.EffectiveTools()); err != nil {
+	if err := validateCopilotWebToolsSupport(r.engine.agenticEngine, r.engine.engineConfig, r.engine.model, initial.EffectiveTools()); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	if ctx.workflowData.WebFetchFallback && ctx.workflowData.EffectiveTools().WebFetch != nil && !isFirewallEnabled(ctx.workflowData.Sandbox, r.engine.networkSlice) {

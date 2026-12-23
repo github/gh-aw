@@ -261,7 +261,7 @@ func (c *resolver) validateUniversalLLMConsumerModelConfig(engineConfig *EngineC
 
 // validateCopilotWebToolsSupport uses the resolved engine configuration so imported
 // SDK settings are honored. Native web tools are unavailable in offline BYOK mode.
-func (c *resolver) validateCopilotWebToolsSupport(engine CodingAgentEngine, cfg *EngineConfig, name string, tools *Tools) error {
+func validateCopilotWebToolsSupport(engine CodingAgentEngine, cfg *EngineConfig, name string, tools *Tools) error {
 	claudeOnCopilot := engine.GetID() == string(constants.ClaudeEngine) && providerForModel(cfg, name, LLMProviderAnthropic) == LLMProviderGitHub
 	if engine.GetID() != string(constants.CopilotEngine) && !claudeOnCopilot {
 		return nil
