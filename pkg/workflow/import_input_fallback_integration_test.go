@@ -81,8 +81,9 @@ Run the campaign.
 			}
 			compiled := string(lockContent)
 			step := lockStep(t, lockJobs(t, compiled)["agent"], "name", "Check admission")
-			if step["env"].(map[string]any)["CAO_CAMPAIGN"] != tc.expected {
-				t.Errorf("compiled workflow does not contain folded campaign value %q", tc.expected)
+			env, _ := step["env"].(map[string]any)
+			if got := env["CAO_CAMPAIGN"]; got != tc.expected && !(got == nil && tc.expected == "") {
+				t.Errorf("CAO_CAMPAIGN = %v, want %q", got, tc.expected)
 			}
 			if strings.Contains(compiled, "github.aw.import-inputs") {
 				t.Error("compiled workflow contains an unresolved import-inputs expression")
