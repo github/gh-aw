@@ -3,13 +3,13 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )

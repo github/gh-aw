@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -268,7 +269,11 @@ func (setup setupStep) generated(mode ActionMode, pin func(string) string) []act
 	node := actions.ActionStep{StepOptions: setup.stepEnv, Uses: pin("actions/setup-node")}
 	node.Name = "Setup Node.js for gh-aw setup"
 	node.If = actions.Context("runner.environment == 'self-hosted'")
-	node.SetWith("node-version", actions.Literal(constants.DefaultNodeVersion))
+	if major, err := strconv.Atoi(constants.DefaultNodeVersion.String()); err == nil {
+		node.SetWith("node-version", actions.Number(major))
+	} else {
+		node.SetWith("node-version", actions.Literal(constants.DefaultNodeVersion))
+	}
 	return []actions.Step{node, actions.RunStep{StepOptions: opts, Run: "bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/setup.sh\"\n"}}
 }
 

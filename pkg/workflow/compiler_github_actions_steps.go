@@ -49,7 +49,11 @@ func placeholderEnvironment(mappings []*ExpressionMapping, file string) map[stri
 	for _, mapping := range mappings {
 		value := mapping.Content
 		if !mapping.IsLiteral && len(value) >= 2 && (value[0] == '\'' || value[0] == '"') && value[len(value)-1] == value[0] {
+			quoted := value
 			value = value[1 : len(value)-1]
+			if quoted[0] == '\'' && !strings.Contains(value, "\n") {
+				value = strings.ReplaceAll(value, "''", "'")
+			}
 		} else {
 			value = mapping.environmentValue()
 		}

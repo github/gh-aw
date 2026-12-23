@@ -36,6 +36,16 @@ func TestExpressionMappingEnvironmentValue(t *testing.T) {
 	}
 }
 
+func TestPlaceholderEnvironmentQuotedApostrophe(t *testing.T) {
+	mappings := []*ExpressionMapping{
+		{EnvVar: "STATIC", Content: "'It''s ready'"},
+		{EnvVar: "LITERAL", Content: "'It''s ready'", IsLiteral: true},
+	}
+	env := placeholderEnvironment(mappings, "prompt.txt")
+	assert.Equal(t, "It's ready", env["STATIC"])
+	assert.Equal(t, "'It''s ready'", env["LITERAL"])
+}
+
 func TestRewriteDeferredPromptExpressions(t *testing.T) {
 	jobs := map[string]any{
 		"release": map[string]any{"needs": "activation", "outputs": map[string]any{"release_id": "public"}},
