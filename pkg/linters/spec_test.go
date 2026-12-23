@@ -119,6 +119,7 @@ import (
 	walkdirignoredeerror "github.com/github/gh-aw/pkg/linters/walk-dir-ignored-error"
 	"github.com/github/gh-aw/pkg/linters/walkfuncerrshadow"
 	"github.com/github/gh-aw/pkg/linters/wgdonenotdeferred"
+	"github.com/github/gh-aw/pkg/linters/workflowwrite"
 	"github.com/github/gh-aw/pkg/linters/writebytestring"
 	"github.com/github/gh-aw/pkg/linters/writefilepublicpermsensitive"
 )
@@ -227,6 +228,7 @@ func documentedAnalyzers() []docAnalyzer {
 		{"sortbasicslices", sortbasicslices.Analyzer},
 		{"sortslice", sortslice.Analyzer},
 		{"stepyaml", stepyaml.Analyzer},
+		{"workflowwrite", workflowwrite.Analyzer},
 		{"splitindexzero", splitindexzero.Analyzer},
 		{"splitlinesonnewline", splitlinesonnewline.Analyzer},
 		{"sprintferrdot", sprintferrdot.Analyzer},
