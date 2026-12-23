@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -70,6 +71,11 @@ func logLogsCollectionResult(runtime logsDownloadRuntime, opts LogsDownloadOptio
 }
 
 func collectProcessedWorkflowRuns(runtime logsDownloadRuntime, opts LogsDownloadOptions) ([]ProcessedRun, bool, bool, bool, string, error) {
+	if opts.WorkflowName == "" && opts.RepoOverride != "" {
+		opts.remoteWorkflowIDs = sync.OnceValues(func() (map[int64]struct{}, error) {
+			return fetchLogsAgenticWorkflowIDs(runtime.activeCtx, opts.RepoOverride, opts.Verbose)
+		})
+	}
 	state := logsCollectionState{}
 	for state.iteration < MaxIterations {
 		logLogsGuardrailStatus(runtime, opts, state)
