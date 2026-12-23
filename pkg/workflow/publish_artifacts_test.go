@@ -50,6 +50,7 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		assert.Contains(t, result, "safe-outputs-upload-artifacts", "should reference staging artifact name")
 		assert.Contains(t, result, artifactStagingDirExpr, "should reference staging directory")
 		assert.Contains(t, result, "if: always()", "should have always() condition")
+		assert.Contains(t, result, "contains(steps.collect_output.outputs.output_types, 'upload_artifact')", "should only upload when an upload_artifact request was emitted")
 	})
 
 	t.Run("generates nothing when UploadArtifact is nil", func(t *testing.T) {
