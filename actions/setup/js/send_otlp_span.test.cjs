@@ -3991,7 +3991,10 @@ describe("sendJobConclusionSpan", () => {
     );
     const proxyRoutingPath = path.join(process.env.GH_AW_TMP_DIR, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl");
     originalMkdirSync(path.dirname(proxyRoutingPath), { recursive: true });
-    nodeFs.writeFileSync(proxyRoutingPath, JSON.stringify({ _schema: "model-routing/v0.30.2", stage: "selection", classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }));
+    nodeFs.writeFileSync(
+      proxyRoutingPath,
+      JSON.stringify({ _schema: "model-routing/v0.30.2", stage: "selection", classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2, model_list_attempts: 2, model_list_result: "loaded" })
+    );
 
     try {
       await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs: 1_700_000_000_000 });
@@ -4013,6 +4016,8 @@ describe("sendJobConclusionSpan", () => {
       "gh-aw.model_routing.classifier_aic": 0.04,
       "gh-aw.model_routing.classifier_model": "github-copilot/claude-haiku-5.5",
       "gh-aw.model_routing.classifier_attempts": 2,
+      "gh-aw.model_routing.model_list_attempts": 2,
+      "gh-aw.model_routing.model_list_result": "loaded",
       "gh-aw.model_routing.deviated_requests": 1,
     });
     expect(span.attributes.find(attr => attr.key === "gh-aw.model_routing.classifier_aic").value).toEqual({ doubleValue: 0.04 });

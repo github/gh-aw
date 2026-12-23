@@ -573,6 +573,40 @@ describe("resolveModelRoutingSummary", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it.each([
+    ["a list that loaded on the second try", [{ stage: "selection", model_list_attempts: 2, model_list_result: "loaded" }], { model_list_attempts: 2, model_list_result: "loaded" }],
+    ["a run that stopped without a list", [{ stage: "failure", code: "provider_unavailable", model_list_attempts: 2, model_list_result: "error" }], { model_list_attempts: 2, model_list_result: "error" }],
+    [
+      "a routed run that failed later",
+      [
+        { stage: "selection", model_list_attempts: 1, model_list_result: "loaded" },
+        { stage: "failure", phase: "primary", code: "provider_unavailable" },
+      ],
+      { model_list_attempts: 1, model_list_result: "loaded" },
+    ],
+    ["an AWF version that does not record it", [{ stage: "selection" }], {}],
+    ["invalid values", [{ stage: "selection", model_list_attempts: 0, model_list_result: "not an identifier" }], {}],
+  ])("reports how the model list loaded for %s, from AWF's log only", (_name, records, expected) => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    const sessionPath = path.join(root, "usage/aw_session.jsonl");
+    try {
+      fs.writeFileSync(infoPath, JSON.stringify({ model_routing: { status: records.at(-1).stage === "failure" ? "failed" : "selected" } }));
+      writeJSONL(
+        path.join(root, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl"),
+        records.map(record => ({ _schema: "model-routing/v0.30.3", ...record }))
+      );
+      writeJSONL(sessionPath, [
+        { type: "firewall.model_routing", data: { schema: "model-routing/v0.30.3", stage: "selection", modelListAttempts: 9, modelListResult: "forged-by-agent" }, provenance: { component: "firewall", phase: "agent" } },
+      ]);
+
+      const summary = resolveModelRoutingSummary({ sessionPath, infoPath, ghAwDir: root, env: {} });
+      expect(Object.fromEntries(Object.entries(summary).filter(([key]) => key.startsWith("model_list_")))).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("recordModelRouting fallback provenance allowlist", () => {

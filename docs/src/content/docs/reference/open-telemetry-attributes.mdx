@@ -174,7 +174,7 @@ Token and harness retry attributes appear only on the span that owns the job's t
 
 ## Model-routing attributes
 
-These attributes are emitted when model routing is active, on the agent job's conclusion span and, when present, its dedicated agent span. Values are selected from agent-provenance routing records, with routing metadata and proxy-log fallbacks when the unified session file is unavailable. The classifier model and attempt count come only from the AWF proxy log.
+These attributes are emitted when model routing is active, on the agent job's conclusion span and, when present, its dedicated agent span. Values are selected from agent-provenance routing records, with routing metadata and proxy-log fallbacks when the unified session file is unavailable. The classifier model, classifier attempt count, and model list fields come only from the AWF proxy log.
 
 <table>
   <thead>
@@ -197,6 +197,8 @@ These attributes are emitted when model routing is active, on the agent job's co
     <tr><td><code>gh-aw.model_routing.classifier_aic</code></td><td>double</td><td>AI credits summed from agent-provenance token-usage events attributed to routing classification, when available. This value is separate from, and is not added to, <code>gh-aw.aic</code>.</td></tr>
     <tr><td><code>gh-aw.model_routing.classifier_model</code></td><td>string</td><td>Classifier model that labeled the task, such as <code>github-copilot/claude-haiku-5.5</code>. Omitted when no classifier answered.</td></tr>
     <tr><td><code>gh-aw.model_routing.classifier_attempts</code></td><td>integer</td><td>Number of classifiers tried, including the one that answered. A value of <code>2</code> or more means at least one classifier failed first. <code>0</code> means routing chose a model without calling a classifier.</td></tr>
+    <tr><td><code>gh-aw.model_routing.model_list_attempts</code></td><td>integer</td><td>Number of times AWF asked the provider for its model list. A value of <code>2</code> means the first try returned no models. Also reported when the run stopped because the list never loaded.</td></tr>
+    <tr><td><code>gh-aw.model_routing.model_list_result</code></td><td>string</td><td>What the run ended up with: <code>loaded</code>, <code>empty</code> (the provider offered no models), <code>error</code>, or <code>auth_rejected</code>.</td></tr>
     <tr><td><code>gh-aw.model_routing.deviated_requests</code></td><td>integer</td><td>Count of requests not served as selected, using the same endpoint-only deviation normalization as routing audit.</td></tr>
   </tbody>
 </table>
