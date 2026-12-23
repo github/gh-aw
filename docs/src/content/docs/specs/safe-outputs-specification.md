@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.46.0<br>
+**Version**: 1.46.1<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-23<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -7230,8 +7230,9 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 
 **Operational Semantics**:
 
-1. **SHA Resolution**: When `target` is configured, the handler resolves the target pull request number via the shared target resolution logic, then fetches the current PR head SHA via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. The API fetch is intentional even when the event payload carries a SHA (e.g. `target: "triggering"` on a `pull_request` event) so that the check run always references the most recent head in the event of a force push between the triggering event and handler execution.
-2. **Fallback SHA** (no `target`): The handler uses `pull_request.head.sha` from the event payload when present (avoids the ephemeral merge commit SHA produced by `pull_request` events), falling back to `GITHUB_SHA`, then `context.sha`.
+1. **SHA Resolution**: When `target` is configured, the handler resolves the target pull request number via the shared target resolution logic and fetches the pull request via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. This fetch is REQUIRED to validate the target and obtain the current head SHA. A matching event pull request uses its captured `head.sha`, except review and review-comment events use their `commit_id`; a matching `workflow_run.pull_requests` entry uses `workflow_run.head_sha`. Missing captured SHA fails closed, as does a missing `workflow_run` PR association for any configured target. Otherwise, non-triggering targets use the fetched current PR head and are not bound to an analyzed revision. Checks with a PR target or PR event payload fail closed when floating-head checkout is enabled because its selected revision is unavailable to the handler.
+   For a configured target matching the effective triggering PR on `workflow_dispatch`, the handler MUST use the matching trusted router snapshot or fail closed. A configured target matching a PR identified only by an issue comment MUST fail closed because the comment has no captured revision.
+2. **Default SHA** (no `target`): A pull request payload MUST use the same captured revision as a matching target. Without a pull request payload, the handler uses `GITHUB_SHA`, then `context.sha`.
 3. **Check Run Creation**: Issues `POST /repos/{owner}/{repo}/check-runs` with status `completed` and the resolved `head_sha`. The check run name is taken from frontmatter configuration, defaulting to the workflow name (with `(Result)` suffix to avoid collapsing into the workflow's own check suite entry in compact UI views).
 4. **Staged Mode**: In staged mode the handler logs a preview message with the resolved PR number (when `target` is set) and returns without calling the Checks API or the Pulls API.
 5. **Error Handling**: Hard failures (target resolution failure, missing PR head SHA, Pulls API error) emit `core.error` for a red workflow annotation and return `{ success: false }`. Soft skips (e.g. `target: "triggering"` in a non-PR context) emit `core.info` and return `{ success: false, skipped: true }`.
@@ -7254,7 +7255,7 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 - Config-level `output.title` and `output.summary` fallbacks MUST be sanitized and bounded identically to agent-supplied values.
 - The check run MUST be created only in the current repository; cross-repository targets are not supported.
 - Pull request targeting MUST follow the standard target rules. Agent-supplied `pull_request_number` (and its aliases) MUST be honored only when `target` is `"*"`.
-- When `target` is configured, the head SHA MUST be fetched from the Pulls API at execution time rather than trusted from the event payload.
+- When `target` is configured, the handler MUST fetch the target pull request from the Pulls API at execution time. A matching triggering PR MUST use the corresponding event-captured revision and MUST fail closed if that SHA is missing. A `workflow_run` without a PR association MUST fail closed for any configured target. Otherwise, non-triggering targets use the fetched current PR head SHA. Checks with a PR target or PR event payload MUST fail closed when floating-head checkout is enabled.
 - In staged mode the handler MUST NOT call the Checks API or the Pulls API.
 
 **Required Permissions**:
@@ -9087,6 +9088,10 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.46.1** (2026-12-23):
+
+- **Fixed**: Bind matching PR targets to event-captured heads and fail closed for missing evidence or floating-head checkout.
 
 **Version 1.46.0** (2026-12-23):
 
