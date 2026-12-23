@@ -78,7 +78,7 @@ func TestBuildLogsCommandArgsPreservesWorkflowPositionals(t *testing.T) {
 			assert.Equal(t, args.AfterRunID, getInt64Flag(cmd, "after-run-id"))
 			assert.Equal(t, args.BeforeRunID, getInt64Flag(cmd, "before-run-id"))
 			assert.Equal(t, []string{"234", "345"}, getStringSliceFlag(cmd, "ignore-workflow-runs"))
-			assert.Equal(t, args.Timeout, getIntFlag(cmd, "timeout"))
+			assert.Equal(t, time.Duration(args.Timeout)*time.Minute, getDurationFlag(cmd, "timeout"))
 			assert.InDelta(t, 240, getIntFlag(cmd, "timeout-seconds"), 2)
 			assert.Equal(t, args.MaxGitHubAPIRateLimit, getIntFlag(cmd, "max-github-api-rate-limit"))
 			assert.Equal(t, maxStorage, getIntFlag(cmd, "max-storage"))

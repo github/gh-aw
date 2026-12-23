@@ -24,14 +24,18 @@ var forecastPeriodDays = map[string]int{
 // RunForecast is the entry point for the forecast command.
 func RunForecast(config ForecastConfig) error {
 	forecastRunLog.Printf("Running forecast: workflows=%v, days=%d, period=%s, eval=%v", config.WorkflowIDs, config.Days, config.Period, config.EvalMode)
-	if config.TimeoutMinutes < 0 {
-		return fmt.Errorf("invalid timeout value: %d; must be >= 0", config.TimeoutMinutes)
+	timeout := config.Timeout
+	if timeout == 0 {
+		timeout = time.Duration(config.TimeoutMinutes) * time.Minute
+	}
+	if timeout < 0 {
+		return fmt.Errorf("invalid timeout value: %v; must be >= 0", timeout)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if config.TimeoutMinutes > 0 {
-		timeoutCtx, cancel := context.WithTimeout(ctx, time.Duration(config.TimeoutMinutes)*time.Minute)
+	if timeout > 0 {
+		timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		ctx = timeoutCtx
 	}
@@ -179,9 +183,13 @@ func RunForecast(config ForecastConfig) error {
 }
 
 func normalizeForecastRunError(err error, config ForecastConfig) error {
-	if config.TimeoutMinutes > 0 && errors.Is(err, context.DeadlineExceeded) {
+	timeout := config.Timeout
+	if timeout == 0 {
+		timeout = time.Duration(config.TimeoutMinutes) * time.Minute
+	}
+	if timeout > 0 && errors.Is(err, context.DeadlineExceeded) {
 		fmt.Fprintln(os.Stderr, console.FormatErrorMessage(
-			fmt.Sprintf("Forecast computation timed out after %d minute(s).", config.TimeoutMinutes),
+			fmt.Sprintf("Forecast computation timed out after %s.", timeout),
 		))
 		return &ExitCodeError{Code: 124}
 	}

@@ -59,7 +59,7 @@ func TestEpisodeRetrievalTimeoutFlag(t *testing.T) {
 }
 
 func TestEpisodeRetrievalTimeoutMatchesMinuteFlags(t *testing.T) {
-	for _, input := range []string{"010", "08", "0x10", "5m"} {
+	for _, input := range []string{"010", "08", "0x10", "5m", "30s", "1.5m"} {
 		t.Run(input, func(t *testing.T) {
 			episode := newLogsEpisodeCommand()
 			episodeErr := episode.ParseFlags([]string{"--timeout=" + input})
@@ -69,11 +69,11 @@ func TestEpisodeRetrievalTimeoutMatchesMinuteFlags(t *testing.T) {
 				if err != nil {
 					continue
 				}
-				minutes, err := cmd.Flags().GetInt("timeout")
+				got, err := cmd.Flags().GetDuration("timeout")
 				require.NoError(t, err)
 				duration, err := episode.Flags().GetDuration("timeout")
 				require.NoError(t, err)
-				require.Equal(t, time.Duration(minutes)*time.Minute, duration, cmd.Name())
+				require.Equal(t, got, duration, cmd.Name())
 			}
 		})
 	}

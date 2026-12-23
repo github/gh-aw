@@ -16,60 +16,63 @@ func TestMinuteTimeoutFlags(t *testing.T) {
 	commands := []struct {
 		name         string
 		newCommand   func() *cobra.Command
-		defaultValue int
+		defaultValue time.Duration
 	}{
 		{"logs", NewLogsCommand, 0},
 		{"forecast", NewForecastCommand, 0},
-		{"trial", func() *cobra.Command { return NewTrialCommand(validateEngineStub) }, 30},
+		{"trial", func() *cobra.Command { return NewTrialCommand(validateEngineStub) }, 30 * time.Minute},
 	}
 	for _, command := range commands {
 		t.Run(command.name, func(t *testing.T) {
 			t.Parallel()
 			cmd := command.newCommand()
-			got, err := cmd.Flags().GetInt("timeout")
+			got, err := cmd.Flags().GetDuration("timeout")
 			require.NoError(t, err)
 			assert.Equal(t, command.defaultValue, got)
 
 			for _, test := range []struct {
 				input string
-				want  int
+				want  time.Duration
 			}{
-				{"5", 5},
-				{"+5", 5},
-				{"0xA", 10},
-				{"0b1010", 10},
-				{"0o12", 10},
-				{"012", 12},
-				{"08", 8},
-				{"010", 10},
-				{"0_10", 10},
-				{"0_8", 8},
-				{"01_9", 19},
-				{"08_0", 80},
-				{"1_0", 10},
-				{"5m", 5},
-				{"1h", 60},
-				{"1h30m", 90},
-				{"120s", 2},
-				{"1.5h", 90},
+				{"5", 5 * time.Minute},
+				{"+5", 5 * time.Minute},
+				{"0xA", 10 * time.Minute},
+				{"0b1010", 10 * time.Minute},
+				{"0o12", 10 * time.Minute},
+				{"012", 12 * time.Minute},
+				{"08", 8 * time.Minute},
+				{"010", 10 * time.Minute},
+				{"0_10", 10 * time.Minute},
+				{"0_8", 8 * time.Minute},
+				{"01_9", 19 * time.Minute},
+				{"08_0", 80 * time.Minute},
+				{"1_0", 10 * time.Minute},
+				{"5m", 5 * time.Minute},
+				{"1h", time.Hour},
+				{"1h30m", 90 * time.Minute},
+				{"120s", 2 * time.Minute},
+				{"30s", 30 * time.Second},
+				{"90s", 90 * time.Second},
+				{"1.5m", 90 * time.Second},
+				{"1.5h", 90 * time.Minute},
 				{"0", 0},
 				{"0m", 0},
-				{"-1", -1},
-				{"-1m", -1},
+				{"-1", -time.Minute},
+				{"-1m", -time.Minute},
 			} {
 				t.Run(test.input, func(t *testing.T) {
 					cmd := command.newCommand()
 					require.NoError(t, cmd.ParseFlags([]string{"--timeout", test.input}))
-					got, err := cmd.Flags().GetInt("timeout")
+					got, err := cmd.Flags().GetDuration("timeout")
 					require.NoError(t, err)
 					assert.Equal(t, test.want, got)
 				})
 			}
-			for _, input := range []string{"invalid", "5minutes", "30s", "90s", "1.5m", "999999999999999999999999", "999999999h"} {
+			for _, input := range []string{"invalid", "5minutes", "999999999999999999999999", "999999999h"} {
 				t.Run(input, func(t *testing.T) {
 					cmd := command.newCommand()
-					require.ErrorContains(t, cmd.ParseFlags([]string{"--timeout", input}), "must be an integer number of minutes or a whole-minute duration")
-					got, err := cmd.Flags().GetInt("timeout")
+					require.Error(t, cmd.ParseFlags([]string{"--timeout", input}))
+					got, err := cmd.Flags().GetDuration("timeout")
 					require.NoError(t, err)
 					assert.Equal(t, command.defaultValue, got, "invalid input must not change the default")
 				})
@@ -103,7 +106,11 @@ func TestDurationTimeoutFlags(t *testing.T) {
 				{"-1", -time.Minute},
 			} {
 				cmd := command.new()
-				require.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
+				placeholder := "minutes|duration"
+				if command.name == "connector" {
+					placeholder = "duration"
+				}
+				require.Contains(t, cmd.UsageString(), "--timeout "+placeholder)
 				require.NoError(t, cmd.ParseFlags([]string{"--timeout=" + tc.input}))
 				got, err := cmd.Flags().GetDuration("timeout")
 				require.NoError(t, err)

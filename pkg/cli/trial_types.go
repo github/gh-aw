@@ -46,6 +46,7 @@ type TrialOptions struct {
 	DryRun                 bool
 	JSONOutput             bool
 	TimeoutMinutes         int
+	Timeout                time.Duration
 	TriggerContext         string
 	RepeatCount            int
 	AutoMergePRs           bool

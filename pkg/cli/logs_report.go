@@ -101,6 +101,7 @@ type ContinuationData struct {
 	BeforeRunID           int64   `json:"before_run_id,omitempty"`
 	IgnoreWorkflowRuns    []int64 `json:"ignore_workflow_runs,omitempty"`
 	Timeout               int     `json:"timeout,omitempty"`
+	TimeoutDuration       string  `json:"timeout_duration,omitempty"`
 	MaxGitHubAPIRateLimit int     `json:"max_github_api_rate_limit,omitempty"`
 	MaxStorageMB          int     `json:"max_storage"`
 	PruneOlderRuns        bool    `json:"prune_older_runs,omitempty"`
