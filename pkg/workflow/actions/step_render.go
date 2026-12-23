@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -69,7 +68,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			}
 			child.Kind = yaml.MappingNode
 			for _, name := range orderedKeys(entries, order) {
-				entry, err := stepScalar(entries[name], key)
+				entry, err := stepScalar(entries[name], key == "env")
 				if err != nil {
 					return "", err
 				}
@@ -96,7 +95,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			if strings.ContainsAny(comment, "\r\n") {
 				return "", fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, key)
+			child, err = stepScalar(value, false)
 			if err != nil {
 				return "", err
 			}
@@ -110,35 +109,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 	if err := encoder.Encode([]*yaml.Node{node}); err != nil {
 		return "", fmt.Errorf("encoding generated step: %w", err)
 	}
-	text := out.String()
-	// yaml.v3 escapes supplementary Unicode and uses YAML-specific control
-	// escapes. Match the formatter without touching comments or block scripts.
-	if strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
-		var doc yaml.Node
-		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-			return "", fmt.Errorf("reading generated step quotes: %w", err)
-		}
-		lines := strings.Split(text, "\n")
-		quoteStepValues(lines, &doc)
-		text = strings.Join(lines, "\n")
-	}
-	return indentStep(text), nil
-}
-
-func quoteStepValues(lines []string, node *yaml.Node) {
-	for i, child := range node.Content {
-		if node.Kind == yaml.MappingNode && i%2 == 0 {
-			continue
-		}
-		if child.Style&yaml.DoubleQuotedStyle == 0 {
-			quoteStepValues(lines, child)
-			continue
-		}
-		line := lines[child.Line-1]
-		start := len(string([]rune(line)[:child.Column-1]))
-		end := strings.LastIndexByte(strings.TrimSuffix(line, child.LineComment), '"')
-		lines[child.Line-1] = line[:start] + strconv.Quote(child.Value) + line[end+1:]
-	}
+	return indentStep(out.String()), nil
 }
 
 func indentStep(text string) string {
@@ -169,24 +140,14 @@ func addStepField(parent *yaml.Node, key string, value *yaml.Node, comment strin
 	parent.Content = append(parent.Content, name, value)
 }
 
-func stepScalar(value any, field string) (*yaml.Node, error) {
+func stepScalar(value any, env bool) (*yaml.Node, error) {
 	var node yaml.Node
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
 	if text, ok := value.(string); ok && !strings.Contains(text, "\n") {
-		switch {
-		case field == "run" && strings.HasPrefix(text, `"`):
-			node.Style = yaml.SingleQuotedStyle
-		case field == "env" && !strings.Contains(text, "${{") || needsStepQuotes(text):
+		if env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
 			node.Style = yaml.DoubleQuotedStyle
-			if field == "with" {
-				plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}
-				switch plain.ShortTag() {
-				case "!!int", "!!float", "!!bool":
-					node.Style = yaml.SingleQuotedStyle
-				}
-			}
 		}
 	}
 	return &node, nil
