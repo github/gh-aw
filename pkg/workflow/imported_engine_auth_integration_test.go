@@ -60,12 +60,13 @@ imports:
 	require.NoError(t, err)
 
 	lockStr := string(lockContent)
-	assert.Contains(t, lockStr, "AWF_AUTH_TYPE: github-oidc")
-	assert.Contains(t, lockStr, "AWF_AUTH_PROVIDER: anthropic")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID: fr_01ABC")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_ORGANIZATION_ID: org_01XYZ")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID: sa_01DEF")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_WORKSPACE_ID: ws_01GHI")
+	env := stepEnv(t, lockJobs(t, lockStr)["agent"], "agentic_execution")
+	assert.Equal(t, "github-oidc", env["AWF_AUTH_TYPE"])
+	assert.Equal(t, "anthropic", env["AWF_AUTH_PROVIDER"])
+	assert.Equal(t, "fr_01ABC", env["AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID"])
+	assert.Equal(t, "org_01XYZ", env["AWF_AUTH_ANTHROPIC_ORGANIZATION_ID"])
+	assert.Equal(t, "sa_01DEF", env["AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID"])
+	assert.Equal(t, "ws_01GHI", env["AWF_AUTH_ANTHROPIC_WORKSPACE_ID"])
 }
 
 func TestImportedEngineWithMalformedAuthMappingStillFailsIntegration(t *testing.T) {
@@ -156,9 +157,10 @@ model: claude-sonnet-4-5
 	require.NoError(t, err)
 
 	lockStr := string(lockContent)
-	assert.Contains(t, lockStr, "AWF_AUTH_TYPE: github-oidc")
-	assert.Contains(t, lockStr, "AWF_AUTH_PROVIDER: anthropic")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID: fr_01ABC")
+	env := stepEnv(t, lockJobs(t, lockStr)["agent"], "agentic_execution")
+	assert.Equal(t, "github-oidc", env["AWF_AUTH_TYPE"])
+	assert.Equal(t, "anthropic", env["AWF_AUTH_PROVIDER"])
+	assert.Equal(t, "fr_01ABC", env["AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID"])
 	assert.Contains(t, lockStr, "claude-sonnet-4-5")
 	assert.NotContains(t, lockStr, "name: Validate ANTHROPIC_API_KEY secret")
 }
@@ -240,9 +242,10 @@ imports:
 			require.NoError(t, err)
 
 			lockStr := string(lockContent)
-			assert.Contains(t, lockStr, "AWF_AUTH_TYPE: github-oidc")
-			assert.Contains(t, lockStr, "AWF_AUTH_PROVIDER: anthropic")
-			assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID: fr_01ABC")
+			env := stepEnv(t, lockJobs(t, lockStr)["agent"], "agentic_execution")
+			assert.Equal(t, "github-oidc", env["AWF_AUTH_TYPE"])
+			assert.Equal(t, "anthropic", env["AWF_AUTH_PROVIDER"])
+			assert.Equal(t, "fr_01ABC", env["AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID"])
 			assert.NotContains(t, lockStr, "name: Validate ANTHROPIC_API_KEY secret")
 			tt.verify(t, data, lockStr)
 		})

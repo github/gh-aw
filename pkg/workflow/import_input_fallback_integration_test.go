@@ -80,7 +80,8 @@ Run the campaign.
 				t.Fatalf("failed to read compiled workflow: %v", err)
 			}
 			compiled := string(lockContent)
-			if tc.expected != "" && !strings.Contains(compiled, "CAO_CAMPAIGN: "+tc.expected) {
+			step := lockStep(t, lockJobs(t, compiled)["agent"], "name", "Check admission")
+			if step["env"].(map[string]any)["CAO_CAMPAIGN"] != tc.expected {
 				t.Errorf("compiled workflow does not contain folded campaign value %q", tc.expected)
 			}
 			if strings.Contains(compiled, "github.aw.import-inputs") {
