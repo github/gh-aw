@@ -86,21 +86,22 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 					return false
 				}
 				checkFunction(pass.TypesInfo, sig, x.Body, false, func(reason string) {
-					key := owner
+					parts := []string{owner}
 					for _, parent := range stack {
 						switch p := parent.(type) {
 						case *ast.ValueSpec:
-							key += "." + p.Names[0].Name
+							parts = append(parts, p.Names[0].Name)
 						case *ast.AssignStmt:
 							if id, ok := p.Lhs[0].(*ast.Ident); ok {
-								key += "." + id.Name
+								parts = append(parts, id.Name)
 							}
 						case *ast.KeyValueExpr:
 							if id, ok := p.Key.(*ast.Ident); ok {
-								key += "." + id.Name
+								parts = append(parts, id.Name)
 							}
 						}
 					}
+					key := strings.Join(parts, ".")
 					literals[key]++
 					record(x.Pos(), fmt.Sprintf("%s.func%d", key, literals[key]), reason)
 				})
