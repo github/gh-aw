@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"go.yaml.in/yaml/v3"
 )
@@ -35,7 +37,7 @@ func prepareSplitWorkflow(data *WorkflowData) (*WorkflowData, error) {
 		return nil, errors.New("split compilation does not support safe-outputs.request-continuation.route: dispatch because the target would run in the consumer repository; use request-continuation: true for an advisory continuation")
 	}
 	if feature := unsupportedSplitFeature(data); feature != "" {
-		return nil, fmt.Errorf("split compilation does not support %s; remove it or compile with --split=false", feature)
+		return nil, fmt.Errorf("split compilation does not support %s; remove it from the workflow", feature)
 	}
 	result := *data
 	// No consumer Markdown exists. The mandatory contract gate replaces the
@@ -54,41 +56,85 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "repository-only imports"
 	case data.AgentFile != "" || data.Document.AgentImportSpec != "":
 		return "external agent files"
-	case data.Skills.Enabled():
-		return "skills"
-	case data.Engine != nil && data.Engine.CopilotSDK:
-		return "engine.copilot-sdk"
-	}
-	// Keep the diagnostic priority for top-level sections. Hooks fall under jobs.
-	var first string
-	for _, section := range data.AgentStepSections() {
-		if strings.HasPrefix(section.Path, "jobs.") {
-			continue
-		}
-		if section.Path == "steps" {
-			return section.Path
-		}
-		if first == "" || first == "pre-agent-steps" {
-			first = section.Path
-		}
-	}
-	if first != "" {
-		return first
-	}
-	switch {
-	case len(data.Jobs) > 0:
-		return "jobs"
-	case len(data.Triggers.ActivationHooks.Steps) > 0:
-		return "on.steps"
 	case isWorkQueueEnabled(data):
 		return "tools.work-queue"
 	case data.Network.AllowedInput:
 		return "network.allowed-input"
 	case data.Triggers.ActivationChecks.StaleCheckFull():
 		return "on.stale-check: full"
-	default:
-		return ""
+	case len(data.Triggers.ActivationHooks.Steps) > 0:
+		return "on.steps"
 	}
+	for name, raw := range data.Jobs {
+		if name == "pre-activation" {
+			job, _ := raw.(map[string]any)
+			for _, field := range []string{"steps", "pre-steps"} {
+				if steps, ok := job[field].([]any); ok && len(steps) > 0 {
+					return "jobs.pre-activation." + field
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func (c *operation) warnSplitPortability(data *WorkflowData, markdownPath string) {
+	if paths := splitStepSections(data); len(paths) > 0 {
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
+	}
+	for _, ref := range data.Skills.References {
+		if !skills.ParseSpec(ref.Skill).IsRemote {
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
+			break
+		}
+	}
+	if data.Engine != nil && data.Engine.CopilotSDK {
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows also run a caller-relative engine driver and may load caller-checkout SDK package dependencies. Verify the driver and package files are pinned and available."))
+	}
+}
+
+func splitStepSections(data *WorkflowData) []string {
+	var paths []string
+	for _, section := range data.AgentStepSections() {
+		if len(section.Steps) > 0 {
+			paths = append(paths, section.Path)
+		}
+	}
+	if len(data.Triggers.ActivationHooks.Steps) > 0 {
+		paths = append(paths, "on.steps")
+	}
+	for name, raw := range data.Jobs {
+		job, _ := raw.(map[string]any)
+		for _, field := range []string{"setup-steps", "pre-steps", "steps"} {
+			if steps, ok := job[field].([]any); ok && len(steps) > 0 {
+				paths = append(paths, "jobs."+name+"."+field)
+			}
+		}
+	}
+	if hasSecretMaskingSteps(data) {
+		paths = append(paths, "secret-masking.steps")
+	}
+	if outputs := data.SafeOutputs; outputs != nil {
+		if len(outputs.Steps) > 0 {
+			paths = append(paths, "safe-outputs.steps")
+		}
+		for name, job := range outputs.Jobs {
+			if job != nil && len(job.Steps) > 0 {
+				paths = append(paths, "safe-outputs.jobs."+name+".steps")
+			}
+		}
+		if detection := outputs.ThreatDetection; detection != nil {
+			if len(detection.Steps) > 0 {
+				paths = append(paths, "safe-outputs.threat-detection.steps")
+			}
+			if len(detection.PostSteps) > 0 {
+				paths = append(paths, "safe-outputs.threat-detection.post-steps")
+			}
+		}
+	}
+	slices.Sort(paths)
+	return paths
 }
 
 type splitPlan struct {
@@ -100,6 +146,13 @@ const splitSuccessCondition = "needs.split_contract.result == 'success'"
 
 func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 	plan := &splitPlan{permissions: map[string]string{}}
+	hasPreActivation := false
+	for _, job := range jobs.ordered {
+		if job.Name == "pre_activation" {
+			hasPreActivation = true
+			break
+		}
+	}
 	for name, job := range jobs.ordered {
 		if name == "split_contract" || job.Uses != "" || job.SecretsInherit {
 			return nil, fmt.Errorf("jobs.%s: split compilation does not support nested workflow calls or reserved job IDs", name)
@@ -116,6 +169,9 @@ func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 		}
 		// Gate even jobs with always() and failure(), not only graph roots.
 		guard := splitSuccessCondition
+		if hasPreActivation && name != "pre_activation" && name != "activation" && name != "conclusion" {
+			guard += " && needs.pre_activation.outputs.activated == 'true'"
+		}
 		if job.If != "" {
 			existing := conditions.StripExpressionWrapper(job.If)
 			if !isGatewayProvenanceCondition(existing) {
@@ -126,6 +182,9 @@ func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 		job.If = "${{ " + guard + " }}"
 		job.actionsCondition = true
 		job.Needs = append(job.Needs, "split_contract")
+		if hasPreActivation && name != "pre_activation" && name != "activation" && name != "conclusion" {
+			job.Needs = append(job.Needs, "pre_activation")
+		}
 		if name == "activation" || name == "conclusion" {
 			if job.Env == nil {
 				job.Env = map[string]string{}
@@ -169,7 +228,7 @@ const splitProtocol = "github-event/dispatch-by-name/secrets-by-name/no-outputs/
 func splitInterface(events map[string]any, secrets []string) (splitCall, error) {
 	call := splitCall{Inputs: map[string]splitInput{}, Secrets: map[string]splitSecret{}}
 	if _, declared := events["workflow_call"]; declared {
-		return call, errors.New("--split generates its own on.workflow_call entry point; remove the existing workflow_call trigger or compile without --split")
+		return call, errors.New("split: true generates its own on.workflow_call entry point; remove the existing workflow_call trigger")
 	}
 	if len(events) == 0 {
 		return call, errors.New("split compilation needs at least one consumer event")
@@ -315,7 +374,7 @@ const splitGate = `
         run: |
           set -eu
           if [[ "$RECEIVED_SIGNATURE" != "$EXPECTED_SIGNATURE" || "$RECEIVED_FORMAT" != "$EXPECTED_FORMAT" || "|$ALLOWED_EVENTS|" != *"|$GITHUB_EVENT_NAME|"* ]]; then
-            printf '::error::SPLIT_CONTRACT_INCOMPATIBLE caller=%%q callee=%%q expected=%%q/%%q received=%%q/%%q event=%%q; redeploy the caller with gh aw deploy --split\n' "$CALLER" "$CALLEE" "$EXPECTED_FORMAT" "$EXPECTED_SIGNATURE" "$RECEIVED_FORMAT" "$RECEIVED_SIGNATURE" "$GITHUB_EVENT_NAME"
+            printf '::error::SPLIT_CONTRACT_INCOMPATIBLE caller=%%q callee=%%q expected=%%q/%%q received=%%q/%%q event=%%q; redeploy the caller with gh aw deploy\n' "$CALLER" "$CALLEE" "$EXPECTED_FORMAT" "$EXPECTED_SIGNATURE" "$RECEIVED_FORMAT" "$RECEIVED_SIGNATURE" "$GITHUB_EVENT_NAME"
             exit 1
           fi
           printf 'callee=%%s\nsha=%%s\n' "$CALLEE" "$CALLEE_SHA" >> "$GITHUB_OUTPUT"

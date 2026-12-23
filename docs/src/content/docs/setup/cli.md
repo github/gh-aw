@@ -1517,6 +1517,7 @@ Roll out one or more workflows to a target repository through a pull request. Th
 
 ```bash wrap
 gh aw deploy githubnext/agentics/ci-doctor --repo owner/repo
+gh aw deploy githubnext/agentics/ci-doctor --repo team/app --repo 'team/service-*' --json
 gh aw deploy githubnext/agentics/repo-assist githubnext/agentics/ci-doctor --repo owner/repo --force
 gh aw deploy ./my-workflow.md --repo owner/repo
 gh aw deploy ./my-workflow.md --repo owner/repo --create-pull-request --auto-merge  # Enable auto-merge on the deployment PR
@@ -1526,26 +1527,37 @@ gh aw deploy ./my-workflow.md --org my-org --create-pull-request --auto-merge --
 
 **Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--yes/-y`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
 
-Org mode (`--org`) deploys workflows across every repository in an organization instead of a single `--repo` target. Use `--repos` to limit org mode to repositories matching one or more glob patterns, and `--yes/-y` to auto-accept org-mode deploy confirmations (required in CI).
+Repeat `--repo` to target multiple repositories. Quote patterns such as `'team/service-*'` to match active repositories in an organization. Patterns apply to repository names, not owners; use `GH_HOST` to select a host for patterns. Overlapping matches are deduplicated. Deployment continues after a repository fails and exits nonzero if any failed.
+
+Use `--json` for a JSON array of events or `--jsonl` to stream them. To extract only newly created PR URLs, pipe `--json` output to `jq -r '.[] | select(.event == "pull_request" and .status == "created") | .url'`. A matching open split deployment is reported as `compatible_open_pr`, not `created`.
+
+Org mode (`--org`) deploys workflows across an organization instead of using `--repo` targets. Use `--repos` to limit org mode to repositories matching one or more glob patterns, and `--yes/-y` to auto-accept org-mode deploy confirmations (required in CI).
 
 The `--repo` flag accepts `[HOST/]owner/repo` form and is required unless `--org` is provided. The repository argument is passed to `gh repo clone`. The target repository is checked out under `.github/aw/updates/<sanitized-repo-id>` inside the current working tree, so the command must be run from inside a git repository. Workflows already present in the target with a `source` frontmatter field are refreshed through the update phase and skipped by the add phase to avoid duplicate-add errors. The pull request commit title is `chore: deploy agentic workflows`. The default `--cool-down` value is `7d`.
 
 ##### Split deployment
 
-Use `compile --split` in the source repository to build a reusable lock with inlined imports. Split compilation generates its own `workflow_call` entry point, so it rejects workflows that already declare `workflow_call`, even alongside other triggers. Review and publish the Markdown and lock together before deploying callers. Use a release build with remote setup actions.
+Set `split: true` in the workflow frontmatter to compile a reusable lock with inlined imports. Split compilation generates its own `workflow_call` entry point, so it rejects workflows that already declare `workflow_call`, even alongside other triggers. Review and publish the Markdown and lock together before deploying callers. Use a release build with remote setup actions.
 
 ```bash wrap
-gh aw compile --split triage
+gh aw compile triage
 # After publishing the central lock on the protected stable branch:
-gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --repo team/app --split-events issues
-gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
+gh aw deploy platform/ops/.github/workflows/triage.md@stable --repo team/app --split-events issues
+gh aw deploy --split-ref main platform/ops/.github/workflows/triage.md platform/ops/.github/workflows/review.md --repo 'team/service-*' --json
+gh aw deploy platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
 ```
 
-Recompiling a central workflow preserves split mode while its reusable lock exists. To restore ordinary triggers, run `gh aw compile --split=false triage`. Migrate callers first: the ordinary lock no longer exposes `workflow_call`.
+`split: true` generates `on.workflow_call` automatically. Do not declare it in the source. For centralized slash commands, the caller listens for native comment events and the reusable workflow checks command names and access without a separate router.
+
+Split compilation keeps skills, custom jobs and steps in the reusable workflow. Local skills and Copilot SDK agent files come from the caller's repository. Use pinned remote skills to share them across callers. The compiler warns about custom steps because they can run outside the agent sandbox with the caller's job credentials. Check that they work with the caller's checkout and do not execute untrusted code. Local actions and nested workflow calls remain unsupported.
+
+Recompiling a central workflow preserves split mode while `split: true` remains in its frontmatter. Remove that field and recompile to restore ordinary triggers. Migrate callers first: the ordinary lock no longer exposes `workflow_call`.
 
 Split mode does not support `--ghes`, adaptive routing, or `request-continuation` with `route: dispatch`. Gateway dispatch requires the caller to keep the central workflow's filename.
 
-`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock and preserves the central workflow's display name. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source.
+Split workflow sources use the current Git branch to fetch the published reusable lock and set the caller's `uses:` ref. Set `--split-ref` to choose a different branch, tag or commit SHA. An individual source's `@ref` takes precedence. Outside a checkout or with a detached HEAD, specify the ref explicitly.
+
+Each source needs a distinct caller filename. Deployment groups changed caller locks into one PR per repository and adds the `agentic-workflows` label to new PRs and compatible open PRs missing it. `--name` requires a single source. `--split-events` selects a comma-separated subset of compiled GitHub events supported by every source (default: all events for each source). Wildcards and organization mode include active repositories without existing workflows and exclude the source repositories.
 
 If an unrelated workflow already occupies the caller path, choose another filename with `--name`. Use `--force` only to intentionally replace a lock without local Markdown. Deployment can repair an identifiable split caller without `--force`.
 
@@ -1556,6 +1568,8 @@ Protect mutable refs: advancing one changes the code that receives consumer perm
 The CLI needs source read and target workflow and PR write access. Deployment stops if it cannot read the source visibility or, for nonpublic sources, the sharing level or target visibility. Check any unverified Actions policies before merging; a PAT cannot override them. Configure the forwarded secrets in each consumer. See the [split specification](https://github.com/github/gh-aw/blob/main/specs/split-compilation.md) for supported configurations and compatibility diagnostics.
 
 From the gh-aw source checkout, `make deploy-split-workflow-health SPLIT_HEALTH_REF=<published-commit-sha>` opens a PR in `githubnext/gh-aw-test` for the daily health check. The target receives only the scheduled caller; the prompt and jobs stay in the reusable workflow in `github/gh-aw`. The target does not merge the PR or dispatch the workflow.
+
+Run `make deploy-split-reviewers SPLIT_REVIEWERS_REF=<published-commit-sha>` to deploy the Matt Pocock Skills Reviewer, Design Decision Gate, and Test Quality Sentinel callers to `github/agentic-workflows`. The specified commit in `github/gh-aw` must contain all three published split reusable locks.
 
 #### `upgrade`
 

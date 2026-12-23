@@ -9,9 +9,39 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCompilePolicy_SplitPrecedence(t *testing.T) {
+	tests := []struct {
+		name      string
+		fileSplit bool
+		explicit  bool
+		split     bool
+		source    bool
+		resolved  bool
+		want      bool
+	}{
+		{name: "file default", fileSplit: true, want: true},
+		{name: "explicit true", explicit: true, split: true, want: true},
+		{name: "explicit false", fileSplit: true, explicit: true},
+		{name: "parsed split", source: true, resolved: true, want: true},
+		{name: "parsed non-split", fileSplit: true, source: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{SplitSet: tt.explicit, Split: tt.split}
+			data.WorkflowPolicy.Split = tt.resolved
+			if tt.source {
+				data.Document.Source = &model.SourceDocument{}
+			}
+			settings := NewCompiler().bindBuildSettings(data, fileInputs{split: tt.fileSplit})
+			assert.Equal(t, tt.want, settings.split)
+		})
+	}
+}
 
 func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	t.Chdir(t.TempDir())

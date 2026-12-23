@@ -166,7 +166,7 @@ func (c *resolver) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]
 	commandEventsMap := make(map[string]any)
 	if cmds.Slash.Centralized {
 		if len(cmds.Slash.OtherEvents) > 0 {
-			maps.Copy(commandEventsMap, cmds.Slash.OtherEvents)
+			mergeCommandOtherEvents(commandEventsMap, cmds.Slash.OtherEvents)
 		}
 		if _, hasWorkflowDispatch := commandEventsMap["workflow_dispatch"]; !hasWorkflowDispatch {
 			commandEventsMap["workflow_dispatch"] = nil
@@ -268,6 +268,63 @@ func (c *resolver) buildLabelCommandEventsMap(data *WorkflowData) (map[string]an
 	hasDispatch := ensureWorkflowDispatchItemNumberInput(labelEventsMap)
 	mergeLabelCommandOtherEvents(labelEventsMap, label.OtherEvents)
 	return labelEventsMap, hasDispatch
+}
+
+// mergeCommandOtherEvents preserves native event types from the user's
+// pull_request configuration while attaching the command trigger condition.
+func mergeCommandOtherEvents(commandEventsMap map[string]any, otherEvents map[string]any) {
+	for eventKey, eventVal := range otherEvents {
+		existing, exists := commandEventsMap[eventKey]
+		existingMap, existingOK := existing.(map[string]any)
+		userMap, userOK := eventVal.(map[string]any)
+		if exists && existingOK && userOK {
+			existingMap = maps.Clone(existingMap)
+			commandEventsMap[eventKey] = existingMap
+			existingTypes := normalizeEventTypes(existingMap["types"])
+			userTypes := normalizeEventTypes(userMap["types"])
+			if len(existingTypes) > 0 || len(userTypes) > 0 {
+				existingMap["types"] = mergeUniqueEventTypes(existingTypes, userTypes)
+			}
+			for k, v := range userMap {
+				if k != "types" {
+					existingMap[k] = v
+				}
+			}
+		} else {
+			commandEventsMap[eventKey] = eventVal
+		}
+	}
+}
+
+func normalizeEventTypes(value any) []any {
+	switch types := value.(type) {
+	case []string:
+		result := make([]any, 0, len(types))
+		for _, value := range types {
+			result = append(result, value)
+		}
+		return result
+	case []any:
+		return slices.Clone(types)
+	default:
+		return nil
+	}
+}
+
+func mergeUniqueEventTypes(left, right []any) []any {
+	merged := make([]any, 0, len(left)+len(right))
+	seen := make(map[string]bool)
+	for _, value := range append(slices.Clone(left), right...) {
+		text, ok := value.(string)
+		if ok && seen[text] {
+			continue
+		}
+		if ok {
+			seen[text] = true
+		}
+		merged = append(merged, value)
+	}
+	return merged
 }
 
 // mergeLabelCommandOtherEvents merges other (non-label-command) events into the events map,
