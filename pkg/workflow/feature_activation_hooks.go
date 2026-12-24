@@ -87,11 +87,9 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.S
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
-		var cacheMemorySteps strings.Builder
-		c.generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
-		if cacheMemorySteps.Len() > 0 {
-			steps = append(steps, cacheMemorySteps.String())
-		}
+		tools := data.EffectiveTools()
+		cache := memory.Config{Cache: tools.Memory.Cache}.DryRun().Cache
+		*slots = append(*slots, generatedAt(len(steps), cacheMemorySteps(cache, tools.GitHub, c.getActionPin, true, false)...))
 	}
 
 	var driveAccess PermissionLevel
@@ -104,13 +102,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.S
 	}
 
 	if plan.Repo {
-		var repoMemorySteps strings.Builder
-		var mixed agentResult
-		c.generateRepoMemorySteps(&mixed, appTokens, &repoMemorySteps, data, string(constants.PreActivationJobName))
-		*slots = append(*slots, mixed.generatedSlots(len(steps))...)
-		if repoMemorySteps.Len() > 0 {
-			steps = append(steps, repoMemorySteps.String())
-		}
+		*slots = append(*slots, generatedAt(len(steps), repoMemorySteps(data.EffectiveTools().Memory.Repo, appTokens, string(constants.PreActivationJobName), c.federatedAppTokenPin)...))
 	}
 
 	if plan.Comment {
@@ -132,18 +124,6 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.S
 	}
 
 	return steps, driveAccess
-}
-
-func (c *compilation) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
-		return
-	}
-
-	tools := *data.Tools
-	tools.Memory = memory.Config{Cache: tools.Memory.Cache}.DryRun()
-	preActivationData := &WorkflowData{Tools: &tools, SafeOutputs: data.SafeOutputs}
-
-	c.generateCacheMemorySteps(builder, preActivationData)
 }
 
 func (c *compilation) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {

@@ -66,7 +66,9 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// Add cache-memory steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/cache-memory/<key>/ without an LLM turn.
 	compilerYamlLog.Printf("Generating cache-memory steps for workflow")
-	c.generateCacheMemorySteps(yaml, data)
+	tools := data.EffectiveTools()
+	detection := IsDetectionJobEnabled(data.SafeOutputs)
+	result.addGenerated(yaml, cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, detection, false))
 
 	// Mount experimental drive-memory stores before custom steps.
 	compilerYamlLog.Printf("Generating drive-memory steps for workflow")
@@ -86,7 +88,8 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// Add repo-memory clone steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/repo-memory/<name>/ without an LLM turn.
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
-	c.generateRepoMemoryStepsForAgent(result, appTokens, yaml, data)
+	result.addGenerated(yaml, repoMemorySteps(tools.Memory.Repo, appTokens, string(constants.AgentJobName), c.federatedAppTokenPin))
+	result.addGenerated(yaml, repoMemoryBaselines(tools.Memory.Repo, c.getActionPin))
 
 	if err := c.emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
 		return nil, false, driveAccess, err
@@ -95,7 +98,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
 	compilerYamlLog.Printf("Generating cache steps for workflow")
-	c.generateCacheSteps(c.settings.sink(), yaml, data, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode)
+	result.addGenerated(yaml, cacheSteps(c.settings.sink(), data.Cache, c.getActionPin, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode, detection))
 
 	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(result, yaml, data, in.routes)
 }

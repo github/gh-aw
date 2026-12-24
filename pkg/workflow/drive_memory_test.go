@@ -681,13 +681,14 @@ func TestDriveMemoryUpdateCheckoutStepIDsAreUnique(t *testing.T) {
 func TestDriveMemoryInputsRoundTrip(t *testing.T) {
 	drives := []DriveMemoryEntry{{ID: "notes", DriveName: "a: b #2", DiskSize: "1.10", AllowedExtensions: []string{"a'b"}}}
 	setup := driveMemorySteps(drives, driveSetup{pin: getActionPin})
-	save, commits := drivePersistenceSteps(drives, drivePersistence{pin: getActionPin})
+	var save strings.Builder
+	commits := testMemoryUploads(&save, &WorkflowData{}, getActionPin).drive(drives, false)
 	require.True(t, commits)
 	var steps []struct {
 		With map[string]any    `yaml:"with"`
 		Env  map[string]string `yaml:"env"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(append(setup, save...))), &steps))
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(setup)+save.String()), &steps))
 	require.Len(t, steps, 4)
 	assert.Equal(t, "1.10", steps[0].With["disk-size"])
 	assert.Equal(t, "a'b", steps[2].Env["GH_AW_ALLOWED_EXTENSIONS"])
@@ -698,10 +699,5 @@ func TestDriveMemoryInputsRoundTrip(t *testing.T) {
 }
 
 func testDrivePersistence(out *strings.Builder, data *WorkflowData, pin func(string) string) bool {
-	steps, commits := drivePersistenceSteps(driveEntries(data.EffectiveTools().Memory.Drive), drivePersistence{
-		pin: pin, detection: IsDetectionJobEnabled(data.SafeOutputs), prefix: artifactPrefixExprForDownstreamJob(data),
-		masking: secretMaskingSuccessCondition(data), redaction: secretRedactionSuccessCondition(data),
-	})
-	out.WriteString(renderedSharedSteps(steps))
-	return commits
+	return testMemoryUploads(out, data, pin).drive(driveEntries(data.EffectiveTools().Memory.Drive), IsDetectionJobEnabled(data.SafeOutputs))
 }

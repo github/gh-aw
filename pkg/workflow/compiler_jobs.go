@@ -395,8 +395,12 @@ func (c *compilation) resolveSafeOutputActionSchemas(data *WorkflowData, markdow
 	// are available when buildInitialJobs → generateMCPSetup → generateToolsMetaJSON →
 	// generateDynamicTools runs. Without this early resolution the dynamic_tools entry for
 	// each action tool would have an empty schema because Inputs/ActionDescription are nil.
-	if data.SafeOutputs != nil && len(data.SafeOutputs.Actions) > 0 {
-		return c.resolveAllActions(data, markdownPath)
+	actions, err := c.resolveAllActions(data, markdownPath)
+	if err != nil {
+		return err
+	}
+	if actions != nil {
+		bindWorkflow(data, workflowBindings{actions: actions})
 	}
 	return nil
 }

@@ -53,7 +53,7 @@ func check(pass *analysis.Pass, baseline string) error {
 			fn := "package"
 			if f, ok := decl.(*ast.FuncDecl); ok {
 				fn = f.Name.Name
-				if dir == "" && f.Recv == nil && (fn == "assembleWorkflow" || fn == "bindWorkflow" || fn == "applyResolutionResults") {
+				if dir == "" && f.Recv == nil && (fn == "assembleWorkflow" || fn == "bindWorkflow") {
 					continue
 				}
 			}

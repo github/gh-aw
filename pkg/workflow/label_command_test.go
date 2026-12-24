@@ -350,12 +350,12 @@ func TestSlashAndLabelCommandFiltersMergedActions(t *testing.T) {
 		"issues":        issues,
 	}}
 	data := &WorkflowData{Triggers: triggers.Summarize(frontmatter)}
-	result, err := NewCompiler().processOnSectionAndFilters(frontmatter, data, "triage.md")
+	result, err := NewCompiler().processOnSectionAndFilters(frontmatter, data, "triage.md", &triggerResult{summary: data.Triggers, condition: data.If})
 	require.NoError(t, err)
-	applyResolutionResults(data, &resolutionResults{triggers: result})
+
 	assert.Equal(t, []any{"unlabeled"}, issues["types"])
-	assert.Contains(t, data.If, "github.event.action != 'labeled' && github.event.action != 'unlabeled'")
-	assert.Contains(t, data.If, "github.event.label.name == 'bug'")
+	assert.Contains(t, result.condition, "github.event.action != 'labeled' && github.event.action != 'unlabeled'")
+	assert.Contains(t, result.condition, "github.event.label.name == 'bug'")
 }
 
 func TestSlashAndLabelCommandWorkflowCompileCombinesCustomIf(t *testing.T) {

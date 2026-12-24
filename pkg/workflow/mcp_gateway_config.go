@@ -20,7 +20,7 @@
 //   - Volume mounts for workspace and temporary directories
 //
 // Configuration flow:
-//  1. ensureDefaultMCPGatewayConfig: Sets defaults if not provided
+//  1. resolvedMCPGatewaySandbox: Sets defaults if not provided
 //  2. buildMCPGatewayConfig: Builds gateway config for MCP files
 //  3. isSandboxDisabled: Checks if sandbox features are disabled
 //
@@ -115,15 +115,6 @@ func resolvedMCPGatewaySandbox(workflowData *WorkflowData) SandboxConfig {
 		extraMounts = append(extraMounts, arcDindSafeOutputsExchangeDir+":"+arcDindSafeOutputsExchangeDir+":rw")
 	}
 	return sandboxWithGatewayDefaults(workflowEngineSettings(workflowData), extraMounts...)
-}
-
-// ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
-// The MCP gateway is mandatory and defaults to github/gh-aw-mcpg
-func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
-	if workflowData == nil {
-		return
-	}
-	workflowData.Sandbox = resolvedMCPGatewaySandbox(workflowData)
 }
 
 func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) SandboxConfig {

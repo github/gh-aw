@@ -88,7 +88,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, result.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	var steps strings.Builder
 	newJobBuilderCompiler().generateCacheMemorySteps(&steps, result)
-	newJobBuilderCompiler().generateCacheSteps(diagnosticSink{}, &steps, result, false, compiler.dryRunEffects().ReadOnlyCacheMode)
+	steps.WriteString(renderedSharedSteps(cacheSteps(diagnosticSink{}, result.Cache, getActionPin, false, compiler.dryRunEffects().ReadOnlyCacheMode, IsDetectionJobEnabled(result.SafeOutputs))))
 	assert.Contains(t, steps.String(), "actions/cache/restore@")
 	assert.NotContains(t, steps.String(), "actions/cache@")
 	steps.Reset()

@@ -1,9 +1,7 @@
 package workflow
 
 import (
-	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -13,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
@@ -211,33 +208,21 @@ func driveGitCommits(drives []DriveMemoryEntry) []actions.Step {
 }
 
 func driveValidation(drive DriveMemoryEntry, dir, ref string, writeMarker bool) actions.ActionStep {
-	call := "validateMemoryStep(core, { kind: 'drive' });"
+	options := "kind: 'drive'"
 	if writeMarker {
-		call = "validateMemoryStep(core, { kind: 'drive', writeMarker: true });"
+		options += ", writeMarker: true"
 	}
-	step := runnerTempScriptStep(ref, workflowyaml.GitHubScriptSetupBody(false)+
-		"const { validateMemoryStep } = require('${{ runner.temp }}/gh-aw/actions/validate_memory_step.cjs');\n"+call+"\n")
+	step := memoryValidationStep(ref, options)
 	step.Name = "Validate drive-memory before commit (" + drive.ID + ")"
 	if writeMarker {
 		step.Name = "Validate drive-memory file types (" + drive.ID + ")"
 		step.If = actions.Context("always()")
 	}
 	step.ID = actions.StepID(driveMemoryValidationStepID(drive.ID))
-	extensions, _ := json.Marshal(drive.AllowedExtensions) //nolint:jsonmarshalignoredeerror
 	step.SetEnv("MEMORY_DIR", actions.Literal(dir))
 	step.SetEnv("MEMORY_ID", actions.Literal(drive.ID))
-	step.SetEnv("ALLOWED_EXTENSIONS", actions.Literal(extensions))
-	if config := drive.Validation; config != nil {
-		if config.Script != "" {
-			step.SetEnv("VALIDATION_SCRIPT_B64", actions.Literal(memoryValidationScriptBase64(config)))
-			step.SetEnv("VALIDATION_SCRIPT_REQUIRED", actions.Literal("true"))
-		}
-		if len(config.JSONSchemas) > 0 {
-			step.SetEnv("MEMORY_JSON_SCHEMAS_B64", actions.Literal(memoryValidationSchemasBase64(config)))
-			step.SetEnv("MEMORY_JSON_SCHEMAS_REQUIRED", actions.Literal("true"))
-		}
-		step.SetEnv("VALIDATION_TIMEOUT_SECONDS", actions.Literal(strconv.Itoa(memoryValidationTimeoutSeconds(config))))
-	}
+	step.SetEnv("ALLOWED_EXTENSIONS", memoryExtensionsJSON(drive.AllowedExtensions))
+	setMemoryValidationEnv(&step, drive.Validation)
 	return step
 }
 
@@ -251,56 +236,41 @@ func driveValidations(drives []DriveMemoryEntry, pin func(string) string) []acti
 	return steps
 }
 
-type drivePersistence struct {
-	pin                        func(string) string
-	detection                  bool
-	prefix, masking, redaction string
-}
-
-func drivePersistenceSteps(drives []DriveMemoryEntry, policy drivePersistence) ([]actions.Step, bool) {
-	var steps []actions.Step
+func (out memoryUploads) drive(drives []DriveMemoryEntry, detection bool) bool {
+	commits := false
 	for _, drive := range drives {
 		if drive.RestoreOnly {
 			continue
 		}
 		mount := driveMemoryMountPathFor(drive.ID)
 		validation := "steps." + driveMemoryValidationStepID(drive.ID) + ".outcome == 'success'"
-		if !policy.detection {
-			commit := driveCommit(drive, mount, policy.pin("actions/gh-drives-preview/commit"))
+		if !detection {
+			commit := driveCommit(drive, mount, out.pin("actions/gh-drives-preview/commit"))
 			if driveHasValidationStep(drive) {
 				commit.If = actions.Context("success() && " + validation)
 			}
-			steps = append(steps, commit)
+			out.add(commit)
+			commits = true
 			continue
 		}
 		id := SanitizeWorkflowIDForCacheKey(drive.ID)
 		guardID := "validate_recovery_drive_" + id
 		root := "${{ github.workspace }}/" + mount
-		guard := runnerTempScriptStep(policy.pin("actions/github-script"), `const { main } = require('${{ runner.temp }}/gh-aw/actions/validate_recovery_envelopes.cjs');
-main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
-`)
-		guard.Name = "Validate recovery envelopes for drive memory (" + id + ")"
-		guard.ID = actions.StepID(guardID)
-		guard.If = actions.Context("always() && " + policy.masking)
-		for _, key := range objectPackLimitEnvNames {
-			guard.SetEnv(key, actions.Literal("${{ vars."+key+" }}"))
-		}
-		roots, _ := json.Marshal([]string{root}) //nolint:jsonmarshalignoredeerror
-		guard.SetEnv("GH_AW_RECOVERY_ADDITIONAL_ROOTS", actions.Literal(roots))
-		upload := actions.ActionStep{Uses: policy.pin("actions/upload-artifact")}
+		out.recovery(guardID, "drive memory ("+id+")", root)
+		upload := actions.ActionStep{Uses: out.pin("actions/upload-artifact")}
 		upload.Name = "Upload drive-memory data as artifact (" + drive.ID + ")"
-		condition := "always() && " + policy.redaction + " && steps." + guardID + ".outcome == 'success'"
+		condition := "always() && " + out.redaction + " && steps." + guardID + ".outcome == 'success'"
 		if driveHasValidationStep(drive) {
 			condition += " && " + validation
 		}
 		upload.If = actions.Context(condition)
-		upload.SetWith("name", actions.Literal(policy.prefix+"drive-memory-"+drive.ID))
+		upload.SetWith("name", actions.Literal(out.prefix+"drive-memory-"+drive.ID))
 		upload.SetWith("include-hidden-files", actions.Boolean(true))
 		upload.SetWith("path", actions.Literal(root))
 		upload.SetWith("retention-days", actions.Number(1))
-		steps = append(steps, guard, upload)
+		out.add(upload)
 	}
-	return steps, !policy.detection && len(steps) > 0
+	return commits
 }
 
 func driveCommit(drive DriveMemoryEntry, mount, ref string) actions.ActionStep {
