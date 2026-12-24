@@ -169,7 +169,15 @@ func windowsValue(value any) any {
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for k, child := range v {
+			// Normalize helper imports before relocating the setup directory,
+			// including in authored parallel children.
 			out[k] = windowsValue(child)
+			if k == "with" {
+				inputs, _ := child.(map[string]any)
+				if script, ok := inputs["script"].(string); ok && strings.Contains(script, "require('${{ runner.temp }}/gh-aw/actions/") {
+					out[k].(map[string]any)["script"] = windowsValue(workflowyaml.RunnerTempScript(script))
+				}
+			}
 		}
 		return out
 	case []any:
@@ -192,10 +200,6 @@ func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 			}
 		}
 		with, _ := updated["with"].(map[string]any)
-		original, _ := fields["with"].(map[string]any)
-		if script, ok := original["script"].(string); ok && strings.Contains(script, "require('${{ runner.temp }}/gh-aw/actions/") {
-			with["script"] = windowsValue(workflowyaml.RunnerTempScript(script))
-		}
 		if paths, ok := with["path"].(string); ok && windowsArtifactPath(paths) {
 			lines := strings.Split(paths, "\n")
 			for i, line := range lines {

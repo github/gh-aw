@@ -16,6 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -1077,5 +1078,35 @@ func TestWindowsAuthoredScriptPaths(t *testing.T) {
 	got := windowsStepFields(fields, nil)
 	if decoded := decodeWindowsWSLRunScript(t, got["run"].(string)); decoded != "echo example-org/gh-aw-setup/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n" || fields["run"] != script {
 		t.Fatalf("unexpected Windows script: %q", decoded)
+	}
+
+}
+
+func TestWindowsSetupActionAndParallelImports(t *testing.T) {
+	const script = `const path = require('path');
+const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+const { main } = require('${{ runner.temp }}/gh-aw/actions/example.cjs');
+`
+	job := &Job{Name: "agent", RunsOn: "windows-latest"}
+	job.steps.Append(jobsteps.Generated(actions.ActionStep{Uses: "github/gh-aw/actions/setup@v1 # release"}, nil))
+	job.steps.Append(jobsteps.Authored(map[string]any{"parallel": []any{
+		map[string]any{"uses": "actions/github-script@v7", "with": map[string]any{"script": script}},
+	}}))
+	job.steps.Append(jobsteps.Generated(actions.RunStep{Run: "echo ready"}, nil))
+	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+		t.Fatal(err)
+	}
+	steps, err := windowsSteps(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := steps.WriteYAML(&out); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "uses: github/gh-aw-setup/actions/setup@v1 # release") ||
+		strings.Count(text, "const actionsDir =") != 1 || !strings.Contains(text, "require(path.join(actionsDir, 'example.cjs'))") {
+		t.Fatalf("Windows setup reference or nested helper import changed:\n%s", text)
 	}
 }

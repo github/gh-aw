@@ -86,7 +86,11 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 					value = bool(literal)
 				}
 			case "uses":
-				value, comment, _ = strings.Cut(action.Uses, " # ")
+				uses, ok := value.(string)
+				if !ok {
+					return "", errors.New("step uses must be a string")
+				}
+				value, comment, _ = strings.Cut(uses, " # ")
 			case "if":
 				condition, ok := value.(string)
 				if !ok {

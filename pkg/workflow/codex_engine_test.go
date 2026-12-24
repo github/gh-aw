@@ -522,7 +522,7 @@ func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 	for _, expected := range []string{
 		"uses: actions/github-script@",
 		"setupGlobals(core, github, context, exec, io, getOctokit);",
-		"const { main } = require('${{ runner.temp }}/gh-aw/actions/detect_agent_errors.cjs');",
+		"const { main } = require(path.join(actionsDir, 'detect_agent_errors.cjs'));",
 		"await main();",
 	} {
 		if !strings.Contains(step, expected) {

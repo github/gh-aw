@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
@@ -166,7 +167,7 @@ func (c *compilation) writeSecretRedactionStep(order *StepOrderTracker, refs job
 			if i >= 0 && i < len(steps) {
 				trackedStep := maps.Clone(steps[i])
 				trackedStep["id"] = id
-				list.Append(c.generateCustomSecretMaskingStep(order, trackedStep))
+				list.Append(generateCustomSecretMaskingStep(order, trackedStep, &c.settings.report))
 			}
 		}
 	}
@@ -262,7 +263,7 @@ func secretMaskingSuccessCondition(data *WorkflowData) string {
 }
 
 // generateCustomSecretMaskingStep generates a custom secret masking step from configuration
-func (c *compilation) generateCustomSecretMaskingStep(order *StepOrderTracker, step map[string]any) jobsteps.List {
+func generateCustomSecretMaskingStep(order *StepOrderTracker, step map[string]any, report *diagnostics.Reporter) jobsteps.List {
 	// Record the custom secret masking step for validation
 	stepName := "Custom secret masking"
 	if name, ok := step["name"].(string); ok {
@@ -276,10 +277,10 @@ func (c *compilation) generateCustomSecretMaskingStep(order *StepOrderTracker, s
 	if sanitized, warnings, changed := sanitizeRunStepExpressions(step); changed {
 		stepConversionLog.Printf("Sanitized run-step expressions: %d warning(s) emitted", len(warnings))
 		for _, w := range warnings {
-			c.settings.report.Warning(console.FormatWarningMessageStderr(w))
+			report.Warning(console.FormatWarningMessageStderr(w))
 		}
 		step = sanitized
 	}
 
-	return authoredStep(step)
+	return jobsteps.Authored(step)
 }

@@ -220,11 +220,14 @@ func (job *List) Fields(i int) (map[string]any, error) {
 func (job *List) WithFields(i int, fields map[string]any, render Renderer) List {
 	s := job.steps[i]
 	if s.legacy != nil {
-		s.legacy = nil
-		s.typed = actions.AuthoredStep(fields)
-		if _, run := fields["run"].(string); run {
-			s.typed = actions.RunStep{}
+		if script, run := fields["run"].(string); run {
+			s.typed = actions.RunStep{Run: script}
+		} else {
+			adapted := Authored(fields)
+			adapted.steps[0].checkout = s.checkout
+			return adapted
 		}
+		s.legacy = nil
 		s.render = render
 	}
 	if run, ok := s.typed.(actions.RunStep); ok && fields["shell"] == "pwsh" && run.Shell != "pwsh" {
