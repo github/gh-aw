@@ -26,6 +26,9 @@ In single-run mode, a job URL without a step anchor extracts the first failing s
 | `--stdin` | off | Read run IDs or URLs from stdin (one per line) instead of positional arguments |
 | `--verbose` | off | Print detailed progress information |
 | `--format <fmt>` | `pretty` | Diff output format: `pretty` or `markdown` (multi-run only) |
+| `--dtw` | off | Compare ordered Unified Agent Session evidence in multi-run diffs |
+| `--dtw-profile <name>` | `full` | Enable DTW for `behavior`, `network`, `security`, `model`, `efficiency`, `execution`, or `full` |
+| `--dtw-path` | off | Enable DTW and include the aligned pairs of zero-based session event indices |
 | `--group` | off | Group audit findings so each `[run, code]` pair appears once with an occurrence count and representative entry |
 | `--no-baseline` | off | Skip baseline lookup and comparison for single-run audits; the Comparison section reports no baseline found |
 | `--search <query>` | off | Retrieve relevant unified-session evidence with local BM25 ranking (single-run only; incompatible with `--group` and job/step URLs) |
@@ -34,6 +37,20 @@ In single-run mode, a job URL without a step anchor extracts the first failing s
 Top-level fields in `--json` output are stable; nested sub-fields may be extended but are not removed without deprecation. Add `--parse` to populate `behavior_fingerprint` and `agentic_assessments`.
 
 By default a single-run audit renders a Comparison section against an earlier run of the same workflow. Use `--no-baseline` when that baseline is unrepresentative or to avoid the extra downloads. A `--no-baseline` result is never written to the audit cache, so it cannot suppress the Comparison section of a later default audit.
+
+### Comparing ordered traces
+
+```bash
+gh aw audit 12345 12346 --dtw
+gh aw audit 12345 12346 --dtw-profile behavior --dtw-path
+gh aw audit 12345 12346 --dtw-profile full --json | jq '.dtw.channels'
+```
+
+The first run is the baseline. Each subsequent run gets its own comparison. The deprecated `gh aw audit diff 12345 12346 --dtw` spelling also works. DTW is unavailable for single runs, grouped findings and detector mode.
+
+The full profile independently aligns behavior, model decisions, network traffic, security events, resource usage and execution. It compares outcomes directly. `efficiency` selects resource usage. Look at both evidence columns before interpreting a distance: `partial` covers only observed steps; missing evidence has no distance. Identical repeated operations can cost zero. Read retry counts, denial changes and security events separately, even with the behavior-only profile.
+
+In JSON, each diff's optional `dtw` object includes divergence regions, configuration changes, side summaries and separately matched child branches. Paths refer to records in the original UAS arrays, not log line numbers or inferred edits. The default budget is four million cells per comparison. A `budget-exceeded` channel has no approximate score. See the [UAS DTW specification](/gh-aw/specs/uas-dtw-specification/) for costs, coverage and limitations.
 
 ### Operational inventories
 
@@ -397,10 +414,11 @@ Audit also persists extracted skill-activation data into `run_summary.json` for 
 
 ## JSON output schemas
 
-`gh aw json-schema` writes a JSON Schema to stdout: `audit` for `gh aw audit --json`, `logs` for `gh aw logs --json`, and `logs-jsonl` for each item of `gh aw logs --cached-jsonl`.
+`gh aw json-schema` writes a JSON Schema to stdout: `audit` for `gh aw audit --json`, `uas-dtw` for the optional `dtw` object in each diff, `logs` for `gh aw logs --json`, and `logs-jsonl` for each item of `gh aw logs --cached-jsonl`.
 
 ```bash
 gh aw json-schema audit > audit.schema.json
+gh aw json-schema uas-dtw > uas-dtw.schema.json
 gh aw json-schema logs > logs.schema.json
 gh aw json-schema logs-jsonl > logs-jsonl.schema.json
 ```

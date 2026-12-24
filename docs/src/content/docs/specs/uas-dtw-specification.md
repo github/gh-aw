@@ -1,0 +1,153 @@
+---
+title: UAS DTW Specification
+spec: true
+description: Deterministic, bounded, multidimensional comparisons of two Unified Agent Sessions and their observable differences.
+sidebar:
+  order: 1373
+version: "1.0.0"
+status: Draft
+publication_date: "2026-12-24"
+editors:
+  - name: GitHub Agentic Workflows Team
+    organization: GitHub
+---
+
+# UAS DTW Specification
+
+**Version**: 1.0.0<br>
+**Status**: Draft<br>
+**Publication Date**: 2026-12-24<br>
+**Editors**: GitHub Agentic Workflows Team (GitHub)<br>
+**This Version**: [uas-dtw-specification](/gh-aw/specs/uas-dtw-specification/)<br>
+**Latest Version**: This document
+
+## Abstract
+
+UAS DTW compares two [Unified Agent Sessions (UAS)](/gh-aw/specs/unified-agent-session-specification/) by aligning ordered projections of observable events. It reports a vector of dissimilarities, coverage and direct differences. It does not judge intent, task quality, correctness or safety.
+
+## Status of This Document
+
+This is a GitHub Agentic Workflows project draft, not a W3C standard. Sections 1–6 are normative. MUST, SHOULD and MAY have the meanings in [BCP 14](https://www.rfc-editor.org/info/bcp14). Sections 7–9 are informative.
+
+## 1. Inputs and identity
+
+Comparators MUST accept two authorized arrays of UAS events, left (baseline) and right (candidate), plus an explicit profile. Each record has a namespaced `type`, object `data` and object `provenance`. Consumers MUST validate serialized inputs before comparison. [Audit](/gh-aw/reference/audit/) reads the full run artifact, validates format 1 and any checkpoint against the original bytes, then applies the existing legacy normalization. An invalid session is an error, not an empty trace. A checkpoint is not an authorization grant.
+
+The trace identity is its side within the pair and, when available, decimal `workflow.info` run ID and attempt from the collector's workflow metadata. Callers MUST bind repository, host, retention and artifact identity outside the report. Engines need not match. A reference is the zero-based index in that side's input array, including the header if present. Comparators MUST preserve array order, including ties and untimed events, and MUST NOT merge native clocks, sort by ID or fetch omitted evidence.
+
+The root excludes identified child events. For agent records, top-level `agentId` takes precedence over `data.agentId`. `subagent.started` can identify the caller by payload agent or parent tool ID. Otherwise parent tool ID scopes records without an agent ID. Compare branches only on equal observed agent and parent keys, without guessing equivalence by position. Conflicting parents are an error. Emit root first, then branches by first left observation, then unmatched right branches by first observation. A missing branch has no distances. IDs local to unrelated runs will often not match. Unscoped firewall traffic remains run-level evidence, not attributed child traffic.
+
+## 2. Alignment
+
+For nonempty sequences of lengths `n,m` and finite nonnegative local cost `c`, compute in binary64:
+
+```text
+D(0,0) = 0
+D(i,0) = D(0,j) = infinity                         for i,j > 0
+D(i,j) = c(a[i],b[j]) + min(D(i-1,j-1), D(i-1,j), D(i,j-1))
+raw-v1         = D(n,m)
+sum-lengths-v1 = D(n,m)/(n+m)
+```
+
+An admissible path MUST start at `(1,1)`, finish at `(n,m)` and advance one or both coordinates by one at each step. Among equal predecessors choose diagonal, then advance left, then advance right, even if the implementation transposes storage. `pathLength` counts pairs, not transitions. Without a window all cells are admissible. An explicit integer Sakoe–Chiba radius `w >= 0` excludes cells with `abs(i-j)>w`; excluded costs are infinite. An unreachable endpoint MUST NOT widen the band.
+
+The generic engine defines two empty sequences as raw and normalized zero with length zero; exactly one empty sequence has no path. Section 4 overrides this for evidence. Negative, nonfinite or overflowing final costs are errors. An optional finite raw cutoff MAY abandon when an entire row exceeds it or the endpoint exceeds it: every continuation has nonnegative cost. Equality is accepted. Abandonment returns an error, never a partial distance.
+
+DTW is a dissimilarity, **not a metric**. Symmetric costs and symmetric constraints yield symmetric raw and sum-normalized distances, not necessarily mirrored paths. Repeating identical zero-cost steps in an otherwise matching unrestricted sequence can cost zero. This does not imply invariance for arbitrary mismatching traces or a tight band. Neither triangle inequality nor identity of indiscernibles is required. For local costs in `[0,1]` the path contains at most `n+m-1` cells and sum normalization is below one. Generic costs have no such bound. No similarity or universal composite is defined.
+
+## 3. Profiles and projections
+
+All built-ins are profile version 1, projection version 1, with no weights. `behavior`, `network`, `security`, `model` and `execution` select their namesake; `efficiency` selects `resources`. `full` selects all rows below in order. All profiles retain static context, independent security observations and retry counts. A channel requires at least one selected observation on each side for a distance.
+
+| Channel | Evidence and comparison |
+| --- | --- |
+| `behavior` | Agent-phase agent `tool.execution_start` in issue order. Compare canonical operation, MCP server, resource, access, argument shape and matched result. Match completions FIFO by nonempty `toolCallId` within branch, component, phase, path, session, conversation, attempt and startup attempt. Boolean `success` takes precedence over `isError` or non-null `error`; no result is a distinct unknown. Never infer a successful call from a request. |
+| `model` | Agent-phase `model.resolution`, `firewall.model_routing`, `firewall.token_usage`, `usage.report`, `subagent.configured`, `subagent.request`, `assistant.message`, `context.inference` and `tool.execution_start` with model or selection evidence. Compare recorded model, requested model, effort, engine, role, stage, selection source, fallback, routed flag and outcome. Family labels are fixed prefixes, not model resolution. Count adjacent changes of known model IDs. Multiple sources may observe one decision. |
+| `network` | Agent-phase firewall `firewall.http_access`: compare lowercased host identity internally, method, decision, status and explicit protocol/policy if supplied. Ignore `NONE`/`NONE_NONE`; `TCP_DENIED` and explicit block/deny labels are denials; tunnel, hit, miss, refresh and explicit allow labels are allows. Unknown decisions remain unknown. `firewall.upstream_error` is a failure, not a policy denial. No protocol or retry is inferred from a port or duplicate requests. |
+| `security` | MCP guard blocks and DIFC filtering, detection verdict and threat flags, admission and daily credit decisions, safe-output errors and executions, explicit permission denials, assistant refusals and runtime container evidence integrity. Compare type and recorded decision fields. Each `session.result.permissionDenials` element is separate evidence. |
+| `resources` | Agent-phase measured request usage and tool completion durations; see below. |
+| `execution` | Session initialization, messages or observed turn boundaries, compaction, subagent lifecycle and dynamic task notifications, durable restore/resume, continuation requests, native retries, harness attempts and decisions, execution and job results. Compare event type, phase and recorded status, outcome, result, exit and error classifications. Messages are not a provider-independent count of turns. |
+| `outcome` | Direct `ordered-equality-v1`: zero for equal lists of outcome tuples, one otherwise. Compare safe-output request/result/execution/error type, disposition, staging and artifact evidence, session/task status, execution failure categories and job outcomes. Neither a request nor a staged result proves publication. No path or warping. |
+
+The [v1 registry](https://github.com/github/gh-aw/blob/main/pkg/uasdtw/channels.go) defines exact field aliases and source-component selectors. Unless otherwise stated compare projected tuples by equality (zero equal, one unequal). JSON object key order is insignificant. Unknown extensions do not become new channels.
+
+### Behavioral canonicalization
+
+Case-fold tool names; collapse read/view tools to `file.read`, edit/write tools to `file.write`, search tools to `code.search` and recognized PR creation tools to `pull_request.create`. Shell wrappers use top-level `command`, then `input.command`, `input.cmd` or string input. Parse at most 8,192 bytes as a single simple command. Inspect literal command words only; NEVER execute, expand or access filesystem targets. Compound, redirected, background, invalid or unrecognized commands are `unknown`. Unknown tool names remain private equality keys. Shape distinguishes absent, object, empty object, string, array, scalar and command. Shape and server can distinguish two wrappers even for the same operation.
+
+| Literal prefix | Operation | Resource / access |
+| --- | --- | --- |
+| `git diff`, `git status` | `vcs.diff`, `vcs.status` | repository / read |
+| `rg`, `grep` | `code.search` | code / read |
+| `go test`, `npm test` | `test.execute` | code / execute |
+| `gh pr create` | `pull_request.create` | pull_request / write |
+
+### Numeric projections
+
+Prefer a single measured request stream per trace in this order: firewall token usage, context inference, usage reports, subagent requests. Do not add overlapping sources or session aggregates. Retain tool durations separately. Values MUST be finite, nonnegative and at most `2^53-1`. Compare input, output, cache read and creation tokens, AI credits, request and tool milliseconds, and input/context window fraction only for explicitly inclusive input and a positive window. Preserve reported input units; unequal cache-inclusion flags are not interchangeable.
+
+For each measured dimension use `r(x,y)=abs(x-y)/max(x,y)`, with `r(0,0)=0`. Compare per-step amount, cumulative amount and share of the branch's observed total (zero if total zero) by the mean of their three `r` values. Context fraction uses only per-step `r`. Local cost is the mean over the union of available dimensions. A one-sided dimension, incompatible input convention or request/tool mismatch costs one; disjoint trajectory dimensions are incompatible. Report observed subtotals apart from the last recorded root `session.result.totalCostUsd` and `durationMs`. These are not billing estimates. Sparse capture, duplicate receipts and different accounting conventions limit comparisons.
+
+### Independent, shared and future alignment
+
+`independent` MUST optimize each ordered channel separately with `sum-lengths-v1`. In `shared` (programmatic `full` only), optimize behavior once per branch. Join secondary evidence to unique anchors via parent event ID, tool call, turn or message ID in the same source scope. Conflicting links and multiple observations per anchor are unattributed; report their event indices. Only paired observations contribute; report incomplete coverage, never impute. `shared-mean-v1` divides accumulated cost by the number of scored pairs on this fixed path. This is not a second optimization. Outcomes remain direct.
+
+A future multivariate profile could join vectors before optimization and minimize a weighted sum of local costs along one path. It would need a new version, frozen weights and dimensions, an explicit missing-component rule and validation against the independent baseline. It MUST NOT reuse the independent or shared profile identity.
+
+## 4. Evidence and explanations
+
+| Status | Meaning |
+| --- | --- |
+| `available` | Comparable observations, not a guarantee of complete capture. |
+| `observed-empty` | Caller attests an empty population. Two empty populations have no distance. One empty versus nonempty is incompatible. |
+| `missing` | No usable observation or completeness assertion, including absent files and header-only sessions. |
+| `redacted` | Caller withheld evidence or selected fields contain only recognized mask markers. |
+| `partial` | A subset is usable, for example after collection warnings, unknown classifications, truncation or incomplete links. Distances apply only to observed evidence. |
+| `unsupported` | Caller knows the source cannot supply this projection. |
+| `incompatible` | No admissible path, paired anchors or comparable dimensions. |
+| `budget-exceeded` | Exact computation would exceed a limit. |
+
+Preserve both side statuses. Redacted, unsupported and missing take precedence in that order. Only available or partial comparisons MAY have distances. Restrictions apply before projection. An observed-empty declaration conflicting with selected events is an error. No telemetry is **not** a measured zero, evidence of safety or perfect similarity. A caller SHOULD declare known coverage limitations; collectors cannot identify all forms of masking.
+
+Consecutive nonzero local costs form a divergence region. Report its first labels, inclusive endpoint references and whether a zero-cost match follows. A horizontal or vertical step is not proof of an insertion, deletion or reorder. Length differences, adjacent equal observations and explicit retries are separate. Retry observations count `engine.retry`, tool starts marked `contextActionKind: retry`, and positive harness attempts beyond the first. A failed operation alone does not prove retry. These are observations across layers, not deduplicated incidents.
+
+Every profile MUST independently compare security observations and non-allow network events as multisets, cancelling equal occurrences in source order. Emit unmatched references left then right, even on zero distance, unmatched branches or exhausted DTW budgets. The right excess of observed denial tuples is `additionalDenials` only when both sides have decision evidence or attest empty. It is not the net count; a new denied destination can replace another. A difference with incomplete baseline evidence is not proof of a new violation.
+
+## 5. Results, privacy and compatibility
+
+Emit [the generated result schema](https://github.com/github/gh-aw/blob/main/schemas/uas-dtw.schema.json) (`gh aw json-schema uas-dtw`), embedded as optional `dtw` in [Audit JSON](https://github.com/github/gh-aw/blob/main/schemas/audit.schema.json). `schemaVersion: 1`, `algorithm: uas-dtw`, profile, profile version, strategy, optional radius, side summaries, root channels and evaluated cell count identify the comparison. Each channel records version, coverage and lengths; successful DTW adds raw cost, normalized distance, normalization and path length. Paths are opt-in arrays of `{left,right}` UAS indices. Branch references identify first events, not raw agent names.
+
+Report static context by field name and `changed`, `left-only` or `right-only`, not values. Compare recorded engine, model policy, revision, runtime, skill and tool inventory, experiment assignments and explicitly supplied permissions/network metadata. Compare only opt-in v1 `sdiff` cross-run edit fingerprints, never run-local file IDs. Audit supplements this with comparable behavioral fingerprints, policy summaries and [AgBOM inventory](/gh-aw/specs/acs-agbom-implementation-specification/) projections. Unavailable context is not reconstructed from current repository settings.
+
+`network.accessPolicy` compares the set of observed classifications when supplied, not request counts. It does not prove that a rule changed. Audit compares `networkPolicy` separately, including rule order, action, protocol, ACL and domains when both summaries contain rules. Manifest-only summaries can distinguish rule counts and SSL bump or DLP settings, but not same-size rule substitutions.
+
+Implementations MUST respect source authorization, deletion and retention rules. Reports MUST NOT include commands, prompts, arguments, arbitrary tool output, native IDs, hosts, URLs, queries, headers, bodies, credentials or hashes of those payloads. References do not confer read access. These restrictions cover the DTW result, not pre-existing separately authorized Audit sections. Callers MUST NOT distribute a report outside the intersection of both inputs' permissions.
+
+Identical inputs, versions, options and coverage MUST produce identical ordered arrays and numeric results. Go JSON encoding sorts map keys. No timestamps, random choices, external services, learned parameters or measured timings enter the result. Changes to selection, cost, tie order or normalization require new projection/profile versions. Breaking wire changes require a new schema version. Compare results only for matching definitions, constraints and coverage. No composite score is specified.
+
+## 6. Limits and conformance
+
+Distance uses one row, `O(min(n,m))` space. Alignment adds one byte per admissible cell and a linear path. Work is `O(n*m)` unrestricted or proportional to visited band cells plus sequence lengths. Default limits are 4,000,000 cells across channels and branches, and 32 MiB of array payload per alignment, reserving 16 bytes per row cell and possible output pair. Inputs, projection, allocator overhead and explanations are outside that workspace budget.
+
+Audit bounds serialized input to 64 MiB per session. The adapter rejects more than 100,000 events or 100,000 embedded permission denials per side before alignment. These input limits fail the entire comparison rather than truncating security evidence. Batch callers MUST separately bound input sizes, number of pairs and retained reports. Cancellation MUST return an error. Never downgrade to an approximation.
+
+Run `go test ./pkg/dtw ./pkg/uasdtw` with the [synthetic pair](https://github.com/github/gh-aw/tree/main/pkg/uasdtw/testdata). The full comparison MUST align behavior at `(2,2),(2,4)` with zero cost, report one extra retry, one extra denial and one extra guard block, model distance `1/2`, resource distance `1/6`, and no execution distance. The independent full-matrix oracle tests asymmetric costs, constraints and path reconstruction.
+
+## 7. Research boundary
+
+Amin et al. describe deterministic serialization of calls, per-call dense embeddings, unrestricted order-preserving DTW divided by the sum of lengths, ensemble HDBSCAN, co-association grouping, coverage gating and segmentation of multi-goal sessions. Appendix B contrasts free warping with order-blind transport and penalized edits; the quality/coverage tradeoff is corpus-dependent.
+
+This specification borrows **ordering, recurrence and normalization**, not the embedding distance, segmentation, clustering, catalog or evaluation results. Symbolic projections, UAS channels, security accounting, branch policy and budgets are project choices. Software engineering agents may perform unrelated work through the same shell, editor or generic MCP tool; discarding arguments can collapse materially different actions. Unknown commands and results are especially weak evidence. The production corpora do not establish effectiveness for code agents. A medoid describes what occurred, not what should occur.
+
+## 8. Implementation and future consumers
+
+See the [decision record](https://github.com/github/gh-aw/blob/main/docs/adr/uas-dtw.md) and [benchmark measurements](https://github.com/github/gh-aw/blob/main/pkg/uasdtw/README.md). Future logs and authorized CAO jobs could partition by workflow revision and coverage, compute bounded pair matrices, choose observed medoids and validate candidate clusters at matched coverage. Version catalogs separately, review novelty and mine candidate regressions outside DTW. Detectors should inspect denial and retry evidence directly. Experiments should compare treatment and control within task strata, reporting independent channels and excluded pairs. Graders require separate thresholds and reference provenance.
+
+## 9. References
+
+- Harsh Amin et al. (2026), [ETHOGRAM: Clustering Tool-Use Traces by Executable Behavior](https://arxiv.org/abs/2612.35583v1), arXiv preprint, [paper](https://arxiv.org/pdf/2612.35583v1).
+- Hiroaki Sakoe and Seibi Chiba (1978), [Dynamic programming algorithm optimization for spoken word recognition](https://doi.org/10.1109/TASSP.1978.1163055), IEEE TASSP 26(1), 43–49.
+- Meinard Müller (2007), [Dynamic Time Warping](https://doi.org/10.1007/978-3-540-74048-3_4), Information Retrieval for Music and Motion, chapter 4.
+- Mohammad Shokoohi-Yekta et al. (2017), [Generalizing DTW to the multi-dimensional case requires an adaptive approach](https://doi.org/10.1007/s10618-016-0455-0), Data Mining and Knowledge Discovery 31, 1–31.
+- Ricardo J. G. B. Campello, Davoud Moulavi and Jörg Sander (2013), [Density-Based Clustering Based on Hierarchical Density Estimates](https://doi.org/10.1007/978-3-642-37456-2_14), PAKDD.
+- Gabriel Ilharco et al. (2019), [General Evaluation for Instruction Conditioned Navigation using Dynamic Time Warping](https://arxiv.org/abs/1907.05446), reference-length exponential normalization, not `sum-lengths-v1`.

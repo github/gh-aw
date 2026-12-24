@@ -83,6 +83,8 @@ type auditCommandOptions struct {
 	models           bool
 	delivery         bool
 	adoption         bool
+	dtwProfile       string
+	dtwPath          bool
 }
 
 // NewAuditCommand creates the audit command
@@ -102,6 +104,7 @@ func NewAuditCommand() *cobra.Command {
 }
 
 func registerAuditCommandFlags(cmd *cobra.Command) {
+	addAuditDTWFlags(cmd)
 	addHistoricalDetectorFlag(cmd)
 	addOutputFlag(cmd, defaultLogsOutputDir)
 	addJSONFlag(cmd)
@@ -134,6 +137,9 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 	args, handled, err := resolveAuditCommandArgs(args, opts.stdin)
 	if err != nil || handled {
 		return err
+	}
+	if opts.dtwProfile != "" && (len(args) < 2 || opts.group || cmd.Flags().Changed(detectorFlag)) {
+		return errors.New("--dtw requires a multi-run audit without --group or --detector")
 	}
 	if opts.search != "" && (len(args) != 1 || opts.group) {
 		return errors.New("--search requires a single run without --group")
@@ -171,6 +177,7 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 
 func getAuditCommandOptions(cmd *cobra.Command) (auditCommandOptions, error) {
 	opts := auditCommandOptions{}
+	opts.dtwProfile, opts.dtwPath = auditDTWFlags(cmd)
 	opts.outputDir, _ = cmd.Flags().GetString("output")
 	opts.verbose, _ = cmd.Flags().GetBool("verbose")
 	opts.jsonOutput, _ = cmd.Flags().GetBool("json")
@@ -357,6 +364,8 @@ func runAuditMulti(ctx context.Context, args []string, opts auditCommandOptions)
 
 	auditCommandLog.Printf("Running multi-run diff audit: base=%d, compare_count=%d, format=%s", baseComponents.Number, len(compareRunIDs), opts.format)
 	return RunAuditDiff(ctx, baseComponents.Number, compareRunIDs, AuditOptions{
+		DTWProfile:   opts.dtwProfile,
+		DTWPath:      opts.dtwPath,
 		Owner:        owner,
 		Repo:         repo,
 		Hostname:     hostname,

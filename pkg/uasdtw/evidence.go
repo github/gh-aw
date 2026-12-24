@@ -1,0 +1,127 @@
+package uasdtw
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/uas"
+)
+
+// MaxEvents bounds linear projection work before the per-alignment DP
+// budget applies. Embedded permission denials each expand to an observation.
+const MaxEvents = 100_000
+
+// Discover caller relationships before projecting. Collection order can put
+// untimed lifecycle events after the child's first timed operation.
+func inspect(ctx context.Context, events []uas.Event) (map[string]string, bool, error) {
+	if len(events) > MaxEvents {
+		return nil, false, fmt.Errorf("UAS DTW input exceeds %d events", MaxEvents)
+	}
+	remaining := MaxEvents
+	parents := make(map[string]string)
+	warning := false
+	for i, e := range events {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		if e.Data == nil || e.Provenance == nil || !strings.Contains(e.Type, ".") {
+			return nil, false, fmt.Errorf("invalid UAS envelope at index %d", i)
+		}
+		if e.Type == "session.result" && e.Provenance["component"] == "agent" {
+			denials, _ := e.Data["permissionDenials"].([]any)
+			remaining -= len(denials)
+			if remaining < 0 {
+				return nil, false, fmt.Errorf("UAS DTW input exceeds %d permission observations", MaxEvents)
+			}
+		}
+		if e.Provenance["component"] == "collector" {
+			switch e.Type {
+			case "session.format":
+				if i != 0 || numberID(e.Data["version"]) != "1" {
+					return nil, false, errors.New("invalid UAS format header")
+				}
+			case "session.collection_warning":
+				warning = true
+			case "session.collection":
+				if n, ok := numeric(e.Data["warnings"]); ok && n > 0 {
+					warning = true
+				}
+			}
+		}
+		if e.Type == "subagent.started" && e.Provenance["component"] == "agent" {
+			if id := text(e.AgentID); id != "" {
+				parent := field(e.Data, "agentId", "parentToolCallId", "parentToolUseId")
+				if prior, ok := parents[id]; ok && parent != prior {
+					return nil, false, fmt.Errorf("ambiguous UAS parent at index %d", i)
+				}
+				parents[id] = parent
+			}
+		}
+	}
+	return parents, warning, nil
+}
+
+func retryCount(e uas.Event, s scope) int {
+	if s.phase != "agent" {
+		return 0
+	}
+	switch s.component + ":" + e.Type {
+	case "agent:engine.retry":
+		return 1
+	case "agent:tool.execution_start":
+		if e.Data["contextActionKind"] == "retry" {
+			return 1
+		}
+	case "harness:harness.retry":
+		if attempts, ok := numeric(e.Data["attempts"]); ok && attempts > 1 && attempts <= 101 {
+			return int(attempts) - 1
+		}
+	}
+	return 0
+}
+
+// Only inspect marks on fields used by this projection, never free text
+// results or messages. Caller evidence restrictions take precedence.
+func masked(name string, e uas.Event) bool {
+	mark := func(v any) bool {
+		switch text(v) {
+		case "***", "[REDACTED]", "<redacted>":
+			return true
+		}
+		return false
+	}
+	d := e.Data
+	switch name {
+	case "behavior":
+		if e.Type == "tool.execution_start" {
+			input, _ := d["input"].(map[string]any)
+			return mark(d["toolName"]) || mark(d["command"]) || mark(d["input"]) || mark(input["command"]) || mark(input["cmd"])
+		}
+	case "network":
+		return e.Type == "firewall.http_access" && e.Provenance["component"] == "firewall" && mark(d["decision"])
+	case "model":
+		return mark(field(d, "model", "resolved_model", "selectedModel", "selected_model", "selectedId", "wireModel", "resolvedModel"))
+	case "resources":
+		s := eventScope(e)
+		if s.phase != "agent" || !resourceRequest(s.component, e.Type) {
+			return false
+		}
+		if mark(d["usage"]) {
+			return true
+		}
+		usage, _ := d["usage"].(map[string]any)
+		if e.Type == "subagent.request" {
+			usage = d
+		}
+		for _, k := range units[:4] {
+			if mark(usage[k]) {
+				return true
+			}
+		}
+	case "security":
+		return strings.HasPrefix(e.Type, "detection.") && mark(d["conclusion"])
+	}
+	return false
+}

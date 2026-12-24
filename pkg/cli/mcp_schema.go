@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/uasdtw"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
@@ -64,6 +65,11 @@ func GenerateNamedOutputSchema(name string) ([]byte, error) {
 	switch name {
 	case "audit":
 		schema, err = generateAuditOutputSchema()
+	case "uas-dtw":
+		schema, err = GenerateOutputSchema[uasdtw.Result]()
+		if err == nil {
+			constrainUASDTW(schema)
+		}
 	case "logs":
 		schema, err = generateLogsOutputSchema()
 	case "logs-jsonl":
@@ -301,6 +307,29 @@ func generateLogsJSONLItemSchema() (*jsonschema.Schema, error) {
 	return &jsonschema.Schema{OneOf: []*jsonschema.Schema{run, workflowRuns, rateLimit, safeOutput}}, nil
 }
 
+func constrainUASDTW(schema *jsonschema.Schema) {
+	schema.Properties["algorithm"].Enum = []any{"uas-dtw"}
+	schema.Properties["schemaVersion"].Enum = []any{1}
+	schema.Properties["profileVersion"].Enum = []any{1}
+	schema.Properties["strategy"].Enum = []any{"independent", "shared"}
+	for _, profile := range uasdtw.Profiles() {
+		schema.Properties["profile"].Enum = append(schema.Properties["profile"].Enum, profile)
+	}
+	statuses := []any{uasdtw.Available, uasdtw.Empty, uasdtw.Missing, uasdtw.Partial, uasdtw.Redacted, uasdtw.Unsupported, uasdtw.Incompatible, uasdtw.BudgetExceeded}
+	for _, side := range []string{"left", "right"} {
+		schema.Properties[side].Properties["networkStatus"].Enum = statuses
+		schema.Properties[side].Properties["securityStatus"].Enum = statuses
+	}
+	for _, channels := range []*jsonschema.Schema{schema.Properties["channels"], schema.Properties["branches"].Items.Properties["channels"]} {
+		fields := channels.AdditionalProperties.Properties
+		fields["version"].Enum = []any{1}
+		fields["normalization"].Enum = []any{"sum-lengths-v1", "shared-mean-v1", "ordered-equality-v1"}
+		for _, key := range []string{"status", "leftStatus", "rightStatus"} {
+			fields[key].Enum = statuses
+		}
+	}
+}
+
 func generateAuditOutputSchema() (*jsonschema.Schema, error) {
 	auditData, err := generateAuditDataOutputSchema()
 	if err != nil {
@@ -314,6 +343,8 @@ func generateAuditOutputSchema() (*jsonschema.Schema, error) {
 	if err != nil {
 		return nil, err
 	}
+	constrainUASDTW(auditDiff.Properties["dtw"])
+	constrainUASDTW(auditDiffs.Items.Properties["dtw"])
 	groupedAudit, err := GenerateOutputSchema[GroupedAuditReport]()
 	if err != nil {
 		return nil, err

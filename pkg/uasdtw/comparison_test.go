@@ -1,0 +1,294 @@
+package uasdtw
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/dtw"
+	"github.com/github/gh-aw/pkg/uas"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/stretchr/testify/require"
+)
+
+func fixture(t *testing.T, name string) []uas.Event {
+	t.Helper()
+	data, err := os.ReadFile("testdata/" + name + ".jsonl")
+	require.NoError(t, err)
+	var events []uas.Event
+	for line := range bytes.Lines(data) {
+		var e uas.Event
+		require.NoError(t, json.Unmarshal(line, &e))
+		events = append(events, e)
+	}
+	return events
+}
+
+func TestConformance(t *testing.T) {
+	a, b := fixture(t, "base"), fixture(t, "compare")
+	schemaBytes, err := os.ReadFile("../../schemas/uas-dtw.schema.json")
+	require.NoError(t, err)
+	var schema jsonschema.Schema
+	require.NoError(t, json.Unmarshal(schemaBytes, &schema))
+	resolved, err := schema.Resolve(nil)
+	require.NoError(t, err)
+	var golden []byte
+	for range 3 {
+		r, err := Compare(t.Context(), a, b, "full", Options{IncludePath: true})
+		require.NoError(t, err)
+		require.Equal(t, "123", r.Left.RunID)
+		require.Equal(t, "changed", r.Configuration["engineId"])
+		require.Equal(t, 1, *r.Right.Retries)
+		require.Equal(t, 1, r.Channels["behavior"].RightRepeats)
+		require.Equal(t, []dtw.Pair{{Left: 2, Right: 2}, {Left: 2, Right: 4}}, r.Channels["behavior"].Path)
+		require.Equal(t, 1, *r.AdditionalDenials)
+		require.Equal(t, []Change{{"network.denied", "right", 7}, {"mcp.guard.blocked", "right", 9}}, r.Changes)
+		for k, want := range map[string]float64{"behavior": 0, "model": 0.5, "network": 0, "resources": 1.0 / 6, "security": 0} {
+			c := r.Channels[k]
+			require.Equal(t, Available, c.Status, k)
+			require.InDelta(t, want, *c.Distance, 1e-12, k)
+		}
+		require.InDelta(t, 200.0, r.Right.Totals["inputTokens"], 1e-12)
+		require.Nil(t, r.Channels["execution"].Distance)
+		encoded, err := json.Marshal(r)
+		require.NoError(t, err)
+		var doc any
+		require.NoError(t, json.Unmarshal(encoded, &doc))
+		require.NoError(t, resolved.Validate(doc))
+		if golden == nil {
+			golden = encoded
+		}
+		require.Equal(t, golden, encoded)
+	}
+	for _, profile := range Profiles() {
+		r, err := Compare(t.Context(), b, b, profile, Options{})
+		require.NoError(t, err)
+		require.Empty(t, r.Changes)
+		for _, c := range r.Channels {
+			if c.Distance != nil {
+				require.Zero(t, *c.Distance)
+			}
+			require.Empty(t, c.Path)
+		}
+	}
+}
+
+func agent(kind string, d map[string]any) uas.Event {
+	return uas.Event{Type: kind, Data: d, Provenance: map[string]any{"component": "agent", "phase": "agent", "path": "agent-session.jsonl"}}
+}
+func tool(name string) uas.Event {
+	return agent("tool.execution_start", map[string]any{"toolName": name})
+}
+
+func TestDivergenceAndRecovery(t *testing.T) {
+	a := []uas.Event{tool("read"), tool("write"), tool("grep")}
+	b := []uas.Event{tool("edit"), tool("view"), tool("rg")}
+	r, err := Compare(t.Context(), a, b, "behavior", Options{})
+	require.NoError(t, err)
+	c := r.Channels["behavior"]
+	require.Positive(t, *c.Distance)
+	require.Equal(t, "file.read", c.Regions[0].Left)
+	require.Equal(t, "file.write", c.Regions[0].Right)
+	require.True(t, c.Regions[0].Reconverged)
+	for command, want := range map[string]string{"git diff --stat": "vcs.diff", "git status": "vcs.status", "rg word": "code.search", "gh pr create": "pull_request.create", "go test": "test.execute", "npm test": "test.execute", "git status && npm test": "unknown", "$dynamic test": "unknown", "'git' diff": "vcs.diff"} {
+		got, _, _ := shellOperation(command)
+		require.Equal(t, want, got, command)
+	}
+}
+
+func TestCoverageAndLimits(t *testing.T) {
+	a := fixture(t, "base")
+	for _, state := range []Status{Missing, Redacted, Unsupported, Empty} {
+		r, err := Compare(t.Context(), nil, nil, "network", Options{LeftEvidence: map[string]Status{"network": state}, RightEvidence: map[string]Status{"network": state}})
+		require.NoError(t, err)
+		require.Equal(t, state, r.Channels["network"].Status)
+		require.Nil(t, r.Channels["network"].Distance)
+		require.Nil(t, r.Right.Retries)
+		if state != Empty {
+			require.Nil(t, r.AdditionalDenials)
+			require.Nil(t, r.Left.Denials)
+		}
+	}
+	r, err := Compare(t.Context(), a, nil, "full", Options{RightEvidence: map[string]Status{"behavior": Empty}})
+	require.NoError(t, err)
+	require.Equal(t, Incompatible, r.Channels["behavior"].Status)
+	require.Nil(t, r.Channels["network"].Distance)
+	require.NotEmpty(t, r.Changes)
+	long := make([]uas.Event, 10000)
+	for i := range long {
+		long[i] = tool("read")
+	}
+	r, err = Compare(t.Context(), long, long, "behavior", Options{})
+	require.NoError(t, err)
+	require.Equal(t, BudgetExceeded, r.Channels["behavior"].Status)
+	require.Nil(t, r.Channels["behavior"].Distance)
+	_, err = Compare(t.Context(), make([]uas.Event, MaxEvents+1), nil, "full", Options{})
+	require.ErrorContains(t, err, "input exceeds")
+	r, err = Compare(t.Context(), a, fixture(t, "compare"), "full", Options{MaxCells: 1})
+	require.NoError(t, err)
+	require.LessOrEqual(t, r.Cells, 1)
+	require.Equal(t, 1, *r.AdditionalDenials)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = Compare(ctx, a, a, "full", Options{})
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestBranchIsolation(t *testing.T) {
+	child := func(id string) uas.Event { e := tool("read"); e.Data["agentId"] = id; return e }
+	a := []uas.Event{child("a"), tool("edit"), child("b"), child("a")}
+	b := []uas.Event{child("b"), child("a"), child("a"), tool("edit"), child("extra")}
+	r, err := Compare(t.Context(), a, b, "full", Options{IncludePath: true})
+	require.NoError(t, err)
+	require.Len(t, r.Branches, 3)
+	require.Equal(t, []dtw.Pair{{Left: 0, Right: 1}, {Left: 3, Right: 2}}, r.Branches[0].Channels["behavior"].Path)
+	require.Nil(t, r.Branches[2].LeftEvent)
+	require.Equal(t, 1, r.Channels["behavior"].LeftLength)
+}
+
+func TestSharedAndRetries(t *testing.T) {
+	seq := func(success bool, duration int) []uas.Event {
+		return []uas.Event{
+			agent("tool.execution_start", map[string]any{"toolCallId": "t", "toolName": "edit", "contextActionKind": "retry"}),
+			agent("tool.execution_complete", map[string]any{"toolCallId": "t", "durationMs": duration, "success": success}),
+			agent("assistant.message", map[string]any{"model": "unknown"}),
+		}
+	}
+	r, err := Compare(t.Context(), seq(false, 10), seq(true, 20), "full", Options{Shared: true, IncludePath: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, *r.Left.Retries)
+	require.Positive(t, *r.Channels["behavior"].Distance)
+	require.Positive(t, *r.Channels["resources"].Distance)
+	require.Equal(t, []dtw.Pair{{Left: 1, Right: 1}}, r.Channels["resources"].Path)
+	require.Equal(t, []int{2}, r.Channels["model"].UnattributedLeft)
+	require.Nil(t, r.Channels["model"].Distance)
+}
+
+func TestPrivacyAndProvenance(t *testing.T) {
+	a := fixture(t, "base")
+	b := fixture(t, "compare")
+	const marker = "private-marker"
+	b[2].Data["input"] = map[string]any{"command": "git status " + marker}
+	b[5].Data["model"] = marker
+	b[6].Data = map[string]any{"host": marker, "decision": "TCP_TUNNEL", "url": "https://example.org/?token=" + marker, "headers": marker, "body": marker}
+	b[7].Provenance["component"] = "agent"
+	b[8].Data["reason"] = marker
+	b[9].Data["toolName"] = marker
+	r, err := Compare(t.Context(), a, b, "full", Options{IncludePath: true})
+	require.NoError(t, err)
+	require.Zero(t, *r.Right.Denials)
+	require.Positive(t, *r.Channels["network"].Distance)
+	encoded, err := json.Marshal(r)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), marker)
+	require.NotContains(t, string(encoded), "example.org")
+}
+
+func TestObservedPolicySet(t *testing.T) {
+	a, b := fixture(t, "base")[4], fixture(t, "base")[4]
+	a.Data["policy"] = "one"
+	b.Data["policy"] = "two"
+	r, err := Compare(t.Context(), []uas.Event{a}, []uas.Event{a, a}, "behavior", Options{})
+	require.NoError(t, err)
+	require.Empty(t, r.Configuration)
+	require.Equal(t, 1, *r.AdditionalDenials)
+	r, err = Compare(t.Context(), []uas.Event{a}, []uas.Event{b}, "behavior", Options{})
+	require.NoError(t, err)
+	require.Equal(t, "changed", r.Configuration["network.accessPolicy"])
+}
+
+func TestCollectorEvidence(t *testing.T) {
+	base := fixture(t, "base")
+	maskedTool := tool("***")
+	warning := uas.Event{Type: "session.collection_warning", Provenance: map[string]any{"component": "collector"}, Data: map[string]any{"code": "invalid_source"}}
+	for _, tc := range []struct {
+		events []uas.Event
+		state  Status
+	}{
+		{[]uas.Event{maskedTool}, Redacted},
+		{[]uas.Event{maskedTool, tool("read")}, Partial},
+		{[]uas.Event{tool("read"), warning}, Partial},
+		{[]uas.Event{}, Missing},
+	} {
+		r, err := Compare(t.Context(), base, tc.events, "behavior", Options{})
+		require.NoError(t, err)
+		require.Equal(t, tc.state, r.Channels["behavior"].Status)
+		if tc.state != Partial {
+			require.Nil(t, r.Channels["behavior"].Distance)
+		}
+	}
+	other := fixture(t, "base")
+	other[1].Provenance["path"] = "agent-session.jsonl"
+	r, err := Compare(t.Context(), base, other, "model", Options{RightEvidence: map[string]Status{"model": Redacted}})
+	require.NoError(t, err)
+	require.Empty(t, r.Right.RunID)
+	require.Nil(t, r.Channels["model"].Distance)
+	require.Equal(t, "left-only", r.Configuration["engineId"])
+}
+
+func TestDisjointAndOverlappingResources(t *testing.T) {
+	receipt := fixture(t, "base")[3]
+	usage := agent("context.inference", map[string]any{"usage": map[string]any{"inputTokens": 100}})
+	duration := agent("tool.execution_complete", map[string]any{"durationMs": 10})
+	r, err := Compare(t.Context(), []uas.Event{receipt, usage}, []uas.Event{duration}, "efficiency", Options{})
+	require.NoError(t, err)
+	require.InDelta(t, 100.0, r.Left.Totals["inputTokens"], 1e-12)
+	require.Nil(t, r.Channels["resources"].Distance)
+	require.Equal(t, Incompatible, r.Channels["resources"].Status)
+}
+
+func TestSharedUnpairedEvidence(t *testing.T) {
+	a, b := tool("read"), tool("write")
+	a.Data["toolCallId"], b.Data["toolCallId"] = "a", "b"
+	a.Data["model"], b.Data["model"] = "first", "second"
+	r, err := Compare(t.Context(), []uas.Event{a, b}, []uas.Event{a, tool("write")}, "full", Options{Shared: true})
+	require.NoError(t, err)
+	require.Equal(t, []int{1}, r.Channels["model"].UnattributedLeft)
+	require.Equal(t, Partial, r.Channels["model"].Status)
+	require.Equal(t, 1, r.Channels["model"].LeftTransitions)
+	r, err = Compare(t.Context(), []uas.Event{a, b}, []uas.Event{a, b}, "full", Options{Shared: true, MaxCells: 1})
+	require.NoError(t, err)
+	require.Equal(t, BudgetExceeded, r.Channels["model"].Status)
+	require.Nil(t, r.Channels["model"].Distance)
+	require.Equal(t, []int{0, 1}, r.Channels["model"].UnattributedRight)
+}
+
+func TestRoutingAndDisposition(t *testing.T) {
+	run := func(source, effort, disposition string) []uas.Event {
+		return []uas.Event{
+			tool("read"),
+			{Type: "firewall.model_routing", Provenance: map[string]any{"component": "firewall", "phase": "agent"}, Data: map[string]any{"selected_model": "gpt-a", "selection_source": source, "selected_effort": effort}},
+			{Type: "safe_output.result", Provenance: map[string]any{"component": "safe_output", "phase": "safe_outputs"}, Data: map[string]any{"type": "create_issue", "operation_outcome": disposition}},
+		}
+	}
+	r, err := Compare(t.Context(), run("router", "low", ""), run("fallback", "high", "indeterminate"), "full", Options{})
+	require.NoError(t, err)
+	require.Zero(t, *r.Channels["behavior"].Distance)
+	require.Equal(t, "model.fallback", r.Channels["model"].Regions[0].Right)
+	require.Positive(t, *r.Channels["outcome"].Distance)
+	require.Empty(t, r.Channels["outcome"].Path)
+}
+
+func BenchmarkCompare(b *testing.B) {
+	for _, n := range []int{10, 100, 1000, 10000} {
+		seq := make([]uas.Event, 0, n)
+		for i := range n {
+			seq = append(seq, agent("tool.execution_start", map[string]any{"toolCallId": strconv.Itoa(i), "toolName": "read", "model": "gpt-a"}))
+		}
+		for _, shared := range []bool{false, true} {
+			b.Run(fmt.Sprintf("%d/shared=%t", n, shared), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					r, err := Compare(b.Context(), seq, seq, "full", Options{Shared: shared, MaxCells: 200_000_000, MaxBytes: 128 << 20})
+					if err != nil || r.Channels["model"].Distance == nil {
+						b.Fatal(r.Cells, err)
+					}
+				}
+			})
+		}
+	}
+}

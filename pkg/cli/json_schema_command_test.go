@@ -304,7 +304,7 @@ func TestJSONSchemaRemovedEpisodeOutcomes(t *testing.T) {
 func TestGeneratedOutputSchemasAreCurrent(t *testing.T) {
 	t.Parallel()
 
-	for _, schemaName := range []string{"audit", "logs", "logs-jsonl"} {
+	for _, schemaName := range []string{"audit", "uas-dtw", "logs", "logs-jsonl"} {
 		t.Run(schemaName, func(t *testing.T) {
 			t.Parallel()
 

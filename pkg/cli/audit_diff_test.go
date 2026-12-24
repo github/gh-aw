@@ -4,12 +4,78 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAuditDTWCachedDiff(t *testing.T) {
+	root := t.TempDir()
+	for id, name := range map[int64]string{123: "base", 124: "compare"} {
+		writeATIFCachedRun(t, root, id)
+		data, err := os.ReadFile(filepath.Join("..", "uasdtw", "testdata", name+".jsonl"))
+		require.NoError(t, err)
+		writeSessionTestFile(t, resolveAuditOutputDir(root, id), "usage/aw_session.jsonl", checkpointSessionForTest(string(data)))
+	}
+	run := func(args ...string) (string, string) {
+		t.Helper()
+		return captureOutput(t, func() error {
+			cmd := NewAuditCommand()
+			cmd.SetArgs(append(args, "--repo", "owner/repo", "--output", root))
+			return cmd.ExecuteContext(t.Context())
+		})
+	}
+	plain, _ := run("123", "124", "--json")
+	require.NotContains(t, plain, `"dtw"`)
+	for _, args := range [][]string{{"123", "124", "--dtw", "--json"}, {"diff", "123", "124", "--dtw-profile", "full", "--json"}} {
+		stdout, _ := run(args...)
+		var diff AuditDiff
+		require.NoError(t, json.Unmarshal([]byte(stdout), &diff))
+		require.NotNil(t, diff.DTW)
+		require.Equal(t, 1, *diff.DTW.AdditionalDenials)
+		require.Empty(t, diff.DTW.Channels["behavior"].Path)
+		require.Zero(t, *diff.DTW.Channels["behavior"].Distance)
+	}
+	stdout, _ := run("123", "124", "--dtw-path", "--format", "markdown")
+	require.Contains(t, stdout, "behavior alignment")
+	require.Contains(t, stdout, "Additional observed denials: 1")
+	require.NotContains(t, stdout, "No behavioral changes")
+	_, stderr := run("123", "124", "--dtw-profile", "behavior")
+	require.Contains(t, stderr, "UAS DTW (behavior v1)")
+	require.Contains(t, stderr, "mcp.guard.blocked")
+	require.NoError(t, os.Remove(filepath.Join(resolveAuditOutputDir(root, 124), "usage", "aw_session.jsonl")))
+	missing, _ := run("123", "124", "--dtw", "--json")
+	require.Contains(t, missing, `"rightStatus": "missing"`)
+	require.NotContains(t, missing, `"distance":`)
+}
+
+func TestAuditDTWPolicyChanges(t *testing.T) {
+	summary := func(domain string, hits int) *RunSummary {
+		return &RunSummary{PolicyAnalysis: &PolicyAnalysis{PolicySummary: "1 rule", RuleHits: []RuleHitStats{{Rule: FirewallPolicyRule{Action: "allow", Domains: []string{domain}}, Hits: hits}}}}
+	}
+	for _, tc := range []struct{ domain, want string }{{"a.example", ""}, {"b.example", "changed"}} {
+		r, err := compareAuditTraces(t.Context(), auditTrace{}, auditTrace{}, summary("a.example", 1), summary(tc.domain, 4), AuditOptions{DTWProfile: "behavior"})
+		require.NoError(t, err)
+		require.Equal(t, tc.want, r.Configuration["networkPolicy"])
+		data, err := json.Marshal(r)
+		require.NoError(t, err)
+		require.NotContains(t, string(data), ".example")
+	}
+}
+
+func TestAuditDTWValidation(t *testing.T) {
+	for _, args := range [][]string{{"123", "--dtw"}, {"123", "124", "--group", "--dtw"}, {"123", "124", "--dtw-profile", "invalid", "--repo", "owner/repo"}} {
+		cmd := NewAuditCommand()
+		cmd.SetArgs(args)
+		cmd.SilenceUsage = true
+		cmd.SilenceErrors = true
+		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "--dtw")
+	}
+}
 
 func TestComputeFirewallDiff_NewDomains(t *testing.T) {
 	t.Parallel()

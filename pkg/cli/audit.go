@@ -34,6 +34,8 @@ type AuditOptions struct {
 	Models           bool
 	Delivery         bool
 	Adoption         bool
+	DTWProfile       string
+	DTWPath          bool
 }
 
 type auditRunConfig struct {
