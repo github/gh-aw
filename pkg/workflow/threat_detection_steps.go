@@ -3,7 +3,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"maps"
 	"slices"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
@@ -42,11 +42,9 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	// so pre-pulling the containers speeds up execution and avoids on-demand pulls.
 	//
 	// Bundled detection does not call MCP setup, so emit the download step here.
-	var downloads jobsteps.List
 	if engineEnabled {
 		if step := c.buildPullAWFContainersStep(engines, data); step != nil {
 			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), step))
-			downloads = jobsteps.Generated(step, nil)
 		}
 	}
 
@@ -76,13 +74,20 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		steps = append(steps, c.buildInstallAWFForExternalDetectorStep(data)...)
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
-		steps = append(steps, c.installDetectorEngine(engines, data, engineID)...)
+		var install agentResult
+		lines := c.installDetectorEngine(&install, engines, data, engineID)
+		*slots = append(*slots, install.generatedSlots(len(precedingSteps)+len(steps))...)
+		steps = append(steps, lines...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
 		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, engineID)...)
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
-		steps = append(steps, c.executeDetectorEngine(engines, data, engineID)...)
+		request := jobsteps.Slot{Before: len(precedingSteps) + len(steps)}
+		steps = append(steps, c.executeDetectorEngine(&request, engines, data, engineID)...)
+		if len(request.Steps) > 0 {
+			*slots = append(*slots, request)
+		}
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
@@ -126,7 +131,11 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	secretContext := data.Env.YAML + "\n" + strings.Join(precedingSteps, "") + strings.Join(steps, "") + strings.Join(accountingSteps, "") + strings.Join(publicationSteps, "")
 	// Accounting renders log-derived fields, so sanitize its inputs first. Its new
 	// result files then need their own redaction pass before publication.
-	secrets := downloads.Secrets(secretContext).Static
+	var typed jobsteps.List
+	for _, slot := range *slots {
+		typed.Append(generatedSteps(slot.Steps))
+	}
+	secrets := typed.Secrets(secretContext).Static
 	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_logs")...)
 	steps = append(steps, accountingSteps...)
 	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_artifacts")...)
@@ -174,6 +183,7 @@ func (c *compilation) buildDetectionSecretRedactionStep(secretReferences []strin
 	step.WriteString("        id: " + id + "\n")
 	step.WriteString("        if: " + detectionStepCondition + "\n")
 	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
+
 	if len(secretReferences) > 0 {
 		step.WriteString("        env:\n")
 		step.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(secretReferences, ",") + "'\n")
@@ -261,7 +271,7 @@ func (c *compilation) buildCleanFirewallDirsStep() []string {
 // them under threat-detection/ (rather than uploading the raw AWFProxyLogsDir/AWFAuditDir
 // paths directly) avoids colliding with the agent job's identically-named firewall log
 // files when both artifacts are extracted into the same /tmp/gh-aw/ root in the conclusion
-// job â€” and matches the layout collect_usage_artifact_files.sh expects for detection usage.
+// job — and matches the layout collect_usage_artifact_files.sh expects for detection usage.
 const detectionFirewallLogsDir = constants.ThreatDetectionDir + "/sandbox/firewall"
 
 // buildCopyDetectionFirewallLogsStep creates a step that copies the detection AWF run's
@@ -331,7 +341,7 @@ func buildPrepareDetectionFilesStep(prompt activationResult) []string {
 }
 
 // resolveThreatDetectionContinueOnError determines the continue-on-error mode for
-// threat-detection steps (default: true â€” detection failures produce warnings). When
+// threat-detection steps (default: true — detection failures produce warnings). When
 // ContinueOnErrorExpr is set the value is resolved at runtime; compile-time we use true as
 // a safe default so the step-level continue-on-error is included (permissive).
 func resolveThreatDetectionContinueOnError(data *WorkflowData) (bool, *string) {
@@ -354,7 +364,7 @@ func resolveThreatDetectionContinueOnError(data *WorkflowData) (bool, *string) {
 // The RUN_DETECTION env var lets the script short-circuit with conclusion=skipped when
 // the detection guard determined there was no output to analyze.
 func (c *compilation) buildDetectionConclusionStep(data *WorkflowData) []string {
-	// Determine continue-on-error mode (default: true â€” detection failures produce warnings).
+	// Determine continue-on-error mode (default: true — detection failures produce warnings).
 	// When ContinueOnErrorExpr is set the value is resolved at runtime; compile-time we use
 	// true as a safe default so the step-level continue-on-error is included (permissive).
 	continueOnError, continueOnErrorExpr := resolveThreatDetectionContinueOnError(data)

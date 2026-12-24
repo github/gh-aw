@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,13 +92,13 @@ func TestTokenBrokerHelperPaths(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
 	}
-	for _, steps := range [][]string{
-		compiler.buildTokenBrokerRequestStep(data, ""),
-		compiler.buildTokenBrokerInvalidationStep(data),
-		compiler.buildGitHubBrokerTokenStep(data, "broker-token"),
+	for _, steps := range [][]actions.Step{
+		compiler.jobRefs().buildTokenBrokerRequestStep(data, ""),
+		compiler.jobRefs().buildTokenBrokerInvalidationStep(data),
+		compiler.jobRefs().buildGitHubBrokerTokenStep("broker-token"),
 	} {
-		script := strings.Join(steps, "")
-		assert.Contains(t, script, "require('"+SetupActionDestination+"/token_broker.cjs')")
+		script := workflowyaml.SharedSteps(steps...)
+		assertStepOrderInSection(t, script, "const path = require('path');", "const actionsDir = path.join(", "require(path.join(actionsDir, 'token_broker.cjs'))")
 		assert.NotContains(t, script, "/setup/js/token_broker.cjs")
 	}
 }

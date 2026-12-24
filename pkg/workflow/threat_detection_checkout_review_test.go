@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	yaml "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -66,11 +67,11 @@ func TestDetectionReplayAppConditions(t *testing.T) {
 }
 
 func TestDetectionMintCombinesReplayAndStepGuard(t *testing.T) {
-	lines := NewCompiler().standaloneSteps().renderAppTokenMint(&GitHubAppConfig{AppID: "app", PrivateKey: "key"}, nil, appTokenMintOptions{
+	lines := NewCompiler().standaloneSteps().jobRefs().renderAppTokenMint(&GitHubAppConfig{AppID: "app", PrivateKey: "key"}, nil, appTokenMintOptions{
 		name: "Mint", id: "mint", optionalMint: true, optionalOwner: true,
 		replay: "snapshot.sha != ''", conditions: []string{"inputs.enabled == 'true'"},
 	})
-	steps := detectionReviewSteps(t, strings.Join(lines, ""))
+	steps := detectionReviewSteps(t, workflowyaml.SharedSteps(lines...))
 	node, err := conditions.ParseExpression(steps[0]["if"].(string))
 	require.NoError(t, err)
 	values := map[string]string{"needs.agent.outputs.has_patch": "true", "snapshot.sha": "abc", "inputs.enabled": "false"}

@@ -148,7 +148,11 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	}
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
-	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
+	if hasAgenticWorkflows {
+		config := c.ghAwCLISetupConfig(workflowData, resolveGitHubToken(""))
+		config.actionMode = c.settings.GetActionMode()
+		generateAgenticWorkflowsInstallStep(result, yaml, config)
+	}
 
 	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)
 	if err != nil {

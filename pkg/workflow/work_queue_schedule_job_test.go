@@ -3,8 +3,10 @@
 package workflow
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,6 +18,18 @@ func scheduledWorkerData() *WorkflowData {
 		Triggers: TriggerSummary{YAML: scheduledWorkerOn, Names: []string{"schedule", "workflow_dispatch"}},
 		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
+}
+
+func TestScheduledWorkerOTLPMintPrecedesSetup(t *testing.T) {
+	c := newJobBuilderCompiler()
+	data := scheduledWorkerData()
+	data.Observability = observability.Resolved{
+		State:     observability.StateConfigured,
+		GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
+	}
+	require.NoError(t, c.addWorkQueueScheduleJob(c.jobManager, data))
+	job := c.jobManager.GetAllJobs()[workQueueScheduleJobName]
+	assertStepOrderInSection(t, strings.Join(job.stepFragments(), ""), "id: mint-otlp-oidc-token", "otlp-oidc-token: ${{ steps.mint-otlp-oidc-token.outputs.token }}")
 }
 
 func TestIsScheduledWorkQueueWorker(t *testing.T) {

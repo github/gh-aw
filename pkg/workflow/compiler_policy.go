@@ -3,15 +3,37 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // Only decisions needed across phases survive on the build. Routing is bound
-// at entry for hashing, queue policy during validation for jobs and the result,
+// at entry for hashing, queue policy during preparation for jobs and the result,
 // and admission at render time for activation, conclusion and the manifest.
 type featureBindings struct {
 	adaptive  modelpolicy.AdaptiveSetting
 	queue     workqueueslice.Bound
 	admission bool
+}
+
+func actionModeOverride(features map[string]any) ActionMode {
+	value, _ := features["action-mode"].(string)
+	return ActionMode(value)
+}
+
+// Bind into the supplied workflow. Compilation passes a private copy; init
+// keeps the prepared workflow for maintenance generation.
+func bindWorkflow(data *WorkflowData, queue workqueueslice.Resolved) {
+	tools := *data.EffectiveTools()
+	tools.WorkQueue = queue
+	data.Tools = &tools
+	if queue.IsWorker() {
+		data.RunName = workQueueWorkerRunName
+	}
+	if safeoutputs.RequestContinuationRoute(data.SafeOutputs) == safeoutputs.RequestContinuationRouteDispatch {
+		outputs := *data.SafeOutputs
+		outputs.RequestContinuation = new(*outputs.RequestContinuation)
+		data.SafeOutputs = &outputs
+	}
 }
 
 // Routing must be bound before computing the generation hash, not just before

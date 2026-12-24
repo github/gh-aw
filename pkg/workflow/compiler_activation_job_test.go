@@ -211,7 +211,7 @@ func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *t
 		Triggers: TriggerSummary{ActivationChecks: activationchecks.Config{StaleCheck: activationchecks.StaleCheckDisabled}},
 		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
 	}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "worker.lock.yml")
 	require.NoError(t, err)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write")

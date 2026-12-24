@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -198,9 +199,9 @@ func quoteYAMLEnvValue(s string) string {
 // Minting happens inside the agent job (not the activation job) because
 // actions/create-github-app-token calls ::add-mask:: on the produced token, and the
 // GitHub Actions runner silently drops masked values when used as job outputs (runner v2.308+).
-func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []string {
+func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
 	if usesTokenBrokerGitHubTool(data) {
-		return c.buildGitHubBrokerTokenStep(data, "github-mcp-app-token")
+		return c.jobRefs().buildGitHubBrokerTokenStep("github-mcp-app-token")
 	}
 	if data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
 		githubConfigLog.Print("Skipping GitHub MCP app token minting: no github-app configuration on GitHub tool")
@@ -239,7 +240,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 	}
 
 	// Generate the token minting step using the existing helper from safe_outputs_app.go
-	rawSteps := c.buildGitHubAppTokenMintStepForJob(appTokens,
+	rawSteps := c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 		"agent",
 		app,
 		permissions,

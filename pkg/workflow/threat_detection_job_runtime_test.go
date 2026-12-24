@@ -389,7 +389,7 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 			if count := strings.Count(steps, "- name: Setup Node.js"); count != 1 {
 				t.Fatalf("expected exactly one Setup Node.js step, got %d:\n%s", count, steps)
 			}
-			if tt.wantNodeVersion != "" && !strings.Contains(steps, "node-version: '"+tt.wantNodeVersion+"'") {
+			if tt.wantNodeVersion != "" && !strings.Contains(steps, "node-version: "+tt.wantNodeVersion) {
 				t.Errorf("expected Node version %q:\n%s", tt.wantNodeVersion, steps)
 			}
 			if tt.wantInstallStep != "" {

@@ -23,6 +23,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNpmLiteralVersionRange(t *testing.T) {
+	for _, step := range []GitHubActionStep{
+		GenerateNpmInstallStepsWithScope("cli", ">=1.2.3", "Install", "cli", NPMInstallOptions{})[0],
+		GenerateMicroVMNpmCLIInstallStep("cli", ">=1.2.3", "Install", "cli", false, false, 0),
+	} {
+		require.Contains(t, strings.Join(step, "\n"), "cli@'>=1.2.3'")
+	}
+}
+
 func TestNpmEngineCooldownAtInstallationTime(t *testing.T) {
 	npm, err := exec.LookPath("npm")
 	if err != nil {
@@ -177,11 +186,11 @@ func TestNpmEngineInstallPathsUseBuiltinCooldown(t *testing.T) {
 		})
 		host := strings.Join(hostSteps[0], "\n")
 		assert.Contains(t, host, "run: npm install -g example-engine@1.2.3")
-		assert.Contains(t, host, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+		assert.Contains(t, host, "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
 		microVM := strings.Join(GenerateMicroVMNpmCLIInstallStep("example-engine", "1.2.3", "Install microVM", "example", false, true, days), "\n")
 		for name, step := range map[string]string{"host": host, "microVM": microVM} {
 			t.Run(fmt.Sprintf("%s/%d", name, days), func(t *testing.T) {
-				assert.Contains(t, step, fmt.Sprintf("NPM_CONFIG_MIN_RELEASE_AGE: '%d'", days))
+				assert.Contains(t, step, fmt.Sprintf("NPM_CONFIG_MIN_RELEASE_AGE: \"%d\"", days))
 				assert.NotContains(t, step, "npm --version")
 				assert.NotContains(t, step, "NPM_VERSION")
 				assert.NotContains(t, step, "awk")

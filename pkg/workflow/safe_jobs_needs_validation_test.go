@@ -296,9 +296,10 @@ func TestValidateSafeJobNeeds_NeedsNormalization(t *testing.T) {
 
 	require.NoError(t, validateSafeJobNeeds(data), "should pass validation")
 
-	// After validation the needs entries must be in underscore form
-	assert.Equal(t, []string{"safe_outputs", "first_job"}, jobCfg.Needs,
-		"needs entries should be normalized to underscore form")
+	assert.Equal(t, []string{"safe-outputs", "first-job"}, jobCfg.Needs)
+	job, err := buildSafeJob(safeJobEntry{"second_job", jobCfg}, data.SafeOutputs, false, safeJobSteps{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"agent", "safe_outputs", "first_job"}, job.Needs)
 }
 
 func TestValidateSafeOutputsNeeds(t *testing.T) {

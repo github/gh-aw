@@ -272,7 +272,9 @@ func (ctx expressionContext) lowerStepOptions(fields map[string]any, opts StepOp
 		}
 		fields["env"] = env
 	}
-	if opts.ContinueOnError != nil {
+	if literal, ok := opts.ContinueOnError.(Boolean); ok {
+		fields["continue-on-error"] = bool(literal)
+	} else if opts.ContinueOnError != nil {
 		value, err := ctx.format(opts.ContinueOnError, true)
 		if err != nil {
 			return err

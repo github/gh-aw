@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1146,7 +1147,7 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 
 	steps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)
 	require.NotEmpty(t, steps)
-	stepYAML := strings.Join(steps, "")
+	stepYAML := workflowyaml.SharedSteps(steps...)
 	assert.NotContains(t, stepYAML, "if: ${{")
 	assert.Contains(t, stepYAML, "id: github-mcp-app-token")
 	assert.True(t, app.IgnoreIfMissing, "proxy-specific failure behavior must not mutate parsed configuration")
@@ -1157,7 +1158,7 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 
 	data.Network.Firewall.Enabled = false
 	disabledSteps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)
-	assert.Contains(t, strings.Join(disabledSteps, ""), "if: ${{", "skip fail-closed override when no CLI proxy starts")
+	assert.Contains(t, workflowyaml.SharedSteps(disabledSteps...), "if: vars.APP_ID != ''", "skip fail-closed override when no CLI proxy starts")
 }
 
 // TestResolveProxyContainerImage verifies that the helper builds the correct container

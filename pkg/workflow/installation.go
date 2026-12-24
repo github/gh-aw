@@ -31,16 +31,13 @@ type installation []installStep
 func (steps installation) actions() []GitHubActionStep {
 	var actions []GitHubActionStep
 	for _, step := range steps {
-		actions = append(actions, step.engineLines())
+		if step.typed != nil {
+			actions = append(actions, workflowyaml.EngineStep(step.typed))
+		} else {
+			actions = append(actions, step.lines)
+		}
 	}
 	return actions
-}
-
-func (step installStep) engineLines() GitHubActionStep {
-	if step.typed == nil {
-		return step.lines
-	}
-	return workflowyaml.EngineStep(step.typed)
 }
 
 func (steps installation) hasNode() bool {
@@ -87,7 +84,7 @@ func (e *BehaviorDefinedEngine) detectorPrerequisites(run *EngineRun, pins actio
 	for _, step := range e.getInstallationSteps(run, pins) {
 		// The detector supplies Node through its runtimes and installs AWF separately.
 		if step.kind == installOther {
-			result = append(result, acceptConditionalAction(step.engineLines(), gate))
+			result = append(result, acceptConditionalAction(step.lines, gate))
 		}
 	}
 	return result

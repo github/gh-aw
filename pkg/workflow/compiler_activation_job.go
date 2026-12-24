@@ -68,21 +68,18 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	slots := append(ctx.setupSlots, ctx.preStepsSlot)
-	slots = append(slots, ctx.runInfoSlots...)
-	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &slots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
+	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &ctx.stepSlots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err
 	}
-	slots = c.addWorkQueueSnapshotStep(ctx, slots)
+	c.addWorkQueueSnapshotStep(ctx)
 	c.addActivationArtifactUploadStep(ctx)
-	slots = append(slots, ctx.contentSlot)
 	if len(ctx.steps) == 0 {
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
 	if c.settings.GetActionMode().IsScript() {
-		slots = append(slots, generatedAt(len(ctx.steps), c.generateScriptModeCleanupStep(data)))
+		ctx.addGenerated(c.generateScriptModeCleanupStep(data))
 	}
 
 	permissions, err := c.buildActivationPermissions(ctx)
@@ -103,7 +100,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
-		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: slots}),
+		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: ctx.stepSlots}),
 		setup:                      ctx.setup,
 
 		Outputs: ctx.outputs,
@@ -418,7 +415,7 @@ func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *Engine
 		// GITHUB_TOKEN cannot read a private callee in a cross-repo invocation.
 		var condition string
 		if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
-			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN â€” restricting cross-repo checkout to same-repo invocations")
+			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
 			condition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
 		}
 		return cm.generateActivationCheckoutStep(cm.GetCrossRepoTargetRepo(), checkoutRef, activationToken, c.getActionPin, fullCheckout, condition, extraPaths...)

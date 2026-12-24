@@ -98,7 +98,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 		"safe outputs": safeOutputs.stepFragments(),
 		"conclusion":   conclusion.stepFragments(),
 		"output job":   output.stepFragments(),
-		"mentions":     compiler.addAppTokenMintingSteps(new(appTokenOrigins), data),
+		"mentions":     standaloneCheckoutMints(compiler.addAppTokenMintingSteps(new(appTokenOrigins), data)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			generated := strings.Join(steps, "")

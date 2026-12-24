@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -156,7 +155,8 @@ func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, p
 }
 
 func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
-	return c.buildBoundHandlerManagerStep(new(appTokenOrigins), c.engines, data)
+	lines, err := c.buildBoundHandlerManagerStep(c.engines, data)
+	return append(standaloneCheckoutMints(c.addAppTokenMintingSteps(new(appTokenOrigins), data)), lines...), err
 }
 
 func (c *compilation) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
@@ -189,20 +189,21 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
 	var slots []jobsteps.Slot
-	steps := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
-	for _, slot := range slots {
-		at := slot.Before - len(preceding)
-		steps = slices.Insert(steps, at, renderedSharedSteps(slot.Steps))
+	lines := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
+	for i := range slots {
+		slots[i].Before -= len(preceding)
 	}
-	return steps
+	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: slots}))
 }
 
 func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
-	return c.installDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	return c.testDetectorInstall(c.engines, data, c.engines.getThreatDetectionEngineID(data))
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	return c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	var request jobsteps.Slot
+	lines := c.executeDetectorEngine(&request, c.engines, data, c.engines.getThreatDetectionEngineID(data))
+	return append(standaloneCheckoutMints(request.Steps), lines...)
 }
 
 func (c *compilation) builderInputs() jobInputs {
@@ -366,6 +367,43 @@ func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory R
 	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
 }
 
+func testRenderedList(list jobsteps.List) []string {
+	if err := list.Lower("test", nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+		panic(err)
+	}
+	return (&Job{steps: list}).stepFragments()
+}
+func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
+	var mixed agentResult
+	lines := c.installDetectorEngine(&mixed, engines, data, id)
+	if len(mixed.insertions) == 0 {
+		return lines
+	}
+	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
+}
+func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
+	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", resolvedObservability(data))
+	return standaloneCheckoutMints(steps)
+}
+func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Builder, data *WorkflowData, job string) {
+	var mixed agentResult
+	c.generateRepoMemorySteps(&mixed, tokens, b, data, job)
+	if len(mixed.insertions) == 0 {
+		return
+	}
+	fragments := testRenderedList(jobsteps.LegacyText([]string{b.String()}, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
+	b.Reset()
+	b.WriteString(strings.Join(fragments, ""))
+}
+
+func testSetupSteps(setup setupResult) []string {
+	return testPrepared(preparedJobSteps{steps: setup.steps, stepSlots: setup.stepSlots})
+}
+
+func testPrepared(p preparedJobSteps) []string {
+	return testRenderedList(jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots}))
+}
+
 func renderedSharedSteps(steps []actions.Step) string {
 	var out strings.Builder
 	for _, step := range steps {
@@ -450,23 +488,4 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 		data = &WorkflowData{}
 	}
 	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
-}
-
-func assembledAgentSteps(t *testing.T, text string, result *agentResult) string {
-	t.Helper()
-	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{text}, &jobsteps.Legacy{Slots: result.stepSlots(0)})}
-	require.NoError(t, result.fillSteps(&job.steps))
-	return strings.Join(job.stepFragments(), "")
-}
-
-func (c *compilation) testMCPSetup(t *testing.T, in jobInputs, out *strings.Builder, engine CodingAgentEngine, data *WorkflowData, needs []string) (map[string]string, error) {
-	t.Helper()
-	result := &agentResult{}
-	inputs, err := c.generateMCPSetup(result, in, out, engine, data, needs)
-	if err == nil && len(result.insertions) != 0 {
-		text := assembledAgentSteps(t, out.String(), result)
-		out.Reset()
-		out.WriteString(text)
-	}
-	return inputs, err
 }
