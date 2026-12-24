@@ -30,17 +30,6 @@ func resolveAmbientFolders(
 	return resolved, nil
 }
 
-func ambientFolders(data *WorkflowData) []string {
-	if data == nil {
-		return nil
-	}
-	return data.AmbientFolders.Folders
-}
-
-func hasAmbientFolders(data *WorkflowData) bool {
-	return len(ambientFolders(data)) > 0
-}
-
 func stageAmbientFoldersStep(folders []string) actions.RunStep {
 	step := actions.RunStep{Run: `mkdir -p /tmp/gh-aw/ambient-folders
 for folder in $GH_AW_AMBIENT_FOLDERS; do

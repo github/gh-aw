@@ -129,8 +129,8 @@ func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
 	mount, err := lspMCPWorkspaceMount(data)
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
-	assert.False(t, lspMCPMutationsAllowed(data))
-	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}}))
+	assert.False(t, lspMCPMutationsAllowed(workflowEngineSettings(data)))
+	assert.True(t, lspMCPMutationsAllowed(workflowEngineSettings(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}})))
 }
 
 func TestLSPMCPRefactorOptIn(t *testing.T) {
@@ -237,7 +237,7 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 				assert.Contains(t, agent, `GH_AW_MCP_CLI_MOUNT_SERVERS: "[\"lsp\",\"safeoutputs\"]"`)
 				assert.Contains(t, agent, `export GH_AW_MCP_CLI_SERVERS='["lsp","safeoutputs"]'`)
 				assert.Contains(t, agent, `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`)
-				prompt := buildMCPCLIPromptSection(compiled.data)
+				prompt := buildMCPCLIPromptSection(workflowEngineSettings(compiled.data))
 				require.NotNil(t, prompt)
 				assert.Contains(t, prompt.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"], "lsp --help")
 			} else {

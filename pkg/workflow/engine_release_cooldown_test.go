@@ -167,7 +167,7 @@ func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 		target := engineReleaseTarget{version: "1.2.3", endpoint: "https://api.github.com/releases/tags/v1.2.3"}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		leader := &Compiler{resolver: resolver{operation: operation{ctx: ctx, compilerServices: compilerServices{engineReleaseCache: cache}}}}
+		leader := &Compiler{resolver: resolver{operation: operation{fileContext: fileContext{ctx: ctx}, compilerServices: compilerServices{engineReleaseCache: cache}}}}
 		leader.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
 			<-req.Context().Done()
 			return nil, req.Context().Err()
@@ -175,7 +175,7 @@ func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 		go leader.engineReleaseMetadata(target, false)
 		synctest.Wait()
 		waitCtx, stopWaiting := context.WithCancel(t.Context())
-		waiter := &Compiler{resolver: resolver{operation: operation{ctx: waitCtx, compilerServices: compilerServices{engineReleaseCache: cache}}}}
+		waiter := &Compiler{resolver: resolver{operation: operation{fileContext: fileContext{ctx: waitCtx}, compilerServices: compilerServices{engineReleaseCache: cache}}}}
 		waited := make(chan error, 1)
 		go func() { waited <- waiter.engineReleaseMetadata(target, false).err }()
 		synctest.Wait()

@@ -124,9 +124,9 @@ func TestShellEscapeArg(t *testing.T) {
 			expected: "'${{}}'",
 		},
 		{
-			name:     "GitHub Actions expression with embedded double quotes escapes them",
-			input:    `${{ env.X == "test" && env.Y || env.Z }}`,
-			expected: `"${{ env.X == \"test\" && env.Y || env.Z }}"`,
+			name:     "GitHub Actions expression keeps literal double quotes",
+			input:    `${{ 'a"b' }}`,
+			expected: `"${{ 'a"b' }}"`,
 		},
 		// --- $schema / bare-dollar escaping in double-quote mode ---
 		// When a string contains both a GitHub Actions expression and a bare $ (e.g. a

@@ -16,7 +16,7 @@ import (
 
 func (c *compilation) deriveAndWarnCrossRepoCheckoutPaths(configs []*CheckoutConfig, path string) {
 	for _, warning := range deriveCrossRepoCheckoutPaths(configs, path) {
-		c.settings.emitCountedWarning(warning)
+		c.settings.report.Warning(warning)
 	}
 }
 

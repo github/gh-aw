@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestCodexAzureOIDCAuthentication(t *testing.T) {
@@ -72,7 +73,7 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 		})
 	}
 	assert.False(t, isCodexAzureOIDC(nil))
-	assert.False(t, isCodexAzureOIDC(&WorkflowData{}))
+	assert.False(t, isCodexAzureOIDC(workflowEngineSettings(&WorkflowData{})))
 }
 
 func TestCodexAzureOIDCWorkflow(t *testing.T) {
@@ -134,14 +135,14 @@ func TestCodexAzureOIDCFallbackKeepsKeylessProvider(t *testing.T) {
 		},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	assert.Empty(t, fallbackProviderSecretNames(data))
+	assert.Empty(t, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env := NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), true, true, "GH_AW_MODEL_AGENT_CODEX")
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	assert.Equal(t, "azure", env["GH_AW_CODEX_OIDC_AUTH"])
 
 	data.Engine.FallbackModels = append(data.Engine.FallbackModels, "anthropic/claude-sonnet-4-6")
-	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(data))
+	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env = NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), true, true, "GH_AW_MODEL_AGENT_CODEX")
 	assert.Contains(t, env, "ANTHROPIC_API_KEY")
 	assert.NotContains(t, env, "CODEX_API_KEY")
@@ -171,7 +172,7 @@ func TestValidateAzureWIFEngineAuth(t *testing.T) {
 			if tt.auth != nil {
 				workflow.Engine = &EngineConfig{Auth: tt.auth}
 			}
-			err := validateAzureWIFEngineAuth(workflow)
+			err := validateAzureWIFEngineAuth(workflow.Engine)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.errContains)
@@ -229,7 +230,7 @@ func TestValidateOpenAIWIFEngineAuth(t *testing.T) {
 					awfImageRoleAPIProxy: tt.apiProxy,
 				}}}
 			}
-			err := validateOpenAIWIFEngineAuthAtPath(workflow, "engine")
+			err := validateOpenAIWIFEngineAuthAtPath(workflowEngineSettings(workflow), "engine")
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.errContains)
@@ -644,7 +645,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
 					require.False(t, data.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
-				err := compiler.standaloneSteps().validateThreatDetectionOpenAIWIFEngineAuth(compiler.engineBinding, data)
+				err := compiler.standaloneSteps().validateWIFEngineAuth(compiler.engineBinding, data)
 				if tt.wantErr != "" {
 					require.ErrorContains(t, err, tt.wantErr)
 				} else {
@@ -664,7 +665,7 @@ func TestCodexOpenAIWIFFallbackKeepsKeylessProvider(t *testing.T) {
 		},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	assert.Empty(t, fallbackProviderSecretNames(data))
+	assert.Empty(t, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env := map[string]string{}
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.NotContains(t, env, "CODEX_API_KEY")
@@ -674,7 +675,7 @@ func TestCodexOpenAIWIFFallbackKeepsKeylessProvider(t *testing.T) {
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	data.Engine.FallbackModels = append(data.Engine.FallbackModels, "anthropic/claude-sonnet-4-6")
-	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(data))
+	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.Contains(t, env, "ANTHROPIC_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")

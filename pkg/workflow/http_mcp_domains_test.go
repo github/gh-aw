@@ -81,7 +81,7 @@ func TestHTTPMCPDomainsOnlyAllowedForSanitization(t *testing.T) {
 				Network: NetworkPermissions{ExplicitlyDefined: true},
 				Tools:   NewTools(map[string]any{"github": tt.tool}),
 			}
-			run := compiler.testBuild(t, data, compiler.inputsFor("workflow.md"))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "workflow.md"))
 			for range 2 {
 				domains, err := run.computeAllowedDomainsForSanitization(data)
 				require.NoError(t, err)

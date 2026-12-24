@@ -323,7 +323,7 @@ func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, mark
 	enabledTools := computeEnabledToolNames(data)
 
 	meta := safeoutputs.NewToolsMeta(outputs)
-	meta.WorkQueueScoped = isWorkQueueWorker(data)
+	meta.WorkQueueScoped = data.EffectiveTools().WorkQueue.IsWorker()
 	for toolName := range enabledTools {
 		if suffix := enhanceToolDescription(toolName, "", outputs); suffix != "" {
 			meta.DescriptionSuffixes[toolName] = suffix

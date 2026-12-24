@@ -30,7 +30,7 @@ func TestCompilerLintResolvedMCPShellScripts(t *testing.T) {
 			"local":    {Run: `QUERY_COMMAND="pr"`},
 		}},
 	}
-	input := NewCompiler().standaloneSteps().compilerLintInput(data, nil, "test.md")
+	input := NewCompiler().compilerLintInput(data, nil, "test.md")
 	runner, err := workflowlint.Default().Select("unquoted-command-assignment")
 	require.NoError(t, err)
 	diagnostics, err := runner.Run(t.Context(), input)
@@ -780,7 +780,7 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				WorkflowPolicy: resolvedPolicy,
 			}
 
-			run := compiler.testBuild(t, data, compiler.inputsFor("test.md"))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "test.md"))
 			err = run.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)
@@ -1099,9 +1099,9 @@ func TestCompilerLintPinFailureRetry(t *testing.T) {
 	c := NewCompiler()
 	c.gitRoot = t.TempDir()
 	data := &WorkflowData{}
-	first := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	first := c.testBuild(t, data, c.inputsFor(c.split, "workflow.md"))
 	discarded := first.pinServices()
-	retry := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	retry := c.testBuild(t, data, c.inputsFor(c.split, "workflow.md"))
 	failure := actionpins.ResolutionFailure{Repo: "example/setup", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound}
 	const reference = "example/setup@v1"
 	for _, pins := range []actionPinServices{discarded, retry.pinServices()} {
@@ -1111,8 +1111,8 @@ func TestCompilerLintPinFailureRetry(t *testing.T) {
 	discarded.recordResolutionFailure(pinFailure{ResolutionFailure: failure})
 	require.NotContains(t, first.compilerGeneratedActionRefs(data, nil), reference)
 	require.Contains(t, retry.compilerGeneratedActionRefs(data, nil), reference)
-	require.Len(t, first.buildCompileResult(data).ActionResolutionFailures, 2)
-	require.Len(t, retry.buildCompileResult(data).ActionResolutionFailures, 1)
+	require.Len(t, first.buildCompileResult(data.Document.UnresolvedActions).ActionResolutionFailures, 2)
+	require.Len(t, retry.buildCompileResult(data.Document.UnresolvedActions).ActionResolutionFailures, 1)
 
 	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{failure}
 	require.NotContains(t, retry.compilerGeneratedActionRefs(data, nil), reference, "an authored source failure takes precedence over the fallback")

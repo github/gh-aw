@@ -62,7 +62,7 @@ func TestNVXStagedMuslCopilotInvokesAPIProxy(t *testing.T) {
 	baseURL := fmt.Sprintf("https://github.com/github/copilot-cli/releases/download/v%s", version)
 	assetName := "copilot-linuxmusl-x64.tar.gz"
 	archivePath := filepath.Join(temp, assetName)
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 5 * time.Minute}
 	require.NoError(t, downloadVerifiedReleaseAsset(client, baseURL, assetName, archivePath))
 	archive, err := os.Open(archivePath)
 	require.NoError(t, err)

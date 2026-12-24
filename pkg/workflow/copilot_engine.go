@@ -95,7 +95,7 @@ func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string
 	)
 
 	// Add MCP gateway agent ID if MCP servers are present (gateway is always started with MCP servers)
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		copilotLog.Print("Adding MCP_GATEWAY_AGENT_ID secret")
 		secrets = append(secrets, "MCP_GATEWAY_AGENT_ID")
 	}
@@ -134,7 +134,7 @@ func (e *CopilotEngine) GetSupportedEnvVarKeys() []string {
 
 // GetPluginInstallationSteps installs pinned Agent Plugins through the Copilot CLI.
 func (e *CopilotEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
+	return e.getPluginInstallationSteps(workflowEngineSettings(workflowData), actionPinServices{}).actions()
 }
 
 func (e *CopilotEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
@@ -221,7 +221,7 @@ func copilotSessionSteps(engine *EngineConfig) []actions.Step {
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *CopilotEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(engineSettings(workflowData), copilotLog)
+	return defaultGetSquidLogsSteps(workflowEngineSettings(workflowData), copilotLog)
 }
 
 // GetCleanupStep remains for compatibility. Copilot has no post-execution cleanup.

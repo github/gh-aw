@@ -66,13 +66,12 @@ func TestValidatePlaywrightMode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
 				Tools: NewTools(tt.tools),
 			}
 
-			err := compiler.validatePlaywrightMode(workflowData)
+			err := validatePlaywrightMode(workflowData.Tools)
 
 			if tt.expectError {
 				require.Error(t, err, "expected an error but got none")
@@ -205,27 +204,20 @@ Test playwright mode expression rejection.
 	assert.Contains(t, err.Error(), "mode must be a literal value; expressions are not allowed")
 }
 
-// TestValidatePlaywrightModeNilWorkflow ensures no panic on nil/empty input.
-func TestValidatePlaywrightModeNilWorkflow(t *testing.T) {
-	compiler := NewCompiler()
-
-	err := compiler.validatePlaywrightMode(nil)
-	require.NoError(t, err, "nil workflowData should not return error")
-
-	err = compiler.validatePlaywrightMode(&WorkflowData{Tools: nil})
-	require.NoError(t, err, "nil tools should not return error")
+func TestValidatePlaywrightModeNilTools(t *testing.T) {
+	require.NoError(t, validatePlaywrightMode(nil))
 }
 
 func TestValidatePlaywrightBrowsers(t *testing.T) {
-	compiler := NewCompiler()
-	err := compiler.validatePlaywrightMode(&WorkflowData{Tools: NewTools(map[string]any{
+
+	err := validatePlaywrightMode(NewTools(map[string]any{
 		"playwright": map[string]any{"browsers": []any{"chrome", "chrome-for-testing", "firefox"}},
-	})})
+	}))
 	require.NoError(t, err)
 
-	err = compiler.validatePlaywrightMode(&WorkflowData{Tools: NewTools(map[string]any{
+	err = validatePlaywrightMode(NewTools(map[string]any{
 		"playwright": map[string]any{"browsers": []any{"safari"}},
-	})})
+	}))
 	require.Error(t, err)
 }
 
@@ -315,7 +307,7 @@ func TestEmitPlaywrightBrowserInstallWarning(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			output := testutil.CaptureStderr(t, func() {
-				require.NoError(t, compiler.standaloneSteps().emitPlaywrightBrowserInstallWarning(&WorkflowData{
+				require.NoError(t, emitPlaywrightBrowserInstallWarning(&compiler.report, &WorkflowData{
 					Tools:         NewTools(tt.tools),
 					PreSteps:      testSteps(t, tt.preSteps),
 					Steps:         testSteps(t, tt.customSteps),

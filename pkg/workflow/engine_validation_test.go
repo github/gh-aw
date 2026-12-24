@@ -156,8 +156,8 @@ func TestValidateSingleEngineSpecification(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			result, err := compiler.validateSingleEngineSpecification(tt.mainEngineSetting, tt.includedEnginesJSON)
+
+			result, err := validateSingleEngineSpecification(tt.mainEngineSetting, tt.includedEnginesJSON)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -178,24 +178,23 @@ func TestValidateSingleEngineSpecification(t *testing.T) {
 
 func TestValidateSingleEngineSpecificationMergesRoutingForSameEngine(t *testing.T) {
 	routing := `{"id":"copilot","model-routing":{"goal":"cost","mode":"balanced","allowed-models":["gpt-6-sol"]}}`
-	engine, err := (&Compiler{}).validateSingleEngineSpecification("copilot", []string{routing})
+	engine, err := validateSingleEngineSpecification("copilot", []string{routing})
 	require.NoError(t, err)
 	require.Equal(t, "copilot", engine)
 
-	_, err = (&Compiler{}).validateSingleEngineSpecification("claude", []string{routing})
+	_, err = validateSingleEngineSpecification("claude", []string{routing})
 	require.ErrorContains(t, err, "multiple engine fields found")
 
-	engine, err = (&Compiler{}).validateSingleEngineSpecification("", []string{routing, routing})
+	engine, err = validateSingleEngineSpecification("", []string{routing, routing})
 	require.NoError(t, err)
 	require.Equal(t, "copilot", engine)
 }
 
 // TestValidateSingleEngineSpecificationErrorMessageQuality verifies error messages follow the style guide
 func TestValidateSingleEngineSpecificationErrorMessageQuality(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("multiple engines error includes example", func(t *testing.T) {
-		_, err := compiler.validateSingleEngineSpecification("copilot", []string{`"claude"`})
+		_, err := validateSingleEngineSpecification("copilot", []string{`"claude"`})
 
 		if err == nil {
 			t.Fatal("Expected validation to fail for multiple engines")
@@ -220,7 +219,7 @@ func TestValidateSingleEngineSpecificationErrorMessageQuality(t *testing.T) {
 	})
 
 	t.Run("parse error includes format examples", func(t *testing.T) {
-		_, err := compiler.validateSingleEngineSpecification("", []string{`{invalid json}`})
+		_, err := validateSingleEngineSpecification("", []string{`{invalid json}`})
 
 		if err == nil {
 			t.Fatal("Expected validation to fail for invalid JSON")
@@ -244,7 +243,7 @@ func TestValidateSingleEngineSpecificationErrorMessageQuality(t *testing.T) {
 	})
 
 	t.Run("invalid configuration error includes format examples", func(t *testing.T) {
-		_, err := compiler.validateSingleEngineSpecification("", []string{`{"id": 123}`})
+		_, err := validateSingleEngineSpecification("", []string{`{"id": 123}`})
 
 		if err == nil {
 			t.Fatal("Expected validation to fail for configuration with non-string id")
@@ -361,11 +360,6 @@ func TestValidateEngineMCPSessionTimeout(t *testing.T) {
 		errorSubstr string
 	}{
 		{
-			name:        "nil workflow data",
-			workflow:    nil,
-			expectError: false,
-		},
-		{
 			name:        "nil engine config",
 			workflow:    &WorkflowData{},
 			expectError: false,
@@ -440,8 +434,8 @@ func TestValidateEngineMCPSessionTimeout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			err := compiler.validateEngineMCPSessionTimeout(tt.workflow)
+
+			err := validateEngineMCPSessionTimeout(tt.workflow.Engine)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected validation error")
@@ -464,11 +458,6 @@ func TestValidateEngineMCPToolTimeout(t *testing.T) {
 		expectError bool
 		errorSubstr string
 	}{
-		{
-			name:        "nil workflow data",
-			workflow:    nil,
-			expectError: false,
-		},
 		{
 			name:        "nil engine config",
 			workflow:    &WorkflowData{},
@@ -560,8 +549,8 @@ func TestValidateEngineMCPToolTimeout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			err := compiler.validateEngineMCPToolTimeout(tt.workflow)
+
+			err := validateEngineMCPToolTimeout(tt.workflow.Engine)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected validation error")

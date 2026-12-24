@@ -107,12 +107,12 @@ func validateEngineScriptFilename(fieldName, scriptName string) error {
 
 // validateEngineHarnessScript validates optional engine.harness configuration.
 // engine.harness must point to a Node.js script.
-func (c *resolver) validateEngineHarnessScript(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.HarnessScript == "" {
+func validateEngineHarnessScript(engine *EngineConfig) error {
+	if engine == nil || engine.HarnessScript == "" {
 		return nil
 	}
 
-	return validateEngineScriptFilename("engine.harness", workflowData.Engine.HarnessScript)
+	return validateEngineScriptFilename("engine.harness", engine.HarnessScript)
 }
 
 // validateEngineDriver validates the shared engine.driver field.
@@ -127,18 +127,18 @@ func (c *resolver) validateEngineHarnessScript(workflowData *WorkflowData) error
 //   - all other engines (e.g. pi): .js, .cjs, .mjs only
 //
 // Absolute paths, backslashes, '..' components, and shell metacharacters are rejected.
-func (c *resolver) validateEngineDriver(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.Driver == "" {
+func validateEngineDriver(engine *EngineConfig) error {
+	if engine == nil || engine.Driver == "" {
 		return nil
 	}
 
-	if workflowData.Engine.InlineDriver != nil {
+	if engine.InlineDriver != nil {
 		engineDriverValidationLog.Print("Delegating to inline engine driver validation")
-		return c.validateInlineEngineDriver(workflowData)
+		return validateInlineEngineDriver(engine)
 	}
 
-	name := workflowData.Engine.Driver
-	isCopilotEngine := workflowData.Engine.ID == "copilot"
+	name := engine.Driver
+	isCopilotEngine := engine.ID == "copilot"
 	engineDriverValidationLog.Printf("Validating engine.driver %q (copilot=%v)", name, isCopilotEngine)
 
 	if err := validateEnginePath("engine.driver", name, false); err != nil {
@@ -202,12 +202,12 @@ func (c *resolver) validateEngineDriver(workflowData *WorkflowData) error {
 	}
 }
 
-func (c *resolver) validateInlineEngineDriver(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.InlineDriver == nil {
+func validateInlineEngineDriver(engine *EngineConfig) error {
+	if engine == nil || engine.InlineDriver == nil {
 		return nil
 	}
 
-	inlineDriver := workflowData.Engine.InlineDriver
+	inlineDriver := engine.InlineDriver
 
 	if inlineDriver.MultipleRuntime {
 		return NewValidationError(
@@ -218,10 +218,10 @@ func (c *resolver) validateInlineEngineDriver(workflowData *WorkflowData) error 
 		)
 	}
 
-	if workflowData.Engine.ID != "copilot" {
+	if engine.ID != "copilot" {
 		return NewValidationError(
 			"engine.driver",
-			workflowData.Engine.ID,
+			engine.ID,
 			"inline engine.driver sources are only supported for the copilot engine",
 			fmt.Sprintf("Set engine.id to copilot, or use a driver file path instead of inline source.\n\nExample:\nengine:\n  id: copilot\n  driver:\n    node: |\n      console.log(\"hello\")\n\nSee: %s", constants.DocsEnginesURL),
 		)

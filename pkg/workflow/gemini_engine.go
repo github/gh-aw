@@ -50,7 +50,7 @@ func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
 
 func configureGeminiDetection(opts *detectorSettings, data *WorkflowData) {
 	opts.BashCommand = "threat_detection_result"
-	run := agentrun.NewDetection(data, *opts)
+	run := agentrun.DetectionSettings(data, *opts)
 	opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
 	// Preserve the upstream API target while forcing the CLI through AWF.
 	opts.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, run)
@@ -236,6 +236,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 }
 
 func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
+	pins.launch = newLaunchValues(workflowData)
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	// Write .gemini/settings.json with context.includeDirectories and tools.core.
@@ -289,11 +290,11 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 
 		npmPathSetup := GetNpmBinPathSetup()
 		geminiCommandWithPath := fmt.Sprintf("%s && %s", npmPathSetup, geminiCommand)
-		if isNVXRuntime(workflowData) {
+		if isNVXRuntime(getAgentConfig(workflowData)) {
 			geminiCommandWithPath = fmt.Sprintf("%s && %s", GetMicroVMNpmCLIPathSetup(workflowData), geminiCommandWithPath)
 		}
 		// Add MCP CLI bin directory to PATH when cli-proxy is enabled
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			geminiCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, geminiCommandWithPath)
 		}
 
@@ -310,7 +311,7 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 			PathSetup: "touch " + AgentStepSummaryPath,
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
-			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, e.GetRequiredSecretNames(workflowData)),
 			actionPins:         pins,
 		})
 	} else {
@@ -318,10 +319,11 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 printf '%%s' "$(date +%%s%%3N)" > %s
 touch %s
 (umask 177 && touch %s)
-%s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, buildShellHarnessCommand("gemini", geminiCommand), logFile)
+%s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, simpleLaunchArgs(buildShellHarnessCommand("gemini", geminiCommand), pins.launch.bind), logFile)
 	}
 
 	return engineExecution{
+		values:  pins.launch,
 		setup:   installation{{typed: settingsStep}},
 		header:  executionHeader(workflowData, "Execute Gemini CLI", ""),
 		command: wrapAgentExecutionCommand(command),
@@ -337,7 +339,7 @@ func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 		"GITHUB_AW":             "true",
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
 		"RUNNER_TEMP":           "${{ runner.temp }}",
-		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		// Override GITHUB_STEP_SUMMARY with a path that exists inside the sandbox.
 		// The runner's original path is unreachable within the AWF isolated filesystem;
 		// we create this file before the agent starts and append it to the real
@@ -367,7 +369,7 @@ func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 	env["GH_AW_VERSION"] = workflowData.EmittedVersion()
 
 	// Add MCP config env var if needed (points to .gemini/settings.json for Gemini)
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/.gemini/settings.json"
 	}
 

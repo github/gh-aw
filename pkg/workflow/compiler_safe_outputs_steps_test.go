@@ -376,7 +376,17 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 	}
 }
 
-// TestBuildHandlerManagerStep tests handler manager step generation
+func TestHandlerManagerRejectsDuplicateEnv(t *testing.T) {
+	for _, key := range []string{"GH_AW_AGENT_OUTPUT", "GH_AW_GITHUB_TOKEN_SOURCE"} {
+		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
+			CreateIssues: &CreateIssuesConfig{},
+			Env:          map[string]string{key: "override"},
+		}}
+		_, err := newJobBuilderCompiler().buildHandlerManagerStep(data)
+		require.ErrorContains(t, err, key)
+	}
+}
+
 func TestBuildHandlerManagerStep(t *testing.T) {
 	tests := []struct {
 		name             string
@@ -831,12 +841,12 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			var steps []string
+			var steps scriptEnv
 			err := compiler.addSafeOutputCoreEnvVars(compiler.engines, &steps, workflowData)
 			require.NoError(t, err)
 			require.NotEmpty(t, steps)
 
-			stepsContent := strings.Join(steps, "")
+			stepsContent := steps.rendered()
 
 			for _, expected := range tt.checkContains {
 				assert.Contains(t, stepsContent, expected, "Expected to find: "+expected)
@@ -1016,16 +1026,16 @@ func TestAddSafeOutputTokenEnvVars(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			var steps []string
-			compiler.standaloneSteps().addSafeOutputTokenEnvVars(&steps, workflowData)
+			var steps scriptEnv
+			addSafeOutputTokenEnvVars(&steps, workflowData)
 
-			stepsContent := strings.Join(steps, "")
+			stepsContent := steps.rendered()
 
 			for _, expected := range tt.checkContains {
 				assert.Contains(t, stepsContent, expected, "Expected to find: "+expected)

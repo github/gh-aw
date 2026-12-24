@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 var awfConfigPolicyLog = logger.New("workflow:awf_config_policy")
@@ -36,16 +37,10 @@ func splitDomainList(domains string) []string {
 // resolveModelPolicyForAWFConfig applies policy precedence independently per list:
 // allowed rules are narrowed using intersection with env policy, while blocked
 // rules are widened using union with env policy.
-func resolveModelPolicyForAWFConfig(input engineInput) ([]string, []string) {
-	workflowData := engineSettings(input)
+func resolveModelPolicyForAWFConfig(policy modelpolicy.Resolved) ([]string, []string) {
 	envAllowed, hasAllowedOverride := compilerenv.ResolvePolicyModelsAllowed()
 	envBlocked, hasBlockedOverride := compilerenv.ResolvePolicyModelsBlocked()
-	var allowed []string
-	var blocked []string
-	if workflowData != nil {
-		allowed = workflowData.ModelPolicy().Allowed
-		blocked = workflowData.ModelPolicy().Blocked
-	}
+	allowed, blocked := policy.Allowed, policy.Blocked
 	awfConfigPolicyLog.Printf("Resolving model policy: workflow_allowed=%d, workflow_blocked=%d, env_allowed_override=%t, env_blocked_override=%t", len(allowed), len(blocked), hasAllowedOverride, hasBlockedOverride)
 	if hasAllowedOverride {
 		allowed = intersectModelPolicyRules(allowed, envAllowed)

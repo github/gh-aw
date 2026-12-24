@@ -17,15 +17,15 @@ var callWorkflowValidationLog = logger.New("workflow:call_workflow_validation")
 // validateCallWorkflow validates that the call-workflow configuration is correct.
 // It checks that each workflow exists, declares a workflow_call trigger, and is not
 // a self-reference.
-func (c *compilation) validateCallWorkflow(data *WorkflowData, workflowPath string) error {
+func (targets workflowTargetChecks) validateCallWorkflow(outputs *SafeOutputsConfig, workflowPath string) error {
 	callWorkflowValidationLog.Print("Starting call-workflow validation")
 
-	if data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {
+	if outputs == nil || outputs.CallWorkflow == nil {
 		callWorkflowValidationLog.Print("No call-workflow configuration found")
 		return nil
 	}
 
-	config := data.SafeOutputs.CallWorkflow
+	config := outputs.CallWorkflow
 
 	if len(config.Workflows) == 0 {
 		return errors.New("call-workflow: must specify at least one workflow in the list\n\nExample configuration in workflow frontmatter:\nsafe-outputs:\n  call-workflow:\n    workflows: [workflow-name-1, workflow-name-2]\n\nWorkflow names should match the filename without the .md extension")
@@ -43,7 +43,7 @@ func (c *compilation) validateCallWorkflow(data *WorkflowData, workflowPath stri
 	// Get the current workflow name for self-reference check
 	currentWorkflowName := getCurrentWorkflowName(workflowPath)
 	callWorkflowValidationLog.Printf("Current workflow name: %s", currentWorkflowName)
-	collector := NewErrorCollector(c.settings.failFast)
+	collector := NewErrorCollector(targets.failFast)
 	for _, workflowName := range config.Workflows {
 		callWorkflowValidationLog.Printf("Validating workflow: %s", workflowName)
 		if err := validateNotSelfReference(workflowName, currentWorkflowName); err != nil {
@@ -52,7 +52,7 @@ func (c *compilation) validateCallWorkflow(data *WorkflowData, workflowPath stri
 			}
 			continue
 		}
-		fileResult, err := findWorkflowFile(&c.settings.workflowReads, workflowName, workflowPath)
+		fileResult, err := findWorkflowFile(targets.reads, workflowName, workflowPath)
 		if err != nil {
 			findErr := fmt.Errorf("call-workflow: error finding workflow '%s': %w", workflowName, err)
 			if returnErr := collector.Add(findErr); returnErr != nil {
@@ -66,7 +66,7 @@ func (c *compilation) validateCallWorkflow(data *WorkflowData, workflowPath stri
 			}
 			continue
 		}
-		if err := validateWorkflowSupportsCallTrigger(workflowName, fileResult, c.settings.getSharedImportCache()); err != nil {
+		if err := validateWorkflowSupportsCallTrigger(workflowName, fileResult, targets.imports()); err != nil {
 			if returnErr := collector.Add(err); returnErr != nil {
 				return returnErr
 			}

@@ -64,7 +64,7 @@ func TestExperimentalSubagentRoutingPolicy(t *testing.T) {
 		},
 		SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: "${{ experiments.model }}"}},
 	}
-	routing := bindInlineRouting(engineSettings(data), "", nil)
+	routing := bindInlineRouting(workflowEngineSettings(data), "", nil)
 	require.Empty(t, routing.subAgentModelPolicyWarnings(data, nil, []string{"gpt-5.4"}))
 	require.Empty(t, routing.subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "gpt-5-mini"}, nil))
 	require.Len(t, routing.subAgentModelPolicyWarnings(data, []string{"gpt-6-sol"}, nil), 1, "excluded experiment alternatives must warn that AWF will reject them")

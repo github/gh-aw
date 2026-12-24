@@ -83,8 +83,8 @@ func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
 // ── generateExperimentSteps ───────────────────────────────────────────────
 
 func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
-	ctx := &activationJobBuildContext{data: data}
-	c.addActivationExperimentSteps(ctx)
+	ctx := &activationJobBuildContext{}
+	c.addActivationExperimentSteps(data, ctx)
 	if len(ctx.stepSlots) == 0 {
 		return nil
 	}
@@ -242,7 +242,7 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 				},
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
-			run := engineSettings(data)
+			run := workflowEngineSettings(data)
 			generated := subagentModelDeclarations(run, data.SubAgentModels, "copilot", true, nil)
 			var declarations []struct {
 				Name     string   `json:"name"`

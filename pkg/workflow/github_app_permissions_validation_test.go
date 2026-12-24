@@ -224,11 +224,9 @@ func TestValidateMentionGitHubAppPermissionsReadOnly(t *testing.T) {
 		{name: "unknown levels are rejected", permissions: map[string]string{"issues": "admin"}, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateMentionGitHubAppPermissionsReadOnly(&WorkflowData{
-				SafeOutputs: &SafeOutputsConfig{Mentions: &MentionsConfig{
-					GitHubApp: &GitHubAppConfig{Permissions: tc.permissions},
-				}},
-			})
+			err := validateMentionGitHubAppPermissionsReadOnly(&SafeOutputsConfig{Mentions: &MentionsConfig{
+				GitHubApp: &GitHubAppConfig{Permissions: tc.permissions},
+			}})
 			if tc.wantError {
 				if err == nil {
 					t.Fatal("expected invalid mention app permissions to fail")

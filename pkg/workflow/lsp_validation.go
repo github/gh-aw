@@ -12,7 +12,7 @@ import (
 
 var lspValidationLog = logger.New("workflow:lsp_validation")
 
-func (c *resolver) validateLSPSupport(workflowData *WorkflowData) error {
+func validateLSPSupport(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
@@ -78,7 +78,7 @@ func (c *resolver) validateLSPSupport(workflowData *WorkflowData) error {
 		}
 	}
 
-	engineID := ResolveEngineID(workflowData)
+	engineID := runEngineID(workflowEngineSettings(workflowData))
 	if engineID == "" {
 		engineID = "copilot"
 	}

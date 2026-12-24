@@ -70,7 +70,7 @@ Review changes.
 	data.Observability = setupTestOIDC()
 	data.Triggers.ActivationFeedback.LockForAgent = true
 	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentFailureOnly
-	build := c.testBuild(t, data, c.inputsFor(path))
+	build := c.testBuild(t, data, c.inputsFor(c.split, path))
 	jobs := NewJobManager()
 	err = build.buildJobs(jobs, data, jobInputs{engineBinding: build.engines, markdownPath: path})
 	require.NoError(t, err)

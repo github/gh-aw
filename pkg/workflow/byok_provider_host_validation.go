@@ -14,23 +14,23 @@ var byokProviderHostLog = logger.New("workflow:byok_provider_host_validation")
 // validateBYOKProviderHostAllowlist reports an expression-valued Copilot provider base URL
 // whose host the pinned AWF version cannot add to the firewall allow-list.
 func (c *compilation) validateBYOKProviderHostAllowlist(engines engineBinding, workflowData *WorkflowData, markdownPath string) error {
-	if workflowData == nil || awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFCopilotProviderHostAllowlistMinVersion) {
+	if workflowData == nil || awfVersionAtLeast(effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network), constants.AWFCopilotProviderHostAllowlistMinVersion) {
 		return nil
 	}
 	target := ""
-	if ResolveEngineID(workflowData) == "copilot" && workflowFirewallEnabled(workflowData) {
+	if runEngineID(workflowEngineSettings(workflowData)) == "copilot" && workflowFirewallEnabled(workflowData) {
 		env := make(map[string]string)
-		applyEngineAndAgentEnv(env, workflowData, nil)
+		applyEngineAndAgentEnv(env, workflowEngineSettings(workflowData), nil)
 		if strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
 			target = "main agent"
 		}
 	}
 	if target == "" && IsDetectionJobEnabled(workflowData.SafeOutputs) && !workflowData.SafeOutputs.ThreatDetection.EngineDisabled &&
 		engines.getThreatDetectionEngineID(workflowData) == "copilot" {
-		detector := newDetectionBase(workflowData, "copilot", c.detectorSetupPins())
+		firewall := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 		detectionConfig := resolveExternalDetectorEngineConfig(workflowData, "copilot", "")
 		env := mergeThreatDetectionEngineEnv(workflowData, "copilot", detectionConfig.Env)
-		if runFirewallEnabled(detector) && strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
+		if (firewall == nil || firewall.Enabled) && strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
 			target = "threat detection"
 		}
 	}

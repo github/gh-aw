@@ -188,9 +188,12 @@ func TestCompileWorkflowDataUsesCurrentRunnerWithoutMutation(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 		Document:    WorkflowDocument{RawMarkdown: "Test.\n", FrontmatterYAML: "on: workflow_dispatch"},
 	}
-	for _, step := range []struct{ runsOn, metadata string }{
-		{"runs-on:\n  - self-hosted\n  - linux", `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`},
-		{"runs-on: ubuntu-24.04", `"agent_image_runner":"ubuntu-24.04"`},
+	for _, step := range []struct {
+		runsOn   any
+		metadata string
+	}{
+		{[]any{"self-hosted", "linux"}, `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`},
+		{"ubuntu-24.04", `"agent_image_runner":"ubuntu-24.04"`},
 		{"", ""},
 	} {
 		data.RunsOn = step.runsOn

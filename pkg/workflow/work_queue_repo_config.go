@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workqueue"
@@ -21,8 +22,8 @@ const workQueueRepositoryTemplate = "${{ github.repository }}"
 // PrepareWorkQueuePolicy is shared by compilation and init. Repository
 // conflicts precede declaration validation, which precedes worker discovery.
 func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
-	if isWorkQueueEnabled(data) {
-		if _, err := c.loadRepoConfig(); err != nil {
+	if data.EffectiveTools().WorkQueue.Enabled() {
+		if _, err := c.loadRepoConfig(c.gitRoot, &c.report); err != nil {
 			return workqueueslice.Bound{}, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
 		}
 	}
@@ -33,11 +34,11 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 	return build.compileState.features.queue, err
 }
 
-func (c *compilation) workQueueDefaults(data *WorkflowData, repository bool) (workqueue.Settings, workqueueslice.Bound, error) {
+func (c *compilerServices) workQueueDefaults(queue workqueueslice.Resolved, gitRoot string, report *diagnostics.Reporter, repository bool) (workqueue.Settings, workqueueslice.Bound, error) {
 	var bound workqueueslice.Bound
 	var settings workqueue.Settings
-	if repository && isWorkQueueEnabled(data) {
-		config, err := c.settings.loadRepoConfig()
+	if repository && queue.Enabled() {
+		config, err := c.loadRepoConfig(gitRoot, report)
 		if err != nil {
 			return settings, bound, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
 		}
@@ -53,41 +54,34 @@ func (c *compilation) workQueueDefaults(data *WorkflowData, repository bool) (wo
 				return settings, bound, fmt.Errorf("%s work_queue: %w", RepoConfigFileName, err)
 			}
 		}
-		bound, err = workqueueslice.Bind(data.EffectiveTools().WorkQueue, fields.Issues, RepoConfigFileName)
+		bound, err = workqueueslice.Bind(queue, fields.Issues, RepoConfigFileName)
 		if err != nil {
 			return settings, bound, err
 		}
-		if fields.Issues == nil {
-			c.warnLegacyWorkQueueIssues(data)
+		if fields.Issues == nil && queue.Config.WorkflowIssuesDeclared {
+			report.Warning(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
 		}
 	}
 	return settings, bound, nil
 }
 
-func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound, error) {
+func (op *operation) finishWorkQueuePolicy(engines engineBinding, data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound, error) {
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
-	workers, err := discoverWorkQueueWorkers(&c.settings.workflowReads, markdownPath, isWorkQueueWorker(data), c.settings.getSharedImportCache())
+	workers, err := discoverWorkQueueWorkers(&op.workflowReads, markdownPath, data.EffectiveTools().WorkQueue.IsWorker(), op.getSharedImportCache())
 	if err != nil {
 		return bound, err
 	}
 	workQueueRepoConfigLog.Printf("Configuring work queue policy: path=%s, workers=%d", markdownPath, len(workers))
 	if workQueueRuntimeRole(data) == "dispatcher" {
-		bound.ApprovalReads, err = c.workQueueApprovalReads(markdownPath, workers)
+		bound.ApprovalReads, err = op.workQueueApprovalReads(engines, markdownPath, workers)
 		if err != nil {
 			return bound, err
 		}
 	}
 	bound.PolicyJSON, err = renderWorkQueuePolicy(data, settings, workers, bound.Issues)
 	return bound, err
-}
-
-func (c *compilation) warnLegacyWorkQueueIssues(data *WorkflowData) {
-	if data == nil || !data.EffectiveTools().WorkQueue.Config.WorkflowIssuesDeclared {
-		return
-	}
-	c.settings.emitCountedWarning(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
 }
 
 func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueue.IssuesSettings) (string, error) {
@@ -116,10 +110,10 @@ func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, work
 }
 
 // Dispatchers read approval Issues only for workers with an issue continuation route.
-func (c *compilation) workQueueApprovalReads(markdownPath string, workers []string) (bool, error) {
+func (op *operation) workQueueApprovalReads(engines engineBinding, markdownPath string, workers []string) (bool, error) {
 	for _, worker := range workers {
 		path := filepath.Join(filepath.Dir(markdownPath), worker+".md")
-		route, err := c.workQueueWorkerContinuationRoute(path)
+		route, err := op.workQueueWorkerContinuationRoute(engines, path)
 		if err != nil {
 			return false, fmt.Errorf("work-queue: resolve request-continuation route of worker %s: %w", worker, err)
 		}

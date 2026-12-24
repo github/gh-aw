@@ -202,7 +202,7 @@ func TestNpmEngineInstallPathsUseBuiltinCooldown(t *testing.T) {
 // TestResolveRuntimeCooldown_NilWorkflowData verifies nil WorkflowData defaults to
 // cooldown enabled (true).
 func TestResolveRuntimeCooldown_NilWorkflowData(t *testing.T) {
-	assert.True(t, resolveRuntimeCooldown(nil, "node"))
+	assert.True(t, resolveRuntimeCooldown(WorkflowData{}.Runtimes, "node"))
 }
 
 func TestResolveRuntimeCooldownPrecedence(t *testing.T) {
@@ -223,7 +223,7 @@ func TestResolveRuntimeCooldownPrecedence(t *testing.T) {
 					Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.merged}},
 				},
 			}
-			assert.Equal(t, tt.want, resolveRuntimeCooldown(data, "node"))
+			assert.Equal(t, tt.want, resolveRuntimeCooldown(data.Runtimes, "node"))
 		})
 	}
 }

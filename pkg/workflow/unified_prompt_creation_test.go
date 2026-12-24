@@ -99,7 +99,7 @@ func TestGenerateUnifiedPromptCreationStep_StaticValuesAsData(t *testing.T) {
 			assert.Equal(t, payload, mappings[0].Content)
 
 			var substitution strings.Builder
-			generatePlaceholderSubstitutionStep(&substitution, mappings, "      ", data)
+			generatePlaceholderSubstitutionStep(&substitution, mappings, "      ", &data.Document)
 			var workflow struct {
 				Jobs map[string]struct {
 					Steps []struct {

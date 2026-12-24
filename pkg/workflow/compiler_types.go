@@ -67,14 +67,10 @@ type operation struct {
 	report     diagnostics.Reporter
 	pinWarning func(key, message string)
 
-	stringInput  bool
-	ctx          context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
-	markdownPath string          // Path to the markdown file being compiled (for context in dynamic tool generation)
+	stringInput bool
+	fileContext
 
-	importCache        *parser.ImportCache  // Shared cache for imported workflow files
-	workflowIdentifier string               // Identifier for the current workflow being compiled (for schedule scattering)
-	repositorySlug     string               // Repository slug (owner/repo) used as seed for scattering
-	workflowReads      workflowReadRecorder // Direct observations, or the last completed operation on the host.
+	workflowReads workflowReadRecorder // Direct observations, or the last completed operation on the host.
 }
 
 // File and string entry points snapshot the receiving host's defaults. A
@@ -87,12 +83,16 @@ type fileInputs struct {
 	ctx            context.Context
 }
 
-func (c *operation) inputsFor(path string) fileInputs {
-	return fileInputs{path: path, split: c.split, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
+type fileContext struct {
+	importCache        *parser.ImportCache
+	ctx                context.Context
+	markdownPath       string
+	workflowIdentifier string
+	repositorySlug     string
 }
 
-func (c *operation) currentInputs() fileInputs {
-	return c.inputsFor(c.markdownPath)
+func (c fileContext) inputsFor(split bool, path string) fileInputs {
+	return fileInputs{path: path, split: split, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
 }
 
 // Resolution records declarations, not adapters. Each build binds them to
@@ -113,10 +113,10 @@ type compilation struct {
 }
 
 // Each source and each build gets independent indexes over the host's adapters.
-func (c *resolver) newEngineBinding() engineBinding {
-	catalog := c.engineCatalog.clone()
-	catalog.offline = c.verifyAuthorization
-	catalog.version = c.version
+func (base *EngineCatalog) newEngineBinding(settings buildSettings) engineBinding {
+	catalog := base.clone()
+	catalog.offline = settings.verifyAuthorization
+	catalog.version = settings.version
 	return engineBinding{engineRegistry: catalog.registry, engineCatalog: catalog}
 }
 

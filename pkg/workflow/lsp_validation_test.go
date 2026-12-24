@@ -10,7 +10,6 @@ import (
 )
 
 func TestValidateLSPSupport(t *testing.T) {
-	compiler := NewCompiler()
 
 	validLSP := map[string]LSPServerConfig{
 		"typescript": {
@@ -23,7 +22,7 @@ func TestValidateLSPSupport(t *testing.T) {
 	}
 
 	t.Run("copilot engine accepts lsp", func(t *testing.T) {
-		err := compiler.validateLSPSupport(&WorkflowData{
+		err := validateLSPSupport(&WorkflowData{
 			Engine: &EngineConfig{ID: "copilot"},
 			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
@@ -31,7 +30,7 @@ func TestValidateLSPSupport(t *testing.T) {
 	})
 
 	t.Run("non-copilot engine rejects lsp", func(t *testing.T) {
-		err := compiler.validateLSPSupport(&WorkflowData{
+		err := validateLSPSupport(&WorkflowData{
 			Engine: &EngineConfig{ID: "codex"},
 			Tools:  &ToolsConfig{LSP: lsp.Resolved{AgentServers: validLSP}},
 		})
@@ -42,7 +41,7 @@ func TestValidateLSPSupport(t *testing.T) {
 	})
 
 	t.Run("invalid lsp config fails validation", func(t *testing.T) {
-		err := compiler.validateLSPSupport(&WorkflowData{
+		err := validateLSPSupport(&WorkflowData{
 			Engine: &EngineConfig{ID: "copilot"},
 			Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 				"python": {
@@ -69,14 +68,14 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 			}
 
 			data := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"TypeScript": config}}}}
-			err := NewCompiler().validateLSPSupport(data)
+			err := validateLSPSupport(data)
 			if version == unsupported {
 				require.ErrorContains(t, err, "lsp.typescript.version")
 				require.ErrorContains(t, err, `version: "`+typescriptLSPVersion+`"`)
 				require.ErrorContains(t, err, "Omit the version")
 				config.Version = ""
 				data.Tools.LSP.AgentServers = map[string]LSPServerConfig{"custom-server": config}
-				require.NoError(t, NewCompiler().validateLSPSupport(data))
+				require.NoError(t, validateLSPSupport(data))
 				require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).generateInstallSteps(lspInstallOptions{pins: data.Tools.LSP.Pins}))
 				return
 			}
@@ -96,7 +95,7 @@ func TestValidateLSPInstallVersionWithoutTypeScript(t *testing.T) {
 			},
 		},
 	}}}
-	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "tools.lsp.servers.yaml.version")
+	require.ErrorContains(t, validateLSPSupport(data), "tools.lsp.servers.yaml.version")
 }
 
 func TestValidateJavaLSPProvisioning(t *testing.T) {
@@ -118,7 +117,7 @@ func TestValidateJavaLSPProvisioning(t *testing.T) {
 					"java": {Command: tt.command, Args: tt.args, Version: tt.version, FileExtensions: map[string]string{".java": "java"}},
 				},
 			}}}
-			err := NewCompiler().validateLSPSupport(data)
+			err := validateLSPSupport(data)
 			if tt.wantError != "" {
 				require.ErrorContains(t, err, tt.wantError)
 				return

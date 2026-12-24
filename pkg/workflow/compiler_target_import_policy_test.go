@@ -7,8 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 func TestCompileWorkflowCrossWorkflowReads(t *testing.T) {
@@ -120,7 +121,7 @@ func TestSourceOnlyCallWorkflowImportedConstants(t *testing.T) {
 	c := NewAuthorizationVerificationCompiler(root)
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{Workflows: []string{"worker"}}}}
 	caller := filepath.Join(dir, "caller.md")
-	require.NoError(t, c.standaloneSteps().validateCallWorkflow(data, caller))
+	require.NoError(t, testWorkflowTargets(c).validateCallWorkflow(data.SafeOutputs, caller))
 	inputs, err := extractMDWorkflowCallInputs(target, c.getSharedImportCache())
 	require.NoError(t, err)
 	require.Equal(t, "hello", inputs["message"].(map[string]any)["default"])
@@ -136,7 +137,7 @@ func TestSourceOnlyCallWorkflowImportedConstants(t *testing.T) {
 	hasCall, err := mdHasWorkflowCall(target, c.getSharedImportCache())
 	require.NoError(t, err)
 	require.True(t, hasCall)
-	require.NoError(t, c.standaloneSteps().validateCallWorkflow(data, caller))
+	require.NoError(t, testWorkflowTargets(c).validateCallWorkflow(data.SafeOutputs, caller))
 }
 
 func TestTargetReadersRespectImportPolicy(t *testing.T) {
@@ -179,11 +180,14 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 			return err
 		},
 		"continuation worker route": func() error {
-			_, err := compiler.standaloneSteps().workQueueWorkerContinuationRoute(target)
+			build := compiler.standaloneSteps()
+			_, err := build.settings.workQueueWorkerContinuationRoute(build.engines, target)
 			return err
 		},
-		"compiler dispatch validation": func() error { return compiler.standaloneSteps().validateDispatchWorkflow(dispatchData, caller) },
-		"compiler call validation":     func() error { return compiler.standaloneSteps().validateCallWorkflow(callData, caller) },
+		"compiler dispatch validation": func() error {
+			return testWorkflowTargets(compiler).validateDispatchWorkflow(dispatchData, caller, compiler.repositorySlug)
+		},
+		"compiler call validation": func() error { return testWorkflowTargets(compiler).validateCallWorkflow(callData.SafeOutputs, caller) },
 		"call job": func() error {
 			_, err := compiler.standaloneSteps().buildCallWorkflowJob(NewJobManager(), callData, "worker", caller)
 			return err
@@ -215,7 +219,8 @@ func TestWorkerContinuationRouteRejectsMalformedConfiguration(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "worker.md")
 	require.NoError(t, os.WriteFile(path, []byte("---\nsafe-outputs:\n  request-continuation:\n    route: invalid\n---\n"), 0o600))
-	_, err := NewAuthorizationVerificationCompiler(root).standaloneSteps().workQueueWorkerContinuationRoute(path)
+	build := NewAuthorizationVerificationCompiler(root).standaloneSteps()
+	_, err := build.settings.workQueueWorkerContinuationRoute(build.engines, path)
 	require.Error(t, err)
 }
 

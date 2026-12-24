@@ -183,7 +183,8 @@ Compile each work-queue workflow phase.
 	require.Contains(t, conclusion, `await main("terminate");`)
 	require.Contains(t, conclusion, "Download activation artifact for work queue summary")
 	require.Contains(t, conclusion, "Summarize work queue activity\n        if: always() && needs.activation.result != 'skipped'")
-	require.Contains(t, conclusion, `await main("summary", { snapshot: '${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json' });`)
+	require.Contains(t, conclusion, `GH_AW_WORK_QUEUE_SNAPSHOT: ${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json`)
+	require.Contains(t, conclusion, `await main("summary", { snapshot: process.env.GH_AW_WORK_QUEUE_SNAPSHOT });`)
 
 	// Queue steps run the setup action's JavaScript; no queue job installs the gh-aw binary.
 	require.NotContains(t, compiled, "gh-aw/gh-aw\" work-queue")

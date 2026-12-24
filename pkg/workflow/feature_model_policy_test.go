@@ -339,7 +339,7 @@ func TestModelPolicySlice_PolicyErrorPrecedesAdaptive(t *testing.T) {
 	ctx := newWorkflowBuildContext(parsed)
 	ctx.frontmatter.Frontmatter["models"] = "invalid"
 	ctx.frontmatter.Frontmatter["model-routing"] = map[string]any{"adaptive": "invalid"}
-	err = compiler.setupWorkflowBuildContext(ctx)
+	_, err = compiler.setupWorkflowBuildContext(ctx)
 	require.ErrorContains(t, err, "models must be an object")
 }
 

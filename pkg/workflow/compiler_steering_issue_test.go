@@ -158,8 +158,8 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 			} else {
 				data.DailyAICredits = data.DailyAICredits.DryRun()
 			}
-			ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-			generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(ctx)
+			ctx := &activationJobBuildContext{outputs: make(map[string]string)}
+			generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(data, ctx)
 			require.NoError(t, err)
 			steps := renderedSharedSteps(generated)
 			assert.Contains(t, steps, "id: create-steering-issue")
@@ -200,8 +200,8 @@ func TestBuildActivationSteeringIssueAttribution(t *testing.T) {
 func TestActivationSteeringIssueOmitsUnresolvedRoutedModel(t *testing.T) {
 	data := steeringTestData()
 	data.Engine = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
-	ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-	generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(ctx)
+	ctx := &activationJobBuildContext{outputs: make(map[string]string)}
+	generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(data, ctx)
 	require.NoError(t, err)
 
 	steps := renderedSharedSteps(generated)
@@ -278,5 +278,5 @@ func TestSteeringIssueDisabledWhenStaged(t *testing.T) {
 	data := steeringTestData()
 	data.SafeOutputs.Staged = &staged
 
-	assert.False(t, isSteeringIssueEnabled(data))
+	assert.False(t, isSteeringIssueEnabled(data.SafeOutputs))
 }

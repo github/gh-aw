@@ -43,7 +43,7 @@ func validNVXWorkflowData() *WorkflowData {
 func TestValidateNVXRuntimeConfig(t *testing.T) {
 	t.Run("accepts expression-valued paths and defaults", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		require.NoError(t, validateNVXRuntimeConfig(data, data.Sandbox.Agent))
+		require.NoError(t, validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent))
 
 		effective := effectiveNVXConfig(data.Sandbox.Agent.NVX)
 		assert.Equal(t, defaultNVXMountPolicy, effective.MountPolicy)
@@ -59,7 +59,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 		data := validNVXWorkflowData()
 		data.Sandbox.Agent.NVX.LayerPath = "relative/${{ runner.temp }}/layer"
 
-		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
+		err := validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "absolute or expression-valued")
 	})
@@ -68,7 +68,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 		data := validNVXWorkflowData()
 		data.Sandbox.Agent.NVX.SignerWorkflow = "attacker/repo/.github/workflows/release.yml"
 
-		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
+		err := validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not trusted")
 	})
@@ -77,7 +77,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 		data := validNVXWorkflowData()
 		data.Sandbox.Agent.NVX.MountPolicy = "workspace-and-home"
 
-		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
+		err := validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "mount policy")
 	})
@@ -87,7 +87,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 		data.Sandbox.Agent.NVX.MemoryMiB = 1024
 		data.Sandbox.Agent.NVX.MemoryMaxBytes = 536870912
 
-		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
+		err := validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "memory ceiling")
 	})
@@ -96,7 +96,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 		data := validNVXWorkflowData()
 		data.Sandbox.Agent.NVX.ContainerWorkDir = "/tmp"
 
-		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
+		err := validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "inside /workspace")
 	})
@@ -105,7 +105,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 		data := validNVXWorkflowData()
 		data.Network.Firewall.Version = "v0.28.48"
 
-		err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
+		err := validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "v0.28.49")
 	})
@@ -115,7 +115,7 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	data := validNVXWorkflowData()
 	data.Sandbox.Agent.NVX = nil
 
-	require.NoError(t, validateNVXRuntimeConfig(data, data.Sandbox.Agent))
+	require.NoError(t, validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent))
 
 	effective := effectiveNVXConfig(data.Sandbox.Agent.NVX)
 	assert.True(t, effective.PreviewEnabled)
@@ -134,7 +134,7 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	assert.Contains(t, command, "--container-runtime nvx")
 	assert.Contains(t, command, "--nvx-artifact-manifest-bundle")
 
-	slots := buildNVXAgentSteps(nil, getAWFVersionForSetup(data), false)
+	slots := buildNVXAgentSteps(nil, getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)), false)
 	steps := slots.beforeMCPSetup
 
 	step := renderedSharedStep(steps)
@@ -179,7 +179,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 			data := validNVXWorkflowData()
 			tt.config(data)
 
-			err := validateNVXRuntimeConfig(data, data.Sandbox.Agent)
+			err := validateNVXRuntimeConfig(workflowEngineSettings(data), data.Sandbox.Agent)
 			require.Error(t, err)
 		})
 	}
@@ -229,7 +229,7 @@ func TestNVXAWFConfigAndCommand(t *testing.T) {
 
 func TestNVXSetupStepUsesConfiguredExpressionPaths(t *testing.T) {
 	data := validNVXWorkflowData()
-	steps := buildNVXAgentSteps(data.Sandbox.Agent.NVX, getAWFVersionForSetup(data), false).beforeMCPSetup
+	steps := buildNVXAgentSteps(data.Sandbox.Agent.NVX, getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)), false).beforeMCPSetup
 
 	step := renderedSharedStep(steps)
 	assert.Contains(t, step, "Verify and stage trusted NVX artifacts")

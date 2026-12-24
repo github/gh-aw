@@ -41,7 +41,7 @@ func TestInlineSubAgentDeclarations(t *testing.T) {
 		require.Equal(t, []inlineSubAgentRoutingInfo{
 			{name: "review", role: "reviewer", model: "gpt-5.6-luna", description: "Check", body: "Review."},
 			{name: "helper", role: "helper", body: "Help."},
-		}, inlineSubAgentRoutingMetadata(data))
+		}, inlineSubAgentRoutingMetadata(workflowEngineSettings(data)))
 		yaml, err := c.CompileToYAML(data, path)
 		require.NoError(t, err)
 		if fromFile {
@@ -50,13 +50,13 @@ func TestInlineSubAgentDeclarations(t *testing.T) {
 			require.Equal(t, baseline, yaml) //nolint:testifylint // Lock bytes, including key order, must match.
 		}
 		data.Engine.ID = "codex"
-		require.Equal(t, "review", inlineSubAgentRoutingMetadata(data)[0].role)
+		require.Equal(t, "review", inlineSubAgentRoutingMetadata(workflowEngineSettings(data))[0].role)
 		data.SubAgents[0].Content = "---\nmodel: auto\n---\nChanged."
 		data.SubAgents[1] = parser.InlineSubAgent{Name: "direct", Content: "Direct."}
 		require.Equal(t, []inlineSubAgentRoutingInfo{
 			{name: "review", role: "review", model: "auto", body: "Changed."},
 			{name: "direct", role: "direct", body: "Direct."},
-		}, inlineSubAgentRoutingMetadata(data))
+		}, inlineSubAgentRoutingMetadata(workflowEngineSettings(data)))
 	}
 }
 
@@ -97,7 +97,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["routing"].(map[string]any)["candidateModels"])
 	require.NotContains(t, proxy, "allowedModels", "candidates and sub-agent models must not become a request allow list")
 	require.Equal(t, []any{"gpt-5.4-mini"}, proxy["disallowedModels"])
-	routing := bindInlineRouting(engineSettings(data), "", nil)
+	routing := bindInlineRouting(workflowEngineSettings(data), "", nil)
 	warnings := routing.subAgentModelPolicyWarnings(data, nil, data.ModelPolicy.Blocked)
 	require.Equal(t, []string{`sub-agent "blocked" model "gpt-5.4-mini" is outside models.allowed or models.blocked (or resolves to no models); AWF will reject its requests`}, warnings)
 
@@ -110,11 +110,11 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
 	stderr := testutil.CaptureStderr(t, func() {
-		(&Compiler{}).warnRoutedSubAgentModels(data)
+		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, data)
 	})
 	require.Contains(t, stderr, "configured image is older or its version is unknown")
 	setRoutingCandidateModelsProxyImage(data, "latest")
-	require.False(t, apiProxySupportsRoutingCandidateModels(data))
+	require.False(t, apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil))
 
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 	data.Network.Firewall.Version = "v0.28.31"
@@ -122,7 +122,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
 	stderr = testutil.CaptureStderr(t, func() {
-		(&Compiler{}).warnRoutedSubAgentModels(data)
+		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, data)
 	})
 	require.Contains(t, stderr, "sub-agent models are limited to engine.model-routing.allowed-models")
 }
@@ -223,8 +223,7 @@ func TestModelRoutingCandidateExpressionsAndImportedCandidates(t *testing.T) {
 		},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
 	}
-	compiler := &Compiler{}
-	data.Engine = compiler.mergeImportedModelRoutingConfigs(data.Engine, []string{
+	data.Engine = mergeImportedModelRoutingConfigs(data.Engine, []string{
 		`{"id":"copilot","model-routing":{"goal":"cost","mode":"economy","allowed-models":["claude-haiku-4.5","${{ inputs.extra-model }}"]}}`,
 	}, false)
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")

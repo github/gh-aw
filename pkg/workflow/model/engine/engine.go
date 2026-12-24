@@ -32,7 +32,7 @@ type EngineConfig struct {
 	PermissionMode     string
 	DeprecatedMaxTurns string `json:"-" yaml:"-"` // Deprecated engine.max-turns value fed into the budgets slice during resolution
 	MaxContinuations   int    // Maximum number of continuations for autopilot mode (copilot engine only; > 1 enables --autopilot)
-	Concurrency        string // Agent job-level concurrency configuration (YAML format)
+	Concurrency        JobConcurrency
 	UserAgent          string
 	Command            string // Custom executable path (when set, skip installation steps)
 	HarnessScript      string // Custom Node.js harness script filename (replaces engine default harness script when supported)
@@ -177,4 +177,12 @@ type CopilotModelRoutingConfig struct {
 	// when the activation job decides from it at run time whether routing applies
 	// and with which mode. It is never emitted.
 	Selector string `json:"-" yaml:"-"`
+}
+
+// JobConcurrency retains the distinction between an omitted and an explicit false cancellation policy.
+type JobConcurrency struct {
+	Group      string
+	Cancel     *bool
+	Queue      string
+	Expression bool
 }

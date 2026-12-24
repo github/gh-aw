@@ -453,7 +453,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(diagnosticSink(compiler.report.Sink), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error for valid agent file, got: %v", err)
 		}
@@ -470,7 +470,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(diagnosticSink(compiler.report.Sink), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err == nil {
 			t.Error("Expected error for non-existent agent file, got nil")
 		} else if !strings.Contains(err.Error(), "does not exist") {
@@ -488,7 +488,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(diagnosticSink(compiler.report.Sink), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error when agent file not specified, got: %v", err)
 		}
@@ -500,7 +500,7 @@ This is a test agent file.
 		workflowData := &WorkflowData{}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(diagnosticSink(compiler.report.Sink), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error when engine config is nil, got: %v", err)
 		}
@@ -565,7 +565,7 @@ func TestInvalidAgentFilePathGeneratesFailingStep(t *testing.T) {
 // TestCheckoutWithAgentFromImports tests that checkout step is added when agent file is imported
 func TestCheckoutWithAgentFromImports(t *testing.T) {
 	t.Run("checkout_added_with_agent", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		workflowData := &WorkflowData{
 			Engine: &EngineConfig{
 				ID: "copilot",
@@ -574,14 +574,14 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added when agent file is specified")
 		}
 	})
 
 	t.Run("checkout_added_with_agent_no_contents_permission", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		workflowData := &WorkflowData{
 			Engine: &EngineConfig{
 				ID: "copilot",
@@ -590,7 +590,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added when agent file is specified, even without contents permission")
 		}
@@ -608,14 +608,14 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added (always needed unless already in custom steps)")
 		}
 	})
 
 	t.Run("checkout_with_custom_steps_containing_checkout", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		workflowData := &WorkflowData{
 			Engine: &EngineConfig{
 				ID: "copilot",
@@ -624,7 +624,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Steps:     testSteps(t, "steps:\n  - uses: actions/checkout@v4\n"),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if shouldCheckout {
 			t.Error("Expected checkout NOT to be added when custom steps already contain checkout, even with agent file")
 		}

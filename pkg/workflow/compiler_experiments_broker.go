@@ -5,18 +5,19 @@ import (
 	"fmt"
 	"path"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/goccy/go-yaml"
 )
 
 const brokerReportSystemPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-func usesExperimentsBroker(data *WorkflowData) bool {
-	return data != nil && len(data.Experiments.Experiments) > 0 && data.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.Experiments.DryRunSuppressed
+func usesExperimentsBroker(cfg experiments.Config) bool {
+	return len(cfg.Experiments) > 0 && cfg.EffectiveStorage() == experiments.StorageBroker && !cfg.DryRunSuppressed
 }
 
 func setExperimentBrokerEnv(step *actions.StepOptions, cfg experiments.Config, workflowID, invocationID string) {
@@ -42,7 +43,7 @@ func initializeBrokerExperimentStateStep(opts actions.StepOptions) actions.RunSt
 }
 
 func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowData) error {
-	if !usesExperimentsBroker(data) {
+	if !usesExperimentsBroker(data.Experiments) {
 		return nil
 	}
 	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
@@ -62,7 +63,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	// runner.temp is available in step contexts, not the job environment.
 	keys := []string{"HOME", "TMPDIR", "TMP", "TEMP"}
 	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", keys)
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	refs := c.references().generated
 	report := runnerTempScriptStep(refs.StrictPin("actions/github-script"), "const { report } = require('"+SetupActionDestination+"/experiments_broker.cjs');\nawait report({core});\n")
 	report.Name = "Report experiment results"
@@ -73,11 +74,11 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	}
 	setExperimentBrokerEnv(&report.StepOptions, data.Experiments, data.WorkflowID, prefix)
 	steps := buildReportExperimentsSteps(refs, experimentArtifactDownloadName(data), prefix, env, report)
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
+	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, jobEnv))
 }
 
-func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string, env map[string]string) *Job {
+func buildReportExperimentsJob(setup setupResult, runsOn any, needs []string, env map[string]string) *Job {
 	perms := permissions.NewContentsRead()
 	perms.Set(PermissionIdToken, PermissionWrite)
 	job := &Job{

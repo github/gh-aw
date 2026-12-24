@@ -32,7 +32,7 @@ func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
@@ -86,7 +86,7 @@ func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
@@ -142,7 +142,7 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 		DisplayName: "Test Workflow",
 		WorkflowID:  "my-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Experiments: experiments.Config{
 			Storage:     experiments.StorageRepo,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
@@ -175,7 +175,7 @@ func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 		DisplayName: "Test Workflow",
 		WorkflowID:  "my-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Experiments: experiments.Config{
 			Storage:     experiments.StorageRepo,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
@@ -202,7 +202,7 @@ func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
 		DisplayName: "Test Workflow",
 		WorkflowID:  "my-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Experiments: experiments.Config{
 			Storage:     experiments.StorageCache,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
@@ -223,7 +223,7 @@ func TestBuildPushExperimentsStateJob_NoExperiments(t *testing.T) {
 		DisplayName: "Test Workflow",
 		WorkflowID:  "my-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Experiments: experiments.Config{Storage: experiments.StorageRepo},
 	}
 
@@ -279,7 +279,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 		DisplayName: "Test Workflow",
 		WorkflowID:  "my-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Evals: evals.Config{
 			Questions: []evals.Question{
 				{ID: "builds", Question: "Does it build?"},
@@ -324,7 +324,7 @@ func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 		DisplayName: "Test Workflow",
 		WorkflowID:  "my-workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Evals: evals.Config{
 			Questions: []evals.Question{
 				{ID: "builds", Question: "Does it build?"},

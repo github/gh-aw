@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -137,14 +138,14 @@ func (c *compilation) buildPrimarySafeOutputJobs(in outputJobInputs, data *Workf
 }
 
 func (c *compilation) outputPlacement(data *WorkflowData) stateJobPlacement {
-	return stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")}
+	return stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: resolveSafeOutputsEnvironment(data)}
 }
 
-func (c *compilation) outputAuthorizationEnv(data *WorkflowData, markdownPath string) map[string]string {
+func (services *compilerServices) outputAuthorizationEnv(root string, report *diagnostics.Reporter, trial trialPolicy, installed string, data *WorkflowData, markdownPath string) map[string]string {
 	if !safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		return nil
 	}
-	return c.buildJobLevelSafeOutputEnvVars(data, markdownPath)
+	return services.buildJobLevelSafeOutputEnvVars(root, report, trial, installed, data, markdownPath)
 }
 
 func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {
@@ -337,7 +338,7 @@ func (c *compilation) buildCallWorkflowJob(jobs *JobManager, data *WorkflowData,
 	var access workerAccess
 	if !disabled {
 		access.secrets = callWorkflowSecrets(&c.settings.workflowReads, jobName, workflowName, markdownPath)
-		if err := c.prepareCallWorkflowPermissions(&access, data.Permissions, jobName, workflowName, markdownPath); err != nil {
+		if err := prepareCallWorkflowPermissions(&c.settings.workflowReads, c.settings.getSharedImportCache(), &access, data.Permissions, jobName, workflowName, markdownPath); err != nil {
 			return nil, err
 		}
 	}
@@ -458,7 +459,7 @@ func callWorkflowSecrets(reads *workflowReadRecorder, jobName, workflowName, mar
 	}
 }
 
-func (c *compilation) prepareCallWorkflowPermissions(access *workerAccess, callerPerms *Permissions, jobName, workflowName, markdownPath string) error {
+func prepareCallWorkflowPermissions(reads *workflowReadRecorder, cache *parser.ImportCache, access *workerAccess, callerPerms *Permissions, jobName, workflowName, markdownPath string) error {
 	// Compute the call-<worker> job's permission envelope as the union of:
 	//   1. The caller's own declared permissions (the base scope the caller controls).
 	//   2. The worker's job-level permissions (the minimum the worker needs to run).
@@ -472,7 +473,7 @@ func (c *compilation) prepareCallWorkflowPermissions(access *workerAccess, calle
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
-		importedPerms, permErr = extractCallWorkflowPermissionImport(&c.settings.workflowReads, workflowName, markdownPath, c.settings.getSharedImportCache())
+		importedPerms, permErr = extractCallWorkflowPermissionImport(reads, workflowName, markdownPath, cache)
 		if permErr != nil {
 			return fmt.Errorf("extracting worker permissions for call-workflow job %q: %w", jobName, permErr)
 		} else if importedPerms != nil && importedPerms.permissions != nil {

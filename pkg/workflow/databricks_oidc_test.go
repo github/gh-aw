@@ -34,7 +34,7 @@ func TestDatabricksOIDCExperimentalWarning(t *testing.T) {
 			for _, batch := range []bool{false, true} {
 				compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 				var output bytes.Buffer
-				compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(tt.data, &output)
+				emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, tt.data, &output)
 				const warning = "Using experimental feature: Databricks OIDC"
 				if tt.want {
 					assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
@@ -165,7 +165,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 			if tt.edit != nil {
 				tt.edit(d)
 			}
-			err := validateDatabricksOIDC(d)
+			err := validateDatabricksOIDC(workflowEngineSettings(d))
 			if tt.want == "" {
 				require.NoError(t, err)
 			} else {
@@ -177,7 +177,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 
 func TestDatabricksOIDCSecretsAndPermissions(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "claude", Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "databricks"}}}
-	assert.True(t, claudeSkipsStaticSecret(LLMProviderAnthropic, data))
+	assert.True(t, claudeSkipsStaticSecret(LLMProviderAnthropic, workflowEngineSettings(data)))
 	assert.NotContains(t, NewClaudeEngine().GetRequiredSecretNames(NewMainEngineRun(data)), "ANTHROPIC_API_KEY")
 	assert.Empty(t, NewClaudeEngine().GetSecretValidationStep(data))
 	require.ErrorContains(t, validateOIDCPermissions(data, nil), "permissions.id-token: write")
@@ -193,29 +193,29 @@ func TestTargetAuthScheme(t *testing.T) {
 					provider: {AuthHeader: "Authorization", AuthScheme: "Bearer"},
 				}}},
 			}
-			require.NoError(t, validateTargetAuthSchemes(data))
+			require.NoError(t, validateTargetAuthSchemes(workflowEngineSettings(data)))
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			assert.Contains(t, config, `"authHeader":"Authorization"`)
 			assert.Contains(t, config, `"authScheme":"Bearer"`)
 			data.Network.Firewall.Version = "v0.29.20"
-			require.ErrorContains(t, validateTargetAuthSchemes(data), "v0.29.21")
+			require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), "v0.29.21")
 			data.Network.Firewall.Version = "v0.29.21"
 			data.Network.Firewall.Args = []string{"--image-tag=0.29.20"}
-			require.ErrorContains(t, validateTargetAuthSchemes(data), "--image-tag")
+			require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), "--image-tag")
 			for _, selector := range []string{"--image-registry", "--build-local", "--config"} {
 				data.Network.Firewall.Args = []string{selector}
-				require.ErrorContains(t, validateTargetAuthSchemes(data), selector)
+				require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), selector)
 			}
 			for _, selector := range []string{"--ssl-bump", "--agent-image", "--sysroot-image", "--dind-staging-image"} {
 				data.Network.Firewall.Args = []string{selector}
-				require.NoError(t, validateTargetAuthSchemes(data), selector)
+				require.NoError(t, validateTargetAuthSchemes(workflowEngineSettings(data)), selector)
 			}
 			data.Network.Firewall.Args = nil
 			data.Sandbox.Agent.Images = map[string]string{
 				awfImageRoleAPIProxy: "ghcr.io/example/proxy:v0.29.20@sha256:" + strings.Repeat("a", 64),
 			}
-			require.ErrorContains(t, validateTargetAuthSchemes(data), "API proxy image")
+			require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), "API proxy image")
 		})
 	}
 }
@@ -435,9 +435,9 @@ func TestDatabricksOIDCRequiresDeclaredAuth(t *testing.T) {
 				data.Env.YAML = "env:\n  AWF_AUTH_PROVIDER: " + tt.value + "\n"
 			}
 			if tt.want == "" {
-				require.NoError(t, validateDatabricksOIDC(data))
+				require.NoError(t, validateDatabricksOIDC(workflowEngineSettings(data)))
 			} else {
-				require.ErrorContains(t, validateDatabricksOIDC(data), tt.want)
+				require.ErrorContains(t, validateDatabricksOIDC(workflowEngineSettings(data)), tt.want)
 			}
 		})
 	}

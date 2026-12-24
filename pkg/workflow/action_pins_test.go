@@ -11,6 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -18,7 +22,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/stretchr/testify/require"
 )
 
 const setupNodeV6ExpectedUsesPlaceholder = "__setup_node_v6__"
@@ -42,7 +45,7 @@ func expectedPinnedUses(t *testing.T, repo, version string) string {
 func latestPinnedUsesForRepo(t *testing.T, repo string) string {
 	t.Helper()
 
-	result := getCachedActionPin(repo, &WorkflowData{})
+	result := getCachedActionPin(repo, &WorkflowDocument{})
 	if result == "" {
 		t.Fatalf("getCachedActionPin(%s) returned empty", repo)
 	}
@@ -268,7 +271,7 @@ func TestApplyActionPinToStep(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, data)
+			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, &data.Document)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinToTypedStep() returned error: %v", pinErr)
 			}
@@ -519,7 +522,7 @@ func TestApplyActionPinToTypedStep(t *testing.T) {
 			// Create a test WorkflowData
 			data := &WorkflowData{}
 
-			result, err := applyActionPinToTypedStep(tt.step, data)
+			result, err := applyActionPinToTypedStep(tt.step, &data.Document)
 
 			if tt.step == nil {
 				if err != nil {
@@ -601,7 +604,7 @@ func TestApplyActionPinToTypedStep_Immutability(t *testing.T) {
 	originalUses := originalStep.Uses
 
 	data := &WorkflowData{}
-	result, err := applyActionPinToTypedStep(originalStep, data)
+	result, err := applyActionPinToTypedStep(originalStep, &data.Document)
 	if err != nil {
 		t.Fatalf("applyActionPinToTypedStep() returned error: %v", err)
 	}
@@ -630,7 +633,7 @@ func TestApplyActionPinToTypedStep_ParallelPinErrorIncludesChildIndex(t *testing
 		},
 	}
 
-	_, err := applyActionPinToTypedStep(step, &WorkflowData{})
+	_, err := applyActionPinToTypedStep(step, &WorkflowDocument{})
 	require.EqualError(t, err, `parallel[0]: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json`)
 }
 
@@ -694,7 +697,7 @@ func TestGetActionPinWithData_SemverPreference(t *testing.T) {
 			data := &WorkflowData{}
 			pins := actionPinServices{actionReferences: actionReferences{strict: tt.strictMode}}
 
-			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, data, false, pins)
+			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, &data.Document, false, pins)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", tt.repo, tt.requestedVer, err)
@@ -904,7 +907,7 @@ func TestApplyActionPinsToTypedSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := applyActionPinsToTypedSteps(tt.steps, data)
+			got, err := applyActionPinsToTypedSteps(tt.steps, &data.Document)
 
 			if tt.wantErr {
 				if err == nil {
@@ -1052,7 +1055,7 @@ func TestGetActionPinWithData_ExactVersionResolution(t *testing.T) {
 				resolver: resolver,
 			}}
 
-			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, data, false, pins)
+			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, &data.Document, false, pins)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData returned error: %v", err)
@@ -1395,7 +1398,7 @@ func TestMapToStepWithActionPinning(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, data)
+			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, &data.Document)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinToTypedStep() returned error: %v", pinErr)
 			}
@@ -1502,7 +1505,7 @@ func TestSliceToStepsWithActionPinning(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedSteps, pinErr := applyActionPinsToTypedSteps(typedSteps, data)
+			pinnedSteps, pinErr := applyActionPinsToTypedSteps(typedSteps, &data.Document)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinsToTypedSteps() returned unexpected error: %v", pinErr)
 			}
@@ -1704,12 +1707,15 @@ func TestAssetPublicationWithoutCompiler(t *testing.T) {
 	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: app, UploadAssets: &UploadAssetsConfig{}}}
 	trial := trialPolicy{Enabled: true, LogicalRepo: "example/trial"}
-	config := assetJobConfig(data, "agent", false)
+	config := assetJobConfig(data.SafeOutputs, "agent", false)
 	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
 	require.False(t, brokered)
 	require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
 	parts.script = []actions.Step{actions.RunStep{StepOptions: actions.StepOptions{Name: "Publish"}, Run: "true"}}
-	setup := setupResult{steps: []string{"      - name: Setup\n"}, requirements: setupRequirements{actionsCheckout: true}}
+	setup := setupResult{
+		stepSlots:    []jobsteps.Slot{generatedAt(0, actions.RunStep{StepOptions: actions.StepOptions{Name: "Setup"}, Run: "true"})},
+		requirements: setupRequirements{actionsCheckout: true},
+	}
 	job := buildSafeOutputJob(setup, stateJobPlacement{}, config, parts, nil)
 	require.True(t, job.setup.actionsCheckout)
 	require.True(t, job.appTokens[appTokenStepKey{jobName: "upload_assets", id: "safe-outputs-app-token", clientID: app.AppID, privateKey: app.PrivateKey}])
@@ -1753,11 +1759,11 @@ func TestUnlockJobWithoutCompiler(t *testing.T) {
 		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
 	}, cache)
 	job := buildUnlockJob(refs, unlockJobInputs{
-		setup: setupResult{steps: []string{"      - run: setup\n"}}, runsOn: "ubuntu-latest", detection: true,
+		setup: setupResult{stepSlots: []jobsteps.Slot{generatedAt(0, actions.RunStep{Run: "setup"})}}, runsOn: "ubuntu-latest", detection: true,
 	})
 	require.Equal(t, "ubuntu-latest", job.RunsOn)
 	require.Contains(t, job.Needs, "detection")
-	require.Equal(t, "      - run: setup\n", job.stepFragments()[0])
+	require.Contains(t, job.stepFragments()[0], "setup")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "uses: actions/github-script@"+sha+" # v999.0.0")
 }
 
@@ -1777,7 +1783,7 @@ func TestUnboundActionReferences(t *testing.T) {
 func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 	t.Run("firewall log upload uses host compatibility", func(t *testing.T) {
 		data := &WorkflowData{DisplayName: "GHES Firewall"}
-		pin := getCachedActionPinWithPins("actions/upload-artifact", data, actionPinServices{actionReferences: actionReferences{ghes: true}})
+		pin := getCachedActionPinWithPins("actions/upload-artifact", &data.Document, actionPinServices{actionReferences: actionReferences{ghes: true}})
 		step := renderedSharedStep(generateSquidLogsUploadStep(data.DisplayName, pin, false))
 		if !strings.Contains(step, "actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf # v3.2.2") {
 			t.Fatalf("expected GHES upload-artifact pin in firewall step, got:\n%s", step)
@@ -2001,9 +2007,8 @@ func TestWarnIfOutdatedActionVersion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{}
 			output := captureStderrOutput(t, func() {
-				warnIfOutdatedActionVersion(tt.repo, tt.rawVersion, tt.latestVer, data)
+				warnIfOutdatedActionVersion(tt.repo, tt.rawVersion, tt.latestVer, actionPinServices{})
 			})
 
 			if tt.expectWarn {
@@ -2030,21 +2035,19 @@ func TestWarnIfOutdatedActionVersion(t *testing.T) {
 
 func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 	output := captureStderrOutput(t, func() {
-		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", nil)
+		_, err := applyActionPinToTypedStep(&WorkflowStep{Uses: "actions/checkout@v5.0.0"}, nil)
+		require.NoError(t, err)
 	})
 
-	if strings.Contains(output, "⚠") || strings.Contains(output, "is outdated") {
-		t.Fatalf("expected nil WorkflowData to suppress outdated warnings, got: %q", output)
-	}
+	require.NotContains(t, output, "is outdated")
 }
 
 // TestWarnIfOutdatedActionVersion_Deduplication verifies the warning fires only once per repo@version.
 func TestWarnIfOutdatedActionVersion_Deduplication(t *testing.T) {
-	data := &WorkflowData{}
 	pins := actionPinServices{actionReferences: actionReferences{warnings: make(map[string]bool)}}
 	output := captureStderrOutput(t, func() {
-		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
-		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
+		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", pins)
+		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", pins)
 	})
 
 	count := strings.Count(output, "⚠ Action actions/checkout@")
@@ -2071,7 +2074,7 @@ func TestApplyActionPinToTypedStep_OutdatedWarning(t *testing.T) {
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(step, data)
+		_, pinErr = applyActionPinToTypedStep(step, &data.Document)
 	})
 
 	if pinErr != nil {
@@ -2100,7 +2103,7 @@ func TestApplyActionPinToTypedStep_NoOutdatedWarningForCurrentVersion(t *testing
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(step, data)
+		_, pinErr = applyActionPinToTypedStep(step, &data.Document)
 	})
 
 	if pinErr != nil {
@@ -2314,7 +2317,7 @@ func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing
 func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
 	pins := actionPinServices{actionReferences: actionReferences{actions: map[string]string{"actions/github-script@v9": "internal/missing@v1"}}}
 	step := &WorkflowStep{Uses: "actions/github-script@v9"}
-	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowData{}, pins)
+	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowDocument{}, pins)
 	if err == nil {
 		t.Fatal("expected unresolved exact mapping to fail")
 	}

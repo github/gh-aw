@@ -55,7 +55,7 @@ func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
 `, tc.version, provider, tc.schemeLine)
 				var frontmatter map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte(frontmatterYAML), &frontmatter))
-				sandboxSlice, err := NewCompiler().resolveSandbox(frontmatter, nil)
+				sandboxSlice, err := resolveSandbox(frontmatter, nil)
 				require.NoError(t, err)
 				data := &WorkflowData{Sandbox: sandboxSlice}
 				require.True(t, data.Sandbox.Configured())
@@ -63,7 +63,7 @@ func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
 				require.Contains(t, data.Sandbox.Agent.Targets, provider)
 				assert.Equal(t, tc.wantScheme, data.Sandbox.Agent.Targets[provider].AuthScheme)
 
-				err = validateTargetAuthSchemes(data)
+				err = validateTargetAuthSchemes(workflowEngineSettings(data))
 				if tc.wantError {
 					require.ErrorContains(t, err, "sandbox.agent.targets."+provider+".auth-scheme")
 					require.ErrorContains(t, err, "v0.29.21")

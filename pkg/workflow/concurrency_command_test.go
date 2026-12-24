@@ -71,7 +71,7 @@ func TestCommandConcurrencyCompilation(t *testing.T) {
 			require.NoError(t, NewCompiler().CompileWorkflow(path))
 			compiled, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			require.NoError(t, err)
-			require.NoError(t, NewCompiler().standaloneSteps().validateGitHubActionsSchema(string(compiled)))
+			require.NoError(t, validateGitHubActionsSchema(string(compiled)))
 			var workflow struct {
 				Concurrency struct {
 					Group  string `yaml:"group"`
@@ -111,7 +111,7 @@ func TestConcurrencyQueueSchemaValidation(t *testing.T) {
 	} {
 		t.Run(tt.queue, func(t *testing.T) {
 			content := "on: workflow_dispatch\nconcurrency:\n  group: test\n  queue: " + tt.queue + "\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo test\n"
-			err := NewCompiler().standaloneSteps().validateGitHubActionsSchema(content)
+			err := validateGitHubActionsSchema(content)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {

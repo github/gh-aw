@@ -70,7 +70,7 @@ Test safe outputs workflow with MCP server integration.
 	}
 
 	// Check that the MCP server is configured as a containerized stdio MCP server
-	pinnedGhAwNodeImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 	if !strings.Contains(yamlStr, `"container": "`+pinnedGhAwNodeImage+`"`) {
 		t.Error("Expected safeoutputs MCP server to run in the gh-aw node container")
 	}
@@ -222,7 +222,7 @@ Test safe outputs workflow with Codex engine.
 		t.Error("Expected generated Codex config to be copied securely to CODEX_HOME")
 	}
 
-	pinnedGhAwNodeImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 	if !strings.Contains(yamlStr, `"container": "`+pinnedGhAwNodeImage+`"`) {
 		t.Error("Expected safeoutputs MCP server to run in the gh-aw node container")
 	}

@@ -92,7 +92,7 @@ func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
 	t.Setenv("GH_HOST", "")
 	for _, host := range []string{"github.example.com", "github.com"} {
 		c := NewCompiler(WithDefaultGHHost(host))
-		repo, err := c.standaloneSteps().currentRepositoryDetails()
+		repo, err := currentRepositoryDetails(c.requestContext(c.ctx))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,8 @@ func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
 	}
 	t.Setenv("GH_REPO", "github.example.com/owner/repo")
 	t.Setenv("GH_HOST", "github.com")
-	repo, err := NewCompiler().standaloneSteps().currentRepositoryDetails()
+	compiler := NewCompiler()
+	repo, err := currentRepositoryDetails(compiler.requestContext(compiler.ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,8 @@ func TestCompilerRepositoryFeaturesExplicitRepoBypassesCache(t *testing.T) {
 	currentRepositoryCache.Override(currentRepository{name: "other/repo", host: "github.com"}, nil)
 	t.Cleanup(currentRepositoryCache.Reset)
 
-	repo, err := NewCompiler(WithDefaultGHHost("")).standaloneSteps().currentRepositoryDetails()
+	compiler := NewCompiler(WithDefaultGHHost(""))
+	repo, err := currentRepositoryDetails(compiler.requestContext(compiler.ctx))
 	if err != nil {
 		t.Fatal(err)
 	}

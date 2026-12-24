@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -40,25 +39,20 @@ type UploadCodeCoverageConfig = model.UploadCodeCoverageConfig
 // to actions/upload-code-coverage. This step only appears when upload-code-coverage is
 // configured in safe-outputs.
 // pinAction resolves the upload-artifact action reference; pass c.getActionPin from Compiler methods.
-func generateSafeOutputsCodeCoverageStagingUpload(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
+func generateSafeOutputsCodeCoverageStagingUpload(data *WorkflowData, pinAction func(string) string) actions.Step {
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadCodeCoverage == nil {
-		return
+		return nil
 	}
 
 	publishCodeCoverageLog.Print("Generating safe-outputs upload-code-coverage staging upload step")
 
 	// In workflow_call context, apply the per-invocation prefix to avoid artifact name clashes.
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
-	builder.WriteString("      # Upload safe-outputs upload-code-coverage staging for the upload_code_coverage job\n")
-	builder.WriteString("      - name: Upload upload-code-coverage staging\n")
-	builder.WriteString("        if: always() && " + secretRedactionSuccessCondition(data) + "\n")
-	fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/upload-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	builder.WriteString("        with:\n")
-	fmt.Fprintf(builder, "          name: %s%s\n", prefix, SafeOutputsUploadCodeCoverageStagingArtifactName) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(builder, "          path: %s\n", codeCoverageStagingDirExpr)                                 //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	builder.WriteString("          retention-days: 1\n")
-	builder.WriteString("          if-no-files-found: ignore\n")
+	step := stagingUpload(pinAction("actions/upload-artifact"), prefix+SafeOutputsUploadCodeCoverageStagingArtifactName, codeCoverageStagingDirExpr, "always() && "+secretRedactionSuccessCondition(data))
+	step.Name = "Upload upload-code-coverage staging"
+	step.Comment = "Upload safe-outputs upload-code-coverage staging for the upload_code_coverage job"
+	return step
 }
 
 // assembleUploadCodeCoverageJob creates a dedicated job that uploads the code coverage report
@@ -87,7 +81,7 @@ func (c *compilation) assembleUploadCodeCoverageJob(in outputJobInputs, data *Wo
 	if data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil || usesTokenBrokerCodeCoverage(data) {
 		setup = c.buildSafeOutputsSetupSteps(in.engines, data)
 	}
-	return buildUploadCodeCoverageJob(c.jobRefs(), setup, c.outputPlacement(data), data, mainJobName, c.outputAuthorizationEnv(data, in.markdownPath))
+	return buildUploadCodeCoverageJob(c.jobRefs(), setup, c.outputPlacement(data), data, mainJobName, c.settings.outputAuthorizationEnv(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath))
 }
 
 func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement stateJobPlacement, data *WorkflowData, mainJobName string, jobEnv map[string]string) (*Job, error) {
@@ -96,13 +90,12 @@ func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement
 		safeoutputs.IsSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadCodeCoverage") {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
-	prepared, err := buildUploadCodeCoverageSteps(refs, setup, data, permissions)
-	steps := prepared.steps
+	steps, err := buildUploadCodeCoverageSteps(refs, setup, data, permissions)
 	if err != nil {
 		return nil, err
 	}
 	if usesTokenBrokerCodeCoverage(data) {
-		prepared.stepSlots = append(prepared.stepSlots, jobsteps.Slot{Before: len(steps), Steps: renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)})
+		steps.Append(generatedSteps(renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)))
 	}
 	jobCondition := fmt.Sprintf("needs.%s.outputs.upload_code_coverage_file != ''", constants.SafeOutputsJobName)
 	job := &Job{
@@ -112,8 +105,8 @@ func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement
 		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
-		setup:          prepared.setup,
+		steps:          steps,
+		setup:          setup.requirements,
 
 		Needs: []string{mainJobName, string(constants.SafeOutputsJobName)},
 		Env:   jobEnv,
@@ -122,22 +115,24 @@ func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement
 	return job, nil
 }
 
-func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *WorkflowData, permissions *Permissions) (preparedJobSteps, error) {
+func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *WorkflowData, permissions *Permissions) (jobsteps.List, error) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	// Artifact prefix for workflow_call context: this job depends directly on the agent job,
 	// so it must use the agent-job-relative prefix expression (mirrors upload_assets).
-	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
 
-	var steps []string
+	var steps jobsteps.List
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil
 	needsSetup := authorizationRequired || usesTokenBrokerCodeCoverage(data)
-	var slots []jobsteps.Slot
 	if needsSetup {
-		slots = append(setup.preStepSlots(), generatedAt(len(setup.steps), safeOutputsMasks(data)...))
-		steps = setup.steps
+		steps.Append(generatedSteps(setup.generatedSteps()))
+		if steps.Len() != 0 {
+			steps.Reserve(preStepsAt(steps.Len())...)
+		}
+		steps.Append(generatedSteps(safeOutputsMasks(data)))
 	}
 	if authorizationRequired {
-		slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, refs.StrictPin)...))
+		steps.Append(generatedSteps(buildAgentOutputDownloadSteps(agentArtifactPrefix, refs.StrictPin)))
 	}
 
 	// Download the coverage staging artifact produced by the agent job.
@@ -150,75 +145,58 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 		StepID:          downloadStepID,
 		ContinueOnError: &continueOnDownloadError,
 	}, refs.StrictPin)
-	slots = append(slots, generatedAt(len(steps), downloadSteps...))
+	steps.Append(generatedSteps(downloadSteps))
 
 	// The local coverage file path is the downloaded staging directory plus the
 	// staging-relative path recorded by the upload_code_coverage handler.
 	localCoveragePath := codeCoverageDownloadPath + "${{ needs." + string(constants.SafeOutputsJobName) + ".outputs.upload_code_coverage_file }}"
 
-	failOnError := "true"
-	if cfg.FailOnError != nil && !*cfg.FailOnError {
-		failOnError = "false"
-	}
-	waitForProcessingTimeout := cfg.WaitForProcessingTimeout
-
 	tokenSteps, coverageToken := buildUploadCodeCoverageToken(refs, data, permissions)
-	beforeToken := len(steps)
 
-	steps = append(steps, buildVerifyCodeCoverageReportStep(localCoveragePath)...)
+	if !needsSetup && len(tokenSteps) > 0 {
+		steps.Reserve(preStepsAt(steps.Len())...)
+	}
+	steps.Append(generatedSteps(tokenSteps))
+	verify := actions.RunStep{Run: "test -s \"$COVERAGE_FILE\"\n"}
+	verify.Name = "Verify code coverage report"
+	verify.SetEnv("COVERAGE_FILE", actions.Literal(localCoveragePath))
+	steps.Append(jobsteps.Generated(verify, nil))
 	if authorizationRequired {
 		gate, err := buildUploadCodeCoverageAuthorizationSteps(refs, data)
 		if err != nil {
-			return preparedJobSteps{}, err
+			return jobsteps.List{}, err
 		}
-		steps = append(steps, gate...)
+		steps.Append(jobsteps.Generated(gate, nil))
 	}
-	steps = append(steps, "      - name: Upload code coverage report\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.UploadCodeCoverageJobName))
+	upload := actions.ActionStep{Uses: refs.StrictPin("actions/upload-code-coverage")}
+	upload.Name = "Upload code coverage report"
+	upload.ID = actions.StepID(constants.UploadCodeCoverageJobName)
 	if authorizationRequired {
-		steps = append(steps, "        if: steps.authorize_upload_code_coverage.outputs.authorized == 'true'\n")
+		upload.If = actions.Context("steps.authorize_upload_code_coverage.outputs.authorized == 'true'")
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/upload-code-coverage")))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          file: %s\n", localCoveragePath))
-	steps = append(steps, fmt.Sprintf("          language: ${{ needs.%s.outputs.upload_code_coverage_language }}\n", constants.SafeOutputsJobName))
-	steps = append(steps, fmt.Sprintf("          label: ${{ needs.%s.outputs.upload_code_coverage_label }}\n", constants.SafeOutputsJobName))
-	steps = append(steps, fmt.Sprintf("          fail-on-error: %s\n", failOnError))
-	steps = append(steps, "          # Timeout is in seconds; 160 matches actions/upload-code-coverage's documented default.\n")
-	steps = append(steps, fmt.Sprintf("          wait-for-processing-timeout: %d\n", waitForProcessingTimeout))
-	steps = append(steps, fmt.Sprintf("          token: %s\n", coverageToken))
+	upload.SetWith("file", actions.Literal(localCoveragePath))
+	upload.SetWith("language", actions.Literal("${{ needs.safe_outputs.outputs.upload_code_coverage_language }}"))
+	upload.SetWith("label", actions.Literal("${{ needs.safe_outputs.outputs.upload_code_coverage_label }}"))
+	upload.SetWith("fail-on-error", actions.Boolean(cfg.FailOnError == nil || *cfg.FailOnError))
+	upload.Before = map[string]string{"with.wait-for-processing-timeout": "Timeout is in seconds; 160 matches actions/upload-code-coverage's documented default."}
+	upload.SetWith("wait-for-processing-timeout", actions.Number(cfg.WaitForProcessingTimeout))
+	upload.SetWith("token", actions.Literal(coverageToken))
+	steps.Append(jobsteps.Generated(upload, nil))
 	if authorizationRequired {
-		steps = append(steps, renderAuthorizationEvidenceUploadStep(refs.StrictPin, data, "upload_code_coverage")...)
+		steps.Append(jobsteps.Generated(renderAuthorizationEvidenceUploadStep(refs.StrictPin, data, "upload_code_coverage"), nil))
 	}
-	if !needsSetup {
-		if len(tokenSteps) == 0 {
-			beforeToken = len(steps)
-		}
-		slots = append(slots, preStepsAt(beforeToken)...)
+	if !needsSetup && len(tokenSteps) == 0 {
+		steps.Reserve(preStepsAt(steps.Len())...)
 	}
-	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: append(slots, jobsteps.Slot{Before: beforeToken, Steps: tokenSteps})}, nil
+	return steps, nil
 }
 
-func buildVerifyCodeCoverageReportStep(path string) []string {
-	return []string{
-		"      - name: Verify code coverage report\n",
-		"        env:\n",
-		fmt.Sprintf("          COVERAGE_FILE: %s\n", path),
-		"        run: |\n",
-		"          test -s \"$COVERAGE_FILE\"\n",
-	}
-}
-
-func buildUploadCodeCoverageAuthorizationSteps(refs jobActionRefs, data *WorkflowData) ([]string, error) {
+func buildUploadCodeCoverageAuthorizationSteps(refs jobActionRefs, data *WorkflowData) (actions.Step, error) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	payload := "${{ format('{{\"file\":{0},\"language\":{1},\"label\":{2}}}', toJSON(needs.safe_outputs.outputs.upload_code_coverage_file), toJSON(needs.safe_outputs.outputs.upload_code_coverage_language), toJSON(needs.safe_outputs.outputs.upload_code_coverage_label)) }}"
-	gate, err := renderAuthorizationGateStep(refs.StrictPin, data, "upload_code_coverage", "standalone",
+	return renderAuthorizationGateStep(refs.StrictPin, data, "upload_code_coverage", "standalone",
 		map[string]any{"action": refs.StrictPin("actions/upload-code-coverage"), "config": cfg}, cfg.Staged,
 		authorizationGateOptions{Payload: payload, OutputPath: "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}", ArtifactRoot: codeCoverageDownloadPath})
-	if err != nil {
-		return nil, err
-	}
-	return gate, nil
 }
 
 func buildUploadCodeCoverageToken(refs jobActionRefs, data *WorkflowData, permissions *Permissions) ([]actions.Step, string) {
@@ -264,7 +242,7 @@ func buildUploadCodeCoverageToken(refs jobActionRefs, data *WorkflowData, permis
 }
 
 func usesTokenBrokerCodeCoverage(data *WorkflowData) bool {
-	if !usesTokenBrokerSafeOutputs(data) || data.SafeOutputs.UploadCodeCoverage == nil {
+	if !usesTokenBrokerSafeOutputs(data.SafeOutputs) || data.SafeOutputs.UploadCodeCoverage == nil {
 		return false
 	}
 	cfg := data.SafeOutputs.UploadCodeCoverage

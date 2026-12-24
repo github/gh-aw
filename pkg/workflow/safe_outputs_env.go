@@ -226,13 +226,6 @@ func buildModelRoutingOutputEnvVars(engineConfig *EngineConfig, mainJobName stri
 // Safe Output Environment Helpers
 // ========================================
 
-// addCustomSafeOutputEnvVars adds custom environment variables to safe output job steps
-func (c *compilation) addCustomSafeOutputEnvVars(steps *[]string, data *WorkflowData) {
-	for _, entry := range safeOutputEnv(data.SafeOutputs, nil) {
-		*steps = append(*steps, fmt.Sprintf("          %s: %s\n", entry.key, entry.value))
-	}
-}
-
 func safeOutputEnv(so *SafeOutputsConfig, excludedConnectors map[string]*WorkflowConnector) scriptEnv {
 	var env scriptEnv
 	if so == nil || len(so.Env) == 0 {
@@ -255,7 +248,7 @@ keys:
 }
 
 func resolveSafeOutputGitHubTokenForConfig(data *WorkflowData, configToken string, resolver func(string) string, allowGitHubApp bool) string {
-	if allowGitHubApp && usesTokenBrokerSafeOutputs(data) && configToken == "" {
+	if allowGitHubApp && usesTokenBrokerSafeOutputs(data.SafeOutputs) && configToken == "" {
 		return "${{ steps.safe-outputs-app-token.outputs.token }}"
 	}
 	var safeOutputsToken string
@@ -284,12 +277,12 @@ func resolveSafeOutputGitHubTokenForConfig(data *WorkflowData, configToken strin
 	return resolver(resolvedCustomToken)
 }
 
-func (c *compilation) safeOutputGitHubTokenSource(data *WorkflowData) string {
-	if data.SafeOutputs == nil {
+func safeOutputGitHubTokenSource(so *SafeOutputsConfig) string {
+	if so == nil {
 		return `"github_actions"`
 	}
 
-	safeOutputs := data.SafeOutputs
+	safeOutputs := so
 	if safeOutputs.TokenBroker {
 		return `"app"`
 	}
@@ -326,9 +319,9 @@ func safeOutputGitHubTokenSourceForToken(token string) string {
 	return "${{ secrets.GH_AW_GITHUB_TOKEN != '' && 'pat' || 'github_actions' }}"
 }
 
-func (c *compilation) addAllSafeOutputConfigEnvVars(steps *[]string, data *WorkflowData) {
+func addAllSafeOutputConfigEnvVars(env *scriptEnv, trial bool, outputs *SafeOutputsConfig) {
 	safeOutputsEnvLog.Print("Adding safe output config environment variables")
-	if data.SafeOutputs == nil {
+	if outputs == nil {
 		safeOutputsEnvLog.Print("No safe outputs configured, skipping env var addition")
 		return
 	}
@@ -336,9 +329,9 @@ func (c *compilation) addAllSafeOutputConfigEnvVars(steps *[]string, data *Workf
 	// Add the global staged env var once when resolveSafeOutputsStagedValue determines
 	// staged mode should be enabled (including trial mode), and at least one handler is
 	// configured. Staged mode is independent of target-repo.
-	if safeoutputs.HasAnySafeOutputEnabled(data.SafeOutputs) {
-		if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
-			*steps = append(*steps, buildTemplatableBoolEnvVar("GH_AW_SAFE_OUTPUTS_STAGED", value)...)
+	if safeoutputs.HasAnySafeOutputEnabled(outputs) {
+		if value := resolveSafeOutputsStagedValue(trial, outputs.Staged); value != nil {
+			env.add("GH_AW_SAFE_OUTPUTS_STAGED", *value)
 			safeOutputsEnvLog.Print("Added staged flag")
 		} else {
 			safeOutputsEnvLog.Print("Staged flag not set")
@@ -346,9 +339,9 @@ func (c *compilation) addAllSafeOutputConfigEnvVars(steps *[]string, data *Workf
 	}
 
 	// Check if copilot is in create-issue or create-pull-request assignees - enables inline copilot assignment
-	if (data.SafeOutputs.CreateIssues != nil && hasCopilotAssignee(data.SafeOutputs.CreateIssues.Assignees)) ||
-		(data.SafeOutputs.CreatePullRequests != nil && hasCopilotAssignee(data.SafeOutputs.CreatePullRequests.Assignees)) {
-		*steps = append(*steps, "          GH_AW_ASSIGN_COPILOT: \"true\"\n")
+	if (outputs.CreateIssues != nil && hasCopilotAssignee(outputs.CreateIssues.Assignees)) ||
+		(outputs.CreatePullRequests != nil && hasCopilotAssignee(outputs.CreatePullRequests.Assignees)) {
+		env.add("GH_AW_ASSIGN_COPILOT", "true")
 		safeOutputsEnvLog.Print("Copilot assignment requested - enabled for create-issue or create-pull-request fallback issues")
 	}
 

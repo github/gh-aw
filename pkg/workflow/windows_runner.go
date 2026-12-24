@@ -63,8 +63,8 @@ func renderStepForRunner(jobYAML, runsOn, jobName string) string {
 	return rendered
 }
 
-func isWindowsWSLRunner(runsOn string) bool {
-	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(runsOn), "runs-on:")) == "windows-latest"
+func isWindowsWSLRunner(runsOn any) bool {
+	return runsOn == "windows-latest"
 }
 
 func (jm *JobManager) validateWindowsStepEnvironments() error {
@@ -387,6 +387,10 @@ func rewriteWindowsActionEnvironmentLine(line string, environmentIndent *int) st
 }
 
 func rewriteWindowsSetupActionPath(step string) string {
+	// The shared require rewrite recognizes only the original setup directory.
+	if strings.Contains(step, "require('${{ runner.temp }}/gh-aw/actions/") {
+		step = rewriteRunnerTempInExecutableBodies(step)
+	}
 	step = strings.ReplaceAll(step, "gh-aw/actions", "gh-aw-setup/actions")
 	return strings.ReplaceAll(step, "'gh-aw', 'actions'", "'gh-aw-setup', 'actions'")
 }

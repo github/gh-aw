@@ -10,6 +10,20 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestDetectorMCPIsolation(t *testing.T) {
+	c := newJobBuilderCompiler()
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Tools:  NewTools(map[string]any{"github": true}),
+	}
+	main := workflowEngineSettings(data)
+	detector := c.engines.newDetectionEngineRun(data, NewCopilotEngine(), c.pinServices()).execution
+	assert.True(t, hasRunMCPServers(main))
+	assert.Contains(t, buildCopilotMCPConfigExport(main), "GH_AW_MCP_CONFIG")
+	assert.False(t, hasRunMCPServers(detector))
+	assert.NotContains(t, buildCopilotMCPConfigExport(detector), "GH_AW_MCP_CONFIG")
+}
+
 func TestHasMCPServers(t *testing.T) {
 	cacheOnly := NewTools(map[string]any{"github": false})
 	cacheOnly.Memory.Cache = &memory.CacheConfig{Caches: memory.DefaultCacheEntries()}

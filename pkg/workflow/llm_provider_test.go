@@ -13,31 +13,31 @@ import (
 func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 	tests := []struct {
 		name         string
-		workflowData engineInput
+		workflowData *EngineRun
 		provider     LLMProvider
 		expectedURL  string
 	}{
 		{
 			name: "default isolated Docker runtime",
-			workflowData: &WorkflowData{
+			workflowData: workflowEngineSettings(&WorkflowData{
 				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
-			},
+			}),
 			provider:    LLMProviderGitHub,
 			expectedURL: "http://" + constants.AWFAPIProxyHostname + ":" + strconv.Itoa(constants.CopilotLLMGatewayPort),
 		},
 		{
 			name: "host-access runtime",
-			workflowData: &WorkflowData{
+			workflowData: workflowEngineSettings(&WorkflowData{
 				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeDockerSudoIptables}},
-			},
+			}),
 			provider:    LLMProviderAnthropic,
 			expectedURL: "http://host.docker.internal:" + strconv.Itoa(constants.ClaudeLLMGatewayPort),
 		},
 		{
 			name: "non-isolated runtime",
-			workflowData: &WorkflowData{
+			workflowData: workflowEngineSettings(&WorkflowData{
 				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
-			},
+			}),
 			provider:    LLMProviderOpenAI,
 			expectedURL: "http://host.docker.internal:" + strconv.Itoa(constants.CodexLLMGatewayPort),
 		},
@@ -77,7 +77,7 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expectedURL, llmProviderGatewayBaseURL(tt.provider, engineSettings(tt.workflowData)))
+			assert.Equal(t, tt.expectedURL, llmProviderGatewayBaseURL(tt.provider, tt.workflowData))
 		})
 	}
 }

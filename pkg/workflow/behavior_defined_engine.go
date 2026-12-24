@@ -281,7 +281,7 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 	if binaryName == "" && behavior.Execution != nil {
 		binaryName = behavior.Execution.CommandName
 	}
-	if binaryName != "" && (isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData)) {
+	if binaryName != "" && (isCloudHypervisorRuntime(getAgentConfig(workflowData)) || isNVXRuntime(getAgentConfig(workflowData))) {
 		npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 			install.PackageName,
 			version,
@@ -317,7 +317,7 @@ func verificationStep(name, command, site string) installStep {
 // the engine, either by staging them in the engine's plugin folder or by running the
 // engine CLI's plugin installation command, as declared in the plugins behavior.
 func (e *BehaviorDefinedEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
+	return e.getPluginInstallationSteps(workflowEngineSettings(workflowData), actionPinServices{}).actions()
 }
 
 func (e *BehaviorDefinedEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {

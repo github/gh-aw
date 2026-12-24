@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
@@ -52,7 +53,7 @@ func (c *resolver) resolveAutoModelRouting(data *WorkflowData, authored string, 
 	}
 	trial := choice
 	// copilot/auto selects GitHub inference unless a provider was explicitly set.
-	if authored == "copilot/auto" && choice.provider == "" && modelRoutingProvider(id, data) != LLMProviderGitHub {
+	if authored == "copilot/auto" && choice.provider == "" && modelRoutingProvider(id, workflowEngineSettings(data)) != LLMProviderGitHub {
 		trial.provider = LLMProviderGitHub
 	}
 	reason := autoModelRoutingStage1Ineligibility(assembleWorkflow(*data, trial, nil), authored)
@@ -78,10 +79,10 @@ func autoModelRoutingStage1Ineligibility(data *WorkflowData, authored string) st
 	if reason := modelRoutingRuntimeIneligibility(data); reason != "" {
 		return reason
 	}
-	if !apiProxySupportsRoutingFallback(data) {
+	if !apiProxySupportsRoutingFallback(workflowEngineSettings(data)) {
 		return fmt.Sprintf("AWF version does not support router fallback (requires %s or newer)", constants.AWFModelRoutingFallbackMinVersion)
 	}
-	return autoModelThreatDetectionProviderChange(data, authored)
+	return autoModelThreatDetectionProviderChange(data.SafeOutputs, authored)
 }
 
 func conciseValidationReason(err error) string {
@@ -96,11 +97,11 @@ func conciseValidationReason(err error) string {
 // autoModelThreatDetectionProviderChange reports when clearing an authored
 // `copilot/auto` model would switch an explicit Claude or Codex threat-detection
 // engine from GitHub Copilot to its native provider.
-func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string) string {
-	if authored != "copilot/auto" || !IsDetectionJobEnabled(data.SafeOutputs) {
+func autoModelThreatDetectionProviderChange(outputs *SafeOutputsConfig, authored string) string {
+	if authored != "copilot/auto" || !IsDetectionJobEnabled(outputs) {
 		return ""
 	}
-	td := data.SafeOutputs.ThreatDetection
+	td := outputs.ThreatDetection
 	if td == nil || td.Model != "" || td.EngineConfig == nil || td.EngineConfig.LLMProvider != "" {
 		return ""
 	}
@@ -115,18 +116,18 @@ func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string)
 // main-agent `model: auto` or `model: copilot/auto` after routing eligibility
 // and validation have settled. It runs only from the compilation path so
 // parse-only callers stay quiet, and remains a warning even in strict mode.
-func (c *operation) reportAutoModelRouting(outcome *AutoModelRoutingOutcome, markdownPath string) {
+func reportAutoModelRouting(report *diagnostics.Reporter, outcome *AutoModelRoutingOutcome, markdownPath string) {
 	if outcome == nil {
 		return
 	}
 	message := FormatAutoModelRoutingWarning(outcome)
-	c.recordDiagnostic(CompilerDiagnostic{
+	report.RecordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
 		Message: message,
 	})
-	c.IncrementWarningCount()
-	c.emitDiagnostic(console.FormatWarningMessage(
+	report.IncrementWarningCount()
+	report.Notice(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 }
 

@@ -10,12 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCustomJobDetectionStatusOnlyPreAgentOutputs(t *testing.T) {
@@ -139,7 +140,7 @@ func TestCustomJobDetectionStatusOnlyGeneratedPreAgentOutput(t *testing.T) {
 			"env":            map[string]any{"METADATA": "${{ needs.generated_metadata.outputs.value }}"},
 		},
 	}}
-	require.ErrorContains(t, compiler.jobManager.guardCustomJobDetection(data), "needs.generated_metadata.outputs")
+	require.ErrorContains(t, compiler.jobManager.guardCustomJobDetection(data.Jobs), "needs.generated_metadata.outputs")
 }
 
 func TestCustomJobDetectionCompilation(t *testing.T) {
@@ -318,7 +319,7 @@ func TestCustomJobDetectionStatusOnlyMustBeLeaf(t *testing.T) {
 		"status": map[string]any{"detection-gate": "status-only", "needs": []any{"agent", "detection"}},
 		"notify": map[string]any{"needs": []any{"status", "detection"}},
 	}}
-	require.ErrorContains(t, compiler.jobManager.guardCustomJobDetection(data), "jobs.status.detection-gate")
+	require.ErrorContains(t, compiler.jobManager.guardCustomJobDetection(data.Jobs), "jobs.status.detection-gate")
 }
 
 func TestCustomJobDetectionTransitiveAndPreDetection(t *testing.T) {
@@ -334,7 +335,7 @@ func TestCustomJobDetectionTransitiveAndPreDetection(t *testing.T) {
 		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "scan", Needs: []string{"agent"}, If: "always()"}))
 		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "report", Needs: []string{"scan"}, If: "always()"}))
 		data := &WorkflowData{Jobs: map[string]any{"scan": map[string]any{"needs": "agent"}, "report": map[string]any{"needs": "scan"}}}
-		err := compiler.jobManager.guardCustomJobDetection(data)
+		err := compiler.jobManager.guardCustomJobDetection(data.Jobs)
 		if intermediate {
 			require.ErrorContains(t, err, "not between them")
 			continue
@@ -345,7 +346,7 @@ func TestCustomJobDetectionTransitiveAndPreDetection(t *testing.T) {
 			assert.Contains(t, job.Needs, "detection")
 			assert.Contains(t, job.If, "needs.detection.outputs.detection_success == 'true'")
 		}
-		dependencies, _ := compiler.buildMainJobDependencies(data, true)
+		dependencies, _ := buildMainJobDependencies(data, true)
 		assert.NotContains(t, dependencies, "scan")
 		assert.NotContains(t, dependencies, "report")
 	}
@@ -363,7 +364,7 @@ func TestCustomJobDetectionOrdering(t *testing.T) {
 		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "detection", Needs: []string{"agent"}}))
 		prepare := &Job{Name: "prepare", If: "always()"}
 		require.NoError(t, compiler.jobManager.AddJob(prepare))
-		err := compiler.jobManager.guardCustomJobDetection(&WorkflowData{Jobs: map[string]any{"prepare": map[string]any{}}})
+		err := compiler.jobManager.guardCustomJobDetection(map[string]any{"prepare": map[string]any{}})
 		if beforeAgent {
 			require.NoError(t, err)
 			assert.Empty(t, prepare.Needs)

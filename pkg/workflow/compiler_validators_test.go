@@ -118,7 +118,7 @@ func TestValidateExpressions(t *testing.T) {
 				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
-			err := compiler.standaloneSteps().validateExpressions(workflowData, markdownPath)
+			err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData, markdownPath)
 			if tt.shouldError {
 				require.Error(t, err, "Expected validateExpressions to return an error")
 				if tt.errorContains != "" {
@@ -298,12 +298,12 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 			workflowData := &WorkflowData{
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
-			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData))
+			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData.WorkflowPolicy.Features))
 
 			for _, batchMode := range []bool{false, true} {
 				compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 				var output bytes.Buffer
-				compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(workflowData, &output)
+				emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, workflowData, &output)
 
 				assert.Empty(t, output.String(), "batch mode: %t", batchMode)
 				assert.Zero(t, compiler.BatchReport().WarningCount, "batch mode: %t", batchMode)
@@ -900,37 +900,31 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 	tests := []struct {
 		name     string
-		data     *WorkflowData
+		engine   *EngineConfig
 		perms    *Permissions
 		expected bool
 	}{
 		{
-			name:     "nil workflow data",
-			data:     nil,
+			name:     "nil engine",
+			engine:   nil,
 			perms:    tokenperms.New(),
 			expected: false,
 		},
 		{
-			name: "non copilot engine",
-			data: &WorkflowData{
-				Engine: &EngineConfig{ID: "claude"},
-			},
+			name:     "non copilot engine",
+			engine:   &EngineConfig{ID: "claude"},
 			perms:    tokenperms.New(),
 			expected: false,
 		},
 		{
-			name: "copilot engine without permission emits tip",
-			data: &WorkflowData{
-				Engine: &EngineConfig{ID: "copilot"},
-			},
+			name:     "copilot engine without permission emits tip",
+			engine:   &EngineConfig{ID: "copilot"},
 			perms:    tokenperms.NewContentsRead(),
 			expected: true,
 		},
 		{
-			name: "copilot engine with permission suppresses tip",
-			data: &WorkflowData{
-				Engine: &EngineConfig{ID: "copilot"},
-			},
+			name:   "copilot engine with permission suppresses tip",
+			engine: &EngineConfig{ID: "copilot"},
 			perms: func() *Permissions {
 				p := tokenperms.NewContentsRead()
 				p.Set(PermissionCopilotRequests, PermissionWrite)
@@ -939,10 +933,8 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 			expected: false,
 		},
 		{
-			name: "explicit none suppresses tip",
-			data: &WorkflowData{
-				Engine: &EngineConfig{ID: "copilot"},
-			},
+			name:   "explicit none suppresses tip",
+			engine: &EngineConfig{ID: "copilot"},
 			perms: func() *Permissions {
 				p := tokenperms.NewContentsRead()
 				p.Set(PermissionCopilotRequests, PermissionNone)
@@ -954,7 +946,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := shouldEmitCopilotRequestsEnableTip(tt.data, tt.perms)
+			got := shouldEmitCopilotRequestsEnableTip(tt.engine, tt.perms)
 			assert.Equal(t, tt.expected, got)
 		})
 	}
@@ -1114,7 +1106,7 @@ func TestValidatePromptTmpPaths(t *testing.T) {
 			}
 
 			before := compiler.BatchReport().WarningCount
-			compiler.standaloneSteps().validatePromptTmpPaths(workflowData, markdownPath)
+			validatePromptTmpPaths(&compiler.report, workflowData.Prompt.MarkdownContent, markdownPath)
 			after := compiler.BatchReport().WarningCount
 
 			if tt.expectWarn {

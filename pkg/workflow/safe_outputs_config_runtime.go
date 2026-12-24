@@ -36,7 +36,7 @@ func (c *compilation) addBoundHandlerManagerConfigEnvVar(engines engineBinding, 
 	// specific handlers at startup. Handler names are the reserved keys from the handler table;
 	// non-handler keys ("mentions") are documented in safe_outputs_config_generation.go.
 	config := make(map[string]any)
-	if usesTokenBrokerTasks(data) {
+	if usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs) {
 		config["_token_broker"] = map[string]bool{"copilot-task": true}
 	}
 	addWorkQueueClaimAdapterRuntimeConfig(config, data)
@@ -46,7 +46,7 @@ func (c *compilation) addBoundHandlerManagerConfigEnvVar(engines engineBinding, 
 	// instruction files (e.g. CLAUDE.md, .claude/, AGENTS.md) are automatically protected.
 	extraManifestFiles, extraPathPrefixes := engines.getEngineAgentFileInfo(data)
 	protection := safeoutputs.ProtectedFiles{
-		Files: getAllManifestFiles(extraManifestFiles...), Prefixes: getProtectedPathPrefixes(extraPathPrefixes...), Exclusions: c.protectedFileExclusions(),
+		Files: getAllManifestFiles(extraManifestFiles...), Prefixes: getProtectedPathPrefixes(extraPathPrefixes...), Exclusions: c.settings.protectedFileExclusions(),
 	}
 
 	// For workflow_call relay workflows, inject the resolved platform repo and ref into the

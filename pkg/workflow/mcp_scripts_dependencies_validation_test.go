@@ -8,28 +8,25 @@ import (
 )
 
 func TestValidateMCPScriptDependencies(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("valid dependencies", func(t *testing.T) {
-		err := compiler.standaloneSteps().validateMCPScriptDependencies(&WorkflowData{
-			MCPScripts: MCPScriptsConfig{
-				Tools: map[string]*MCPScriptToolConfig{
-					"js-tool": {
-						Script:       "return { ok: true }",
-						Dependencies: []string{"lodash@4.17.21", "@scope/pkg@1.0.0"},
-					},
-					"py-tool": {
-						Py:           "print('ok')",
-						Dependencies: []string{"requests==2.32.3", "urllib3==2.2.1"},
-					},
-					"go-tool": {
-						Go:           `fmt.Println("ok")`,
-						Dependencies: []string{"github.com/google/uuid@v1.6.0"},
-					},
-					"sh-tool": {
-						Run:          "echo ok",
-						Dependencies: []string{"jq=1.6-2.1", "curl=8.5.0"},
-					},
+		err := validateMCPScriptDependencies(MCPScriptsConfig{
+			Tools: map[string]*MCPScriptToolConfig{
+				"js-tool": {
+					Script:       "return { ok: true }",
+					Dependencies: []string{"lodash@4.17.21", "@scope/pkg@1.0.0"},
+				},
+				"py-tool": {
+					Py:           "print('ok')",
+					Dependencies: []string{"requests==2.32.3", "urllib3==2.2.1"},
+				},
+				"go-tool": {
+					Go:           `fmt.Println("ok")`,
+					Dependencies: []string{"github.com/google/uuid@v1.6.0"},
+				},
+				"sh-tool": {
+					Run:          "echo ok",
+					Dependencies: []string{"jq=1.6-2.1", "curl=8.5.0"},
 				},
 			},
 		})
@@ -39,13 +36,11 @@ func TestValidateMCPScriptDependencies(t *testing.T) {
 	})
 
 	t.Run("invalid dependency name", func(t *testing.T) {
-		err := compiler.standaloneSteps().validateMCPScriptDependencies(&WorkflowData{
-			MCPScripts: MCPScriptsConfig{
-				Tools: map[string]*MCPScriptToolConfig{
-					"fetch-url": {
-						Py:           "print('ok')",
-						Dependencies: []string{"re quests"},
-					},
+		err := validateMCPScriptDependencies(MCPScriptsConfig{
+			Tools: map[string]*MCPScriptToolConfig{
+				"fetch-url": {
+					Py:           "print('ok')",
+					Dependencies: []string{"re quests"},
 				},
 			},
 		})
@@ -58,13 +53,11 @@ func TestValidateMCPScriptDependencies(t *testing.T) {
 	})
 
 	t.Run("floating dependency rejected", func(t *testing.T) {
-		err := compiler.standaloneSteps().validateMCPScriptDependencies(&WorkflowData{
-			MCPScripts: MCPScriptsConfig{
-				Tools: map[string]*MCPScriptToolConfig{
-					"fetch-url": {
-						Py:           "print('ok')",
-						Dependencies: []string{"requests"},
-					},
+		err := validateMCPScriptDependencies(MCPScriptsConfig{
+			Tools: map[string]*MCPScriptToolConfig{
+				"fetch-url": {
+					Py:           "print('ok')",
+					Dependencies: []string{"requests"},
 				},
 			},
 		})

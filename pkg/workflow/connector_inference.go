@@ -220,8 +220,7 @@ func connectorInferenceEnvKey(key string) bool {
 		key == "GITHUB_COPILOT_BASE_URL" || key == "COPILOT_MODEL"
 }
 
-func usesConnectorInference(input engineInput) bool {
-	data := engineSettings(input)
+func usesConnectorInference(data *EngineRun) bool {
 	return data != nil && data.UsesConnectorInference()
 }
 
@@ -243,15 +242,15 @@ func usesConnectorInferenceOIDC(data *WorkflowData) bool {
 }
 
 func (c *resolver) validateConnectorInferenceConsumers(data *WorkflowData) error {
-	if !usesConnectorInference(data) {
+	if !usesConnectorInference(workflowEngineSettings(data)) {
 		return nil
 	}
 	if usesConnectorInferenceOIDC(data) {
-		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
+		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(effectiveFirewallConfig(data.Sandbox, data.Network)) {
 			return fmt.Errorf("connector inference using Azure OIDC requires an enabled AWF sandbox at version %s or newer to exclude Actions OIDC credentials", constants.AWFExcludeEnvMinVersion)
 		}
 	}
-	if agent := getAgentConfig(data); agent != nil {
+	if agent := data.Sandbox.Agent; agent != nil {
 		if agent.ModelFallback != nil && *agent.ModelFallback != "false" {
 			return errors.New("sandbox.agent.model-fallback must be false for connector inference")
 		}
@@ -264,7 +263,7 @@ func (c *resolver) validateConnectorInferenceConsumers(data *WorkflowData) error
 			return errors.New("sandbox.agent.targets.copilot auth-header and extra-body-fields overrides conflict with connector inference")
 		}
 	}
-	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != ResolveEngineID(data) {
+	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != engineConfigID(data.Engine) {
 		return nil
 	}
 	detector := data.SafeOutputs.ThreatDetection

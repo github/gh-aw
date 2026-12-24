@@ -52,7 +52,7 @@ func TestConnectorDeclarationMetadata(t *testing.T) {
 					for _, batchMode := range []bool{false, true} {
 						compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 						var output bytes.Buffer
-						compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &output)
+						emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, data, &output)
 						if experimental {
 							require.Equal(t, 1, compiler.BatchReport().WarningCount)
 							if batchMode {

@@ -26,20 +26,20 @@ import (
 var toolsLog = logger.New("workflow:tools")
 
 type resolvedDefaults struct {
-	commandGenerated         bool
-	discriminator            string
-	runName, timeout, runsOn string
-	permissions              *Permissions
-	tools                    *ToolsConfig
-	outputs                  *SafeOutputsConfig
-	checkouts                []*CheckoutConfig
-	activation               activationcredentials.Config
-	broker                   tokenbroker.Resolved
+	commandGenerated bool
+	discriminator    string
+	runName, timeout string
+	runsOn           any
+	permissions      *Permissions
+	tools            *ToolsConfig
+	outputs          *SafeOutputsConfig
+	checkouts        []*CheckoutConfig
+	activation       activationcredentials.Config
+	broker           tokenbroker.Resolved
 }
 
 // applyDefaults resolves shared settings after command lowering.
-func applyDefaults(ctx *workflowBuildContext, resolved *triggerResult, outputs *SafeOutputsConfig) (*resolvedDefaults, error) {
-	data := ctx.workflowData
+func applyDefaults(ctx *workflowBuildContext, data *WorkflowData, resolved *triggerResult, outputs *SafeOutputsConfig) (*resolvedDefaults, error) {
 	cfg, err := decodeSection(ctx.frontmatter.Frontmatter, "token-broker", tokenbroker.Decode)
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
@@ -65,11 +65,11 @@ func applyDefaults(ctx *workflowBuildContext, resolved *triggerResult, outputs *
 
 	if d.timeout == "" {
 		defaultTimeoutMinutes := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-		d.timeout = "timeout-minutes: " + compilerenv.BuildTimeoutMinutesExpression(compilerenv.DefaultTimeoutMinutes, defaultTimeoutMinutes)
+		d.timeout = compilerenv.BuildTimeoutMinutesExpression(compilerenv.DefaultTimeoutMinutes, defaultTimeoutMinutes)
 	}
 
-	if d.runsOn == "" {
-		d.runsOn = "runs-on: ubuntu-latest"
+	if isEmptyRunsOnValue(d.runsOn) {
+		d.runsOn = "ubuntu-latest"
 	}
 	if d.permissions == nil {
 		d.permissions = permissions.NewContentsRead()
@@ -114,7 +114,7 @@ func (c *resolver) resolveTriggerDefaults(t TriggerSummary, condition string) (*
 	if generated {
 		var part string
 		var err error
-		t, part, err = c.commandTriggers(t)
+		t, part, err = commandTriggers(t)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +146,7 @@ func (c *resolver) resolveTriggerDefaults(t TriggerSummary, condition string) (*
 	return &triggerResult{summary: t, condition: condition, commandGenerated: generated}, nil
 }
 
-func (c *resolver) commandTriggers(t TriggerSummary) (TriggerSummary, string, error) {
+func commandTriggers(t TriggerSummary) (TriggerSummary, string, error) {
 	var events map[string]any
 	kind := "command"
 	if t.Commands.Slash.Enabled() {
@@ -166,7 +166,7 @@ func (c *resolver) commandTriggers(t TriggerSummary) (TriggerSummary, string, er
 		return t, "", fmt.Errorf("failed to marshal %s events: %w", kind, err)
 	}
 	text := parser.QuoteCronExpressions(strings.TrimSuffix(string(merged), "\n"))
-	t.YAML = c.commentOutProcessedFieldsInOnSection(text, map[string]any{})
+	t.YAML = commentOutProcessedFieldsInOnSection(text, map[string]any{})
 	part, err := commandCondition(t.Commands, hasSkipConditionsSearchGate(t.SkipConditions))
 	return t, part, err
 }

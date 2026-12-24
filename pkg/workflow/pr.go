@@ -71,7 +71,7 @@ func canRestoreAgentConfigFolders(data *WorkflowData) bool {
 
 func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (folders, files []string) {
 	folders = []string{".agents", ".github"}
-	folders = append(folders, ambientFolders(data)...)
+	folders = append(folders, data.AmbientFolders.Folders...)
 	files = []string{"AGENTS.md"}
 
 	var engine agentrun.Runtime
@@ -176,7 +176,7 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 		activePins = pins[0]
 	}
 	// Use actions/github-script instead of shell script
-	yaml.WriteString("        uses: " + getCachedActionPinWithPins("actions/github-script", data, activePins) + "\n")
+	yaml.WriteString("        uses: " + getCachedActionPinWithPins("actions/github-script", &data.Document, activePins) + "\n")
 
 	// Add env section with GH_TOKEN for gh CLI
 	// Use safe-outputs github-token if available, otherwise default token

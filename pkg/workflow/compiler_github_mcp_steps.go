@@ -14,7 +14,7 @@ import (
 )
 
 func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
-	setup := gatewaySetupServers(data)
+	setup := gatewaySetupServers(workflowEngineSettings(data))
 	if !slices.Contains(setup.names, "github") {
 		return executionStepPair{}
 	}
@@ -46,7 +46,7 @@ func githubLockdownDetectionStepEnabled(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	if enclaveDynamicRepositoryPolicyEnabled(data) {
+	if data.Enclaves.DynamicPolicyEnabled() {
 		return true
 	}
 	// A static enclave-only GitHub backend still needs the target repository's visibility
@@ -200,7 +200,8 @@ func quoteYAMLEnvValue(s string) string {
 // actions/create-github-app-token calls ::add-mask:: on the produced token, and the
 // GitHub Actions runner silently drops masked values when used as job outputs (runner v2.308+).
 func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
-	if usesTokenBrokerGitHubTool(data) {
+	run := workflowEngineSettings(data)
+	if usesTokenBrokerGitHubTool(run) {
 		return c.jobRefs().buildGitHubBrokerTokenStep("github-mcp-app-token")
 	}
 	if data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
@@ -209,7 +210,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 	}
 
 	app := data.Tools.GitHub.GitHubApp
-	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(data) && app.ShouldIgnoreMissingKey() {
+	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(run) && app.ShouldIgnoreMissingKey() {
 		appCopy := *app
 		appCopy.IgnoreIfMissing = false
 		app = &appCopy
@@ -226,13 +227,13 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 			scope := tokenperms.ParseScope(key)
 			if scope == "" {
 				msg := fmt.Sprintf("Unknown permission scope %q in tools.github.github-app.permissions. Valid scopes include: members, organization-administration, team-discussions, organization-members, administration, etc.", key)
-				c.settings.emitDiagnostic(console.FormatWarningMessage(msg))
+				c.settings.report.Notice(console.FormatWarningMessage(msg))
 				continue
 			}
 			level := strings.ToLower(strings.TrimSpace(val))
 			if level != string(PermissionRead) && level != string(PermissionNone) {
 				msg := fmt.Sprintf("Unknown permission level %q for scope %q in tools.github.github-app.permissions. Valid levels are: read, none.", val, key)
-				c.settings.emitDiagnostic(console.FormatWarningMessage(msg))
+				c.settings.report.Notice(console.FormatWarningMessage(msg))
 				continue
 			}
 			permissions.Set(scope, PermissionLevel(level))

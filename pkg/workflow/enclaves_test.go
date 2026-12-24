@@ -125,15 +125,15 @@ func TestEnabledEnclaveToolsAndTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := enclaveWorkflowData(tt.script, tt.agent, tt.scriptTime, tt.agentTime)
-			assert.Equal(t, tt.wantTools, enabledEnclaveTools(data))
-			assert.Equal(t, tt.wantTimeout, enclaveToolTimeout(data))
-			assert.Contains(t, gatewaySetupServers(data).names, enclaveMCPServerName)
+			assert.Equal(t, tt.wantTools, data.Enclaves.EnabledTools())
+			assert.Equal(t, tt.wantTimeout, enclaveToolTimeout(data.Enclaves))
+			assert.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, enclaveMCPServerName)
 		})
 	}
 
 	disabled := enclaveWorkflowData(false, false, 0, 0)
-	assert.Empty(t, enabledEnclaveTools(disabled))
-	assert.NotContains(t, gatewaySetupServers(disabled).names, enclaveMCPServerName)
+	assert.Empty(t, disabled.Enclaves.EnabledTools())
+	assert.NotContains(t, gatewaySetupServers(workflowEngineSettings(disabled)).names, enclaveMCPServerName)
 }
 
 func TestValidateEnclavesRequiresNetworkIsolation(t *testing.T) {
@@ -491,9 +491,9 @@ func TestBuildDynamicEnclaveExpiryScriptResolvesMinOfConfiguredAndJobExpiry(t *t
 		}
 	}
 
-	runScript := func(t *testing.T, workflowData *WorkflowData, enclave *EnclaveConfig) string {
+	runScript := func(t *testing.T, timeout string, enclave *EnclaveConfig) string {
 		t.Helper()
-		script, err := buildDynamicEnclaveExpiryScript(workflowData, enclave)
+		script, err := buildDynamicEnclaveExpiryScript(timeout, enclave)
 		require.NoError(t, err)
 		cmd := exec.Command("bash", "-c", "set -eo pipefail\n"+script+"echo \"$MCP_GATEWAY_DELEGATION_EXPIRES_AT\"\n")
 		output, err := cmd.Output()
@@ -504,15 +504,14 @@ func TestBuildDynamicEnclaveExpiryScriptResolvesMinOfConfiguredAndJobExpiry(t *t
 	t.Run("configured expires-at earlier than job expiry wins", func(t *testing.T) {
 		configured := time.Now().UTC().Add(30 * time.Second).Truncate(time.Second)
 		enclave := newEnclave(configured.Format(time.RFC3339), 4800)
-		got, err := time.Parse(time.RFC3339, runScript(t, nil, enclave))
+		got, err := time.Parse(time.RFC3339, runScript(t, "", enclave))
 		require.NoError(t, err)
 		assert.WithinDuration(t, configured, got, time.Second)
 	})
 
 	t.Run("job timeout minutes bound the envelope lifetime", func(t *testing.T) {
 		enclave := newEnclave("2999-01-01T00:00:00Z", 30)
-		workflowData := &WorkflowData{TimeoutMinutes: "timeout-minutes: 1"}
-		got, err := time.Parse(time.RFC3339, runScript(t, workflowData, enclave))
+		got, err := time.Parse(time.RFC3339, runScript(t, "1", enclave))
 		require.NoError(t, err)
 		assert.WithinDuration(t, time.Now().UTC().Add(1*time.Minute), got, 5*time.Second)
 	})
@@ -526,14 +525,14 @@ func TestBuildDynamicEnclaveExpiryScriptResolvesMinOfConfiguredAndJobExpiry(t *t
 		configured := time.Now().UTC().Add(30 * time.Second).Truncate(time.Second)
 		zoned := configured.In(time.FixedZone("", 3600)) // +01:00, with fractional seconds
 		enclave := newEnclave(zoned.Format("2006-01-02T15:04:05.000-07:00"), 4800)
-		got, err := time.Parse(time.RFC3339, runScript(t, nil, enclave))
+		got, err := time.Parse(time.RFC3339, runScript(t, "", enclave))
 		require.NoError(t, err)
 		assert.WithinDuration(t, configured, got, time.Second)
 	})
 
 	t.Run("non-RFC3339 expires-at (bypassing compile-time validation) surfaces an internal error", func(t *testing.T) {
 		enclave := newEnclave("not-a-timestamp", 30)
-		_, err := buildDynamicEnclaveExpiryScript(nil, enclave)
+		_, err := buildDynamicEnclaveExpiryScript("", enclave)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "internal error")
 	})
@@ -1012,10 +1011,10 @@ func TestServerEnclavePolicy(t *testing.T) {
 	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	require.NoError(t, validateEnclavesConfig(data))
 	for _, label := range []string{"ubuntu-latest-8-cores", "githubnext-ace-ubuntu-24.04-xl"} {
-		data.RunsOn = "runs-on: " + label
+		data.RunsOn = label
 		require.NoError(t, validateCloudHypervisorEnclaves(data), label)
 	}
-	data.RunsOn = "runs-on: self-hosted"
+	data.RunsOn = "self-hosted"
 	data.Network.Firewall.Version = "v0.29.30"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
 	data.Network.Firewall.Version = ""

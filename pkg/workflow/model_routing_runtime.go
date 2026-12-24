@@ -21,7 +21,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
-	"github.com/goccy/go-yaml"
 )
 
 // modelRoutingBackendParityURL tracks AWF model-routing support for other runtimes.
@@ -51,8 +50,7 @@ type modelRoutingRuntimeConflict struct {
 // modelRoutingRuntimeCompatibility returns the first runtime, topology, mount,
 // or host setting that prevents AWF from routing the primary agent, or nil when
 // the compiler cannot rule routing out.
-func modelRoutingRuntimeCompatibility(input engineInput) *modelRoutingRuntimeConflict {
-	data := engineSettings(input)
+func modelRoutingRuntimeCompatibility(data *EngineRun) *modelRoutingRuntimeConflict {
 	agentConfig := getAgentConfig(data)
 	if agentConfig != nil && agentConfig.Disabled {
 		return nil
@@ -126,8 +124,7 @@ func modelRoutingRuntimeSupportConflict(data *EngineRun, agentConfig *AgentSandb
 
 // validateModelRoutingRuntimeCompatibility rejects explicit model routing on a
 // runtime, topology, mount, or host that AWF refuses to route.
-func validateModelRoutingRuntimeCompatibility(input engineInput) error {
-	data := engineSettings(input)
+func validateModelRoutingRuntimeCompatibility(data *EngineRun) error {
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}
@@ -148,7 +145,7 @@ func validateModelRoutingRuntimeCompatibility(input engineInput) error {
 // /var/run/docker.sock or /run/docker.sock path inside the agent.
 func modelRoutingDockerSocketExposingMount(data *EngineRun, agentConfig *AgentSandboxConfig) string {
 	// Custom mounts are not emitted for these runtimes; see appendCustomMountArgs.
-	if agentConfig == nil || isCloudHypervisorRuntime(data) || isNVXRuntime(data) {
+	if agentConfig == nil || isCloudHypervisorRuntime(getAgentConfig(data)) || isNVXRuntime(getAgentConfig(data)) {
 		return ""
 	}
 	for _, mount := range agentConfig.Mounts {
@@ -195,16 +192,11 @@ func isMaskedDockerSocketMount(source, target, socket string) bool {
 // select a native Windows or macOS runner. The literal runs-on: windows-latest
 // runs AWF in WSL and is allowed. Runner groups, expressions, and arbitrary
 // self-hosted labels are not treated as proof of an operating system.
-func nativeNonLinuxRunsOnLabels(runsOn string) ([]string, bool) {
-	if strings.TrimSpace(runsOn) == "" || strings.TrimSpace(strings.TrimPrefix(runsOn, "runs-on:")) == "windows-latest" {
+func nativeNonLinuxRunsOnLabels(runsOn any) ([]string, bool) {
+	if isWindowsWSLRunner(runsOn) {
 		return nil, false
 	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(runsOn), &parsed); err != nil {
-		return nil, false
-	}
-	// The object form's group name is opaque; only its labels identify an OS.
-	labels := extractRunnerLabels(parsed["runs-on"])
+	labels := extractRunnerLabels(runsOn)
 	lower := make([]string, 0, len(labels))
 	for _, label := range labels {
 		if strings.Contains(label, "${{") {

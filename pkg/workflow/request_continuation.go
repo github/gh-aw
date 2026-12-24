@@ -68,11 +68,11 @@ func validateRequestContinuationRoute(data *WorkflowData) error {
 	case "":
 		return nil
 	case safeoutputs.RequestContinuationRouteWorkqueue, safeoutputs.RequestContinuationRouteIssue:
-		if !isWorkQueueEnabled(data) || !isWorkQueueWorker(data) {
+		if !data.EffectiveTools().WorkQueue.Enabled() || !data.EffectiveTools().WorkQueue.IsWorker() {
 			return fmt.Errorf("safe-outputs.request-continuation.route: %s requires an assignment-bound work-queue worker (tools.work-queue.worker: true); ordinary workflows use route: dispatch", config.Route)
 		}
 	case safeoutputs.RequestContinuationRouteDispatch:
-		if isWorkQueueEnabled(data) {
+		if data.EffectiveTools().WorkQueue.Enabled() {
 			return errors.New("safe-outputs.request-continuation.route: dispatch requires an ordinary workflow; work-queue participants use route: workqueue or issue")
 		}
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
@@ -242,28 +242,28 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 
 // workQueueWorkerContinuationRoute returns the effective request-continuation route of
 // a worker source, resolving imported and included safe outputs as worker compilation does.
-func (c *compilation) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
-	c.settings.workflowReads.recordPath(mdPath)
+func (op *operation) workQueueWorkerContinuationRoute(engines engineBinding, mdPath string) (string, error) {
+	op.workflowReads.recordPath(mdPath)
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- discovered in the compiled workflow's own directory
 	if err != nil {
 		return "", err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), c.settings.getSharedImportCache()))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), op.getSharedImportCache()))
 	if err != nil || result == nil {
 		return "", err
 	}
-	source := resolver{operation: c.settings, engineBinding: c.engines}
-	resolver := source.inspectionResolver(mdPath, c.settings.getSharedImportCache())
+	source := resolver{operation: *op, engineBinding: engines}
+	resolver := source.inspectionResolver(mdPath, op.getSharedImportCache())
 	config := resolver.extractSafeOutputsConfig(result.Frontmatter)
 	var imported []string
 	if frontmatterDeclaresImports(result.Frontmatter) {
-		imports, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, filepath.Dir(mdPath), c.settings.getSharedImportCache(), mdPath, string(content))
+		imports, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, filepath.Dir(mdPath), op.getSharedImportCache(), mdPath, string(content))
 		if err != nil {
 			return "", err
 		}
 		imported = append(imported, ExtractImportedSafeOutputs(imports.Frontmatters)...)
 	}
-	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), c.settings.getSharedImportCache())
+	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), op.getSharedImportCache())
 	if err != nil {
 		return "", err
 	}

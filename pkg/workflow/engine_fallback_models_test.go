@@ -36,21 +36,21 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 				Engine:  &EngineConfig{ID: id, FallbackModels: fallbacks},
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
-			require.ErrorContains(t, validateEngineFallbackModels(data), "same provider")
+			require.ErrorContains(t, validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{}), "same provider")
 			env := map[string]string{}
 			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
 			require.NotContains(t, env, "GH_AW_NATIVE_FALLBACK_MODELS")
 			engine, err := GetGlobalEngineRegistry().GetEngine(id)
 			require.NoError(t, err)
-			for _, secret := range fallbackProviderSecretNames(data) {
+			for _, secret := range fallbackProviderSecretNames(workflowEngineSettings(data)) {
 				require.Contains(t, env, secret)
 				require.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), secret)
 				require.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), secret)
 				require.Contains(t, FilterEnvForSecrets(env, engine.GetRequiredSecretNames(NewMainEngineRun(data))), secret)
 			}
 			steps := buildFallbackProviderValidationSteps(workflowEngineSettings(data), data.Environment)
-			require.Len(t, steps, len(fallbackModelProviders(data))-1)
+			require.Len(t, steps, len(fallbackModelProviders(workflowEngineSettings(data)))-1)
 			if id != "copilot" {
 				require.NotContains(t, env, "MCP_GATEWAY_AGENT_ID")
 			}
@@ -75,7 +75,7 @@ func TestPiAzureOIDCFallbackDoesNotRequireOpenAIKey(t *testing.T) {
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 
-	require.Empty(t, fallbackProviderSecretNames(data))
+	require.Empty(t, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env := map[string]string{}
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	require.NotContains(t, env, "CODEX_API_KEY")
@@ -93,7 +93,7 @@ func TestCodexAzureOIDCFallbackStillRequiresAnthropicKey(t *testing.T) {
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 
-	require.Contains(t, fallbackProviderSecretNames(data), "ANTHROPIC_API_KEY")
+	require.Contains(t, fallbackProviderSecretNames(workflowEngineSettings(data)), "ANTHROPIC_API_KEY")
 	env := map[string]string{}
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	require.Contains(t, env, "ANTHROPIC_API_KEY")
@@ -124,12 +124,12 @@ func TestEngineFallbackModelsValidation(t *testing.T) {
 		{"single model", EngineConfig{ID: "gemini"}, "", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateEngineFallbackModels(&WorkflowData{
+			err := validateEngineFallbackModelsWithPins(workflowEngineSettings(&WorkflowData{
 				Model:   tc.model,
 				Engine:  &tc.config,
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: tc.disabled}},
-			})
+			}), actionPinServices{})
 			if tc.want == "" {
 				require.NoError(t, err)
 			} else {
@@ -146,7 +146,7 @@ func TestEngineFallbackAliases(t *testing.T) {
 			Aliases: map[string][]string{"recovery": {"openai/secondary", "anthropic/backup"}},
 		},
 	}
-	require.Equal(t, []LLMProvider{LLMProviderGitHub, LLMProviderOpenAI, LLMProviderAnthropic}, fallbackModelProviders(data))
+	require.Equal(t, []LLMProvider{LLMProviderGitHub, LLMProviderOpenAI, LLMProviderAnthropic}, fallbackModelProviders(workflowEngineSettings(data)))
 }
 
 func TestEngineFallbackAliasEnvOverrides(t *testing.T) {
@@ -165,7 +165,7 @@ func TestEngineFallbackAliasEnvOverrides(t *testing.T) {
 		Engine:  &EngineConfig{ID: "copilot", FallbackModels: []string{"gemini/secondary"}},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	require.ErrorContains(t, validateEngineFallbackModels(data), "same provider")
+	require.ErrorContains(t, validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{}), "same provider")
 }
 
 func TestCompileEngineFallbackProviders(t *testing.T) {
@@ -377,7 +377,7 @@ func TestEngineFallbackModelsWithAutomaticPrimaryAndAutoRetryRejection(t *testin
 				Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 				ModelPolicy: modelpolicy.Resolved{Aliases: tc.mappings},
 			}
-			err := validateEngineFallbackModels(data)
+			err := validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{})
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {

@@ -43,16 +43,16 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
-			require.NoError(t, c.standaloneSteps().validateDryRunEffects(&test.data), "normal compilation is unchanged")
+			require.NoError(t, validateDryRunEffects(c.dryRun, &test.data), "normal compilation is unchanged")
 			c.dryRun = true
-			err := c.standaloneSteps().validateDryRunEffects(&test.data)
+			err := validateDryRunEffects(c.dryRun, &test.data)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), test.name)
 			assert.NotContains(t, err.Error(), "echo unsafe")
 		})
 	}
 	c := NewFileCompiler(CompilerOptions{DryRun: true})
-	require.NoError(t, c.standaloneSteps().validateDryRunEffects(&WorkflowData{
+	require.NoError(t, validateDryRunEffects(c.dryRun, &WorkflowData{
 		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 		Jobs: map[string]any{
 			"custom": map[string]any{"steps": []any{map[string]any{"run": "echo disabled"}}},

@@ -6,7 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -61,7 +61,7 @@ func extractRestoreMemoryConfig(configMap map[string]any, jobName string, stores
 //   - memoryLines: the actual memory restore/clone/prepare steps
 //
 // No write-back steps are ever emitted; all injected steps are read-only.
-func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int, appTokens *appTokenOrigins, cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setup setupResult, memoryLines []string) {
+func (c *compilation) buildRestoreMemorySteps(appTokens *appTokenOrigins, cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setup setupResult, steps []actions.Step) {
 	if cfg == nil {
 		return setupResult{}, nil
 	}
@@ -76,24 +76,23 @@ func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int,
 
 	if cfg.CacheMemory {
 		tools := data.EffectiveTools()
-		*slots = append(*slots, generatedAt(start+len(setup.steps), cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, false, true)...))
+		steps = append(steps, cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, false, true)...)
 	}
 	if cfg.DriveMemory {
-		*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), driveRestoreSteps(data.EffectiveTools(), c.getActionPin)...))
+		steps = append(steps, driveRestoreSteps(data.EffectiveTools(), c.getActionPin)...)
 	}
 	if cfg.RepoMemory {
-		*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), repoMemorySteps(data.EffectiveTools().Memory.Repo, appTokens, jobName, c.federatedAppTokenPin)...))
+		steps = append(steps, repoMemorySteps(data.EffectiveTools().Memory.Repo, appTokens, jobName, c.federatedAppTokenPin)...)
 	}
 
 	if cfg.CommentMemory {
 		if config := commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
-			*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), config...))
-			*slots = append(*slots, jobsteps.Slot{Before: start + len(setup.steps) + len(memoryLines), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, jobName, "comment-memory-restore-app-token")})
-			*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), commentMemoryRestoreStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, "comment-memory-restore-app-token"))))
+			steps = append(steps, config...)
+			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(appTokens, data, jobName, "comment-memory-restore-app-token")...)
+			steps = append(steps, commentMemoryRestoreStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, "comment-memory-restore-app-token")))
 		}
 	}
-
-	return setup, memoryLines
+	return setup, steps
 }
 
 func driveRestoreSteps(tools *ToolsConfig, pin func(string) string) []actions.Step {

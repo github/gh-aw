@@ -4,17 +4,19 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 const commandFailureStatusJob = "command_failure_status"
 
-func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
+func commandFailureStatusPermissions(cmds commands.Config) *Permissions {
 	perms := permissions.New()
 	addEvent := func(event string) {
 		switch event {
@@ -24,7 +26,6 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 			perms.Set(PermissionIssues, PermissionWrite)
 		}
 	}
-	cmds := data.Triggers.Commands
 	if cmds.Slash.Enabled() {
 		for _, event := range FilterCommentEvents(cmds.Slash.Events) {
 			addEvent(event.EventName)
@@ -38,8 +39,7 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 	return perms
 }
 
-func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string, error) {
-	cmds := data.Triggers.Commands
+func commandFailureStatusCondition(jobs *JobManager, cmds commands.Config) (string, error) {
 	var matches []conditions.ConditionNode
 	if cmds.Slash.Enabled() {
 		match := BuildNotEquals(
@@ -49,7 +49,7 @@ func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string
 		if cmds.Slash.Centralized {
 			matches = append(matches, BuildAnd(BuildEventTypeEquals("workflow_dispatch"), match))
 		} else {
-			matches = append(matches, BuildAnd(commandFailureStatusNativeSlashEvents(data), match))
+			matches = append(matches, BuildAnd(commandFailureStatusNativeSlashEvents(cmds), match))
 		}
 	}
 	if cmds.Label.Enabled() {
@@ -78,9 +78,9 @@ func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string
 	return RenderCondition(condition), nil
 }
 
-func commandFailureStatusNativeSlashEvents(data *WorkflowData) conditions.ConditionNode {
+func commandFailureStatusNativeSlashEvents(cmds commands.Config) conditions.ConditionNode {
 	var events []conditions.ConditionNode
-	for _, event := range FilterCommentEvents(data.Triggers.Commands.Slash.Events) {
+	for _, event := range FilterCommentEvents(cmds.Slash.Events) {
 		eventCheck := conditions.ConditionNode(BuildEventTypeEquals(GetActualGitHubEventName(event.EventName)))
 		if event.IsIssueComment || event.IsPRComment {
 			issue := BuildPropertyAccess("github.event.issue")
@@ -103,12 +103,12 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 	if _, exists := data.Jobs[commandFailureStatusJob]; exists {
 		return errors.New("jobs.command_failure_status is reserved when on.status-comment is failure-only; rename the custom job")
 	}
-	condition, err := commandFailureStatusCondition(jobs, data)
+	condition, err := commandFailureStatusCondition(jobs, data.Triggers.Commands)
 	if err != nil {
 		return err
 	}
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: commandFailureStatusJob})
-	var environment string
+	var environment any
 	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
 		environment = activation.Environment
 	}
@@ -125,13 +125,13 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 
 func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placement stateJobPlacement, data *WorkflowData, condition string, needs []string) (*Job, error) {
 	var origins appTokenOrigins
-	perms := commandFailureStatusPermissions(data)
+	perms := commandFailureStatusPermissions(data.Triggers.Commands)
 	jobPerms := permissions.New()
 	jobPerms.Set(PermissionContents, PermissionRead)
 	if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 		jobPerms.Merge(perms)
 	}
-	steps := setup.steps
+	steps := setup.generatedSteps()
 	var mint []actions.Step
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		mint = refs.mint(&origins, commandFailureStatusJob, app, perms, appTokenMintOptions{
@@ -159,7 +159,7 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 	if cmds.Slash.Centralized {
 		step.SetEnv("GH_AW_FAILURE_STATUS_MATCHED_COMMAND", actions.Context("needs.pre_activation.outputs.matched_command"))
 	}
-	step.SetWith("github-token", actions.Literal(resolveActivationToken(data)))
+	step.SetWith("github-token", actions.Literal(resolveActivationToken(data.Triggers.ActivationCredentials)))
 	step.SetWith("script", actions.Literal(generateCommandFailureStatusScript()))
 	return &Job{
 		appTokens:        origins,
@@ -171,7 +171,7 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		Permissions:      jobPerms,
 		Environment:      placement.environment,
 		Needs:            needs,
-		steps:            jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(setup.stepSlots, jobsteps.Slot{Before: len(setup.steps), Steps: append(mint, step)})}),
+		steps:            generatedSteps(append(append(steps, mint...), step)),
 		setup:            setup.requirements,
 	}, nil
 }

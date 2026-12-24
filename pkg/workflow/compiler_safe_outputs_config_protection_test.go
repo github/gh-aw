@@ -89,7 +89,7 @@ Update changesets.
 	require.NoError(t, err)
 	assert.Contains(t, compiled, `\"protected_files_path_exclude\":[\"pyproject.toml\",\".changeset/*.md\",\"README.md\"]`)
 
-	generated, err := generateSafeOutputsConfig(data, compiler.standaloneSteps().protectedFileExclusions())
+	generated, err := generateSafeOutputsConfig(data, compiler.protectedFileExclusions())
 	require.NoError(t, err)
 	var mcpConfig map[string]map[string]any
 	require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))

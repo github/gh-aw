@@ -42,7 +42,7 @@ func decodeCodexBootstrap(t *testing.T, output string) map[string]any {
 
 func renderCodexMCPConfigForTest(t *testing.T, engine *CodexEngine, output *strings.Builder, tools map[string]any, mcpTools []string, data *WorkflowData) error {
 	t.Helper()
-	step, err := engine.renderConfigurationStep(engineSettings(data), mcpTools, false)
+	step, err := engine.renderConfigurationStep(workflowEngineSettings(data), mcpTools, false)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func TestCodexGitHubInferenceUsesDirectShellTools(t *testing.T) {
 				assert.Equal(t, !test.disableShell, features["shell_tool"])
 				assert.Equal(t, false, features["code_mode"])
 				assert.Equal(t, false, features["code_mode_only"])
-				assert.Equal(t, codexHome(data)+"/models.json", config["model_catalog_json"])
+				assert.Equal(t, codexHome(workflowEngineSettings(data))+"/models.json", config["model_catalog_json"])
 				assert.Contains(t, output.String(), "codex debug models --bundled |")
 				assert.Contains(t, output.String(), "--direct-tools")
 			} else {
@@ -356,7 +356,7 @@ func TestCodexHomeStaysWithinManagedTemporaryDirectory(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{Engine: &EngineConfig{Env: map[string]string{"CODEX_HOME": test.home}}}
-			assert.Equal(t, test.want, codexHome(data))
+			assert.Equal(t, test.want, codexHome(workflowEngineSettings(data)))
 		})
 	}
 }
@@ -541,11 +541,11 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 		{"Runtime model keeps default provider", "", "${{ inputs.model }}", true, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := compiler.standaloneSteps().validateCodexCompatibility(compiler.engineBinding, &WorkflowData{
+			err := validateCodexCompatibility(compiler.report.Warning, compiler.engineBinding, workflowEngineSettings(&WorkflowData{
 				Engine:  &EngineConfig{ID: "codex", LLMProvider: test.provider},
 				Model:   test.model,
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}},
-			})
+			}))
 			if test.wantErr == "" {
 				require.NoError(t, err)
 			} else {
@@ -555,19 +555,20 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 	}
 }
 
-func TestCodexCommandExpressionStaysInBootstrapAndPluginScripts(t *testing.T) {
+func TestCodexCommandExpressionBoundInBootstrapAndPluginSteps(t *testing.T) {
 	const command = "${{ inputs.codex_command }}"
 	engine := NewCodexEngine()
-	run := engineSettings(&WorkflowData{
+	run := workflowEngineSettings(&WorkflowData{
 		Engine:  &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub, Command: command},
 		Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	})
 	config, err := engine.renderConfigurationStep(run, nil, false)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(config.lines, "\n"), command+" debug models --bundled")
+	require.Contains(t, stepsToString(installation{config}.actions()), `"${GH_AW_LAUNCH_VALUE_0}" debug models --bundled`)
 	steps := engine.postConfigPluginInstallation(run).actions()
 	require.Len(t, steps, 1)
-	require.Contains(t, strings.Join(steps[0], "\n"), command+" plugin marketplace add")
+	require.Contains(t, strings.Join(steps[0], "\n"), `"${GH_AW_LAUNCH_VALUE_0}" plugin marketplace add`)
+	require.Contains(t, strings.Join(steps[0], "\n"), "GH_AW_LAUNCH_VALUE_0: "+command)
 }
 
 func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {

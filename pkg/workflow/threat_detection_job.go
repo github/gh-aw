@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	yamlparser "github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -13,7 +15,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	yamlparser "github.com/goccy/go-yaml"
 )
 
 // assembleDetectionJob creates a separate detection job that runs after the agent job.
@@ -37,11 +38,20 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	if err := engines.validateBundledDetectionEngine(data); err != nil {
 		return nil, err
 	}
-	checkouts, err := replayCheckouts(selected, c.workflowEnvForJobs(data))
+	checkouts, err := replayCheckouts(selected, c.workflowEnvForJobs(data.Env))
 	if err != nil {
 		return nil, err
 	}
 	detectionEngineID := engines.getThreatDetectionEngineID(data)
+	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
+	var detector preparedDetector
+	if engineEnabled {
+		engine, err := engines.getAgenticEngine(detectionEngineID)
+		if err != nil {
+			return nil, fmt.Errorf("resolving detection engine %q: %w", detectionEngineID, err)
+		}
+		detector = engines.newDetectionEngineRun(data, engine, c.pinServicesFor(engines))
+	}
 	needs := []string{string(constants.AgentJobName)}
 	if prompt.hasActivation {
 		needs = append(needs, string(constants.ActivationJobName))
@@ -74,7 +84,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		if model == "" || (!conditions.IsExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
 			return nil, fmt.Errorf("imported detection engine %q requires a provider-qualified model in safe-outputs.threat-detection.model or engine.models.default", detectionEngineID)
 		}
-		detectionData := engines.externalDetectorSetupData(data, detectionEngineID, c.pinServicesFor(engines))
+		detectionData := detector.setup
 		if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
 			return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
 		}
@@ -90,19 +100,19 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		traceSourceJob = constants.AgentJobName
 	}
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "detection", traceFrom: traceSourceJob})
-	steps := setup.steps
+	var steps []string
 	hasSetup := len(setup.stepSlots) > 0
 	slots := setup.preStepSlots()
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
 	if prompt.hasActivation {
-		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...))
+		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data.Triggers.YAML), c.getActionPin)...))
 	}
 
 	// Download agent output artifact to access output files (agent_output.json, patches).
 	// Use agent-downstream prefix since this job depends on the agent job.
-	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
 	slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...))
 	// Do not attribute the agent's usage to detection, even when its scan is skipped.
 	clear := actions.RunStep{Run: "rm -f /tmp/gh-aw/agent_usage.json"}
@@ -122,7 +132,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	slots = append(slots, generatedAt(len(steps), checkoutSteps...))
 
 	// Add all threat detection steps
-	detectionStepsContent, custom := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
+	detectionStepsContent, custom := c.assembleDetectionSteps(&slots, engines, data, detector, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs
@@ -151,8 +161,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		engineConfigBuilder.WriteByte('\n')
 		engineConfigBuilder.WriteString(envValue)
 	}
-	if ResolveEngineID(data) == detectionEngineID {
-		if agentConfig := getAgentConfig(data); agentConfig != nil {
+	if engineConfigID(data.Engine) == detectionEngineID {
+		if agentConfig := data.Sandbox.Agent; agentConfig != nil {
 			for _, targetName := range sliceutil.SortedKeys(agentConfig.Targets) {
 				target := agentConfig.Targets[targetName]
 				if target == nil {
@@ -187,7 +197,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 				"Detection engine configuration references built-in job '%s' in a detection-job needs expression. "+
 					"Built-in jobs are managed by the compiler and cannot be added as direct detection dependencies; "+
 					"this expression will silently evaluate to an empty string at runtime.", jobName)
-			c.settings.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+			c.settings.report.Warning(console.FormatWarningMessage(warningMsg))
 		} else if _, exists := data.Jobs[jobName]; exists {
 			needs = append(needs, jobName)
 			threatLog.Printf("Added custom job '%s' to detection needs because it's referenced in engine configuration", jobName)
@@ -197,9 +207,9 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// Determine runs-on: use threat detection override if set, otherwise ubuntu-latest.
 	// The detection job runs on a fresh runner separate from the agent job, so it does
 	// not need the same custom runner as safe-outputs.
-	runsOn := "runs-on: ubuntu-latest"
-	if data.SafeOutputs.ThreatDetection.RunsOn != "" {
-		runsOn = normalizeRunsOnSnippet(data.SafeOutputs.ThreatDetection.RunsOn)
+	runsOn := data.SafeOutputs.ThreatDetection.RunsOn
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = "ubuntu-latest"
 	}
 
 	// Detection job condition: always run whenever the agent job was not skipped,
@@ -239,8 +249,10 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	//   to mint a GitHub OIDC token for the token exchange. Without id-token: write,
 	//   ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are not set in the runner environment and the
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
-	detectionAuthData := c.detectorAuthRun(data, detectionEngineID)
-	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
+	detectionAuthData := detector.setup
+	if engineEnabled && data.SafeOutputs.ThreatDetection.Model == "" && isModelRoutingDynamic(workflowEngineSettings(data)) {
+		detectionAuthData = detectionAuthData.WithModel(inheritedDetectionModel(data, detectionEngineID))
+	}
 
 	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
 	if engineEnabled {
@@ -273,9 +285,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// and safe-output jobs so that environment-scoped secrets are accessible).
 	environment := data.Environment
 	if data.SafeOutputs.ThreatDetection.Environment != "" {
-		// ThreatDetectionConfig.Environment holds the raw environment name; normalize it to
-		// a YAML field so Job.Environment renders as "environment: <name>" not just "<name>".
-		environment = "environment: " + data.SafeOutputs.ThreatDetection.Environment
+		environment = data.SafeOutputs.ThreatDetection.Environment
 	}
 
 	job := &Job{
@@ -283,14 +293,14 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		Name:        string(constants.DetectionJobName),
 		Needs:       needs,
 		If:          jobCondition,
-		RunsOn:      c.indentYAMLLines(runsOn, "    "),
-		Environment: c.indentYAMLLines(environment, "    "),
+		RunsOn:      runsOn,
+		Environment: environment,
 		Permissions: perms,
 		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,
-		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
+		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data.Jobs),
 	}
 
 	if err := custom.fill(&job.steps); err != nil {

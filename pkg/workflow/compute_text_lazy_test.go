@@ -149,7 +149,6 @@ Create a report based on repository analysis.`
 }
 
 func TestDetectTextOutputUsage(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name          string
@@ -212,7 +211,7 @@ func TestDetectTextOutputUsage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.detectTextOutputUsage(tt.content)
+			result := detectTextOutputUsage(tt.content)
 			if result != tt.expectedUsage {
 				t.Errorf("detectTextOutputUsage() = %v, expected %v", result, tt.expectedUsage)
 			}
@@ -221,7 +220,6 @@ func TestDetectTextOutputUsage(t *testing.T) {
 }
 
 func TestHasContentContext(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name            string
@@ -423,7 +421,7 @@ func TestHasContentContext(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.hasContentContext(tt.frontmatter)
+			result := hasContentContext(tt.frontmatter)
 			if result != tt.expectedContext {
 				t.Errorf("hasContentContext() = %v, expected %v", result, tt.expectedContext)
 			}

@@ -175,7 +175,7 @@ func TestTokenBrokerGitHubExperimentalWarning(t *testing.T) {
 			data, _, _ := compileGitHubBrokerTest(t, tc.fields)
 			compiler := NewCompiler()
 			var output strings.Builder
-			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &output)
+			emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, data, &output)
 
 			if tc.enabled {
 				assert.Contains(t, output.String(), warning)
@@ -361,7 +361,7 @@ func TestTokenBrokerImportedSafeOutputsEnablesSlice(t *testing.T) {
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), tokenBrokerURLEnv)
 
 	var warningOut strings.Builder
-	compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &warningOut)
+	emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, data, &warningOut)
 	assert.Contains(t, warningOut.String(), "Using experimental feature: token-broker")
 }
 
@@ -384,9 +384,9 @@ func TestTokenBrokerGitHubStrictCopilotAndModelRouting(t *testing.T) {
 	require.NoError(t, baseline.err)
 	compiled := compileDefaultRoutingSource(t, routingRuntimeFixture("none", "sandbox:\n  agent:\n    runtime: cloud-hypervisor\ntools:\n  github:\n    toolsets: [repos]\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n"))
 	require.NoError(t, compiled.err)
-	assert.Equal(t, isModelRoutingImplicit(baseline.data), isModelRoutingImplicit(compiled.data))
-	assert.True(t, isModelRoutingImplicit(compiled.data))
-	assert.False(t, usesTokenBrokerInference(compiled.data))
+	assert.Equal(t, isModelRoutingImplicit(workflowEngineSettings(baseline.data)), isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
+	assert.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
+	assert.False(t, usesTokenBrokerInference(workflowEngineSettings(compiled.data)))
 	env := make(map[string]string)
 	NewCopilotEngine().addCopilotGitHubToolEnv(env, NewMainEngineRun(compiled.data))
 	assert.Equal(t, "${{ steps.github-mcp-app-token.outputs.token }}", env["GITHUB_MCP_SERVER_TOKEN"])

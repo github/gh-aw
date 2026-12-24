@@ -33,8 +33,7 @@ import (
 //
 //	extractAPITargetHost(workflowData, "OPENAI_BASE_URL")
 //	// Returns: "llm-router.internal.example.com"
-func extractAPITargetHost(input engineInput, envVar string) string {
-	workflowData := engineSettings(input)
+func extractAPITargetHost(workflowData *EngineRun, envVar string) string {
 	// Check if engine config and env are available
 	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Env == nil {
 		return ""
@@ -142,8 +141,7 @@ func extractAPITargetAuthHeader(workflowData *EngineRun, provider string) string
 	return target.AuthHeader
 }
 
-func extractAPITargetConfig(input engineInput, provider string) *AgentAPIProxyTargetConfig {
-	workflowData := engineSettings(input)
+func extractAPITargetConfig(workflowData *EngineRun, provider string) *AgentAPIProxyTargetConfig {
 	agent := getAgentConfig(workflowData)
 	if agent == nil || agent.Targets == nil {
 		return nil
@@ -207,21 +205,18 @@ func resolveCopilotAPITarget(workflowData *EngineRun, preserveProviderHTTP bool)
 // Note that this intentionally checks whether BYOK routing is configured, not whether
 // a literal hostname can be extracted. Literal host extraction is handled separately by
 // GetCopilotAPITarget().
-func isCopilotBYOKMode(input engineInput, sandboxEnabled bool) bool {
-	workflowData := engineSettings(input)
+func isCopilotBYOKMode(workflowData *EngineRun, sandboxEnabled bool) bool {
 	providerOverrideBYOK := resolveEngineLLMProvider(workflowData, LLMProviderGitHub) != LLMProviderGitHub && sandboxEnabled
 	return providerOverrideBYOK || engineEnvHasNonEmptyValue(workflowData, constants.CopilotProviderBaseURL)
 }
 
 // isCopilotCustomConfig returns true when Copilot is configured away from the default
 // GitHub-hosted setup via BYOK routing and/or explicit Copilot API target overrides.
-func isCopilotCustomConfig(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isCopilotCustomConfig(workflowData *EngineRun) bool {
 	return isCopilotBYOKMode(workflowData, runFirewallEnabled(workflowData)) || GetCopilotAPITarget(workflowData) != ""
 }
 
-func extractLiteralEngineEnvHost(input engineInput, envVar string) string {
-	workflowData := engineSettings(input)
+func extractLiteralEngineEnvHost(workflowData *EngineRun, envVar string) string {
 	env := getEngineEnvOverrides(workflowData)
 	if env == nil {
 		return ""
@@ -247,8 +242,11 @@ func extractLiteralEngineEnvHost(input engineInput, envVar string) string {
 //
 // The BYOK provider host is added first because it is the actual outbound destination for
 // Copilot CLI requests in BYOK mode. Duplicate hosts are removed.
-func GetCopilotAllowlistTargets(input engineInput) []string {
-	workflowData := engineSettings(input)
+func GetCopilotAllowlistTargets(input extensionSettings) []string {
+	return copilotAllowlistTargets(extensionRun(input))
+}
+
+func copilotAllowlistTargets(workflowData *EngineRun) []string {
 	var targets []string
 	seen := make(map[string]struct{})
 
@@ -292,8 +290,11 @@ const DefaultGeminiAPITarget = "generativelanguage.googleapis.com"
 //  2. Default: generativelanguage.googleapis.com (when engine is "gemini")
 //
 // Returns empty string if the engine is not Gemini and no custom GEMINI_API_BASE_URL is configured.
-func GetGeminiAPITarget(input engineInput, engineName string) string {
-	workflowData := engineSettings(input)
+func GetGeminiAPITarget(input extensionSettings, engineName string) string {
+	return geminiAPITarget(extensionRun(input), engineName)
+}
+
+func geminiAPITarget(workflowData *EngineRun, engineName string) string {
 	awfHelpersLog.Printf("Getting Gemini API target for engine: %s", engineName)
 	if engineName == string(constants.AgyEngine) {
 		if customTarget := extractAPITargetHost(workflowData, "GOOGLE_GEMINI_BASE_URL"); customTarget != "" {
@@ -325,20 +326,20 @@ func GetGeminiAPITarget(input engineInput, engineName string) string {
 // Resolution order (per engine):
 //   - engine.api-target (explicit GHES / enterprise override) takes precedence
 //   - Default public API hostname(s) for the engine
-func getEngineAPIHosts(data *WorkflowData, engine CodingAgentEngine) []string {
+func getEngineAPIHosts(data *EngineRun, engine CodingAgentEngine) []string {
 	if engine == nil {
 		return nil
 	}
 
 	// Explicit api-target overrides the engine-specific default for all engine types.
-	if data != nil && data.Engine != nil && data.Engine.APITarget != "" {
-		return []string{data.Engine.APITarget}
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().APITarget != "" {
+		return []string{data.EngineConfig().APITarget}
 	}
 
 	switch typedEngine := engine.(type) {
 	case *BehaviorDefinedEngine:
 		if typedEngine.behavior().SecretStrategy == behaviorSecretStrategyGeminiAPIKey {
-			return []string{GetGeminiAPITarget(data, engine.GetID())}
+			return []string{geminiAPITarget(data, engine.GetID())}
 		}
 		// Preserve unknown-host behavior for other strategies: declarative network
 		// defaults include installation/infrastructure hosts, not just inference.
@@ -353,12 +354,12 @@ func getEngineAPIHosts(data *WorkflowData, engine CodingAgentEngine) []string {
 			"api.individual.githubcopilot.com",
 		}
 	case *ClaudeEngine:
-		if NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(data)) == LLMProviderGitHub {
+		if NewClaudeEngine().ResolveLLMProvider(data) == LLMProviderGitHub {
 			return getEngineAPIHosts(data, NewCopilotEngine())
 		}
 		return []string{"api.anthropic.com"}
 	case *CodexEngine:
-		if NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) == LLMProviderGitHub {
+		if NewCodexEngine().ResolveLLMProvider(data) == LLMProviderGitHub {
 			return []string{
 				"api.enterprise.githubcopilot.com",
 				"api.githubcopilot.com",
@@ -373,7 +374,7 @@ func getEngineAPIHosts(data *WorkflowData, engine CodingAgentEngine) []string {
 	case *GeminiEngine:
 		return []string{DefaultGeminiAPITarget}
 	case *AgyEngine:
-		return []string{GetGeminiAPITarget(data, engine.GetID())}
+		return []string{geminiAPITarget(data, engine.GetID())}
 	default:
 		// Custom or unknown engine — no known API hosts without explicit api-target.
 		return nil

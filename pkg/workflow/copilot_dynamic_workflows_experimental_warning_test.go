@@ -40,7 +40,7 @@ func TestCopilotDynamicWorkflowsExperimentalWarning(t *testing.T) {
 				t.Run(map[bool]string{false: "single", true: "batch"}[batchMode], func(t *testing.T) {
 					compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 					var output bytes.Buffer
-					compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(tt.data, &output)
+					emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, tt.data, &output)
 
 					if tt.expect {
 						assert.Equal(t, 1, compiler.BatchReport().WarningCount)

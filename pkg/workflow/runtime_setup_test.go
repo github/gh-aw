@@ -561,9 +561,9 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				t.Setenv("GH_HOST", "github.example.com")
 				resolver.MarkFailedForTesting(formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion), errors.New("missing version"))
 			}
-			data := &WorkflowData{}
+			document := &WorkflowDocument{}
 			if tt.nilData {
-				data = nil
+				document = nil
 			}
 			var failures []pinFailure
 			pins := actionPinServices{actionReferences: actionReferences{allowRefs: tt.allowRefs,
@@ -577,7 +577,7 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 				Runtime: runtime,
 				Version: "3.12",
-			}}, data, pins)
+			}}, document, pins)
 			require.Len(t, steps, 1)
 
 			wantPin := getActionPin(runtime.ActionRepo)
@@ -611,6 +611,35 @@ func TestCompilerGenerateRuntimeSetupStepsUsesCachedCustomAction(t *testing.T) {
 	require.Contains(t, steps[0], "        uses: "+formatActionReference(repo, sha, "v9"))
 }
 
+func TestImportedDetectorRuntimeUsesWorkflowPin(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	compiler := NewCompiler()
+	compiler.gitRoot = t.TempDir()
+	writeAWJSON(t, compiler.gitRoot, `{"action_pins":{"custom/setup-node@v7":"mirror/setup-node@v7.2.0"}}`)
+	compiler.configureGHESCompatibility()
+	require.True(t, compiler.GetSharedActionCache().Set("mirror/setup-node", "v7.2.0", sha))
+	compiler.actionResolver = actioncache.NewOfflineActionResolver(compiler.GetSharedActionCache())
+	c := withTestJobs(compiler)
+	def := &EngineDefinition{ID: "setup-test", DetectionEngine: "setup-test", Behaviors: &EngineBehaviorDefinition{
+		SecretStrategy: behaviorSecretStrategyUniversalLLMConsumer,
+		Execution:      &EngineExecutionDefinition{CommandName: "node", StepName: "Execute test", ModelEnvVarName: "MODEL"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	c.engines.engineCatalog.Register(def)
+	require.NoError(t, c.engines.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine:   &EngineConfig{ID: "copilot"},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24"}}},
+		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {
+			Runtimes: map[string]runtimes.Entry{"node": {Version: "22", ActionRepo: "custom/setup-node", ActionVersion: "v7"}},
+		}},
+	}
+	setup := strings.Join(c.testDetectorInstall(c.engines, data, def.ID), "")
+	require.Contains(t, setup, `node-version: "22"`)
+	require.Contains(t, setup, "uses: mirror/setup-node@"+sha)
+}
+
 func TestNodeSetupSteps_RepositoryRedirect(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	c := NewCompiler()
@@ -625,7 +654,7 @@ func TestNodeSetupSteps_RepositoryRedirect(t *testing.T) {
 	applyRuntimeOverrides(data.Runtimes.Merged, requirements)
 	steps := c.GenerateRuntimeSetupSteps([]RuntimeRequirement{*requirements["node"]}, data)
 	require.NotEmpty(t, steps)
-	for _, step := range []GitHubActionStep{steps[0], generateNodeJsSetupStepForWorkflowWithPins(data, c.pinServices())} {
+	for _, step := range []GitHubActionStep{steps[0], generateNodeJsSetupStepForWorkflowWithPins(c.pinServices().settings(data), c.pinServices())} {
 		require.Contains(t, strings.Join(step, "\n"), "uses: mirror/setup-node@"+sha)
 	}
 }
@@ -639,36 +668,36 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 		generate func(*WorkflowData, actionPinServices) GitHubActionStep
 	}{
 		{name: "workflow setup for detection and evals", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
+			return generateNodeJsSetupStepForWorkflowWithPins(pins.settings(data), pins)
 		}},
 		{name: "default setup", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			return generateNodeJsSetupStepWithPins(data, pins)
+			return generateNodeJsSetupStepWithPins(pins.settings(data), pins)
 		}},
 		{name: "npm engine installation", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "22"}}
-			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins).actions()
+			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", pins.settings(data), true, pins).actions()
 			require.NotEmpty(t, steps)
 			assert.Contains(t, steps[0], "          node-version: \"22\"")
 			return steps[0]
 		}},
 		{name: "existing installation step", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			step := rewriteNodeSetupStep(nodeInstallation(nil, actionPinServices{}), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
+			step := rewriteNodeSetupStep(nodeInstallation(nil, actionPinServices{}), resolveNodeSetupActionRefWithPins(pins.settings(data), pins), resolveNodeSetupVersion(workflowEngineSettings(data)))
 			return installation{step}.actions()[0]
 		}},
 		{name: "runtime action override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo}}
-			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
+			return generateNodeJsSetupStepForWorkflowWithPins(pins.settings(data), pins)
 		}},
 		{name: "runtime action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}
-			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
+			return generateNodeJsSetupStepForWorkflowWithPins(pins.settings(data), pins)
 		}},
 		{name: "runtime setup action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			requirements := map[string]*RuntimeRequirement{
 				"node": {Runtime: findRuntimeByID("node"), Version: "22"},
 			}
 			applyRuntimeOverrides(map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}, requirements)
-			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{*requirements["node"]}, data, pins)
+			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{*requirements["node"]}, &data.Document, pins)
 			require.NotEmpty(t, steps)
 			return steps[0]
 		}},
@@ -1166,7 +1195,7 @@ func TestGenerateRuntimeSetupStepsWithIfCondition(t *testing.T) {
 func TestIsCustomImageRunner(t *testing.T) {
 	tests := []struct {
 		name     string
-		runsOn   string
+		runsOn   any
 		expected bool
 	}{
 		{
@@ -1176,57 +1205,57 @@ func TestIsCustomImageRunner(t *testing.T) {
 		},
 		{
 			name:     "ubuntu-latest is standard",
-			runsOn:   "runs-on: ubuntu-latest",
+			runsOn:   "ubuntu-latest",
 			expected: false,
 		},
 		{
 			name:     "ubuntu-22.04 is standard",
-			runsOn:   "runs-on: ubuntu-22.04",
+			runsOn:   "ubuntu-22.04",
 			expected: false,
 		},
 		{
 			name:     "ubuntu-24.04 is standard",
-			runsOn:   "runs-on: ubuntu-24.04",
+			runsOn:   "ubuntu-24.04",
 			expected: false,
 		},
 		{
 			name:     "ubuntu-slim is standard",
-			runsOn:   "runs-on: ubuntu-slim",
+			runsOn:   "ubuntu-slim",
 			expected: false,
 		},
 		{
 			name:     "ubuntu prefix case-insensitive",
-			runsOn:   "runs-on: Ubuntu-latest",
+			runsOn:   "Ubuntu-latest",
 			expected: false,
 		},
 		{
 			name:     "windows-latest is standard",
-			runsOn:   "runs-on: windows-latest",
+			runsOn:   "windows-latest",
 			expected: false,
 		},
 		{
 			name:     "windows-2022 is standard",
-			runsOn:   "runs-on: windows-2022",
+			runsOn:   "windows-2022",
 			expected: false,
 		},
 		{
 			name:     "self-hosted is custom",
-			runsOn:   "runs-on: self-hosted",
+			runsOn:   "self-hosted",
 			expected: true,
 		},
 		{
 			name:     "custom label is custom",
-			runsOn:   "runs-on: my-company-runner",
+			runsOn:   "my-company-runner",
 			expected: true,
 		},
 		{
 			name:     "array form is custom",
-			runsOn:   "runs-on:\n- self-hosted\n- linux\n",
+			runsOn:   []any{"self-hosted", "linux"},
 			expected: true,
 		},
 		{
 			name:     "object form (group/labels) is custom",
-			runsOn:   "runs-on:\n  group: larger-runners\n  labels:\n  - ubuntu-latest-8-cores\n",
+			runsOn:   map[string]any{"group": "larger-runners", "labels": []any{"ubuntu-latest-8-cores"}},
 			expected: true,
 		},
 	}
@@ -1244,20 +1273,20 @@ func TestIsCustomImageRunner(t *testing.T) {
 func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 	tests := []struct {
 		name        string
-		runsOn      string
+		runsOn      any
 		customSteps string
 		expectNode  bool
 		description string
 	}{
 		{
 			name:        "custom runner adds node requirement",
-			runsOn:      "runs-on: self-hosted",
+			runsOn:      "self-hosted",
 			expectNode:  true,
 			description: "self-hosted runner should trigger Node.js setup",
 		},
 		{
 			name:        "standard ubuntu runner does not add node",
-			runsOn:      "runs-on: ubuntu-latest",
+			runsOn:      "ubuntu-latest",
 			expectNode:  false,
 			description: "ubuntu-latest has Node.js pre-installed, no setup needed",
 		},
@@ -1269,20 +1298,20 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 		},
 		{
 			name:        "custom label runner adds node requirement",
-			runsOn:      "runs-on: enterprise-runner",
+			runsOn:      "enterprise-runner",
 			expectNode:  true,
 			description: "custom enterprise runner should trigger Node.js setup",
 		},
 		{
 			name:        "custom runner with existing npm step does not duplicate node",
-			runsOn:      "runs-on: self-hosted",
+			runsOn:      "self-hosted",
 			customSteps: "- name: Install\n  run: npm install\n",
 			expectNode:  true,
 			description: "node requirement from both npm command and custom runner — single entry expected",
 		},
 		{
 			name:        "array runs-on adds node requirement",
-			runsOn:      "runs-on:\n- self-hosted\n- linux\n",
+			runsOn:      []any{"self-hosted", "linux"},
 			expectNode:  true,
 			description: "array form runner should trigger Node.js setup",
 		},
@@ -1323,7 +1352,7 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 
 func TestDetectRuntimeRequirements_CustomDriverAddsNode24(t *testing.T) {
 	data := &WorkflowData{
-		RunsOn: "runs-on: ubuntu-latest",
+		RunsOn: "ubuntu-latest",
 		Engine: &EngineConfig{
 			ID:            "copilot",
 			HarnessScript: "custom_harness.cjs",
@@ -1347,7 +1376,7 @@ func TestDetectRuntimeRequirements_CustomDriverAddsNode24(t *testing.T) {
 
 func TestDetectRuntimeRequirements_CustomDriverDoesNotAddNodeForNonCopilotEngine(t *testing.T) {
 	data := &WorkflowData{
-		RunsOn: "runs-on: ubuntu-latest",
+		RunsOn: "ubuntu-latest",
 		Engine: &EngineConfig{
 			ID:            "claude",
 			HarnessScript: "custom_harness.cjs",
@@ -1377,7 +1406,7 @@ func TestDetectRuntimeRequirements_TypeScriptSDKDriverAddsNode24(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				RunsOn: "runs-on: ubuntu-latest",
+				RunsOn: "ubuntu-latest",
 				Engine: &EngineConfig{
 					CopilotSDK: true,
 					Driver:     tt.driver,
@@ -1406,7 +1435,7 @@ func TestDetectRuntimeRequirements_TypeScriptSDKDriverAddsNode24(t *testing.T) {
 // since the user manages the toolchain via engine.command.
 func TestDetectRuntimeRequirements_TypeScriptSDKCommandDoesNotAddNode24(t *testing.T) {
 	data := &WorkflowData{
-		RunsOn: "runs-on: ubuntu-latest",
+		RunsOn: "ubuntu-latest",
 		Engine: &EngineConfig{
 			CopilotSDK: true,
 			Command:    "ts-node driver.ts",

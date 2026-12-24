@@ -1,16 +1,8 @@
 package workflow
 
 import (
-	"strings"
-
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-
-	"github.com/goccy/go-yaml"
 )
-
-var runsOnSnippetLog = logger.New("workflow:runs_on_snippet")
 
 // FormatRunsOn serialises a RunsOnValue to a YAML-compatible string that can
 // be inlined directly after "runs-on: " in a generated workflow.
@@ -25,56 +17,4 @@ var runsOnSnippetLog = logger.New("workflow:runs_on_snippet")
 // defence-in-depth against YAML injection.
 func FormatRunsOn(runsOn RunsOnValue, defaultRunsOn string) string {
 	return workflowyaml.FormatRunsOn(runsOn, defaultRunsOn)
-}
-
-func renderRunsOnSnippet(value any) string { return model.RenderRunsOnSnippet(value) }
-
-func normalizeRunsOnSnippet(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
-	}
-
-	snippet := value
-	if !strings.HasPrefix(snippet, "runs-on:") {
-		snippet = "runs-on: " + snippet
-	}
-
-	var snippetMap map[string]any
-	if err := yaml.Unmarshal([]byte(snippet), &snippetMap); err == nil {
-		if runsOnValue, ok := snippetMap["runs-on"]; ok {
-			if rendered := renderRunsOnSnippet(runsOnValue); rendered != "" {
-				return rendered
-			}
-		}
-	} else {
-		runsOnSnippetLog.Printf("Could not parse runs-on snippet as YAML map, using raw form: %v", err)
-	}
-	return ensureRunsOnContinuationIndent(snippet)
-}
-
-// parseRunsOnSnippetValue decodes the YAML value inside a rendered "runs-on: ..." snippet.
-func parseRunsOnSnippetValue(runsOn string) any {
-	if strings.TrimSpace(runsOn) == "" {
-		return nil
-	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(runsOn), &parsed); err != nil {
-		return nil
-	}
-	return parsed["runs-on"]
-}
-
-func ensureRunsOnContinuationIndent(snippet string) string {
-	lines := strings.Split(snippet, "\n")
-	if len(lines) <= 1 {
-		return snippet
-	}
-	for i := 1; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == "" || strings.HasPrefix(lines[i], " ") {
-			continue
-		}
-		lines[i] = "  " + lines[i]
-	}
-	return strings.Join(lines, "\n")
 }

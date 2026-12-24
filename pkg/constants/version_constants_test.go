@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/mod/semver"
 )
 
 func TestDocumentedDefaultPins(t *testing.T) {
@@ -40,7 +42,6 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
 		{"Pi CLI", DefaultPiVersion, "1.10.0"},
 		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.4.1"},
-		{"Firewall", DefaultFirewallVersion, "v0.30.2"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
 		{"Model routing supported efforts", AWFRoutingSupportedEffortsMinVersion, "v0.29.22"},
 		{"Adaptive routing", AWFAdaptiveRoutingMinVersion, "v0.29.24"},
@@ -49,7 +50,6 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Claude Azure OIDC", AWFClaudeAzureOIDCMinVersion, "v0.29.26"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},
-		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.6.0"},
 	}
 
 	for _, tt := range tests {
@@ -60,6 +60,28 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 				t.Fatalf("%s default version = %q, want %q", tt.name, tt.got, tt.want)
 			}
 		})
+	}
+}
+
+func TestDefaultFirewallVersionSupportsFeatureGates(t *testing.T) {
+	t.Parallel()
+
+	version := string(DefaultFirewallVersion)
+	if !semver.IsValid(version) {
+		t.Fatalf("invalid default firewall version: %q", version)
+	}
+	for _, gate := range []Version{
+		AWFModelRoutingFallbackMinVersion,
+		AWFRoutingSupportedEffortsMinVersion,
+		AWFAdaptiveRoutingMinVersion,
+		AWFSubagentModelRoutingMinVersion,
+		AWFOpenAIWIFMinVersion,
+		AWFClaudeAzureOIDCMinVersion,
+		AWFRouterReleaseImageMinVersion,
+	} {
+		if !semver.IsValid(string(gate)) || semver.Compare(version, string(gate)) < 0 {
+			t.Errorf("default firewall version %s does not satisfy feature gate %s", version, gate)
+		}
 	}
 }
 

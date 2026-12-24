@@ -66,15 +66,14 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 }
 
 func configureCodexDetection(opts *detectorSettings, data *WorkflowData) {
-	run := agentrun.NewDetection(data, *opts)
+	run := agentrun.DetectionSettings(data, *opts)
 	if run.EngineConfig().LLMProvider == "" &&
 		(isOpenAIWIFWithAWF(run) || isAzureOIDCWithAWF(run) || NewCodexEngine().ResolveLLMProvider(run) != LLMProviderGitHub) {
 		opts.EngineConfig.LLMProvider = LLMProviderOpenAI
 	}
 }
 
-func codexDaybreakBlueEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
+func codexDaybreakBlueEnabled(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().ID != "codex" {
 		return false
 	}
@@ -148,27 +147,23 @@ func (e *CodexEngine) secretValidationConfig(run *EngineRun) EngineSecretValidat
 	}
 }
 
-func codexSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
-	workflowData := engineSettings(input)
+func codexSkipsStaticSecret(provider LLMProvider, workflowData *EngineRun) bool {
 	return isCodexAzureOIDC(workflowData) || isCodexOpenAIWIF(workflowData) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
 // Entra token exchange is owned by the AWF sidecar, never by the Codex process.
-func isCodexAzureOIDC(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isCodexAzureOIDC(workflowData *EngineRun) bool {
 	return isAzureOIDCWithAWF(workflowData) &&
 		NewCodexEngine().ResolveLLMProvider(workflowData) == LLMProviderOpenAI
 }
 
-func isCodexOpenAIWIF(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isCodexOpenAIWIF(workflowData *EngineRun) bool {
 	return isOpenAIWIFWithAWF(workflowData) &&
 		NewCodexEngine().ResolveLLMProvider(workflowData) == LLMProviderOpenAI
 }
 
-func codexOIDCAuthMode(input engineInput) string {
-	workflowData := engineSettings(input)
+func codexOIDCAuthMode(workflowData *EngineRun) string {
 	if isCodexAzureOIDC(workflowData) {
 		return "azure"
 	}
@@ -200,7 +195,7 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		true,
 		pins,
 	)
-	if isCloudHypervisorRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) {
 		npmSteps = append(npmSteps, generateCodexMicroVMCLIInstallStep(workflowData))
 	}
 
@@ -232,7 +227,7 @@ func codexPluginMarketplaceName(index int) string {
 
 // GetPluginInstallationSteps checks out plugins before pre-agent steps.
 func (e *CodexEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
+	return e.getPluginInstallationSteps(workflowEngineSettings(workflowData), actionPinServices{}).actions()
 }
 
 func (e *CodexEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
@@ -242,14 +237,15 @@ func (e *CodexEngine) getPluginInstallationSteps(workflowData *EngineRun, pins a
 // GetPostConfigPluginInstallationSteps registers plugins in the execution home without
 // allowing subsequent configuration generation to overwrite their marketplace state.
 func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.postConfigPluginInstallation(engineSettings(workflowData)).actions()
+	return e.postConfigPluginInstallation(workflowEngineSettings(workflowData)).actions()
 }
 
 func (e *CodexEngine) postConfigPluginInstallation(workflowData *EngineRun) installation {
 	if workflowData == nil {
 		return nil
 	}
-	commandName := e.codexCommandName(workflowData)
+	var values launchValues
+	commandName := simpleLaunchArgs(e.codexCommandName(workflowData), values.bind)
 	var steps installation
 	for index, ref := range workflowData.Plugins().References {
 		parsed := parseSkillRefSpec(ref.Plugin)
@@ -272,7 +268,8 @@ func (e *CodexEngine) postConfigPluginInstallation(workflowData *EngineRun) inst
 			fmt.Sprintf(`%s plugin add "$PLUGIN_NAME@%s"`, commandName, marketplaceName),
 			pluginInstallationRecordCommand(parsed, repository, pluginCheckoutSubpath(parsed, index)),
 		}, "\n")
-		steps = append(steps, installCommandStep("Install agent plugin "+parsed.repoPath, installCommand, map[string]string{"CODEX_HOME": codexHome(workflowData)}))
+		env := map[string]string{"CODEX_HOME": codexHome(workflowData)}
+		steps = append(steps, installCommandStep("Install agent plugin "+parsed.repoPath, values.finish(installCommand, env), env))
 	}
 	return steps
 }
@@ -312,6 +309,7 @@ func (e *CodexEngine) GetExecutionSteps(workflowData *EngineRun, logFile string)
 }
 
 func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = newLaunchValues(workflowData)
 	modelConfigured := workflowData.Model() != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
@@ -323,6 +321,7 @@ func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, 
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
 	return engineExecution{
+		values:  pins.launch,
 		header:  executionHeader(workflowData, "Execute Codex CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
@@ -340,8 +339,7 @@ func (e *CodexEngine) codexModelEnvVar(workflowData *EngineRun) string {
 	}
 }
 
-func (e *CodexEngine) codexCommandName(input engineInput) string {
-	workflowData := engineSettings(input)
+func (e *CodexEngine) codexCommandName(workflowData *EngineRun) string {
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		codexEngineLog.Printf("Using custom command: %s", workflowData.EngineConfig().Command)
 		return workflowData.EngineConfig().Command
@@ -421,7 +419,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 		if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
 			codexCommandWithSetup = fmt.Sprintf("%s && %s", microVMCLIPath, codexCommandWithSetup)
 		}
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			codexCommandWithSetup = fmt.Sprintf("%s && %s", mcpCLIPath, codexCommandWithSetup)
 		}
 		if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
@@ -435,10 +433,11 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 			UsesTTY:            false,
 			AllowedDomains:     e.codexAllowedDomains(workflowData, pins),
 			PathSetup:          "mkdir -p \"$CODEX_HOME/logs\" && touch " + AgentStepSummaryPath,
-			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
+			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
 			actionPins:         pins,
 		})
 	}
+	codexCommand = simpleLaunchArgs(codexCommand, pins.launch.bind)
 	if harnessScriptName != "" {
 		return fmt.Sprintf(`set -o pipefail
 printf '%%s' "$(date +%%s%%3N)" > %s
@@ -481,7 +480,7 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *EngineRun, firewallEn
 		"GH_AW_LLM_PROVIDER":           string(provider),
 		"GH_AW_MCP_CONFIG":             constants.CodexMcpConfigTomlPath,
 		"GH_AW_PROMPT":                 constants.AwPromptsFile,
-		"GH_AW_TIMEOUT_MINUTES":        resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES":        resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"GITHUB_AW":                    "true",
 		"GITHUB_PERSONAL_ACCESS_TOKEN": resolvedGitHubToken,
 		"GITHUB_STEP_SUMMARY":          AgentStepSummaryPath,
@@ -561,7 +560,7 @@ func (e *CodexEngine) executionBindings(data *EngineRun, _ actionPinServices) ma
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *CodexEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(engineSettings(workflowData), codexEngineLog)
+	return defaultGetSquidLogsSteps(workflowEngineSettings(workflowData), codexEngineLog)
 }
 
 // RenderMCPConfig is implemented in codex_mcp.go

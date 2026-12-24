@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 func TestHasGitHubOIDCAuthInTools(t *testing.T) {
@@ -239,7 +240,7 @@ func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 	}
 	compiler := withTestJobs(&Compiler{resolver: resolver{operation: operation{buildSettings: buildSettings{trialMode: true, trialLogicalRepoSlug: "owner/side-repo"}}}})
 
-	assert.Equal(t, `""`, compiler.buildMainJobEnv(workflowData)["GH_AW_TARGET_REPO_SLUG"])
+	assert.Equal(t, `""`, buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), workflowData)["GH_AW_TARGET_REPO_SLUG"])
 
 	envVars := collectMCPEnvironmentVariables(tools, []string{"safe-outputs"}, workflowData, false, compiler.settings.effectiveTrial())
 	assert.Equal(t, "owner/side-repo", envVars["GH_AW_TARGET_REPO_SLUG"])

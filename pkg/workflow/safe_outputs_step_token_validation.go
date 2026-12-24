@@ -48,12 +48,12 @@ func stepMintingHint(jobName string, stepID string) string {
 // available inside the job that produced them, so an undeclared reference compiles to an
 // empty value at runtime (and fails actionlint). Reporting this at compile time points
 // authors at the `pre-steps` hook of the job that needs the minting step.
-func (jm *JobManager) validateSafeOutputStepTokenReferences(data *WorkflowData) error {
-	if data == nil || data.SafeOutputs == nil {
+func (jm *JobManager) validateSafeOutputStepTokenReferences(outputs *SafeOutputsConfig) error {
+	if outputs == nil {
 		return nil
 	}
 
-	ids := collectSafeOutputStepTokenIDs(data.SafeOutputs)
+	ids := collectSafeOutputStepTokenIDs(outputs)
 	if len(ids) == 0 {
 		return nil
 	}
@@ -81,11 +81,11 @@ func (jm *JobManager) validateSafeOutputStepTokenReferences(data *WorkflowData) 
 				continue
 			}
 			field := "safe-outputs.github-token"
-			if data.SafeOutputs.Mentions != nil &&
-				strings.Contains(data.SafeOutputs.Mentions.GitHubToken, "steps."+stepID+".outputs.") {
+			if outputs.Mentions != nil &&
+				strings.Contains(outputs.Mentions.GitHubToken, "steps."+stepID+".outputs.") {
 				field = "safe-outputs.mentions.github-token"
 			}
-			if pr := data.SafeOutputs.CreatePullRequests; pr != nil && pr.Review != nil &&
+			if pr := outputs.CreatePullRequests; pr != nil && pr.Review != nil &&
 				strings.Contains(pr.Review.GitHubToken, "steps."+stepID+".outputs.") {
 				field = "safe-outputs.create-pull-request.review.github-token"
 			}

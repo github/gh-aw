@@ -24,8 +24,7 @@ func connectorAzureMount(secret string) string {
 	return mountRoot + secret
 }
 
-func connectorAzureReaderSecrets(input engineInput) []string {
-	data := engineSettings(input)
+func connectorAzureReaderSecrets(data *EngineRun) []string {
 	if data == nil {
 		return nil
 	}
@@ -238,7 +237,7 @@ func (routes connectorRoutes) validateConnectorAzureBrokerRunners(jobs *JobManag
 			continue
 		}
 		job, ok := jobs.GetJob(phase.job)
-		if ok && strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" {
+		if ok && isWindowsWSLRunner(job.RunsOn) {
 			return fmt.Errorf("connector Azure OIDC %s requires a non-Windows runner; Windows WSL broker lifecycle is not supported", phase.name)
 		}
 	}
@@ -248,15 +247,15 @@ func (routes connectorRoutes) validateConnectorAzureBrokerRunners(jobs *JobManag
 func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	errHost := errors.New("connector Azure OIDC readers require a built-in sandboxed engine, standard AWF docker runtime and trusted MCP gateway (no custom host access)")
 	engine := data.Engine
-	if isArcDindTopology(data) {
+	if data.Runner.IsArcDind() {
 		return errors.New("connector Azure OIDC readers require privileged local Docker; remove runner.topology: arc-dind")
 	}
-	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, ResolveEngineID(data)) ||
+	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, engineConfigID(data.Engine)) ||
 		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) ||
-		data.Container != "" || data.Services != "" || enclavesEnabled(data) {
+		data.Container != nil || data.Services != nil || data.Enclaves.Enabled() {
 		return errHost
 	}
-	if len(data.AgentStepSections()) > 0 || hasSecretMaskingSteps(data) {
+	if len(data.AgentStepSections()) > 0 || len(data.SecretMasking.Steps) > 0 {
 		return errors.New("connector Azure OIDC readers cannot grant job credentials to authored runner steps")
 	}
 	if engine != nil && len(engine.Env) != 0 {
@@ -270,7 +269,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	if data.MCPScripts.Enabled() {
 		return errors.New("connector Azure OIDC readers cannot share a job with mcp-scripts")
 	}
-	firewall := getFirewallConfig(data)
+	firewall := effectiveFirewallConfig(data.Sandbox, data.Network)
 	version := string(constants.DefaultFirewallVersion)
 	if firewall != nil && firewall.Version != "" {
 		version = firewall.Version
@@ -284,7 +283,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	if firewall != nil && len(firewall.Args) > 0 {
 		return errHost
 	}
-	if agent := getAgentConfig(data); agent != nil &&
+	if agent := data.Sandbox.Agent; agent != nil &&
 		((agent.ID != "" && agent.ID != "awf") || (agent.Runtime != "" && agent.Runtime != AgentRuntimeDocker) ||
 			agent.Command != "" || len(agent.Args)+len(agent.Env)+len(agent.Mounts)+len(agent.Images)+len(agent.AllowHostPorts) != 0) {
 		return errHost

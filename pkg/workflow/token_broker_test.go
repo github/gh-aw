@@ -36,7 +36,7 @@ func TestTokenBrokerExperimentalWarning(t *testing.T) {
 					enabled := tc.request || tc.task
 					compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 					var output bytes.Buffer
-					compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{
+					emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, &WorkflowData{
 						TokenBroker: tokenbroker.Resolved{
 							CopilotRequest: tc.request,
 							CopilotTask:    tc.task,
@@ -93,8 +93,8 @@ func TestTokenBrokerHelperPaths(t *testing.T) {
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
 	}
 	for _, steps := range [][]actions.Step{
-		compiler.jobRefs().buildTokenBrokerRequestStep(data, ""),
-		compiler.jobRefs().buildTokenBrokerInvalidationStep(data),
+		compiler.jobRefs().buildTokenBrokerRequestStep(workflowEngineSettings(data), ""),
+		compiler.jobRefs().buildTokenBrokerInvalidationStep(workflowEngineSettings(data)),
 		compiler.jobRefs().buildGitHubBrokerTokenStep("broker-token"),
 	} {
 		script := workflowyaml.SharedSteps(steps...)
@@ -199,7 +199,7 @@ func TestTokenBrokerBootstrapExcluded(t *testing.T) {
 			assert.Contains(t, env, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 		})
 	}
-	disabledEnv := ComputeAWFExcludeEnvVarNames(&WorkflowData{}, nil)
+	disabledEnv := ComputeAWFExcludeEnvVarNamesForRun(&EngineRun{}, nil)
 	assert.NotContains(t, disabledEnv, tokenBrokerURLEnv)
 	assert.Contains(t, disabledEnv, "ACTIONS_ID_TOKEN_REQUEST_URL")
 	assert.Contains(t, disabledEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
@@ -259,8 +259,8 @@ func TestTokenBrokerTaskOnly(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\nengine: claude\ntoken-broker:\n  copilot-task: true\nsafe-outputs:\n  threat-detection: false\n" + handler + "---\nTest task."
 			data, err := compiler.ParseWorkflowString(source, "broker.md")
 			require.NoError(t, err)
-			assert.False(t, usesTokenBrokerInference(data))
-			assert.True(t, usesTokenBrokerTasks(data))
+			assert.False(t, usesTokenBrokerInference(workflowEngineSettings(data)))
+			assert.True(t, usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs))
 			output, err := compiler.CompileToYAML(data, "broker.md")
 			require.NoError(t, err)
 			assert.Contains(t, output, tokenBrokerURLEnv+": "+tokenBrokerURLExpression)
@@ -344,7 +344,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 			AssignToAgent: &AssignToAgentConfig{},
 		},
 	}
-	require.True(t, usesTokenBrokerTasks(data))
+	require.True(t, usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs))
 	assert.NotEqual(t, tokenBrokerCopilotRequestOutput, compiler.buildEvalsDecisionData(data).APIKey())
 	assert.NotNil(t, data.SafeOutputs)
 	job, err := compiler.buildEvalsJob(data)
@@ -380,7 +380,6 @@ func TestTokenBrokerStrictDefault(t *testing.T) {
 }
 
 func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
-	compiler := NewCompiler()
 	data := &WorkflowData{
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
@@ -388,9 +387,9 @@ func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
 		}},
 		Engine: &EngineConfig{ID: "copilot"},
 	}
-	require.ErrorIs(t, compiler.standaloneSteps().validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
+	require.ErrorIs(t, validateTokenBrokerInference(workflowEngineSettings(data)), errTokenBrokerInferenceRequiresRenewal)
 	data.TokenBroker.CopilotRequest = false
-	require.NoError(t, compiler.standaloneSteps().validateTokenBrokerInference(data))
+	require.NoError(t, validateTokenBrokerInference(workflowEngineSettings(data)))
 }
 
 func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
@@ -400,7 +399,7 @@ func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
 			"COPILOT_PROVIDER_BASE_URL": "https://provider.invalid",
 		}},
 	}
-	assert.False(t, usesTokenBrokerInference(data))
+	assert.False(t, usesTokenBrokerInference(workflowEngineSettings(data)))
 	steps := NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(data), "broker.log")
 	assert.NotContains(t, strings.Join(steps[0], "\n"), tokenBrokerURLEnv+":")
 }
@@ -413,7 +412,7 @@ func TestTokenBrokerRejectsLegacyInferenceFallback(t *testing.T) {
 			tokenBrokerURLEnv:      "https://not-runtime.invalid",
 		}},
 	}
-	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "renewable credential provider")
+	require.ErrorContains(t, validateTokenBrokerInference(workflowEngineSettings(data)), "renewable credential provider")
 }
 
 func TestTokenBrokerWithoutTaskConsumer(t *testing.T) {
@@ -535,7 +534,7 @@ func TestTokenBrokerRejectsCopilotFallback(t *testing.T) {
 			ID: "claude", FallbackModels: []string{"copilot/claude-sonnet-4.5"},
 		},
 	}
-	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "main agent job")
+	require.ErrorContains(t, validateTokenBrokerInference(workflowEngineSettings(data)), "main agent job")
 }
 
 func TestTokenBrokerDoesNotReplaceNonGitHubCopilotProvider(t *testing.T) {
@@ -558,9 +557,9 @@ func TestTokenBrokerRequestRejectsCopilotRequestsPermission(t *testing.T) {
 	}
 	permissions := tokenperms.New()
 	permissions.Set(PermissionCopilotRequests, PermissionWrite)
-	require.ErrorIs(t, validateTokenBrokerRequestPermissions(data, permissions), errTokenBrokerRequestPermissionConflict)
+	require.ErrorIs(t, validateTokenBrokerRequestPermissions(data.TokenBroker.CopilotRequest, permissions), errTokenBrokerRequestPermissionConflict)
 	permissions.Set(PermissionCopilotRequests, PermissionNone)
-	require.NoError(t, validateTokenBrokerRequestPermissions(data, permissions))
+	require.NoError(t, validateTokenBrokerRequestPermissions(data.TokenBroker.CopilotRequest, permissions))
 }
 
 func TestTokenBrokerRequestPermissionCompilerError(t *testing.T) {
