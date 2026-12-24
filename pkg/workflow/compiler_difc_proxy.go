@@ -75,22 +75,16 @@ var difcProxyLog = logger.New("workflow:difc_proxy")
 // tools.github.integrity-proxy: false.
 // This is the base condition for DIFC proxy injection.
 func hasDIFCGuardsConfigured(data engineInput) bool {
-	if engineSettings(data) == nil {
+	run := engineSettings(data)
+	if run == nil {
 		return false
 	}
-	if !isIntegrityProxyEnabled(data) {
+	github := run.EffectiveTools().GitHub
+	if github != nil && github.IntegrityProxy != nil && !*github.IntegrityProxy {
 		difcProxyLog.Print("integrity-proxy disabled via tools.github.integrity-proxy: false, skipping DIFC proxy injection")
 		return false
 	}
-	return len(getGitHubGuardPolicies(engineSettings(data).EffectiveTools().GitHub.ToMap())) > 0
-}
-
-// isIntegrityProxyEnabled returns true unless the user has explicitly disabled the DIFC proxy
-// by setting tools.github.integrity-proxy: false.
-// The proxy is enabled by default (opt-out model): absent or true → enabled; false → disabled.
-func isIntegrityProxyEnabled(data engineInput) bool {
-	github := engineSettings(data).EffectiveTools().GitHub
-	return github == nil || github.IntegrityProxy == nil || *github.IntegrityProxy
+	return len(getGitHubGuardPolicies(github.ToMap())) > 0
 }
 
 // hasDIFCProxyNeeded returns true if the DIFC proxy should be injected in the main job.
