@@ -1,6 +1,13 @@
 # UAS DTW
 
-`Compare` accepts the native UAS envelope in collector order. The caller owns authorization and input validation. No network or model service is involved.
+`Compare` accepts the native UAS envelope in collector order. The caller owns
+authorization and input validation. No network or model service is involved.
+`Profiles` lists supported comparison profiles, and `MaxEvents` bounds each
+input.
+
+The result model consists of `Result`, `Status`, `Change`, `Branch`, `Channel`,
+`Region`, and `Trace`; `Options` controls profile-specific behavior. An
+unavailable distance is represented by status and a nil distance, not zero.
 
 ```go
 func compare(ctx context.Context, left, right []uas.Event) (uasdtw.Result, error) {

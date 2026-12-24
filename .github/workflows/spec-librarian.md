@@ -8,6 +8,8 @@ permissions:
   issues: read
   pull-requests: read
   copilot-requests: write
+checkout:
+  fetch-depth: 0
 network:
   allowed:
   - defaults
@@ -92,12 +94,12 @@ Run direct shell commands to compute `total_packages`, `packages_with_specs`,
 
 Apply the repository's package-documentation policy when classifying packages:
 
-- Every production Go package under `pkg/` requires a package-root `README.md`, except the centralized linter packages below.
+- A production Go package is documented by its package-root `README.md`, or by a parent README only when that specification explicitly identifies and describes the child package's role or public API. Record the parent file used as coverage evidence; a path mention alone is not sufficient.
 - `pkg/linters/<analyzer>` packages are documented in the `Subpackages` table and rule catalog in `pkg/linters/README.md`. Count an analyzer as documented only when its package directory name and analyzer behavior are represented there; do not report the lack of a repeated leaf README as a missing specification.
 - Packages under `pkg/linters/internal/` are implementation helpers and are documented collectively in `pkg/linters/internal/README.md`. Verify that the table covers every production helper package; do not require a separate README for each helper.
 - Exclude `testdata` and generated fixture directories from the production package inventory.
 
-Keep `all_pkgs` as the complete production package inventory. Count the centralized linter packages as documented only after checking their parent specification; include them in `has_spec` and exclude them from `missing_specs`. Do not inflate README coverage by counting an incomplete parent table as a complete child specification.
+Keep `all_pkgs` as the complete production package inventory. Count a package covered by a parent specification only after checking that file's package-level coverage evidence; include it in `has_spec` and exclude it from `missing_specs` only after that verification. Do not inflate README coverage by counting an incomplete parent table as a complete child specification.
 
 ## Phase 2: Staleness Detection
 
@@ -144,7 +146,7 @@ For each specification, assess quality on these dimensions:
 Call the `noop` safe-output tool:
 
 ```json
-{"message":"All package specifications are consistent and up-to-date. Coverage: N/20 packages. No issues found."}
+{"message":"All package specifications are consistent and up-to-date. Coverage: M/T packages (P%). No issues found."}
 ```
 
 ### If issues ARE found
@@ -159,7 +161,7 @@ Create an issue with a structured report.
 ### 📚 Package Specification Audit Report
 
 **Date**: YYYY-MM-DD
-**Total Packages**: 20
+**Total Packages**: N
 **Packages with Specs**: N
 **Coverage**: N%
 

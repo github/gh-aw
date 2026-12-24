@@ -17,6 +17,10 @@ their closing delimiters; `WithoutQuotedHeredocs` removes those bodies while
 retaining comments. Both report whether boundaries were proven.
 `TransformOutsideQuoted` transforms outside quoted heredocs and leaves the
 original content unchanged when boundaries are uncertain.
+`TransformOutsideQuotedAt` also provides each transformed segment's source
+offset, and `UnquotedExpressionStarts` identifies unquoted expression
+positions. `TransformExecutable` applies the stricter executable-script
+policy and returns parsing errors.
 
 Uncertain boundaries prevent edits. The CLI gets a value-free error; the
 compiler decides which expressions to reject. Workflow settings, allowlists,
