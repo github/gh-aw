@@ -188,7 +188,7 @@ func resolveProxyContainerImageWithPins(gatewayConfig *sandbox.MCPConfig, data e
 }
 
 func startProxyStep(pins actionPinServices, data engineInput, kind string, appToken bool) actions.RunStep {
-	run := engineSettings(data)
+	run := pins.settings(data)
 	github := run.EffectiveTools().GitHub.ToMap()
 	gateway := sandboxWithGatewayDefaults(run).MCP
 	policy := getDIFCProxyPolicyJSON
