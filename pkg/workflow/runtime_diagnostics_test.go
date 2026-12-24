@@ -378,9 +378,29 @@ func TestClassifyRuntimeDiagnosticRejectsAmbiguousScripts(t *testing.T) {
 			status: RuntimeDiagnosticStatusClassified,
 		},
 		{
+			name:   "Windows cmd runner template",
+			log:    "##[group]Run npm ci\nnpm ci\nshell: C:\\Windows\\system32\\cmd.EXE /D /E:ON /V:OFF /S /C \"CALL \"{0}\"\"\n##[endgroup]\nnpm error code ERESOLVE\n",
+			status: RuntimeDiagnosticStatusClassified,
+		},
+		{
 			name:   "ANSI color codes are ignored",
 			log:    "##[group]\x1b[1mRun npm ci\x1b[0m\nnpm ci\nshell: /usr/bin/bash -e {0}\n##[endgroup]\n\x1b[31mnpm error code ERESOLVE\x1b[0m\n",
 			status: RuntimeDiagnosticStatusClassified,
+		},
+		{
+			name:   "CSI and OSC terminal controls are ignored",
+			log:    "##[group]\x1b[2KRun npm ci\x1b[1A\nnpm ci\nshell: /usr/bin/bash -e {0}\n##[endgroup]\x1b]0;diagnostic\x07\n\x1b[2Knpm error code ERESOLVE\x1b[1A\n",
+			status: RuntimeDiagnosticStatusClassified,
+		},
+		{
+			name:   "timeout wrapper is not timeout failure evidence",
+			log:    "Run timeout 30 npm test\nTests completed successfully\n",
+			status: RuntimeDiagnosticStatusIncomplete,
+		},
+		{
+			name:   "timeout prose is not timeout failure evidence",
+			log:    "Run npm ci\nThe timeout is configured to 30 seconds; installation succeeded\n",
+			status: RuntimeDiagnosticStatusIncomplete,
 		},
 	}
 	for _, tt := range tests {

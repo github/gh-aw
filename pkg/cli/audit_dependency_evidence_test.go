@@ -381,6 +381,10 @@ func TestDependencyEvidenceWorkflowPathAndRef(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, ".github/workflows/ci.yml", path)
 	require.Equal(t, "v1", ref)
+	path, ref, ok = splitDependencyEvidenceWorkflowPath(".github/workflows/unit tests.yml@refs/heads/fix+build")
+	require.True(t, ok)
+	require.Equal(t, ".github/workflows/unit tests.yml", path)
+	require.Equal(t, "refs/heads/fix+build", ref)
 	path, ref, ok = splitDependencyEvidenceWorkflowPath(".github/workflows/ci@local.yml")
 	require.True(t, ok)
 	require.Equal(t, ".github/workflows/ci@local.yml", path)
@@ -459,6 +463,13 @@ func TestDependencyEvidencePropagatesSanitizedClassification(t *testing.T) {
 			content:          "##[group]Run npm ci\nshell: /usr/bin/bash -e {0}\n##[endgroup]\nnpm error code ERESOLVE\nnpm error code ETARGET\n",
 			status:           "incomplete",
 			reason:           "conflicting_diagnostics",
+			diagnosticAbsent: true,
+		},
+		{
+			name:             "ambiguous command",
+			content:          "##[group]Run npm ci\nnpm ci\nnpm ci\nshell: /usr/bin/bash -e {0}\n##[endgroup]\nnpm error code ERESOLVE\n",
+			status:           "incomplete",
+			reason:           "ambiguous_command",
 			diagnosticAbsent: true,
 		},
 	}
