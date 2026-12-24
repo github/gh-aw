@@ -1,11 +1,11 @@
 package workflow
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var subAgentStepLog = logger.New("workflow:sub_agent_step")
@@ -19,27 +19,28 @@ var subAgentStepLog = logger.New("workflow:sub_agent_step")
 //
 // Inline sub-agents are enabled by default. The shell logic lives in
 // restore_inline_sub_agents.sh for maintainability and testability.
-func generateRestoreInlineSubAgentsStep(engines engineBinding, yaml *strings.Builder, data *WorkflowData, routing inlineRouting) {
-	engineID := engines.engineRuntimeID(ResolveEngineID(data))
+func generateRestoreInlineSubAgentsStep(engines engineBinding, id string, routing inlineRouting) actions.RunStep {
+	engineID := engines.engineRuntimeID(id)
 	subAgentDir := engineConfigBaseDirForRegistry(engines.engineRegistry, engineID) + "/agents"
 	subAgentExt := parser.GetEngineSubAgentExt(engineID)
 	subAgentStepLog.Printf("Generating restore inline sub-agents step: engine=%s, dir=%s, ext=%s", engineID, subAgentDir, subAgentExt)
 
-	yaml.WriteString("      - name: Restore inline sub-agents from activation artifact\n")
-	yaml.WriteString("        env:\n")
-	fmt.Fprintf(yaml, "          GH_AW_SUB_AGENT_DIR: \"%s\"\n", subAgentDir)
-	fmt.Fprintf(yaml, "          GH_AW_SUB_AGENT_EXT: \"%s\"\n", subAgentExt)
+	var step actions.RunStep
+	step.Name = "Restore inline sub-agents from activation artifact"
+	step.SetEnv("GH_AW_SUB_AGENT_DIR", actions.Literal(subAgentDir))
+	step.SetEnv("GH_AW_SUB_AGENT_EXT", actions.Literal(subAgentExt))
 	if routing.Staged() && routing.provider != "" {
-		yaml.WriteString("          GH_AW_ROUTING_SUBAGENTS_FILE: \"${{ runner.temp }}/awf-routing-subagents.json\"\n")
-		fmt.Fprintf(yaml, "          GH_AW_ROUTING_SUBAGENTS_PROVIDER: \"%s\"\n", routing.provider)
-		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", strings.ToLower(engineID))
+		step.SetEnv("GH_AW_ROUTING_SUBAGENTS_FILE", actions.Literal("${{ runner.temp }}/awf-routing-subagents.json"))
+		step.SetEnv("GH_AW_ROUTING_SUBAGENTS_PROVIDER", actions.Literal(routing.provider))
+		step.SetEnv("GH_AW_ENGINE_ID", actions.Literal(strings.ToLower(engineID)))
 		if agents := routing.Implicit; len(agents) > 0 {
 			stems := make([]string, 0, len(agents))
 			for _, agent := range agents {
 				stems = append(stems, agent.Stem)
 			}
-			fmt.Fprintf(yaml, "          GH_AW_ROUTING_SUBAGENTS_AUTO: %q\n", strings.Join(stems, ","))
+			step.SetEnv("GH_AW_ROUTING_SUBAGENTS_AUTO", actions.Literal(strings.Join(stems, ",")))
 		}
 	}
-	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/restore_inline_sub_agents.sh\"\n")
+	step.Run = `bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_sub_agents.sh"`
+	return step
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -279,22 +280,23 @@ func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 	return features
 }
 
-func buildSystemPromptSkillSteps(engineID, isolation string) executionStepPair {
-	var env strings.Builder
-	env.WriteString("        env:\n")
-	writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
-	writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest)
+func buildSystemPromptSkillSteps(engineID, isolation string) (actions.RunStep, actions.RunStep) {
+	var step actions.RunStep
+	step.SetEnv("GH_AW_SYSTEM_PROMPT_MODE", actions.Literal(systemPromptAgentMode))
+	step.SetEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", actions.Literal(systemPromptManifestDigest))
 	if engineID == "pi" {
-		writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", isolation)
-		writeYAMLEnv(&env, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
+		step.SetEnv("GH_AW_SYSTEM_PROMPT_ISOLATION", actions.Literal(isolation))
+		step.SetEnv("GH_AW_SYSTEM_PROMPT_OPT_IN", actions.Literal("true"))
 	}
-	run := env.String() + "        run: node \"${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs\" "
-	return executionStepPair{
-		before: "      - name: Install trusted system prompt skills\n" +
-			"        id: install-system-prompt-skills\n" + run + "install\n",
-		after: "      - name: Verify and clean trusted system prompt skills\n" +
-			"        if: ${{ always() && steps.install-system-prompt-skills.outcome == 'success' }}\n" + run + "verify-clean\n",
-	}
+	const run = `node "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" `
+	install, cleanup := step, step
+	install.Name = "Install trusted system prompt skills"
+	install.ID = "install-system-prompt-skills"
+	install.Run = run + "install"
+	cleanup.Name = "Verify and clean trusted system prompt skills"
+	cleanup.If = actions.Context("always() && steps.install-system-prompt-skills.outcome == 'success'")
+	cleanup.Run = run + "verify-clean"
+	return install, cleanup
 }
 
 func systemPromptSafeOutputs(data *WorkflowData) map[string]any {

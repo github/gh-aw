@@ -1,6 +1,9 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/constants"
+import (
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+)
 
 // Java backend inputs for the LSP MCP registry in lsp_mcp.go.
 const (
@@ -21,6 +24,6 @@ func javaLSPMCPMounts(*WorkflowData) []string {
 }
 
 // javaLSPMCPInstallSteps provisions the pinned JDK and JDT LS outside the agent PATH.
-func javaLSPMCPInstallSteps(data *WorkflowData) []GitHubActionStep {
-	return []GitHubActionStep{javaLSPInstallStep("Install Java language server for LSP MCP", data.EffectiveTools().LSP.Pins.Java, true)}
+func javaLSPMCPInstallSteps(opts lspInstallOptions) []actions.RunStep {
+	return []actions.RunStep{javaLSPInstallStep("Install Java language server for LSP MCP", opts.pins.Java, true)}
 }

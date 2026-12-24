@@ -77,7 +77,7 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 				config.Version = ""
 				data.Tools.LSP.AgentServers = map[string]LSPServerConfig{"custom-server": config}
 				require.NoError(t, NewCompiler().validateLSPSupport(data))
-				require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data))
+				require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).generateInstallSteps(lspInstallOptions{pins: data.Tools.LSP.Pins}))
 				return
 			}
 			require.NoError(t, err)
@@ -124,7 +124,7 @@ func TestValidateJavaLSPProvisioning(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			steps := NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data)
+			steps := NewLSPManager(data.Tools.LSP.AgentServers).generateInstallSteps(lspInstallOptions{pins: data.Tools.LSP.Pins})
 			if tt.install {
 				require.Len(t, steps, 1)
 			} else {
