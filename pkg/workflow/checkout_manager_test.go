@@ -17,19 +17,21 @@ import (
 
 func TestCheckoutPathSurvivesJobAssembly(t *testing.T) {
 	for _, path := range []string{"libs/a #2", "${{ inputs.folder }}/a #2"} {
-		manager := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/libs", Path: path, Ref: "feature/a #2"}})
+		depth := 17
+		manager := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/libs", Path: path, Ref: "feature/a #2", FetchDepth: &depth}})
 		job := &Job{Name: "agent", steps: manager.additionalCheckoutSteps(getActionPin).appendSharedPRCheckoutLayout()}
 		require.True(t, job.steps.HasTypedSteps())
 		require.True(t, job.steps.HasCheckouts())
 		var steps []struct {
-			Name string            `yaml:"name"`
-			With map[string]string `yaml:"with"`
+			Name string         `yaml:"name"`
+			With map[string]any `yaml:"with"`
 		}
 		require.NoError(t, yaml.Unmarshal([]byte(strings.Join(job.stepFragments(), "")), &steps))
 		require.Len(t, steps, 1)
 		assert.Equal(t, "Checkout owner/libs into "+path, steps[0].Name)
 		assert.Equal(t, path, steps[0].With["path"])
 		assert.Equal(t, "feature/a #2", steps[0].With["ref"])
+		assert.EqualValues(t, depth, steps[0].With["fetch-depth"])
 	}
 }
 
