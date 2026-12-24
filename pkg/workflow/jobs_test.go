@@ -634,6 +634,11 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
         uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
+      - name: Load script
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { main } = require('${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs');
       - name: Set runtime paths
         run: |
           echo "GH_AW_SAFE_OUTPUTS=${RUNNER_TEMP}/gh-aw/safeoutputs/outputs.jsonl" >> "$GITHUB_OUTPUT"
@@ -657,6 +662,10 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
 	}
 	if !strings.Contains(got, "destination: ${{ runner.temp }}/gh-aw-setup/actions") {
 		t.Fatalf("Windows setup scripts were not separated from writable runtime artifacts:\n%s", got)
+	}
+	if !strings.Contains(got, "const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');") ||
+		!strings.Contains(got, "require(path.join(actionsDir, 'generate_aw_info.cjs'))") {
+		t.Fatalf("Windows helper import did not use the runtime setup directory:\n%s", got)
 	}
 	if !strings.Contains(got, "uses: actions/upload-artifact@v4") {
 		t.Fatalf("Windows artifact action was not preserved:\n%s", got)
