@@ -273,6 +273,19 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 	}
 }
 
+func TestExternalDetectorInheritsTargetExpression(t *testing.T) {
+	const session = "${{ github.run_id }}"
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
+			"copilot": {SessionId: session},
+		}}},
+	}
+	content := strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{}), "")
+	require.Contains(t, content, session)
+}
+
 func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{

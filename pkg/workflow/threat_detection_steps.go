@@ -317,7 +317,7 @@ func detectionContinueOnError(config *ThreatDetectionConfig) actions.Literal {
 }
 
 func buildDetectionConclusionStep(config *ThreatDetectionConfig, ref string) actions.ActionStep {
-	step := runnerTempScriptStep(ref, buildResultsParsingScriptRequire()+"\n")
+	step := actions.GitHubScript(ref, buildResultsParsingScriptRequire()+"\n")
 	step.Name = "Parse and conclude threat detection"
 	step.ID = "detection_conclusion"
 	step.If = actions.Context(detectionConclusionCondition)
@@ -383,9 +383,11 @@ func setDetectionContext(step *actions.RunStep, name, description string, output
 // to evaluate to empty strings and could silently bypass the detection gate.
 func buildResultsParsingScriptRequire() string {
 	script := `try {
-  const { setupGlobals } = require('` + SetupActionDestination + `/setup_globals.cjs');
+  const path = require('path');
+  const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+  const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
   setupGlobals(core, github, context, exec, io, getOctokit);
-  const { main } = require('` + SetupActionDestination + `/parse_threat_detection_results.cjs');
+  const { main } = require(path.join(actionsDir, 'parse_threat_detection_results.cjs'));
   await main();
 } catch (loadErr) {
   const continueOnError = process.env.GH_AW_DETECTION_CONTINUE_ON_ERROR !== 'false';

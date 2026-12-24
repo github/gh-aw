@@ -111,7 +111,7 @@ type replacementDetector struct{ *CopilotEngine }
 func (e *replacementDetector) GetExecutionSteps(*EngineRun, string) []GitHubActionStep {
 	return []GitHubActionStep{
 		{"      - name: Setup", "        env:", "          ADAPTER: wrong", "        run: |", "          echo 'id: agentic_execution'"},
-		{"        # Registered execution", "        id: agentic_execution", "        env:", "          ADAPTER: replacement", "        run: adapter"},
+		{"        # Registered execution", "        id: agentic_execution", "        env:", "          ADAPTER: replacement", "          SINGLE: |", "            one", "          MULTI: |-", "            two", "            three", "        run: adapter"},
 	}
 }
 
@@ -123,8 +123,11 @@ func TestBuiltinDetectorUsesRegisteredReplacement(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
-	require.Equal(t, "replacement", detectorEnv(t, detector)["ADAPTER"])
-	require.Contains(t, detector, "GH_AW_DETECTION_INPUT_DIR:")
+	env := detectorEnv(t, detector)
+	require.Equal(t, "replacement", env["ADAPTER"])
+	require.Equal(t, "one\n", env["SINGLE"])
+	require.Equal(t, "two\nthree", env["MULTI"])
+	require.Contains(t, env, "GH_AW_DETECTION_INPUT_DIR")
 }
 
 func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {

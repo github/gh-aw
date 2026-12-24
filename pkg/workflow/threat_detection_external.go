@@ -668,7 +668,8 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		env = provider.executionBindings(threatDetectionData, pins)
 	}
 
-	if env == nil {
+	registered := env == nil
+	if registered {
 		env = registeredDetectorEnv(legacyDetectorSteps(engine, threatDetectionData, pins))
 		if len(env) == 0 {
 			threatLog.Printf("Detection engine %q has no execution environment; external detector will run with minimal env", engineID)
@@ -692,7 +693,12 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		step.TimeoutMinutesExpression = actions.Literal(timeout)
 	}
 	for _, key := range sliceutil.SortedKeys(env) {
-		setEngineStepEnv(&step, key, env[key])
+		if registered {
+			// The YAML decoder already applied the adapter's block chomping rules.
+			step.SetEnv(key, actions.Literal(env[key]))
+		} else {
+			setEngineStepEnv(&step, key, env[key])
+		}
 	}
 	setDetectionContext(&step, data.DisplayName, data.Description, data.SafeOutputs)
 	step.SetEnv("GH_AW_DETECTION_CHECKOUT_PATHS", actions.Literal("${{ steps.detection_checkout_state.outputs.paths || '[]' }}"))
