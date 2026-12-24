@@ -581,9 +581,9 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 }
 
 func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(t *testing.T) {
-	steps := renderedSharedSteps(buildDetectionActivationArtifactDownloadSteps(&WorkflowData{
+	steps := renderedSharedSteps(buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(&WorkflowData{
 		Triggers: TriggerSummary{YAML: "workflow_call"},
-	}, getActionPin))
+	}), getActionPin))
 
 	expected := "name: ${{ needs.activation.outputs.artifact_prefix }}activation"
 	if !strings.Contains(steps, expected) {

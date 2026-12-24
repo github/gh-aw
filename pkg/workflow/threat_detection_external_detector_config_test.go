@@ -84,7 +84,7 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 								t.Errorf("main provider setting %q leaked into detection", forbidden)
 							}
 						}
-						if !strings.Contains(steps, "DETECTION_FLAG: detection-only") {
+						if detectorEnv(t, steps)["DETECTION_FLAG"] != "detection-only" {
 							t.Error("detection-specific env was lost")
 						}
 					})
@@ -233,7 +233,7 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 					t.Error("external detector must use the provider-matched Codex engine")
 				}
 			}
-			if !strings.Contains(steps, "GH_AW_MODEL_DETECTION_CODEX: gpt-5") {
+			if detectorEnv(t, steps)["GH_AW_MODEL_DETECTION_CODEX"] != "gpt-5" {
 				t.Error("Pi provider/model syntax was not normalized for Codex detection")
 			}
 		})
@@ -271,6 +271,19 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 			t.Fatal("merged env must not alias main engine env")
 		}
 	}
+}
+
+func TestExternalDetectorInheritsTargetExpression(t *testing.T) {
+	const session = "${{ github.run_id }}"
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
+			"copilot": {SessionId: session},
+		}}},
+	}
+	content := strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{}), "")
+	require.Contains(t, content, session)
 }
 
 func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
@@ -330,7 +343,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 		allSteps := strings.Join(steps, "")
 
-		if !strings.Contains(allSteps, "COPILOT_MODEL: claude-haiku-4.5") {
+		if detectorEnv(t, allSteps)["COPILOT_MODEL"] != "claude-haiku-4.5" {
 			t.Errorf("expected COPILOT_MODEL to be set to the main workflow model 'claude-haiku-4.5', but got:\n%s", allSteps)
 		}
 		// When a model is configured, COPILOT_MODEL must be a static value — not
@@ -385,7 +398,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 		allSteps := strings.Join(steps, "")
 
-		if !strings.Contains(allSteps, "COPILOT_MODEL: claude-haiku-4.5") {
+		if detectorEnv(t, allSteps)["COPILOT_MODEL"] != "claude-haiku-4.5" {
 			t.Errorf("expected COPILOT_MODEL to use the threat-detection model override 'claude-haiku-4.5'; got:\n%s", allSteps)
 		}
 	})
@@ -452,7 +465,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 
 		// Detection engine is explicitly Copilot (not Pi), so the model
 		// should not be stripped of any prefix.
-		if !strings.Contains(allSteps, "COPILOT_MODEL: copilot/gpt-5.4") {
+		if detectorEnv(t, allSteps)["COPILOT_MODEL"] != "copilot/gpt-5.4" {
 			t.Errorf("expected COPILOT_MODEL to remain 'copilot/gpt-5.4' when detection engine is explicitly copilot; got:\n%s", allSteps)
 		}
 	})
@@ -465,7 +478,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 			SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
 		steps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
-		require.Contains(t, steps, "GH_AW_PI_MODEL: copilot/claude-haiku-4.5")
+		require.Equal(t, "copilot/claude-haiku-4.5", detectorEnv(t, steps)["GH_AW_PI_MODEL"])
 		require.Contains(t, steps, "stage_threat_detection_runtime.cjs\" pi")
 		require.NotContains(t, steps, "COPILOT_MODEL:")
 	})
@@ -726,12 +739,12 @@ func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *tes
 	}
 
 	allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, allSteps, "GH_AW_MAX_TURNS: 3")
-	require.NotContains(t, allSteps, "GH_AW_MAX_TURNS: 10")
+	require.Equal(t, "3", detectorEnv(t, allSteps)["GH_AW_MAX_TURNS"])
+	require.NotEqual(t, "10", detectorEnv(t, allSteps)["GH_AW_MAX_TURNS"])
 
 	// Without an explicit threat-detection.engine.max-turns override, main max-turns must not leak.
 	data.SafeOutputs.ThreatDetection.EngineConfig = nil
 	inheritedSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
-	require.NotContains(t, inheritedSteps, "GH_AW_MAX_TURNS: 10")
+	require.NotEqual(t, "10", detectorEnv(t, inheritedSteps)["GH_AW_MAX_TURNS"])
 	require.Contains(t, inheritedSteps, "vars."+compilerenv.DefaultMaxTurns)
 }

@@ -4,9 +4,9 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -82,56 +82,32 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.Slot, appTokens *appTokenOrigins, data *WorkflowData, steps []string) ([]string, PermissionLevel) {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(appTokens *appTokenOrigins, data *WorkflowData) ([]actions.Step, PermissionLevel) {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
-
+	tools := data.EffectiveTools()
+	var steps []actions.Step
 	if plan.Cache {
-		tools := data.EffectiveTools()
 		cache := memory.Config{Cache: tools.Memory.Cache}.DryRun().Cache
-		*slots = append(*slots, generatedAt(len(steps), cacheMemorySteps(cache, tools.GitHub, c.getActionPin, true, false)...))
+		steps = append(steps, cacheMemorySteps(cache, tools.GitHub, c.getActionPin, true, false)...)
 	}
-
 	var driveAccess PermissionLevel
 	if plan.Drive {
-		drives := driveRestoreSteps(data.EffectiveTools(), c.getActionPin)
+		drives := driveRestoreSteps(tools, c.getActionPin)
 		if len(drives) > 0 {
 			driveAccess = PermissionRead
-			*slots = append(*slots, generatedAt(len(steps), drives...))
+			steps = append(steps, drives...)
 		}
 	}
-
 	if plan.Repo {
-		*slots = append(*slots, generatedAt(len(steps), repoMemorySteps(data.EffectiveTools().Memory.Repo, appTokens, string(constants.PreActivationJobName), c.federatedAppTokenPin)...))
+		steps = append(steps, repoMemorySteps(tools.Memory.Repo, appTokens, string(constants.PreActivationJobName), c.federatedAppTokenPin)...)
 	}
-
 	if plan.Comment {
-		if config := commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
-			*slots = append(*slots, jobsteps.Slot{Before: len(steps), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)})
+		if config := commentMemoryEarlyConfigSteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
+			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)...)
 			prepare := prepareCommentMemoryStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID))
-			*slots = append(*slots, generatedAt(len(steps), append(config, prepare)...))
+			steps = append(steps, config...)
+			steps = append(steps, prepare)
 		}
 	}
-
 	return steps, driveAccess
-}
-
-func (c *compilation) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
-	hookSteps := data.Triggers.ActivationHooks.Steps
-	if len(hookSteps) == 0 {
-		return steps, nil, nil
-	}
-
-	var onStepIDs []string
-	compilerActivationJobsLog.Printf("Adding %d on.steps to pre-activation job", len(hookSteps))
-	for i, stepMap := range hookSteps {
-		stepYAML, err := ConvertStepToYAML(stepMap)
-		if err != nil {
-			return nil, nil, fmt.Errorf("failed to convert on.steps[%d] to YAML (ensure the step is a valid GitHub Actions step object with 'name', 'uses', or 'run' fields): %w", i, err)
-		}
-		steps = append(steps, stepYAML)
-		if id, ok := stepMap["id"].(string); ok && id != "" {
-			onStepIDs = append(onStepIDs, id)
-		}
-	}
-	return steps, onStepIDs, nil
 }

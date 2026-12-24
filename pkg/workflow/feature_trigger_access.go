@@ -3,7 +3,10 @@ package workflow
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -42,77 +45,35 @@ func logResolvedTriggerAccess(cfg triggeraccess.Config) {
 	}
 }
 
-// generateMembershipCheck generates steps for the check_membership job that only sets outputs.
-func (c *compilation) generateMembershipCheck(data *WorkflowData, steps []string) []string {
-	access := data.Triggers.TriggerAccess
-	hasCommand := data.Triggers.Commands.Slash.Enabled()
+func membershipCheck(pin string, access triggeraccess.Config, hasCommand bool) actions.ActionStep {
+	step := activationScript(pin, "Check team membership for workflow", actions.StepID(constants.CheckMembershipStepID), "check_membership.cjs", "${{ secrets.GITHUB_TOKEN }}")
+	// Do not report an access denial for comments without a command.
 	if hasCommand {
-		steps = append(steps, "      - name: Check team membership for command workflow\n")
-	} else {
-		steps = append(steps, "      - name: Check team membership for workflow\n")
+		step.Name = "Check team membership for command workflow"
+		step.If = actions.Context(fmt.Sprintf("steps.%s.outputs.%s == 'true'", constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput))
 	}
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckMembershipStepID))
-	// For command workflows the command position check runs first (before this step).
-	// Only run the membership check when the command was actually triggered to avoid
-	// a confusing "access denied" warning on every non-slash-command activation.
-	if hasCommand {
-		steps = append(steps, fmt.Sprintf("        if: steps.%s.outputs.%s == 'true'\n", constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput))
-	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-
-	// Add environment variables for permission check
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_REQUIRED_ROLES: %q\n", strings.Join(access.Roles, ",")))
+	step.SetEnv("GH_AW_REQUIRED_ROLES", actions.Literal(strings.Join(access.Roles, ",")))
 	if len(access.Bots) > 0 {
-		steps = append(steps, fmt.Sprintf("          GH_AW_ALLOWED_BOTS: %q\n", strings.Join(access.Bots, ",")))
+		step.SetEnv("GH_AW_ALLOWED_BOTS", actions.Literal(strings.Join(access.Bots, ",")))
 		if botalias.HasCopilot(access.Bots) {
-			steps = append(steps, fmt.Sprintf("          GH_AW_COPILOT_BOT_NAMES: %q\n", strings.Join(constants.CopilotBotNames, ",")))
+			step.SetEnv("GH_AW_COPILOT_BOT_NAMES", actions.Literal(strings.Join(constants.CopilotBotNames, ",")))
 		}
 	}
 	if access.AllowBotAuthoredTriggerComment {
-		steps = append(steps, "          GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT: \"true\"\n")
+		step.SetEnv("GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT", actions.Literal("true"))
 	}
-
-	steps = append(steps, "        with:\n")
-	// Explicitly use the GitHub Actions token (GITHUB_TOKEN) for role membership checks
-	// This ensures we only use the action token and not any other custom secrets
-	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
-	steps = append(steps, "          script: |\n")
-	steps = append(steps, generateGitHubScriptWithRequire("check_membership.cjs"))
-
-	return steps
+	return step
 }
 
-// generateRateLimitCheck generates steps for rate limiting check.
-func (c *compilation) generateRateLimitCheck(data *WorkflowData, steps []string) []string {
-	rateLimit := data.Triggers.TriggerAccess.RateLimit
-	steps = append(steps, "      - name: Check user rate limit\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckRateLimitStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-
-	// Add environment variables for rate limit check
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_RATE_LIMIT_MAX: \"%d\"\n", rateLimit.EffectiveMax()))
-	steps = append(steps, fmt.Sprintf("          GH_AW_RATE_LIMIT_WINDOW: \"%d\"\n", rateLimit.EffectiveWindow()))
-
-	// Set events to check (if specified)
-	if len(rateLimit.Events) > 0 {
-		events := slices.Clone(rateLimit.Events)
-		slices.Sort(events)
-		steps = append(steps, fmt.Sprintf("          GH_AW_RATE_LIMIT_EVENTS: %q\n", strings.Join(events, ",")))
+func rateLimitCheck(pin string, limit *triggeraccess.RateLimitConfig) actions.ActionStep {
+	step := activationScript(pin, "Check user rate limit", actions.StepID(constants.CheckRateLimitStepID), "check_rate_limit.cjs", "${{ secrets.GITHUB_TOKEN }}")
+	step.SetEnv("GH_AW_RATE_LIMIT_MAX", actions.Literal(strconv.Itoa(limit.EffectiveMax())))
+	step.SetEnv("GH_AW_RATE_LIMIT_WINDOW", actions.Literal(strconv.Itoa(limit.EffectiveWindow())))
+	if len(limit.Events) > 0 {
+		step.SetEnv("GH_AW_RATE_LIMIT_EVENTS", actions.Literal(strings.Join(slices.Sorted(slices.Values(limit.Events)), ",")))
 	}
-
-	// Set ignored roles (if specified)
-	if len(rateLimit.IgnoredRoles) > 0 {
-		ignoredRoles := slices.Clone(rateLimit.IgnoredRoles)
-		slices.Sort(ignoredRoles)
-		steps = append(steps, fmt.Sprintf("          GH_AW_RATE_LIMIT_IGNORED_ROLES: %q\n", strings.Join(ignoredRoles, ",")))
+	if len(limit.IgnoredRoles) > 0 {
+		step.SetEnv("GH_AW_RATE_LIMIT_IGNORED_ROLES", actions.Literal(strings.Join(slices.Sorted(slices.Values(limit.IgnoredRoles)), ",")))
 	}
-
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
-	steps = append(steps, "          script: |\n")
-	steps = append(steps, generateGitHubScriptWithRequire("check_rate_limit.cjs"))
-
-	return steps
+	return step
 }

@@ -64,11 +64,8 @@ type memoryUpstream struct {
 func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) *Job {
 	steps := setup.steps
 	setup.slots = append(setup.slots, generatedAt(len(steps), buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...))
-	if len(ledger.downloads.Steps) != 0 {
-		ledger.downloads.Before += len(steps)
-		setup.slots = append(setup.slots, ledger.downloads)
-	}
-	steps = append(steps, ledger.steps...)
+	setup.slots = append(setup.slots, generatedAt(len(steps), ledger.steps...))
+
 	tokens := ledger.tokens
 	permissions := tokenperms.NewContentsRead()
 	environment := ""
@@ -112,6 +109,15 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 	setup.stepSlots = setup.finish(refs.References, steps)
 	job.addSetup(setup.setupResult)
 	return job
+}
+
+func statePushScript(refs actionrefs.References, name string, id actions.StepID, file string) actions.ActionStep {
+	step := activationScript(refs.Pin("actions/github-script"), name, id, file, "")
+	step.If = actions.Context("always()")
+	step.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
+	step.SetEnv("GITHUB_RUN_ID", actions.Literal("${{ github.run_id }}"))
+	step.SetEnv("GITHUB_SERVER_URL", actions.Literal("${{ github.server_url }}"))
+	return step
 }
 
 type stateJobSetup struct {
