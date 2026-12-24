@@ -18,7 +18,6 @@ import (
 
 func TestResolveSecretMasking(t *testing.T) {
 	t.Run("merges main steps first followed by imports in order", func(t *testing.T) {
-		data := &WorkflowData{}
 		frontmatter := map[string]any{
 			"secret-masking": map[string]any{
 				"steps": []any{
@@ -54,14 +53,12 @@ func TestResolveSecretMasking(t *testing.T) {
 
 		resolvedSecretMasking, resolveErr := resolveSecretMasking(frontmatter, imports)
 		require.NoError(t, resolveErr)
-		data.SecretMasking = resolvedSecretMasking
-		steps := data.SecretMasking.Steps
+		steps := resolvedSecretMasking.Steps
 		require.Len(t, steps, 4)
 		assert.Equal(t, "Main mask", steps[0]["name"])
 		assert.Equal(t, "First import 1", steps[1]["name"])
 		assert.Equal(t, "First import 2", steps[2]["name"])
 		assert.Equal(t, "Second import", steps[3]["name"])
-		assert.True(t, len(data.SecretMasking.Steps) > 0)
 	})
 
 	t.Run("rejects malformed imported secret-masking naming the import", func(t *testing.T) {
