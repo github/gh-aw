@@ -156,7 +156,7 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 	}
 	switch value := step.(type) {
 	case RunStep:
-		if strings.Contains(value.Run, "${{") {
+		if !value.authorText && strings.Contains(value.Run, "${{") {
 			return nil, errors.New("typed run steps must pass Actions expressions through env instead of interpolating them into scripts")
 		}
 	case ActionStep:

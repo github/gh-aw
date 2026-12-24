@@ -76,7 +76,15 @@ type StepOptions struct {
 	Outputs                  []OutputDecl
 }
 
+// WithAuthorText marks a generated step that embeds an author's command or file.
+// This does not exempt the finished script from expression safety checks.
+func WithAuthorText(step RunStep) RunStep {
+	step.authorText = true
+	return step
+}
+
 type RunStep struct {
+	authorText bool
 	StepOptions
 	BlankLineAfter   bool // Separate blocks without changing the script's YAML chomping indicator.
 	RunComment       string

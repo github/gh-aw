@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
@@ -422,12 +423,11 @@ func TestCreateTokenGatewayKeepsExplicitCredentials(t *testing.T) {
 			want = combineTokenExpressions(mintedToken, want)
 		}
 		env := collectMCPEnvironmentVariables(tools, []string{"github", "custom"}, data, false)
-		var out strings.Builder
-		out.WriteString("      - id: create-token\n        uses: actions/create-github-app-token@v3\n      - name: Gateway\n")
 		job := &Job{Name: "agent"}
-		var fields tokenFields
-		fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&out, env, nil, nil, nil, "", workflowEngineSettings(data))
-		job.steps.Append(jobsteps.LegacyText([]string{out.String()}, &jobsteps.Legacy{Tokens: fields}))
+		job.steps.Append(jobsteps.Generated(actions.ActionStep{StepOptions: actions.StepOptions{ID: "create-token"}, Uses: "actions/create-github-app-token@v3"}, nil))
+		step := actions.RunStep{Run: "true"}
+		setGatewayEnv(&step, env, nil, nil, nil, "")
+		job.steps.Append(gatewayStep(step, workflowEngineSettings(data)))
 		jobs := NewJobManager()
 		require.NoError(t, jobs.AddJob(job))
 		require.NoError(t, jobs.wireCreateTokenJobs(data))

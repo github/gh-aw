@@ -52,7 +52,7 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(run *EngineRun, logFile 
 	if err != nil {
 		return nil, err
 	}
-	plan.setup, plan.ExecutionSteps = engine.prepareExecution(run, logFile, pins).prepared(main)
+	plan.setup = engine.prepareExecution(run, logFile, pins).prepared(main)
 	return plan, nil
 }
 

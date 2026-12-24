@@ -42,10 +42,11 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 		command: `${{ vars.ENGINE_COMMAND }} "$@"`,
 		env:     map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
 	}
-	typed, text := launch.prepared(&mainLaunch{})
-	require.Equal(t, launch.setup, typed)
-	require.Len(t, text, 1)
-	rendered := strings.Join(text[0], "\n")
+	launch.header = actions.WithAuthorText(launch.header)
+	typed := launch.prepared(&mainLaunch{})
+	require.Len(t, typed, 2)
+	require.Equal(t, launch.setup[0], typed[0])
+	rendered := strings.Join(typed.actions()[1], "\n")
 	require.Contains(t, rendered, launch.command)
 	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))

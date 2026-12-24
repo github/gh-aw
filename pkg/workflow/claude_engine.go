@@ -236,7 +236,7 @@ func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string,
 	// Build the full command based on whether firewall is enabled
 	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile, pins)
 
-	comment := e.generateAllowedToolsComment(allowedTools, "        ")
+	comment := e.generateAllowedToolsComment(allowedTools, "")
 	return engineExecution{
 		values:  pins.launch,
 		header:  executionHeader(workflowData, "Execute Claude Code CLI", comment),

@@ -10,34 +10,36 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
 // are independent steps, even when their scripts mention agentic_execution.
 type engineExecution struct {
 	setup   installation
-	header  []string
+	header  actions.RunStep
 	command string
 	env     map[string]string
 	values  *launchValues
-	wrapper *actions.RunStep
 }
 
-// Expression-bearing scripts still use the public text format. Only the
-// engine launch has an execution ID and timeout, not its setup commands.
-func executionHeader(data *EngineRun, name, toolComment string) []string {
-	header := []string{"      - name: " + name}
+func executionHeader(data *EngineRun, name, toolComment string) actions.RunStep {
+	step := actions.RunStep{StepOptions: actions.StepOptions{Name: name, ID: "agentic_execution"}}
 	if data == nil {
-		return header
+		return step
 	}
-	header = append(header, "        id: agentic_execution")
+	timeout := resolveExecutionStepTimeoutValue(data)
+	if minutes, err := strconv.Atoi(timeout); err == nil && minutes > 0 {
+		step.TimeoutMinutes = minutes
+	} else {
+		step.TimeoutMinutesExpression = actions.Literal(timeout)
+	}
 	if toolComment != "" {
-		for line := range strings.SplitSeq(strings.TrimSuffix(toolComment, "\n"), "\n") {
-			header = append(header, strings.TrimSuffix(line, "\r"))
-		}
+		step.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
 	}
-	return append(header, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(data))
+	if config := data.EngineConfig(); config != nil && config.Command != "" {
+		step = actions.WithAuthorText(step)
+	}
+	return step
 }
 
 type launchBinding struct {
@@ -68,13 +70,12 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
-	setup, deferred := e.prepared(main)
-	return append(setup.actions(), deferred...)
+	return e.prepared(main).actions()
 }
 
-func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActionStep) {
-	if len(e.header) == 0 {
-		return e.setup, nil
+func (e engineExecution) prepared(main *mainLaunch) installation {
+	if e.header.Name == "" {
+		return e.setup
 	}
 	var first []launchBinding
 	if main != nil {
@@ -89,34 +90,29 @@ func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActio
 			}
 		}
 	}
-	if e.wrapper != nil {
-		step := *e.wrapper
-		for _, binding := range first {
-			setEngineStepEnv(&step, binding.key, binding.value)
-		}
-		for _, key := range sliceutil.SortedKeys(e.env) {
-			if step.Env[key] == nil {
-				value := e.env[key]
-				// The legacy asset producer quotes these for direct YAML insertion.
-				if key == "GH_AW_ASSETS_BRANCH" || key == "GH_AW_ASSETS_ALLOWED_EXTS" {
-					if decoded, err := strconv.Unquote(value); err == nil {
-						value = decoded
-					}
+	step := e.header
+	for _, binding := range first {
+		setEngineStepEnv(&step, binding.key, binding.value)
+	}
+	for _, key := range sliceutil.SortedKeys(e.env) {
+		if step.Env[key] == nil {
+			value := e.env[key]
+			// The legacy asset producer quotes these for direct YAML insertion.
+			if key == "GH_AW_ASSETS_BRANCH" || key == "GH_AW_ASSETS_ALLOWED_EXTS" {
+				if decoded, err := strconv.Unquote(value); err == nil {
+					value = decoded
 				}
-				setEngineStepEnv(&step, key, value)
 			}
+			setEngineStepEnv(&step, key, value)
 		}
+	}
+	if e.values != nil {
 		for _, binding := range e.values.bindings {
 			step.SetEnv(binding.key, actions.Literal(binding.value))
 		}
-		step.Run = e.values.finish(e.command, nil) + "\n"
-		return e.setup, []GitHubActionStep{workflowyaml.EngineStep(step)}
 	}
-	var last []launchBinding
-	if e.values != nil {
-		last = e.values.bindings
-	}
-	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.values.finish(e.command, nil), e.env, first, last...)}
+	step.Run = e.values.finish(e.command, nil) + "\n"
+	return append(e.setup, installStep{typed: step})
 }
 
 // Bind only compiler-owned values. An env reference can read a sibling at
