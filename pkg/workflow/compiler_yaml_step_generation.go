@@ -147,7 +147,11 @@ type setupSource struct {
 }
 
 func (c *compilation) setupSource(data *WorkflowData) setupSource {
-	return setupSource{ref: c.resolveActionReference("./actions/setup", data), tag: getActionTagFromFeatures(data)}
+	source := setupSource{ref: c.resolveActionReference("./actions/setup", data)}
+	if data != nil {
+		source.tag = getActionTagFromFeatures(data.WorkflowPolicy.Features)
+	}
+	return source
 }
 
 type jobSetup struct {

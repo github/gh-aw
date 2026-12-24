@@ -115,7 +115,7 @@ func buildCopilotSettingsCleanupAndExitCodeTrap() string {
 func buildCopilotMCPConfigExport(workflowData *EngineRun) string {
 	var b strings.Builder
 	b.WriteString("export XDG_CONFIG_HOME=\"$HOME\"\n")
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		b.WriteString("export GH_AW_MCP_CONFIG=\"$HOME/.copilot/mcp-config.json\"\n")
 	}
 	return b.String()
@@ -387,7 +387,7 @@ func getCopilotModelEnvVar(workflowData *EngineRun) string {
 }
 
 func getCopilotTimeoutValue(workflowData *EngineRun) string {
-	return resolveStepTimeoutValue(workflowData)
+	return resolveStepTimeoutValue(workflowData.TimeoutMinutes())
 }
 
 func (e *CopilotEngine) resolveCopilotCommand(workflowData *EngineRun, sandboxEnabled bool) (string, string) {
@@ -485,7 +485,7 @@ func (e *CopilotEngine) buildCopilotBaseCommand(workflowData *EngineRun, copilot
 	if runFirewallEnabled(workflowData) {
 		// Sandbox mode: add workspace dir and pass prompt file path directly
 		trustedDir := ""
-		if systemPromptMode(workflowData) != "" && workflowData.PromptIsolation() == "awf-docker-files" {
+		if systemPromptMode(workflowData.Features()) != "" && workflowData.PromptIsolation() == "awf-docker-files" {
 			trustedDir = ` --add-dir /gh-aw-runtime/trusted-system-prompt`
 		}
 		return fmt.Sprintf(`%s %s --add-dir "${GITHUB_WORKSPACE}"%s --prompt-file %s`, execPrefix, shellJoinArgs(copilotArgs), trustedDir, promptFilePath), ""
@@ -520,7 +520,7 @@ func (e *CopilotEngine) buildCopilotFirewallCommand(workflowData *EngineRun, cop
 	// AWF v0.15.0+ uses chroot mode by default, and sudo's secure_path may strip PATH additions.
 	// Prepend GetNpmBinPathSetup() and the MCP CLI bin path so the container can resolve node and CLI proxies.
 	engineCommand := fmt.Sprintf("%s && %s", GetNpmBinPathSetup(), copilotCommand)
-	if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+	if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 		engineCommand = fmt.Sprintf("%s && %s", mcpCLIPath, engineCommand)
 	}
 	// Build the list of core secret var names to hide from the agent shell tools.

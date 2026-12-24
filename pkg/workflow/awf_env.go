@@ -127,7 +127,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 	}
 
 	// MCP gateway agent ID is always a secret when MCP servers are present.
-	if HasMCPServers(workflowData) || enclavesEnabled(workflowData) {
+	if hasRunMCPServers(workflowData) || enclavesEnabled(workflowData) {
 		addUnique("MCP_GATEWAY_AGENT_ID")
 	}
 	if enclavesEnabled(workflowData) {
@@ -184,7 +184,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 
 	// GH_TOKEN when GitHub mode is gh-proxy: the token is passed in the AWF step env for the
 	// host difc-proxy but must be excluded from the agent container.
-	if isGitHubCLIModeEnabled(workflowData) {
+	if isGitHubCLIModeEnabled(workflowData.EffectiveTools()) {
 		addUnique("GH_TOKEN")
 	}
 
@@ -250,7 +250,7 @@ func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *EngineRun) {
 // template that is resolved at runtime by the GitHub Actions runner.
 func addCliProxyGHTokenToEnv(env map[string]string, workflowData *EngineRun) {
 	firewallConfig := getFirewallConfig(workflowData)
-	if isGitHubCLIModeEnabled(workflowData) &&
+	if isGitHubCLIModeEnabled(workflowData.EffectiveTools()) &&
 		runFirewallEnabled(workflowData) &&
 		awfSupportsCliProxy(firewallConfig) &&
 		awfSupportsExcludeEnv(firewallConfig) {

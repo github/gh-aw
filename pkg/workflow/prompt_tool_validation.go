@@ -399,7 +399,7 @@ func splitPromptShellCommands(script string) ([]string, bool) {
 }
 
 func promptToolTransportUnavailable(data *WorkflowData, requirement promptToolRequirement) bool {
-	return requirement.nativeMCP && slices.Contains(getMCPCLIExcludeFromAgentConfig(data), requirement.server)
+	return requirement.nativeMCP && slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), requirement.server)
 }
 
 func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, capabilities EngineCapabilities, useSamples ...bool) bool {
@@ -422,7 +422,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 		tool, present := data.MCPScripts.Tools[requirement.tool]
 		return present && tool != nil
 	case "work-queue":
-		if isWorkQueueEnabled(data) {
+		if data.EffectiveTools().WorkQueue.Enabled() {
 			return slices.Contains(workQueueMCPToolNames(data), requirement.tool)
 		}
 	case "agenticworkflows":
@@ -467,7 +467,7 @@ func promptShellAvailable(data *WorkflowData, command, fullCommand string, capab
 		return true
 	}
 	engine := ResolveEngineID(data)
-	tools := withMountedCLIShellCommandsInRestrictedBash(data)
+	tools := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(data))
 	value, present := tools["bash"]
 	if !present || isToolExplicitlyFalse(value) {
 		return false

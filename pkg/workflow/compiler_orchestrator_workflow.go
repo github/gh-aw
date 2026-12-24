@@ -544,7 +544,7 @@ func (c *resolver) validateWorkflowToolConfigurations(ctx *workflowBuildContext,
 	}
 	emitGitHubLockdownGuardPolicyWarning(c, data.Tools, ctx.cleanPath)
 	emitMinIntegrityNoneBashWarning(c, data.Tools, ctx.cleanPath)
-	if err := validateIntegrityReactions(data.Tools, data.DisplayName, data, data.Sandbox.MCP); err != nil {
+	if err := validateIntegrityReactions(data.Tools, data.DisplayName, data.WorkflowPolicy.Features, data.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	return nil

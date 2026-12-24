@@ -37,7 +37,7 @@ func validateHTTPMCPAzureOIDCGateway(data *WorkflowData) error {
 				continue
 			}
 		}
-		version := effectiveMCPGatewayVersion(data)
+		version := effectiveMCPGatewayVersion(data.Sandbox.MCP, data.Enclaves.DynamicPolicyEnabled())
 		minVersion := string(constants.MCPGAzureOIDCMinVersion)
 		if !isFullSemanticVersion(version) || semverutil.Compare(version, minVersion) < 0 {
 			return fmt.Errorf("mcp-servers.%s.auth.provider: azure requires MCP gateway %s or newer; effective version is %s", name, minVersion, version)

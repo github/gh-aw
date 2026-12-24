@@ -183,7 +183,7 @@ func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArt
 	// Add artifact download steps after setup.
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
 	steps := buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		steps = append(steps, c.buildWorkQueueSafeOutputDownloadSteps(data, agentArtifactPrefix)...)
 	}
 
@@ -295,7 +295,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
 	job.Environment = resolveSafeOutputsEnvironment(data)
 	job.Permissions = permissions
-	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data)
+	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data.SafeOutputs)
 	job.Concurrency = concurrency
 	job.Env = jobEnv
 	job.Outputs = outputs

@@ -294,7 +294,7 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 			geminiCommandWithPath = fmt.Sprintf("%s && %s", GetMicroVMNpmCLIPathSetup(workflowData), geminiCommandWithPath)
 		}
 		// Add MCP CLI bin directory to PATH when cli-proxy is enabled
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			geminiCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, geminiCommandWithPath)
 		}
 
@@ -339,7 +339,7 @@ func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 		"GITHUB_AW":             "true",
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
 		"RUNNER_TEMP":           "${{ runner.temp }}",
-		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		// Override GITHUB_STEP_SUMMARY with a path that exists inside the sandbox.
 		// The runner's original path is unreachable within the AWF isolated filesystem;
 		// we create this file before the agent starts and append it to the real
@@ -369,7 +369,7 @@ func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 	env["GH_AW_VERSION"] = workflowData.EmittedVersion()
 
 	// Add MCP config env var if needed (points to .gemini/settings.json for Gemini)
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/.gemini/settings.json"
 	}
 

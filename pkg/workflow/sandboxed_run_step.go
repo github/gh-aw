@@ -144,7 +144,7 @@ func isSandboxedRunStep(step map[string]any) bool {
 
 // expandSandboxedRunSteps rewrites sandboxed run steps in a raw step list into
 // plain run steps with an AWF custom shell. Other steps are returned unchanged.
-func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, error) {
+func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionName string, workflowData *EngineRun, actionCache *actioncache.ActionCache) ([]any, error) {
 	result, pending, err := s.prepareSandboxedSteps(steps, sectionName, workflowData, actionCache)
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionNam
 			if !ok {
 				return nil, fmt.Errorf("%s[%d]: expected a sandboxed run step mapping, got %T", sectionName, i, raw)
 			}
-			result[i], err = sandbox.lower(step, engineSettings(workflowData), actionCache)
+			result[i], err = sandbox.lower(step, workflowData, actionCache)
 			if err != nil {
 				return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 			}
@@ -164,7 +164,7 @@ func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionNam
 	return result, nil
 }
 
-func (s *sandboxedStepExpansion) prepareSandboxedSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, map[int]pendingSandbox, error) {
+func (s *sandboxedStepExpansion) prepareSandboxedSteps(steps []any, sectionName string, workflowData *EngineRun, actionCache *actioncache.ActionCache) ([]any, map[int]pendingSandbox, error) {
 	var pending map[int]pendingSandbox
 	result := slices.Clone(steps)
 	for i, raw := range steps {
@@ -217,7 +217,7 @@ func containsSandboxedRunStep(group any) bool {
 	return false
 }
 
-func expandSandboxedRunStep(step map[string]any, workflowData engineInput) (*sandboxedRunStepConfig, error) {
+func expandSandboxedRunStep(step map[string]any, workflowData *EngineRun) (*sandboxedRunStepConfig, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")
@@ -710,7 +710,7 @@ func (s *sandboxedStepExpansion) firstSandboxedSection() string {
 
 // sandboxedRunAWFInstallStep returns the private AWF install step used only by
 // sandboxed run steps in agent and custom jobs.
-func sandboxedRunAWFInstallStep(workflowData engineInput) actions.RunStep {
+func sandboxedRunAWFInstallStep(workflowData *WorkflowData) actions.RunStep {
 	firewallConfig := getFirewallConfig(workflowData)
 	version := ""
 	if firewallConfig != nil {

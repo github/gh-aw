@@ -111,7 +111,7 @@ fi`
 		expandableArgs += ` "${awf_runner_args[@]}"`
 	}
 	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
-	if systemPromptMode(config.Run) != "" && config.Run.PromptIsolation() == "awf-docker-files" {
+	if systemPromptMode(config.Run.Features()) != "" && config.Run.PromptIsolation() == "awf-docker-files" {
 		engineCommand = nodeRuntimeResolutionCommand + ` "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" verify-execution || exit $?; ` + engineCommand
 	}
 	if isNVXRuntime(config.Run) {
@@ -219,7 +219,7 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 	} else if !isCloudHypervisor {
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:ro" --mount "%s:/host%s:ro"`, ghAwDir, ghAwDir, ghAwDir, ghAwDir)
 	}
-	if systemPromptMode(config.Run) != "" {
+	if systemPromptMode(config.Run.Features()) != "" {
 		if isolation := config.Run.PromptIsolation(); isolation == "awf-docker-files" || isolation == piLazyNativeSkillsIsolation {
 			// A stable read-only alias keeps activation routes valid across runner paths.
 			expandableArgs += fmt.Sprintf(` --mount "%s:/gh-aw-runtime:ro"`, ghAwDir)
@@ -855,7 +855,7 @@ func appendLogAndLegacySecurityArgs(config AWFCommandConfig, firewallConfig *Fir
 		awfLogLevel = firewallConfig.LogLevel
 	}
 	awfArgs = append(awfArgs, "--log-level", awfLogLevel)
-	if isFeatureEnabled(constants.AwfDiagnosticLogsFeatureFlag, config.Run) {
+	if isFeatureEnabled(constants.AwfDiagnosticLogsFeatureFlag, config.Run.Features()) {
 		awfArgs = append(awfArgs, "--diagnostic-logs")
 		awfHelpersLog.Print("Added --diagnostic-logs because awf-diagnostic-logs feature flag is enabled")
 	}
@@ -896,7 +896,7 @@ func appendLegacyHostPortsArgs(workflowData *EngineRun, firewallConfig *Firewall
 }
 
 func appendCliProxyArgs(config AWFCommandConfig, firewallConfig *FirewallConfig, awfArgs []string) []string {
-	if !isGitHubCLIModeEnabled(config.Run) {
+	if !isGitHubCLIModeEnabled(config.Run.EffectiveTools()) {
 		return awfArgs
 	}
 	if !awfSupportsCliProxy(firewallConfig) {

@@ -24,7 +24,7 @@ func ManifestMCPDeclarations(data *WorkflowData) (tools, servers map[string]any)
 		delete(tools, "github")
 	}
 	servers = data.Tools.MCPServerDeclarations()
-	if isGitHubCLIModeEnabled(data) {
+	if isGitHubCLIModeEnabled(data.EffectiveTools()) {
 		delete(servers, "github")
 	}
 	return tools, servers
@@ -34,7 +34,8 @@ func manifestInventory(data *WorkflowData, useSamples ...bool) []lockmanifest.MC
 	if data == nil {
 		return []lockmanifest.MCPServer{}
 	}
-	setup := gatewaySetupServers(data)
+	run := workflowEngineSettings(data)
+	setup := gatewaySetupServers(run)
 	serversByName := make(map[string]lockmanifest.MCPServer)
 	add := func(name string, tools []string) {
 		name = strings.TrimSpace(name)
@@ -47,7 +48,7 @@ func manifestInventory(data *WorkflowData, useSamples ...bool) []lockmanifest.MC
 		}
 	}
 
-	if usesWebFetchMCP(data) {
+	if usesWebFetchMCP(run) {
 		add(webFetchMCPServer, []string{"web_fetch"})
 	}
 
@@ -55,7 +56,7 @@ func manifestInventory(data *WorkflowData, useSamples ...bool) []lockmanifest.MC
 		switch toolName {
 		case lspMCPServerName:
 			if data.EffectiveTools().LSP.MCPEnabled() {
-				add(toolName, lspMCPTools(data))
+				add(toolName, lspMCPTools(run))
 			} else if toolConfig, ok := setup.tools[toolName].(map[string]any); ok {
 				add(toolName, collectGenericMCPManifestTools(toolConfig))
 			}

@@ -58,7 +58,7 @@ func removeConsecutiveEmptyLines(content string) string {
 // collectPromptSections keeps cross-feature policy and prompt order in one place.
 func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *WorkflowData) []PromptSection {
 	var sections []PromptSection
-	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) {
+	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.WorkflowPolicy.Features) {
 		sections = append(sections, PromptSection{Content: xpiaPromptFile, IsFile: true})
 	} else {
 		unifiedPromptLog.Print("XPIA section disabled by feature flag")
@@ -77,9 +77,9 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 	}
 	sections = append(sections, buildMemoryPromptSections(data.EffectiveTools().Memory)...)
 
-	excluded := getMCPCLIExcludeFromAgentConfig(data)
+	excluded := getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data))
 	githubCLIOnly := slices.Contains(excluded, constants.GitHubMCPServerID.String())
-	cliProxy := isGitHubCLIModeEnabled(data)
+	cliProxy := isGitHubCLIModeEnabled(data.EffectiveTools())
 	safeOutputsEnabled := HasSafeOutputsEnabled(data.SafeOutputs)
 	if safeOutputsEnabled || data.EffectiveTools().Memory.Comment != nil || data.EffectiveTools().Memory.Ledger.Enabled() {
 		sections = append(sections, buildSafeOutputsPromptSections(diagnosticSink(c.settings.report.Sink), data.SafeOutputs, safeOutputsPromptOptions{
@@ -90,7 +90,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 			githubCLI: githubCLIOnly || cliProxy,
 		})...)
 	}
-	if section := buildMCPCLIPromptSection(data); section != nil {
+	if section := buildMCPCLIPromptSection(workflowEngineSettings(data)); section != nil {
 		unifiedPromptLog.Print("Adding MCP CLI tools section")
 		sections = append(sections, *section)
 	}
@@ -320,20 +320,20 @@ func (c *compilation) promptCreation(catalog *EngineCatalog, builtinSections []P
 	}, With: map[string]any{"script": `const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
 await main(core);
 `}}
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		step.ID = "create-system-prompt"
 	}
 	if data.SafeOutputs != nil {
 		step.Env["GH_AW_SAFE_OUTPUTS"] = "${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl"
 	}
-	if mode := systemPromptMode(data); mode != "" {
+	if mode := systemPromptMode(data.WorkflowPolicy.Features); mode != "" {
 		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data.Env).values)
 		features, err := json.Marshal(c.systemPromptFeatures(catalog, data, checkouts))
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))
 		}
 		// Keep Actions expressions in feature values inert until JSON decoding.
-		c.emitSystemPromptFeatures(step.Env, data, mode, inertJSON(features), bindings)
+		emitSystemPromptFeatures(c.settings.effectiveUseSamples(data), step.Env, data, mode, inertJSON(features), bindings)
 	}
 
 	maps.Copy(step.Env, allEnvVars)

@@ -89,7 +89,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInpu
 		return nil
 	}
 	opts := pins.mainOptions(data)
-	opts.AgentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
+	opts.AgentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data.Jobs, string(constants.AgentJobName))
 	opts.AllowedDomains = pins.allowedDomains
 	useSamples := effectiveSamplesFlag(data, pins.useSamples)
 	opts.SkipTimeoutHeadroom = useSamples
@@ -170,7 +170,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	delete(agent.Images, awfImageRoleRouter)
 	opts := detectorSettings{
 		Host: pins.runHost(), EngineConfig: &EngineConfig{ID: id},
-		TimeoutMinutes: resolveDetectionJobTimeoutValue(data),
+		TimeoutMinutes: resolveDetectionJobTimeoutValue(data.Jobs),
 		Agent:          agent, Firewall: getFirewallConfig(data),
 	}
 	// Detection always uses the built-in runtime, even for a matching imported ID.

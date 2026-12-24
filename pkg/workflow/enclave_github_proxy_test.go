@@ -95,7 +95,7 @@ func TestToolsWithEnclaveGitHubIssuesUnionsTypedToolsets(t *testing.T) {
 		"github": map[string]any{"toolsets": []string{"context"}},
 	}
 
-	updated := toolsWithEnclaveGitHubIssues(tools, data)
+	updated := toolsWithEnclaveGitHubIssues(tools, workflowEngineSettings(data))
 
 	assert.Equal(t, []string{"context", "issues"}, updated["github"].(map[string]any)["toolsets"])
 	assert.Equal(t, []string{"context"}, tools["github"].(map[string]any)["toolsets"], "original tools must remain unchanged")
@@ -106,7 +106,7 @@ func TestToolsWithEnclaveGitHubIssuesPreservesCallLimits(t *testing.T) {
 	capped := map[string]any{"name": "issue_read", "max-calls": 2}
 	tools := map[string]any{"github": map[string]any{"allowed": []any{capped}}}
 
-	updated := toolsWithEnclaveGitHubIssues(tools, data)
+	updated := toolsWithEnclaveGitHubIssues(tools, workflowEngineSettings(data))
 
 	assert.Equal(t, []any{capped, "list_issues"}, updated["github"].(map[string]any)["allowed"])
 	assert.Equal(t, []any{capped}, tools["github"].(map[string]any)["allowed"])
@@ -119,7 +119,7 @@ func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	// The GitHub backend stays registered so mcpg's delegation controller can
 	// issue delegated identities for it, but the primary agent identity must
 	// not gain GitHub MCP access merely because a dynamic enclave is enabled.
-	assert.Contains(t, gatewaySetupServers(data).names, "github")
+	assert.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, "github")
 	assert.NotContains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
 }
 

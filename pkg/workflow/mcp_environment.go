@@ -148,7 +148,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 		envVars[sinkVisibilityEnvVar] = "${{ steps.determine-automatic-lockdown.outputs.visibility }}"
 	}
 	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {
-		envVars["GH_AW_TIMEOUT_MINUTES"] = resolveStepTimeoutValue(workflowData)
+		envVars["GH_AW_TIMEOUT_MINUTES"] = resolveStepTimeoutValue(workflowData.TimeoutMinutes)
 	}
 
 	// Check for safe-outputs env vars
@@ -278,7 +278,6 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 	// This matches the value set on the agent step in codex_engine.go.
 	if workflowData != nil && ResolveEngineID(workflowData) == string(constants.CodexEngine) {
 		envVars["CODEX_HOME"] = codexHome(workflowData)
-		applyOptionalEngineToolTimeouts(envVars, workflowData)
 	}
 
 	return envVars

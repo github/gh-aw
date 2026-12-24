@@ -264,23 +264,22 @@ func hasGitHubApp(githubTool map[string]any) bool {
 
 // isGitHubCLIModeEnabled returns true when GitHub prompt/runtime mode is explicitly set
 // to `tools.github.mode: gh-proxy`.
-func isGitHubCLIModeEnabled(input engineInput) bool {
-	data := engineSettings(input)
-	if data == nil {
+func isGitHubCLIModeEnabled(tools *Tools) bool {
+	if tools == nil {
 		return false
 	}
-	github := data.EffectiveTools().GitHub
+	github := tools.GitHub
 	return github != nil && isCLIProxyMode(string(github.Mode))
 }
 
 func isGitHubAppTokenForCLIProxy(data *WorkflowData) bool {
 	if usesTokenBrokerGitHubTool(data) {
-		return isGitHubCLIModeEnabled(data)
+		return isGitHubCLIModeEnabled(data.EffectiveTools())
 	}
 	if data == nil || data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
 		return false
 	}
-	return isGitHubCLIModeEnabled(data)
+	return isGitHubCLIModeEnabled(data.EffectiveTools())
 }
 
 // normalizeGitHubType normalizes and validates GitHub MCP transport values.
@@ -468,8 +467,8 @@ func hasReactionFieldsInToolConfig(toolConfig map[string]any) bool {
 //   - disapproval-reactions: ["THUMBS_DOWN", "CONFUSED"]
 //
 // No-op when the feature flag is disabled or the MCPG version is too old.
-func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data engineInput, gatewayConfig *sandbox.MCPConfig) {
-	if !isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data) {
+func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, features map[string]any, gatewayConfig *sandbox.MCPConfig) {
+	if !isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, features) {
 		return
 	}
 	if !mcpgSupportsIntegrityReactions(gatewayConfig) {

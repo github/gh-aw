@@ -81,7 +81,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	tools := data.EffectiveTools()
 	if tools.Memory.Comment != nil {
 		result.addGenerated(yaml, agentCommentMemorySteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin,
-			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data) != ""))
+			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data.WorkflowPolicy.Features) != ""))
 	}
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
@@ -161,7 +161,8 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	}
 
 	// Generate runtime setup steps (after filtering out user-customized ones)
-	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, data, c.pinServicesFor(engines), "")
+	pins := c.pinServicesFor(engines)
+	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, pins.pinContext(&data.Document), pins, "")
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	layout := customStepLayout{

@@ -40,7 +40,7 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 			continue
 		}
 		if _, hasCA := config["ca-cert-file"]; hasCA &&
-			!versionAtLeast(effectiveMCPGatewayVersion(workflowData), string(constants.DefaultMCPGatewayVersion), "v0.4.35") {
+			!versionAtLeast(effectiveMCPGatewayVersion(workflowData.Sandbox.MCP, workflowData.Enclaves.DynamicPolicyEnabled()), string(constants.DefaultMCPGatewayVersion), "v0.4.35") {
 			return fmt.Errorf("mcp-servers.%s.ca-cert-file requires MCP Gateway v0.4.35 or newer; update sandbox.mcp.version", name)
 		}
 	}
@@ -64,7 +64,7 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 	var expiryScript string
 	if dynamic := enclaveDynamicRepositoryPolicyConfig(workflowData); dynamic != nil {
 		var err error
-		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData, dynamic)
+		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData.TimeoutMinutes, dynamic)
 		if err != nil {
 			return err
 		}
@@ -202,7 +202,7 @@ func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup ga
 	return nil
 }
 
-func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string, data engineInput) {
+func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string, data *EngineRun) {
 	if len(mcpEnvVars) == 0 && len(safeOutputsInputEnvVars) == 0 && len(customEnvVarNames) == 0 && configuredAgentID == "" {
 		return
 	}
@@ -292,8 +292,7 @@ func sanitizedGatewayEnvNames(gatewayEnvVars map[string]string) []string {
 	return names
 }
 
-func usesDefaultGatewayToken(input engineInput) bool {
-	data := engineSettings(input)
+func usesDefaultGatewayToken(data *EngineRun) bool {
 	if data == nil || getEngineEnvOverrides(data)["GITHUB_MCP_SERVER_TOKEN"] != "" {
 		return false
 	}
@@ -309,8 +308,7 @@ func isReservedMCPGatewayEnvVar(name string) bool {
 	return strings.HasPrefix(name, mcpGatewayReservedEnvPrefix)
 }
 
-func resolveMCPGatewayValues(input engineInput, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
-	workflowData := engineSettings(input)
+func resolveMCPGatewayValues(workflowData *EngineRun, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
 	port := gatewayConfig.Port
 	if port == 0 {
 		port = int(DefaultMCPGatewayPort)
@@ -553,7 +551,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	if gatewayConfig.Version != "" {
 		containerImage += ":" + gatewayConfig.Version
 	} else {
-		containerImage += ":" + effectiveMCPGatewayVersion(run)
+		containerImage += ":" + runMCPGatewayVersion(run)
 	}
 	containerImage = resolveContainerImageWithPins(containerImage, run, opts.actionPins)
 	if opts.bind != nil {

@@ -87,7 +87,7 @@ func TestDurableEngineSchema(t *testing.T) {
 
 func TestDurableArtifactEnvironment(t *testing.T) {
 	data := &WorkflowData{WorkflowID: "continuable", Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}}}
-	env, err := durableExecutionEnv(data)
+	env, err := durableExecutionEnv(workflowEngineSettings(data))
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
@@ -153,8 +153,9 @@ func TestDurableWorkflowID(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{WorkflowID: test.workflowID, DisplayName: test.workflowName}
-			require.Equal(t, test.want, durableWorkflowID(data))
-			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, durableWorkflowID(data))
+			id := durableWorkflowID(data.WorkflowID, data.DisplayName)
+			require.Equal(t, test.want, id)
+			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, id)
 			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(NewMainEngineRun(data)))
 		})
 	}

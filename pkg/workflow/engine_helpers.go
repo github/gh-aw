@@ -130,8 +130,7 @@ func applyEngineVersionEnv(env map[string]string, workflowData *EngineRun) {
 }
 
 // applyOptionalEngineToolTimeouts adds optional tool timeout environment variables.
-func applyOptionalEngineToolTimeouts(env map[string]string, input engineInput) {
-	workflowData := engineSettings(input)
+func applyOptionalEngineToolTimeouts(env map[string]string, workflowData *EngineRun) {
 	if workflowData == nil {
 		return
 	}
@@ -384,7 +383,7 @@ func BuildDefaultSecretValidationStep(workflowData *WorkflowData, secrets []stri
 func collectCommonMCPSecrets(workflowData *EngineRun) []string {
 	var secrets []string
 
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		secrets = append(secrets, "MCP_GATEWAY_AGENT_ID")
 	}
 

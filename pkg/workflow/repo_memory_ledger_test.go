@@ -107,8 +107,8 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 			Compaction: &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 16},
 		},
 	}}}}
-	assert.Contains(t, gatewaySetupServers(data).names, "ledger")
-	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), gatewaySetupServers(data).names, data, false)
+	assert.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, "ledger")
+	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), gatewaySetupServers(workflowEngineSettings(data)).names, data, false)
 	assert.Equal(t, "/tmp/gh-aw/repo-memory/events", env["GH_AW_MEMORY_DIR"])
 	assert.Equal(t, "schemas/events.json", env["GH_AW_LEDGER_SCHEMA"])
 	assert.Equal(t, "1024", env["GH_AW_LEDGER_MAX_SEGMENT_KB"])
