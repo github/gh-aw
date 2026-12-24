@@ -53,7 +53,7 @@ func TestAgenticWorkflowsActionModeOverride(t *testing.T) {
 	data.Engine = &EngineConfig{ID: "copilot"}
 	data.Prompt.MarkdownContent = "Review the repository."
 	data.WorkflowPolicy.Features = map[string]any{"action-mode": "dev"}
-	build := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	build := c.testBuild(t, data, c.inputsFor(c.split, "workflow.md"))
 	require.NoError(t, build.prepareWorkflow(data, "workflow.md"))
 	require.NoError(t, build.validateWorkflowData(build.engines, data, "workflow.md"))
 	renderer := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: build.pinServices()})(true)
@@ -186,14 +186,11 @@ func TestAgenticWorkflowsSyntaxVariations(t *testing.T) {
 				"tools": map[string]any{"agentic-workflows": tt.toolValue},
 			}
 
-			// Create compiler using helper
-			c := testCompiler()
-
 			// Extract tools from frontmatter
 			tools := extractToolsMapFromFrontmatter(frontmatter)
 
 			// Merge tools
-			mergedTools, err := c.mergeImportedTools(tools, nil, nil, "")
+			mergedTools, err := mergeImportedTools(tools, nil, nil, "")
 
 			if tt.shouldWork {
 				require.NoError(t, err, "agentic-workflows tool should merge without errors for: %s", tt.description)
@@ -375,14 +372,11 @@ func TestAgenticWorkflowsErrorCases(t *testing.T) {
 				"tools": map[string]any{"agentic-workflows": tt.toolValue},
 			}
 
-			// Create compiler using helper
-			c := testCompiler()
-
 			// Extract tools from frontmatter
 			tools := extractToolsMapFromFrontmatter(frontmatter)
 
 			// Merge tools
-			mergedTools, err := c.mergeImportedTools(tools, nil, nil, "")
+			mergedTools, err := mergeImportedTools(tools, nil, nil, "")
 
 			if tt.expectedError {
 				require.Error(t, err, "should fail for: %s", tt.description)

@@ -415,7 +415,7 @@ func TestAddCustomStepsAsIs(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}, compiler.emitCountedWarning); err != nil {
+			if err := writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
 			result := yaml.String()
@@ -566,7 +566,7 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 			var yaml strings.Builder
 
 			built := new(agentResult)
-			if err := writeCustomSteps(built, &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}, compiler.emitCountedWarning); err != nil {
+			if err := writeCustomSteps(built, &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
 			result := renderAgentSteps(t, built, yaml.String())
@@ -1121,7 +1121,7 @@ func TestPreparedAgentVersionInputs(t *testing.T) {
 			data := &WorkflowData{Engine: cfg, Tools: &ToolsConfig{GitHub: &GitHubToolConfig{}}}
 			agent, err := c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 			require.NoError(t, err)
-			c.generateEngineExecutionSteps(c.engines, &strings.Builder{}, agent, constants.AgentStdioLogPath)
+			c.generateEngineExecutionSteps(data, c.engines, &strings.Builder{}, agent, constants.AgentStdioLogPath)
 			require.Equal(t, []string{"install:" + tc.declared, "mcp:" + tc.want, "execute:" + tc.want}, engine.seen)
 			require.Equal(t, tc.declared, cfg.Version)
 
@@ -1523,7 +1523,7 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			}
 
 			data := tt.setupData()
-			result := compiler.standaloneSteps().shouldAddCheckoutStep(data)
+			result := shouldAddCheckoutStep(data)
 
 			assert.Equal(t, tt.expectCheckout, result, "checkout detection mismatch")
 		})

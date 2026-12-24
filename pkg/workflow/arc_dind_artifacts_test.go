@@ -61,7 +61,7 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()
-	output.WriteString(renderedSharedStep(appendAgentSummary(secretMaskingSuccessCondition(data), isArcDindTopology(data))))
+	output.WriteString(renderedSharedStep(appendAgentSummary(secretMaskingSuccessCondition(data), data.Runner.IsArcDind())))
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()

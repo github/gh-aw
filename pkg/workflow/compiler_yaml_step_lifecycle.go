@@ -142,8 +142,8 @@ type awInfoSettings struct {
 	strict, dryRun       bool
 }
 
-func (ctx *activationJobBuildContext) awInfoStep(in awInfoSettings) actions.ActionStep { //nolint:largefunc // Run-info environment order is part of the lock file.
-	data, engine := ctx.data, ctx.engine
+func (ctx *activationJobBuildContext) awInfoStep(data *WorkflowData, in awInfoSettings) actions.ActionStep { //nolint:largefunc // Run-info environment order is part of the lock file.
+	engine := ctx.engine
 	engineID := engine.GetID()
 	if data.Engine != nil && data.Engine.ID != "" {
 		engineID = data.Engine.ID
@@ -173,7 +173,7 @@ func (ctx *activationJobBuildContext) awInfoStep(in awInfoSettings) actions.Acti
 	allowedDomains := data.Network.Allowed
 	firewallEnabled := false
 	firewallVersion := ""
-	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
+	if firewallConfig := effectiveFirewallConfig(data.Sandbox, data.Network); firewallConfig != nil {
 		firewallEnabled = firewallConfig.Enabled
 		firewallVersion = firewallConfig.Version
 		if firewallEnabled && firewallVersion == "" {
@@ -190,8 +190,8 @@ func (ctx *activationJobBuildContext) awInfoStep(in awInfoSettings) actions.Acti
 
 	// MCP Gateway version
 	mcpGatewayVersion := ""
-	if data.Sandbox.MCP != nil || enclaveDynamicRepositoryPolicyEnabled(data) {
-		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
+	if data.Sandbox.MCP != nil || data.Enclaves.DynamicPolicyEnabled() {
+		mcpGatewayVersion = effectiveMCPGatewayVersion(data.Sandbox.MCP, data.Enclaves.DynamicPolicyEnabled())
 	}
 
 	// Firewall type
@@ -327,7 +327,7 @@ await main(core, context);
 		}
 	}
 	runtimeFeatures := runtimeVisibleFeatures(data.WorkflowPolicy.Features)
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		runtimeFeatures = maps.Clone(runtimeFeatures)
 		delete(runtimeFeatures, systemPromptFeature)
 	}

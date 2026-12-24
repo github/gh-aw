@@ -66,7 +66,7 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 }
 
 func configureCodexDetection(opts *detectorSettings, data *WorkflowData) {
-	run := agentrun.NewDetection(data, *opts)
+	run := agentrun.DetectionSettings(data, *opts)
 	if run.EngineConfig().LLMProvider == "" &&
 		(isOpenAIWIFWithAWF(run) || isAzureOIDCWithAWF(run) || NewCodexEngine().ResolveLLMProvider(run) != LLMProviderGitHub) {
 		opts.EngineConfig.LLMProvider = LLMProviderOpenAI
@@ -200,7 +200,7 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		true,
 		pins,
 	)
-	if isCloudHypervisorRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) {
 		npmSteps = append(npmSteps, generateCodexMicroVMCLIInstallStep(workflowData))
 	}
 
@@ -425,7 +425,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 		if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
 			codexCommandWithSetup = fmt.Sprintf("%s && %s", microVMCLIPath, codexCommandWithSetup)
 		}
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			codexCommandWithSetup = fmt.Sprintf("%s && %s", mcpCLIPath, codexCommandWithSetup)
 		}
 		if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
@@ -439,7 +439,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 			UsesTTY:            false,
 			AllowedDomains:     e.codexAllowedDomains(workflowData, pins),
 			PathSetup:          "mkdir -p \"$CODEX_HOME/logs\" && touch " + AgentStepSummaryPath,
-			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
+			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
 			actionPins:         pins,
 		})
 	}
@@ -486,7 +486,7 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *EngineRun, firewallEn
 		"GH_AW_LLM_PROVIDER":           string(provider),
 		"GH_AW_MCP_CONFIG":             constants.CodexMcpConfigTomlPath,
 		"GH_AW_PROMPT":                 constants.AwPromptsFile,
-		"GH_AW_TIMEOUT_MINUTES":        resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES":        resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"GITHUB_AW":                    "true",
 		"GITHUB_PERSONAL_ACCESS_TOKEN": resolvedGitHubToken,
 		"GITHUB_STEP_SUMMARY":          AgentStepSummaryPath,

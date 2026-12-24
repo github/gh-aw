@@ -309,14 +309,14 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		// from the YAML env block, but Bun (and other runtimes) also check the
 		// lowercase variant, so we export it explicitly from the uppercase value.
 		engineCommandWithPath := fmt.Sprintf("export no_proxy=\"${NO_PROXY:-}\" && %s && %s", npmPathSetup, engineCommand)
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			engineCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, engineCommandWithPath)
 		}
 
 		var excludeEnv []string
 		if enclavesEnabled(workflowData) {
 			profile := getUniversalLLMBackendProfile(e.resolveBackend(workflowData), hasCopilotRequestsWritePermission(workflowData))
-			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, profile.coreSecretNames)
+			excludeEnv = ComputeAWFExcludeEnvVarNamesForRun(workflowData, profile.coreSecretNames)
 		}
 		command = BuildAWFCommand(AWFCommandConfig{
 			actionPins:         actionPinServices{launch: values},
@@ -350,7 +350,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
 	e.ApplyUniversalProviderEnv(env, workflowData, firewallEnabled)
 
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/" + cfg.MCPConfigFile
 	}
 

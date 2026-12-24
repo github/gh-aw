@@ -173,7 +173,7 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *EngineRun) {
 	applyModelAliasOverridesEnv(env, "GH_AW_PI_MODEL_ALIASES", data)
 	applyModelCatalogEnv(env, data)
 	env["GH_AW_PI_SUBAGENT_ARGS"] = encodePiArgs(e.buildPiArgs(data.ForSubagent()))
-	if conditions.IsExpression(systemPromptMode(data)) && data.PromptIsolation() == piLazyNativeSkillsIsolation {
+	if conditions.IsExpression(systemPromptMode(data.Features())) && data.PromptIsolation() == piLazyNativeSkillsIsolation {
 		env["GH_AW_PI_LAZY_SUBAGENT_ARGS"] = encodePiArgs(piLazyNativeSkillArgs())
 	}
 	env["GH_AW_PI_TOOL_BUDGET_DIR"] = constants.TmpPiAgentDir + "/tool-budget"

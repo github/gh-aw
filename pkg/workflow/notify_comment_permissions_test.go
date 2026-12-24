@@ -31,7 +31,7 @@ func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {
 				compiler := newJobBuilderCompiler()
 				steps := testSetupSteps(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)))
 				if steering {
-					tokenSteps, token := compiler.buildConclusionSteeringIssueTokenSteps(new(appTokenOrigins), data)
+					tokenSteps, token := compiler.jobRefs().buildConclusionSteeringIssueTokenSteps(new(appTokenOrigins), data.SafeOutputs)
 					require.Empty(t, tokenSteps)
 					require.Contains(t, token, "steps.safe-outputs-app-token.outputs.token")
 				}
@@ -159,7 +159,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 			}
 			compiler := newJobBuilderCompiler()
 			env := map[string]string{}
-			compiler.addJobLevelSafeOutputConfig(env, data)
+			addJobLevelSafeOutputConfig(compiler.settings.effectiveTrial(), env, data)
 			_, issueOnly := env["GH_AW_ISSUE_ONLY"]
 			require.Equal(t, !withPROutput, issueOnly)
 			steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(compiler.settings.markdownPath), data, "agent", conclusionFailureInputs{})

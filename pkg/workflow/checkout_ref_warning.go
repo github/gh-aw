@@ -13,7 +13,7 @@ import (
 var checkoutRefWarningLog = logger.New("workflow:checkout_ref_warning")
 
 // warnCheckoutRefWithSteps flags potentially untrusted code running before the sandbox.
-func (c *operation) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath string, defaultCheckoutEnabled bool) {
+func warnCheckoutRefWithSteps(warn func(string), data *WorkflowData, markdownPath string, defaultCheckoutEnabled bool) {
 	if !hasCheckoutRefWarningHostSteps(data) {
 		checkoutRefWarningLog.Print("No host steps or pre-agent-steps; skipping checkout ref warning check")
 		return
@@ -38,7 +38,7 @@ func (c *operation) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath st
 			checkoutStepName(entry.Target),
 			entry.Ref,
 		)
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+		warn(formatCompilerMessage(markdownPath, "warning", msg))
 		return
 	}
 }

@@ -17,7 +17,7 @@ var arcDindLog = logger.New("workflow:arc_dind_artifacts")
 const arcDindSafeOutputsExchangeDir = "${RUNNER_TEMP}/gh-aw-safeoutputs-exchange"
 
 func usesArcDindSafeOutputsExchange(data *WorkflowData) bool {
-	return data != nil && data.SafeOutputs != nil && isArcDindTopology(data)
+	return data != nil && data.SafeOutputs != nil && data.Runner.IsArcDind()
 }
 
 // Copy PR transports and logs back before redaction and ingestion.

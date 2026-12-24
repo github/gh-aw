@@ -33,7 +33,7 @@ func (custom detectionCustomSteps) fill(list *jobsteps.List) error {
 }
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
-func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) ([]string, detectionCustomSteps) { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, detector preparedDetector, prompt activationResult, hasSetup bool, precedingSteps ...string) ([]string, detectionCustomSteps) { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil, detectionCustomSteps{}
@@ -47,7 +47,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	}
 	engineEnabled := !config.EngineDisabled
 	engineID := engines.getThreatDetectionEngineID(data)
-	add(buildResetDetectionResultsStep(isArcDindTopology(data), hasSetup),
+	add(buildResetDetectionResultsStep(data.Runner.IsArcDind(), hasSetup),
 		executionEvidenceStep("detection", detectionExecutionEvidencePath),
 		buildClearInheritedCopilotSessionStateStep(), buildCleanFirewallDirsStep())
 
@@ -72,7 +72,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	// Step 4: Prepare files - copies agent output files to expected paths
 	add(buildPrepareDetectionFilesStep(prompt))
 	if engineEnabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
-		add(buildNpmLockfileMetadataStep(data.Network, getFirewallConfig(data), len(customAWFArgs(data)) > 0, config.NpmLockfilePackages))
+		add(buildNpmLockfileMetadataStep(data.Network, effectiveFirewallConfig(data.Sandbox, data.Network), len(customAWFArgs(data.Sandbox, data.Network)) > 0, config.NpmLockfilePackages))
 	}
 
 	// Step 5: Custom pre-steps if configured (run before engine execution)
@@ -94,31 +94,31 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
 		var install agentResult
-		lines := c.installDetectorEngine(&install, engines, data, engineID)
+		lines := c.installDetectorEngine(&install, engines, data, engineID, detector.setup)
 		*slots = append(*slots, install.generatedSlots(len(precedingSteps)+len(steps))...)
 		steps = append(steps, lines...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
 		if codex, ok := builtinEngine(engineID).(*CodexEngine); ok {
-			run := bundledDetectorSetupWithPins(data, engineID, c.detectorSetupPins())
+			run := detector.setup
 			config := codex.detectorConfigurationStep(run, useCodexDetectorAWFSandbox(data, engineID))
 			add(config)
 		}
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
-		add(c.executeDetectorEngine(engines, data, engineID)...)
+		add(c.executeDetectorEngine(engines, data, engineID, detector.execution)...)
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
 			add(buildPublishDetectionCandidateStep(data.SafeOutputs))
-		} else if isArcDindTopology(data) {
+		} else if data.Runner.IsArcDind() {
 			add(buildCollectArcDindDetectionResultsStep())
 		}
 	}
 
 	logData := detectionBaseOptions(data, "", c.detectorSetupPins())
 	logData.CodexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
-	if copyLogs := buildCopyDetectionFirewallLogsStep(agentrun.NewDetection(data, logData)); copyLogs != nil {
+	if copyLogs := buildCopyDetectionFirewallLogsStep(agentrun.DetectionSettings(data, logData)); copyLogs != nil {
 		add(copyLogs)
 	}
 	if custom.post.Len() > 0 {
@@ -127,7 +127,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 	scriptRef := c.getCachedActionPin("actions/github-script")
 	uploadRef := c.getActionPin("actions/upload-artifact")
-	artifact := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
+	artifact := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML) + constants.DetectionArtifactName.String()
 	var publication []actions.Step
 	if !engineEnabled {
 		// Custom-only scanners must not publish raw logs.
@@ -138,7 +138,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		validate.ID = "validate_detection_results"
 		validate.If = actions.Context(detectionArtifactsRedactedCondition + " && steps.detection_staging_reset.outcome == 'success'")
 		validate.SetEnv("DETECTION_AGENTIC_EXECUTION_OUTCOME", actions.Literal("${{ steps.detection_agentic_execution.outcome }}"))
-		publication = append(publication, validate, buildUploadDetectionArtifactStep(uploadRef, artifact, workflowFirewallEnabled(data)), buildExternalDetectorConcludeStep(config, isArcDindTopology(data), c.hasExternalDetectorAWFInstallStep(data)))
+		publication = append(publication, validate, buildUploadDetectionArtifactStep(uploadRef, artifact, workflowFirewallEnabled(data)), buildExternalDetectorConcludeStep(config, data.Runner.IsArcDind(), c.hasExternalDetectorAWFInstallStep(data)))
 	}
 	publication = append(publication, buildUploadSkippedDetectionEvidenceStep(uploadRef, artifact))
 	accounting := buildDetectionTokenUsageSummaryStep(scriptRef)

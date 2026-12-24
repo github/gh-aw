@@ -16,8 +16,8 @@ import (
 )
 
 // Authored host code cannot be made read-only by staging safe outputs.
-func (c *compilation) validateDryRunEffects(data *WorkflowData) error {
-	if !c.settings.dryRun {
+func validateDryRunEffects(dryRun bool, data *WorkflowData) error {
+	if !dryRun {
 		return nil
 	}
 	var unsupported []string
@@ -56,7 +56,7 @@ func (c *compilation) validateDryRunEffects(data *WorkflowData) error {
 
 func dryRunResolvedOutputEffects(data *WorkflowData) []string {
 	var unsupported []string
-	if hasSecretMaskingSteps(data) {
+	if len(data.SecretMasking.Steps) > 0 {
 		unsupported = append(unsupported, "secret-masking.steps")
 	}
 	if outputs := data.SafeOutputs; outputs != nil {
@@ -185,7 +185,7 @@ func (c *compilation) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) any 
 		compilerDevelopmentLog.Printf("Cannot resolve self-hosted runner requirement for dry-run placeholder: %v", err)
 	}
 	requireSelfHosted := c.settings.requireSelfHosted
-	if config, err := c.settings.loadRepoConfig(); err != nil {
+	if config, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report); err != nil {
 		compilerDevelopmentLog.Printf("Cannot load repository configuration for dry-run placeholder runner selection: %v", err)
 	} else if config != nil {
 		requireSelfHosted = requireSelfHosted || config.RequireSelfHostedRunners

@@ -39,7 +39,8 @@ var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs
 func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
-	c.settings.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
+	limitedDynamicScope, nestedCheckoutAuth := checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+	warnUnsignedCheckoutPushScope(c.settings.report.Warning, limitedDynamicScope, nestedCheckoutAuth)
 	if len(checkoutMgr.unsignedPushRepositories) > 0 {
 		// The checkouts already retain their own credentials. Do not copy the
 		// destination's write token into the rest of the workspace.

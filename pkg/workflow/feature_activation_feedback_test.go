@@ -5,9 +5,10 @@ package workflow
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 )
 
 func TestResolveActivationFeedbackAdapter(t *testing.T) {
@@ -54,7 +55,7 @@ func TestResolveActivationFeedbackAdapter(t *testing.T) {
 		assert.True(t, data.Triggers.ActivationFeedback.Reaction.IncludesIssues())
 		assert.False(t, data.Triggers.ActivationFeedback.Reaction.IncludesPullRequests())
 		assert.True(t, data.Triggers.ActivationFeedback.Reaction.IncludesDiscussions())
-		assert.True(t, reactionCleanupEnabled(data))
+		assert.True(t, reactionCleanupEnabled(data.Triggers))
 	})
 
 	t.Run("explicit null reaction is an error", func(t *testing.T) {

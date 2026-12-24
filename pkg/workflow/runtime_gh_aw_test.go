@@ -158,7 +158,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 	steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 		Runtime: ghAwRuntime,
 		Version: "",
-	}}, data, pins)
+	}}, &data.Document, pins)
 	require.NotEmpty(t, steps)
 
 	content := strings.Join(steps[0], "\n")
@@ -175,7 +175,7 @@ func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T
 	pins := compiler.standaloneSteps().pinServices()
 	steps := agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
 		actionMode: ActionModeRelease, cliVersion: "v1.2.3", actionRepo: GitHubActionsOrgRepo + "/setup-cli",
-		pinContext: pins.pinContext(&WorkflowData{}), actionPins: pins.actionReferences,
+		pinContext: pins.pinContext(&WorkflowDocument{}), actionPins: pins.actionReferences,
 	})
 	require.Len(t, steps, 2)
 	rendered := workflowyaml.SharedSteps(steps...)

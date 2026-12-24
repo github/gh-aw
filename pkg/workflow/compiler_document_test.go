@@ -219,7 +219,7 @@ func TestSourceDocumentHashes(t *testing.T) {
 				data.Document.FrontmatterYAML = "on: workflow_dispatch"
 			}
 
-			run := compiler.testBuild(t, data, compiler.inputsFor(path))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 			_, err := run.compileToYAML(data)
 			require.NoError(t, err)
 			hashes := run.compileState.hashes

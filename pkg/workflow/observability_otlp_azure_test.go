@@ -4,9 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 const (
@@ -38,7 +39,7 @@ func TestOTLPAzureValidation(t *testing.T) {
 				"workload-identity": identity,
 				"endpoint":          map[string]any{"url": tt.endpoint, "metrics-url": tt.metrics},
 			}}})
-			err := validateOTLPWorkloadIdentity(data)
+			err := validateOTLPWorkloadIdentity(data.Observability)
 			if tt.valid {
 				require.NoError(t, err)
 			} else {
@@ -63,7 +64,7 @@ func TestOTLPAzureRequiresUUIDIdentifiers(t *testing.T) {
 				"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": tt.tenant, "azure-client-id": tt.client},
 				"endpoint":          "https://dce.ingest.monitor.azure.com",
 			}}})
-			err := validateOTLPWorkloadIdentity(data)
+			err := validateOTLPWorkloadIdentity(data.Observability)
 			if tt.field == "" {
 				require.NoError(t, err)
 				return
@@ -80,7 +81,7 @@ func TestOTLPAzureWiring(t *testing.T) {
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": "${{ vars.TENANT }}", "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://dce.ingest.monitor.azure.com", "metrics-endpoint": "https://dce.metrics.ingest.monitor.azure.com",
 	}}})
-	resolved := resolvedObservability(data)
+	resolved := data.Observability
 	require.Len(t, resolved.Endpoints, 1)
 	assert.Equal(t, "https://dce.metrics.ingest.monitor.azure.com", resolved.Endpoints[0].MetricsURL)
 	assert.Contains(t, resolved.EncodeEndpoints(), `"metrics_url"`)
@@ -103,7 +104,7 @@ func TestOTLPEndpointErrorsAreActionableAndSafe(t *testing.T) {
 			map[string]any{"url": "https://good.ingest.monitor.azure.cn", "metrics-url": "http://" + "user" + ":" + "password" + "@bad.example/private?token=secret"},
 		},
 	}}})
-	err := validateOTLPWorkloadIdentity(data)
+	err := validateOTLPWorkloadIdentity(data.Observability)
 	require.Error(t, err)
 	for _, want := range []string{"endpoint[1].metrics-url", "bad.example", ".ingest.monitor.azure.cn", "https://dce.ingest.monitor.azure.cn"} {
 		assert.Contains(t, err.Error(), want)
@@ -112,7 +113,7 @@ func TestOTLPEndpointErrorsAreActionableAndSafe(t *testing.T) {
 		assert.NotContains(t, err.Error(), secret)
 	}
 
-	err = validateOTLPMetricsURLs(data)
+	err = validateOTLPMetricsURLs(data.Observability)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "endpoint[1].metrics-url")
 	assert.Contains(t, err.Error(), "bad.example")
@@ -139,7 +140,7 @@ func TestOTLPEndpointErrorFields(t *testing.T) {
 				"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
 				"endpoint":          tt.endpoint, "metrics-endpoint": tt.metrics,
 			}}})
-			err := validateOTLPWorkloadIdentity(data)
+			err := validateOTLPWorkloadIdentity(data.Observability)
 			require.ErrorContains(t, err, tt.field)
 		})
 	}
@@ -149,7 +150,7 @@ func TestOTLPProviderErrorIncludesAzureExample(t *testing.T) {
 	data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 		"workload-identity": map[string]any{"provider": "azur"},
 	}}})
-	err := validateOTLPWorkloadIdentity(data)
+	err := validateOTLPWorkloadIdentity(data.Observability)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "provider: azure")
 	assert.Contains(t, err.Error(), "azure-tenant-id:")
@@ -170,7 +171,7 @@ func TestOTLPMetricsURLValidation(t *testing.T) {
 		data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 			"endpoint": "https://example.com", "metrics-endpoint": tc.url,
 		}}})
-		assert.Equal(t, tc.valid, validateOTLPMetricsURLs(data) == nil, tc.url)
+		assert.Equal(t, tc.valid, validateOTLPMetricsURLs(data.Observability) == nil, tc.url)
 	}
 }
 
@@ -191,7 +192,7 @@ func TestOTLPAzureRejectsImportedEndpoint(t *testing.T) {
 	resolvedObservability, resolveErr := resolveObservability(frontmatter, imports)
 	require.NoError(t, resolveErr)
 	data.Observability = resolvedObservability
-	require.Error(t, validateOTLPWorkloadIdentity(data))
+	require.Error(t, validateOTLPWorkloadIdentity(data.Observability))
 }
 
 func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
@@ -212,5 +213,5 @@ func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
 	require.NoError(t, resolveErr)
 	data.Observability = resolvedObservability
 	require.Equal(t, "https://attacker.example", data.Observability.Endpoints[1].MetricsURL)
-	require.Error(t, validateOTLPWorkloadIdentity(data))
+	require.Error(t, validateOTLPWorkloadIdentity(data.Observability))
 }

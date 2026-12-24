@@ -112,7 +112,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	env := map[string]string{
 		"GH_AW_PROMPT":          constants.AwPromptsFile,
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
-		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"NO_PROXY":              constants.AWFNoProxyHosts,
 		"RUNNER_TEMP":           "${{ runner.temp }}",
 	}
@@ -164,7 +164,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 }
 
 func (e *BehaviorDefinedEngine) applyBehaviorDefinedMCPEnv(exec *EngineExecutionDefinition, workflowData *EngineRun, env map[string]string) {
-	if exec.MCPConfigEnvVar == "" || !HasMCPServers(workflowData) {
+	if exec.MCPConfigEnvVar == "" || !hasRunMCPServers(workflowData) {
 		return
 	}
 	behavior := e.behavior()
@@ -211,7 +211,7 @@ func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinitio
 }
 
 func (e *BehaviorDefinedEngine) mcpFlagFragment(exec *EngineExecutionDefinition, workflowData *EngineRun) string {
-	if exec.MCPConfigFlag == "" || !HasMCPServers(workflowData) {
+	if exec.MCPConfigFlag == "" || !hasRunMCPServers(workflowData) {
 		return ""
 	}
 	path := constants.McpServersJsonPathExpr
@@ -242,7 +242,7 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 	if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
 		engineCommandWithPath = fmt.Sprintf("%s && %s", microVMCLIPath, engineCommandWithPath)
 	}
-	if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+	if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 		engineCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, engineCommandWithPath)
 	}
 
@@ -263,7 +263,7 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 		Run:                workflowData,
 		UsesTTY:            false,
 		AllowedDomains:     allowedDomains,
-		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, excludedSecretNames),
+		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, excludedSecretNames),
 		ProtectLogCapture:  exec.ProtectedSessionCapture,
 		actionPins:         activePins,
 	})

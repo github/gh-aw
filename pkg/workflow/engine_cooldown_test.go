@@ -281,7 +281,7 @@ func TestEngineCooldownImportOverrides(t *testing.T) {
 		c := NewCompiler()
 		c.strictMode = strict
 		for _, value := range []string{"0", "7", "-1", "false", `"3"`} {
-			config, _, err := c.extractEngineConfigFromJSON(`{"id":"codex","cooldown":` + value + `}`)
+			config, _, err := extractEngineConfigFromJSON(`{"id":"codex","cooldown":` + value + `}`)
 			if value != "7" && value != "0" {
 				require.Error(t, err)
 				continue
@@ -295,7 +295,7 @@ func TestEngineCooldownImportOverrides(t *testing.T) {
 	applyMainWorkflowEngineOverrides(imported, &EngineConfig{Cooldown: &overrideDays})
 	assert.Equal(t, &overrideDays, imported.Cooldown, "explicit zero must not be lost when overriding an import")
 	for _, invalid := range []string{`{"id":"codex","cooldown":0} {}`, `{"id":"codex","cooldown":0} trailing`} {
-		_, _, err := NewCompiler().extractEngineConfigFromJSON(invalid)
+		_, _, err := extractEngineConfigFromJSON(invalid)
 		require.Error(t, err, "imported engine configuration must remain a single JSON document")
 	}
 }

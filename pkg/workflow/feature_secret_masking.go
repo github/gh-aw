@@ -35,14 +35,3 @@ func decodeSecretMaskingWithPlacement(section any) (secretmasking.Config, error)
 	}
 	return cfg, nil
 }
-
-func secretMaskingSteps(data *WorkflowData) []map[string]any {
-	if data == nil {
-		return nil
-	}
-	return data.SecretMasking.Steps
-}
-
-func hasSecretMaskingSteps(data *WorkflowData) bool {
-	return len(secretMaskingSteps(data)) > 0
-}

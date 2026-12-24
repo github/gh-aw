@@ -12,11 +12,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestParseWorkflowString_BasicParsing(t *testing.T) {
@@ -989,12 +990,12 @@ Do a basic task.
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 	var directExecSteps, freshExecSteps strings.Builder
-	agent := &preparedAgent{data: simpleData, engine: engine}
-	compiler.standaloneSteps().generateEngineExecutionSteps(compiler.engineBinding, &directExecSteps, agent, "/tmp/agent.log")
+	agent := &preparedAgent{engine: engine}
+	compiler.standaloneSteps().generateEngineExecutionSteps(simpleData, compiler.engineBinding, &directExecSteps, agent, "/tmp/agent.log")
 	freshCompiler := NewCompiler(WithSkipValidation(true))
 	freshCompiler.quiet = true
 	freshCompiler.gitRoot = tmpDir
-	freshCompiler.standaloneSteps().generateEngineExecutionSteps(freshCompiler.engineBinding, &freshExecSteps, agent, "/tmp/agent.log")
+	freshCompiler.standaloneSteps().generateEngineExecutionSteps(simpleData, freshCompiler.engineBinding, &freshExecSteps, agent, "/tmp/agent.log")
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder

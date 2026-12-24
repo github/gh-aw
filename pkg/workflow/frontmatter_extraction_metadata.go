@@ -92,7 +92,7 @@ func buildLocalWorkflowSourceURL(markdownPath string) string {
 // extractToolsTimeout extracts the timeout setting from tools
 // Returns "" if not set (engines will use their own defaults)
 // Returns error if timeout is explicitly set but invalid (< 1 for literals, or non-expression string)
-func (c *resolver) extractToolsTimeout(tools map[string]any) (string, error) {
+func extractToolsTimeout(tools map[string]any) (string, error) {
 	if tools == nil {
 		return "", nil // Use engine defaults
 	}
@@ -144,7 +144,7 @@ func (c *resolver) extractToolsTimeout(tools map[string]any) (string, error) {
 // extractToolsStartupTimeout extracts the startup-timeout setting from tools
 // Returns "" if not set (engines will use their own defaults)
 // Returns error if startup-timeout is explicitly set but invalid (< 1 for literals, or non-expression string)
-func (c *resolver) extractToolsStartupTimeout(tools map[string]any) (string, error) {
+func extractToolsStartupTimeout(tools map[string]any) (string, error) {
 	if tools == nil {
 		return "", nil // Use engine defaults
 	}

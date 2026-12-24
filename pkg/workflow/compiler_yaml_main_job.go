@@ -35,7 +35,7 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 // Installation can select a version that earlier steps must not see.
 type preparedAgent struct {
 	installedVersion string
-	data             *WorkflowData
+
 	engine           CodingAgentEngine
 	durablePlan      *preparedDurablePlan
 	inlineRouting    *inlineRouting
@@ -47,8 +47,8 @@ type agentResult struct {
 	installedVersion string
 	insertions       []agentInsertion
 	storage          storageRequirements
-	data             *WorkflowData
-	checkouts        []detectionCheckout
+
+	checkouts []detectionCheckout
 }
 
 type agentInsertion struct {
@@ -173,7 +173,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	}
 
 	// Phase 4: Agent execution and immediate post-agent steps
-	result.data = data
+
 	result.storage.drive = driveAccess
 	if needsDetectionCheckoutState(data.SafeOutputs) {
 		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
@@ -182,14 +182,14 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 		}
 		yaml.WriteString(captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
-	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig, result)
+	artifactPaths, logFileFull, err := c.generateAgentRunSteps(data, in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {
 		return nil, err
 	}
 
 	// Phase 5: Artifact collection, log parsing, upload, and cleanup
 	compilerYamlLog.Printf("Main job steps generation complete for workflow: %s", data.DisplayName)
-	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
+	commitsDrive, err := c.generatePostAgentCollectionAndUpload(data, order, yaml, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
 	if err != nil {
 		return nil, err
 	}

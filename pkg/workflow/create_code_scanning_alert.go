@@ -92,7 +92,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 	var steps jobsteps.List
 	steps.Reserve(preStepsAt(0)...)
 	steps.Append(generatedSteps(tokenMintSteps))
-	steps.Append(buildCodeScanningUploadSteps(refs.References, artifactPrefixExprForDownstreamJob(data), restoreToken, uploadToken))
+	steps.Append(buildCodeScanningUploadSteps(refs.References, artifactPrefixExprForDownstreamJob(data.Triggers.YAML), restoreToken, uploadToken))
 
 	// The job only runs when the safe_outputs job exported a non-empty SARIF file path.
 	jobCondition := fmt.Sprintf("needs.%s.outputs.sarif_file != ''", constants.SafeOutputsJobName)

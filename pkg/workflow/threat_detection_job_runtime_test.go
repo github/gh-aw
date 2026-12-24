@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
@@ -18,9 +19,8 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestDetectionExecutionDecisionCoverage(t *testing.T) {
@@ -76,11 +76,11 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 
 			main := NewMainEngineRun(data)
 			before := getFirewallConfig(main)
-			require.Equal(t, getFirewallConfig(data), before)
+			require.Equal(t, effectiveFirewallConfig(data.Sandbox, data.Network), before)
 			require.Contains(t, main.EngineVisibleTools(), "private")
 			require.Equal(t, data.Tools.LSP, main.Tools().LSP)
 			require.NotContains(t, main.EngineVisibleTools(), "lsp")
-			run := c.newDetectionEngineRun(data, engine, c.pinServices())
+			run := c.newDetectionEngineRun(data, engine, c.pinServices()).execution
 			assert.Equal(t, runPhaseDetection, run.Phase())
 			assert.Equal(t, "detector-model", run.Model())
 			assert.Equal(t, "0", run.EngineConfig().HarnessMaxRetries)
@@ -89,7 +89,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			assert.Empty(t, run.Network().Allowed)
 			assert.Equal(t, data.Network.Blocked, run.Network().Blocked)
 			assert.Equal(t, "v0.29.23", run.Sandbox().Agent.Version)
-			assert.Empty(t, customAWFArgs(run))
+			assert.Empty(t, customAWFArgs(run.Sandbox(), run.Network()))
 			assert.Equal(t, before, getFirewallConfig(NewMainEngineRun(data)))
 			assert.Equal(t, "v0.29.22", data.Network.Firewall.Version)
 			assert.NotContains(t, run.Sandbox().Agent.Mounts, "/agent:/agent:rw")
@@ -133,7 +133,7 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			primary := collectDockerImages(nil, data, ActionModeRelease)
 			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
 			compiler := NewCompiler()
-			run := compiler.testBuild(t, data, compiler.inputsFor("detection.md"))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "detection.md"))
 			steps := strings.Join(run.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
 			assert.Contains(t, run.compileState.pins.dockerImages, agent)
@@ -527,7 +527,7 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if tt.sandbox != nil {
 				data.Sandbox = *tt.sandbox
 			}
-			originalCACert := extractAPIProxyCACert(data)
+			originalCACert := extractAPIProxyCACert(data.Sandbox.Agent)
 			detectionData := newDetectionBase(data, tt.detectionEngine, actionPinServices{})
 			engineName := tt.detectionEngine
 			if engineName == "" {
@@ -557,7 +557,7 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if tt.want == "" && strings.Contains(configJSON, `"caCert"`) {
 				t.Error("apiProxy.caCert must be omitted when not configured")
 			}
-			assert.Equal(t, originalCACert, extractAPIProxyCACert(data))
+			assert.Equal(t, originalCACert, extractAPIProxyCACert(data.Sandbox.Agent))
 			if data.Sandbox.Agent != nil {
 				data.Sandbox.Agent.CACert = "/tmp/changed.pem"
 				assert.Equal(t, tt.want, detectionData.Sandbox().Agent.CACert)
@@ -871,6 +871,8 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	}
 	pins := actionPinServices{containers: containerPins}
 
+	data.Sandbox.Agent = &AgentSandboxConfig{Args: []string{"--legacy-security", "--dns-over-https"}}
+	require.Contains(t, requiredAWFImageRoles(pins.settings(data)), awfImageRoleDohProxy)
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
@@ -889,6 +891,7 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	if config.Container.ImageTag != "" {
 		t.Errorf("detection imageTag = %q, want empty when mapped images are emitted", config.Container.ImageTag)
 	}
+	require.NotContains(t, config.Container.Images, awfImageRoleDohProxy)
 	for role, target := range expectedImages {
 		if config.Container.Images[role] != target {
 			t.Errorf("detection runtime image %q = %q, want %q", role, config.Container.Images[role], target)
@@ -912,7 +915,7 @@ func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testi
 			"@sha256:" + strings.Repeat("a", 64),
 	}}
 
-	if images := buildThreatDetectionContainerImagesWithPins(data, pins); images != nil {
+	if images := buildThreatDetectionContainerImagesWithPins(newDetectionBase(data, "", pins), pins); images != nil {
 		t.Errorf("got %v, want nil for unpinned buildTools role", images)
 	}
 }

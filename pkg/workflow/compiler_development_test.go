@@ -8,15 +8,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestDevelopmentPushJobs(t *testing.T) {
@@ -27,7 +28,7 @@ func TestDevelopmentPushJobs(t *testing.T) {
 			job := &Job{Name: name, If: "${{ always() }}", Needs: []string{"agent"}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 		}
-		compiler.disableDryRunPushJobs(compiler.jobManager)
+		disableDryRunPushJobs(compiler.settings.dryRunEffects().DisablePushJobs, compiler.jobManager)
 		for name, job := range compiler.jobManager.GetAllJobs() {
 			if enabled && (strings.HasPrefix(name, "push_") || name == "update_cache_memory" || name == "update_drive_memory") {
 				assert.Equal(t, "${{ !always() }}", job.If, name)
@@ -78,7 +79,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, result.Triggers.ActivationChecks.ReportBlockedVersionEnabled())
 	assert.True(t, result.Triggers.ActivationChecks.UpdateCheckEnabled())
 	assert.False(t, result.ModelPolicy.AdaptiveSetting.Enabled)
-	assert.False(t, isWorkQueueEnabled(result))
+	assert.False(t, result.EffectiveTools().WorkQueue.Enabled())
 	assert.Empty(t, result.RunName)
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
 	assert.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
@@ -100,7 +101,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, data.Triggers.ActivationFeedback.StatusComment.Started())
 	assert.True(t, data.Triggers.ActivationFeedback.LockForAgent)
 	assert.True(t, data.Triggers.Commands.Label.RemoveLabel)
-	assert.True(t, isWorkQueueEnabled(data))
+	assert.True(t, data.EffectiveTools().WorkQueue.Enabled())
 	assert.False(t, data.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
 	assert.False(t, data.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)

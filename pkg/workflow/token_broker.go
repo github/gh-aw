@@ -80,7 +80,7 @@ func validateTokenBrokerGitHubConfig(data *WorkflowData) error {
 		if config.GitHubApp != nil || config.GitHubToken != "" {
 			return errors.New("tools.github.token-broker: true is mutually exclusive with github-app and github-token; choose one credential source")
 		}
-		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
+		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(effectiveFirewallConfig(data.Sandbox, data.Network)) {
 			return fmt.Errorf("tools.github.token-broker: true requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 		}
 	}
@@ -157,7 +157,7 @@ func renderGitHubBrokerTokenStep(pin, stepID string) []actions.Step {
 			"core.setOutput('token', await getBrokerToken('github-app', { mask: token => core.setSecret(token) }));\n")
 }
 
-func (c *compilation) validateTokenBrokerInference(data *WorkflowData) error {
+func validateTokenBrokerInference(data *WorkflowData) error {
 	if !tokenBrokerRequestEnabled(data) {
 		return nil
 	}

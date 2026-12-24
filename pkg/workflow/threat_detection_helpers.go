@@ -165,21 +165,11 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 // Detector setup inherits container redirects without consulting the live pin
 // cache. Mapping notices still belong to the worker.
 func (c *compilation) detectorSetupPins() actionPinServices {
-	pins := c.settings.pinWarningServices()
+	pins := pinWarningServices(&c.settings.report, c.settings.pinWarning)
 	pins.installedVersion = c.engines.installedVersion
-	pins.ctx = c.settings.requestContext()
+	pins.ctx = c.settings.requestContext(c.settings.ctx)
 	pins.containers = c.settings.repositoryPins.containers
 	return pins
-}
-
-// Installation and provider validation need the detector's setup settings,
-// without execution-only mounts or runtime model fallback expressions.
-func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
-	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
-}
-
-func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
-	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
 }
 
 func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinServices) detectorSettings {
@@ -204,7 +194,7 @@ func (c *compilation) detectorAuthRun(data *WorkflowData, id string) *EngineRun 
 	if data.SafeOutputs.ThreatDetection.Model == "" {
 		opts.Model = inheritedDetectionModel(data, id)
 	}
-	return agentrun.NewDetection(data, opts)
+	return agentrun.DetectionSettings(data, opts)
 }
 
 func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
@@ -234,7 +224,7 @@ func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.NewDetection(data, *d)) {
+	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.DetectionSettings(data, *d)) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
 	explicitAPITarget := false

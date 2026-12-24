@@ -10,27 +10,28 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var compilerYAMLHeaderLog = logger.New("workflow:compiler_yaml_header")
 
-func collectDetectionPolicyForManifest(data *WorkflowData) *lockmanifest.DetectionPolicy {
+func collectDetectionPolicyForManifest(outputs *SafeOutputsConfig) *lockmanifest.DetectionPolicy {
 	policy := &lockmanifest.DetectionPolicy{Mode: "disabled"}
-	if IsDetectionJobEnabled(data.SafeOutputs) {
+	if IsDetectionJobEnabled(outputs) {
 		policy.Mode = "enabled"
 	}
-	if IsConditionalDetection(data.SafeOutputs) {
+	if IsConditionalDetection(outputs) {
 		policy.Mode = "conditional"
-		policy.Condition = *data.SafeOutputs.ThreatDetection.EnabledExpr
+		policy.Condition = *outputs.ThreatDetection.EnabledExpr
 	}
 	return policy
 }
 
-func collectConnectorConfigsForManifest(data *WorkflowData) []lockmanifest.ConnectorConfig {
+func collectConnectorConfigsForManifest(connectors ConnectorState) []lockmanifest.ConnectorConfig {
 	var configs []lockmanifest.ConnectorConfig
-	for alias, connector := range data.Connectors.Resolved {
+	for alias, connector := range connectors.Resolved {
 		if connector == nil || connector.Plan == nil {
 			continue
 		}
@@ -73,12 +74,12 @@ type headerInputs struct {
 	hasActionTag               bool
 }
 
-func (c *compilation) headerInputs(data *WorkflowData) headerInputs {
+func (settings *buildSettings) headerInputs(engines engineBinding, strict, useSamples bool) headerInputs {
 	return headerInputs{
-		compilerBuild: c.settings.compilerBuild, engineBinding: c.engines,
-		skipHeader: c.settings.skipHeader, noLogo: c.settings.noLogo,
-		strict: c.settings.workflowStrict(data), dryRun: c.settings.dryRun, useSamples: c.settings.effectiveUseSamples(data),
-		hasActionTag: c.settings.actionTag != "",
+		compilerBuild: settings.compilerBuild, engineBinding: engines,
+		skipHeader: settings.skipHeader, noLogo: settings.noLogo,
+		strict: strict, dryRun: settings.dryRun, useSamples: useSamples,
+		hasActionTag: settings.actionTag != "",
 	}
 }
 
@@ -99,8 +100,8 @@ func (h headerInputs) generateWorkflowHeader(yaml *strings.Builder, data *Workfl
 	}
 	h.generateDescriptiveHeader(yaml, data, shouldIncludeLockFileLogo(repoConfig, h.noLogo))
 	generateSourceHeader(yaml, data)
-	generateConfigHeader(yaml, data, inventory.secrets, inventory.actions, inventory.dockerImages)
-	generateApprovalHeader(yaml, data)
+	generateConfigHeader(yaml, data.Env, inventory.secrets, inventory.actions, inventory.dockerImages)
+	generateApprovalHeader(yaml, data.Triggers.RunGating)
 	return nil
 }
 
@@ -152,14 +153,14 @@ func generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory
 	// for CAO discovery without interpreting generated workflow steps.
 	manifest := lockmanifest.New(inventory.secrets, inventory.actions, inventory.resolutionFailures, inventory.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
 	manifest.DynamicSecretReferences = lockmanifest.NormalizeDynamicSecretReferences(inventory.dynamicSecretReferences)
-	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
-	if isWorkQueueWorker(data) {
+	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data.Connectors)
+	if data.EffectiveTools().WorkQueue.IsWorker() {
 		manifest.WorkQueue = &lockmanifest.WorkQueue{Worker: true}
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = manifestInventory(data, useSamples)
-	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
+	manifest.ThreatDetection = collectDetectionPolicyForManifest(data.SafeOutputs)
 	manifest.Admission = inventory.admission
 	if data.SafeOutputs != nil && safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
@@ -264,16 +265,16 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 	}
 }
 
-func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, actions, dockerImages []string) {
+func generateConfigHeader(yaml *strings.Builder, env WorkflowEnv, secrets, actions, dockerImages []string) {
 	// Add frontmatter-declared env vars with source attribution.
 	// Note: programmatically injected env vars (e.g. OTEL_* from OTLP config) are not listed here.
-	if len(data.Env.Sources) > 0 {
+	if len(env.Sources) > 0 {
 		yaml.WriteString("#\n")
 		yaml.WriteString("# Frontmatter env variables:\n")
 		// Sort keys for deterministic output
-		keys := sliceutil.SortedKeys(data.Env.Sources)
+		keys := sliceutil.SortedKeys(env.Sources)
 		for _, k := range keys {
-			fmt.Fprintf(yaml, "#   - %s: %s\n", k, data.Env.Sources[k]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(yaml, "#   - %s: %s\n", k, env.Sources[k]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}
 
@@ -305,18 +306,18 @@ func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, ac
 	}
 }
 
-func generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
+func generateApprovalHeader(yaml *strings.Builder, gating rungating.Resolved) {
 	// Add stop-time comment if configured
-	if data.Triggers.RunGating.HasStopTime() {
+	if gating.HasStopTime() {
 		yaml.WriteString("#\n")
-		cleanStopTime := stringutil.StripANSI(data.Triggers.RunGating.StopAfter)
+		cleanStopTime := stringutil.StripANSI(gating.StopAfter)
 		fmt.Fprintf(yaml, "# Effective stop-time: %s\n", cleanStopTime) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 
 	// Add manual-approval comment if configured
-	if data.Triggers.RunGating.HasManualApproval() {
+	if gating.HasManualApproval() {
 		yaml.WriteString("#\n")
-		cleanManualApproval := stringutil.StripANSI(data.Triggers.RunGating.ManualApproval)
+		cleanManualApproval := stringutil.StripANSI(gating.ManualApproval)
 		fmt.Fprintf(yaml, "# Manual approval required: environment '%s'\n", cleanManualApproval) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 

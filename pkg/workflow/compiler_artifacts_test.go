@@ -31,8 +31,8 @@ func TestMCPScriptsPostAgentPlacement(t *testing.T) {
 	assert.Equal(t, logs+1, slices.Index(outputs.artifactPaths, constants.TmpMcpScriptsLogsDir))
 
 	var summary strings.Builder
-	built := &agentResult{data: data}
-	compiler.generateSummarySteps(&summary, built, engine, outputs.summaryStep)
+	built := &agentResult{}
+	compiler.generateSummarySteps(data, &summary, built, engine, outputs.summaryStep)
 	text := renderAgentSteps(t, built, summary.String())
 	scripts := strings.Index(text, "Parse MCP Scripts logs")
 	require.GreaterOrEqual(t, scripts, 0)
@@ -69,7 +69,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 			assert.False(t, isPathScannedBySecretRedaction(strings.ReplaceAll(reflectPath, "sandbox/firewall/awf-reflect.json", "../../outside.json")))
 
 			var summary, upload strings.Builder
-			compiler.generateAWFReflectSummary(&summary, data)
+			compiler.generateAWFReflectSummary(&summary)
 			compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &upload, paths, "", data, false)
 			assert.Contains(t, summary.String(), "id: awf_reflect_summary")
 			assert.Contains(t, upload.String(), reflectPath)

@@ -29,7 +29,7 @@ func TestObjectPackLimitRepositoryBindings(t *testing.T) {
 	compiler.repoConfig = &RepoConfig{}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 	envs := []map[string]string{
-		compiler.standaloneSteps().buildMainJobEnv(data),
+		buildMainJobEnv(compiler.standaloneSteps().engines, getCompiledProjectUTCOffset(compiler.standaloneSteps().settings.loadRepoConfig(compiler.standaloneSteps().settings.gitRoot, &compiler.standaloneSteps().settings.report)), data),
 		compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(data, "test"),
 		collectMCPEnvironmentVariables(nil, []string{"safe-outputs"}, data, false),
 	}

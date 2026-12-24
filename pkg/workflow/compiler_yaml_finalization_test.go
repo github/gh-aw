@@ -8,8 +8,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
-	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/actionpins"
 )
 
 func TestYAMLFinalizationUsesPreparedInputs(t *testing.T) {
@@ -31,7 +32,7 @@ Inspect the issue.
 	compiler.dryRun = true
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	run := compiler.testBuild(t, data, compiler.inputsFor(path))
+	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 	doc, err := run.prepareWorkflowYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path})
 	require.NoError(t, err)
 	require.Equal(t, 1, run.compileState.jobBodyRenderCount)
@@ -103,7 +104,7 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{
 		{Repo: "example/source", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound},
 	}
-	run := compiler.testBuild(t, data, compiler.inputsFor("workflow.md"))
+	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "workflow.md"))
 	const selector = "${{ secrets[inputs.name] }}"
 	run.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
 	run.compileState.features.admission = true
@@ -115,9 +116,9 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure, generated: true})
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure})
 	doc := yamlFinalization{
-		header:    run.headerInputs(data),
+		header:    run.settings.headerInputs(run.engines, run.settings.workflowStrict(data.WorkflowPolicy), run.settings.effectiveUseSamples(data)),
 		data:      data,
-		inventory: run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{}),
+		inventory: run.compileState.headerInventory(data.Document.UnresolvedActions, lockmanifest.MarkdownMetadata{}),
 		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",
 	}
 

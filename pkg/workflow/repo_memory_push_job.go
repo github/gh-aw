@@ -39,12 +39,12 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 		jobNeeds = append(jobNeeds, string(constants.EvalsJobName))
 	}
 
-	upstream := memoryUpstream{condition: jobCondition, needs: jobNeeds, idMap: hasConsolidatedSafeOutputsJob, prefix: artifactPrefixExprForAgentDownstreamJob(data)}
+	upstream := memoryUpstream{condition: jobCondition, needs: jobNeeds, idMap: hasConsolidatedSafeOutputsJob, prefix: artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)}
 	refs := c.jobRefs()
 	var ledger dailyAICLedger
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
-		ledger = prepareDailyAICLedger(refs, entry, data.WorkflowID, dailyAICLimitPtr(data), usageArtifacts{
-			prefix: artifactPrefixExprForDownstreamJob(data), detection: IsDetectionJobEnabled(data.SafeOutputs), evals: hasEvals,
+		ledger = prepareDailyAICLedger(refs, entry, data.WorkflowID, dailyAICLimitPtr(data.DailyAICredits), usageArtifacts{
+			prefix: artifactPrefixExprForDownstreamJob(data.Triggers.YAML), detection: IsDetectionJobEnabled(data.SafeOutputs), evals: hasEvals,
 		})
 	}
 	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: data.Environment}

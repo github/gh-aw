@@ -46,7 +46,7 @@ tools:
 Fetch a page.
 `, engine), "native-web-fetch.md")
 			require.NoError(t, err)
-			require.False(t, usesWebFetchMCP(data))
+			require.False(t, usesWebFetchMCP(workflowEngineSettings(data)))
 		})
 	}
 }
@@ -54,7 +54,7 @@ Fetch a page.
 func TestWebFetchMCPDisabled(t *testing.T) {
 	for _, engine := range []CapabilityProvider{NewCopilotEngine(), NewClaudeEngine(), NewCodexEngine(), NewGeminiEngine(), NewPiEngine(), NewAgyEngine()} {
 		for _, tools := range []map[string]any{nil, {"web-fetch": false}} {
-			require.False(t, usesWebFetchMCPForEngine(engine, &WorkflowData{Tools: NewTools(tools)}))
+			require.False(t, usesWebFetchMCPForEngine(engine, workflowEngineSettings(&WorkflowData{Tools: NewTools(tools)})))
 		}
 	}
 }
@@ -202,7 +202,7 @@ Test Copilot web tool availability.
 `, strict, sdk, tool, value), "copilot-web-tools.md")
 						if tool == "web-fetch" {
 							require.NoError(t, err)
-							require.True(t, usesWebFetchMCP(data))
+							require.True(t, usesWebFetchMCP(workflowEngineSettings(data)))
 							return
 						}
 
@@ -251,7 +251,7 @@ Use imported fetch configuration.
 				}
 
 				require.NoError(t, err)
-				require.True(t, usesWebFetchMCP(data))
+				require.True(t, usesWebFetchMCP(workflowEngineSettings(data)))
 				require.Equal(t, sdk, data.Engine.CopilotSDK)
 				require.False(t, buildCopilotSDKToolConfig(NewMainEngineRun(data), nil).Capabilities.WebFetch)
 			}
@@ -301,7 +301,7 @@ Test Claude web tool availability.
 						} else {
 							require.NoError(t, err)
 							require.NotNil(t, data)
-							require.Equal(t, tool == "web-fetch", usesWebFetchMCP(data))
+							require.Equal(t, tool == "web-fetch", usesWebFetchMCP(workflowEngineSettings(data)))
 						}
 					})
 				}
@@ -336,7 +336,7 @@ func TestClaudeCopilotWebToolsImportedEngineConfig(t *testing.T) {
 					} else {
 						require.NoError(t, err)
 						require.NotNil(t, data)
-						require.Equal(t, tool == "web-fetch", usesWebFetchMCP(data))
+						require.Equal(t, tool == "web-fetch", usesWebFetchMCP(workflowEngineSettings(data)))
 					}
 				}
 			})

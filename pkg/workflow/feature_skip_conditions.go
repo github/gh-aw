@@ -90,8 +90,8 @@ func logResolvedSkipConditions(cfg skipconditions.Config) {
 	}
 }
 
-func skipConditionsRequirePreActivationJob(data *WorkflowData) bool {
-	s := data.Triggers.SkipConditions
+func skipConditionsRequirePreActivationJob(skip skipconditions.Config) bool {
+	s := skip
 	// IfCheckFailing is omitted here to preserve existing behavior where it
 	// runs only when pre-activation is otherwise created.
 	return s.IfMatch != nil || s.IfNoMatch != nil || len(s.Roles) > 0 || len(s.Bots) > 0 || len(s.AuthorAssociations) > 0
@@ -101,12 +101,12 @@ func hasSkipConditionsSearchGate(s skipconditions.Config) bool {
 	return s.IfMatch != nil || s.IfNoMatch != nil
 }
 
-func hasSkipAuthorAssociations(data *WorkflowData) bool {
-	return len(data.Triggers.SkipConditions.AuthorAssociations) > 0
+func hasSkipAuthorAssociations(skip skipconditions.Config) bool {
+	return len(skip.AuthorAssociations) > 0
 }
 
-func applySkipConditionsPreActivationPermissions(data *WorkflowData, perms *Permissions) *Permissions {
-	if !hasSkipConditionsSearchGate(data.Triggers.SkipConditions) {
+func applySkipConditionsPreActivationPermissions(skip skipconditions.Config, perms *Permissions) *Permissions {
+	if !hasSkipConditionsSearchGate(skip) {
 		return perms
 	}
 	if perms == nil {
@@ -117,18 +117,18 @@ func applySkipConditionsPreActivationPermissions(data *WorkflowData, perms *Perm
 	return perms
 }
 
-func applySkipConditionsIfGuard(data *WorkflowData, jobIfCondition string) string {
-	if len(data.Triggers.SkipConditions.AuthorAssociations) == 0 {
+func applySkipConditionsIfGuard(skip skipconditions.Config, jobIfCondition string) string {
+	if len(skip.AuthorAssociations) == 0 {
 		return jobIfCondition
 	}
 	return combinePreActivationIfCondition(
-		RenderCondition(buildSkipAuthorAssociationsCondition(data.Triggers.SkipConditions.AuthorAssociations)),
+		RenderCondition(buildSkipAuthorAssociationsCondition(skip.AuthorAssociations)),
 		jobIfCondition,
 	)
 }
 
-func appendSkipConditionsActivatedConditions(conditions []cond.ConditionNode, data *WorkflowData) []cond.ConditionNode {
-	s := data.Triggers.SkipConditions
+func appendSkipConditionsActivatedConditions(conditions []cond.ConditionNode, skip skipconditions.Config) []cond.ConditionNode {
+	s := skip
 	conditions = appendPreActivationCondition(conditions, s.IfMatch != nil, constants.CheckSkipIfMatchStepID, constants.SkipCheckOkOutput)
 	conditions = appendPreActivationCondition(conditions, s.IfNoMatch != nil, constants.CheckSkipIfNoMatchStepID, constants.SkipNoMatchCheckOkOutput)
 	conditions = appendPreActivationCondition(conditions, s.IfCheckFailing != nil, constants.CheckSkipIfCheckFailingStepID, constants.SkipIfCheckFailingOkOutput)

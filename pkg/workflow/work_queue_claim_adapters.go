@@ -483,7 +483,7 @@ func workQueuePreparedAdapterNames(data *WorkflowData) []string {
 	if data == nil {
 		return nil
 	}
-	return preparedAdapterNames(data.SafeOutputs, isWorkQueueEnabled(data))
+	return preparedAdapterNames(data.SafeOutputs, data.EffectiveTools().WorkQueue.Enabled())
 }
 
 func preparedAdapterNames(outputs *SafeOutputsConfig, enabled bool) []string {
@@ -501,7 +501,7 @@ func preparedAdapterNames(outputs *SafeOutputsConfig, enabled bool) []string {
 }
 
 func addWorkQueueClaimAdapterRuntimeConfig(config map[string]any, data *WorkflowData) {
-	if !isWorkQueueEnabled(data) || data.SafeOutputs == nil || len(data.SafeOutputs.ClaimAdapters) == 0 {
+	if !data.EffectiveTools().WorkQueue.Enabled() || data.SafeOutputs == nil || len(data.SafeOutputs.ClaimAdapters) == 0 {
 		return
 	}
 	config["claim_adapters"] = maps.Clone(data.SafeOutputs.ClaimAdapters)

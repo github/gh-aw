@@ -120,13 +120,13 @@ func formatWriteOnAppScopesError(scopes []PermissionScope) error {
 // the compiler must reject it because GitHub App-only scopes have no write-level
 // semantics in this context — write operations must go through safe-outputs.
 // Any other unrecognised level is also rejected here.
-func validateGitHubMCPAppPermissionsNoWrite(workflowData *WorkflowData) error {
-	if workflowData.Tools == nil ||
-		workflowData.Tools.GitHub == nil ||
-		workflowData.Tools.GitHub.GitHubApp == nil {
+func validateGitHubMCPAppPermissionsNoWrite(tools *Tools) error {
+	if tools == nil ||
+		tools.GitHub == nil ||
+		tools.GitHub.GitHubApp == nil {
 		return nil
 	}
-	app := workflowData.Tools.GitHub.GitHubApp
+	app := tools.GitHub.GitHubApp
 	if len(app.Permissions) == 0 {
 		return nil
 	}
@@ -175,14 +175,14 @@ func validateGitHubMCPAppPermissionsNoWrite(workflowData *WorkflowData) error {
 	return errors.New(strings.Join(lines, "\n"))
 }
 
-func validateMentionGitHubAppPermissionsReadOnly(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.SafeOutputs == nil ||
-		workflowData.SafeOutputs.Mentions == nil || workflowData.SafeOutputs.Mentions.GitHubApp == nil {
+func validateMentionGitHubAppPermissionsReadOnly(outputs *SafeOutputsConfig) error {
+	if outputs == nil ||
+		outputs.Mentions == nil || outputs.Mentions.GitHubApp == nil {
 		return nil
 	}
 
 	var invalidScopes []string
-	for scope, level := range workflowData.SafeOutputs.Mentions.GitHubApp.Permissions {
+	for scope, level := range outputs.Mentions.GitHubApp.Permissions {
 		normalized := strings.ToLower(strings.TrimSpace(level))
 		if normalized != string(PermissionRead) && normalized != string(PermissionNone) {
 			invalidScopes = append(invalidScopes, scope+" (level: "+level+")")

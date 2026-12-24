@@ -247,11 +247,11 @@ func (c *resolver) validateConnectorInferenceConsumers(data *WorkflowData) error
 		return nil
 	}
 	if usesConnectorInferenceOIDC(data) {
-		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
+		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(effectiveFirewallConfig(data.Sandbox, data.Network)) {
 			return fmt.Errorf("connector inference using Azure OIDC requires an enabled AWF sandbox at version %s or newer to exclude Actions OIDC credentials", constants.AWFExcludeEnvMinVersion)
 		}
 	}
-	if agent := getAgentConfig(data); agent != nil {
+	if agent := data.Sandbox.Agent; agent != nil {
 		if agent.ModelFallback != nil && *agent.ModelFallback != "false" {
 			return errors.New("sandbox.agent.model-fallback must be false for connector inference")
 		}

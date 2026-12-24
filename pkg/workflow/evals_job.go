@@ -137,7 +137,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Printf("Building push_evals_state job (branch=%s)", evalsBranchName(data.WorkflowID))
 
 	setup := c.prepareStateCheckout(data, pushEvalsStateJobName)
-	return buildPushEvalsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), artifactPrefixExprForDownstreamJob(data), evalsBranchName(data.WorkflowID), c.adaptiveRoutingActive(data)), nil
+	return buildPushEvalsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), artifactPrefixExprForDownstreamJob(data.Triggers.YAML), evalsBranchName(data.WorkflowID), c.adaptiveRoutingActive(data)), nil
 }
 
 func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn any, prefix, branch string, adaptive bool) *Job {

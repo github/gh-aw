@@ -311,7 +311,7 @@ func getRepositoryFeaturesOnHost(sink diagnosticSink, repo, host string, verbose
 func (sink diagnosticSink) reportRepositoryFeatures(key, repo string, features RepositoryFeatures, verbose bool) {
 	if out, ok := sink.Writer.(*deferredWorkflowOutput); ok {
 		out.enqueue(func(parent *Compiler) {
-			parent.sink().reportRepositoryFeatures(key, repo, features, verbose)
+			diagnosticSink(parent.report.Sink).reportRepositoryFeatures(key, repo, features, verbose)
 		})
 		return
 	}

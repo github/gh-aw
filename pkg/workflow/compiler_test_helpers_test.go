@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -55,9 +56,9 @@ func (c *compilation) testInterpolationStep(engines engineBinding, out *strings.
 	}
 }
 
-func generatePlaceholderSubstitutionStep(out *strings.Builder, mappings []*ExpressionMapping, _ string, data *WorkflowData) {
+func generatePlaceholderSubstitutionStep(out *strings.Builder, mappings []*ExpressionMapping, _ string, document *WorkflowDocument) {
 	if len(mappings) != 0 {
-		writePromptTestStep(out, placeholderStep(getCachedActionPinWithPins("actions/github-script", data, actionPinServices{}), mappings))
+		writePromptTestStep(out, placeholderStep(getCachedActionPin("actions/github-script", document), mappings))
 	}
 }
 
@@ -71,11 +72,10 @@ func (c *compilation) generateDeferredPromptSubstitutionStep(engines engineBindi
 	}
 }
 
-func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
+func stepBuildContext(frontmatter map[string]any, imports *parser.ImportsResult) *workflowBuildContext {
 	return &workflowBuildContext{
-		frontmatter:  &parser.FrontmatterResult{Frontmatter: frontmatter},
-		engineSetup:  &engineSetupResult{importsResult: imports},
-		workflowData: data,
+		frontmatter: &parser.FrontmatterResult{Frontmatter: frontmatter},
+		engineSetup: &engineSetupResult{importsResult: imports},
 	}
 }
 
@@ -155,7 +155,7 @@ func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef strin
 	setup := c.prepareSetup(setupStep{
 		ref: setupActionRef, destination: destination, env: c.engines.setupJobEnv(data, c.settings.split),
 		enableArtifactClient: enableArtifactClient, traceID: traceID, parentSpanID: parentSpanID,
-		telemetry: resolvedObservability(data),
+		telemetry: data.Observability,
 	}, nil)
 	return strings.SplitAfter(strings.Join(setup.fragments(), ""), "\n")
 }
@@ -210,7 +210,7 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
 	var slots []jobsteps.Slot
-	lines, custom := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
+	lines, custom := c.assembleDetectionSteps(&slots, c.engines, data, c.testDetector(data), prompt, false, preceding...)
 	for i := range slots {
 		slots[i].Before -= len(preceding)
 	}
@@ -226,7 +226,7 @@ func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *W
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	return testRenderedList(generatedSteps(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))))
+	return testRenderedList(generatedSteps(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data), c.testDetector(data).execution)))
 }
 
 func (c *compilation) builderInputs() jobInputs {
@@ -268,7 +268,7 @@ func (c *compilation) lintCompiledWorkflow(data *WorkflowData, content, sourcePa
 
 // Standalone header fixtures bypass document preparation.
 func (c *compilation) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
-	return c.headerInputs(data).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
+	return c.settings.headerInputs(c.engines, c.settings.workflowStrict(data.WorkflowPolicy), c.settings.effectiveUseSamples(data)).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
 }
 
 func (c *compilation) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
@@ -277,7 +277,7 @@ func (c *compilation) generateManifestHeader(yaml *strings.Builder, data *Workfl
 
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
-	build, err := c.beginCompilation(data, c.inputsFor(markdownPath))
+	build, err := c.beginCompilation(data, c.inputsFor(c.split, markdownPath))
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -406,10 +406,10 @@ func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTool
 	return nil
 }
 
-func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
+func (c *compilation) generateEngineExecutionSteps(data *WorkflowData, engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
 	var mixed agentResult
 	var text strings.Builder
-	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
+	emitEngineExecutionSteps(data, &mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(data))
 	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
 	if err := mixed.fillSteps(&list); err != nil {
 		panic(err)
@@ -419,14 +419,14 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *s
 
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
 	var mixed agentResult
-	lines := c.installDetectorEngine(&mixed, engines, data, id)
+	lines := c.installDetectorEngine(&mixed, engines, data, id, engines.externalDetectorSetupData(data, id, c.pinServicesFor(engines)))
 	if len(mixed.insertions) == 0 {
 		return lines
 	}
 	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
 }
 func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
-	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", resolvedObservability(data))
+	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", data.Observability)
 	return standaloneCheckoutMints(steps)
 }
 func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Builder, data *WorkflowData, job string) {
@@ -434,7 +434,7 @@ func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Bu
 }
 
 func testMemoryUploads(b *strings.Builder, data *WorkflowData, pin func(string) string) memoryUploads {
-	return memoryUploads{prefix: artifactPrefixExprForDownstreamJob(data), redaction: secretRedactionSuccessCondition(data), pin: pin,
+	return memoryUploads{prefix: artifactPrefixExprForDownstreamJob(data.Triggers.YAML), redaction: secretRedactionSuccessCondition(data), pin: pin,
 		add:      func(step actions.Step) { b.WriteString(renderedSharedStep(step)) },
 		recovery: func(id, target, dir string) { generateRecoveryEnvelopeValidationStep(b, id, target, data, pin, dir) }}
 }
@@ -538,7 +538,7 @@ func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker,
 		return
 	}
 	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data))))
+	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
 }
 
 func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {
@@ -624,13 +624,13 @@ func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, b
 }
 
 func (c *compilation) processPromptImportEntries(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
-	return processPromptImportEntries(c.settings.sink(), path, data)
+	return processPromptImportEntries(diagnosticSink(c.settings.report.Sink), path, data)
 }
 func (c *compilation) processOrderedPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
-	return processOrderedPromptImports(c.settings.sink(), path, data)
+	return processOrderedPromptImports(diagnosticSink(c.settings.report.Sink), path, data)
 }
 func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
-	return processLegacyPromptImports(c.settings.sink(), path, data)
+	return processLegacyPromptImports(diagnosticSink(c.settings.report.Sink), path, data)
 }
 
 func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
@@ -649,8 +649,43 @@ func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *Engi
 	return mappings, content
 }
 func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowData, chunks []string, mappings []*ExpressionMapping) (assembledPrompt, []*ExpressionMapping, error) {
-	return buildMainWorkflowPromptChunks(c.settings.sink(), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), path, data.Prompt, chunks, mappings)
+	return buildMainWorkflowPromptChunks(diagnosticSink(c.settings.report.Sink), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), path, data.Prompt, chunks, mappings)
 }
 func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
 	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
+}
+
+func (c *compilation) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
+	return c.settings.buildJobLevelSafeOutputEnvVars(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, markdownPath)
+}
+
+func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
+	return agentrun.NewDetection(data, detectionBaseOptions(data, id, pins))
+}
+
+// Installation and provider validation need the detector's setup settings,
+// without execution-only mounts or runtime model fallback expressions.
+func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
+	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
+}
+
+func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
+	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
+}
+
+func (c engineBinding) externalDetectorSetupData(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
+	opts := bundledDetectorOptions(data, engineID, pins)
+	c.resolveDetectorVersion(data, opts.EngineConfig)
+	return agentrun.NewDetection(data, opts)
+}
+
+func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
+	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || data.SafeOutputs.ThreatDetection.EngineDisabled {
+		return preparedDetector{}
+	}
+	engine, err := c.engines.getAgenticEngine(c.engines.getThreatDetectionEngineID(data))
+	if err != nil {
+		panic(err)
+	}
+	return c.engines.newDetectionEngineRun(data, engine, c.pinServicesFor(c.engines))
 }

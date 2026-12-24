@@ -198,8 +198,7 @@ func authoredChoice(data *WorkflowData) modelChoice {
 	return choice
 }
 
-func (c *resolver) chooseModel(ctx *workflowBuildContext) modelChoice {
-	data := ctx.workflowData
+func (c *resolver) chooseModel(ctx *workflowBuildContext, data *WorkflowData) modelChoice {
 	choice := authoredChoice(data)
 	if !ctx.engineSetup.modelChoiceDeclared {
 		if reason := defaultModelRoutingIneligibility(data); reason == "" {
@@ -230,7 +229,7 @@ func (c *resolver) chooseModel(ctx *workflowBuildContext) modelChoice {
 		}
 		return choice
 	}
-	return c.dynamicModelChoice(ctx, choice)
+	return c.dynamicModelChoice(ctx, data, choice)
 }
 
 // reportDefaultModelRouting emits the informational notice for a workflow that
@@ -245,7 +244,7 @@ func (c *operation) reportDefaultModelRouting(engineID, markdownPath string) {
 	if c.quiet {
 		return
 	}
-	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
+	c.report.Notice(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for
@@ -332,16 +331,16 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 }
 
 func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
-	if data.TokenBroker.HasCopilotCapability() || enclavesEnabled(data) {
+	if data.TokenBroker.HasCopilotCapability() || data.Enclaves.Enabled() {
 		return "custom inference credentials or enclaves"
 	}
 	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
 		return conflict.Reason
 	}
-	if isLegacySecurityRuntime(data) {
+	if isLegacySecurityRuntime(data.Sandbox.Agent) {
 		return "legacy-security sandbox runtime"
 	}
-	agentConfig := getAgentConfig(data)
+	agentConfig := data.Sandbox.Agent
 	if agentConfig != nil && envMayChooseModel(agentConfig.Env) {
 		return "sandbox.agent.env may choose a model or inference target"
 	}
@@ -351,7 +350,7 @@ func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
 	if manualApprovalEnvironmentDiffers(data) {
 		return "manual approval runs in a different environment than the agent"
 	}
-	if len(customAWFArgs(data)) > 0 {
+	if len(customAWFArgs(data.Sandbox, data.Network)) > 0 {
 		return "custom AWF arguments"
 	}
 	return ""

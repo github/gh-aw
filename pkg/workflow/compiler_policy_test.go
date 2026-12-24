@@ -48,7 +48,7 @@ func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	host := NewCompiler()
 	data := &WorkflowData{}
 	data.WorkflowPolicy.ImportedSamples = true
-	file := host.inputsFor("example.md")
+	file := host.inputsFor(host.split, "example.md")
 	file.split = true
 	build, err := host.beginCompilation(data, file)
 	require.NoError(t, err)
@@ -57,10 +57,10 @@ func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	other := &WorkflowData{}
 	other.WorkflowPolicy, err = resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
 	require.NoError(t, err)
-	assert.True(t, build.settings.workflowStrict(other))
+	assert.True(t, build.settings.workflowStrict(other.WorkflowPolicy))
 	assert.True(t, build.settings.effectiveUseSamples(other))
 	assert.True(t, build.settings.split)
-	assert.False(t, host.workflowStrict(other))
+	assert.False(t, host.workflowStrict(other.WorkflowPolicy))
 	assert.False(t, host.effectiveUseSamples(other))
 	assert.False(t, host.split)
 }

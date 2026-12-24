@@ -8,9 +8,9 @@ import (
 func (c *resolver) emitSafeOutputNotices(notices []safeoutputs.Notice) {
 	for _, notice := range notices {
 		if !notice.VerboseWarning {
-			c.emitDiagnostic(formatCompilerMessage(c.markdownPath, "info", notice.Message))
+			c.report.Notice(formatCompilerMessage(c.markdownPath, "info", notice.Message))
 		} else if c.verbose {
-			c.emitDiagnostic(console.FormatWarningMessage(notice.Message))
+			c.report.Notice(console.FormatWarningMessage(notice.Message))
 		}
 	}
 }

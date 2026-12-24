@@ -316,7 +316,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 	if data.Tools != nil {
 		githubConfig = data.Tools.GitHub
 	}
-	steps := cacheSaveSteps(c.references().generated, data.EffectiveTools().Memory.Cache.Caches, githubConfig, artifactPrefixExprForAgentDownstreamJob(data))
+	steps := cacheSaveSteps(c.references().generated, data.EffectiveTools().Memory.Cache.Caches, githubConfig, artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML))
 	if len(steps) == 0 {
 		return nil, nil
 	}

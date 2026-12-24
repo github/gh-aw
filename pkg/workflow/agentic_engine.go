@@ -851,13 +851,9 @@ func (r *EngineRegistry) GetEngineByPrefix(prefix string) (CodingAgentEngine, er
 // resolveStepTimeoutValue returns the timeout value string to emit on an
 // agentic_execution step.  It never resolves job-level overrides: the agent job
 // timeout is bounded independently by resolveAgentJobTimeoutValue.
-func resolveStepTimeoutValue(input engineInput) string {
-	workflowData := engineSettings(input)
+func resolveStepTimeoutValue(timeout string) string {
 	defaultValue := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
-	if workflowData == nil {
-		return defaultValue
-	}
-	if raw := strings.TrimSpace(workflowData.TimeoutMinutes()); raw != "" {
+	if raw := strings.TrimSpace(timeout); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
 			return raw
 		}

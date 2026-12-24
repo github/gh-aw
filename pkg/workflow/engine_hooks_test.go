@@ -24,6 +24,15 @@ func TestExternalLSPInstallSteps(t *testing.T) {
 
 type customEngine struct{ *workflow.CopilotEngine }
 
+func TestExternalEngineMCPHelpers(t *testing.T) {
+	data := &workflow.WorkflowData{SafeOutputs: &workflow.SafeOutputsConfig{NoOp: &workflow.NoOpConfig{}}}
+	run := workflow.NewMainEngineRun(data)
+	require.True(t, workflow.HasMCPServers(data))
+	require.True(t, workflow.HasMCPServers(run))
+	require.NotEmpty(t, workflow.GetMCPCLIPathSetup(data))
+	require.Equal(t, workflow.GetMCPCLIPathSetup(data), workflow.GetMCPCLIPathSetup(run))
+}
+
 func (customEngine) GetID() string { return "custom" }
 func (customEngine) GetRequiredSecretNames(*workflow.EngineRun) []string {
 	return []string{"CUSTOM_KEY"}

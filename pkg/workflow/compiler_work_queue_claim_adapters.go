@@ -45,7 +45,7 @@ func (c *compilation) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data
 }
 
 func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
-	access := workQueueAdapterAccess(c.formatFrameworkJobRunsOn(data), c.workflowEnvForJobs(data).names)
+	access := workQueueAdapterAccess(c.formatFrameworkJobRunsOn(data), c.workflowEnvForJobs(data.Env).names)
 	setup := c.buildWorkQueuePreparedAdapterSetup(in.engines, data, name, configuration)
 	customSteps := workQueuePreparedCustomJobSteps(data.SafeOutputs, name, &access)
 	if actionSteps := workQueuePreparedCustomActionSteps(data.SafeOutputs, name); actionSteps != nil {
@@ -175,7 +175,7 @@ func workQueueAdapterJob(name string, access adapterAccess, threatDetectionEnabl
 }
 
 func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, data *WorkflowData, name string, threatDetectionEnabled bool, access adapterAccess, parts adapterSteps) *Job {
-	job := workQueueAdapterJob(name, access, threatDetectionEnabled, hasSecretMaskingSteps(data))
+	job := workQueueAdapterJob(name, access, threatDetectionEnabled, len(data.SecretMasking.Steps) > 0)
 	job.setup = parts.setup.requirements
 	job.steps.Reserve(parts.setup.stepSlots...)
 	legacy := func(lines []string) jobsteps.List { return jobsteps.LegacyText(lines, nil) }
@@ -201,9 +201,9 @@ func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, 
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "safe_outputs", traceFrom: constants.ActivationJobName,
 		enableArtifactClient: data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, suppressTelemetry: true})
 	setup.stepSlots = setup.preStepSlots()
-	downloads := buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)
+	downloads := buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML), c.getActionPin)
 	downloads = append(downloads, buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
+		ArtifactName: artifactPrefixExprForActivationJob(data.Triggers.YAML) + constants.ActivationArtifactName.String(),
 		DownloadPath: constants.TmpGhAwDirSlash, StepName: "Download immutable Claim adapter snapshot",
 	}, c.getActionPin)...)
 	setup.stepSlots = append(setup.stepSlots, generatedAt(0, downloads...))

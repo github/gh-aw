@@ -244,8 +244,6 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		},
 	}
 
-	compiler := NewCompiler()
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
@@ -253,7 +251,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 				Steps:       testSteps(t, tt.customSteps),
 			}
 
-			result := compiler.standaloneSteps().shouldAddCheckoutStep(data)
+			result := shouldAddCheckoutStep(data)
 			if result != tt.expected {
 				t.Errorf("shouldAddCheckoutStep() = %v, expected %v", result, tt.expected)
 			}

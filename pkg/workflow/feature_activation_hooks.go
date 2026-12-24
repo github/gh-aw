@@ -54,8 +54,8 @@ func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *
 	return pinned, nil
 }
 
-func applyActivationHooksPreActivationPermissions(data *WorkflowData, perms *Permissions) *Permissions {
-	hookPerms := permissions.FromActivationHooks(data.Triggers.ActivationHooks.Permissions)
+func applyActivationHooksPreActivationPermissions(hooks activationhooks.Config, perms *Permissions) *Permissions {
+	hookPerms := permissions.FromActivationHooks(hooks.Permissions)
 	if hookPerms == nil {
 		return perms
 	}

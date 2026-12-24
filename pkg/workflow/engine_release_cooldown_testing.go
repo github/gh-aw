@@ -8,7 +8,7 @@ import "time"
 // returned function restores the previous lookup. Not for production use.
 func SetEngineReleaseTimeLookupForTesting(lookup func(packageName, version string) (time.Time, error)) func() {
 	previous := engineReleaseTimeLookup
-	engineReleaseTimeLookup = func(c *Compiler, endpoint, packageName, version string) (time.Time, error) {
+	engineReleaseTimeLookup = func(c releaseLookup, endpoint, packageName, version string) (time.Time, error) {
 		if c.engineReleaseClient != nil {
 			return c.fetchEngineReleaseTime(endpoint, packageName, version)
 		}

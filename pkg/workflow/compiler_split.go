@@ -9,10 +9,11 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"go.yaml.in/yaml/v3"
 )
 
 // Keep event facts intact for authorization and event-specific job conditions.
@@ -53,7 +54,7 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "repository-only imports"
 	case data.AgentFile != "" || data.Document.AgentImportSpec != "":
 		return "external agent files"
-	case isWorkQueueEnabled(data):
+	case data.EffectiveTools().WorkQueue.Enabled():
 		return "tools.work-queue"
 	case data.Network.AllowedInput:
 		return "network.allowed-input"
@@ -75,19 +76,19 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 	return ""
 }
 
-func (c *operation) warnSplitPortability(data *WorkflowData, markdownPath string) {
+func warnSplitPortability(warn func(string), data *WorkflowData, markdownPath string) {
 	if paths := splitStepSections(data); len(paths) > 0 {
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
+		warn(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
 	}
 	for _, ref := range data.Skills.References {
 		if !skills.ParseSpec(ref.Skill).IsRemote {
-			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
+			warn(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
 			break
 		}
 	}
 	if data.Engine != nil && data.Engine.CopilotSDK {
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows also run a caller-relative engine driver and may load caller-checkout SDK package dependencies. Verify the driver and package files are pinned and available."))
+		warn(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
+		warn(formatCompilerMessage(markdownPath, "warning", "Split workflows also run a caller-relative engine driver and may load caller-checkout SDK package dependencies. Verify the driver and package files are pinned and available."))
 	}
 }
 
@@ -109,7 +110,7 @@ func splitStepSections(data *WorkflowData) []string {
 			}
 		}
 	}
-	if hasSecretMaskingSteps(data) {
+	if len(data.SecretMasking.Steps) > 0 {
 		paths = append(paths, "secret-masking.steps")
 	}
 	if outputs := data.SafeOutputs; outputs != nil {

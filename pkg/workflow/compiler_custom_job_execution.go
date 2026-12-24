@@ -103,7 +103,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	_, hasPreStepsField := configMap["pre-steps"]
 	_, hasStepsField := configMap["steps"]
 
-	configMap, hasSandboxedRunSteps, err := c.compileState.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.settings.actionCache)
+	configMap, hasSandboxedRunSteps, err := c.compileState.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, c.pinServicesFor(c.engines).settings(data), c.settings.actionCache)
 	if err != nil {
 		return customJobSteps{}, err
 	}
@@ -193,7 +193,7 @@ func isolateCustomJobRunSteps(steps []actions.Step, container bool) {
 	}
 }
 
-func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *WorkflowData, cache *actioncache.ActionCache) (map[string]any, bool, error) {
+func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *EngineRun, cache *actioncache.ActionCache) (map[string]any, bool, error) {
 	if setupSteps, ok := configMap["setup-steps"].([]any); ok {
 		for i, raw := range setupSteps {
 			step, isMap := raw.(map[string]any)
