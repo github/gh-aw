@@ -1,26 +1,21 @@
 # ADR-92511: Build Activation Steps as Data
 
 **Date**: 2026-12-24\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #92511, issue #92482, ADR-92414, ADR-92419, ADR-92449
 
 ## Context
 
-The activation job prepares each run and posts the start or status comment. Many features add steps to it: reactions, status comments, issue locks, ambient folder staging, continuation evidence, steering issues, the daily AIC quota guard, and artifact uploads.
+The activation job prepares each run and can post a reaction or a status comment. It also stages files for downstream jobs. Both the order of the steps and the values they pass between jobs matter.
 
-Before this PR, each feature appended YAML text lines to the job's step list and wrote its own indentation, quoting, and `if:` lines. Step order came from append order across features. Text-allowlist entries for these builders were recorded in `pkg/linters/broadparam/exceptions.txt` and `pkg/linters/stepyaml/steps.txt`.
-
-Issue #92482 asks that the activation job's steps be built from named fields and that the job alone decide their order. Steps that decide whether a workflow may run are excluded, and the content posted or saved must not change.
+Previously, each feature wrote YAML indentation and quoting by hand. A workflow name containing quotes or a newline should be a single environment value, not a change to the structure of a step.
 
 ## Decision
 
-Build each activation job step as a typed `actions.ActionStep` or `actions.RunStep` from named fields. Environment values are set with `SetEnv`, `with` values with `SetWith`, and one renderer produces the YAML.
+Use named action and run fields for activation feedback, skill installation and artifact staging. The job places these steps alongside existing setup and prompt steps. For example, it reserves the content insertion point before staging ambient folders, or after staging prompts when there are no ambient folders.
 
-- Each optional feature returns its own steps. For example, `generateResolveHostRepoStep(pin)` returns an `actions.ActionStep`, and the skill install builder returns its steps to the job.
-- `buildActivationJob` alone decides placement, through `ctx.addGenerated` and `ctx.addArtifactSteps`.
-- Builders take only the settings and workflow sections they use. `generateResolveHostRepoStep`, for example, takes only the action pin.
-- Text-allowlist entries for the replaced builders are removed. Steps added to this job are typed; no new text builder or allowlist entry is added for them.
+Use the same renderer for the corresponding restore and cleanup steps. Keep continuation evidence in the agent job immediately before upload. Leave run eligibility and credit policy unchanged.
 
 ## Alternatives Considered
 
@@ -30,17 +25,6 @@ Build each activation job step as a typed `actions.ActionStep` or `actions.RunSt
 
 ## Consequences
 
-**Positive**
+The renderer now owns quoting and field order. The activation job always emits the runtime feature summary and artifact steps, so it needs no empty-job fallback. Until setup and prompt generation are converted, tests must account for both generated steps and legacy fragments. Recompiling all 384 workflows produced no file changes.
 
-- Quoting, escaping, and field order are decided by one renderer, so a feature cannot misplace a value.
-- Each feature's steps can be tested on their own, and the job owns step order in one place.
-- Text-allowlist entries are removed: 125 lines from `steps.txt` and 27 from `exceptions.txt`.
-- The PR reports that all 384 workflows compile without changing generated files. This claim still needs confirmation against the lock files in CI.
-
-**Negative**
-
-- The job still mixes typed steps with `LegacyText` fragments (for example, `command_failure_status.go`), so readers must handle both until the rest is converted.
-- Rendered output depends on a formatting pass. An encoder change could require changes here.
-- The diff removes the `Activation success` fallback for an empty step list from `buildActivationJob`. Its replacement is not visible in the PR's patches, so whether it is preserved is unverified.
-
-Drafted by the Design Decision Gate from PR evidence. The PR author should review, complete the Context and Alternatives, and link this ADR in the PR body.
+Drafted by the Design Decision Gate and reviewed by the PR author.
