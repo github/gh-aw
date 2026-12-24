@@ -241,7 +241,8 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
 			return nil, err
 		}
-		job.steps.Append(jobsteps.LegacyText(c.buildConclusionAdmissionStep(data), nil))
+		step := conclusionAdmissionStep(c.getCachedActionPin("actions/github-script"), c.settings.executingWorkflowContext(data.Triggers.YAML), data.Document.FrontmatterHash+":"+data.Document.BodyHash)
+		job.steps.Append(jobsteps.Generated(step, nil))
 	}
 	if c.settings.GetActionMode().IsScript() {
 		job.steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
@@ -272,15 +273,16 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 		return nil, err
 	}
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:             "Update reaction comment with completion status",
-		StepID:               "conclusion",
-		MainJobName:          mainJobName,
-		CustomEnvVars:        append(envVars, domains...),
-		ProtectCustomEnvVars: true,
-		Script:               getNotifyCommentErrorScript(),
-		ScriptFile:           "notify_comment_error.cjs",
-		CustomToken:          token,
-		StepCondition:        stepCondition,
+		StepName:              "Update reaction comment with completion status",
+		StepID:                "conclusion",
+		MainJobName:           mainJobName,
+		CustomEnvVars:         append(envVars, domains...),
+		ProtectCustomEnvVars:  true,
+		Script:                getNotifyCommentErrorScript(),
+		ScriptFile:            "notify_comment_error.cjs",
+		CustomToken:           token,
+		FallbackToGitHubToken: true,
+		StepCondition:         stepCondition,
 	}), nil
 }
 

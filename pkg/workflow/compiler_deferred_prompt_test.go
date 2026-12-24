@@ -398,7 +398,7 @@ func TestDeferredPromptStepInputs(t *testing.T) {
 	assert.Contains(t, detection, "        env:\n"+env)
 	assert.NotContains(t, detection, "ACTIVATION_DOWNLOAD_OUTCOME")
 	assert.Contains(t, detection, `prepare_detection_inputs.sh" --no-activation "/tmp/gh-aw" GH_AW_DEFERRED_BB GH_AW_DEFERRED_AA`)
-	empty := strings.Join(buildPrepareDetectionFilesStep(activationResult{}), "")
+	empty := strings.Join(detectionTestSteps(buildPrepareDetectionFilesStep(activationResult{})), "")
 	assert.NotContains(t, empty, "env:")
 	assert.Contains(t, empty, `prepare_detection_inputs.sh" --no-activation "/tmp/gh-aw"`)
 }

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
@@ -451,7 +453,7 @@ func TestDailyAICRepoMemoryHydrationReplacesAgentFiles(t *testing.T) {
 		} `yaml:"steps"`
 	}
 	steps := buildDailyAICRepoMemoryHydrationSteps(RepoMemoryEntry{ID: "default"}, "unused-artifact-dir", "unused-source-dir")
-	if err := yaml.Unmarshal([]byte("steps:\n"+strings.Join(steps, "")), &generated); err != nil {
+	if err := yaml.Unmarshal([]byte("steps:\n"+workflowyaml.SharedSteps(steps...)), &generated); err != nil {
 		t.Fatal(err)
 	}
 	for _, hasTrustedBranch := range []bool{false, true} {

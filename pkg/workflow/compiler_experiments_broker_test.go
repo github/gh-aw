@@ -417,13 +417,13 @@ func TestExperimentsBrokerReportEnvironmentIsolation(t *testing.T) {
 
 func TestExperimentsBrokerDryRunPickerIsEphemeral(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	steps := strings.Join(compiler.generateExperimentSteps(&WorkflowData{
+	steps := renderedSharedSteps(compiler.generateExperimentSteps(&WorkflowData{
 		WorkflowID: "broker-test",
 		Experiments: experiments.Config{
 			Storage:     experiments.StorageBroker,
 			Experiments: map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}},
 		}.DryRun(),
-	}), "")
+	}))
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "Upload experiment artifact")
 	assert.Less(t, strings.Index(steps, "rm -f "+experimentsCacheDir+"/assignments.json"), strings.Index(steps, "pick_experiment.cjs"), "self-hosted previews must discard prior state before picking")

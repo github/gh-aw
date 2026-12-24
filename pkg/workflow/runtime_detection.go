@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/goccy/go-yaml/token"
 )
 
@@ -123,7 +124,11 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 		}
 	}
 
-	applyRuntimeOverrides(workflowData.Runtimes.Merged, requirements)
+	return finishRuntimeRequirements(workflowData.Runtimes.Merged, requirements)
+}
+
+func finishRuntimeRequirements(entries map[string]runtimes.Entry, requirements map[string]*RuntimeRequirement) []RuntimeRequirement {
+	applyRuntimeOverrides(entries, requirements)
 
 	// Add Python as dependency when uv is detected (uv requires Python)
 	if _, hasUV := requirements["uv"]; hasUV {

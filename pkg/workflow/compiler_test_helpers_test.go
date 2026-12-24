@@ -207,11 +207,15 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
 	var slots []jobsteps.Slot
-	lines := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
+	lines, custom := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
 	for i := range slots {
 		slots[i].Before -= len(preceding)
 	}
-	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: slots}))
+	list := jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: slots})
+	if err := custom.fill(&list); err != nil {
+		panic(err)
+	}
+	return testRenderedList(list)
 }
 
 func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
@@ -219,9 +223,7 @@ func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *W
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	var request jobsteps.Slot
-	lines := c.executeDetectorEngine(&request, c.engines, data, c.engines.getThreatDetectionEngineID(data))
-	return append(standaloneCheckoutMints(request.Steps), lines...)
+	return testRenderedList(generatedSteps(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))))
 }
 
 func (c *compilation) builderInputs() jobInputs {
@@ -459,6 +461,23 @@ func testPrepared(p preparedJobSteps) []string {
 	return testRenderedList(jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots}))
 }
 
+func renderedStepEnvByID(t *testing.T, text, id string) map[string]string {
+	t.Helper()
+	var steps []struct {
+		ID  string            `yaml:"id"`
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(text), &steps))
+	var matches []map[string]string
+	for _, step := range steps {
+		if step.ID == id {
+			matches = append(matches, step.Env)
+		}
+	}
+	require.Len(t, matches, 1, "expected exactly one step with id %q", id)
+	return matches[0]
+}
+
 func renderedSharedSteps(steps []actions.Step) string {
 	var out strings.Builder
 	for _, step := range steps {
@@ -574,6 +593,21 @@ func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		panic(err)
 	}
 	return result
+}
+
+func detectorEnv(t *testing.T, content string) map[string]any {
+	t.Helper()
+	for _, step := range detectionReviewSteps(t, content) {
+		if step["id"] == "detection_agentic_execution" {
+			return step["env"].(map[string]any)
+		}
+	}
+	t.Fatal("missing detector execution step")
+	return nil
+}
+
+func detectionTestSteps(steps ...actions.Step) []string {
+	return testRenderedList(generatedSteps(steps))
 }
 
 func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {

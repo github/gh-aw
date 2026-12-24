@@ -39,11 +39,12 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
 	// This must be created before custom steps so they can use the temp directory
-	result.addGenerated(yaml, []actions.Step{actions.RunStep{
-		StepOptions: actions.StepOptions{Name: "Create gh-aw temp directory"},
-		Run:         `bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"`,
-	}})
-	yaml.WriteString(buildWebhookEventStagingStep(data))
+	temp := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"`}
+	temp.Name = "Create gh-aw temp directory"
+	result.addGenerated(yaml, []actions.Step{temp})
+	if len(data.Connectors.WebhookSubscriptions) > 0 {
+		result.addGenerated(yaml, []actions.Step{buildWebhookEventStagingStep(webhookTriggerExpression(data))})
+	}
 
 	// Set GH_HOST for enterprise hosts before custom steps invoke gh.
 	enterprise := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"`}
