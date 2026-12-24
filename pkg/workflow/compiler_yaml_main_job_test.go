@@ -415,7 +415,7 @@ func TestAddCustomStepsAsIs(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}, compiler.emitCountedWarning); err != nil {
+			if err := writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
 			result := yaml.String()
@@ -566,7 +566,7 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 			var yaml strings.Builder
 
 			built := new(agentResult)
-			if err := writeCustomSteps(built, &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}, compiler.emitCountedWarning); err != nil {
+			if err := writeCustomSteps(built, &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
 			result := renderAgentSteps(t, built, yaml.String())

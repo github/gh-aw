@@ -10,7 +10,7 @@ import (
 // TestMain keeps integration compiler tests independent of live release
 // metadata, matching the unit-test TestMain. Cooldown tests inject HTTP responses.
 func TestMain(m *testing.M) {
-	engineReleaseTimeLookup = func(c *Compiler, endpoint, packageName, version string) (time.Time, error) {
+	engineReleaseTimeLookup = func(c releaseLookup, endpoint, packageName, version string) (time.Time, error) {
 		if c.engineReleaseClient != nil {
 			return c.fetchEngineReleaseTime(endpoint, packageName, version)
 		}

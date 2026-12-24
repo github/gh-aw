@@ -280,13 +280,13 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 		case "node":
 			// Validate npx packages used in the workflow
 			runtimeValidationLog.Print("Validating npx packages")
-			if err := validateNpxPackages(c.settings.sink(), c.settings.verbose, extractNpxPackages(workflowData)); err != nil {
+			if err := validateNpxPackages(diagnosticSink(c.settings.report.Sink), c.settings.verbose, extractNpxPackages(workflowData)); err != nil {
 				if isErrNpmNotAvailable(err) {
 					// npm is not installed on this system — treat as a warning, not an error.
 					// The workflow may still compile and run successfully in environments
 					// that have npm (e.g., GitHub Actions).
 					runtimeValidationLog.Print("npm not available, skipping npx package validation")
-					c.settings.emitCountedWarning(console.FormatWarningMessage("npm not found, skipping npx package validation"))
+					c.settings.report.Warning(console.FormatWarningMessage("npm not found, skipping npx package validation"))
 				} else {
 					runtimeValidationLog.Printf("Npx package validation failed: %v", err)
 					errors = append(errors, err.Error())
@@ -295,14 +295,14 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 		case "python":
 			// Validate pip packages used in the workflow
 			runtimeValidationLog.Print("Validating pip packages")
-			if err := validatePipPackages(c.settings.sink(), c.settings.verbose, extractPipPackages(workflowData)); err != nil {
+			if err := validatePipPackages(diagnosticSink(c.settings.report.Sink), c.settings.verbose, extractPipPackages(workflowData)); err != nil {
 				runtimeValidationLog.Printf("Pip package validation failed: %v", err)
 				errors = append(errors, err.Error())
 			}
 		case "uv":
 			// Validate uv packages used in the workflow
 			runtimeValidationLog.Print("Validating uv packages")
-			if err := validateUvPackages(c.settings.sink(), c.settings.verbose, extractUvPackages(workflowData)); err != nil {
+			if err := validateUvPackages(diagnosticSink(c.settings.report.Sink), c.settings.verbose, extractUvPackages(workflowData)); err != nil {
 				runtimeValidationLog.Printf("Uv package validation failed: %v", err)
 				errors = append(errors, err.Error())
 			}

@@ -1402,7 +1402,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 					if tt.customURL != "" {
 						data.Engine.Env["GEMINI_API_BASE_URL"] = tt.customURL
 					}
-					inputs := compiler.inputsFor(path)
+					inputs := compiler.inputsFor(compiler.split, path)
 					if cache == "workflow" {
 						inputs.path = ""
 					}

@@ -753,7 +753,7 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 	if err != nil {
 		return nil, nil, err
 	}
-	engines := c.newEngineBinding()
+	engines := c.engineCatalog.newEngineBinding(c.buildSettings)
 	maps.Copy(engines.engineCatalog.definitions, data.EngineDefinitions.ByID)
 	for _, def := range data.EngineDefinitions.DeclaredRuntimes {
 		if err := engines.engineRegistry.registerDeclaredRuntime(def); err != nil {
@@ -803,7 +803,7 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 
 // Watch mode keeps only the latest frontmatter hash for each source path.
 func (c *compilation) lookupAgentDomains(data *WorkflowData) (string, error) {
-	path, hash := c.settings.currentInputs().path, data.Document.FrontmatterHash
+	path, hash := c.settings.markdownPath, data.Document.FrontmatterHash
 	reusable := path != "" && hash != ""
 	if reusable {
 		if cached, ok := c.allowedDomainsCache[path]; ok && cached.frontmatterHash == hash {

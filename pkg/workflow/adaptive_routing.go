@@ -164,7 +164,7 @@ func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext) error {
 	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
 		warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 			data.WorkflowID, strings.Join(excluded, ", "))
-		c.emitCountedWarning(console.FormatWarningMessageStderr(warning))
+		c.report.Warning(console.FormatWarningMessageStderr(warning))
 	}
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil

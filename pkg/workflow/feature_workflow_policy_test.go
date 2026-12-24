@@ -278,7 +278,7 @@ Run task.
 					require.NoError(t, compiler.CompileWorkflowData(data, path))
 				}
 				assert.False(t, data.WorkflowPolicy.Strict())
-				assert.Equal(t, []string{"README.md"}, compiler.standaloneSteps().protectedFileExclusions())
+				assert.Equal(t, []string{"README.md"}, compiler.protectedFileExclusions())
 			})
 		}
 	}

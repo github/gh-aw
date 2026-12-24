@@ -111,14 +111,14 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	result.addGenerated(yaml, repoMemorySteps(tools.Memory.Repo, appTokens, string(constants.AgentJobName), c.federatedAppTokenPin))
 	result.addGenerated(yaml, repoMemoryBaselines(tools.Memory.Repo, c.getActionPin))
 
-	if err := emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout, c.settings.emitCountedWarning); err != nil {
+	if err := emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout, c.settings.report.Warning); err != nil {
 		return nil, false, driveAccess, err
 	}
 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
 	compilerYamlLog.Printf("Generating cache steps for workflow")
-	result.addGenerated(yaml, cacheSteps(c.settings.sink(), data.Cache, c.getActionPin, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode, detection))
+	result.addGenerated(yaml, cacheSteps(diagnosticSink(c.settings.report.Sink), data.Cache, c.getActionPin, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode, detection))
 
 	if err := validateConnectorContextInputs(data.Connectors.Resolved); err != nil {
 		return effectiveCustomSteps, customStepsContainCheckout, driveAccess, err
@@ -142,7 +142,7 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	// filters those runtimes from requirements so we don't generate duplicates.
 	customSteps, runtimeRequirements = deduplicateRuntimeSteps(customSteps, runtimeRequirements)
 
-	if err := validateCustomSetupUVCache(customSteps, c.settings.effectiveStrictMode(), c.settings.emitCountedWarning); err != nil {
+	if err := validateCustomSetupUVCache(customSteps, c.settings.effectiveStrictMode(), c.settings.report.Warning); err != nil {
 		return customStepLayout{}, nil, false, err
 	}
 

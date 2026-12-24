@@ -171,7 +171,7 @@ func walkModelPatterns(request string, aliases map[string][]string, defaultProvi
 
 func (c *resolver) warnRoutedSubAgentModels(data *WorkflowData) {
 	for _, warning := range modelRoutingCompileWarningsWithCache(data, c.actionCache) {
-		c.emitCountedWarning(console.FormatWarningMessageStderr(warning))
+		c.report.Warning(console.FormatWarningMessageStderr(warning))
 	}
 }
 

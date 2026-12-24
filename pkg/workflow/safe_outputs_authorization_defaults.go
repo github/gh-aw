@@ -14,7 +14,7 @@ func ValidateSafeOutputAuthorization(endpoint, audience string) error {
 }
 
 func (c *resolver) applyRepoSafeOutputAuthorization(outputs *SafeOutputsConfig) error {
-	repo, err := c.loadRepoConfig()
+	repo, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	if err != nil {
 		// generateAndValidateYAML rejects repository configuration errors before
 		// emitting YAML; preserve the parsing API's existing error boundary.

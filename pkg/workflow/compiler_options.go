@@ -163,10 +163,8 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 				split:                o.Split,
 			},
 
-			report:             diagnostics.Reporter{Sink: diagnostics.Sink{Writer: o.DiagnosticSink}},
-			ctx:                context.Background(),
-			workflowIdentifier: o.WorkflowIdentifier,
-			repositorySlug:     o.RepositorySlug,
+			report:      diagnostics.Reporter{Sink: diagnostics.Sink{Writer: o.DiagnosticSink}},
+			fileContext: fileContext{ctx: context.Background(), workflowIdentifier: o.WorkflowIdentifier, repositorySlug: o.RepositorySlug},
 		}},
 	}
 	c.initLocalState(o.PriorManifests)

@@ -462,7 +462,7 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_PIP_ARGS_FILE"
 	}
 	t.Setenv("GH_AW_TEST_PIP_ARGS_FILE", argsFile)
 
-	validatePythonPackagesWithPip(compiler.sink(), compiler.verbose, []string{"--index-url", "pkg;whoami", "pkg$(whoami)", "pkg`whoami`"}, "pip", fakePip)
+	validatePythonPackagesWithPip(diagnosticSink(compiler.report.Sink), compiler.verbose, []string{"--index-url", "pkg;whoami", "pkg$(whoami)", "pkg`whoami`"}, "pip", fakePip)
 
 	if _, err := os.Stat(argsFile); err == nil {
 		t.Fatalf("expected invalid package to be rejected before exec; args file %q was created", argsFile)
@@ -485,7 +485,7 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_PIP_ARGS_FILE"
 	t.Setenv("PATH", tempDir)
 	t.Setenv("GH_AW_TEST_PIP_ARGS_FILE", argsFile)
 
-	validatePythonPackagesWithPip(compiler.sink(), compiler.verbose, []string{"requests"}, "pip", "pip")
+	validatePythonPackagesWithPip(diagnosticSink(compiler.report.Sink), compiler.verbose, []string{"requests"}, "pip", "pip")
 
 	if _, err := os.Stat(argsFile); !os.IsNotExist(err) {
 		t.Fatalf("expected invalid executable path to be rejected before exec; stat error = %v", err)
@@ -506,7 +506,7 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_PIP_ARGS_FILE"
 	}
 	t.Setenv("GH_AW_TEST_PIP_ARGS_FILE", argsFile)
 
-	validatePythonPackagesWithPip(compiler.sink(), compiler.verbose, []string{"requests"}, "pip", fakePip)
+	validatePythonPackagesWithPip(diagnosticSink(compiler.report.Sink), compiler.verbose, []string{"requests"}, "pip", fakePip)
 
 	if _, err := os.Stat(argsFile); err != nil {
 		if os.IsNotExist(err) {
@@ -652,7 +652,7 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_UV_ARGS_FILE"
 	packages := extractUvPackages(&WorkflowData{
 		Steps: stepList{{"run": "uvx pkg;whoami"}},
 	})
-	err := validateUvPackages(compiler.sink(), compiler.verbose, packages)
+	err := validateUvPackages(diagnosticSink(compiler.report.Sink), compiler.verbose, packages)
 	if err == nil {
 		t.Fatal("expected error for invalid uv package name but got none")
 	}
@@ -672,7 +672,7 @@ func TestValidateUvPackages_AcceptsVersionedUvxSpec(t *testing.T) {
 	packages := extractUvPackages(&WorkflowData{
 		Steps: stepList{{"run": "uvx ruff@0.1.0"}},
 	})
-	err := validateUvPackages(compiler.sink(), compiler.verbose, packages)
+	err := validateUvPackages(diagnosticSink(compiler.report.Sink), compiler.verbose, packages)
 	if err != nil && strings.Contains(err.Error(), "invalid pip package name") {
 		t.Errorf("expected versioned uvx spec to be accepted as a valid package name, got: %v", err)
 	}

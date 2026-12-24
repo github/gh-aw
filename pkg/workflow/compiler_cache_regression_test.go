@@ -56,7 +56,7 @@ func TestBuildDoesNotReuseDomainsForSameSource(t *testing.T) {
 		Document: WorkflowDocument{FrontmatterHash: "same-source"},
 		Network:  NetworkPermissions{Allowed: []string{"first.example.org"}},
 	}
-	file := host.inputsFor("workflow.md")
+	file := host.inputsFor(host.split, "workflow.md")
 	first, err := host.testBuild(t, data, file).computeAllowedDomainsForSanitization(data)
 	require.NoError(t, err)
 	require.Contains(t, first, "first.example.org")
@@ -70,14 +70,14 @@ func TestBuildDoesNotReuseDomainsForSameSource(t *testing.T) {
 func TestBuildCacheDoesNotFollowCompilerToNextBuild(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{Network: NetworkPermissions{ExplicitlyDefined: true}}
-	run := c.testBuild(t, data, c.inputsFor("a.md"))
+	run := c.testBuild(t, data, c.inputsFor(c.split, "a.md"))
 	domains, err := run.computeAllowedDomainsForFirewall(data)
 	require.NoError(t, err)
 	require.Empty(t, domains)
 	first := run.pinServices()
 
 	next := &WorkflowData{Network: NetworkPermissions{Allowed: []string{"next.example.org"}}}
-	run = c.testBuild(t, next, c.inputsFor("b.md"))
+	run = c.testBuild(t, next, c.inputsFor(c.split, "b.md"))
 	domains, err = run.computeAllowedDomainsForFirewall(next)
 	require.NoError(t, err)
 	require.Contains(t, domains, "next.example.org")

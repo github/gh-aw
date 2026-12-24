@@ -229,7 +229,7 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 			for _, host := range []string{"string", "verification"} {
 				c := newHostContractCompiler(t, host, path, WithVersion("v4.5.6"))
 				working := new(*data)
-				build := c.testBuild(t, working, c.inputsFor(path))
+				build := c.testBuild(t, working, c.inputsFor(c.split, path))
 				engines := build.engines
 				require.Equal(t, host == "verification", engines.engineCatalog.offline)
 				require.Equal(t, c.version, engines.engineCatalog.version)
@@ -359,7 +359,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	data.EngineDefinitions = EngineDefinitions{ByID: map[string]*EngineDefinition{
 		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
 	}}
-	build := c.testBuild(t, data, c.inputsFor(path))
+	build := c.testBuild(t, data, c.inputsFor(c.split, path))
 	in := jobInputs{engineBinding: build.engines, markdownPath: path}
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 

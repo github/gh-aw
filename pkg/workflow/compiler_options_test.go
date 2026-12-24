@@ -37,7 +37,7 @@ func TestCompilerSnapshotsOptionsAndBatchReport(t *testing.T) {
 	assert.Contains(t, c.priorManifests, "a.lock.yml")
 	c.AddSafeUpdateWarning("first")
 	c.report.FeatureUsage["feature"]++
-	c.recordDiagnostic(CompilerDiagnostic{Message: "original"})
+	c.report.RecordDiagnostic(CompilerDiagnostic{Message: "original"})
 	report := c.BatchReport()
 	report.SafeUpdateWarnings[0] = "changed"
 	report.FeatureUsage["feature"]++

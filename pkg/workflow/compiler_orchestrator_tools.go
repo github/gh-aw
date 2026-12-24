@@ -196,7 +196,7 @@ func (c *resolver) extractEffectiveMarkdown(importsResult *parser.ImportsResult,
 	orchestratorToolsLog.Printf("Extracted inline skills: count=%d", len(inlineSkills))
 	// Unlike once-per-batch notices, every import warning counts, even repeated messages.
 	for _, w := range importsResult.Warnings {
-		c.emitCountedWarning(console.FormatWarningMessage(w))
+		c.report.Warning(console.FormatWarningMessage(w))
 	}
 	return effectiveMarkdown, subAgents, nil
 }
@@ -242,7 +242,7 @@ func (c *resolver) resolveToolsConfiguration(
 		return nil, err
 	}
 	if resolvedLSP.WarnDeprecatedAgentTrue {
-		c.emitCountedWarning(console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
+		c.report.Warning(console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
 	}
 	if resolvedLSP.MCPEnabled() && hasLSPMCP {
 		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
@@ -272,7 +272,7 @@ func (c *resolver) resolveToolsConfiguration(
 		return nil, err
 	}
 	for _, warning := range mcpWarnings {
-		c.emitCountedWarning(console.FormatWarningMessage(warning))
+		c.report.Warning(console.FormatWarningMessage(warning))
 	}
 	tools, err = enforceMCPProxyTools(agenticEngine, tools)
 	if err != nil {
@@ -453,7 +453,7 @@ func (c *resolver) warnDeprecatedAPMImports(frontmatter map[string]any) {
 		return
 	}
 	if _, hasAPMPackages := importsMap["apm-packages"]; hasAPMPackages {
-		c.emitCountedWarning(console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
+		c.report.Warning(console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
 	}
 }
 
@@ -468,14 +468,14 @@ func (c *resolver) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		return tools
 	}
-	c.emitDiagnostic(console.FormatWarningMessageStderr(fmt.Sprintf("Using experimental %s support (engine: %s)", agenticEngine.GetDisplayName(), agenticEngine.GetID())))
-	c.IncrementExperimentalWarningCount()
+	c.report.Notice(console.FormatWarningMessageStderr(fmt.Sprintf("Using experimental %s support (engine: %s)", agenticEngine.GetDisplayName(), agenticEngine.GetID())))
+	c.report.IncrementExperimentalWarningCount()
 	if hasTools {
 		message := fmt.Sprintf("'tools' section ignored when using engine: %s (%s doesn't support MCP tool allow-listing)", agenticEngine.GetID(), agenticEngine.GetDisplayName())
 		if _, hasQueue := tools["work-queue"]; hasQueue {
 			message = fmt.Sprintf("Native tool allow-list ignored for engine: %s; work-queue controls and CLI transport remain enabled", agenticEngine.GetID())
 		}
-		c.emitCountedWarning(console.FormatWarningMessageStderr(message))
+		c.report.Warning(console.FormatWarningMessageStderr(message))
 	}
 	// Queue assignment and CLI transport are framework controls, not native
 	// engine tool allow-list entries. Preserve them for dispatch-only workers.
@@ -709,7 +709,7 @@ func (c *resolver) hasContentContext(frontmatter map[string]any) bool {
 // the warning text so deprecations self-document without per-field plumbing.
 func (c *resolver) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 	if warning := parser.LegacyModelRoutingWarning(frontmatter); warning != "" {
-		c.emitCountedWarning(console.FormatWarningMessage(warning))
+		c.report.Warning(console.FormatWarningMessage(warning))
 	}
 	deprecatedFields, err := parser.GetMainWorkflowDeprecatedFieldsDeep()
 	if err != nil {
@@ -731,6 +731,6 @@ func (c *resolver) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 		if msg == "" {
 			msg = fmt.Sprintf("'%s' is deprecated", f.Path)
 		}
-		c.emitCountedWarning(console.FormatWarningMessage(msg))
+		c.report.Warning(console.FormatWarningMessage(msg))
 	}
 }

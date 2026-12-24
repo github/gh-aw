@@ -278,7 +278,7 @@ func (c *compilation) generateManifestHeader(yaml *strings.Builder, data *Workfl
 
 // Generation-only fixtures can omit host validation, unlike production callers.
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) {
-	build, err := c.beginCompilation(data, c.inputsFor(markdownPath))
+	build, err := c.beginCompilation(data, c.inputsFor(c.split, markdownPath))
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -625,13 +625,13 @@ func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, b
 }
 
 func (c *compilation) processPromptImportEntries(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
-	return processPromptImportEntries(c.settings.sink(), path, data)
+	return processPromptImportEntries(diagnosticSink(c.settings.report.Sink), path, data)
 }
 func (c *compilation) processOrderedPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
-	return processOrderedPromptImports(c.settings.sink(), path, data)
+	return processOrderedPromptImports(diagnosticSink(c.settings.report.Sink), path, data)
 }
 func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
-	return processLegacyPromptImports(c.settings.sink(), path, data)
+	return processLegacyPromptImports(diagnosticSink(c.settings.report.Sink), path, data)
 }
 
 func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
@@ -650,7 +650,7 @@ func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *Engi
 	return mappings, content
 }
 func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowData, chunks []string, mappings []*ExpressionMapping) (assembledPrompt, []*ExpressionMapping, error) {
-	return buildMainWorkflowPromptChunks(c.settings.sink(), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), path, data.Prompt, chunks, mappings)
+	return buildMainWorkflowPromptChunks(diagnosticSink(c.settings.report.Sink), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), path, data.Prompt, chunks, mappings)
 }
 func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
 	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
