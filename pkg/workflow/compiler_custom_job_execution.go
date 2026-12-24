@@ -166,9 +166,11 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Memory lines follow immediately after (restore/clone/prepare steps).
 		hasSetupAction := false
 		if hasRestoreMemory {
-			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.appTokens, restoreMemCfg, jobName, data)
+			var memorySlots []jobsteps.Slot
+			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&memorySlots, len(result.steps)+len(scaffold), &result.appTokens, restoreMemCfg, jobName, data)
 			hasSetupAction = len(memorySetup.stepSlots) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
+			result.stepSlots = append(result.stepSlots, memorySlots...)
 			if restoreMemCfg.DriveMemory {
 				result.storage.drive = PermissionRead
 			}
@@ -181,7 +183,9 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		}
 
 		if defaults {
-			scaffold = isolateCustomJobRunSteps(scaffold, result.stepSlots, container)
+			// Only the scaffold builders above reserve slots. Their positions start
+			// after setupSteps and end at or before the current scaffold boundary.
+			scaffold = isolateCustomScaffold(scaffold, result.stepSlots, len(result.steps), container)
 		}
 		result.steps = append(result.steps, scaffold...)
 		result.steps = append(result.steps, preSteps...)
@@ -189,6 +193,29 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	}
 
 	return result, nil
+}
+
+// Isolate between insertion points so added lines never move a mint past its consumer.
+func isolateCustomScaffold(chunks []string, slots []jobsteps.Slot, start int, container bool) []string {
+	offsets := make([]int, len(chunks)+1)
+	for i, chunk := range chunks {
+		offsets[i+1] = offsets[i] + len(chunk)
+	}
+	for i := range slots {
+		slot := &slots[i]
+		slot.Offset += offsets[slot.Before-start]
+	}
+	slices.SortStableFunc(slots, func(a, b jobsteps.Slot) int { return a.Offset - b.Offset })
+	source := strings.Join(chunks, "")
+	var result []string
+	last := 0
+	for i := range slots {
+		slot := &slots[i]
+		result = append(result, isolateCustomJobRunSteps([]string{source[last:slot.Offset]}, nil, container)...)
+		last = slot.Offset
+		slot.Before, slot.Offset = start+len(result), 0
+	}
+	return append(result, isolateCustomJobRunSteps([]string{source[last:]}, slots, container)...)
 }
 
 // isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.

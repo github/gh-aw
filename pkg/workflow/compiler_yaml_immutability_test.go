@@ -415,6 +415,39 @@ func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
 	}
 }
 
+func TestWorkflowChecksAreReadOnly(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "worker.md"
+	compiler := newHostContractCompiler(t, "string", path)
+	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nProcess work.\n", path)
+	require.NoError(t, err)
+	data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
+	data.Checkout.Entries = []*CheckoutConfig{{Repository: "owner/side-repo"}}
+	const plugin = "octo-org/agent-plugin@" + testPluginSHA
+	data.Plugins = testPlugins(plugin, plugin)
+	before := snapshotWorkflowData(data)
+	working := workflowForCompile(data)
+	build := compiler.testBuild(t, working, compiler.inputsFor(path))
+	require.NoError(t, build.prepareWorkflow(working, path))
+	require.Equal(t, workQueueWorkerRunName, working.RunName)
+	require.Equal(t, "side-repo", working.Checkout.Entries[0].Path)
+	require.Equal(t, []string{plugin}, working.Plugins.Strings())
+	prepared := snapshotWorkflowData(working)
+	for range 2 {
+		require.NoError(t, build.validateWorkflowData(build.engines, working, path))
+		require.Equal(t, prepared, snapshotWorkflowData(working))
+	}
+	compile := func(skip bool) string {
+		t.Helper()
+		c := newHostContractCompiler(t, "string", path, WithSkipValidation(skip))
+		lock, err := c.CompileToYAML(data, path)
+		require.NoError(t, err)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		return lock
+	}
+	require.Equal(t, compile(false), compile(true))
+}
+
 func TestCompileToYAMLLeavesInputUnchanged(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "workflow.md"

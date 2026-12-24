@@ -93,8 +93,8 @@ func TestRepoMemoryPushReceivesAgentStartingCommit(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
 	var agentSteps, preActivationSteps strings.Builder
-	compiler.generateRepoMemorySteps(new(appTokenOrigins), &agentSteps, data, "agent")
-	compiler.generateRepoMemorySteps(new(appTokenOrigins), &preActivationSteps, data, "pre_activation")
+	compiler.testRepoMemorySteps(new(appTokenOrigins), &agentSteps, data, "agent")
+	compiler.testRepoMemorySteps(new(appTokenOrigins), &preActivationSteps, data, "pre_activation")
 	outputs := compiler.buildMainJobOutputs(compiler.engines, data)
 
 	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {

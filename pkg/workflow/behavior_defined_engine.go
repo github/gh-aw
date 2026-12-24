@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -36,6 +37,12 @@ func NewBehaviorDefinedEngine(def *EngineDefinition) (*BehaviorDefinedEngine, er
 	}
 	if def.Behaviors == nil {
 		return nil, fmt.Errorf("engine definition %q is missing behaviors", def.ID)
+	}
+	if strings.Contains(def.Behaviors.HarnessScript, "${{") {
+		return nil, fmt.Errorf("engine definition %q behaviors.harness-script must pass Actions expressions through env", def.ID)
+	}
+	if mcp := def.Behaviors.MCP; mcp != nil && strings.Contains(mcp.ConfigAdapter, "${{") {
+		return nil, fmt.Errorf("engine definition %q behaviors.mcp.config-adapter must pass Actions expressions through env", def.ID)
 	}
 	if err := validateBehaviorOutputFiles(def.Behaviors.OutputFiles); err != nil {
 		return nil, fmt.Errorf("engine definition %q behaviors.output-files: %w", def.ID, err)
@@ -271,11 +278,15 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 		version = workflowData.EngineConfig().Version
 	}
 
+	stepName := install.StepName
+	if stepName == "" {
+		stepName = "Install " + install.PackageName
+	}
 	cooldownDays := resolveEngineCooldownDays(workflowData)
 	npmSteps := GenerateNpmInstallSteps(
 		install.PackageName,
 		version,
-		install.StepName,
+		stepName,
 		install.BinaryName,
 		NPMInstallOptions{
 			IncludeNodeSetup:  install.IncludeNodeSetup,
@@ -293,7 +304,7 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 		npmSteps = append(npmSteps, GenerateMicroVMNpmCLIInstallStep(
 			install.PackageName,
 			version,
-			install.StepName+" in microVM path",
+			stepName+" in microVM path",
 			binaryName,
 			install.PostInstallScripts,
 			true,

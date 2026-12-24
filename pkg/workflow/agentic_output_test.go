@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/stringutil"
-
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -79,7 +79,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 				Mentions: &MentionsConfig{GitHubApp: app, GitHubToken: tt.pat, AllowedTeams: []string{"my-org/my-team"}},
 			}}
 			compiler := newJobBuilderCompiler()
-			output := strings.Join(compiler.addAppTokenMintingSteps(new(appTokenOrigins), data), "")
+			output := workflowyaml.SharedSteps(compiler.addAppTokenMintingSteps(new(appTokenOrigins), data)...)
 			assert.Contains(t, output, "owner: my-org\n")
 			assert.Contains(t, output, "repositories: |-\n            my-repo\n            another-repo\n")
 			assert.NotContains(t, output, "permission-contents:")
@@ -91,7 +91,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 			assert.NotContains(t, output, "secrets.WRITE_PAT")
 			assert.Contains(t, output, "id: safe-outputs-mentions-app-token\n")
 			if tt.ignore {
-				assert.Contains(t, output, "if: ${{ vars.APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}")
+				assert.Contains(t, output, "if: vars.APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != ''")
 				assert.Contains(t, output, "GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY: ${{ secrets.APP_KEY }}")
 				assert.NotContains(t, output, "if: ${{ secrets.")
 			} else {
@@ -116,7 +116,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 			}
 			compiler := newJobBuilderCompiler()
 			var appTokens appTokenOrigins
-			output := strings.Join(compiler.addAppTokenMintingSteps(&appTokens, data), "")
+			output := workflowyaml.SharedSteps(compiler.addAppTokenMintingSteps(&appTokens, data)...)
 			assert.Contains(t, output, "- name: Derive GitHub App owner for mention resolution\n")
 			assert.Contains(t, output, "GH_AW_TARGET_REPOSITORY: ${{ needs.activation.outputs.target_repo || github.repository }}")
 			assert.Contains(t, output, "owner: ${{ steps.safe-outputs-mentions-app-token-owner.outputs.owner }}")

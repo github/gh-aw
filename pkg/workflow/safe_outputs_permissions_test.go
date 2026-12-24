@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -878,7 +879,7 @@ Test workflow.
 	require.NoError(t, err)
 
 	steps := compiler.standaloneSteps().buildPreambleTokenSteps(new(appTokenOrigins), workflowData, map[string]string{})
-	joined := strings.Join(steps, "")
+	joined := workflowyaml.SharedSteps(steps...)
 	assert.Contains(t, joined, "permission-contents: write")
 	assert.NotContains(t, joined, "permission-issues: write")
 	assert.NotContains(t, joined, "permission-pull-requests: write")
@@ -933,7 +934,7 @@ Test workflow.
 	assert.NotContains(t, globalStep, "permission-pull-requests: write")
 
 	steps := compiler.standaloneSteps().buildPreambleTokenSteps(new(appTokenOrigins), workflowData, map[string]string{})
-	joined := strings.Join(steps, "")
+	joined := workflowyaml.SharedSteps(steps...)
 	assert.Contains(t, joined, "permission-contents: write")
 	assert.NotContains(t, joined, "permission-issues: write")
 	assert.NotContains(t, joined, "permission-pull-requests: write")

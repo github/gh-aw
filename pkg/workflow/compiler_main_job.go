@@ -79,7 +79,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if usesTokenBrokerGitHubTool(data) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 		layout = wideAgentPermissions
-		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildBrokerInvalidationStep(data)})
 	}
 
 	if c.settings.GetActionMode().IsScript() {

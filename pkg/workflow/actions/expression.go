@@ -6,6 +6,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // Expression is shared by conditions, environment values, and action inputs.
@@ -22,6 +24,21 @@ type Number float64
 // Context is the escape hatch for expressions not yet modeled by the AST.
 // Its contents exclude the surrounding ${{ }} delimiters.
 type Context string
+
+func hasExpressionDelimiter(text string) bool {
+	for i := 0; i < len(text); {
+		switch {
+		case text[i] == '\'':
+			i = conditions.ConsumeSingleQuotedString(text, i)
+		case strings.HasPrefix(text[i:], "${{"), strings.HasPrefix(text[i:], "}}"):
+			return true
+		default:
+			i++
+		}
+	}
+	return false
+}
+
 type parsedExpression string
 type SecretRef string
 type VariableRef string
@@ -111,13 +128,13 @@ func (ctx expressionContext) render(expr Expression) (string, error) {
 		return "vars." + string(value), nil
 	case Context:
 		text := string(value)
-		if strings.TrimSpace(text) == "" || strings.ContainsAny(text, "\r\n") || strings.Contains(text, "${{") || strings.Contains(text, "}}") {
+		if strings.TrimSpace(text) == "" || strings.ContainsAny(text, "\r\n") || hasExpressionDelimiter(text) {
 			return "", errors.New("raw workflow expression must be nonempty, single-line, and exclude expression delimiters")
 		}
 		return text, nil
 	case parsedExpression:
 		text := string(value)
-		if strings.TrimSpace(text) == "" || strings.Contains(text, "${{") || strings.Contains(text, "}}") {
+		if strings.TrimSpace(text) == "" || hasExpressionDelimiter(text) {
 			return "", errors.New("parsed Actions expression must be nonempty and exclude expression delimiters")
 		}
 		return text, nil

@@ -9,6 +9,20 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
+func SharedSteps(steps ...actions.Step) string {
+	var b strings.Builder
+	for _, step := range steps {
+		writeSharedStep(&b, step)
+		b.WriteByte('\n')
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// EngineStep keeps the public engine API's line-oriented representation.
+func EngineStep(step actions.Step) []string {
+	return strings.Split(strings.TrimSuffix(SharedSteps(step), "\n"), "\n")
+}
+
 func WriteConditionalActionsCheckoutStep(b *strings.Builder, actionMode actionrefs.ActionMode, resolver actionpins.SHAResolver) {
 	if actionMode != actionrefs.ActionModeDev && actionMode != actionrefs.ActionModeScript {
 		return
@@ -42,7 +56,7 @@ func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
 	b.WriteByte('\n')
 }
 
-func writeSharedStep(b *strings.Builder, step actions.ActionStep) {
+func writeSharedStep(b *strings.Builder, step actions.Step) {
 	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
 	if err != nil {
 		panic("BUG: invalid shared workflow step: " + err.Error())

@@ -21,8 +21,8 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
 	setup := c.buildSafeOutputsSetupSteps(in.engines, data)
-	steps := appendSafeOutputsMasks(setup.steps, data)
-	slots := append(setup.preStepSlots(), generatedAt(len(steps), buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...))
+	steps := setup.steps
+	slots := append(setup.preStepSlots(), generatedAt(len(steps), safeOutputsMasks(data)...), generatedAt(len(steps), buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...))
 	implementation := map[string]any{
 		"workflow": workflowName, "path": callJob.Uses, "with": callJob.With,
 		"revision": "${{ github.workflow_sha }}", "repository_id": "${{ github.repository_id }}",

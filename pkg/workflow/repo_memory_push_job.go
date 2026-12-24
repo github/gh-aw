@@ -79,7 +79,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		if app != nil {
 			mint, origins := repoMemoryMint(memory, PermissionWrite, pushRepoMemoryJobName, refs.federatedPin)
 			tokens.merge(origins)
-			steps = append(steps, mint...)
+			setup.slots = append(setup.slots, jobsteps.Slot{Before: len(steps), Steps: mint})
 		}
 		if app == nil || app.IgnoreIfMissing {
 			permissions = tokenperms.NewContentsWrite()

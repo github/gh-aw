@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
@@ -101,7 +102,7 @@ func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement
 		return nil, err
 	}
 	if usesTokenBrokerCodeCoverage(data) {
-		steps = append(steps, renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)...)
+		prepared.stepSlots = append(prepared.stepSlots, jobsteps.Slot{Before: len(steps), Steps: renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)})
 	}
 	jobCondition := fmt.Sprintf("needs.%s.outputs.upload_code_coverage_file != ''", constants.SafeOutputsJobName)
 	job := &Job{
@@ -132,8 +133,8 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 	needsSetup := authorizationRequired || usesTokenBrokerCodeCoverage(data)
 	var slots []jobsteps.Slot
 	if needsSetup {
-		slots = setup.preStepSlots()
-		steps = appendSafeOutputsMasks(setup.steps, data)
+		slots = append(setup.preStepSlots(), generatedAt(len(setup.steps), safeOutputsMasks(data)...))
+		steps = setup.steps
 	}
 	if authorizationRequired {
 		slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, refs.StrictPin)...))
@@ -163,7 +164,6 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 
 	tokenSteps, coverageToken := buildUploadCodeCoverageToken(refs, data, permissions)
 	beforeToken := len(steps)
-	steps = append(steps, tokenSteps...)
 
 	steps = append(steps, buildVerifyCodeCoverageReportStep(localCoveragePath)...)
 	if authorizationRequired {
@@ -196,7 +196,7 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 		}
 		slots = append(slots, preStepsAt(beforeToken)...)
 	}
-	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}, nil
+	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: append(slots, jobsteps.Slot{Before: beforeToken, Steps: tokenSteps})}, nil
 }
 
 func buildVerifyCodeCoverageReportStep(path string) []string {
@@ -221,14 +221,14 @@ func buildUploadCodeCoverageAuthorizationSteps(refs jobActionRefs, data *Workflo
 	return gate, nil
 }
 
-func buildUploadCodeCoverageToken(refs jobActionRefs, data *WorkflowData, permissions *Permissions) ([]string, string) {
+func buildUploadCodeCoverageToken(refs jobActionRefs, data *WorkflowData, permissions *Permissions) ([]actions.Step, string) {
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	if usesTokenBrokerCodeCoverage(data) {
 		permissions.Set(PermissionCodeQuality, PermissionNone)
 		permissions.Set(PermissionIdToken, PermissionWrite)
 		return renderGitHubBrokerTokenStep(refs.Pin("actions/github-script"), "upload-code-coverage-app-token"), "${{ steps.upload-code-coverage-app-token.outputs.token }}"
 	}
-	var steps []string
+	var steps []actions.Step
 	var coverageToken string
 	effectiveStaticToken := cfg.GitHubToken
 	if effectiveStaticToken == "" && data.SafeOutputs != nil {
@@ -246,7 +246,7 @@ func buildUploadCodeCoverageToken(refs jobActionRefs, data *WorkflowData, permis
 		if coverageApp != nil {
 			const appTokenStepID = "upload-code-coverage-app-token"
 			opts := appTokenMintOptions{name: "Generate GitHub App token", id: appTokenStepID}
-			steps = apptoken.Render(coverageApp, permissions, opts.mintOptions(), refs.federatedPin)
+			steps = apptoken.Build(coverageApp, permissions, opts.mintOptions(), refs.federatedPin)
 			if coverageApp.ShouldIgnoreMissingKey() {
 				coverageToken = combineTokenExpressions(
 					fmt.Sprintf("${{ steps.%s.outputs.token }}", appTokenStepID),

@@ -63,7 +63,7 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	conclusionPerms := computeConclusionJobPermissions(data)
 	if usesTokenBrokerSafeOutputs(data) {
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-		job.steps.Append(jobsteps.LegacyText(c.buildBrokerInvalidationStep(data), nil))
+		job.steps.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(data)))
 	}
 	job.Name = "conclusion"
 	job.If = RenderCondition(in.buildConclusionJobCondition(conditionData, mainJobName, safeOutputJobNames))
@@ -159,7 +159,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	job.steps = jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots})
 	job.setup = prepared.setup
 	if projector, termination := c.buildWorkQueueTerminationStep(&job.appTokens, data); termination != nil {
-		job.steps.Append(jobsteps.LegacyText(projector, nil))
+		job.steps.Append(generatedSteps(projector))
 		job.steps.Append(jobsteps.Generated(termination, nil))
 	}
 	downloads, summary := c.buildConclusionWorkQueueSummaryStep(data)
@@ -208,7 +208,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		addReport(incompleteConclusion(so.ReportIncomplete, metadata), condition)
 
 		messagesJSON := serializeConclusionMessagesJSON(data)
-		job.steps.Append(jobsteps.LegacyText(steeringTokenSteps, nil))
+		job.steps.Append(generatedSteps(steeringTokenSteps))
 		failure, err := c.buildAgentFailureStep(in, data, mainJobName, conclusionFailureInputs{
 			messagesJSON: messagesJSON, steeringToken: steeringToken, hasAddCommentJob: hasAddCommentJob, memory: memory,
 		})
@@ -245,8 +245,10 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	if c.settings.GetActionMode().IsScript() {
 		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
-	steps = append(steps, c.buildReactionCleanupSteps(&job.appTokens, data)...)
+
 	job.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}))
+	cleanup := c.buildReactionCleanupSteps(&job.appTokens, data)
+	job.steps.Append(jobsteps.LegacyText(cleanup.steps, &jobsteps.Legacy{Slots: cleanup.stepSlots}))
 	return job, nil
 }
 

@@ -119,11 +119,11 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
 	var appTokens appTokenOrigins
-	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(&appTokens, data, checkouts)
+	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(&slots, len(steps), &appTokens, data, checkouts)
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
-	detectionStepsContent := c.assembleDetectionSteps(engines, data, prompt, hasSetup, steps...)
+	detectionStepsContent := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs
@@ -242,9 +242,10 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
 	detectionAuthData := c.detectorAuthRun(data, detectionEngineID)
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
+
 	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
 	if engineEnabled {
-		steps = append(steps, c.buildTokenBrokerInvalidationStep(detectionAuthData)...)
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildTokenBrokerInvalidationStep(detectionAuthData)})
 	}
 	copilotRequestsEnabled := engineEnabled && data.Permissions.HasCopilotRequestsWrite() && !brokeredInference
 	perms := permissions.NewContentsRead()

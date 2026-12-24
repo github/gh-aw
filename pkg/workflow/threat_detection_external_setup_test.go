@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	yamlparser "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +37,7 @@ func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
 	}, true, &WorkflowData{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "22"}}}}, actionPinServices{})
 	require.Len(t, steps, 2)
 	require.Equal(t, node[0], steps[0].lines[0])
-	require.Contains(t, steps[0].lines, "          node-version: '22'")
+	require.Contains(t, steps[0].lines, "          node-version: \"22\"")
 	require.Contains(t, steps[1].lines, "      - name: Other")
 }
 
@@ -45,9 +46,11 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	node.Name = "JavaScript"
 	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, &WorkflowData{}, actionPinServices{}, detectionStepCondition)
 	var yaml strings.Builder
-	newJobBuilderCompiler().emitRuntimeSetupSteps(&yaml, steps, true)
-	require.Contains(t, yaml.String(), "Ensure Node.js is at daemon-visible path")
-	require.Equal(t, 2, strings.Count(yaml.String(), "if: "+detectionStepCondition+" && (success() || cancelled())"))
+	result := new(agentResult)
+	newJobBuilderCompiler().emitRuntimeSetupSteps(result, &yaml, steps, true)
+	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{yaml.String()}, stepSlots: result.generatedSlots(0)}), "")
+	require.Contains(t, rendered, "Ensure Node.js is at daemon-visible path")
+	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))
 }
 
 func TestImportedDetectorSetupJob(t *testing.T) {
@@ -97,7 +100,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		// Read just the two renderer outputs; the job also includes comments
 		// and unrelated setup steps which aren't part of this contract.
-		setup := c.installDetectorEngine(engines, data, id)
+		setup := c.testDetectorInstall(engines, data, id)
 		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(setup, "")), &steps))
 		found := false
 		for _, step := range steps {
@@ -110,7 +113,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		require.True(t, found)
 		steps = nil
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(c.executeDetectorEngine(engines, data, id), "")), &steps))
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(c.executeDetectorEngine(new(jobsteps.Slot), engines, data, id), "")), &steps))
 		found = false
 		for _, step := range steps {
 			if step.ID == "detection_agentic_execution" {

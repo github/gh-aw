@@ -41,21 +41,24 @@ type SafeOutputJobConfig struct {
 }
 
 type singleOutputSteps struct {
-	restore     actions.Step
-	pre, script []actions.Step
-	git         actions.RunStep
-	token, post []string
-	origins     appTokenOrigins
+	restore        actions.Step
+	pre, script    []actions.Step
+	git            actions.RunStep
+	token, cleanup []actions.Step
+	evidence       []string
+	origins        appTokenOrigins
 }
 
 func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config SafeOutputJobConfig, parts singleOutputSteps, env map[string]string) *Job {
 	slots := append(setup.preStepSlots(), generatedAt(len(setup.steps), parts.pre...))
-	steps := append(setup.steps, parts.token...)
+	steps := setup.steps
+	slots = append(slots, generatedAt(len(steps), parts.token...))
 	slots = append(slots, generatedAt(len(steps), parts.git), generatedAt(len(steps), parts.script...))
 	if parts.restore != nil {
 		slots = append(slots, generatedAt(len(steps), parts.restore))
 	}
-	steps = append(steps, parts.post...)
+	slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: parts.cleanup})
+	steps = append(steps, parts.evidence...)
 	return &Job{
 		appTokens:      parts.origins,
 		Name:           config.JobName,
