@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 const lspMCPServerName = "lsp"
@@ -255,7 +256,8 @@ func removeLSPSnapshotStep() actions.RunStep {
 }
 
 func lspMCPSnapshotStep(pin string, selectors map[string]string, checkout string, engine CodingAgentEngine, mutations bool) (actions.ActionStep, error) {
-	var step actions.ActionStep
+	script := "const { main } = require('" + SetupActionDestination + "/lsp_mcp_snapshot.cjs');\nmain(core);\n"
+	step := actions.GitHubScript(pin, workflowyaml.RunnerTempScript(script))
 	extensions, err := json.Marshal(selectors)
 	if err != nil {
 		return step, fmt.Errorf("encode LSP MCP file selectors: %w", err)
@@ -263,7 +265,6 @@ func lspMCPSnapshotStep(pin string, selectors map[string]string, checkout string
 	step.Name = "Snapshot source for LSP MCP"
 	step.ID = "capture_lsp_mcp_snapshot"
 	step.TimeoutMinutes = 1
-	step.Uses = pin
 	step.SetEnv("GH_AW_LSP_MCP_EXTENSIONS", actions.Literal(extensions))
 	step.SetEnv("GH_AW_LSP_MCP_CHECKOUT", actions.Literal(normalizeCurrentCheckoutPatchPath(checkout)))
 	var engineFiles, enginePrefixes []string
@@ -280,7 +281,6 @@ func lspMCPSnapshotStep(pin string, selectors map[string]string, checkout string
 		return step, fmt.Errorf("encode LSP refactoring policy: %w", err)
 	}
 	step.SetEnv("GH_AW_LSP_MCP_REFACTOR_POLICY", actions.Literal(policy))
-	step.SetWith("script", actions.Literal("const { main } = require('"+SetupActionDestination+"/lsp_mcp_snapshot.cjs');\nmain(core);\n"))
 	return step, nil
 }
 
