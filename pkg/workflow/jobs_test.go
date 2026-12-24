@@ -1082,7 +1082,7 @@ func renderStepForRunner(text, runsOn, name string) string {
 
 func TestWindowsAuthoredScriptPaths(t *testing.T) {
 	const script = "echo example-org/gh-aw/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n"
-	fields := map[string]any{"run": script}
+	fields := map[string]any{"name": "Example", "run": script}
 	got := windowsStepFields(fields, nil)
 	if decoded := decodeWindowsWSLRunScript(t, got["run"].(string)); decoded != "echo example-org/gh-aw-setup/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n" || fields["run"] != script {
 		t.Fatalf("unexpected Windows script: %q", decoded)

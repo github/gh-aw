@@ -161,25 +161,29 @@ func isWindowsEnvironmentVariableName(name string) bool {
 	return true
 }
 
+func windowsMapping(fields map[string]any) map[string]any {
+	out := make(map[string]any, len(fields))
+	for key, value := range fields {
+		out[key] = windowsValue(value)
+	}
+	// Normalize helper imports before relocating the setup directory,
+	// including in authored parallel children.
+	inputs, _ := fields["with"].(map[string]any)
+	if script, ok := inputs["script"].(string); ok && strings.Contains(script, "require('${{ runner.temp }}/gh-aw/actions/") {
+		if with, ok := out["with"].(map[string]any); ok {
+			with["script"] = windowsValue(workflowyaml.RunnerTempScript(script))
+		}
+	}
+	return out
+}
+
 func windowsValue(value any) any {
 	switch v := value.(type) {
 	case string:
 		v = strings.ReplaceAll(v, "gh-aw/actions", "gh-aw-setup/actions")
 		return strings.ReplaceAll(v, "'gh-aw', 'actions'", "'gh-aw-setup', 'actions'")
 	case map[string]any:
-		out := make(map[string]any, len(v))
-		for k, child := range v {
-			// Normalize helper imports before relocating the setup directory,
-			// including in authored parallel children.
-			out[k] = windowsValue(child)
-			if k == "with" {
-				inputs, _ := child.(map[string]any)
-				if script, ok := inputs["script"].(string); ok && strings.Contains(script, "require('${{ runner.temp }}/gh-aw/actions/") {
-					out[k].(map[string]any)["script"] = windowsValue(workflowyaml.RunnerTempScript(script))
-				}
-			}
-		}
-		return out
+		return windowsMapping(v)
 	case []any:
 		out := make([]any, len(v))
 		for i, child := range v {
@@ -191,7 +195,7 @@ func windowsValue(value any) any {
 }
 
 func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
-	updated := windowsValue(fields).(map[string]any)
+	updated := windowsMapping(fields)
 	env, _ := updated["env"].(map[string]any)
 	if _, action := updated["uses"].(string); action {
 		for k, v := range env {
@@ -210,14 +214,25 @@ func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 			with["path"] = strings.Join(lines, "\n")
 		}
 	}
-	if isWindowsPOSIXRunStep(updated) {
+	shell, _ := updated["shell"].(string)
+	if script, ok := updated["run"].(string); ok && isWindowsPOSIXShell(shell) && !windowsRunFirst(updated) {
 		name, _ := updated["name"].(string)
-		script := rewriteWindowsPathOutputs(name, updated["run"].(string))
+		script = rewriteWindowsPathOutputs(name, script)
 		vars := append(validWindowsEnvironmentVariableNames(env), jobEnv...)
 		updated["shell"] = "pwsh"
 		updated["run"] = strings.Join(windowsWSLRunWrapper(script, vars), "\n") + "\n"
 	}
 	return updated
+}
+
+// The previous adapter left a leading "- run:" unwrapped.
+func windowsRunFirst(fields map[string]any) bool {
+	for _, key := range constants.PriorityStepFields {
+		if _, exists := fields[key]; exists {
+			return key == "run"
+		}
+	}
+	return false
 }
 
 func windowsArtifactPath(value string) bool {

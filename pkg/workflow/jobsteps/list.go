@@ -220,7 +220,8 @@ func (job *List) Fields(i int) (map[string]any, error) {
 func (job *List) WithFields(i int, fields map[string]any, render Renderer) List {
 	s := job.steps[i]
 	if s.legacy != nil {
-		if script, run := fields["run"].(string); run {
+		_, opaqueEnv := fields["env"].(string)
+		if script, run := fields["run"].(string); run && !opaqueEnv {
 			s.typed = actions.RunStep{Run: script}
 		} else {
 			adapted := Authored(fields)
