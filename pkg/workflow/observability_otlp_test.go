@@ -788,31 +788,23 @@ func TestInjectOTLPConfig_AttributesPresenceAfterInjection(t *testing.T) {
 
 func TestOTELServiceName(t *testing.T) {
 	t.Run("uses workflow-specific service name when workflow ID is present", func(t *testing.T) {
-		got := otelServiceName(&WorkflowData{WorkflowID: "Repo Triage/Weekly"})
+		got := otelServiceName("Repo Triage/Weekly", "")
 		assert.Equal(t, "gh-aw.repo-triage-weekly", got, "should use WorkflowID as service name suffix when present")
 	})
 
 	t.Run("falls back to workflow name when workflow ID is empty", func(t *testing.T) {
-		got := otelServiceName(&WorkflowData{DisplayName: "Repo Triage/Weekly"})
+		got := otelServiceName("", "Repo Triage/Weekly")
 		assert.Equal(t, "gh-aw.repo-triage-weekly", got, "should fall back to workflow name when WorkflowID is empty")
 	})
 
 	t.Run("workflow ID takes precedence over workflow name", func(t *testing.T) {
-		got := otelServiceName(&WorkflowData{
-			WorkflowID:  "Unique Workflow ID",
-			DisplayName: "Shared Display Name",
-		})
+		got := otelServiceName("Unique Workflow ID", "Shared Display Name")
 		assert.Equal(t, "gh-aw.unique-workflow-id", got, "should prefer WorkflowID over workflow name when both are present")
 	})
 
 	t.Run("falls back when workflow ID and name are empty", func(t *testing.T) {
-		got := otelServiceName(&WorkflowData{})
+		got := otelServiceName("", "")
 		assert.Equal(t, "gh-aw", got, "should return default service name when WorkflowID and name are empty")
-	})
-
-	t.Run("falls back when workflow data is nil", func(t *testing.T) {
-		got := otelServiceName(nil)
-		assert.Equal(t, "gh-aw", got, "should return default service name when workflow data is nil")
 	})
 }
 

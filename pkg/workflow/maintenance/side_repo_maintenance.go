@@ -673,13 +673,13 @@ func buildActivityReportIssueStep(renderCtx sideRepoMaintenanceRenderContext) st
         with:
           github-token: ` + renderCtx.token + `
           script: |
-` + activityReportReadScript + `            const repoSlug = process.env.GH_AW_TARGET_REPO_SLUG || '';
+` + indentReportScript(activityReportReadScript) + `            const repoSlug = process.env.GH_AW_TARGET_REPO_SLUG || '';
             const [owner, repo] = repoSlug.split('/');
             if (!owner || !repo) {
               core.setFailed('Invalid GH_AW_TARGET_REPO_SLUG: ' + repoSlug);
               return;
             }
-` + activityReportBodyScript + `            const createdIssue = await github.rest.issues.create({
+` + indentReportScript(activityReportBodyScript) + `            const createdIssue = await github.rest.issues.create({
               owner,
               repo,
               title: '[aw] agentic status report',

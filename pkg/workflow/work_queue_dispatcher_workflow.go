@@ -283,9 +283,8 @@ type workQueueDispatcherWorkflowBuild struct {
 // dispatcher workflow's spans to the enterprise-default OTLP endpoint. The expressions
 // resolve at run time, so export is a no-op while GH_AW_DEFAULT_OTLP_ENDPOINT is unset.
 func buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID string) string {
-	data := &WorkflowData{DisplayName: workflowName, WorkflowID: workflowID}
 	resolved, _ := observability.Resolve(observability.Config{}, nil, nil)
-	return withWorkflowEnvDefaults(data.Env, otlpEnvDefaults(data, resolved)).YAML + "\n\n"
+	return withWorkflowEnvDefaults(WorkflowEnv{}, otlpEnvDefaults(workflowID, workflowName, "", resolved)).YAML + "\n\n"
 }
 
 // writeWorkQueueDispatcherSetupSteps emits the setup step with the job name and workflow

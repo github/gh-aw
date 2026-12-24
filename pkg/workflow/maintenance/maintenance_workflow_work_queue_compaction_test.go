@@ -1,16 +1,16 @@
 package maintenance
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMaintenanceWorkQueueCompactionUsesSingleJob(t *testing.T) {
-	opts := buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest", workQueuePolicy: `{"version":6,"pools":{}}`}
-	jobs := buildMaintenanceWorkQueueCompactionJobs(context.Background(), opts, "./actions/setup")
+	opts := buildMaintenanceWorkflowYAMLOptions{hasWorkQueue: true, runsOnValue: "ubuntu-latest", workQueuePolicy: `{"version":6,"pools":{}}`}
+	jobs := renderMaintenanceJob(t, opts, "work_queue_compaction")
 	assert.Contains(t, jobs, "  work_queue_compaction:")
 	assert.Contains(t, jobs, "name: Reconcile and checkpoint work queue")
 	assert.Contains(t, jobs, "contents: write")
@@ -33,7 +33,7 @@ func TestMaintenanceWorkQueueCompactionUsesSingleJob(t *testing.T) {
 	assert.NotContains(t, jobs, "actions/upload-artifact")
 	assert.NotContains(t, jobs, "actions/download-artifact")
 
-	withoutPolicy := buildMaintenanceWorkQueueCompactionJobs(context.Background(), buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest"}, "./actions/setup")
+	withoutPolicy := renderMaintenanceJob(t, buildMaintenanceWorkflowYAMLOptions{hasWorkQueue: true, runsOnValue: "ubuntu-latest"}, "work_queue_compaction")
 	assert.NotContains(t, withoutPolicy, "GH_AW_WORK_QUEUE_POLICY")
 }
 
@@ -43,4 +43,19 @@ func TestMaintenanceWorkQueueClosureIsHandledElsewhere(t *testing.T) {
 	assert.NotContains(t, trigger, "issues:")
 	assert.Contains(t, buildMaintenanceWorkflowTriggerYAML(opts, true, false, "", ""), "types: [labeled]")
 	assert.NotContains(t, buildMaintenanceWorkflowTriggerYAML(buildMaintenanceWorkflowYAMLOptions{}, false, false, "", ""), "issues:")
+}
+
+func renderMaintenanceJob(t *testing.T, opts buildMaintenanceWorkflowYAMLOptions, id string) string {
+	t.Helper()
+	jobs, err := maintenanceJobs(t.Context(), opts, "./actions/setup")
+	require.NoError(t, err)
+	for _, j := range jobs {
+		if j.id == id {
+			var out strings.Builder
+			require.NoError(t, j.write(&out))
+			return out.String()
+		}
+	}
+	t.Fatalf("missing job %s", id)
+	return ""
 }
