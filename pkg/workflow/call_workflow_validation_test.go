@@ -33,7 +33,7 @@ func TestValidateCallWorkflow_EmptyList(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	require.Error(t, err, "Validation should fail for empty workflows list")
 	require.ErrorContains(t, err, "must specify at least one workflow", "Should mention the requirement")
 }
@@ -46,7 +46,7 @@ func TestValidateCallWorkflow_NoConfig(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	err := compiler.validateCallWorkflow(workflowData.SafeOutputs, "gateway.md")
+	err := testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, "gateway.md")
 	assert.NoError(t, err, "Should pass when call-workflow is not configured")
 }
 
@@ -72,7 +72,7 @@ func TestValidateCallWorkflow_SelfReference(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	require.Error(t, err, "Self-reference should fail validation")
 	require.ErrorContains(t, err, "self-reference not allowed", "Should mention self-reference")
 	require.ErrorContains(t, err, "gateway", "Should mention the workflow name")
@@ -100,7 +100,7 @@ func TestValidateCallWorkflow_WorkflowNotFound(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	require.Error(t, err, "Missing workflow should fail validation")
 	require.ErrorContains(t, err, "not found", "Should mention workflow not found")
 	require.ErrorContains(t, err, "nonexistent-worker", "Should mention the workflow name")
@@ -146,7 +146,7 @@ jobs:
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	require.Error(t, err, "Worker without workflow_call should fail validation")
 	require.ErrorContains(t, err, "workflow_call", "Should mention workflow_call trigger")
 	require.ErrorContains(t, err, "worker-a", "Should mention the workflow name")
@@ -194,7 +194,7 @@ jobs:
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	assert.NoError(t, err, "Valid worker with workflow_call should pass validation")
 }
 
@@ -236,7 +236,7 @@ jobs:
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	assert.NoError(t, err, "Workflow should resolve from GH_AW_WORKFLOWS_DIR override")
 }
 
@@ -283,7 +283,7 @@ This is a worker workflow.
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	assert.NoError(t, err, ".md source with workflow_call should pass validation")
 }
 
@@ -329,6 +329,6 @@ jobs:
 		},
 	}
 
-	err = compiler.validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
+	err = testWorkflowTargets(compiler).validateCallWorkflow(workflowData.SafeOutputs, gatewayFile)
 	assert.NoError(t, err, "Validation should pass for a .yaml workflow target")
 }

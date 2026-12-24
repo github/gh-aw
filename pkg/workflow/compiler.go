@@ -276,7 +276,13 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	if err := c.validateExpressions(workflowData, markdownPath); err != nil {
 		return err
 	}
-	c.settings.validatePromptTools(engines, workflowData, markdownPath)
+	promptCheck := promptToolCheck{
+		report:      &c.settings.report,
+		reads:       &c.settings.workflowReads,
+		runtimePath: c.settings.markdownPath,
+		useSamples:  c.settings.effectiveUseSamples(workflowData),
+	}
+	promptCheck.validatePromptTools(engines, workflowData, markdownPath)
 	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
 		return err
 	}

@@ -118,10 +118,10 @@ func TestCompileRunsLabelAndResourceValidation(t *testing.T) {
 		data, err := compiler.ParseWorkflowFile(workflowPath)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"shared/helper.md"}, data.Resources)
-		require.NoError(t, compiler.validateResourcesAndDispatches(data, workflowPath))
+		require.NoError(t, testWorkflowTargets(compiler).validateResourcesAndDispatches(data, workflowPath, compiler.repositorySlug))
 
 		data.Resources = []string{"shared/${{ inputs.path }}"}
-		err = compiler.validateResourcesAndDispatches(data, workflowPath)
+		err = testWorkflowTargets(compiler).validateResourcesAndDispatches(data, workflowPath, compiler.repositorySlug)
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "contains GitHub Actions expression syntax")
 	})
