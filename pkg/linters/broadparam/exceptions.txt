@@ -476,7 +476,6 @@ enclaves_runtime.go validateCloudHypervisorEnclavePrimaryRuntime
 enclaves_runtime.go validateCloudHypervisorEnclaves
 engine.go resolver.ExtractEngineConfig
 engine_api_targets.go getEngineAPIHosts
-engine_durable.go engineResolution.validateEngineDurable
 engine_durable.go validatedDurablePlan
 engine_durable_sessions.go AgyEngine.GetDurableExecutionPlan
 engine_durable_sessions.go ClaudeEngine.GetDurableExecutionPlan
