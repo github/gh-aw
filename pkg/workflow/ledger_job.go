@@ -4,142 +4,69 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	ledgerConfig, err := encodeLedgerConfigBase64(data.EffectiveTools().Memory.Ledger)
-	if err != nil {
-		return nil, fmt.Errorf("failed to encode ledger persistence configuration: %w", err)
-	}
-	needs := []string{string(constants.AgentJobName), string(constants.ActivationJobName), "safe_outputs"}
-	if IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled {
-		needs = append(needs, string(constants.DetectionJobName))
-	}
-	mint, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
-	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: "push_ledger_changes"})
-	steps := setup.steps
-	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
-		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
-		steps = append(steps, lines...)
-	}
-	env := ledgerCommentMemoryCredentialEnv(data, commentMemoryLedgerAppTokenStepID)
-	env = append(env, c.ledgerPersistenceStagedEnv(data)...)
-	permissions, concurrency := ledgerPersistencePolicy(data)
-	prepared := ledgerSetup{mint: mint, setupResult: setupResult{steps: steps, requirements: setup.requirements, stepSlots: setup.stepSlots}, tokens: tokens, env: env}
-	policy := ledgerPolicy{permissions: permissions, concurrency: concurrency}
-	return buildPushLedgerChangesJob(c.references().generated, prepared, ledgerConfig, policy, needs, c.formatFrameworkJobRunsOn(data)), nil
+func ledgerCredentials(token, source string) scriptEnv {
+	return scriptEnv{{"GH_AW_COMMENT_MEMORY_TOKEN", token}, {"GH_AW_COMMENT_MEMORY_TOKEN_SOURCE", strings.Trim(source, `"`)}}
 }
 
-type ledgerSetup struct {
-	mint []actions.Step
-	setupResult
-	tokens appTokenOrigins
-	env    []string
+func ledgerScript(ref, script string, env scriptEnv) actions.ActionStep {
+	step := actions.GitHubScript(ref, workflowyaml.GitHubScriptSetupBody(false)+script)
+	step.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
+	for _, v := range env {
+		step.SetEnv(v.key, actions.Literal(v.value))
+	}
+	return step
 }
 
-type ledgerPolicy struct {
-	permissions *Permissions
-	concurrency string
+func ledgerPersistenceSteps(refs actionrefs.References, config string, env scriptEnv) []actions.Step {
+	download := actions.ActionStep{Uses: refs.StrictPin("actions/download-artifact")}
+	download.Name = "Download validated ledger transactions"
+	download.SetWith("name", actions.Literal(ledgerTransactionsArtifactName))
+	download.SetWith("path", actions.Literal(ledgerTransactionsArtifactDir))
+	checkout := actions.ActionStep{Uses: refs.StrictPin("actions/checkout")}
+	checkout.Name = "Checkout repository"
+	checkout.SetWith("persist-credentials", actions.Boolean(false))
+	vars := scriptEnv{
+		{"GH_AW_LEDGER_TRANSACTIONS", ledgerTransactionsArtifactPath},
+		{"GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME", ledgerTransactionsArtifactName},
+		{"GH_AW_LEDGER_CONFIG_BASE64", config},
+	}
+	push := ledgerScript(refs.Pin("actions/github-script"), "const { main } = require('"+SetupActionDestination+"/push_ledger_changes.cjs');\nawait main();", append(vars, env...))
+	push.Name = "Reconcile and push ledger changes"
+	push.ID = "push_ledger_changes"
+	return []actions.Step{download, checkout, push}
 }
 
-func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, ledgerConfig string, policy ledgerPolicy, needs []string, runsOn string) *Job {
-	steps := append(setup.steps,
-		"      - name: Download validated ledger transactions\n",
-		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/download-artifact")),
-		"        with:\n",
-		fmt.Sprintf("          name: %s\n", ledgerTransactionsArtifactName),
-		fmt.Sprintf("          path: %s\n", ledgerTransactionsArtifactDir),
-	)
-	steps = append(steps,
-		"      - name: Checkout repository\n",
-		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/checkout")),
-		"        with:\n",
-		"          persist-credentials: false\n",
-		"      - name: Reconcile and push ledger changes\n",
-		"        id: push_ledger_changes\n",
-		fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")),
-		"        env:\n",
-		"          GH_TOKEN: ${{ github.token }}\n",
-		fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath),
-		fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME: %s\n", ledgerTransactionsArtifactName),
-		fmt.Sprintf("          GH_AW_LEDGER_CONFIG_BASE64: %s\n", ledgerConfig),
-	)
-	steps = append(steps, setup.env...)
-	steps = append(steps, "        with:\n")
-	steps = append(steps,
-		"          script: |\n",
-		"            const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('"+SetupActionDestination+"/push_ledger_changes.cjs');\n",
-		"            await main();\n",
-	)
-
-	return &Job{
-		appTokens:   setup.tokens,
-		Name:        pushLedgerChangesJobName,
-		RunsOn:      runsOn,
-		If:          "always() && needs.safe_outputs.result == 'success'",
-		Permissions: policy.permissions,
-		Concurrency: policy.concurrency,
-		Needs:       needs,
-		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append([]jobsteps.Slot{{Steps: setup.mint}}, setup.stepSlots...)}),
-		setup:       setup.requirements,
-	}
-}
-
-func ledgerCommentMemoryCredentialEnv(data *WorkflowData, stepID string) []string {
-	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
-		return nil
-	}
-	return []string{
-		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN: %s\n", commentMemoryGitHubToken(data, stepID)),
-		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: %s\n", commentMemoryGitHubTokenSource(data, stepID)),
-	}
-}
-
-func (c *compilation) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
-	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
-		return nil
-	}
-	var staged *TemplatableBool
-	if data.SafeOutputs != nil {
-		staged = data.SafeOutputs.Staged
-	}
-	if value := resolveSafeOutputsStagedValue(c.settings.trialMode, staged); value != nil {
-		return []string{fmt.Sprintf("          GH_AW_SAFE_OUTPUTS_STAGED: %q\n", *value)}
-	}
-	return nil
-}
-
-func ledgerPersistencePolicy(data *WorkflowData) (*Permissions, string) {
+func ledgerPersistencePolicy(config *LedgerToolConfig, comment *CommentMemoryConfig, queue bool) (*Permissions, string) {
 	permissions := tokenperms.NewContentsWrite()
 	concurrency := ""
-	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
+	if config.HasCommentStorage() {
 		permissions.Set(PermissionContents, PermissionRead)
 		permissions.Set(PermissionIssues, PermissionWrite)
 		permissions.Set(PermissionPullRequests, PermissionWrite)
-		for _, ledger := range data.EffectiveTools().Memory.Ledger.Ledgers {
+		for _, ledger := range config.Ledgers {
 			if ledger.Storage != "comment-memory" {
 				permissions.Set(PermissionContents, PermissionWrite)
 				break
 			}
 		}
-		target := data.EffectiveTools().Memory.Comment.Target
+		target := comment.Target
 		targetExpression := "(github.event.issue != null && github.event.issue.number) || (github.event.pull_request != null && github.event.pull_request.number)"
 		if target != "" && target != "triggering" && target != "*" {
 			targetExpression = "'" + strings.ReplaceAll(target, "'", "''") + "'"
 		}
 		repoExpression := "github.repository"
-		if repo := data.EffectiveTools().Memory.Comment.TargetRepoSlug; repo != "" {
+		if repo := comment.TargetRepoSlug; repo != "" {
 			repoExpression = "'" + strings.ReplaceAll(strings.ToLower(repo), "'", "''") + "'"
 		}
 		concurrency = fmt.Sprintf("concurrency:\n      group: ${{ format('gh-aw-comment-ledger-{0}-{1}', %s, %s) }}\n      cancel-in-progress: false", repoExpression, targetExpression)
-		if isGroupConcurrencyQueueEnabled(data) {
+		if queue {
 			concurrency += "\n      queue: max"
 		}
 	}

@@ -309,9 +309,14 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.
-	generateDriveMemoryGitCommitSteps(yaml, data)
-	generateDriveMemoryValidation(yaml, data, c.pinServices())
-	commitsDrive := generateDriveMemoryPersistence(yaml, data, c.getActionPin)
+	drives := driveEntries(data.EffectiveTools().Memory.Drive)
+	result.addGenerated(yaml, driveGitCommits(drives))
+	result.addGenerated(yaml, driveValidations(drives, func(repo string) string { return getCachedActionPinWithPins(repo, data, c.pinServices()) }))
+	persistence, commitsDrive := drivePersistenceSteps(drives, drivePersistence{
+		pin: c.getActionPin, detection: IsDetectionJobEnabled(data.SafeOutputs), prefix: artifactPrefixExprForDownstreamJob(data),
+		masking: secretMaskingSuccessCondition(data), redaction: secretRedactionSuccessCondition(data),
+	})
+	result.addGenerated(yaml, persistence)
 
 	// Add safe-outputs assets artifact upload (after agent execution)
 	// This creates a separate artifact for assets that will be downloaded by upload_assets job

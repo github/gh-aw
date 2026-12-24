@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
-	"strings"
+
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
@@ -70,24 +70,12 @@ func TestLedgerAuditMergeStepGeneration(t *testing.T) {
 	compiler := withTestJobs(&Compiler{})
 	withLedger := &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}
 
-	var enabled strings.Builder
-	compiler.generateLedgerAuditMergeStep(&enabled, &WorkflowData{
-		SafeOutputs: &SafeOutputsConfig{},
-		Tools:       &ToolsConfig{Memory: memory.Config{Repo: withLedger}},
-	})
-	assert.Contains(t, enabled.String(), "Merge ledger audit entries")
-	assert.Contains(t, enabled.String(), "merge_ledger_transactions.cjs")
-
-	var noLedger strings.Builder
-	compiler.generateLedgerAuditMergeStep(&noLedger, &WorkflowData{
-		SafeOutputs: &SafeOutputsConfig{},
-		Tools:       &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}}},
-	})
-	assert.Empty(t, noLedger.String())
-
-	var noSafeOutputs strings.Builder
-	compiler.generateLedgerAuditMergeStep(&noSafeOutputs, &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Repo: withLedger}}})
-	assert.Contains(t, noSafeOutputs.String(), "Merge ledger audit entries")
+	enabled := renderedSharedSteps(ledgerAuditMergeSteps(withLedger, compiler.getCachedActionPin))
+	assert.Contains(t, enabled, "Merge ledger audit entries")
+	assert.Contains(t, enabled, "merge_ledger_transactions.cjs")
+	assert.Contains(t, enabled, "if: always()")
+	withoutLedger := &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes"}}}
+	assert.Empty(t, ledgerAuditMergeSteps(withoutLedger, compiler.getCachedActionPin))
 }
 
 func TestLedgerOnlyEnablesAuditWithoutIssueCreation(t *testing.T) {

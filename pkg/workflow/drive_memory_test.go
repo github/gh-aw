@@ -218,20 +218,20 @@ func TestGenerateDriveMemorySteps(t *testing.T) {
 	}
 
 	var setup strings.Builder
-	generateDriveMemorySteps(&setup, data, func(action string) string { return action + "@test-pin" })
+	setup.WriteString(renderedSharedSteps(driveMemorySteps(driveEntries(data.EffectiveTools().Memory.Drive), driveSetup{pin: func(action string) string { return action + "@test-pin" }, integrity: cacheIntegrityLevel(data.EffectiveTools().GitHub), detection: IsDetectionJobEnabled(data.SafeOutputs)})))
 	setupYAML := setup.String()
 	assert.Contains(t, setupYAML, "actions/gh-drives-preview/checkout@")
-	assert.Contains(t, setupYAML, "drive-name: \"agent-state\"")
-	assert.Contains(t, setupYAML, "disk-size: \"20G\"")
+	assert.Contains(t, setupYAML, "drive-name: agent-state")
+	assert.Contains(t, setupYAML, "disk-size: 20G")
 	assert.Contains(t, setupYAML, "prefetch: true")
 	assert.Contains(t, setupYAML, "write: true")
-	assert.Contains(t, setupYAML, "drive-name: \"shared-reference\"")
+	assert.Contains(t, setupYAML, "drive-name: shared-reference")
 	assert.Contains(t, setupYAML, "write: false")
 	assert.Contains(t, setupYAML, "ln -s \"$GITHUB_WORKSPACE/.gh-aw-drive-memory\" \"/tmp/gh-aw/drive-memory\"")
-	assert.Contains(t, setupYAML, "GH_AW_MIN_INTEGRITY: none")
+	assert.Contains(t, setupYAML, `GH_AW_MIN_INTEGRITY: "none"`)
 
 	var persist strings.Builder
-	generateDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
+	testDrivePersistence(&persist, data, func(action string) string { return action + "@test-pin" })
 	persistYAML := persist.String()
 	assert.Contains(t, persistYAML, "actions/gh-drives-preview/commit@")
 	assert.Contains(t, persistYAML, "if: success()")
@@ -265,7 +265,7 @@ func TestDriveMemoryPersistenceWithoutValidationUsesDefaultSuccessCondition(t *t
 	}
 
 	var persist strings.Builder
-	generateDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
+	testDrivePersistence(&persist, data, func(action string) string { return action + "@test-pin" })
 
 	assert.Contains(t, persist.String(), "Commit drive-memory file share (default)")
 	assert.Contains(t, persist.String(), "actions/gh-drives-preview/commit@test-pin")
@@ -311,18 +311,16 @@ func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 
 	data := &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Drive: config}}}
 
-	var validation strings.Builder
-	generateDriveMemoryValidation(&validation, data)
-	validationYAML := validation.String()
+	validationYAML := renderedSharedSteps(driveValidations(config.Drives, getActionPin))
 	assert.Contains(t, validationYAML, "Validate drive-memory file types (default)")
 	assert.Contains(t, validationYAML, "VALIDATION_SCRIPT_B64:")
-	assert.Contains(t, validationYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")
+	assert.Contains(t, validationYAML, `MEMORY_JSON_SCHEMAS_REQUIRED: "true"`)
 	assert.Contains(t, validationYAML, "validate_memory_step.cjs")
 	assert.Contains(t, validationYAML, "id: "+driveMemoryValidationStepID("default"))
 	assert.Contains(t, validationYAML, "id: "+driveMemoryValidationStepID("schema"))
 
 	var persist strings.Builder
-	generateDriveMemoryPersistence(&persist, data, func(action string) string { return action + "@test-pin" })
+	testDrivePersistence(&persist, data, func(action string) string { return action + "@test-pin" })
 	assert.Contains(t, persist.String(), "steps."+driveMemoryValidationStepID("default")+".outcome == 'success'")
 	assert.Contains(t, persist.String(), "steps."+driveMemoryValidationStepID("schema")+".outcome == 'success'")
 }
@@ -338,12 +336,9 @@ func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 		},
 	}
 
-	steps := strings.Join(compiler.standaloneSteps().generateDriveMemoryRestoreLines(data), "")
-	assert.Contains(t, steps, "GH_AW_MIN_INTEGRITY: approved")
-
-	var preActivation strings.Builder
-	compiler.standaloneSteps().generatePreActivationDriveMemoryRestoreSteps(&preActivation, data)
-	assert.Contains(t, preActivation.String(), "GH_AW_MIN_INTEGRITY: approved")
+	steps := renderedSharedSteps(driveRestoreSteps(data.EffectiveTools(), compiler.getActionPin))
+	assert.Contains(t, steps, `GH_AW_MIN_INTEGRITY: "approved"`)
+	assert.Contains(t, steps, "write: false")
 }
 
 func TestAuthoredDrivePermissions(t *testing.T) {
@@ -415,8 +410,9 @@ func TestAuthoredDriveAccessWithoutMemory(t *testing.T) {
 		},
 	}
 
-	access, err := authoredDriveAccess(data)
+	steps, err := data.AgentJobSteps()
 	require.NoError(t, err)
+	access := authoredDriveAccess(steps, data.Triggers.ActivationHooks.Steps, data.Jobs, data.SafeOutputs, isWorkQueueParticipant(data))
 	for _, name := range []string{"pre_activation", "safe_outputs", "publish_state", "detection"} {
 		assert.Equal(t, PermissionWrite, access[name], name)
 	}
@@ -627,15 +623,17 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	}
 
 	var setup strings.Builder
-	generateDriveMemorySteps(&setup, data, getActionPin)
+	setup.WriteString(renderedSharedSteps(driveMemorySteps(driveEntries(data.EffectiveTools().Memory.Drive), driveSetup{pin: getActionPin, integrity: cacheIntegrityLevel(data.EffectiveTools().GitHub), detection: IsDetectionJobEnabled(data.SafeOutputs)})))
 	assert.Contains(t, setup.String(), "write: false")
 
 	var upload strings.Builder
-	generateDriveMemoryPersistence(&upload, data, getActionPin)
+	testDrivePersistence(&upload, data, getActionPin)
 	assert.Contains(t, upload.String(), "name: drive-memory")
 	assert.Contains(t, upload.String(), "include-hidden-files: true")
 
-	job, err := compiler.buildUpdateDriveMemoryJob(data, true)
+	jobs := NewJobManager()
+	name, err := compiler.buildUpdateDriveMemoryJobWrapper(jobs, data, true)
+	job, _ := jobs.GetJob(name)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
@@ -663,18 +661,27 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 		}
 	}
 
-	job, err = compiler.buildUpdateDriveMemoryJob(data, false)
+	name, err = compiler.buildUpdateDriveMemoryJobWrapper(jobs, data, false)
 	require.NoError(t, err)
-	assert.Nil(t, job, "without detection, persistence remains in the agent job")
+	assert.Empty(t, name, "without detection, persistence remains in the agent job")
 }
 
 func TestDriveMemoryUpdateCheckoutStepIDsAreUnique(t *testing.T) {
 	compiler := NewCompiler()
 	steps := strings.Join([]string{
-		buildDriveMemoryUpdateCheckoutStep(compiler.standaloneSteps().references().generated, DriveMemoryEntry{ID: "a-b"}, ".gh-aw-drive-memory-a-b"),
-		buildDriveMemoryUpdateCheckoutStep(compiler.standaloneSteps().references().generated, DriveMemoryEntry{ID: "a_b"}, ".gh-aw-drive-memory-a_b"),
+		renderedSharedStep(buildDriveMemoryUpdateSteps(compiler.standaloneSteps().references().generated, "", DriveMemoryEntry{ID: "a-b"})[0]),
+		renderedSharedStep(buildDriveMemoryUpdateSteps(compiler.standaloneSteps().references().generated, "", DriveMemoryEntry{ID: "a_b"})[0]),
 	}, "\n")
 
 	assert.Contains(t, steps, "id: checkout_drive_612d62")
 	assert.Contains(t, steps, "id: checkout_drive_615f62")
+}
+
+func testDrivePersistence(out *strings.Builder, data *WorkflowData, pin func(string) string) bool {
+	steps, commits := drivePersistenceSteps(driveEntries(data.EffectiveTools().Memory.Drive), drivePersistence{
+		pin: pin, detection: IsDetectionJobEnabled(data.SafeOutputs), prefix: artifactPrefixExprForDownstreamJob(data),
+		masking: secretMaskingSuccessCondition(data), redaction: secretRedactionSuccessCondition(data),
+	})
+	out.WriteString(renderedSharedSteps(steps))
+	return commits
 }

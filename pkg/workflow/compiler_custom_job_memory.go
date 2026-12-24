@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -77,7 +77,7 @@ func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int,
 		memoryLines = append(memoryLines, c.generateCacheMemoryRestoreLines(data)...)
 	}
 	if cfg.DriveMemory {
-		memoryLines = append(memoryLines, c.generateDriveMemoryRestoreLines(data)...)
+		*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), driveRestoreSteps(data.EffectiveTools(), c.getActionPin)...))
 	}
 	if cfg.RepoMemory {
 		var mixed agentResult
@@ -98,19 +98,8 @@ func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int,
 	return setup, memoryLines
 }
 
-func (c *compilation) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
-	if data.EffectiveTools().Memory.Drive == nil {
-		return nil
-	}
-	var builder strings.Builder
-	generateDriveMemorySteps(&builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
-	return splitGeneratedStepLines(builder.String())
-}
-
-func driveMemoryRestoreOnlyData(data *WorkflowData) *WorkflowData {
-	tools := *data.EffectiveTools()
-	tools.Memory = memory.Config{Drive: tools.Memory.Drive}.DryRun()
-	return &WorkflowData{Tools: &tools}
+func driveRestoreSteps(tools *ToolsConfig, pin func(string) string) []actions.Step {
+	return driveMemorySteps(driveEntries(tools.Memory.Drive), driveSetup{pin: pin, integrity: cacheIntegrityLevel(tools.GitHub), restoreOnly: true})
 }
 
 func splitGeneratedStepLines(raw string) []string {

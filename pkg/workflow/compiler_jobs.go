@@ -36,10 +36,11 @@ type storageRequirements struct {
 }
 
 func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowData) error {
-	authored, err := authoredDriveAccess(data)
+	agentSteps, err := data.AgentJobSteps()
 	if err != nil {
 		return err
 	}
+	authored := authoredDriveAccess(agentSteps, data.Triggers.ActivationHooks.Steps, data.Jobs, data.SafeOutputs, isWorkQueueParticipant(data))
 	for name, job := range jm.ordered {
 		if job.hasSecretMaskingSteps {
 			for _, step := range secretMaskingSteps(data) {
@@ -61,7 +62,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 			job.ensurePermissions().Set(PermissionActions, PermissionRead)
 		}
 		if needed != "" {
-			c.warnAuthoredDrivePermissions(job, needed)
+			warnAuthoredDrivePermissions(job, needed, c.settings.emitCountedWarning)
 		}
 	}
 	return nil
@@ -615,10 +616,35 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return "", nil
 	}
-	job, err := c.buildPushLedgerChangesJob(data, threatDetectionEnabled)
+	mem := data.EffectiveTools().Memory
+	config, err := encodeLedgerConfigBase64(mem.Ledger)
 	if err != nil {
-		return "", fmt.Errorf("push_ledger_changes job could not be built: %w", err)
+		return "", fmt.Errorf("push_ledger_changes job could not be built: failed to encode ledger persistence configuration: %w", err)
 	}
+	mint, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
+	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: pushLedgerChangesJobName})
+	job := &Job{Name: pushLedgerChangesJobName, appTokens: tokens, RunsOn: c.formatFrameworkJobRunsOn(data),
+		If:    "always() && needs.safe_outputs.result == 'success'",
+		Needs: []string{string(constants.AgentJobName), string(constants.ActivationJobName), "safe_outputs"},
+		steps: generatedSteps(mint),
+	}
+	if IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled {
+		job.Needs = append(job.Needs, string(constants.DetectionJobName))
+	}
+	job.Permissions, job.Concurrency = ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data))
+	var env scriptEnv
+	if mem.Ledger.HasCommentStorage() {
+		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
+		setup.steps = append(setup.steps, lines...)
+		env = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryLedgerAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryLedgerAppTokenStepID))
+		var staged *TemplatableBool
+		if data.SafeOutputs != nil {
+			staged = data.SafeOutputs.Staged
+		}
+		env.optional("GH_AW_SAFE_OUTPUTS_STAGED", resolveSafeOutputsStagedValue(c.settings.trialMode, staged))
+	}
+	job.addSetup(setup)
+	job.steps.Append(generatedSteps(ledgerPersistenceSteps(c.references().generated, config, env)))
 	if err := jobs.AddJob(job); err != nil {
 		return "", fmt.Errorf("push_ledger_changes job could not be added: %w", err)
 	}
@@ -683,10 +709,8 @@ func (c *compilation) buildUpdateDriveMemoryJobWrapper(jobs *JobManager, data *W
 	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
 		return "", nil
 	}
-	job, err := c.buildUpdateDriveMemoryJob(data, threatDetectionEnabled)
-	if err != nil {
-		return "", fmt.Errorf("failed to build update_drive_memory job: %w", err)
-	}
+	setup := c.prepareStateSetup(data, updateDriveMemoryJobName)
+	job := buildUpdateDriveMemoryJob(c.references().generated, setup.setupResult, data.EffectiveTools().Memory.Drive.Drives, artifactPrefixExprForAgentDownstreamJob(data))
 	if job == nil {
 		return "", nil
 	}
