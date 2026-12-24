@@ -17,7 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
-	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
@@ -180,12 +180,6 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err != nil {
 		return formatMemoryError(ctx, err)
 	}
-	r.sandbox = r.engine.sandboxSlice.WithDefaults(r.engine.engineConfig.ID).WithAllowWritePaths(memoryWritePaths(r.memory.Cache, r.memory.Repo)...)
-	r.sandbox.DockerImagePullPolicy = r.pullPolicy
-	r.decision, err = resolveSkipIfDecision(fm, isFirewallEnabled(r.sandbox, r.engine.networkSlice), r.engine.agenticEngine)
-	if err != nil {
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
-	}
 	ctx.engineSetup = r.engine
 	ctx.toolsResult = r.tools
 	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, r)
@@ -324,12 +318,11 @@ func formatMemoryError(ctx *workflowBuildContext, err error) error {
 }
 
 type resolutionResults struct {
-	jobs        jobSettings
-	env         model.WorkflowEnv
-	checkout    checkout.Resolved
-	memory      memory.Config
-	sandbox     sandbox.Config
-	decision    skipifdecision.Config
+	jobs     jobSettings
+	env      model.WorkflowEnv
+	checkout checkout.Resolved
+	memory   memory.Config
+
 	policy      workflowpolicy.Resolved
 	metadata    WorkflowMetadata
 	pullPolicy  sandbox.DockerImagePullPolicy
@@ -606,7 +599,7 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.validateConnectorAzureBoundary(candidate.workflowData); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	ctx.workflowData = assembleWorkflow(*candidate.workflowData, c.chooseModel(&candidate), nil)
+	ctx.workflowData = assembleWorkflow(*source, c.chooseModel(&candidate), sections)
 	if err := c.validateAdaptiveRouting(ctx); err != nil {
 		return err
 	}

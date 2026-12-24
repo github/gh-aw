@@ -87,6 +87,11 @@ func (c *resolver) buildInitialWorkflowData(
 		SubAgents: subAgents, Document: WorkflowDocument{ActionPinSourceVersions: versions},
 	}))
 	tools.Memory = r.memory
+	sandbox := resolvedSandbox.WithAllowWritePaths(memoryWritePaths(r.memory.Cache, r.memory.Repo)...)
+	decision, err := resolveSkipIfDecision(result.Frontmatter, isFirewallEnabled(sandbox, engineSetup.networkSlice), engineSetup.agenticEngine)
+	if err != nil {
+		return nil, err
+	}
 	concurrency, discriminator, runName := c.extractYAMLSections(result.Frontmatter, concurrency)
 	source := &WorkflowData{
 		WebFetchFallback: fallback, ConcurrencyJobDiscriminator: discriminator, RunName: runName,
@@ -106,7 +111,7 @@ func (c *resolver) buildInitialWorkflowData(
 		ServicePortExpressions: r.jobs.ServicePortExpressions,
 		Env:                    r.env,
 		Checkout:               r.checkout,
-		SkipIfDecision:         r.decision,
+		SkipIfDecision:         decision,
 		Connectors:             r.connectors,
 		WorkflowID:             r.id,
 		EngineDefinitions:      r.definitions,
@@ -159,7 +164,7 @@ func (c *resolver) buildInitialWorkflowData(
 		NeedsTextOutput:             toolsResult.needsTextOutput,
 		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Network:                     engineSetup.networkSlice,
-		Sandbox:                     r.sandbox,
+		Sandbox:                     sandbox,
 		Runner:                      runnerCfg,
 		Enclaves:                    enclavesCfg,
 		ModelPolicy:                 engineSetup.modelPolicy,
