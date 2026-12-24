@@ -457,7 +457,7 @@ func generateCacheMemoryGitCommitSteps(b *strings.Builder, data *WorkflowData) {
 }
 
 func testSetupSteps(setup setupResult) []string {
-	return testPrepared(preparedJobSteps{steps: setup.steps, stepSlots: setup.stepSlots})
+	return setup.fragments()
 }
 
 type preparedJobSteps struct {

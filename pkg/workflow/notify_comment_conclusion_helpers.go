@@ -112,7 +112,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(prefix)...)
 	}
 	steps = append(steps, c.buildAzureBrokerEvidenceDownloadSteps(prefix, routes)...)
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
+	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	return setup
 }
 

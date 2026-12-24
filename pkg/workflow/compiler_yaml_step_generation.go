@@ -99,7 +99,6 @@ type setupRequirements struct {
 
 type setupResult struct {
 	stepSlots    []jobsteps.Slot
-	steps        []string
 	requirements setupRequirements
 }
 
@@ -107,10 +106,10 @@ const builtinPreStepsSlot = "builtin-pre-steps"
 
 // These builders emit setup as the first group, before masks or downloads.
 func (setup setupResult) preStepSlots() []jobsteps.Slot {
-	if len(setup.steps) == 0 && len(setup.stepSlots) == 0 {
+	if len(setup.stepSlots) == 0 {
 		return nil
 	}
-	return append(setup.stepSlots, preStepsAt(len(setup.steps))...)
+	return append(setup.stepSlots, preStepsAt(0)...)
 }
 
 func (setup setupResult) generatedSteps() []actions.Step {
@@ -134,7 +133,7 @@ func preStepsAt(before int) []jobsteps.Slot {
 }
 
 func (job *Job) addSetup(setup setupResult) {
-	if len(setup.steps) == 0 && len(setup.stepSlots) == 0 {
+	if len(setup.stepSlots) == 0 {
 		return
 	}
 	var steps jobsteps.List
