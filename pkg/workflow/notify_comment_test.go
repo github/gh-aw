@@ -2534,6 +2534,12 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 			reportFailureAsIssue: templatableBoolPtr("false"),
 		},
 		{
+			name:                 "status comment fallback is best effort without issue reporting permissions",
+			reportFailedJobs:     templatableBoolPtr("false"),
+			reportFailureAsIssue: templatableBoolPtr("false"),
+			statusComment:        true,
+		},
+		{
 			name:                 "detection reporting only",
 			reportFailedJobs:     templatableBoolPtr("false"),
 			reportFailureAsIssue: templatableBoolPtr("false"),
