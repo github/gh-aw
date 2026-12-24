@@ -86,11 +86,11 @@ func (c *compilation) newActivationJobBuildContext(
 	if err := c.addActivationSetupAndWorkflowCallSteps(ctx); err != nil {
 		return nil, err
 	}
-	webhookSteps, err := c.buildWebhookValidationStep(data)
+	webhookSteps, err := buildWebhookValidationStep(c.getCachedActionPin("actions/github-script"), webhookTriggerExpression(data), data.Connectors.WebhookSubscriptions)
 	if err != nil {
 		return nil, err
 	}
-	ctx.steps = append(ctx.steps, webhookSteps...)
+	ctx.addGenerated(webhookSteps...)
 	// Experiment variants must be selected before the aw_info step, which reads
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(ctx)
@@ -182,7 +182,7 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 	}
 	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		compilerActivationJobLog.Print("Adding artifact prefix computation step for workflow_call trigger")
-		ctx.steps = append(ctx.steps, generateArtifactPrefixStep()...)
+		ctx.addGenerated(generateArtifactPrefixStep())
 		ctx.outputs[constants.ArtifactPrefixOutputName] = "${{ steps.artifact-prefix.outputs.prefix }}"
 	}
 }
@@ -192,12 +192,15 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 // variants are available both to the aw_info step (which resolves an engine.model that
 // references an experiment) and to the prompt substitute_placeholders step later in the job.
 func (c *compilation) addActivationExperimentSteps(ctx *activationJobBuildContext) {
-	experimentSteps := c.generateExperimentSteps(ctx.data)
+	data := ctx.data
+	experimentSteps := generateExperimentSteps(c.references().generated, data.Experiments, experimentSource{
+		workflowID: data.WorkflowID, prefix: artifactPrefixExprForActivationJob(data), version: experimentHarnessVersion(data.Document),
+	})
 	if len(experimentSteps) == 0 {
 		return
 	}
 	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(ctx.data.Experiments.Experiments))
-	ctx.steps = append(ctx.steps, experimentSteps...)
+	ctx.addGenerated(experimentSteps...)
 }
 
 // addActivationExperimentOutputs exposes the selected experiment variants as activation job
@@ -228,10 +231,11 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 			ctx.outputs[modelSelectorOutput] = "${{ " + modelSelectorInActivation + " }}"
 		}
 	}
-	var awInfoYAML strings.Builder
-	c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.reserve(activationRunInfoSlot)
-	ctx.steps = append(ctx.steps, awInfoYAML.String())
+	ctx.addGenerated(ctx.awInfoStep(awInfoSettings{
+		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
+		workflowContext: c.settings.executingWorkflowContext(ctx.data.Triggers.YAML),
+		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(ctx.data), dryRun: c.settings.dryRun,
+	}))
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"

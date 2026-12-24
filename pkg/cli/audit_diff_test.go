@@ -3,13 +3,164 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/uas"
+	"github.com/github/gh-aw/pkg/uasdtw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAuditDTWCachedDiff(t *testing.T) {
+	root := t.TempDir()
+	for id, name := range map[int64]string{123: "base", 124: "compare"} {
+		writeATIFCachedRun(t, root, id)
+		data, err := os.ReadFile(filepath.Join("..", "uasdtw", "testdata", name+".jsonl"))
+		require.NoError(t, err)
+		writeSessionTestFile(t, resolveAuditOutputDir(root, id), "usage/aw_session.jsonl", checkpointSessionForTest(string(data)))
+	}
+	run := func(args ...string) (string, string) {
+		t.Helper()
+		return captureOutput(t, func() error {
+			cmd := NewAuditCommand()
+			cmd.SetArgs(append(args, "--repo", "owner/repo", "--output", root))
+			return cmd.ExecuteContext(t.Context())
+		})
+	}
+	for _, args := range [][]string{{"123", "124"}, {"diff", "123", "124"}} {
+		stdout, _ := run(append(args, "--json")...)
+		var diff AuditDiff
+		require.NoError(t, json.Unmarshal([]byte(stdout), &diff))
+		require.NotNil(t, diff.DTW)
+		require.Equal(t, "full", diff.DTW.Profile)
+		require.Equal(t, 1, *diff.DTW.AdditionalDenials)
+		require.Len(t, diff.DTW.Channels, 7)
+		for _, channel := range diff.DTW.Channels {
+			require.Empty(t, channel.Path)
+		}
+		require.Zero(t, *diff.DTW.Channels["behavior"].Distance)
+	}
+	_, pretty := run("123", "124")
+	require.Contains(t, pretty, "UAS DTW (full v2)")
+	require.NotContains(t, pretty, "| Channel |")
+	require.Contains(t, pretty, "mcp.guard.blocked")
+	stdout, _ := run("123", "124", "--format", "markdown")
+	require.Contains(t, stdout, "UAS DTW (full v2)")
+	require.Contains(t, stdout, "Additional observed denials: 1")
+	require.NotContains(t, stdout, "No behavioral changes")
+	require.NoError(t, os.Remove(filepath.Join(resolveAuditOutputDir(root, 124), "usage", "aw_session.jsonl")))
+	missing, _ := run("123", "124", "--json")
+	require.Contains(t, missing, `"rightStatus": "missing"`)
+	require.NotContains(t, missing, `"distance":`)
+}
+
+func TestAuditDTWChildShellCoverage(t *testing.T) {
+	child := func(command string) auditTrace {
+		return auditTrace{events: []uas.Event{{Type: "tool.execution_start", AgentID: "child",
+			Data:       map[string]any{"toolName": "bash", "command": command},
+			Provenance: map[string]any{"component": "agent", "phase": "agent"}}}}
+	}
+	r, err := compareAuditTraces(t.Context(), child(`/bin/bash -lc 'rg needle src'`), child(`custom private`), &RunSummary{}, &RunSummary{})
+	require.NoError(t, err)
+	require.False(t, isEmptyAuditDiff(&AuditDiff{DTW: r}))
+	for _, markdown := range []bool{false, true} {
+		var buf bytes.Buffer
+		renderAuditDTW(&buf, r, markdown)
+		output := buf.String()
+		require.Contains(t, output, "Matched branch at events 0 / 0")
+		require.Contains(t, output, "Unknown operations: 0 of 1 left, 1 of 1 right")
+		require.Contains(t, output, "code.search [0] → unknown [0]")
+		require.NotContains(t, output, "private")
+	}
+}
+
+func TestAuditDTWOptionalRunIdentity(t *testing.T) {
+	root := t.TempDir()
+	const info = `{"type":"workflow.info","data":{"engineId":"copilot"},"provenance":{"component":"workflow","phase":"activation","path":"aw_info.json"}}` + "\n"
+	const mismatch = `{"type":"workflow.info","data":{"runId":"124"},"provenance":{"component":"workflow","phase":"activation","path":"aw_info.json"}}` + "\n"
+	dir := resolveAuditOutputDir(root, 123)
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+info+sessionTestAgentEvent))
+	trace, err := loadAuditTrace(t.Context(), 123, root)
+	require.NoError(t, err)
+	require.Len(t, trace.events, 4)
+	require.Empty(t, trace.inventory)
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+info+mismatch))
+	_, err = loadAuditTrace(t.Context(), 123, root)
+	require.ErrorContains(t, err, "session run identity mismatch")
+	const trusted = `{"type":"workflow.info","data":{"runId":"123","engineId":"copilot"},"provenance":{"component":"workflow","path":"aw_info.json"}}` + "\n"
+	const untrusted = `{"type":"workflow.info","data":{},"provenance":{"component":"workflow","path":"agent-session.jsonl"}}` + "\n"
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+trusted+untrusted))
+	trace, err = loadAuditTrace(t.Context(), 123, root)
+	require.NoError(t, err)
+	require.NotEmpty(t, trace.inventory)
+}
+
+func TestAuditDTWPublishedPiIndices(t *testing.T) {
+	requireSessionTestNode(t)
+	root := t.TempDir()
+	dir := resolveAuditOutputDir(root, 123)
+	writeSessionTestFile(t, dir, "aw_info.json", `{"engine_id":"pi"}`)
+	const dispatch = `{"type":"pi.subagent_dispatch","data":{"agent":"reader","invocation_id":"child","resolved_model":"small"},"provenance":{"component":"agent","phase":"agent","index":0}}` + "\n"
+	const call = `{"type":"tool.execution_start","data":{"toolName":"read"},"provenance":{"component":"agent","phase":"agent","index":0}}` + "\n"
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+dispatch+call))
+	trace, err := loadAuditTrace(t.Context(), 123, root)
+	require.NoError(t, err)
+	r, err := compareAuditTraces(t.Context(), trace, trace, &RunSummary{}, &RunSummary{})
+	require.NoError(t, err)
+	require.Equal(t, 4, r.Left.Events)
+	require.Len(t, r.Branches, 1)
+	require.Equal(t, 1, *r.Branches[0].RightEvent)
+	require.True(t, isEmptyAuditDiff(&AuditDiff{DTW: r}))
+
+	aligned, err := uasdtw.Compare(t.Context(), trace.events, trace.events, "full", uasdtw.Options{IncludePath: true})
+	require.NoError(t, err)
+	require.Equal(t, 2, aligned.Channels["behavior"].Path[0].Left)
+	require.Equal(t, 1, aligned.Branches[0].Channels["model"].Path[0].Right)
+}
+
+func TestAuditDTWRunIdentityMismatch(t *testing.T) {
+	root := t.TempDir()
+	writeATIFCachedRun(t, root, 123)
+	writeATIFCachedRun(t, root, 124)
+	const mismatch = `{"type":"workflow.info","data":{"runId":"999"},"provenance":{"component":"workflow","path":"aw_info.json"}}` + "\n"
+	writeSessionTestFile(t, resolveAuditOutputDir(root, 123), "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+mismatch))
+	for _, ids := range [][]string{{"123", "124"}, {"124", "123"}} {
+		cmd := NewAuditCommand()
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		cmd.SetArgs(append(ids, "--output", root, "--repo", "owner/repo"))
+		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "session run identity mismatch at record 2")
+	}
+}
+
+func TestAuditDTWPolicyChanges(t *testing.T) {
+	summary := func(domain string, hits int) *RunSummary {
+		return &RunSummary{PolicyAnalysis: &PolicyAnalysis{PolicySummary: "1 rule", RuleHits: []RuleHitStats{{Rule: FirewallPolicyRule{Action: "allow", Domains: []string{domain}}, Hits: hits}}}}
+	}
+	for _, tc := range []struct{ domain, want string }{{"a.example", ""}, {"b.example", "changed"}} {
+		r, err := compareAuditTraces(t.Context(), auditTrace{}, auditTrace{}, summary("a.example", 1), summary(tc.domain, 4))
+		require.NoError(t, err)
+		require.Equal(t, tc.want, r.Configuration["networkPolicy"])
+		data, err := json.Marshal(r)
+		require.NoError(t, err)
+		require.NotContains(t, string(data), ".example")
+	}
+}
+
+func TestAuditDTWRejectsFlags(t *testing.T) {
+	for _, args := range [][]string{{"123", "124"}, {"diff", "123", "124"}} {
+		for _, flag := range []string{"--dtw=false", "--dtw-profile=behavior", "--dtw-path"} {
+			cmd := NewAuditCommand()
+			cmd.SetArgs(append(args, flag, "--repo", "owner/repo"))
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "unknown flag: --dtw")
+		}
+	}
+}
 
 func TestComputeFirewallDiff_NewDomains(t *testing.T) {
 	t.Parallel()
@@ -749,6 +900,11 @@ func TestIsEmptyMCPToolsDiff(t *testing.T) {
 
 func TestIsEmptyAuditDiff(t *testing.T) {
 	t.Parallel()
+	r, err := uasdtw.Compare(t.Context(), nil, nil, "full", uasdtw.Options{})
+	require.NoError(t, err)
+	require.True(t, isEmptyAuditDiff(&AuditDiff{DTW: &r}))
+	r.Left.Retries, r.Right.Retries = new(1), new(2)
+	require.False(t, isEmptyAuditDiff(&AuditDiff{DTW: &r}))
 	assert.True(t, isEmptyAuditDiff(&AuditDiff{}), "Empty AuditDiff should be detected")
 	assert.True(t, isEmptyAuditDiff(&AuditDiff{
 		FirewallDiff: &FirewallDiff{},

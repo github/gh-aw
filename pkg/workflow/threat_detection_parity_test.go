@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
@@ -94,7 +95,7 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	}
 	c.buildInstallDetectionEngineForExternalDetectorStep(data)
 	step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
+	require.Contains(t, detectorEnv(t, step)["GH_AW_GEMINI_BASE_CONFIG"], `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
 	require.Len(t, overrides, 1, "generated Gemini settings must stay out of the authored detector environment")
 	require.Contains(t, step, "GEMINI_API_KEY: ${{ secrets.DETECTOR_KEY }}")
 	require.Contains(t, step, "--exclude-env GEMINI_API_KEY")
@@ -102,13 +103,16 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	data.Engine = &EngineConfig{ID: "gemini", Env: map[string]string{"LANG": "C"}}
 	c.buildInstallDetectionEngineForExternalDetectorStep(data)
 	step = strings.Join(c.buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
+	require.Contains(t, detectorEnv(t, step)["GH_AW_GEMINI_BASE_CONFIG"], `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
 }
 
 type replacementDetector struct{ *CopilotEngine }
 
 func (e *replacementDetector) GetExecutionSteps(*EngineRun, string) []GitHubActionStep {
-	return []GitHubActionStep{{"        id: agentic_execution", "        env:", "          ADAPTER: replacement"}}
+	return []GitHubActionStep{
+		{"      - name: Setup", "        env:", "          ADAPTER: wrong", "        run: |", "          echo 'id: agentic_execution'"},
+		{"        # Registered execution", "        id: agentic_execution", "        env:", "          ADAPTER: replacement", "          SINGLE: |", "            one", "          MULTI: |-", "            two", "            three", "        run: adapter"},
+	}
 }
 
 func TestBuiltinDetectorUsesRegisteredReplacement(t *testing.T) {
@@ -119,8 +123,11 @@ func TestBuiltinDetectorUsesRegisteredReplacement(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, detector, "          ADAPTER: replacement\n")
-	require.Contains(t, detector, "GH_AW_DETECTION_INPUT_DIR:")
+	env := detectorEnv(t, detector)
+	require.Equal(t, "replacement", env["ADAPTER"])
+	require.Equal(t, "one\n", env["SINGLE"])
+	require.Equal(t, "two\nthree", env["MULTI"])
+	require.Contains(t, env, "GH_AW_DETECTION_INPUT_DIR")
 }
 
 func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {
@@ -145,10 +152,17 @@ func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {
 				run := c.newDetectionEngineRun(data, engine, c.pinServices())
 				steps := engine.GetExecutionSteps(run, "detection.log")
 				launch := steps[len(steps)-1]
-				start := slices.Index(launch, "        env:")
-				require.GreaterOrEqual(t, start, 0)
+				var expected []struct {
+					Env map[string]string `yaml:"env"`
+				}
+				require.NoError(t, yaml.Unmarshal([]byte(strings.Join(launch, "\n")+"\n"), &expected))
+				require.Len(t, expected, 1)
+				require.NotEmpty(t, expected[0].Env)
 				detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
-				require.Contains(t, detector, strings.Join(launch[start:], "\n")+"\n")
+				env := detectorEnv(t, detector)
+				for key, value := range expected[0].Env {
+					require.Equal(t, value, env[key], key)
+				}
 				require.NotContains(t, detector, "main-only")
 			})
 		}

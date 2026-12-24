@@ -2,7 +2,6 @@ package workflowyaml
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -66,10 +65,6 @@ func (s WorkQueueStep) Action() actions.ActionStep {
 		"await main(" + call + ");\n"
 	step.SetWith("script", actions.Literal(RunnerTempScript(script)))
 	return step
-}
-
-func (s WorkQueueStep) WriteToWorkflow(b *strings.Builder) {
-	writeSharedStep(b, s.Action())
 }
 
 func GitHubScriptSetup(withCredentialSource bool) string {

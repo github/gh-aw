@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+	yamlv3 "go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -16,7 +19,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	yamlv3 "go.yaml.in/yaml/v3"
 )
 
 func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
@@ -26,38 +28,31 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).stepFragments(), "")
+	job, err := compiler.buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	warning := lockStep(t, renderedJobSteps(t, job.stepFragments()), "name", "Warn if threat detection produced no verdict")
+	require.Contains(t, warning["run"], "::warning::Threat detection produced no security verdict.")
 	for _, want := range []string{
-		"Warn if threat detection produced no verdict",
-		"if: always() && needs.detection.result != 'skipped'",
+		"always() && needs.detection.result != 'skipped'",
 		"needs.detection.outputs.detection_reason == 'agent_failure'",
 		"needs.detection.outputs.detection_reason == 'parse_error'",
 		"needs.detection.outputs.detection_conclusion == ''",
-		"::warning::Threat detection produced no security verdict.",
 	} {
-		if !strings.Contains(steps, want) {
-			t.Errorf("expected conclusion steps to contain %q", want)
-		}
-		data.SafeOutputs.AddComments = &AddCommentsConfig{}
-		data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
-		job, err := compiler.buildConclusionJob(data, "agent", []string{"add_comment"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(job.If, "!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'") {
-			t.Fatal("missing verdict must allow conclusion even after publishing a comment")
-		}
-		if !strings.Contains(strings.Join(job.stepFragments(), ""), "if: always() && !(needs.add_comment.outputs.comment_id)") {
-			t.Fatal("status-comment update must still suppress duplicate comments")
-		}
+		require.Contains(t, warning["if"], want)
 	}
+	data.SafeOutputs.AddComments = &AddCommentsConfig{}
+	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
+	job, err = compiler.buildConclusionJob(data, "agent", []string{"add_comment"})
+	require.NoError(t, err)
+	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'")
+	comment := lockStep(t, renderedJobSteps(t, job.stepFragments()), "id", "conclusion")
+	require.Equal(t, "always() && !(needs.add_comment.outputs.comment_id)", comment["if"])
 	data.SafeOutputs.ThreatDetection = nil
-	steps = strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).stepFragments(), "")
-	if strings.Contains(steps, "Warn if threat detection produced no verdict") {
-		t.Error("disabled detection must not produce a missing-verdict warning")
-	}
-	if strings.Contains(steps, "Report quota-blocked threat detection") {
-		t.Error("disabled detection must not produce a quota-blocked report")
+	job, err = compiler.buildConclusionJob(data, "agent", []string{"add_comment"})
+	require.NoError(t, err)
+	for _, step := range parseGeneratedSteps(t, strings.Join(job.stepFragments(), "")) {
+		require.NotEqual(t, "Warn if threat detection produced no verdict", step["name"])
+		require.NotEqual(t, "Report quota-blocked threat detection", step["name"])
 	}
 }
 
@@ -71,17 +66,16 @@ func TestConclusionReportsQuotaBlockedDetection(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).stepFragments(), "")
+	job, err := compiler.buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	report := lockStep(t, renderedJobSteps(t, job.stepFragments()), "name", "Report quota-blocked threat detection")
+	require.Equal(t, "always() && needs.detection.outputs.detection_reason == 'github_api_quota_exhausted'", report["if"])
 	for _, want := range []string{
-		"- name: Report quota-blocked threat detection",
-		"if: always() && needs.detection.outputs.detection_reason == 'github_api_quota_exhausted'",
 		"::warning::GitHub API quota exhausted: threat detection was deferred and is not a security pass.",
 		"### GitHub API quota exhausted",
 		">> \"$GITHUB_STEP_SUMMARY\"",
 	} {
-		if !strings.Contains(steps, want) {
-			t.Errorf("expected conclusion steps to contain %q", want)
-		}
+		require.Contains(t, report["run"], want)
 	}
 }
 

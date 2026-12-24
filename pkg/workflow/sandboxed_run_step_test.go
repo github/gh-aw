@@ -10,11 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func expandSingleSandboxedRunStep(t *testing.T, stepYAML string) (map[string]any, *sandboxedStepExpansion, error) {
@@ -267,7 +268,7 @@ func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
 	require.Equal(t, data.Steps, steps)
 	var out, expected strings.Builder
 	result := new(agentResult)
-	require.NoError(t, c.standaloneSteps().emitCustomSteps(result, &out, steps, checkout, layout))
+	require.NoError(t, emitCustomSteps(result, &out, steps, checkout, layout, c.emitCountedWarning))
 	expected.WriteString(renderedSharedStep(sandboxedRunAWFInstallStep(data)))
 	writeStepsSection(&expected, testSection(t, "steps", data.Steps))
 	require.Equal(t, expected.String(), renderAgentSteps(t, result, out.String()))
@@ -277,7 +278,8 @@ func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
 	data := &WorkflowData{Steps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "steps"}
 	var out strings.Builder
 	result := new(agentResult)
-	require.NoError(t, NewCompiler().standaloneSteps().writeCustomSteps(result, &out, data.Steps, customStepLayout{data: data, proxy: true}))
+	install := sandboxedRunAWFInstallStep(data)
+	require.NoError(t, writeCustomSteps(result, &out, data.Steps, customStepLayout{sandboxedInstall: &install, proxy: true}, NewCompiler().emitCountedWarning))
 	var written stepList
 	require.NoError(t, yaml.Unmarshal([]byte(renderAgentSteps(t, result, out.String())), &written))
 	require.Len(t, written, 2)

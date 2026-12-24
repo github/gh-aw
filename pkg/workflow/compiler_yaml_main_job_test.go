@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -17,9 +20,39 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
+
+func TestAgentEvidenceKeepsFollowingCacheNamesInternal(t *testing.T) {
+	var result agentResult
+	var text strings.Builder
+	result.insert(&text, "agent-evidence", executionEvidenceStep("agent", agentExecutionEvidencePath))
+	cache := actions.RunStep{StepOptions: actions.StepOptions{Name: "Cache"}, Run: "echo cache"}
+	result.addGenerated(&text, []actions.Step{cache, cache})
+	text.WriteString("      - name: Execute\n        run: echo agent\n")
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	require.NoError(t, result.fillSteps(&list))
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+}
+
+func TestAgentStepSectionPreservesRepeatedNamesAndScript(t *testing.T) {
+	const script = "cat <<'EOF'\nenv:\n  message: status: ready\nEOF\n"
+	var result agentResult
+	var text strings.Builder
+	text.WriteString("      - name: Execute\n        run: echo agent\n")
+	require.NoError(t, result.writeAgentSection(&text, &WorkflowData{}, "post-steps", stepList{
+		{"name": "Report", "run": script},
+		{"name": "Report", "run": "echo done"},
+	}))
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	require.NoError(t, result.fillSteps(&list))
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+	steps := parseGeneratedSteps(t, renderAgentSteps(t, &result, text.String()))
+	require.Len(t, steps, 3)
+	require.Equal(t, script, steps[1]["run"])
+	require.Equal(t, "echo done", steps[2]["run"])
+}
 
 // TestParseRepositoryImportSpec tests parsing of repository import specifications
 func TestParseRepositoryImportSpec(t *testing.T) {
@@ -382,7 +415,7 @@ func TestAddCustomStepsAsIs(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.standaloneSteps().writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}); err != nil {
+			if err := writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}, compiler.emitCountedWarning); err != nil {
 				t.Fatal(err)
 			}
 			result := yaml.String()
@@ -532,10 +565,11 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.standaloneSteps().writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}); err != nil {
+			built := new(agentResult)
+			if err := writeCustomSteps(built, &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}, compiler.emitCountedWarning); err != nil {
 				t.Fatal(err)
 			}
-			result := yaml.String()
+			result := renderAgentSteps(t, built, yaml.String())
 
 			for _, expected := range tt.expectInOutput {
 				assert.Contains(t, result, expected, "output should contain %q", expected)
@@ -1633,9 +1667,6 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
 	t.Helper()
 	fragments := []string{text}
-	if built.routingEnd > built.routingStart {
-		fragments = []string{text[:built.routingStart], text[built.routingStart:]}
-	}
 	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
 	require.NoError(t, built.fillSteps(&mixed))
 	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))

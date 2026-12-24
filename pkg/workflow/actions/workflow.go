@@ -65,6 +65,7 @@ type StepOptions struct {
 	Before                   map[string]string // Field or entry, e.g. "uses" or "with.script".
 	envOrder                 []string
 	blockEnv                 map[string]bool
+	SeparateLeadingBlocks    bool // Preserve separators when mixed with whitespace-protected scalars.
 	ID                       StepID
 	Name                     string
 	If                       Expression
@@ -77,6 +78,7 @@ type StepOptions struct {
 
 type RunStep struct {
 	StepOptions
+	BlankLineAfter   bool // Separate blocks without changing the script's YAML chomping indicator.
 	RunComment       string
 	Run              string
 	Shell            string

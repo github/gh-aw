@@ -65,6 +65,8 @@ func TestCustomOnlyDetectionVerdictRuntime(t *testing.T) {
 					}
 				}
 				require.NotEmpty(t, script)
+				require.Contains(t, script, "try {\n  const path = require('path');\n  const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');")
+				require.NotContains(t, script, "\nconst path = require('path');")
 				require.Equal(t, policy, configuredPolicy)
 				shim := `const fs = require("node:fs");
 const record = (file, key, value) => fs.appendFileSync(file, key + "=" + value + "\n");

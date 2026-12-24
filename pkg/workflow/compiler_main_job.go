@@ -53,14 +53,9 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 	fields := c.compileState.agentTokenFields
 	for i := range fields {
-		fields[i].TokenPosition = result.position(agentStart, fields[i].Offset)
+		fields[i].TokenPosition = jobsteps.TokenPosition{Fragment: agentStart, Offset: fields[i].Offset}
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
-		if result.routingEnd > result.routingStart {
-			steps = append(steps, stepsContent[:result.routingStart])
-			slots = append(slots, jobsteps.Slot{Name: prepareRoutingHistoryStepID, Before: len(steps)})
-			stepsContent = stepsContent[result.routingStart:]
-		}
 		steps = append(steps, stepsContent)
 	}
 
