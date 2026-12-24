@@ -191,7 +191,7 @@ func (ctx *activationJobBuildContext) awInfoStep(data *WorkflowData, in awInfoSe
 	// MCP Gateway version
 	mcpGatewayVersion := ""
 	if data.Sandbox.MCP != nil || data.Enclaves.DynamicPolicyEnabled() {
-		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
+		mcpGatewayVersion = effectiveMCPGatewayVersion(data.Sandbox.MCP, data.Enclaves.DynamicPolicyEnabled())
 	}
 
 	// Firewall type
@@ -327,7 +327,7 @@ await main(core, context);
 		}
 	}
 	runtimeFeatures := runtimeVisibleFeatures(data.WorkflowPolicy.Features)
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		runtimeFeatures = maps.Clone(runtimeFeatures)
 		delete(runtimeFeatures, systemPromptFeature)
 	}

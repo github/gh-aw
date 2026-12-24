@@ -425,7 +425,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 		if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
 			codexCommandWithSetup = fmt.Sprintf("%s && %s", microVMCLIPath, codexCommandWithSetup)
 		}
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			codexCommandWithSetup = fmt.Sprintf("%s && %s", mcpCLIPath, codexCommandWithSetup)
 		}
 		if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
@@ -486,7 +486,7 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *EngineRun, firewallEn
 		"GH_AW_LLM_PROVIDER":           string(provider),
 		"GH_AW_MCP_CONFIG":             constants.CodexMcpConfigTomlPath,
 		"GH_AW_PROMPT":                 constants.AwPromptsFile,
-		"GH_AW_TIMEOUT_MINUTES":        resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES":        resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"GITHUB_AW":                    "true",
 		"GITHUB_PERSONAL_ACCESS_TOKEN": resolvedGitHubToken,
 		"GITHUB_STEP_SUMMARY":          AgentStepSummaryPath,

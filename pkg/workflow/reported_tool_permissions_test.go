@@ -82,18 +82,18 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 					assert.Contains(t, data.Prompt.MarkdownContent, "git status` reports a clean working tree")
 				}
 				if tt.workflow == "smoke-copilot-aoai-apikey" {
-					assert.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "safeoutputs")
+					assert.Contains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "safeoutputs")
 					require.NotNil(t, data.SafeOutputs.UploadArtifact)
 					require.NotNil(t, data.SafeOutputs.DispatchWorkflow)
 				}
 				if tt.workflow == "daily-compiler-quality" {
-					assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "serena")
-					assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "safeoutputs")
+					assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "serena")
+					assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "safeoutputs")
 				}
 			case "codex":
 				assert.True(t, data.Tools.BashDisabled)
 				require.True(t, data.MCPScripts.Enabled())
-				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "mcpscripts")
+				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "mcpscripts")
 				require.Contains(t, data.MCPScripts.Tools, "read-sighthound-findings")
 				require.Contains(t, data.MCPScripts.Tools, "read-sighthound-summary")
 				assert.Equal(t, "cat /tmp/gh-aw/agent/sighthound/summary.md", data.MCPScripts.Tools["read-sighthound-summary"].Run)

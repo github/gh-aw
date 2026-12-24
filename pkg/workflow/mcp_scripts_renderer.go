@@ -40,7 +40,7 @@ func collectMCPScriptsSecrets(mcpScripts *MCPScriptsConfig) map[string]string {
 
 // renderMCPScriptsMCPConfigWithOptions generates the MCP Scripts server configuration with engine-specific options
 // Always uses HTTP transport mode
-func renderMCPScriptsMCPConfigWithOptions(yaml *strings.Builder, mcpScripts *MCPScriptsConfig, isLast bool, includeCopilotFields bool, workflowData *WorkflowData, guardPolicies map[string]any) {
+func renderMCPScriptsMCPConfigWithOptions(yaml *strings.Builder, mcpScripts *MCPScriptsConfig, isLast bool, includeCopilotFields, agentDisabled bool, guardPolicies map[string]any) {
 	mcpScriptsRendererLog.Printf("Rendering MCP Scripts config: includeCopilotFields=%t, isLast=%t",
 		includeCopilotFields, isLast)
 
@@ -52,7 +52,7 @@ func renderMCPScriptsMCPConfigWithOptions(yaml *strings.Builder, mcpScripts *MCP
 
 	// Determine host based on whether agent is disabled
 	host := "host.docker.internal"
-	if workflowData != nil && workflowData.Sandbox.AgentDisabled() {
+	if agentDisabled {
 		// When agent is disabled (no firewall), use localhost instead of host.docker.internal
 		host = "localhost"
 		mcpScriptsRendererLog.Print("Agent disabled, using localhost for MCP Scripts server")

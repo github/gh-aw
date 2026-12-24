@@ -77,7 +77,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	isStaged := c.settings.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
 	if !isStaged || hasMergeDecisions {
-		claimArtifacts := isWorkQueueWorker(data)
+		claimArtifacts := data.EffectiveTools().WorkQueue.IsWorker()
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
 			sources := job.stepsForInspection()

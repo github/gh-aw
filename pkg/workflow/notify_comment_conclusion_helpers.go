@@ -164,7 +164,7 @@ func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 }
 
 func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []actions.Step {
-	if !isWorkQueueEnabled(data) {
+	if !data.EffectiveTools().WorkQueue.Enabled() {
 		return nil
 	}
 	steps := buildArtifactDownloadSteps(ArtifactDownloadConfig{

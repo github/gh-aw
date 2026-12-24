@@ -255,7 +255,7 @@ Save the report to /tmp/report.txt.
 		pins := c.pinServices()
 		pins.prefixes = map[string]string{"example/": "mirror/"}
 		warnIfOutdatedActionVersion("example/action", "v1", "v2", pins)
-		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(data))
+		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(&data.Document))
 		return c.CompileWorkflow(path)
 	}
 	serial := setup()

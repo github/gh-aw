@@ -22,7 +22,7 @@ const workQueueRepositoryTemplate = "${{ github.repository }}"
 // PrepareWorkQueuePolicy is shared by compilation and init. Repository
 // conflicts precede declaration validation, which precedes worker discovery.
 func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		if _, err := c.loadRepoConfig(c.gitRoot, &c.report); err != nil {
 			return workqueueslice.Bound{}, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
 		}
@@ -69,7 +69,7 @@ func (op *operation) finishWorkQueuePolicy(engines engineBinding, data *Workflow
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
-	workers, err := discoverWorkQueueWorkers(&op.workflowReads, markdownPath, isWorkQueueWorker(data), op.getSharedImportCache())
+	workers, err := discoverWorkQueueWorkers(&op.workflowReads, markdownPath, data.EffectiveTools().WorkQueue.IsWorker(), op.getSharedImportCache())
 	if err != nil {
 		return bound, err
 	}

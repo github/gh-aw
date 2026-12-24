@@ -58,13 +58,13 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 	pins := c.pinServices()
 	main := newMainEngineRun(data, pins, nil)
 	assert.True(t, main.ValidateAWFConfig())
-	ctx := pins.pinContext(main)
+	ctx := pins.runPinContext(main)
 	assert.True(t, ctx.StrictMode)
 	assert.True(t, ctx.AllowActionRefs)
 	assert.True(t, ctx.GHES)
 	assert.Equal(t, "internal/checkout@v4", ctx.Mappings["actions/checkout@v4"])
 
-	standalone := actionPinServices{}.pinContext(main)
+	standalone := actionPinServices{}.runPinContext(main)
 	assert.True(t, standalone.StrictMode)
 	assert.True(t, standalone.AllowActionRefs)
 	assert.True(t, standalone.GHES)
@@ -72,8 +72,8 @@ func TestCompilerHostPolicyOnEngineRuns(t *testing.T) {
 
 	detector := newDetectionBase(data, "copilot", pins)
 	assert.False(t, detector.ValidateAWFConfig())
-	assert.False(t, pins.pinContext(detector).AllowActionRefs)
-	assert.Empty(t, pins.pinContext(detector).Mappings)
+	assert.False(t, pins.runPinContext(detector).AllowActionRefs)
+	assert.Empty(t, pins.runPinContext(detector).Mappings)
 }
 
 func TestNewCompilerDefaults(t *testing.T) {

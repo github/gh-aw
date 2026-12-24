@@ -297,7 +297,7 @@ func (c *compilation) buildConclusionUsageSteps(data *WorkflowData, mainJobName 
 	}
 	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
 	usageEnv = append(usageEnv, buildUsageRuntimeInvocationEnv(mainJobName))
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		usageEnv.add("GH_AW_RESOLVED_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
@@ -373,7 +373,7 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 		return conclusionPerms
 	}
 	conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		if level, ok := conclusionPerms.Get(PermissionContents); !ok || level == PermissionNone {
 			conclusionPerms.Set(PermissionContents, PermissionRead)
 		}

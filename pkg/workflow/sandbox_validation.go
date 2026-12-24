@@ -212,7 +212,7 @@ func validateSandboxConfigWithCache(run *EngineRun, cache *actioncache.ActionCac
 	// Note: Even if agent sandbox is disabled (sandbox.agent: false), the MCP gateway
 	// must still be enabled. Agent sandbox and MCP gateway are now independent.
 	if sandboxConfig.Agent != nil && !sandboxConfig.Agent.Disabled {
-		if !HasMCPServers(run) {
+		if !hasRunMCPServers(run) {
 			return NewConfigurationError(
 				"sandbox",
 				"enabled without MCP servers",

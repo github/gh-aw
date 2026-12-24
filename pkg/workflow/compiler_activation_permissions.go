@@ -139,7 +139,7 @@ func (c *compilation) buildActivationBasePermissions(data *WorkflowData, ctx *ac
 	if workQueueRequiresAssignment(data) {
 		permsMap[PermissionContents] = PermissionWrite
 	}
-	if isWorkQueueEnabled(data) || data.Triggers.ActivationChecks.StaleCheckEnabled() || data.DailyAICredits.GuardrailEnabled() {
+	if data.EffectiveTools().WorkQueue.Enabled() || data.Triggers.ActivationChecks.StaleCheckEnabled() || data.DailyAICredits.GuardrailEnabled() {
 		permsMap[PermissionActions] = PermissionRead
 	}
 	if isSteeringIssueEnabled(data.SafeOutputs) {

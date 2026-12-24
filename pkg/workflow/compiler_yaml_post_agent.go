@@ -290,7 +290,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 	// Add cache-memory validation (after agent execution)
 	// This filters and validates files before they are committed, saved, or uploaded.
 	result.addGenerated(yaml, cacheValidationSteps(stores.Cache, func(repo string) string {
-		return getCachedActionPinWithPins(repo, data, c.pinServices())
+		return getCachedActionPinWithPins(repo, &data.Document, c.pinServices())
 	}))
 
 	// Commit validated cache-memory changes to the current integrity branch.
@@ -304,7 +304,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 	// stage them for the post-detection update job.
 	drives := driveEntries(stores.Drive)
 	result.addGenerated(yaml, driveGitCommits(drives))
-	result.addGenerated(yaml, driveValidations(drives, func(repo string) string { return getCachedActionPinWithPins(repo, data, c.pinServices()) }))
+	result.addGenerated(yaml, driveValidations(drives, func(repo string) string { return getCachedActionPinWithPins(repo, &data.Document, c.pinServices()) }))
 	commitsDrive := uploads.drive(drives, IsDetectionJobEnabled(data.SafeOutputs))
 
 	// Add safe-outputs assets artifact upload (after agent execution)

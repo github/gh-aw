@@ -316,7 +316,7 @@ func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *Wo
 	// The inventory needs the read-only CLI proxy, not the agent's MCP tools.
 	pins := c.pinServicesFor(engines)
 	opts := detectionBaseOptions(data, "", pins)
-	if isGitHubCLIModeEnabled(data) {
+	if isGitHubCLIModeEnabled(data.EffectiveTools()) {
 		opts.GitHubMode = GitHubMCPModeGHProxy
 	}
 	detectionData := agentrun.DetectionSettings(data, opts)
@@ -481,8 +481,9 @@ func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, 
 }
 
 func detectorInstallation(steps installation, needsNode bool, data *WorkflowData, pins actionPinServices) installation {
-	actionRef := resolveNodeSetupActionRefWithPins(data, pins)
-	version := resolveNodeSetupVersion(data)
+	node := data.Runtimes.Merged["node"]
+	actionRef := nodeSetupActionRef(node, pins.pinContext(&data.Document), pins)
+	version := node.Version
 	var result installation
 	for _, step := range steps {
 		switch step.kind {
@@ -548,7 +549,7 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
 	maps.Copy(entries, prereqs.Runtimes)
 	requirements := finishRuntimeRequirements(entries, make(map[string]*RuntimeRequirement))
-	steps := runtimeInstallation(requirements, data, pins, detectionStepCondition)
+	steps := runtimeInstallation(requirements, pins.pinContext(&data.Document), pins, detectionStepCondition)
 	steps = append(steps, engine.detectorPrerequisites(detectionData, pins, detectionStepCondition)...)
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(detectionData)
@@ -758,7 +759,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	step.If = actions.Context(executionCondition)
 	step.ContinueOnError = actions.Boolean(true)
 	// Bound startup too, before the binary can enforce GH_AW_TIMEOUT_MINUTES.
-	timeout := resolveStepTimeoutValue(threatDetectionData)
+	timeout := resolveStepTimeoutValue(threatDetectionData.TimeoutMinutes())
 	if minutes, err := strconv.Atoi(timeout); err == nil {
 		step.TimeoutMinutes = minutes
 	} else {

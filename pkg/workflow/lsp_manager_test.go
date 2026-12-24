@@ -128,7 +128,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScripts(t *testing.T) {
 	workflowData := &WorkflowData{
 		Runtimes: runtimes.Resolved{RunInstallScripts: true},
 	}
-	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData, "node")})
+	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData.Runtimes, "node")})
 	require.Len(t, steps, 1)
 	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "/install_typescript_lsp.sh")
@@ -151,7 +151,7 @@ func TestLSPManagerGenerateInstallSteps_CooldownDisabled(t *testing.T) {
 	workflowData := &WorkflowData{
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
-	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData, "node")})
+	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData.Runtimes, "node")})
 	require.Len(t, steps, 1)
 	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "        env:\n          NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
@@ -170,7 +170,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScriptsAndCooldownDisabled(t *
 	workflowData := &WorkflowData{
 		Runtimes: runtimes.Resolved{RunInstallScripts: true, Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
-	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData, "node")})
+	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData.Runtimes, "node")})
 	require.Len(t, steps, 1)
 	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "/install_typescript_lsp.sh")

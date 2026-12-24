@@ -21,8 +21,7 @@ const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14
 
 var lspMCPNavigationTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
 
-func lspMCPTools(input engineInput) []string {
-	data := engineSettings(input)
+func lspMCPTools(data *EngineRun) []string {
 	if lspMCPMutationsAllowed(data) {
 		return slices.Concat(lspMCPNavigationTools, []string{"refactor"})
 	}
@@ -161,7 +160,7 @@ func lspMCPMountForPath(data *WorkflowData, raw string) (string, error) {
 		source += "/" + checkout
 	}
 	mode := "rw"
-	if !lspMCPMutationsAllowed(data) {
+	if !lspMCPMutationsAllowed(workflowEngineSettings(data)) {
 		mode = "ro"
 	}
 	return source + ":/workspace:" + mode, nil
@@ -170,8 +169,7 @@ func lspMCPMountForPath(data *WorkflowData, raw string) (string, error) {
 // The independent MCP container must not weaken agent filesystem policy. Keep
 // Cloud Hypervisor read-only too: a generated allowWrite entry does not prove
 // that every path in the separate MCP checkout mount is writable in the guest.
-func lspMCPMutationsAllowed(input engineInput) bool {
-	data := engineSettings(input)
+func lspMCPMutationsAllowed(data *EngineRun) bool {
 	if !data.EffectiveTools().LSP.MCPRefactor || isCloudHypervisorRuntime(getAgentConfig(data)) {
 		return false
 	}
@@ -222,7 +220,7 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	if _, err := lspMCPMountForPath(data, workspace.CurrentPath); err != nil {
 		return err
 	}
-	version := effectiveMCPGatewayVersion(data)
+	version := effectiveMCPGatewayVersion(data.Sandbox.MCP, data.Enclaves.DynamicPolicyEnabled())
 	if strings.EqualFold(version, "latest") || !versionAtLeast(version, string(constants.DefaultMCPGatewayVersion), lspMCPMinGatewayVersion) {
 		return fmt.Errorf("tools.lsp.mcp requires a pinned MCP Gateway version %s or newer", lspMCPMinGatewayVersion)
 	}
@@ -330,7 +328,7 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 			"--user=${GH_AW_LSP_MCP_UID}:${GH_AW_LSP_MCP_GID}", fmt.Sprintf("--pids-limit=%d", pids), "--cpus=1", "--memory=" + memory, "--memory-swap=" + memory,
 			"--tmpfs", fmt.Sprintf("/tmp:rw,noexec,nosuid,nodev,size=%dm", tmpfsMB), "--workdir", "/tmp",
 		},
-		"allowed": lspMCPTools(data),
+		"allowed": lspMCPTools(workflowEngineSettings(data)),
 	}, MCPConfigRenderer{Format: "json", IndentLevel: "                ", RequiresCopilotFields: true})
 	if err != nil {
 		return err

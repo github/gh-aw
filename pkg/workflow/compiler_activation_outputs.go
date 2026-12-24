@@ -155,7 +155,7 @@ const activationContentSlot = "activation-content"
 func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs jobActionRefs, useSamples bool) {
 	base := ctx.inputs.engineConfigBaseDir(resolveActivationEngineID(data))
 	inventory := hasSkillInventory(data, useSamples)
-	lazy := systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples)
+	lazy := systemPromptMode(data.WorkflowPolicy.Features) != "" && lazySystemPromptSupported(data, useSamples)
 	if inventory {
 		ctx.addGenerated(activationSkillInventoryStep(refs.Pin("actions/github-script"), path.Join(base, "skills"), data.Skills.References, lazy))
 	}
@@ -180,7 +180,7 @@ func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs 
 		ctx.reserve(activationContentSlot)
 	}
 	paths := []string{"/tmp/gh-aw/aw_info.json"}
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		paths = append(paths, constants.WorkQueueSnapshotPath)
 	}
 	paths = append(paths,
@@ -199,7 +199,7 @@ func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs 
 	if ambient {
 		paths = append(paths, "/tmp/gh-aw/ambient-folders")
 	}
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) {
 		paths = append(paths, "/tmp/gh-aw/"+path.Join(base, "agents"))
 	}
 	if inventory {
@@ -218,8 +218,8 @@ func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs 
 
 func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
 	return data != nil && (data.Skills.Enabled() ||
-		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) ||
-		(systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples...)))
+		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) ||
+		(systemPromptMode(data.WorkflowPolicy.Features) != "" && lazySystemPromptSupported(data, useSamples...)))
 }
 
 func activationSkillInventoryStep(pin, dir string, refs []skills.Reference, lazy bool) actions.ActionStep {
@@ -240,7 +240,7 @@ func activationSkillInventoryStep(pin, dir string, refs []skills.Reference, lazy
 }
 
 func (c *compilation) addWorkQueueSnapshotStep(data *WorkflowData, ctx *activationJobBuildContext) {
-	if !isWorkQueueEnabled(data) {
+	if !data.EffectiveTools().WorkQueue.Enabled() {
 		return
 	}
 
@@ -280,16 +280,6 @@ const workQueueAssignmentSettledOutput = "work_queue_assignment_settled"
 // workQueueAssignmentOpenCondition gates worker jobs that must not run for a settled assignment.
 func workQueueAssignmentOpenCondition() conditions.ConditionNode {
 	return BuildNotEquals(BuildPropertyAccess("needs."+string(constants.ActivationJobName)+".outputs."+workQueueAssignmentSettledOutput), BuildStringLiteral("true"))
-}
-
-func isWorkQueueEnabled(input engineInput) bool {
-	data := engineSettings(input)
-	return data != nil && data.WorkQueue().Enabled()
-}
-
-func isWorkQueueWorker(input engineInput) bool {
-	data := engineSettings(input)
-	return data != nil && data.WorkQueue().IsWorker()
 }
 
 func workQueueRuntimeRole(data *WorkflowData) string {

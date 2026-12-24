@@ -487,7 +487,7 @@ func workQueueEnterpriseSnapshot(t *testing.T, resource protocol.Resource) ([]by
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}}
-	if !strings.Contains(strings.Join(gatewaySetupServers(data).names, ","), "work-queue") {
+	if !strings.Contains(strings.Join(gatewaySetupServers(workflowEngineSettings(data)).names, ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
 

@@ -425,7 +425,7 @@ func validateStaticEnclaveGitHubScopeOverrideWarning(report *diagnostics.Reporte
 }
 
 func validateGitHubCLIProxyVersion(workflowData *WorkflowData) error {
-	if !isGitHubCLIModeEnabled(workflowData) {
+	if !isGitHubCLIModeEnabled(workflowData.EffectiveTools()) {
 		return nil
 	}
 	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)

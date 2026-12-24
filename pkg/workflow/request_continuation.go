@@ -68,11 +68,11 @@ func validateRequestContinuationRoute(data *WorkflowData) error {
 	case "":
 		return nil
 	case safeoutputs.RequestContinuationRouteWorkqueue, safeoutputs.RequestContinuationRouteIssue:
-		if !isWorkQueueEnabled(data) || !isWorkQueueWorker(data) {
+		if !data.EffectiveTools().WorkQueue.Enabled() || !data.EffectiveTools().WorkQueue.IsWorker() {
 			return fmt.Errorf("safe-outputs.request-continuation.route: %s requires an assignment-bound work-queue worker (tools.work-queue.worker: true); ordinary workflows use route: dispatch", config.Route)
 		}
 	case safeoutputs.RequestContinuationRouteDispatch:
-		if isWorkQueueEnabled(data) {
+		if data.EffectiveTools().WorkQueue.Enabled() {
 			return errors.New("safe-outputs.request-continuation.route: dispatch requires an ordinary workflow; work-queue participants use route: workqueue or issue")
 		}
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
