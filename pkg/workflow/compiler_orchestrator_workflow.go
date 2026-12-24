@@ -544,6 +544,9 @@ func (c *resolver) validateWorkflowToolConfigurations(path string, tools *Tools,
 	if err := validatePlaywrightMode(tools); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	if err := validateMCPServersAllowedByPolicy(tools, name); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
 	if err := validateBashToolConfig(tools, name); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}

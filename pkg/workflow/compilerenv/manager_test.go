@@ -373,3 +373,32 @@ func TestResolvePolicyModelsBlocked(t *testing.T) {
 		assert.Equal(t, []string{"gpt-5-pro", "claude-opus"}, got)
 	})
 }
+
+func TestManager_ResolvePolicyMCPServersAllowed(t *testing.T) {
+	resolve := func(value string) ([]string, bool, error) {
+		return New(func(key string) string {
+			if key == PolicyMCPServersAllowed {
+				return value
+			}
+			return ""
+		}).ResolvePolicyMCPServersAllowed()
+	}
+
+	for _, unset := range []string{"", "   ", "\n"} {
+		names, ok, err := resolve(unset)
+		require.NoError(t, err, "blank value %q means unrestricted", unset)
+		assert.False(t, ok)
+		assert.Nil(t, names)
+	}
+
+	names, ok, err := resolve("zeta, alpha\nbeta,alpha\r\n")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, []string{"alpha", "beta", "zeta"}, names, "names are deduplicated and sorted")
+
+	for _, bad := range []string{",", " , \n,", "good bad"} {
+		_, ok, err := resolve(bad)
+		require.Error(t, err, "malformed value %q must fail closed", bad)
+		assert.False(t, ok)
+	}
+}

@@ -3,6 +3,7 @@ package compilerenv
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,6 +123,10 @@ const (
 	// It unions with workflow models.blocked and does not change models.allowed
 	// unless PolicyModelsAllowed is also set.
 	PolicyModelsBlocked = "GHAW_POLICY_MODELS_BLOCKED"
+	// PolicyMCPServersAllowed restricts the names of custom MCP servers a workflow
+	// may declare at compile time. Unset means unrestricted; a set value must list
+	// at least one valid server name.
+	PolicyMCPServersAllowed = "GHAW_POLICY_MCP_SERVERS_ALLOWED"
 	// PolicyAllowCreatePullRequest controls whether create-pull-request safe-outputs
 	// remain runtime-compliant. Set to the string value "false" to disable the
 	// create_pull_request safe-output tool at runtime.
@@ -364,6 +369,43 @@ func (m *Manager) ResolvePolicyModelsBlocked() ([]string, bool) {
 // default process-environment Manager.
 func ResolvePolicyModelsBlocked() ([]string, bool) {
 	return defaultManager.ResolvePolicyModelsBlocked()
+}
+
+// ResolvePolicyMCPServersAllowed returns the sorted, deduplicated custom MCP
+// server names permitted by GHAW_POLICY_MCP_SERVERS_ALLOWED. An unset or blank
+// value returns ok=false (unrestricted). A set value that is malformed or lists no
+// names returns an error so a typo cannot silently disable the policy.
+func (m *Manager) ResolvePolicyMCPServersAllowed() (names []string, ok bool, err error) {
+	raw := strings.TrimSpace(m.getenv(PolicyMCPServersAllowed))
+	if raw == "" {
+		return nil, false, nil
+	}
+	seen := map[string]struct{}{}
+	for part := range strings.FieldsFuncSeq(raw, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		if strings.ContainsAny(name, " \t") {
+			return nil, false, fmt.Errorf("%s entry %q contains whitespace; separate server names with commas or newlines", PolicyMCPServersAllowed, name)
+		}
+		seen[name] = struct{}{}
+	}
+	if len(seen) == 0 {
+		return nil, false, fmt.Errorf("%s is set but lists no MCP server names; unset it to disable the policy", PolicyMCPServersAllowed)
+	}
+	names = make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names, true, nil
+}
+
+// ResolvePolicyMCPServersAllowed is a convenience wrapper that delegates to the
+// default process-environment Manager.
+func ResolvePolicyMCPServersAllowed() ([]string, bool, error) {
+	return defaultManager.ResolvePolicyMCPServersAllowed()
 }
 
 func (m *Manager) resolveModelListEnv(name string) ([]string, bool) {
