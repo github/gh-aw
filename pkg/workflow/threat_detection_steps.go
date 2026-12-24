@@ -43,7 +43,9 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	//
 	// Bundled detection does not call MCP setup, so emit the download step here.
 	if engineEnabled {
-		steps = append(steps, c.buildPullAWFContainersStep(engines, data)...)
+		if step := c.buildPullAWFContainersStep(engines, data); step != nil {
+			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), step))
+		}
 	}
 
 	// Step 2: Detection guard - determines whether detection should run
@@ -134,9 +136,9 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		typed.Append(generatedSteps(slot.Steps))
 	}
 	secrets := typed.Secrets(secretContext).Static
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secrets, "redact_detection_logs")...)
+	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_logs")...)
 	steps = append(steps, accountingSteps...)
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secrets, "redact_detection_artifacts")...)
+	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_artifacts")...)
 	steps = append(steps, publicationSteps...)
 
 	threatLog.Printf("Generated %d detection job step lines", len(steps))
@@ -175,7 +177,7 @@ const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.r
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
 
-func (c *compilation) buildDetectionSecretRedactionStep(data *WorkflowData, secretReferences []string, id string) []string {
+func (c *compilation) buildDetectionSecretRedactionStep(secretReferences []string, id string) []string {
 	var step strings.Builder
 	step.WriteString("      - name: Redact secrets in detection " + strings.TrimPrefix(id, "redact_detection_") + "\n")
 	step.WriteString("        id: " + id + "\n")

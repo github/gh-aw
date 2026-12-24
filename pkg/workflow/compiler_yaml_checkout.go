@@ -46,7 +46,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 	// Step outputs are available as ${{ steps.<id>.outputs.<name> }} and can be
 	// referenced directly in checkout.token. Some compiler-injected setup steps may
 	// still be emitted earlier than these pre-steps.
-	if err := writeAgentSection(yaml, data, "pre-steps", preSteps); err != nil {
+	if err := result.writeAgentSection(yaml, data, "pre-steps", preSteps); err != nil {
 		return nil, false, err
 	}
 

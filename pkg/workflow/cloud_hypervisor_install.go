@@ -6,30 +6,31 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var cloudHypervisorInstallLog = logger.New("workflow:cloud_hypervisor_install")
 
-func generateCloudHypervisorKVMAccessStep() GitHubActionStep {
+func generateCloudHypervisorKVMAccessStep() actions.RunStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor KVM access step")
-	return GitHubActionStep([]string{
-		"      - name: Grant runner access to KVM",
-		"        if: runner.environment == 'github-hosted'",
-		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_kvm_access.sh"`,
-	})
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_kvm_access.sh"`}
+	step.Name = "Grant runner access to KVM"
+	step.If = actions.Context("runner.environment == 'github-hosted'")
+	return step
 }
 
-func generateCloudHypervisorHostPreflightStep(data *EngineRun) GitHubActionStep {
+func generateCloudHypervisorHostPreflightStep(data *EngineRun) actions.RunStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor host eligibility preflight step")
-	step := GitHubActionStep{"      - name: Check host eligibility for cloud-hypervisor"}
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_host_preflight.sh"`}
+	step.Name = "Check host eligibility for cloud-hypervisor"
 	if !canAttemptSelfHostedEnclaves(data) {
-		step = append(step, "        if: runner.environment == 'github-hosted'")
+		step.If = actions.Context("runner.environment == 'github-hosted'")
 	}
-	return append(step, `        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_host_preflight.sh"`)
+	return step
 }
 
 // Labels and runner groups do not always identify the actual runner at compile time.
-func generateMicroVMRunnerGuard(data *WorkflowData) GitHubActionStep {
+func generateMicroVMRunnerGuard(data engineInput) actions.Step {
 	var reason string
 	switch {
 	case hasCloudHypervisorEnclaves(data) && !canAttemptSelfHostedEnclaves(data):
@@ -43,47 +44,40 @@ func generateMicroVMRunnerGuard(data *WorkflowData) GitHubActionStep {
 	default:
 		return nil
 	}
-	return GitHubActionStep{
-		"      - name: Check microVM runner compatibility",
-		"        if: runner.environment != 'github-hosted'",
-		"        run: |",
-		`          echo "::error::` + reason + `"`,
-		"          exit 1",
-	}
+	step := actions.RunStep{Run: `echo "::error::` + reason + "\"\nexit 1\n"}
+	step.Name = "Check microVM runner compatibility"
+	step.If = actions.Context("runner.environment != 'github-hosted'")
+	return step
 }
 
-func generateCloudHypervisorBundleSetupStep(awfVersion string) GitHubActionStep {
+func generateCloudHypervisorBundleSetupStep(awfVersion string) actions.RunStep {
 	cloudHypervisorInstallLog.Printf("Generating cloud-hypervisor bundle setup step for AWF version %q", awfVersion)
-	return GitHubActionStep([]string{
-		"      - name: Download and verify cloud-hypervisor bundle",
-		"        id: cloud-hypervisor-bundle",
-		"        env:",
-		"          GH_AW_AWF_VERSION: " + awfVersion,
-		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_setup_bundle.sh"`,
-	})
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_setup_bundle.sh"`}
+	step.Name = "Download and verify cloud-hypervisor bundle"
+	step.ID = "cloud-hypervisor-bundle"
+	step.SetEnv("GH_AW_AWF_VERSION", actions.Literal(awfVersion))
+	return step
 }
 
-func generateCloudHypervisorEnclaveArtifactsStep() GitHubActionStep {
-	return GitHubActionStep([]string{
-		"      - name: Download and verify cloud-hypervisor enclave artifacts",
-		"        env:",
-		"          GH_TOKEN: ${{ github.token }}",
-		"          GH_AW_AWF_VERSION: ${{ steps.cloud-hypervisor-bundle.outputs.release_tag }}",
-		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_setup_enclave_artifacts.sh"`,
-	})
+func generateCloudHypervisorEnclaveArtifactsStep() actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_setup_enclave_artifacts.sh"`}
+	step.Name = "Download and verify cloud-hypervisor enclave artifacts"
+	step.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
+	step.SetEnv("GH_AW_AWF_VERSION", actions.Literal("${{ steps.cloud-hypervisor-bundle.outputs.release_tag }}"))
+	return step
 }
 
-func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *EngineRun) []GitHubActionStep {
+func appendCloudHypervisorSetupSteps(steps installation, workflowData *EngineRun) installation {
 	if !isCloudHypervisorRuntime(workflowData) && !hasCloudHypervisorEnclaves(workflowData) {
 		return steps
 	}
 
-	steps = append(steps, generateCloudHypervisorKVMAccessStep())
-	steps = append(steps, generateCloudHypervisorHostPreflightStep(workflowData))
-	steps = append(steps, generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData)))
+	steps = append(steps, installStep{typed: generateCloudHypervisorKVMAccessStep()})
+	steps = append(steps, installStep{typed: generateCloudHypervisorHostPreflightStep(workflowData)})
+	steps = append(steps, installStep{typed: generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData))})
 	// Server VMs use the primary bundle and the pinned OCI image, not repository executor rootfs images.
 	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Enclaves().Server() == nil {
-		steps = append(steps, generateCloudHypervisorEnclaveArtifactsStep())
+		steps = append(steps, installStep{typed: generateCloudHypervisorEnclaveArtifactsStep()})
 	}
 	return steps
 }

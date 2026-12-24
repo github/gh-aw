@@ -423,12 +423,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if _, gemini := engine.(*GeminiEngine); gemini {
 		installRun = geminiInstallRun(installRun)
 	}
-	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins).actions()
+	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
 	if cfg := installRun.EngineConfig(); cfg != nil {
 		data = withInstalledEngineVersion(data, cfg.Version)
 	}
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
-		installSteps = append([]GitHubActionStep{guard}, installSteps...)
+		result.insert(yaml, "microvm-guard", guard)
 	}
 	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
 	var plan *DurableExecutionPlan
@@ -446,10 +446,10 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		if err != nil {
 			return nil, err
 		}
-		installSteps = append(installSteps, plan.InstallationSteps...)
+		installSteps = installSteps.appendActions(plan.InstallationSteps...)
 	}
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())
-	agentSteps(installSteps).writeTo(yaml)
+	c.emitRuntimeSetupSteps(result, yaml, installSteps, false)
 
 	for i, step := range buildLSPAgentSteps(data.EffectiveTools().LSP, lspInstallOptions{
 		windows:           isWindowsWSLRunner(data.RunsOn),
@@ -529,14 +529,14 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// overwritten by the restore step above in PR context.
 	// Running before MCP setup ensures pre-agent-steps can install/configure MCP
 	// dependencies that the gateway may reference when it starts.
-	if err := writeAgentSection(yaml, data, "pre-agent-steps", preAgentSteps); err != nil {
+	if err := result.writeAgentSection(yaml, data, "pre-agent-steps", preAgentSteps); err != nil {
 		return nil, err
 	}
 
 	var nvx agentStepSlots
 	if isNVXRuntime(data) {
 		nvx = buildNVXAgentSteps(getAgentConfig(data).NVX, getAWFVersionForSetup(data), c.settings.effectiveUseSamples(data))
-		nvx.beforeMCPSetup.writeTo(yaml)
+		result.insert(yaml, "nvx-setup", nvx.beforeMCPSetup)
 	}
 
 	inputs, err := c.generateMCPSetup(result, in, yaml, engine, data, agentJobNeeds)
@@ -607,7 +607,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		yaml.WriteString(stepYAML)
 	}
 
-	generateModelRoutingConversationStep(yaml, data)
+	if isModelRoutingEnabled(data) {
+		result.insert(yaml, "routing-conversation", generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(data)))
+	}
 	result.routingStart = yaml.Len()
 	c.generatePrepareAdaptiveRoutingStep(yaml, data)
 	result.routingEnd = yaml.Len()
@@ -620,8 +622,12 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	rateLimits := c.buildAgentRateLimitSteps(data)
 	yaml.WriteString(rateLimits.before)
 
-	if err := generateEnclaveDiagnosticsPrepare(yaml, data); err != nil {
+	if err := validateEnclaveDiagnostics(data); err != nil {
 		return nil, "", err
+	}
+
+	if enclaveDiagnosticsEnabled(data) {
+		result.insert(yaml, "prepare-diagnostics", generateEnclaveDiagnosticsPrepare())
 	}
 
 	// Add AI execution step using the agentic engine
@@ -641,7 +647,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 	yaml.WriteString(rateLimits.after)
 
-	agent.afterAgent.writeTo(yaml)
+	for _, step := range agent.afterAgent {
+		result.insert(yaml, step.Name, step)
+	}
 
 	if err := c.generateStructuralSnapshotStep(yaml, data, "after"); err != nil {
 		return nil, "", err
@@ -687,7 +695,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		result.insert(yaml, "lsp-cleanup", removeLSPSnapshotStep())
 	}
 	if usesArcDindSafeOutputsExchange(data) {
-		writeArcDindSafeOutputsHandoff(yaml)
+		result.insert(yaml, "arc-handoff", arcDindSafeOutputsHandoff())
 	}
 
 	protectedSessionCapture := protectedSessionCaptureParserID(engine) != ""
