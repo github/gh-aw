@@ -413,7 +413,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{
 				UploadAssets: &UploadAssetsConfig{
-					BranchName:  "assets",
+					BranchName:  `assets/"quoted"`,
 					MaxSizeKB:   500,
 					AllowedExts: []string{".png", ".jpg"},
 				},
@@ -421,7 +421,13 @@ func TestBuildMainJobEnv(t *testing.T) {
 		}
 		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
-		assert.Contains(t, env["GH_AW_ASSETS_BRANCH"], "assets")
+		stepEnv := make(map[string]string)
+		applySafeOutputEnvToMap(stepEnv, data, nil, trialPolicy{})
+		for _, key := range []string{"GH_AW_ASSETS_BRANCH", "GH_AW_ASSETS_ALLOWED_EXTS"} {
+			var decoded map[string]string
+			require.NoError(t, yaml.Unmarshal([]byte("value: "+env[key]), &decoded))
+			assert.Equal(t, stepEnv[key], decoded["value"])
+		}
 		assert.Equal(t, "500", env["GH_AW_ASSETS_MAX_SIZE_KB"])
 	})
 
