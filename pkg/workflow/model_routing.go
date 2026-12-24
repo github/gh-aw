@@ -90,19 +90,19 @@ func (routing inlineRouting) subAgentModelPolicyWarnings(data routingModels, all
 		if _, routed := routing.Roles[agent.Name]; routed {
 			continue
 		}
-		if !subAgentModelAllowedByPolicy(agent.Model, data, allowed, blocked) {
+		if !subAgentModelAllowedByPolicy(agent.Model, data.run, allowed, blocked) {
 			warnings = append(warnings, fmt.Sprintf("sub-agent %q model %q is outside models.allowed or models.blocked (or resolves to no models); AWF will reject its requests", agent.Name, agent.Model))
 		}
 	}
 	return warnings
 }
 
-func subAgentModelAllowedByPolicy(request string, data routingModels, allowed, blocked []string) bool {
+func subAgentModelAllowedByPolicy(request string, run *EngineRun, allowed, blocked []string) bool {
 	namespace := copilotRoutingNamespace
-	if data.run != nil && data.run.EngineConfig() != nil {
-		namespace = modelRoutingNamespace(data.run, data.run.EngineConfig().ID)
+	if config := run.EngineConfig(); config != nil {
+		namespace = modelRoutingNamespace(run, config.ID)
 	}
-	for _, pattern := range expandSubagentModelPatterns(request, data.run, namespace) {
+	for _, pattern := range expandSubagentModelPatterns(request, run, namespace) {
 		if len(allowed) > 0 && strings.ContainsAny(pattern, "*[") {
 			for _, rule := range allowed {
 				if strings.ContainsAny(rule, "*[") {
@@ -192,7 +192,8 @@ func modelRoutingCompileWarningsWithCache(data routingModels, cache *actioncache
 		warnings = append(warnings, warning)
 	}
 	allowed, blocked := resolveModelPolicyForAWFConfig(run.ModelPolicy())
-	if groups, err := resolveModelRoutingCandidateGroups(run, data.run.EngineConfig().ID); err == nil && len(groups) > 0 {
+	engineID := run.EngineConfig().ID
+	if groups, err := resolveModelRoutingCandidateGroups(run, engineID); err == nil && len(groups) > 0 {
 		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(run, cache))
 		if err == nil && len(excluded) > 0 {
 			warnings = append(warnings, "engine.model-routing.allowed-models entries excluded by models.allowed or models.blocked will not be selected: "+strings.Join(excluded, ", "))
@@ -202,7 +203,7 @@ func modelRoutingCompileWarningsWithCache(data routingModels, cache *actioncache
 		return warnings
 	}
 	modelRoutingLog.Printf("Collecting sub-agent model routing warnings: sub_agents=%d, warnings_so_far=%d", len(data.agents), len(warnings))
-	namespace := modelRoutingNamespace(run, data.run.EngineConfig().ID)
+	namespace := modelRoutingNamespace(run, engineID)
 	routing := bindInlineRouting(run, "", cache)
 	for _, agent := range data.agents {
 		if isReservedRouterModelName(agent.Model) {
@@ -211,9 +212,9 @@ func modelRoutingCompileWarningsWithCache(data routingModels, cache *actioncache
 		if _, routed := routing.Roles[agent.Name]; routed {
 			continue
 		}
-		for _, model := range expandSubagentModelPatterns(agent.Model, data.run, namespace) {
-			if !modelRoutingEngineSupportsModel(data.run.EngineConfig().ID, model) {
-				warnings = append(warnings, fmt.Sprintf("sub-agent %q model %q may be incompatible with the %s engine's model-routing API", agent.Name, agent.Model, data.run.EngineConfig().ID))
+		for _, model := range expandSubagentModelPatterns(agent.Model, run, namespace) {
+			if !modelRoutingEngineSupportsModel(engineID, model) {
+				warnings = append(warnings, fmt.Sprintf("sub-agent %q model %q may be incompatible with the %s engine's model-routing API", agent.Name, agent.Model, engineID))
 				break
 			}
 		}

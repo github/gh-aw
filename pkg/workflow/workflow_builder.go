@@ -77,7 +77,7 @@ func buildInitialWorkflowData(
 	versions := sourceActionPinVersions(result, importsResult.ActionPinSourceVersions)
 	var fallback bool
 	switch engine := engineSetup.agenticEngine.(type) {
-	case *ClaudeEngine, *CodexEngine, *GeminiEngine, *CopilotEngine, *PiEngine, *AgyEngine, *BehaviorDefinedEngine, *UniversalLLMConsumerEngine, *BaseEngine:
+	case *ClaudeEngine, *CodexEngine, *GeminiEngine, *CopilotEngine, *PiEngine, *AgyEngine, *BehaviorDefinedEngine:
 		fallback = engine.UsesWebFetchFallback(agentrun.WebFetchSettings(engineSetup.engineConfig, engineSetup.model, resolvedSandbox, engineSetup.networkSlice))
 	default:
 		fallback = engine.UsesWebFetchFallback(workflowEngineSettings(&WorkflowData{
