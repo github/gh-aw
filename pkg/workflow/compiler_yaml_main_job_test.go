@@ -1221,21 +1221,23 @@ Review the repository.
 		})
 	}
 
-	func compileDurableVersionLock(t *testing.T, id string) {
-		t.Helper()
-		t.Chdir(t.TempDir())
-		registry := NewEngineRegistry()
-		var outside *versionRecordingEngine
-		if id == "claude" {
-			// Register an outside implementation under a detector-capable runtime ID.
-			outside = &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: "2.0.0"}
-			outside.id = id
-			require.NoError(t, registry.Register(outside))
-		}
-		catalog := NewEngineCatalog(registry)
-		const path = "task.md"
-		c := newHostContractCompiler(t, "file", path, WithEngineCatalog(catalog))
-		writeWorkflowFile(t, ".", path, `---
+}
+
+func compileDurableVersionLock(t *testing.T, id string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	registry := NewEngineRegistry()
+	var outside *versionRecordingEngine
+	if id == "claude" {
+		// Register an outside implementation under a detector-capable runtime ID.
+		outside = &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: "2.0.0"}
+		outside.id = id
+		require.NoError(t, registry.Register(outside))
+	}
+	catalog := NewEngineCatalog(registry)
+	const path = "task.md"
+	c := newHostContractCompiler(t, "file", path, WithEngineCatalog(catalog))
+	writeWorkflowFile(t, ".", path, `---
 	on: workflow_dispatch
 	strict: false
 	inlined-imports: true
@@ -1254,18 +1256,17 @@ Review the repository.
 	---
 	Review the repository.
 	`)
-		require.NoError(t, c.CompileWorkflow(path))
-		lock, err := os.ReadFile("task.lock.yml")
-		require.NoError(t, err)
-		for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion"} {
-			require.NotEmpty(t, extractJobSection(string(lock), job), job)
-		}
-		if outside != nil {
-			require.Contains(t, outside.seen, "durable:2.0.0")
-			require.Contains(t, outside.seen, "install:2.0.0")
-			require.Contains(t, outside.seen, "execute:2.0.0")
-			require.Contains(t, extractJobSection(string(lock), "agent"), `GH_AW_ENGINE_VERSION: "2.0.0"`)
-		}
+	require.NoError(t, c.CompileWorkflow(path))
+	lock, err := os.ReadFile("task.lock.yml")
+	require.NoError(t, err)
+	for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion"} {
+		require.NotEmpty(t, extractJobSection(string(lock), job), job)
+	}
+	if outside != nil {
+		require.Contains(t, outside.seen, "durable:2.0.0")
+		require.Contains(t, outside.seen, "install:2.0.0")
+		require.Contains(t, outside.seen, "execute:2.0.0")
+		require.Contains(t, extractJobSection(string(lock), "agent"), `GH_AW_ENGINE_VERSION: "2.0.0"`)
 	}
 }
 
