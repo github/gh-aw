@@ -36,7 +36,7 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 	if !ok {
 		return nil, fmt.Errorf("%s YAML is not recognized, expected a valid list of GitHub Actions steps", name)
 	}
-	expanded, err := ctx.sandboxedSteps.expandSandboxedRunSteps(steps, name, ctx.workflowData, c.actionCache)
+	expanded, err := ctx.sandboxedSteps.prepareSandboxedSteps(steps, name, ctx.workflowData, c.actionCache)
 	if err != nil {
 		return nil, err
 	}
@@ -51,6 +51,11 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 	result := make(stepList, len(typed))
 	for i, step := range typed {
 		result[i] = agentStepFields(step)
+		if fields, ok := expanded[i].(map[string]any); ok {
+			if pending, ok := fields["sandbox"].(pendingSandbox); ok {
+				result[i]["sandbox"] = pending
+			}
+		}
 	}
 	if name == "post-steps" {
 		rawSteps := make([]any, len(result))

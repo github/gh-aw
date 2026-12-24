@@ -75,6 +75,37 @@ type sandboxedStepExpansion struct {
 	sections map[string]bool
 }
 
+// Imported post-steps are numbered before local steps but emitted after them.
+// Image selection also precedes default model routing. Keep those decisions,
+// not the partially resolved workflow, until build time.
+type pendingSandbox struct {
+	config  *sandboxedRunStepConfig
+	index   int
+	sidecar bool
+}
+
+func bindSandboxedSteps(steps stepList, run *EngineRun, cache *actioncache.ActionCache) (stepList, error) {
+	var result stepList
+	for i, step := range steps {
+		pending, ok := step["sandbox"].(pendingSandbox)
+		if !ok {
+			continue
+		}
+		if result == nil {
+			result = slices.Clone(steps)
+		}
+		expanded, err := pending.lower(step, run, cache)
+		if err != nil {
+			return nil, fmt.Errorf("sandboxed run step %d: %w", pending.index, err)
+		}
+		result[i] = expanded
+	}
+	if result == nil {
+		return steps, nil
+	}
+	return result, nil
+}
+
 // sandboxedRunStepUnsafeChars are characters that cannot be embedded safely in a
 // custom shell template (format placeholders, quoting, expansion, separators).
 // Domains additionally allow the leading '*' wildcard.
@@ -114,6 +145,23 @@ func isSandboxedRunStep(step map[string]any) bool {
 // expandSandboxedRunSteps rewrites sandboxed run steps in a raw step list into
 // plain run steps with an AWF custom shell. Other steps are returned unchanged.
 func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, error) {
+	result, err := s.prepareSandboxedSteps(steps, sectionName, workflowData, actionCache)
+	if err != nil {
+		return nil, err
+	}
+	for i, raw := range result {
+		step, _ := raw.(map[string]any)
+		if pending, ok := step["sandbox"].(pendingSandbox); ok {
+			result[i], err = pending.lower(step, engineSettings(workflowData), actionCache)
+			if err != nil {
+				return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
+			}
+		}
+	}
+	return result, nil
+}
+
+func (s *sandboxedStepExpansion) prepareSandboxedSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, error) {
 	result := make([]any, 0, len(steps))
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
@@ -126,10 +174,14 @@ func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionNam
 			continue
 		}
 		s.count++
-		expanded, err := expandSandboxedRunStep(step, workflowData, s.count, actionCache)
+		cfg, err := checkSandboxedRunStep(step, workflowData)
 		if err != nil {
 			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 		}
+		sidecar := hasAWFRouterSidecarWithCache(workflowData, actionCache)
+		expanded := maps.Clone(step)
+		delete(expanded, "network")
+		expanded["sandbox"] = pendingSandbox{config: cfg, index: s.count, sidecar: sidecar}
 		if s.sections == nil {
 			s.sections = make(map[string]bool)
 		}
@@ -156,7 +208,7 @@ func containsSandboxedRunStep(group any) bool {
 	return false
 }
 
-func expandSandboxedRunStep(step map[string]any, workflowData engineInput, stepIndex int, cache *actioncache.ActionCache) (map[string]any, error) {
+func checkSandboxedRunStep(step map[string]any, workflowData engineInput) (*sandboxedRunStepConfig, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")
@@ -185,22 +237,19 @@ func expandSandboxedRunStep(step map[string]any, workflowData engineInput, stepI
 		return nil, NewValidationError("run", "", "a step with 'network' or 'sandbox' must define a 'run' script",
 			"Add a 'run:' script to the step, for example:\n  - run: npm ci\n    network:\n      allowed: [node]")
 	}
-	cfg, err := parseSandboxedRunStepConfig(step)
-	if err != nil {
-		return nil, err
-	}
-	return cfg.lower(step, workflowData, stepIndex, cache)
+	return parseSandboxedRunStepConfig(step)
 }
 
 // Preserve authored step fields while lowering sandbox limits into the runner environment.
-func (cfg *sandboxedRunStepConfig) lower(step map[string]any, workflowData engineInput, stepIndex int, cache *actioncache.ActionCache) (map[string]any, error) {
+func (pending pendingSandbox) lower(step map[string]any, workflowData *EngineRun, cache *actioncache.ActionCache) (map[string]any, error) {
+	cfg := pending.config
 	innerShell, _ := step["shell"].(string)
 	workingDir, _ := step["working-directory"].(string)
 	command, err := buildSandboxedRunStepCommand(innerShell, workingDir)
 	if err != nil {
 		return nil, err
 	}
-	configJSON, err := buildSandboxedRunStepAWFConfig(cfg, workflowData, cache)
+	configJSON, err := buildSandboxedRunStepAWFConfig(cfg, workflowData, cache, pending.sidecar)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +263,7 @@ func (cfg *sandboxedRunStepConfig) lower(step map[string]any, workflowData engin
 				"Use literal values for shell, working-directory, network and sandbox settings. Pass dynamic data to the script through env: and read it as $VAR.")
 		}
 	}
-	env, names, err := buildSandboxedRunStepEnv(step, configJSON, command, mounts, stepIndex)
+	env, names, err := buildSandboxedRunStepEnv(step, configJSON, command, mounts, pending.index)
 	if err != nil {
 		return nil, err
 	}
@@ -555,7 +604,7 @@ func buildSandboxedRunStepCommand(innerShell, workingDir string) (string, error)
 
 // buildSandboxedRunStepAWFConfig builds the AWF config JSON for a sandboxed run
 // step with the same types and helpers as the agent step config.
-func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData engineInput, cache *actioncache.ActionCache) (string, error) {
+func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *EngineRun, cache *actioncache.ActionCache, sidecar bool) (string, error) {
 	firewallConfig := getFirewallConfig(workflowData)
 
 	allowed := GetAllowedDomains(&NetworkPermissions{Allowed: cfg.Allowed})
@@ -568,8 +617,7 @@ func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData en
 	}
 
 	// Mounts are passed as --mount flags by the shell (see sandboxedRunStepShell).
-	run := engineSettings(workflowData)
-	imageTag, images := resolveAWFContainerImages(run, firewallConfig, hasAWFRouterSidecarWithCache(run, cache), cache)
+	imageTag, images := resolveAWFContainerImages(workflowData, firewallConfig, sidecar, cache)
 	container := &AWFContainerConfig{
 		ImageTag:    imageTag,
 		Images:      images,
