@@ -196,7 +196,8 @@ func TestCompileEngineFallbackRegisteredProvider(t *testing.T) {
 	engine := NewClaudeEngine()
 	engine.id = "registered-provider"
 	require.NoError(t, compiler.engineRegistry.Register(engine))
-	writeWorkflowFile(t, dir, "fallback.md", `---
+	path := filepath.Join(dir, "fallback.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
 on: workflow_dispatch
 engine:
   id: registered-provider
@@ -204,8 +205,8 @@ engine:
   fallback-models: [anthropic/claude-haiku-4]
 ---
 Say hello.
-`)
-	require.NoError(t, compiler.CompileWorkflow(filepath.Join(dir, "fallback.md")))
+`), 0o600))
+	require.NoError(t, compiler.CompileWorkflow(path))
 }
 
 func TestCompileEngineFallbackNative(t *testing.T) {
