@@ -65,17 +65,17 @@ func (c *compilerServices) workQueueDefaults(queue workqueueslice.Resolved, gitR
 	return settings, bound, nil
 }
 
-func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound, error) {
+func (op *operation) finishWorkQueuePolicy(engines engineBinding, data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound, error) {
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
-	workers, err := discoverWorkQueueWorkers(&c.settings.workflowReads, markdownPath, isWorkQueueWorker(data), c.settings.getSharedImportCache())
+	workers, err := discoverWorkQueueWorkers(&op.workflowReads, markdownPath, isWorkQueueWorker(data), op.getSharedImportCache())
 	if err != nil {
 		return bound, err
 	}
 	workQueueRepoConfigLog.Printf("Configuring work queue policy: path=%s, workers=%d", markdownPath, len(workers))
 	if workQueueRuntimeRole(data) == "dispatcher" {
-		bound.ApprovalReads, err = c.settings.workQueueApprovalReads(c.engines, markdownPath, workers)
+		bound.ApprovalReads, err = op.workQueueApprovalReads(engines, markdownPath, workers)
 		if err != nil {
 			return bound, err
 		}
