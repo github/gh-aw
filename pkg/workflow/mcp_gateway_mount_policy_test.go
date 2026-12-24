@@ -6,9 +6,28 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
+
+func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
+	const mount = "${{ github.workspace }}/cache:/cache:ro"
+	data := &WorkflowData{
+		Tools:   NewTools(map[string]any{"github": map[string]any{}}),
+		Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{Mounts: []string{mount}}},
+	}
+	require.NoError(t, data.Sandbox.Validate())
+	var output strings.Builder
+	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
+	_, script, ok := strings.Cut(output.String(), "        run: |\n")
+	require.True(t, ok)
+	_, continuation, ok := strings.Cut(script, " -v "+mount)
+	require.True(t, ok)
+	assert.Contains(t, continuation, `mkdir -p "$HOME/.copilot"`)
+	assert.NotContains(t, continuation, "\n      - name:")
+}
 
 // TestBuildMCPGatewayAllowedMountRoots verifies that the gateway's
 // MCP_GATEWAY_ALLOWED_MOUNT_ROOTS value grants read-write access to the host
@@ -154,7 +173,7 @@ func TestWriteMCPGatewayExportsIncludesAllowedMountRoots(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		workflowData:  &WorkflowData{},
+		run:           engineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{},
 		port:          8080,
 		domain:        "localhost",
@@ -173,7 +192,7 @@ func TestWriteMCPGatewayExportsIncludesCustomServerMounts(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		workflowData:  &WorkflowData{},
+		run:           engineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{},
 		tools: map[string]any{
 			"my-custom-server": map[string]any{

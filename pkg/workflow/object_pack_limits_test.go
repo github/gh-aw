@@ -49,7 +49,7 @@ func TestObjectPackLimitMCPForwarding(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 	var gateway strings.Builder
 	appendMCPGatewayBaseEnvFlags(&gateway, "")
-	added := buildAddedGatewayEnvVarSet(data, nil, false, nil, nil, nil)
+	added := buildAddedGatewayEnvVarSet(gatewayEnvFlags{})
 	for _, name := range objectPackLimitEnvNames {
 		assert.Equal(t, 1, strings.Count(gateway.String(), " -e "+name+" "))
 		assert.Contains(t, added, name)
