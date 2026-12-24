@@ -375,6 +375,19 @@ test -z "${GH_AW_COPILOT_COMMAND+x}"
 	require.Equal(t, "<quoted argument>\n<driver argument>\n", string(out))
 }
 
+func TestCopilotCommandStepEnvironment(t *testing.T) {
+	const compound = "${{ env.CLI || 'copilot' }}"
+	require.Contains(t, buildEngineCommandScriptSetup(compound), compound+` "$@"`)
+	setup := strings.ReplaceAll(buildEngineCommandScriptSetup("${{ env.CLI }}"), "/tmp/gh-aw", `"${TEST_DIR}"`)
+	require.NotContains(t, setup, "${{")
+	cmd := exec.Command("bash", "-ec", setup+`
+"$TEST_DIR/engine-command.sh" "driver argument"`)
+	cmd.Env = append(os.Environ(), "TEST_DIR="+t.TempDir(), `CLI=printf '<%s>\n' "quoted argument"`)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Equal(t, "<quoted argument>\n<driver argument>\n", string(out))
+}
+
 func TestBuildEngineCommandScriptSetup(t *testing.T) {
 	setup := buildEngineCommandScriptSetup("/usr/local/bin/custom-copilot")
 

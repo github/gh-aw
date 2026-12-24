@@ -31,6 +31,26 @@ func TestMCPGatewayCustomCommandExpressions(t *testing.T) {
 	require.Contains(t, script, ` --entrypoint "'"${GH_AW_MCP_EXPR_`)
 }
 
+func TestGatewayArgumentReadsStepEnvironment(t *testing.T) {
+	const compound = "${{ env.CLI || 'fallback' }}"
+	data := &WorkflowData{
+		Tools:   NewTools(map[string]any{"github": map[string]any{}}),
+		Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{Args: []string{"${{ env.CLI }}", compound}}},
+	}
+	var output strings.Builder
+	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
+	_, script, ok := strings.Cut(output.String(), "export MCP_GATEWAY_DOCKER_COMMAND=")
+	require.True(t, ok)
+	value, _, _ := strings.Cut(script, "\n")
+	require.NotContains(t, value, "${{ env.CLI }}")
+	require.Contains(t, value, "env.CLI ||")
+	cmd := exec.Command("bash", "-ec", "command="+value+"\n"+`printf '%s' "$command"`)
+	cmd.Env = []string{"CLI=two words"}
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Contains(t, string(out), `"two words" "`+compound+`"`)
+}
+
 func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	const mount = "${{ github.workspace }}/cache:/cache:ro"
 	data := &WorkflowData{

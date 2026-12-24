@@ -18,6 +18,44 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestLaunchArgumentTransport(t *testing.T) {
+	const expression = "${{ vars.ARG }}"
+	const value = `two "words" and 'quotes'`
+	run := func(script string, env map[string]string) string {
+		t.Helper()
+		cmd := exec.Command("bash", "-ec", script)
+		cmd.Env = []string{"ROOT=two words"}
+		for key, binding := range env {
+			cmd.Env = append(cmd.Env, key+"="+strings.ReplaceAll(binding, expression, value))
+		}
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(out))
+		return string(out)
+	}
+	for _, token := range []string{expression, `"` + expression + `"`, "'" + expression + "'"} {
+		command := `printf '<%s>' ` + token + ` "${{ env.ROOT }}"`
+		for _, nested := range []bool{false, true} {
+			var values launchValues
+			var script string
+			if nested {
+				script = values.wrapCommand(command)
+			} else {
+				script = simpleLaunchArgs(command, values.bind)
+			}
+			env := map[string]string{}
+			script = values.finish(script, env)
+			require.NotContains(t, script, "${{")
+			require.Equal(t, map[string]string{"GH_AW_LAUNCH_VALUE_0": expression}, env)
+			require.Equal(t, run(`printf '<%s>' "$ARG" "$ROOT"`, map[string]string{"ARG": value}), run(script, env))
+		}
+	}
+	for _, command := range []string{`echo ${{ env.CLI || 'copilot' }}`, `echo $'prefix\n${{ vars.ARG }}\nsuffix'`, "cat <<'EOF'\n${{ vars.ARG }}\nEOF"} {
+		var values launchValues
+		require.Equal(t, command, simpleLaunchArgs(command, values.bind))
+		require.Empty(t, values)
+	}
+}
+
 func TestBuildAWFArgsAuditDir(t *testing.T) {
 	t.Run("non-arc-dind omits audit-dir and proxy-logs-dir from CLI flags", func(t *testing.T) {
 		workflowData := &WorkflowData{
