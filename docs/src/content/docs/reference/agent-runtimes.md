@@ -5,7 +5,7 @@ sidebar:
   order: 1340
 ---
 
-Agentic workflows use AWF (Agent Workflow Firewall) to isolate the agent. The supported agent runtime profiles are Docker, privileged Docker with legacy iptables networking, preview Cloud Hypervisor, and preview NVX. ARC DinD is a runner topology, not a value of `sandbox.agent.runtime`.
+Agentic workflows use AWF (Agent Workflow Firewall) to isolate the agent. The supported runtime profiles are Docker, privileged Docker with legacy iptables networking, preview Cloud Hypervisor, and preview NVX. ARC DinD is a runner topology, not a `sandbox.agent.runtime` value.
 
 ## Runtime and topology fields
 
@@ -19,19 +19,17 @@ Agentic workflows use AWF (Agent Workflow Firewall) to isolate the agent. The su
 
 | Choice | Isolation boundary | Runner requirements | Main tradeoff |
 | --- | --- | --- | --- |
-| Docker | Linux namespaces, cgroups, and the host kernel | Linux and a usable Docker daemon | Broad compatibility; the agent shares the host kernel |
-| Docker with legacy iptables | Docker with privileged AWF networking and host/service access | Linux, Docker, and host privileges | Supports host ports and Actions services but increases AWF privileges |
-| Cloud Hypervisor (preview) | A KVM-backed microVM for the agent | Eligible GitHub-hosted Ubuntu x86_64 KVM runner or [dedicated self-hosted runner](#self-hosted-microvm-requirements); Landlock | Stronger isolation with strict host requirements |
-| NVX (preview) | A one-shot NVX microVM with a workload-specific guest layer | Linux x86_64, effective root for AWF, read/write `/dev/kvm`, cgroup v2 (`cpu`, `memory`, `pids`), and seccomp `kill_process` | Strong isolation; requires trusted, attested AWF assets and explicit pre-agent provisioning |
-| ARC DinD | Standard Docker agent container in a DinD sidecar | ARC or equivalent Kubernetes runner with a privileged DinD sidecar and shared work volume | Supports Kubernetes runner fleets but adds split-filesystem complexity |
+| Docker | Linux namespaces, cgroups, and the host kernel | Linux and a usable Docker daemon | Broad compatibility; shared host kernel |
+| Docker with legacy iptables | Privileged AWF networking | Linux, Docker, and host privileges | Host ports and Actions services; more AWF privileges |
+| Cloud Hypervisor (preview) | KVM-backed microVM | Eligible GitHub-hosted Ubuntu x86_64 KVM runner or [dedicated self-hosted runner](#self-hosted-microvm-requirements); Landlock | Stronger isolation; strict host requirements |
+| NVX (preview) | One-shot microVM with a guest layer | Linux x86_64, effective root for AWF, read/write `/dev/kvm`, cgroup v2 (`cpu`, `memory`, `pids`), seccomp `kill_process` | Strong isolation; needs trusted, attested AWF assets and pre-agent provisioning |
+| ARC DinD | Standard Docker agent container in a DinD sidecar | ARC or Kubernetes runner with a privileged DinD sidecar and shared work volume | Kubernetes runner fleets; split-filesystem complexity |
 
-Use `docker-sudo-iptables` only when the workflow requires `sandbox.agent.allow-host-ports` or access to published GitHub Actions `services:` ports. Use `cloud-hypervisor` or `nvx` only when the runner satisfies the selected preview runtime's requirements. Otherwise, omit `sandbox.agent.runtime` to use Docker.
+Use `docker-sudo-iptables` only for `sandbox.agent.allow-host-ports` or published GitHub Actions `services:` ports. Use `cloud-hypervisor` or `nvx` only when the runner meets that preview runtime's requirements. Otherwise, omit `sandbox.agent.runtime` to use Docker.
 
 ## Requirements shared by all choices
 
-The main agent job requires a Linux runner with enough CPU, memory, and disk for the agent, AWF, the MCP Gateway, proxy containers, and configured MCP servers.
-
-Docker must be reachable by the runner user. Verify the baseline before investigating a specialized topology:
+Use a Linux runner with enough CPU, memory, and disk for the agent, AWF, the MCP Gateway, proxies, and MCP servers. Verify that the runner user can reach Docker before investigating a specialized topology:
 
 ```bash
 docker version
@@ -57,7 +55,7 @@ sandbox:
 Investigate this issue.
 ```
 
-The entire `sandbox` block may be omitted when its defaults are sufficient. AWF still provides network isolation and proxy enforcement.
+The `sandbox` block may be omitted when its defaults suffice. AWF still provides network isolation and proxy enforcement.
 
 ### Docker with host and service access
 
@@ -73,28 +71,28 @@ sandbox:
 ---
 ```
 
-This profile runs AWF with the host privileges required for legacy iptables networking. Other profiles reject `allow-host-ports` and published service connectivity.
+Other profiles reject `allow-host-ports` and published service connectivity.
 
 ## Self-hosted microVM requirements
 
-For either preview runtime, use AWF `v0.29.26` or newer and attested runtime assets matching the selected release. Select the pool with `runs-on` (for example, `[self-hosted, linux, x64, awf-kvm]`, using your own label) and the primary agent runtime with `sandbox.agent.runtime`. Omitting the runtime still selects Docker. The minimum AWF version for existing GitHub-hosted workflows is unchanged.
+For either preview runtime, use AWF `v0.29.26` or newer with attested runtime assets matching the selected release. Select the pool with `runs-on` (for example, `[self-hosted, linux, x64, awf-kvm]`, using your own label) and the runtime with `sandbox.agent.runtime`. The minimum AWF version for existing GitHub-hosted workflows is unchanged.
 
-Provision these prerequisites on the runner before scheduling a job:
+Provision these prerequisites before scheduling a job:
 
 | Component | Self-hosted requirement |
 | --- | --- |
-| Host | Dedicated Ubuntu 24.04 x86_64 machine or VM with usable nested virtualization. Run directly on the host, not in a job or runner container or on ARC/DinD. |
-| Devices and kernel | `/dev/kvm` and `/dev/net/tun` character devices that privileged AWF can open read/write; network namespaces, nftables, seccomp, and writable cgroup v2 with `cpu`, `memory`, and `pids` controllers. Enable Landlock for Cloud Hypervisor, or seccomp `kill_process` for NVX. |
-| Privileges and Docker | A non-root runner user with non-interactive sudo. Local rootful Docker Engine with no user namespace remapping, a local Unix socket, Compose v2, and a filesystem shared by the runner and daemon. Docker still runs the proxies, not the agent. |
-| Tools and storage | Install the selected runtime's trusted host tools and `gh` for attestation verification. Provide trusted, root-owned artifact storage on an executable filesystem. NVX also requires a reviewed, unpacked guest layer. |
+| Host | Dedicated Ubuntu 24.04 x86_64 machine or VM with nested virtualization; not a job or runner container, and not ARC/DinD. |
+| Devices and kernel | `/dev/kvm` and `/dev/net/tun` that privileged AWF can open read/write; network namespaces, nftables, seccomp, and writable cgroup v2 with `cpu`, `memory`, and `pids` controllers. Enable Landlock for Cloud Hypervisor, or seccomp `kill_process` for NVX. |
+| Privileges and Docker | Non-root runner user with non-interactive sudo. Local rootful Docker Engine without user namespace remapping, a local Unix socket, Compose v2, and a filesystem shared by the runner and daemon. Docker still runs the proxies, not the agent. |
+| Tools and storage | The selected runtime's trusted host tools and `gh` for attestation verification. Trusted, root-owned artifact storage on an executable filesystem. NVX also needs a reviewed, unpacked guest layer. |
 
-Generated setup uses the actual Actions runner environment, not labels or `ImageOS`. It preserves `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` across sudo so AWF applies its self-hosted checks. Do not set these variables yourself. Self-hosted setup does not apply the GitHub-hosted KVM ACL bootstrap. If a requirement or runtime preflight fails, the job stops before the agent starts; AWF does not retry the agent in Docker. AWF through `v0.29.30` supports only self-hosted primary agents. [Cloud Hypervisor enclaves](/gh-aw/experimental/enclaves/#standalone-http-server) require a newer release with explicit self-hosted enclave support.
+Setup uses the actual Actions runner environment, not labels or `ImageOS`, and preserves `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` across sudo; do not set these yourself. Self-hosted setup skips the GitHub-hosted KVM ACL bootstrap. A failed requirement or preflight check stops the job before the agent starts; AWF does not fall back to Docker. AWF through `v0.29.30` supports only self-hosted primary agents. [Cloud Hypervisor enclaves](/gh-aw/experimental/enclaves/#standalone-http-server) need a newer release with explicit self-hosted enclave support.
 
-Qualify both runtimes on the same runner image: for each, confirm the self-hosted profile in AWF logs, verify that a benign command ran inside the requested guest, and confirm teardown. On a disposable runner missing a prerequisite, confirm the job stops before the command runs and no Docker agent starts. A successful compilation or job conclusion alone is not evidence that these checks passed. See the [AWF runner provisioning and acceptance checklist](https://github.com/github/gh-aw-firewall/blob/v0.29.26/docs/cloud-hypervisor-runner-guide.md).
+Qualify both runtimes on the same runner image. For each, confirm the self-hosted profile in AWF logs, a benign command running in the requested guest, and teardown. On a disposable runner missing a prerequisite, confirm the job stops before the command runs and no Docker agent starts. Compilation or job success alone does not prove these checks passed. See the [AWF runner provisioning and acceptance checklist](https://github.com/github/gh-aw-firewall/blob/v0.29.26/docs/cloud-hypervisor-runner-guide.md).
 
 ## Cloud Hypervisor (preview)
 
-Cloud Hypervisor runs the primary agent in a KVM-backed microVM on eligible GitHub-hosted Ubuntu x86_64 runners or on the self-hosted profile above.
+Cloud Hypervisor runs the primary agent in a KVM-backed microVM on eligible GitHub-hosted Ubuntu x86_64 runners or the self-hosted profile above.
 
 ```aw wrap
 ---
@@ -108,24 +106,15 @@ sandbox:
 Investigate this issue.
 ```
 
-Generated setup downloads and verifies the Cloud Hypervisor bundle for the pinned AWF release. The default guest size is 2 vCPUs and 4096 MiB.
+Setup downloads and verifies the Cloud Hypervisor bundle for the pinned AWF release. The default guest size is 2 vCPUs and 4096 MiB.
 
-On GitHub-hosted runners, Cloud Hypervisor and NVX share compiler-managed KVM permission setup: verify that `/dev/kvm` exists and is a character device, grant only the runner UID read/write access through an ACL, and verify both effective access and the scoped ACL entry. Setup fails closed with separate diagnostics for a missing device, wrong device type, ACL setup failure, or access verification failure. These device ACLs are discarded when the ephemeral GitHub-hosted runner is torn down; setup does not change device ownership or grant all users access.
+On GitHub-hosted runners, Cloud Hypervisor and NVX share compiler-managed KVM setup. It verifies that `/dev/kvm` is a character device, grants only the runner UID read/write access through an ACL, and verifies effective access. Failures report distinctly for a missing device, wrong device type, ACL failure, or access-verification failure. ACLs are discarded with the ephemeral runner. Device ownership never changes, and other users gain no access.
 
-Cloud Hypervisor is incompatible with:
-
-- `runner.topology: arc-dind`
-- non-Ubuntu or non-x86_64 runners
-- `tools.github.mode: gh-proxy`
-- `sandbox.agent.allow-host-ports`
-- GitHub Actions services with published ports
-- enclaves, except for the [documented enclave configurations](/gh-aw/experimental/enclaves/)
-
-If the runner does not meet these requirements, omit the runtime to use Docker.
+Cloud Hypervisor is incompatible with `runner.topology: arc-dind`, non-Ubuntu or non-x86_64 runners, `tools.github.mode: gh-proxy`, `sandbox.agent.allow-host-ports`, published GitHub Actions service ports, and enclaves other than the [documented enclave configurations](/gh-aw/experimental/enclaves/). If the runner does not meet these requirements, omit the runtime to use Docker.
 
 ## NVX (preview)
 
-NVX runs the agent in AWF's fail-closed, one-shot microVM runtime. It requires AWF `v0.28.49` or newer on GitHub-hosted runners and `v0.29.26` or newer on self-hosted runners. The host must provide Linux x86_64, non-interactive sudo and effective UID 0 for AWF, a `/dev/kvm` character device, cgroup v2 `cpu`, `memory`, and `pids` controllers, and seccomp `kill_process` support. GitHub-hosted setup grants scoped KVM access; self-hosted runners use the [operator-provisioned profile](#self-hosted-microvm-requirements). NVX never falls back to Docker or Cloud Hypervisor.
+NVX runs the agent in AWF's fail-closed, one-shot microVM runtime. It requires AWF `v0.28.49` or newer on GitHub-hosted runners and `v0.29.26` or newer on self-hosted runners. The host must provide Linux x86_64, non-interactive sudo with effective UID 0 for AWF, a `/dev/kvm` character device, cgroup v2 `cpu`, `memory`, and `pids` controllers, and seccomp `kill_process` support. GitHub-hosted setup grants scoped KVM access. Self-hosted runners use the [operator-provisioned profile](#self-hosted-microvm-requirements). NVX never falls back to Docker or Cloud Hypervisor.
 
 Declare the runtime to use secure NVX defaults:
 
@@ -145,13 +134,13 @@ sandbox:
 Run the workload in the pre-provisioned NVX guest.
 ```
 
-The defaults expect the workload-specific guest layer and trusted assets under `${{ runner.temp }}/nvx/` (`guest-layer`, `openvmm`, `vmlinux`, `initramfs.cpio.gz`, and the manifest and Sigstore bundle). For AWF `v0.29.27` or newer, also place the attested `nvx` executable beside `openvmm`. Download and extract the trusted assets from the same pinned AWF release used by the workflow, then build the guest layer before the generated preflight step. The manifest and bundle are verified offline with `gh attestation verify`; hashes alone are not accepted. Setup stages the verified files root-owned and read-only, and removes the staging directory after agent execution. Install these host packages before pre-agent setup: `acl bubblewrap e2fsprogs erofs-utils jq nftables uidmap`. The required host tools are resolved only from `/usr/sbin`, `/usr/bin`, `/sbin`, or `/bin`.
+By default, NVX expects the guest layer and trusted assets under `${{ runner.temp }}/nvx/` (`guest-layer`, `openvmm`, `vmlinux`, `initramfs.cpio.gz`, the manifest, and the Sigstore bundle), plus the attested `nvx` executable beside `openvmm` for AWF `v0.29.27` or newer. Use assets from the same pinned AWF release and build the guest layer before the generated preflight step. Verify the manifest and bundle offline with `gh attestation verify`; hashes alone are not accepted. Setup stages verified files root-owned and read-only, and removes them after agent execution. Install these host packages before pre-agent setup: `acl bubblewrap e2fsprogs erofs-utils jq nftables uidmap`. Host tools resolve only from `/usr/sbin`, `/usr/bin`, `/sbin`, or `/bin`.
 
-The compiler selects the musl-compatible Copilot package for NVX guests, downloads the release's checksum-verified `linuxmusl` artifact alongside the host CLI, and exports only that guest variant. Workflows do not configure or detect the guest libc ABI. Other `sandbox.agent.nvx` fields optionally override paths, mount policy, resource limits, and working directory. Preview mode, strict network isolation, and the API proxy always remain enabled.
+The compiler selects the musl-compatible Copilot package and its checksum-verified `linuxmusl` artifact for NVX guests. Workflows never configure the guest libc ABI. Other `sandbox.agent.nvx` fields optionally override paths, mount policy, resource limits, and working directory. Preview mode, strict network isolation, and the API proxy always remain enabled.
 
-The compiler stages its Node.js runtime, harness, compiler-selected engine CLI, MCP CLI wrappers, and selected agent inputs under a temporary `.gh-aw-nvx` directory in the workspace. Only the selected native MCP configuration file under the compiler runtime directory is exported; Copilot's home configuration uses AWF's credential-filtered guest home layer. Other dynamically linked Linux executables include their loader and shared libraries, so glibc-based runner tools can run in musl-based guest layers. Setup installs `patchelf` on the Ubuntu host if needed and relocates those staged executables to their guest paths, preserving Node/Bun subprocess execution. The guest uses `/workspace/.gh-aw-nvx` rather than host runner paths. An always-running collection step restores only allowlisted guest artifacts: `agent/`, `threat-detection/`, `sandbox/agent/logs/`, `pi-streaming.jsonl`, `claude-debug.log`, `agent-step-summary.md`, `step-summary.md`, and safe-output `outputs.jsonl` and `upload-artifacts/`. It rejects guest safe-output policy files, leaves host scripts and configuration untouched, and removes the staged assets before repository bundling. The compiler does not export the host runner temporary directory or provider credentials. `workspace-only` does not require `RUNNER_TOOL_CACHE`; additional workload toolchains must be present in the guest layer.
+The compiler stages runtime files, agent inputs, and the selected MCP configuration under `.gh-aw-nvx` in the workspace. Setup relocates dynamically linked executables with `patchelf` (installed if needed) so glibc tools run in the musl guest. The guest sees `/workspace/.gh-aw-nvx`, not host runner paths. An always-running step restores only allowlisted artifacts (`agent/`, `threat-detection/`, `sandbox/agent/logs/`, `pi-streaming.jsonl`, `claude-debug.log`, `agent-step-summary.md`, `step-summary.md`, `outputs.jsonl`, and `upload-artifacts/`), rejects guest safe-output policy files, and removes staged assets before repository bundling. Host temporary directories and provider credentials are never exported. `workspace-only` does not require `RUNNER_TOOL_CACHE`; put extra toolchains in the guest layer.
 
-For migration from the firewall repository's manual smoke workflows, keep each workflow's custom artifact-building job and workload-specific layer build, declare the artifact job under `on.needs`, and replace the manual AWF NVX command with the declarative runtime above. The build-test layer must still contain its pinned Go toolchain and other workload dependencies. Download the workflow-attested AWF assets and restore the paths before pre-agent setup finishes. Do not pass provider credentials into the guest; the required API proxy keeps real credentials in its sidecar.
+To migrate from the firewall repository's manual smoke workflows, keep the custom artifact job and workload layer (including its pinned Go toolchain), add the artifact job to `on.needs`, and replace the manual AWF NVX command with the runtime above. Restore the attested AWF assets before pre-agent setup finishes. Never pass provider credentials into the guest; the API proxy keeps them in its sidecar.
 
 NVX rejects TTY/interactive execution, `runner.topology: arc-dind`, host or service port access, extra host mounts, Docker-in-Docker options, custom AWF arguments, DIFC proxy features, custom network subnets, DNS-over-HTTPS, and primary-agent enclaves. Do not disable preview, strict network isolation, or the API proxy. `workspace-and-tool-cache` fails if the runner tool cache is absent.
 
@@ -168,11 +157,9 @@ runner:
 ---
 ```
 
-Replace `arc-runner-set` with the name of your runner scale set. For runner group and label filtering, use the `runs-on` object form with `group` and `labels`, not `runner.labels`; see [Self-Hosted Runners](/gh-aw/reference/self-hosted-runners/#runs-on-formats). For setup instructions, see the [ARC DinD walkthrough](/gh-aw/reference/arc-dind-copilot-agent/).
+Replace `arc-runner-set` with your runner scale set name. For runner group and label filtering, use the `runs-on` object form with `group` and `labels`, not `runner.labels`; see [Self-Hosted Runners](/gh-aw/reference/self-hosted-runners/#runs-on-formats). For setup, see the [ARC DinD walkthrough](/gh-aw/reference/arc-dind-copilot-agent/).
 
 The runner and DinD sidecar must share `/home/runner/_work`. `DOCKER_HOST` must point to the sidecar, and the sidecar must be privileged. The compiler stages binaries and configuration into daemon-visible paths and installs Docker Compose when needed.
-
-Do not combine ARC DinD with `cloud-hypervisor` or `nvx`. Use the default Docker profile.
 
 ## Troubleshooting
 
