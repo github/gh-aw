@@ -1,0 +1,277 @@
+{
+ "window_start": "2026-12-17T10:22:30Z",
+ "merged_prs": 80,
+ "messages_collected": 1969,
+ "automation_excluded": 1140,
+ "templated_excluded": 0,
+ "unknown_author": 0,
+ "conversation_nonempty": 548,
+ "duplicates_removed": 9,
+ "messages_scored": 536,
+ "scored_by_group": {
+  "copilot": 339,
+  "human": 197
+ },
+ "scored_by_kind": {
+  "review_comment": 276,
+  "comment": 260
+ },
+ "prs_with_scored": 64,
+ "prs_no_discussion": 16,
+ "prs_active_gt3": 44,
+ "prs_partial_access": 80,
+ "filtered_items": {
+  "review": 76,
+  "review_comment": 190
+ },
+ "avg": 0.049,
+ "median": 0.02,
+ "pos_pct": 39.7,
+ "neu_pct": 46.8,
+ "neg_pct": 13.4,
+ "by_group_avg": {
+  "copilot": 0.05,
+  "human": 0.048
+ },
+ "by_kind": [
+  {
+   "kind": "comment",
+   "mean": 0.055,
+   "size": 260
+  },
+  {
+   "kind": "review_comment",
+   "mean": 0.044,
+   "size": 276
+  }
+ ],
+ "stage_avg": {
+  "early": 0.061,
+  "late": 0.057,
+  "mid": 0.025
+ },
+ "stage_by_group": {
+  "copilot": {
+   "early": 0.067,
+   "late": 0.05,
+   "mid": 0.031
+  },
+  "human": {
+   "early": 0.05,
+   "late": 0.068,
+   "mid": 0.011
+  }
+ },
+ "gap_median_h": {
+  "human_to_copilot": 0.29,
+  "copilot_to_human": 0.38,
+  "n_h2c": 87,
+  "n_c2h": 64
+ },
+ "bucket_share": {
+  "Testing & CI": 62.9,
+  "Bug fixes & regressions": 45.9,
+  "Merge & branch hygiene": 31.2,
+  "Security & firewall": 21.8,
+  "Feature & enhancement": 20.3,
+  "Review & approval": 10.6,
+  "Docs & wording": 5.8,
+  "Refactor & code quality": 3.2
+ },
+ "bucket_counts": {
+  "Testing & CI": 337,
+  "Bug fixes & regressions": 246,
+  "Merge & branch hygiene": 167,
+  "Docs & wording": 31,
+  "Refactor & code quality": 17,
+  "Feature & enhancement": 109,
+  "Security & firewall": 117,
+  "Review & approval": 57
+ },
+ "kmeans": {
+  "best_k": 8,
+  "silhouette": {
+   "3": 0.051,
+   "4": 0.055,
+   "5": 0.063,
+   "6": 0.072,
+   "7": 0.075,
+   "8": 0.085
+  },
+  "clusters": [
+   {
+    "id": 0,
+    "size": 47,
+    "terms": [
+     "sub",
+     "sub auto",
+     "auto replied",
+     "auto"
+    ]
+   },
+   {
+    "id": 1,
+    "size": 85,
+    "terms": [
+     "passed",
+     "merged",
+     "final",
+     "final validation"
+    ]
+   },
+   {
+    "id": 2,
+    "size": 121,
+    "terms": [
+     "checkout",
+     "upload",
+     "app",
+     "token"
+    ]
+   },
+   {
+    "id": 3,
+    "size": 22,
+    "terms": [
+     "test passes",
+     "passes",
+     "schema",
+     "restored"
+    ]
+   },
+   {
+    "id": 4,
+    "size": 10,
+    "terms": [
+     "merge conflicts",
+     "resolve",
+     "conflicts",
+     "conflicts branch"
+    ]
+   },
+   {
+    "id": 5,
+    "size": 101,
+    "terms": [
+     "fixed",
+     "ci",
+     "fix",
+     "evidence"
+    ]
+   },
+   {
+    "id": 6,
+    "size": 140,
+    "terms": [
+     "main",
+     "added",
+     "setup",
+     "lock"
+    ]
+   },
+   {
+    "id": 7,
+    "size": 10,
+    "terms": [
+     "feedback",
+     "address review",
+     "address",
+     "review"
+    ]
+   }
+  ]
+ },
+ "top_keywords": [
+  [
+   "tests",
+   223
+  ],
+  [
+   "test",
+   144
+  ],
+  [
+   "fixed",
+   141
+  ],
+  [
+   "main",
+   130
+  ],
+  [
+   "validation",
+   122
+  ],
+  [
+   "app",
+   110
+  ],
+  [
+   "passed",
+   107
+  ],
+  [
+   "focused",
+   104
+  ],
+  [
+   "final",
+   104
+  ],
+  [
+   "job",
+   99
+  ],
+  [
+   "merged",
+   91
+  ],
+  [
+   "run",
+   91
+  ],
+  [
+   "checkout",
+   90
+  ],
+  [
+   "pass",
+   88
+  ],
+  [
+   "gate",
+   82
+  ]
+ ],
+ "most_positive_pr": {
+  "pr": 91375,
+  "title": "Fix Codex startup in bundled threat detection",
+  "mean": 0.173,
+  "n": 9
+ },
+ "most_discussed_pr": {
+  "pr": 91313,
+  "title": "Preserve parallel step syntax and env expressions in custom steps",
+  "messages": 32
+ },
+ "notable_topics_pr": {
+  "pr": 91394,
+  "title": "Accept standard Actions job settings in custom jobs",
+  "topics": [
+   "Testing & CI",
+   "Bug fixes & regressions",
+   "Merge & branch hygiene",
+   "Docs & wording",
+   "Refactor & code quality",
+   "Feature & enhancement",
+   "Security & firewall",
+   "Review & approval"
+  ]
+ },
+ "date": "2026-12-24",
+ "run_id": "51563089957",
+ "sentiment_tool": "TextBlob",
+ "lemmatizer": false,
+ "comment_source": "live pull_request_read; pre-fetched comment files were all empty (0/80)",
+ "charts_dir": "/tmp/gh-aw/agent/nlp/charts (python/charts read-only this run)"
+}
