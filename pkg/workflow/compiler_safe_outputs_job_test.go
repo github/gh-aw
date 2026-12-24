@@ -215,9 +215,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	})
 }
 
-func TestSafeOutputsBindingActionResolutionError(t *testing.T) {
-	t.Chdir(t.TempDir())
-	writeWorkflowFile(t, ".", "workflow.md", "---\non: workflow_dispatch\n---\nRun the action.\n")
+func TestSafeOutputsActionResolutionError(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
 			"source": {Uses: "actions/source@v1"},
@@ -225,9 +223,9 @@ func TestSafeOutputsBindingActionResolutionError(t *testing.T) {
 	}
 	compiler := newJobBuilderCompiler()
 	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	bound, err := bindWorkflow(compiler.compilation, data, "workflow.md", buildBinding)
+	actions, err := compiler.resolveAllActions(data, "workflow.md")
 	require.ErrorContains(t, err, "invalid action pin mapping")
-	require.Nil(t, bound)
+	require.Nil(t, actions)
 	require.Empty(t, data.SafeOutputs.Actions["source"].ResolvedRef)
 }
 
