@@ -29,26 +29,14 @@ func generateMCPScriptsSetup(result *agentResult, yaml *strings.Builder, mcpScri
 	script.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-scripts/logs\"\n")
 
 	toolsJSON := GenerateMCPScriptsToolsConfig(mcpScripts)
-	toolsDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_TOOLS", toolsJSON)
-	if err := ValidateHeredocContent(toolsJSON, toolsDelimiter); err != nil {
+	if err := appendMCPScriptFile(&script, "tools.json", "MCP_SCRIPTS_TOOLS", toolsJSON); err != nil {
 		return fmt.Errorf("mcp-scripts tools.json: %w", err)
 	}
-	script.WriteString("cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/tools.json\" << '" + toolsDelimiter + "'\n")
-	for line := range strings.SplitSeq(toolsJSON, "\n") {
-		script.WriteString("" + line + "\n")
-	}
-	script.WriteString("" + toolsDelimiter + "\n")
 
 	mcpScriptsMCPServer := GenerateMCPScriptsMCPServerScript(mcpScripts)
-	serverDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_SERVER", mcpScriptsMCPServer)
-	if err := ValidateHeredocContent(mcpScriptsMCPServer, serverDelimiter); err != nil {
+	if err := appendMCPScriptFile(&script, "mcp-server.cjs", "MCP_SCRIPTS_SERVER", mcpScriptsMCPServer); err != nil {
 		return fmt.Errorf("mcp-scripts mcp-server.cjs: %w", err)
 	}
-	script.WriteString("cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs\" << '" + serverDelimiter + "'\n")
-	for _, line := range FormatJavaScriptForYAML(mcpScriptsMCPServer) {
-		script.WriteString(strings.TrimPrefix(line, "          "))
-	}
-	script.WriteString("" + serverDelimiter + "\n")
 	script.WriteString("chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs\"\n")
 	config.Run = script.String()
 	script.Reset()
@@ -108,62 +96,42 @@ bash "${RUNNER_TEMP}/gh-aw/actions/start_mcp_scripts_server.sh"
 }
 
 func appendMCPScriptToolFile(script *strings.Builder, toolName string, toolConfig *MCPScriptToolConfig) error {
-	if toolConfig.Script != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=js)", toolName)
-		toolScript := GenerateMCPScriptJavaScriptToolScript(toolConfig)
-		jsDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_JS_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, jsDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (js): %w", toolName, err)
-		}
-		fmt.Fprintf(script, "cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.cjs\" << '%s'\n", toolName, jsDelimiter)
-		for _, line := range FormatJavaScriptForYAML(toolScript) {
+	var kind, ext, source string
+	switch {
+	case toolConfig.Script != "":
+		kind, ext, source = "js", ".cjs", GenerateMCPScriptJavaScriptToolScript(toolConfig)
+	case toolConfig.Run != "":
+		kind, ext, source = "sh", ".sh", GenerateMCPScriptShellToolScript(toolConfig)
+	case toolConfig.Py != "":
+		kind, ext, source = "py", ".py", GenerateMCPScriptPythonToolScript(toolConfig)
+	case toolConfig.Go != "":
+		kind, ext, source = "go", ".go", GenerateMCPScriptGoToolScript(toolConfig)
+	default:
+		return nil
+	}
+	prefix := "MCP_SCRIPTS_" + strings.ToUpper(kind+"_"+toolName)
+	if err := appendMCPScriptFile(script, toolName+ext, prefix, source); err != nil {
+		return fmt.Errorf("mcp-scripts tool %q (%s): %w", toolName, kind, err)
+	}
+	if kind == "sh" || kind == "py" {
+		fmt.Fprintf(script, "chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s\"\n", toolName+ext)
+	}
+	return nil
+}
+
+func appendMCPScriptFile(script *strings.Builder, filename, prefix, content string) error {
+	delimiter := GenerateHeredocDelimiterFromContent(prefix, content)
+	if err := ValidateHeredocContent(content, delimiter); err != nil {
+		return err
+	}
+	fmt.Fprintf(script, "cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s\" << '%s'\n", filename, delimiter) //nolint:generatedyamlheredoc // Preserve the existing quoted file transport and delimiter.
+	if strings.HasSuffix(filename, ".cjs") {
+		for _, line := range FormatJavaScriptForYAML(content) {
 			script.WriteString(strings.TrimPrefix(line, "          "))
 		}
-		fmt.Fprintf(script, "%s\n", jsDelimiter)
-		return nil
+	} else {
+		script.WriteString(content + "\n")
 	}
-	if toolConfig.Run != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=sh)", toolName)
-		toolScript := GenerateMCPScriptShellToolScript(toolConfig)
-		shDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_SH_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, shDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (sh): %w", toolName, err)
-		}
-		fmt.Fprintf(script, "cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.sh\" << '%s'\n", toolName, shDelimiter)
-		for line := range strings.SplitSeq(toolScript, "\n") {
-			script.WriteString("" + line + "\n")
-		}
-		fmt.Fprintf(script, "%s\n", shDelimiter)
-		fmt.Fprintf(script, "chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.sh\"\n", toolName)
-		return nil
-	}
-	if toolConfig.Py != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=py)", toolName)
-		toolScript := GenerateMCPScriptPythonToolScript(toolConfig)
-		pyDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_PY_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, pyDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (py): %w", toolName, err)
-		}
-		fmt.Fprintf(script, "cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.py\" << '%s'\n", toolName, pyDelimiter)
-		for line := range strings.SplitSeq(toolScript, "\n") {
-			script.WriteString("" + line + "\n")
-		}
-		fmt.Fprintf(script, "%s\n", pyDelimiter)
-		fmt.Fprintf(script, "chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.py\"\n", toolName)
-		return nil
-	}
-	if toolConfig.Go != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=go)", toolName)
-		toolScript := GenerateMCPScriptGoToolScript(toolConfig)
-		goDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_GO_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, goDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (go): %w", toolName, err)
-		}
-		fmt.Fprintf(script, "cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.go\" << '%s'\n", toolName, goDelimiter)
-		for line := range strings.SplitSeq(toolScript, "\n") {
-			script.WriteString("" + line + "\n")
-		}
-		fmt.Fprintf(script, "%s\n", goDelimiter)
-	}
+	script.WriteString(delimiter + "\n")
 	return nil
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
@@ -28,8 +29,9 @@ func executionHeader(data *EngineRun, name, toolComment string) actions.RunStep 
 		return step
 	}
 	timeout := resolveExecutionStepTimeoutValue(data)
-	if minutes, err := strconv.Atoi(timeout); err == nil && minutes > 0 {
+	if minutes, err := strconv.Atoi(timeout); err == nil && minutes >= 0 {
 		step.TimeoutMinutes = minutes
+		step.TimeoutMinutesSet = true
 	} else {
 		step.TimeoutMinutesExpression = actions.Literal(timeout)
 	}
@@ -74,22 +76,12 @@ func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
 		return e.prepared(main).actions()
 	}
 	// The public API keeps the original env quoting and ordered trailing bindings.
-	e.header.Run = e.values.finish(e.command, nil)
-	fields, err := actions.LowerStep(e.header, "", &actions.Workflow{})
-	if err != nil {
-		panic("invalid engine launch: " + err.Error())
-	}
-	delete(fields, "run")
-	header, err := actions.RenderStep(e.header, fields)
-	if err != nil {
-		panic("cannot render engine launch: " + err.Error())
-	}
+	e.header.Run = e.values.finish(e.command, nil) + "\n"
 	var bindings []launchBinding
 	if e.values != nil {
 		bindings = e.values.bindings
 	}
-	lines := strings.Split(strings.TrimSuffix(header, "\n"), "\n")
-	return append(e.setup.actions(), formatExecutionStep(lines, e.header.Run, e.env, bindings...))
+	return append(e.setup.actions(), formatExecutionStep(workflowyaml.EngineStep(e.header), nil, e.env, bindings...))
 }
 
 func (e engineExecution) prepared(main *mainLaunch) installation {

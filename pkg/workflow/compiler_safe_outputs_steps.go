@@ -452,7 +452,7 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) (actions.S
 			return nil, fmt.Errorf("safe-output script %q: %w", scriptName, err)
 		}
 
-		fmt.Fprintf(&script, "cat > \"%s\" << '%s'\n%s\n%s\n", filePath, delimiter, scriptContent, delimiter)
+		fmt.Fprintf(&script, "cat > \"%s\" << '%s'\n%s\n%s\n", filePath, delimiter, scriptContent, delimiter) //nolint:generatedyamlheredoc // The work queue authorization digest covers this exact script.
 	}
 	step := actions.RunStep{Run: script.String()}
 	step.Name = "Configure Safe Output Scripts"

@@ -406,23 +406,18 @@ func collectCommonMCPSecrets(workflowData *EngineRun) []string {
 // Returns:
 //   - []string: Complete step lines including run command and env section
 func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[string]string) []string {
-	return formatExecutionStep(stepLines, command, env)
+	return formatExecutionStep(stepLines, &command, env)
 }
 
 // Preserve the public line-oriented engine API, not used by compiled jobs.
-func formatExecutionStep(stepLines []string, command string, env map[string]string, bindings ...launchBinding) []string {
-	engineHelpersLog.Printf("Formatting step with command and %d environment variables", len(env))
-	// Add the run section
-	stepLines = append(stepLines, "        run: |")
-
-	// Split command into lines and indent them properly
-	commandLines := strings.SplitSeq(command, "\n")
-	for line := range commandLines {
-		// Don't add indentation to empty lines
-		if line == "" {
-			stepLines = append(stepLines, "")
-		} else {
-			stepLines = append(stepLines, "          "+line)
+func formatExecutionStep(stepLines []string, command *string, env map[string]string, bindings ...launchBinding) []string {
+	if command != nil {
+		stepLines = append(stepLines, "        run: |")
+		for line := range strings.SplitSeq(*command, "\n") {
+			if line != "" {
+				line = "          " + line
+			}
+			stepLines = append(stepLines, line)
 		}
 	}
 
