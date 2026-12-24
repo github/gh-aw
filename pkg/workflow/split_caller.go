@@ -55,7 +55,10 @@ func verifySplitGate(gate publishedSplitJob, signature string, events []string) 
 		}
 	}
 	var expected map[string]publishedSplitJob
-	template := fmt.Sprintf(splitGate, "runs-on: null", signature, splitFormatVersion, strings.Join(events, "|"))
+	template, err := renderSplitGate(nil, signature, strings.Join(events, "|"))
+	if err != nil {
+		return err
+	}
 	if err := decodeSplitYAML([]byte(template), &expected); err != nil {
 		return err
 	}

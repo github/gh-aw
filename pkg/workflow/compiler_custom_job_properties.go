@@ -53,9 +53,7 @@ func extractCustomJobCoreProperties(job *Job, jobName string, configMap map[stri
 		return err
 	}
 
-	if err := extractCustomJobConcurrency(job, jobName, configMap); err != nil {
-		return err
-	}
+	extractCustomJobConcurrency(job, configMap)
 
 	extractCustomJobEnv(job, configMap)
 
@@ -71,17 +69,13 @@ func extractCustomJobCoreProperties(job *Job, jobName string, configMap map[stri
 	if err := extractCustomJobSnapshot(job, jobName, configMap); err != nil {
 		return err
 	}
-	if err := extractCustomJobCancelTimeoutMinutes(job, jobName, configMap); err != nil {
-		return err
-	}
+	job.CancelTimeoutMinutes = configMap["cancel-timeout-minutes"]
 	if cacheMode, ok := configMap["cache-mode"].(string); ok {
 		job.CacheMode = cacheMode
 	}
 	extractCustomJobContinueOnError(job, configMap)
 
-	if err := extractCustomJobEnvironment(job, jobName, configMap); err != nil {
-		return err
-	}
+	extractCustomJobEnvironment(job, configMap)
 
 	return nil
 }
@@ -173,13 +167,8 @@ func customJobTimeoutMinutesError(jobName string, got any) error {
 	return fmt.Errorf("job '%s' timeout-minutes must be a positive integer, got %v", jobName, got)
 }
 
-func extractCustomJobConcurrency(job *Job, jobName string, configMap map[string]any) error {
-	concurrency, hasConcurrency := configMap["concurrency"]
-	if !hasConcurrency {
-		return nil
-	}
-
-	switch v := concurrency.(type) {
+func extractCustomJobConcurrency(job *Job, configMap map[string]any) {
+	switch v := configMap["concurrency"].(type) {
 	case string:
 		job.Concurrency = v
 	case map[string]any:
@@ -194,8 +183,6 @@ func extractCustomJobConcurrency(job *Job, jobName string, configMap map[string]
 
 		job.Concurrency = concurrencyMap
 	}
-
-	return nil
 }
 
 func extractCustomJobEnv(job *Job, configMap map[string]any) {
@@ -292,15 +279,6 @@ func extractCustomJobSnapshot(job *Job, jobName string, configMap map[string]any
 	return nil
 }
 
-func extractCustomJobCancelTimeoutMinutes(job *Job, jobName string, configMap map[string]any) error {
-	cancelTimeout, hasCancelTimeout := configMap["cancel-timeout-minutes"]
-	if !hasCancelTimeout {
-		return nil
-	}
-	job.CancelTimeoutMinutes = cancelTimeout
-	return nil
-}
-
 func validateCustomJobInputExpressions(value any, fieldPath string) error {
 	switch typed := value.(type) {
 	case string:
@@ -338,18 +316,11 @@ func extractCustomJobContinueOnError(job *Job, configMap map[string]any) {
 	}
 }
 
-func extractCustomJobEnvironment(job *Job, jobName string, configMap map[string]any) error {
-	environment, hasEnvironment := configMap["environment"]
-	if !hasEnvironment {
-		return nil
-	}
-
-	switch v := environment.(type) {
+func extractCustomJobEnvironment(job *Job, configMap map[string]any) {
+	switch v := configMap["environment"].(type) {
 	case string, map[string]any:
 		job.Environment = v
 	}
-
-	return nil
 }
 
 func extractCustomJobOutputs(job *Job, jobName string, configMap map[string]any) {

@@ -1177,8 +1177,7 @@ func TestExtractCustomJobConcurrency(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			job := &Job{Name: "test-job"}
-			err := extractCustomJobConcurrency(job, "test-job", tt.configMap)
-			require.NoError(t, err)
+			extractCustomJobConcurrency(job, tt.configMap)
 			if tt.expectedConcurrency != "" {
 				assert.Equal(t, tt.expectedConcurrency, renderedSetting(t, "concurrency", job.Concurrency))
 			}
@@ -1271,7 +1270,7 @@ func TestExtractCustomJobEnvironment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			job := &Job{Name: "test"}
-			require.NoError(t, extractCustomJobEnvironment(job, "test", tt.configMap))
+			extractCustomJobEnvironment(job, tt.configMap)
 			assert.Equal(t, tt.expectedEnv, renderedSetting(t, "environment", job.Environment))
 		})
 	}

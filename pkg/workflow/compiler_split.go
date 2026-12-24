@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"slices"
 	"strings"
 
@@ -340,25 +341,31 @@ func (doc *yamlFinalization) assembleSplit(preamble string) error {
 		}
 	}
 	allowed := strings.Join(contract.Events, "|")
-	runner, err := formatIndentedYAMLField("runs-on", doc.split.runner, true)
+	gate, err := renderSplitGate(doc.split.runner, signature, allowed)
 	if err != nil {
 		return err
 	}
-	doc.content = string(encoded) + doc.envPrefix + doc.content + fmt.Sprintf(splitGate, runner, signature, splitFormatVersion, allowed)
+	doc.content = string(encoded) + doc.envPrefix + doc.content + gate
 	return nil
+}
+
+func renderSplitGate(runner any, signature, allowed string) (string, error) {
+	var b strings.Builder
+	b.WriteString("\n  split_contract:\n")
+	if err := (&Job{RunsOn: runner}).writePlacement(&b); err != nil {
+		return "", err
+	}
+	w := workflowyaml.JobWriter{Builder: &b}
+	w.Field("permissions", "{}")
+	w.Section("outputs", workflowyaml.JobEntry{"callee", "${{ steps.verify.outputs.callee }}"}, workflowyaml.JobEntry{"sha", "${{ steps.verify.outputs.sha }}"})
+	w.Section("steps")
+	fmt.Fprintf(&b, splitGateSteps, signature, splitFormatVersion, allowed)
+	return b.String(), nil
 }
 
 // GitHub rejects omitted required inputs before scheduling. Check exact bytes
 // here as Actions expression equality folds case and coerces numeric strings.
-const splitGate = `
-  split_contract:
-    %s
-    permissions: {}
-    outputs:
-      callee: ${{ steps.verify.outputs.callee }}
-      sha: ${{ steps.verify.outputs.sha }}
-    steps:
-      - name: Verify split contract
+const splitGateSteps = `      - name: Verify split contract
         id: verify
         shell: bash
         env:

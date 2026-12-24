@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"maps"
 	"slices"
 	"strings"
@@ -274,17 +275,18 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 
 	fmt.Fprintf(b, "  %s:\n", job.Name) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 
+	w := workflowyaml.JobWriter{Builder: b}
 	// Add display name if present
 	if job.DisplayName != "" {
-		fmt.Fprintf(b, "    name: %s\n", job.DisplayName) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		w.Field("name", job.DisplayName)
 	}
 
 	// Add needs clause if there are dependencies
 	if len(job.Needs) > 0 {
 		if len(job.Needs) == 1 {
-			fmt.Fprintf(b, "    needs: %s\n", job.Needs[0]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			w.Field("needs", job.Needs[0])
 		} else {
-			b.WriteString("    needs:\n")
+			w.Section("needs")
 			// Sort needs for consistent output
 			sortedNeeds := make([]string, len(job.Needs))
 			copy(sortedNeeds, job.Needs)
@@ -302,19 +304,11 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 			b.WriteString("    # zizmor: ignore[dangerous-triggers] - workflow_run trigger is secured with role and fork validation\n")
 		}
 
-		if job.actionsCondition {
-			b.WriteString("    if: \"")
-			b.WriteString(conditions.EscapeForYAMLDoubleQuoted(job.If))
-			b.WriteString("\"\n")
-		} else if conditions.HasNewlineInStringLiteral(job.If) {
-			// The condition contains a literal newline inside a GitHub Actions expression string literal
-			// (e.g. startsWith(body, '/command\n') for matching bot comments with attribution metadata).
-			// Use a YAML double-quoted scalar so the \n escape is preserved as a real newline after
-			// YAML parsing, which GitHub Actions then evaluates correctly.
-			fmt.Fprintf(b, "    if: \"%s\"\n", conditions.EscapeForYAMLDoubleQuoted(job.If)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		if job.actionsCondition || conditions.HasNewlineInStringLiteral(job.If) {
+			w.Field("if", "\""+conditions.EscapeForYAMLDoubleQuoted(job.If)+"\"")
 		} else if strings.Contains(job.If, "\n") || len(job.If) > int(constants.MaxExpressionLineLength) {
 			// Use YAML folded style for multiline expressions or long expressions
-			b.WriteString("    if: >\n")
+			w.Field("if", ">")
 
 			if strings.Contains(job.If, "\n") {
 				// Already has newlines, use existing logic
@@ -333,7 +327,7 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 			}
 		} else {
 			// Single line expression that's not too long
-			fmt.Fprintf(b, "    if: %s\n", job.If) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			w.Field("if", job.If)
 		}
 	}
 
@@ -354,7 +348,7 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 		fmt.Fprintf(b, "    %s\n", permissions) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	if job.CacheMode != "" {
-		b.WriteString("    cache-mode: " + job.CacheMode + "\n")
+		w.Field("cache-mode", job.CacheMode)
 	}
 
 	if err := job.writeLimits(b); err != nil {
@@ -371,7 +365,7 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 	// Add environment variables section
 	env := buildRenderedJobEnv(job)
 	if len(env) > 0 {
-		b.WriteString("    env:\n")
+		w.Section("env")
 		// Sort environment variable keys for consistent output
 		envKeys := sliceutil.SortedKeys(env)
 
@@ -382,7 +376,7 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 
 	// Add outputs section
 	if len(job.Outputs) > 0 {
-		b.WriteString("    outputs:\n")
+		w.Section("outputs")
 		// Sort output keys for consistent output
 		outputKeys := sliceutil.SortedKeys(job.Outputs)
 
@@ -395,11 +389,11 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 	if job.Uses != "" {
 		jobLog.Printf("Rendering reusable workflow call: %s uses=%s with=%d secrets=%d", job.Name, job.Uses, len(job.With), len(job.Secrets))
 		// Add uses directive for reusable workflow
-		fmt.Fprintf(b, "    uses: %s\n", job.Uses) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		w.Field("uses", job.Uses)
 
 		// Add with parameters if present
 		if len(job.With) > 0 {
-			b.WriteString("    with:\n")
+			w.Section("with")
 			// Sort keys for consistent output
 			withKeys := sliceutil.SortedKeys(job.With)
 
@@ -414,9 +408,9 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 
 		// Add secrets if present
 		if job.SecretsInherit {
-			b.WriteString("    secrets: inherit\n")
+			w.Field("secrets", "inherit")
 		} else if len(job.Secrets) > 0 {
-			b.WriteString("    secrets:\n")
+			w.Section("secrets")
 			// Sort secret keys for consistent output
 			secretKeys := sliceutil.SortedKeys(job.Secrets)
 
@@ -427,7 +421,7 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 	} else {
 		// Add steps section (only for non-reusable workflow jobs)
 		if job.steps.Len() > 0 {
-			b.WriteString("    steps:\n")
+			w.Section("steps")
 			if err := job.steps.WriteWithOrigins(b, origins); err != nil {
 				return fmt.Errorf("rendering job %q: %w", job.Name, err)
 			}

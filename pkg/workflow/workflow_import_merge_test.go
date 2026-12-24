@@ -701,7 +701,7 @@ func TestExtractCustomJobConcurrency_DoesNotMutateImportedFrontmatter(t *testing
 	require.NoError(t, err)
 
 	job := &Job{Name: "worker"}
-	require.NoError(t, extractCustomJobConcurrency(job, "worker", merged["worker"].(map[string]any)))
+	extractCustomJobConcurrency(job, merged["worker"].(map[string]any))
 	require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false")
 	_, mutated := concurrencyMap["cancel-in-progress"]
 	require.False(t, mutated, "extractCustomJobConcurrency must not mutate parser-owned concurrency map")
