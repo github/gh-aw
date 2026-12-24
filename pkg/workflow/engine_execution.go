@@ -96,7 +96,14 @@ func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActio
 		}
 		for _, key := range sliceutil.SortedKeys(e.env) {
 			if step.Env[key] == nil {
-				setEngineStepEnv(&step, key, e.env[key])
+				value := e.env[key]
+				// The legacy asset producer quotes these for direct YAML insertion.
+				if key == "GH_AW_ASSETS_BRANCH" || key == "GH_AW_ASSETS_ALLOWED_EXTS" {
+					if decoded, err := strconv.Unquote(value); err == nil {
+						value = decoded
+					}
+				}
+				setEngineStepEnv(&step, key, value)
 			}
 		}
 		for _, binding := range *e.values {
@@ -144,11 +151,10 @@ func (v *launchValues) bind(full string) string {
 }
 
 func (v *launchValues) argument(value string) string {
-	if v == nil || !conditions.ContainsExpression(value) {
+	if v == nil {
 		return shellEscapeArg(value)
 	}
-	value, names := v.interpolate(value)
-	return shellEscapeArgWithVarsPreserved(value, names...)
+	return shellArgument(value, v.bind)
 }
 
 func (v *launchValues) interpolate(value string) (string, []string) {

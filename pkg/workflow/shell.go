@@ -28,6 +28,10 @@ func shellJoinArgs(args []string) string {
 // Arguments containing ${{ }} GitHub Actions expressions are double-quoted;
 // other arguments with special shell characters are single-quoted.
 func shellEscapeArg(arg string) string {
+	return shellArgument(arg, nil)
+}
+
+func shellArgument(arg string, bind func(string) string) string {
 	// Empty arguments must be quoted; otherwise the shell drops them entirely,
 	// shifting positional arguments in scripts that expect a fixed argument count
 	// (e.g. validate_multi_secret.sh SECRET_NAME... ENGINE_NAME DOCS_URL).
@@ -52,7 +56,11 @@ func shellEscapeArg(arg string) string {
 		last := 0
 		for _, span := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(arg, -1) {
 			out.WriteString(escape(arg[last:span[0]]))
-			out.WriteString(arg[span[0]:span[1]])
+			expression := arg[span[0]:span[1]]
+			if bind != nil {
+				expression = bind(expression)
+			}
+			out.WriteString(expression)
 			last = span[1]
 		}
 		out.WriteString(escape(arg[last:]))

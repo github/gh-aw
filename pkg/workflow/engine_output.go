@@ -31,7 +31,10 @@ func generateCleanupStep(outputFiles []string) (actions.RunStep, bool) {
 	var values launchValues
 	for _, file := range outputFiles {
 		if !strings.HasPrefix(file, constants.TmpGhAwDirSlash) {
-			script.WriteString("rm -fr " + values.argument(file) + "\n")
+			if strings.Contains(file, "${{") {
+				file = values.argument(file)
+			}
+			script.WriteString("rm -fr " + file + "\n")
 		}
 	}
 	if script.Len() == 0 {

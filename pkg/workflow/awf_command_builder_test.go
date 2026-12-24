@@ -32,6 +32,11 @@ func TestLaunchArgumentTransport(t *testing.T) {
 		require.NoError(t, err, string(out))
 		return string(out)
 	}
+	const quoted = `${{ 'a"b' }}`
+	var direct launchValues
+	command := simpleLaunchArgs(`printf '<%s>' `+shellEscapeArg(quoted), direct.bind)
+	require.Equal(t, quoted, direct[0].value)
+	require.Equal(t, `<a"b>`, run(command, map[string]string{direct[0].key: `a"b`}))
 	for _, token := range []string{expression, `"` + expression + `"`, "'" + expression + "'"} {
 		command := `printf '<%s>' ` + token + ` "${{ env.ROOT }}"`
 		for _, nested := range []bool{false, true} {

@@ -172,6 +172,7 @@ func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup ga
 		return err
 	}
 	containerCmd := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
+		bind:                    bind,
 		engine:                  setup.engine,
 		otel:                    setup.otel,
 		run:                     run,
@@ -193,8 +194,7 @@ func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup ga
 	// DOCKER_HOST parsing, stat -Lc symlink following, and numeric validation.
 	// See actions/setup/sh/resolve_docker_socket_gid.sh for implementation details.
 	yaml.WriteString("          source \"${RUNNER_TEMP}/gh-aw/actions/resolve_docker_socket_gid.sh\"\n")
-	// Bind after quoting so custom entrypoint and argument boundaries survive.
-	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(bind(containerCmd))
+	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(containerCmd)
 	yaml.WriteString("          export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
 	yaml.WriteString("          \n")
 	fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(step, stepEnvVars, setup.safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID, run)
@@ -526,6 +526,7 @@ func needsRemoteGitHubTokenAlias(engine CodingAgentEngine, hasGitHub bool, githu
 
 // buildMCPGatewayContainerCommandOptions holds configuration for buildMCPGatewayContainerCommand.
 type buildMCPGatewayContainerCommandOptions struct {
+	bind                    func(string) string
 	engine                  CodingAgentEngine
 	otel                    bool
 	run                     *EngineRun
@@ -555,6 +556,9 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 		containerImage += ":" + effectiveMCPGatewayVersion(run)
 	}
 	containerImage = resolveContainerImageWithPins(containerImage, run, opts.actionPins)
+	if opts.bind != nil {
+		containerImage = opts.bind(containerImage)
+	}
 	enclaves := run.Enclaves()
 	flags := gatewayEnvFlags{
 		enclaves:   enclaves.Enabled(),
@@ -637,14 +641,14 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 		containerCmd.WriteString(" -v " + mount)
 	}
 	if gatewayConfig.Entrypoint != "" {
-		containerCmd.WriteString(" --entrypoint " + shellEscapeArg(gatewayConfig.Entrypoint))
+		containerCmd.WriteString(" --entrypoint " + shellArgument(gatewayConfig.Entrypoint, opts.bind))
 	}
 	containerCmd.WriteString(" " + containerImage)
 	for _, arg := range gatewayConfig.EntrypointArgs {
-		containerCmd.WriteString(" " + shellEscapeArg(arg))
+		containerCmd.WriteString(" " + shellArgument(arg, opts.bind))
 	}
 	for _, arg := range gatewayConfig.Args {
-		containerCmd.WriteString(" " + shellEscapeArg(arg))
+		containerCmd.WriteString(" " + shellArgument(arg, opts.bind))
 	}
 	return containerCmd.String()
 }
