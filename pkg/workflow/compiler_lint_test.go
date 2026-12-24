@@ -1125,8 +1125,9 @@ func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
 		"custom": {Uses: authored},
 	}}}
-	rendered := cloneRenderSafeOutputs(data.SafeOutputs, false)
-	rendered.Actions["custom"].ResolvedRef = resolved + " # v1"
+	rendered := cloneRenderSafeOutputs(data.SafeOutputs, map[string]*SafeOutputActionConfig{
+		"custom": {Uses: authored, ResolvedRef: resolved + " # v1"},
+	}, false)
 	compiler := newJobBuilderCompiler(WithLint(true))
 	compiler.compileState.pins = &pinEvidence{}
 	compiler.compileState.pins.recordGeneratedActionRef(authored)

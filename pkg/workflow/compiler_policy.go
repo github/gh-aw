@@ -382,15 +382,12 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		data.Triggers.ActivationChecks.StaleCheck = activationchecks.StaleCheckDisabled
 		c.settings.warnSplitPortability(data, path)
 	}
-	data.SafeOutputs = cloneRenderSafeOutputs(data.SafeOutputs, c.compileState.features.queue.ApprovalReads)
 	// Dynamic tools need action input schemas before the first job is built.
 	actions, err := c.resolveAllActions(data, path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
 	}
-	if actions != nil {
-		data.SafeOutputs.Actions = actions
-	}
+	data.SafeOutputs = cloneRenderSafeOutputs(data.SafeOutputs, actions, c.compileState.features.queue.ApprovalReads)
 	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, data.SafeOutputs, isWorkQueueParticipant(data), path, c.settings.getSharedImportCache()); err != nil {
 		return nil, err
 	}

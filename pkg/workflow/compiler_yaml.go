@@ -343,15 +343,18 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 
 // cloneRenderSafeOutputs isolates render-time action, dispatch-workflow, and call-workflow
 // resolution fields on a shallow copy so emission never mutates the caller's WorkflowData.
-func cloneRenderSafeOutputs(outputs *SafeOutputsConfig, approvalReads bool) *SafeOutputsConfig {
+func cloneRenderSafeOutputs(outputs *SafeOutputsConfig, actions map[string]*SafeOutputActionConfig, approvalReads bool) *SafeOutputsConfig {
 	if outputs == nil {
 		return outputs
 	}
-	if len(outputs.Actions) == 0 && outputs.DispatchWorkflow == nil && outputs.CallWorkflow == nil {
+	if actions == nil && outputs.DispatchWorkflow == nil && outputs.CallWorkflow == nil {
 		return outputs
 	}
 
 	working := *outputs
+	if actions != nil {
+		working.Actions = actions
+	}
 	if outputs.DispatchWorkflow != nil {
 		working.WorkQueueApprovalReads = approvalReads
 		dispatch := *outputs.DispatchWorkflow
