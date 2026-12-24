@@ -3,6 +3,7 @@ package jobsteps
 
 import (
 	"fmt"
+	"go.yaml.in/yaml/v3"
 	"io"
 	"slices"
 
@@ -195,4 +196,33 @@ func (job *List) insert(name string, at int, steps List, firstCoincident int) er
 		}
 	}
 	return nil
+}
+
+// Fields exposes lowered values for a read-only runner pass. Only producers
+// still behind LegacyText need decoding during the migration.
+func (job *List) Fields(i int) (map[string]any, error) {
+	s := job.steps[i]
+	if s.legacy == nil {
+		return s.fields, nil
+	}
+	var steps []map[string]any
+	if err := yaml.Unmarshal([]byte(s.legacy.yaml()), &steps); err != nil {
+		return nil, err
+	}
+	if len(steps) != 1 {
+		return nil, fmt.Errorf("expected one legacy step, got %d", len(steps))
+	}
+	return steps[0], nil
+}
+
+// WithFields preserves the step's renderer, spacing and checkout provenance.
+func (job *List) WithFields(i int, fields map[string]any, render Renderer) List {
+	s := job.steps[i]
+	if s.legacy != nil {
+		s.legacy = nil
+		s.typed = actions.AuthoredStep(fields)
+		s.render = render
+	}
+	s.fields = fields
+	return List{steps: []step{s}}
 }

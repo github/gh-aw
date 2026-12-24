@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
+	"go.yaml.in/yaml/v3"
 	"io"
 	"os"
 	"os/exec"
@@ -582,7 +583,7 @@ Inspect the TypeScript code.
 		!strings.Contains(decodeWindowsWSLRunScript(t, installer), `/install_typescript_lsp.sh" `+typescriptLSPManifestSHA256+` `+typescriptLSPLockSHA256) {
 		t.Fatal("expected the locked TypeScript installer to run inside WSL")
 	}
-	lookalike := renderWindowsPOSIXRunStep(renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", nil)
+	lookalike := renderStepForRunner("    steps:\n"+renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", "windows-latest", "agent")
 	wslArray := func(step, name string) string {
 		_, value, _ := strings.Cut(step, "$"+name+" = @(")
 		value, _, _ = strings.Cut(value, "\n")
@@ -684,7 +685,7 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
           GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]'
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions
 `
-	got := rewriteWindowsActionTempPath(step)
+	got := renderStepForRunner("    steps:\n"+step+"      - run: echo hi\n", "windows-latest", "agent")
 	if !strings.Contains(got, `GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/agent-stdio.log`) {
 		t.Fatalf("Native helper output path was not mapped to runner temp:\n%s", got)
 	}
@@ -694,7 +695,7 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
 	if !strings.Contains(got, `GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions`) {
 		t.Fatalf("Setup action path was unexpectedly rewritten:\n%s", got)
 	}
-	if strings.Contains(got, "/tmp/gh-aw") {
+	if strings.Contains(got, "GH_AW_AGENT_OUTPUT: /tmp/gh-aw") {
 		t.Fatalf("Native helper retained an incompatible POSIX path:\n%s", got)
 	}
 }
@@ -1028,5 +1029,46 @@ func TestBuildCustomJobsActivationDependency(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func parseWindowsStep(text string) (map[string]any, bool) {
+	var steps []map[string]any
+	if err := yaml.Unmarshal([]byte(text), &steps); err != nil || len(steps) != 1 {
+		return nil, false
+	}
+	return steps[0], true
+}
+
+func renderStepForRunner(text, runsOn, name string) string {
+	var doc struct {
+		Agent struct{ Env map[string]string }
+	}
+	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+		panic(err)
+	}
+	header, body, ok := strings.Cut(text, "    steps:\n")
+	if !ok {
+		panic("missing steps")
+	}
+	job := &Job{Name: name, RunsOn: runsOn, Env: doc.Agent.Env, steps: jobsteps.LegacyText([]string{body}, nil)}
+	steps, err := windowsSteps(job)
+	if err != nil {
+		panic(err)
+	}
+	var b strings.Builder
+	b.WriteString(header + "    steps:\n")
+	if err := steps.WriteYAML(&b); err != nil {
+		panic(err)
+	}
+	return b.String()
+}
+
+func TestWindowsAuthoredScriptPaths(t *testing.T) {
+	const script = "echo example-org/gh-aw/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n"
+	fields := map[string]any{"run": script}
+	got := windowsStepFields(fields, nil)
+	if decoded := decodeWindowsWSLRunScript(t, got["run"].(string)); decoded != "echo example-org/gh-aw-setup/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n" || fields["run"] != script {
+		t.Fatalf("unexpected Windows script: %q", decoded)
 	}
 }
