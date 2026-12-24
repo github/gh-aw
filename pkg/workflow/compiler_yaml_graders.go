@@ -85,46 +85,37 @@ func escapeGraderJSON(payload []byte) string {
 	return strings.ReplaceAll(string(payload), "$", `\u0024`)
 }
 
-func graderChunks(payload string, variable string, emit func(string, string)) {
-	runes := []rune(payload)
-	index := 0
-	for len(runes) > 0 {
-		size := min(len(runes), graderPayloadChunkSize)
-		emit(variable+"_"+strconv.Itoa(index), string(runes[:size]))
-		runes = runes[size:]
-		index++
-	}
-	emit(variable+"_CHUNKS", strconv.Itoa(index))
-}
-
-func writeGraderEnvironment(yaml *strings.Builder, variable string, payload []byte) {
-	graderChunks(escapeGraderJSON(payload), variable, func(key, value string) {
-		yaml.WriteString("          " + key + ": '" + strings.ReplaceAll(value, "'", "''") + "'\n")
-	})
-}
-
-// Grader options travel as data to conclusion's session collection step.
-func graderEnvironment(cfg *GradersConfig) (string, error) {
-	return graderEnvironmentForJob(cfg, false)
-}
-
-func graderPayload(cfg *GradersConfig, custom bool) ([]byte, error) {
+func graderManifestJSON(cfg *GradersConfig, custom bool) (string, error) {
 	if err := graders.LoadErr(); err != nil {
-		return nil, err
+		return "", err
 	}
-	return json.Marshal(buildGraderManifest(cfg, custom))
-}
-
-func graderEnvironmentForJob(cfg *GradersConfig, custom bool) (string, error) {
-	payload, err := graderPayload(cfg, custom)
+	payload, err := json.Marshal(buildGraderManifest(cfg, custom))
 	if err != nil {
 		return "", err
 	}
-	var yaml strings.Builder
+	return escapeGraderJSON(payload), nil
+}
+
+func graderManifestEnv(cfg *GradersConfig, custom bool) (scriptEnv, error) {
+	payload, err := graderManifestJSON(cfg, custom)
+	if err != nil {
+		return nil, err
+	}
 	prefix := "GH_AW_GRADER_MANIFEST"
 	if custom {
 		prefix = "GH_AW_CUSTOM_GRADER_MANIFEST"
 	}
-	writeGraderEnvironment(&yaml, prefix, payload)
-	return yaml.String(), nil
+	return graderManifestChunks(payload, prefix), nil
+}
+
+func graderManifestChunks(payload, prefix string) scriptEnv {
+	var env scriptEnv
+	runes := []rune(payload)
+	for len(runes) > 0 {
+		size := min(len(runes), graderPayloadChunkSize)
+		env.add(prefix+"_"+strconv.Itoa(len(env)), string(runes[:size]))
+		runes = runes[size:]
+	}
+	env.add(prefix+"_CHUNKS", strconv.Itoa(len(env)))
+	return env
 }

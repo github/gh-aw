@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/require"
 )
 
 func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {
@@ -28,7 +29,7 @@ func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {
 					},
 				}
 				compiler := newJobBuilderCompiler()
-				steps := testPrepared(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)))
+				steps := testSetupSteps(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)))
 				if steering {
 					tokenSteps, token := compiler.buildConclusionSteeringIssueTokenSteps(new(appTokenOrigins), data)
 					require.Empty(t, tokenSteps)

@@ -444,7 +444,7 @@ func TestGenerateUnifiedPromptCreationStep_CombinedExpressions(t *testing.T) {
 
 	var envVarNames []string
 	for _, line := range lines {
-		if strings.Contains(line, "GH_AW_") && !strings.Contains(line, "GH_AW_PROMPT:") && !strings.Contains(line, "GH_AW_SAFE_OUTPUTS:") && !strings.Contains(line, "GH_AW_PROMPT_") {
+		if strings.HasPrefix(line, "          GH_AW_") {
 			// Extract variable name
 			parts := strings.SplitN(strings.TrimSpace(line), ":", 2)
 			if len(parts) == 2 {
@@ -851,7 +851,7 @@ func TestGenerateUnifiedPromptCreationStep_EnvironmentVariableSorting(t *testing
 
 	var envVarNames []string
 	for _, line := range lines {
-		if strings.Contains(line, "GH_AW_") && !strings.Contains(line, "GH_AW_PROMPT:") && !strings.Contains(line, "GH_AW_SAFE_OUTPUTS:") && !strings.Contains(line, "GH_AW_PROMPT_") {
+		if strings.HasPrefix(line, "          GH_AW_") {
 			parts := strings.SplitN(strings.TrimSpace(line), ":", 2)
 			if len(parts) == 2 {
 				envVarNames = append(envVarNames, parts[0])

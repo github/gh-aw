@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var notifyCommentLog = logger.New("workflow:notify_comment")
@@ -74,12 +75,12 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	return job, nil
 }
 
-func conclusionIssueReportingDisabled(data *WorkflowData) bool {
-	return data.SafeOutputs != nil && data.SafeOutputs.ReportIssues != nil && !*data.SafeOutputs.ReportIssues
+func conclusionIssueReportingDisabled(so *SafeOutputsConfig) bool {
+	return so != nil && so.ReportIssues != nil && !*so.ReportIssues
 }
 
 func validateConclusionIssueReporting(data *WorkflowData) error {
-	if !conclusionIssueReportingDisabled(data) {
+	if !conclusionIssueReportingDisabled(data.SafeOutputs) {
 		return nil
 	}
 	if isSteeringIssueEnabled(data) {
@@ -131,11 +132,11 @@ func disableConclusionIssueReporting(outputs *SafeOutputsConfig) {
 	}
 }
 
-func conclusionOutputs(data *WorkflowData) *SafeOutputsConfig {
-	if !conclusionIssueReportingDisabled(data) {
-		return data.SafeOutputs
+func conclusionOutputs(so *SafeOutputsConfig) *SafeOutputsConfig {
+	if !conclusionIssueReportingDisabled(so) {
+		return so
 	}
-	outputs := *data.SafeOutputs
+	outputs := *so
 	disableConclusionIssueReporting(&outputs)
 	return &outputs
 }
@@ -151,9 +152,7 @@ type conclusionReport struct {
 func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
 	job := &Job{Outputs: map[string]string{}, Env: memory.jobEnv}
-	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
-	job.steps = jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots})
-	job.setup = prepared.setup
+	job.addSetup(c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes))
 	if projector, termination := c.buildWorkQueueTerminationStep(&job.appTokens, data); termination != nil {
 		job.steps.Append(generatedSteps(projector))
 		job.steps.Append(jobsteps.Generated(termination, nil))
@@ -177,9 +176,9 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		maps.Copy(job.Outputs, report.outputs)
 	}
 
-	so := conclusionOutputs(data)
+	so := conclusionOutputs(data.SafeOutputs)
 	workflowEnv := buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(in.markdownPath))
-	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data), workflowEnv)
+	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data.SafeOutputs), workflowEnv)
 	participant := isWorkQueueParticipant(data)
 	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
 	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(&job.appTokens, data)
@@ -197,13 +196,13 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		addReport(noop, condition)
 		detectionCondition := ""
 		if isSteeringIssueEnabled(data) && hasAddCommentJob {
-			detectionCondition = RenderCondition(BuildAnd(BuildFunctionCall("success"), buildConclusionCommentCondition(data)))
+			detectionCondition = RenderCondition(BuildAnd(BuildFunctionCall("success"), buildConclusionCommentCondition(data.SafeOutputs)))
 		}
 		addReport(detection, detectionCondition)
 		addReport(missingToolConclusion(so.MissingTool, metadata), condition)
 		addReport(incompleteConclusion(so.ReportIncomplete, metadata), condition)
 
-		messagesJSON := serializeConclusionMessagesJSON(data)
+		messagesJSON := serializeConclusionMessagesJSON(data.SafeOutputs)
 		job.steps.Append(generatedSteps(steeringTokenSteps))
 		failure, err := c.buildAgentFailureStep(in, data, mainJobName, conclusionFailureInputs{
 			messagesJSON: messagesJSON, steeringToken: steeringToken, hasAddCommentJob: hasAddCommentJob, memory: memory,
@@ -233,16 +232,20 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	if step := c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken); step != nil {
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
-	steps, err := c.appendConclusionUsageSteps(nil, data, mainJobName)
+	usage, err := c.buildConclusionUsageSteps(data, mainJobName)
 	if err != nil {
 		return nil, err
 	}
-	var slots []jobsteps.Slot
-	if c.settings.GetActionMode().IsScript() {
-		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
+	job.steps.Append(generatedSteps(usage))
+	if c.compileState.features.admission {
+		if err := validateAdmissionWorkflowHashes(data); err != nil {
+			return nil, err
+		}
+		job.steps.Append(jobsteps.LegacyText(c.buildConclusionAdmissionStep(data), nil))
 	}
-
-	job.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}))
+	if c.settings.GetActionMode().IsScript() {
+		job.steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
+	}
 	for _, step := range c.jobRefs().buildReactionCleanupSteps(&job.appTokens, data) {
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
@@ -269,55 +272,54 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 		return nil, err
 	}
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:             "Update reaction comment with completion status",
-		StepID:               "conclusion",
-		MainJobName:          mainJobName,
-		CustomEnvVars:        append(envVars, domains...),
-		ProtectCustomEnvVars: true,
-		Script:               getNotifyCommentErrorScript(),
-		ScriptFile:           "notify_comment_error.cjs",
-		CustomToken:          token,
-		StepCondition:        stepCondition,
+		StepName:              "Update reaction comment with completion status",
+		StepID:                "conclusion",
+		MainJobName:           mainJobName,
+		CustomEnvVars:         append(envVars, domains...),
+		ProtectCustomEnvVars:  true,
+		Script:                getNotifyCommentErrorScript(),
+		ScriptFile:            "notify_comment_error.cjs",
+		CustomToken:           token,
+		FallbackToGitHubToken: true,
+		StepCondition:         stepCondition,
 	}), nil
 }
 
-func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
-	gradersEnv, err := graderEnvironment(&data.Graders)
+func (c *compilation) buildConclusionUsageSteps(data *WorkflowData, mainJobName string) ([]actions.Step, error) {
+	usageEnv, err := graderManifestEnv(&data.Graders, false)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
 	}
 	safeJobNames := configuredUsageSafeJobNames(data)
-	usageEnv := []string{gradersEnv}
 	if len(safeJobNames) > 0 {
 		namesJSON, err := json.Marshal(safeJobNames)
 		if err != nil {
 			return nil, fmt.Errorf("cannot serialize safe-job names: %w", err)
 		}
-		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_SAFE_JOB_NAMES: %q\n", namesJSON), buildUsageSafeJobResultsEnv(safeJobNames, data.SafeOutputs.Jobs))
+		usageEnv.add("GH_AW_SAFE_JOB_NAMES", string(namesJSON))
+		usageEnv.add("GH_AW_SAFE_JOB_RESULTS", buildUsageSafeJobResultsEnv(safeJobNames, data.SafeOutputs.Jobs))
 	}
 	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
 	usageEnv = append(usageEnv, buildUsageRuntimeInvocationEnv(mainJobName))
 	if systemPromptMode(data) != "" {
-		usageEnv = append(usageEnv, "          GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: "+systemPromptAgentMode+"\n")
+		usageEnv.add("GH_AW_RESOLVED_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	if !c.settings.ghesArtifactCompat {
-		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_UAS_FILE_NAME: %s%s\n", prefix, constants.UnifiedSessionArtifactName))
+		usageEnv.add("GH_AW_UAS_FILE_NAME", prefix+string(constants.UnifiedSessionArtifactName))
 	}
-	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
-	// Admission still runs in dry-run mode; record its decision without applying
-	// its budget to agent, detection, or evals execution.
-	admission := c.compileState.features.admission
-	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.EffectiveTools().LSP.StructuralDiffs, data.StructuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
-	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
+	activity := buildUsageActivityGenerationStep(c.getActionPin, usageActivity{
+		env:                  usageEnv,
+		admission:            c.compileState.features.admission,
+		daily:                hasMaxDailyAICGuardrail(data),
+		reuseJobDurations:    !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data.SafeOutputs),
+		structuralDiffs:      data.EffectiveTools().LSP.StructuralDiffs,
+		crossRunFingerprints: data.StructuralDiffCrossRunFingerprints(),
+	})
+	steps := []actions.Step{buildUsageArtifactCollectionStep(mainJobName), activity}
+	steps = append(steps, buildUsageArtifactUploadStepsForRun(prefix, usesExperimentsBroker(data), c.getActionPin)...)
 	if !c.settings.ghesArtifactCompat {
-		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
-	}
-	if admission {
-		if err := validateAdmissionWorkflowHashes(data); err != nil {
-			return nil, err
-		}
-		steps = append(steps, c.buildConclusionAdmissionStep(data)...)
+		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin))
 	}
 	return steps, nil
 }
@@ -342,7 +344,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 }
 
 func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
-	conclusionPerms := safeoutputs.ComputePermissionsForSafeOutputs(conclusionOutputs(data))
+	conclusionPerms := safeoutputs.ComputePermissionsForSafeOutputs(conclusionOutputs(data.SafeOutputs))
 	if reaction {
 		addReactionCleanupJobPermissions(data, conclusionPerms)
 	}
@@ -361,7 +363,7 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 				conclusionPerms.Set(PermissionIssues, PermissionWrite)
 			}
 		}
-		if conclusionDetectionMayCreateIssue(data) {
+		if conclusionDetectionMayCreateIssue(data.SafeOutputs) {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
 		if isSteeringIssueEnabled(data) {
@@ -382,7 +384,7 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 	}
 	// The agent-failure handler checks the PR state and agent job steps before
 	// reporting a failed PR merge-ref checkout; Actions access is already granted above.
-	if conclusionReportFailureAsIssueEnabled(data) && !addCommentHasKnownIssueTarget(data) {
+	if conclusionReportFailureAsIssueEnabled(data.SafeOutputs) && !addCommentHasKnownIssueTarget(data) {
 		if level, ok := conclusionPerms.Get(PermissionPullRequests); !ok || level == PermissionNone {
 			conclusionPerms.Set(PermissionPullRequests, PermissionRead)
 		}
@@ -393,7 +395,7 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 	// ComputePermissionsForSafeOutputs (report-failed-jobs, agent-failure reporting,
 	// noop, detection, or missing-tool issue reporting). This keeps the permission grant
 	// derived from the resolved configuration instead of being emitted unconditionally.
-	if conclusionMayCreateIssue(data) {
+	if conclusionMayCreateIssue(data.SafeOutputs) {
 		if level, ok := conclusionPerms.Get(PermissionIssues); !ok || level != PermissionWrite {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
@@ -406,7 +408,7 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 }
 
 func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permissions) {
-	if !conclusionIssueReportingDisabled(data) {
+	if !conclusionIssueReportingDisabled(data.SafeOutputs) {
 		return
 	}
 	if isWorkQueueParticipant(data) {
@@ -433,7 +435,7 @@ func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permission
 }
 
 func addAgentFailureChecksPermission(data *WorkflowData, permissions *Permissions) {
-	if !isWorkQueueParticipant(data) && conclusionReportFailureAsIssueEnabled(data) {
+	if !isWorkQueueParticipant(data) && conclusionReportFailureAsIssueEnabled(data.SafeOutputs) {
 		if level, ok := permissions.Get(PermissionChecks); !ok || level == PermissionNone {
 			permissions.Set(PermissionChecks, PermissionRead)
 		}
@@ -442,8 +444,8 @@ func addAgentFailureChecksPermission(data *WorkflowData, permissions *Permission
 
 // conclusionReportFailedJobsEnabled returns true unless safe-outputs.report-failed-jobs is
 // explicitly set to false. Defaults to true.
-func conclusionReportFailedJobsEnabled(data *WorkflowData) bool {
-	return !conclusionIssueReportingDisabled(data) && reportFailedJobsEnabled(data.SafeOutputs)
+func conclusionReportFailedJobsEnabled(so *SafeOutputsConfig) bool {
+	return !conclusionIssueReportingDisabled(so) && reportFailedJobsEnabled(so)
 }
 
 func reportFailedJobsEnabled(outputs *SafeOutputsConfig) bool {
@@ -452,34 +454,34 @@ func reportFailedJobsEnabled(outputs *SafeOutputsConfig) bool {
 
 // conclusionReportFailureAsIssueEnabled returns true unless safe-outputs.report-failure-as-issue
 // is explicitly set to false. Defaults to true.
-func conclusionReportFailureAsIssueEnabled(data *WorkflowData) bool {
-	if conclusionIssueReportingDisabled(data) {
+func conclusionReportFailureAsIssueEnabled(so *SafeOutputsConfig) bool {
+	if conclusionIssueReportingDisabled(so) {
 		return false
 	}
-	if data.SafeOutputs == nil || data.SafeOutputs.ReportFailureAsIssue == nil {
+	if so == nil || so.ReportFailureAsIssue == nil {
 		return true
 	}
-	return !strings.EqualFold(strings.TrimSpace(data.SafeOutputs.ReportFailureAsIssue.String()), "false")
+	return !strings.EqualFold(strings.TrimSpace(so.ReportFailureAsIssue.String()), "false")
 }
 
 // conclusionMissingToolCreateIssueEnabled returns true unless
 // safe-outputs.missing-tool.create-issue is explicitly set to false.
-func conclusionMissingToolCreateIssueEnabled(data *WorkflowData) bool {
-	if conclusionIssueReportingDisabled(data) {
+func conclusionMissingToolCreateIssueEnabled(so *SafeOutputsConfig) bool {
+	if conclusionIssueReportingDisabled(so) {
 		return false
 	}
-	return data.SafeOutputs != nil && issueReportingCreateIssueEnabled(data.SafeOutputs.MissingTool)
+	return so != nil && issueReportingCreateIssueEnabled(so.MissingTool)
 }
 
 func issueReportingCreateIssueEnabled(config *IssueReportingConfig) bool {
 	return config != nil && (config.CreateIssue == nil || !strings.EqualFold(strings.TrimSpace(*config.CreateIssue), "false"))
 }
 
-func conclusionDetectionMayCreateIssue(data *WorkflowData) bool {
-	if conclusionIssueReportingDisabled(data) {
+func conclusionDetectionMayCreateIssue(so *SafeOutputsConfig) bool {
+	if conclusionIssueReportingDisabled(so) {
 		return false
 	}
-	return IsDetectionJobEnabled(data.SafeOutputs) && data.SafeOutputs.ThreatDetection.IsReportAsIssueEnabled()
+	return IsDetectionJobEnabled(so) && so.ThreatDetection.IsReportAsIssueEnabled()
 }
 
 // conclusionMayCreateIssue returns true if at least one conclusion-job mechanism can create or
@@ -487,23 +489,23 @@ func conclusionDetectionMayCreateIssue(data *WorkflowData) bool {
 // reporting (noop.report-as-issue), detection runs, or missing-tool issue reporting. This mirrors the resolved
 // configuration so that disabling every issue-creating path removes issues: write from the
 // compiled conclusion job's permissions.
-func conclusionMayCreateIssue(data *WorkflowData) bool {
-	if conclusionIssueReportingDisabled(data) {
+func conclusionMayCreateIssue(so *SafeOutputsConfig) bool {
+	if conclusionIssueReportingDisabled(so) {
 		return false
 	}
-	if conclusionReportFailedJobsEnabled(data) {
+	if conclusionReportFailedJobsEnabled(so) {
 		return true
 	}
-	if conclusionReportFailureAsIssueEnabled(data) {
+	if conclusionReportFailureAsIssueEnabled(so) {
 		return true
 	}
-	if data.SafeOutputs != nil && data.SafeOutputs.NoOp != nil && isNoOpReportAsIssueEnabled(data.SafeOutputs.NoOp.ReportAsIssue) {
+	if so != nil && so.NoOp != nil && isNoOpReportAsIssueEnabled(so.NoOp.ReportAsIssue) {
 		return true
 	}
-	if conclusionMissingToolCreateIssueEnabled(data) {
+	if conclusionMissingToolCreateIssueEnabled(so) {
 		return true
 	}
-	if conclusionDetectionMayCreateIssue(data) {
+	if conclusionDetectionMayCreateIssue(so) {
 		return true
 	}
 	return false
@@ -532,123 +534,96 @@ func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experime
 	return steps
 }
 
-func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string) []string {
-	mainJobName := string(constants.AgentJobName)
-	steps := buildUsageArtifactCollectionStep(mainJobName)
-	usageEnv := append(buildUsageDetectionEnv(hasDetection), buildUsageRuntimeInvocationEnv(mainJobName))
-	steps = append(steps, buildUsageActivityGenerationStep(false, hasDailyAICGuardrail, reuseJobDurations, pinAction, usageEnv...)...)
-	return append(steps, buildUsageArtifactUploadStep(prefix, false, pinAction)...)
-}
-
-func buildUsageArtifactUploadStep(prefix string, broker bool, pinAction func(string) string) []string {
-	var steps []string
-	usageArtifactUploadAction := pinAction("actions/upload-artifact")
-	usageArtifactUploadWithLines := buildUsageArtifactUploadPathLines(prefix, broker)
-	retryUsageArtifactUploadWithLines := append([]string{}, usageArtifactUploadWithLines...)
-	retryUsageArtifactUploadWithLines = append(retryUsageArtifactUploadWithLines, "          overwrite: true\n")
-	steps = append(steps,
-		"      - name: Upload usage artifact\n",
-		"        id: upload-usage-artifact\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", usageArtifactUploadAction),
-	)
-	steps = append(steps, usageArtifactUploadWithLines...)
-	// The initial upload can fail transiently (e.g. a runner-side DNS blip while
-	// talking to blob storage). A missing usage artifact permanently blocks the
-	// daily AI Credits guardrail for this run, so wait briefly and retry once
-	// before giving up, so a short-lived network hiccup has time to clear.
-	steps = append(steps,
-		"      - name: Wait before retrying usage artifact upload\n",
-		"        if: always() && steps.upload-usage-artifact.outcome == 'failure'\n",
-		"        run: sleep 10\n",
-		"      - name: Retry upload usage artifact\n",
-		"        id: upload-usage-artifact-retry\n",
-		"        if: always() && steps.upload-usage-artifact.outcome == 'failure'\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", usageArtifactUploadAction),
-	)
-	steps = append(steps, retryUsageArtifactUploadWithLines...)
-	return steps
-}
-
-func buildUnifiedSessionArtifactUploadStep(prefix string, pinAction func(string) string) []string {
-	return []string{
-		"      - name: Upload unified agentic session artifact\n",
-		"        if: always() && steps.generate_usage.outputs.uas_path != ''\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", pinAction("actions/upload-artifact")),
-		"        with:\n",
-		fmt.Sprintf("          name: %s%s\n", prefix, constants.UnifiedSessionArtifactName),
-		"          path: ${{ steps.generate_usage.outputs.uas_path }}\n",
-		"          archive: false\n",
-		"          if-no-files-found: error\n",
-		"          overwrite: true\n",
-	}
-}
-
-func buildUsageArtifactUploadPathLines(prefix string, broker bool) []string {
-	lines := []string{
-		"        with:\n",
-		fmt.Sprintf("          name: %susage\n", prefix),
-		"          path: |\n",
-		"            /tmp/gh-aw/usage/aw_session.jsonl\n",
-		"            /tmp/gh-aw/usage/aw_info.json\n",
-		"            /tmp/gh-aw/usage/aw-info.jsonl\n",
-		"            /tmp/gh-aw/usage/agent_usage.json\n",
-		"            /tmp/gh-aw/usage/agent_usage.jsonl\n",
-		"            /tmp/gh-aw/usage/detection_usage.jsonl\n",
-		"            /tmp/gh-aw/usage/evals.jsonl\n",
-		"            /tmp/gh-aw/usage/graders/grader_manifest.json\n",
-		"            /tmp/gh-aw/usage/graders/grader_results.json\n",
-		"            /tmp/gh-aw/usage/github_rate_limits.jsonl\n",
-		"            /tmp/gh-aw/usage/agent/token_usage.jsonl\n",
-		"            /tmp/gh-aw/usage/agent/model-routing.jsonl\n",
-		"            /tmp/gh-aw/usage/agent/host-outcome.json\n",
-		"            /tmp/gh-aw/usage/agent/execution.json\n",
-		"            /tmp/gh-aw/usage/agent/harness_retry.json\n",
-		"            /tmp/gh-aw/usage/agent/durable-session.jsonl\n",
-		"            /tmp/gh-aw/usage/detection/token_usage.jsonl\n",
-		"            /tmp/gh-aw/usage/detection/execution.json\n",
-		"            /tmp/gh-aw/usage/detection/harness_retry.json\n",
-		"            /tmp/gh-aw/usage/detection/detection_result.json\n",
-		"            /tmp/gh-aw/usage/evals/token_usage.jsonl\n",
-		"            /tmp/gh-aw/usage/evals/execution.json\n",
-		"            /tmp/gh-aw/usage/evals/evals_status.json\n",
-		"            /tmp/gh-aw/usage/experiment/state.jsonl\n",
-		"            /tmp/gh-aw/usage/experiment/state.json\n",
-		"            /tmp/gh-aw/usage/experiment/assignments.json\n",
-		"            /tmp/gh-aw/usage/activity/summary.json\n",
-	}
+func buildUsageArtifactUploadStepsForRun(prefix string, broker bool, pinAction func(string) string) []actions.Step {
+	paths := `/tmp/gh-aw/usage/aw_session.jsonl
+/tmp/gh-aw/usage/aw_info.json
+/tmp/gh-aw/usage/aw-info.jsonl
+/tmp/gh-aw/usage/agent_usage.json
+/tmp/gh-aw/usage/agent_usage.jsonl
+/tmp/gh-aw/usage/detection_usage.jsonl
+/tmp/gh-aw/usage/evals.jsonl
+/tmp/gh-aw/usage/graders/grader_manifest.json
+/tmp/gh-aw/usage/graders/grader_results.json
+/tmp/gh-aw/usage/github_rate_limits.jsonl
+/tmp/gh-aw/usage/agent/token_usage.jsonl
+/tmp/gh-aw/usage/agent/model-routing.jsonl
+/tmp/gh-aw/usage/agent/host-outcome.json
+/tmp/gh-aw/usage/agent/execution.json
+/tmp/gh-aw/usage/agent/harness_retry.json
+/tmp/gh-aw/usage/agent/durable-session.jsonl
+/tmp/gh-aw/usage/detection/token_usage.jsonl
+/tmp/gh-aw/usage/detection/execution.json
+/tmp/gh-aw/usage/detection/harness_retry.json
+/tmp/gh-aw/usage/detection/detection_result.json
+/tmp/gh-aw/usage/evals/token_usage.jsonl
+/tmp/gh-aw/usage/evals/execution.json
+/tmp/gh-aw/usage/evals/evals_status.json
+/tmp/gh-aw/usage/experiment/state.jsonl
+/tmp/gh-aw/usage/experiment/state.json
+/tmp/gh-aw/usage/experiment/assignments.json
+/tmp/gh-aw/usage/activity/summary.json
+`
 	if broker {
-		lines = append(lines, "            /tmp/gh-aw/usage/activity/experiment-results.json\n")
+		paths += "/tmp/gh-aw/usage/activity/experiment-results.json\n"
 	}
-	return append(lines, "          if-no-files-found: ignore\n")
-}
-
-func buildUsageRuntimeInvocationEnv(mainJobName string) string {
-	return fmt.Sprintf("          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.%s.outputs.awf_agent_runtime_invocation_id }}\n", mainJobName)
-}
-
-func buildUsageArtifactCollectionStep(mainJobName string) []string {
-	return []string{
-		"      - name: Collect usage artifact files\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		"        env:\n",
-		buildUsageRuntimeInvocationEnv(mainJobName),
-		fmt.Sprintf("        run: bash \"%s/collect_usage_artifact_files.sh\"\n", SetupActionDestinationShell),
+	pin := pinAction("actions/upload-artifact")
+	upload := func(name, id, condition string) actions.ActionStep {
+		step := actions.ActionStep{Uses: pin}
+		step.Name = name
+		step.ID = actions.StepID(id)
+		step.If = actions.Context(condition)
+		step.ContinueOnError = actions.Boolean(true)
+		step.SetWith("name", actions.Literal(prefix+"usage"))
+		step.SetWith("path", actions.Literal(paths))
+		step.SetWith("if-no-files-found", actions.Literal("ignore"))
+		return step
+	}
+	// A transient upload failure would block the daily AI Credits guardrail.
+	const failed = "always() && steps.upload-usage-artifact.outcome == 'failure'"
+	retry := upload("Retry upload usage artifact", "upload-usage-artifact-retry", failed)
+	retry.SetWith("overwrite", actions.Boolean(true))
+	return []actions.Step{
+		upload("Upload usage artifact", "upload-usage-artifact", "always()"),
+		actions.RunStep{StepOptions: actions.StepOptions{Name: "Wait before retrying usage artifact upload", If: actions.Context(failed)}, Run: "sleep 10"},
+		retry,
 	}
 }
 
-func buildUsageDetectionEnv(hasDetection bool) []string {
+func buildUnifiedSessionArtifactUploadStep(prefix string, pinAction func(string) string) actions.ActionStep {
+	step := actions.ActionStep{Uses: pinAction("actions/upload-artifact")}
+	step.Name = "Upload unified agentic session artifact"
+	step.If = actions.Context("always() && steps.generate_usage.outputs.uas_path != ''")
+	step.ContinueOnError = actions.Boolean(true)
+	step.SetWith("name", actions.Literal(prefix+string(constants.UnifiedSessionArtifactName)))
+	step.SetWith("path", actions.Literal("${{ steps.generate_usage.outputs.uas_path }}"))
+	step.SetWith("archive", actions.Boolean(false))
+	step.SetWith("if-no-files-found", actions.Literal("error"))
+	step.SetWith("overwrite", actions.Boolean(true))
+	return step
+}
+
+func buildUsageRuntimeInvocationEnv(mainJobName string) scriptVar {
+	return scriptVar{"GH_AW_AWF_RUNTIME_INVOCATION_ID", "${{ needs." + mainJobName + ".outputs.awf_agent_runtime_invocation_id }}"}
+}
+
+func buildUsageArtifactCollectionStep(mainJobName string) actions.RunStep {
+	step := actions.RunStep{Run: `bash "` + SetupActionDestinationShell + `/collect_usage_artifact_files.sh"`}
+	step.Name = "Collect usage artifact files"
+	step.If = actions.Context("always()")
+	step.ContinueOnError = actions.Boolean(true)
+	runtime := buildUsageRuntimeInvocationEnv(mainJobName)
+	step.SetEnv(runtime.key, actions.Literal(runtime.value))
+	return step
+}
+
+func buildUsageDetectionEnv(hasDetection bool) scriptEnv {
 	if !hasDetection {
 		return nil
 	}
-	return []string{
-		"          GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}\n",
-		"          GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}\n",
-		"          GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}\n",
+	return scriptEnv{
+		{"GH_AW_DETECTION_JOB_RESULT", "${{ needs.detection.result }}"},
+		{"GH_AW_DETECTION_CONCLUSION", "${{ needs.detection.outputs.detection_conclusion }}"},
+		{"GH_AW_DETECTION_REASON", "${{ needs.detection.outputs.detection_reason }}"},
 	}
 }
 
@@ -673,78 +648,62 @@ func buildUsageSafeJobResultsEnv(safeJobNames []string, jobs map[string]*SafeJob
 		fields += ",\"outputs\":{" + strings.Join(outputs, ",") + "}"
 		results = append(results, fmt.Sprintf("%q:{%s}", name, fields))
 	}
-	return fmt.Sprintf("          GH_AW_SAFE_JOB_RESULTS: %q\n", "{"+strings.Join(results, ",")+"}")
+	return "{" + strings.Join(results, ",") + "}"
 }
 
-func buildUsageActivityGenerationStep(hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, extraEnv ...string) []string {
-	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, false, false, pinAction, extraEnv...)
+type usageActivity struct {
+	env                                   scriptEnv
+	admission, daily, reuseJobDurations   bool
+	structuralDiffs, crossRunFingerprints bool
 }
 
-func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations, structuralDiffs, crossRunFingerprints bool, pinAction func(string) string, extraEnv ...string) []string {
-	steps := []string{
-		"      - name: Generate usage activity summary and unified session\n",
-		"        id: generate_usage\n",
-		"        if: " + condition + "\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", pinAction("actions/github-script")),
+func buildUsageActivityGenerationStep(pinAction func(string) string, cfg usageActivity) actions.ActionStep {
+	step := actions.ActionStep{Uses: pinAction("actions/github-script")}
+	step.Name = "Generate usage activity summary and unified session"
+	step.ID = "generate_usage"
+	step.If = actions.Context("always() && steps.clear_azure_broker_evidence.outcome == 'success'")
+	step.ContinueOnError = actions.Boolean(true)
+	if cfg.admission {
+		step.SetEnv("GH_AW_ADMISSION_RESULT", actions.Literal("${{ needs.activation.outputs.admission-result }}"))
+		step.SetEnv("GH_AW_ADMISSION_MAX_AI_CREDITS", actions.Literal("${{ needs.activation.outputs.admission-max-ai-credits }}"))
+		step.SetEnv("GH_AW_ADMISSION_MAX_AI_CREDITS_THREAT_DETECTION", actions.Literal("${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}"))
+		step.SetEnv("GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS", actions.Literal("${{ needs.activation.outputs.admission-max-ai-credits-evals }}"))
 	}
-	var env []string
-	if hasAdmission {
-		env = append(env,
-			"          GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}\n",
-			"          GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}\n",
-			"          GH_AW_ADMISSION_MAX_AI_CREDITS_THREAT_DETECTION: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}\n",
-			"          GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS: ${{ needs.activation.outputs.admission-max-ai-credits-evals }}\n",
-		)
+	for _, entry := range cfg.env {
+		step.SetEnv(entry.key, actions.Literal(entry.value))
 	}
-	env = append(env, extraEnv...)
-	if reuseJobDurations {
-		env = append(env, "          GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}\n")
+	if cfg.reuseJobDurations {
+		step.SetEnv("GH_AW_JOB_DURATIONS", actions.Literal("${{ steps.report_failed_jobs.outputs.job_durations }}"))
 	}
-	if hasDailyAICGuardrail {
-		env = append(env,
-			"          GH_AW_DAILY_AI_CREDITS_GUARDRAIL_STATUS: ${{ needs.activation.outputs.daily_ai_credits_guardrail_status }}\n",
-			"          GH_AW_DAILY_AI_CREDITS_EXCEEDED: ${{ needs.activation.outputs.daily_ai_credits_exceeded }}\n",
-			"          GH_AW_DAILY_AI_CREDITS_TOTAL: ${{ needs.activation.outputs.daily_ai_credits_total }}\n",
-			"          GH_AW_DAILY_AI_CREDITS_ESTIMATED: ${{ needs.activation.outputs.daily_ai_credits_estimated }}\n",
-			"          GH_AW_DAILY_AI_CREDITS_THRESHOLD: ${{ needs.activation.outputs.daily_ai_credits_threshold }}\n",
-		)
+	if cfg.daily {
+		step.SetEnv("GH_AW_DAILY_AI_CREDITS_GUARDRAIL_STATUS", actions.Literal("${{ needs.activation.outputs.daily_ai_credits_guardrail_status }}"))
+		step.SetEnv("GH_AW_DAILY_AI_CREDITS_EXCEEDED", actions.Literal("${{ needs.activation.outputs.daily_ai_credits_exceeded }}"))
+		step.SetEnv("GH_AW_DAILY_AI_CREDITS_TOTAL", actions.Literal("${{ needs.activation.outputs.daily_ai_credits_total }}"))
+		step.SetEnv("GH_AW_DAILY_AI_CREDITS_ESTIMATED", actions.Literal("${{ needs.activation.outputs.daily_ai_credits_estimated }}"))
+		step.SetEnv("GH_AW_DAILY_AI_CREDITS_THRESHOLD", actions.Literal("${{ needs.activation.outputs.daily_ai_credits_threshold }}"))
 	}
-	if structuralDiffs {
-		env = append(env, "          GH_AW_STRUCTURAL_DIFFS_DIRECTORY: ${{ steps.download-structural-diffs.outcome == 'success' && steps.prepare-structural-diff-download.outputs.directory || '' }}\n")
-	}
-	if len(env) > 0 {
-		steps = append(steps, "        env:\n")
-		steps = append(steps, env...)
-	}
-	steps = append(steps,
-		"        with:\n",
-		"          script: |\n",
-		fmt.Sprintf("            const { setupGlobals } = require('%s/setup_globals.cjs');\n", SetupActionDestination),
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		fmt.Sprintf("            const { main } = require('%s/generate_usage_artifacts.cjs');\n", SetupActionDestination),
-	)
-	if structuralDiffs {
+	args := ""
+	if cfg.structuralDiffs {
+		step.SetEnv("GH_AW_STRUCTURAL_DIFFS_DIRECTORY", actions.Literal("${{ steps.download-structural-diffs.outcome == 'success' && steps.prepare-structural-diff-download.outputs.directory || '' }}"))
 		crossRunOption := ""
-		if crossRunFingerprints {
+		if cfg.crossRunFingerprints {
 			crossRunOption = ", crossRunFingerprints: true"
 		}
-		return append(steps, "            await main({ structuralDiffs: { directory: process.env.GH_AW_STRUCTURAL_DIFFS_DIRECTORY"+crossRunOption+" } });\n")
+		args = "{ structuralDiffs: { directory: process.env.GH_AW_STRUCTURAL_DIFFS_DIRECTORY" + crossRunOption + " } }"
 	}
-	steps = append(steps, "            await main();\n")
-	return steps
+	script := workflowyaml.GitHubScriptSetupBody(false) +
+		"const { main } = require('" + SetupActionDestination + "/generate_usage_artifacts.cjs');\nawait main(" + args + ");\n"
+	step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(script)))
+	return step
 }
 
 // isGroupConcurrencyQueueEnabled reports whether compiler-generated concurrency groups
 // should include queue: max. The feature is enabled by default and can be disabled
 // with features.group-concurrency-queue: false.
-func isGroupConcurrencyQueueEnabled(data *WorkflowData) bool {
-	flag := strings.ToLower(strings.TrimSpace(string(constants.GroupConcurrencyQueueFeatureFlag)))
-	if data != nil && data.WorkflowPolicy.Features != nil {
-		for key, value := range data.WorkflowPolicy.Features {
-			if strings.EqualFold(key, flag) {
-				return parseGroupConcurrencyQueueFeatureValue(value)
-			}
+func isGroupConcurrencyQueueEnabled(features map[string]any) bool {
+	for key, value := range features {
+		if strings.EqualFold(key, string(constants.GroupConcurrencyQueueFeatureFlag)) {
+			return parseGroupConcurrencyQueueFeatureValue(value)
 		}
 	}
 	return true

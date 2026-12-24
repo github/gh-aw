@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/github/gh-aw/pkg/dtw"
 )
 
 // Native ports of the reference-trajectory graders in actions/setup/js/trajectory_graders.cjs.
@@ -361,29 +364,16 @@ func nativeTrajRefNdtw(trace map[string]any, _ map[string]any) map[string]any {
 	}
 
 	// Costs are 0/1, so the DTW distance is an exact integer bounded by len(reference)+len(observed).
-	infinity := math.MaxInt
-	previous := make([]int, len(observed)+1)
-	current := make([]int, len(observed)+1)
-	for j := 1; j <= len(observed); j++ {
-		previous[j] = infinity
-	}
-	for i := 1; i <= len(reference); i++ {
-		current[0] = infinity
-		for j := 1; j <= len(observed); j++ {
-			cost := 1
-			if reference[i-1] == observed[j-1] {
-				cost = 0
-			}
-			best := min(previous[j], current[j-1], previous[j-1])
-			if best == infinity {
-				current[j] = infinity
-			} else {
-				current[j] = cost + best
-			}
+	alignment, err := dtw.Distance(context.Background(), reference, observed, func(a, b string) float64 {
+		if a == b {
+			return 0
 		}
-		previous, current = current, previous
+		return 1
+	}, dtw.Options{Normalization: dtw.Raw, MaxCells: nativeMaxTrajectoryItems * nativeMaxTrajectoryItems})
+	if err != nil {
+		return nativeTrajRefUnavailable("unavailable: " + err.Error())
 	}
-	distance := previous[len(observed)]
+	distance := int(alignment.RawCost)
 	value := nativeTrajRefExp(-float64(distance) / float64(len(reference)))
 	return nativeTrajRefValue(math.Min(1, math.Max(0, value)), fmt.Sprintf("referenceStates=%d observedStates=%d dtwDistance=%d", len(reference), len(observed), distance))
 }

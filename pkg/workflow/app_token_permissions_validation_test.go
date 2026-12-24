@@ -439,11 +439,11 @@ func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 		t.Fatalf("expected OTLP token to explicitly scope repository content access, got:\n%s", otlpSteps)
 	}
 
-	sideRepoSteps := maintenance.SideRepoAppTokenMintStepYAML(
+	sideRepoSteps := workflowyaml.SharedSteps(maintenance.SideRepoAppTokenMintSteps(
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"},
 		"owner/repo",
 		nil,
-	)
+	)...)
 	for _, permission := range []string{
 		"permission-actions: read",
 		"permission-contents: write",

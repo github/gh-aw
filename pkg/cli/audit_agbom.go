@@ -102,7 +102,14 @@ type auditAgBOMComponent struct {
 	owner     string
 }
 
-func exportAuditAgBOM(evidence auditAgBOMEvidence, runID int64, now time.Time) ([]byte, error) {
+type auditInventory struct {
+	agent                                              map[string]any
+	graph, partial, runtime, declared, declaredPartial []map[string]any
+	usage                                              map[string][]string
+	hash                                               string
+}
+
+func projectAuditInventory(evidence auditAgBOMEvidence) (*auditInventory, error) {
 	agent := map[string]any{"agent_id": "gh-aw"}
 	if match := auditBOMWorkflowRef.FindStringSubmatch(auditBOMString(evidence.info, "workflowRef", "workflow_ref", "workflowId", "workflow_id")); match != nil {
 		agent["agent_id"] = match[1] + "/" + match[2]
@@ -208,8 +215,16 @@ func exportAuditAgBOM(evidence auditAgBOMEvidence, runID int64, now time.Time) (
 	if err != nil {
 		return nil, err
 	}
+	return &auditInventory{agent: agent, graph: graph, partial: partial, runtime: runtime, declared: inventory, declaredPartial: inventoryPartial, usage: usage, hash: inventoryHash}, nil
+}
+
+func exportAuditAgBOM(evidence auditAgBOMEvidence, runID int64, now time.Time) ([]byte, error) {
+	inventory, err := projectAuditInventory(evidence)
+	if err != nil {
+		return nil, err
+	}
 	evidence.execution["run_id"] = fmtRunID(runID)
-	if len(partial) > 0 {
+	if len(inventory.partial) > 0 {
 		evidence.missing = append(evidence.missing, "required ACS fields unavailable for partial components")
 	}
 	if evidence.execution["lock_sha256"] == nil {
@@ -220,11 +235,11 @@ func exportAuditAgBOM(evidence auditAgBOMEvidence, runID int64, now time.Time) (
 	}
 	slices.Sort(evidence.missing)
 	return bom.ExportAgBOM(map[string]any{
-		"agbom_version": bom.ACSAgBOMVersion, "agent": agent, "components": graph,
+		"agbom_version": bom.ACSAgBOMVersion, "agent": inventory.agent, "components": inventory.graph,
 		"generated_at": now.UTC().Format(time.RFC3339Nano),
 		ghAWAgBOMExtension: map[string]any{
-			"projection_version": 1, "inventory_sha256": inventoryHash, "partial_components": partial,
-			"execution": evidence.execution, "usage": usage, "runtime_observations": runtime,
+			"projection_version": 1, "inventory_sha256": inventory.hash, "partial_components": inventory.partial,
+			"execution": evidence.execution, "usage": inventory.usage, "runtime_observations": inventory.runtime,
 			"inventory_changes": evidence.changes,
 			"completeness":      "incomplete", "missing": slices.Compact(evidence.missing),
 		},

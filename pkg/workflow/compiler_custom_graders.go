@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
-
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -23,12 +21,12 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 	if isWorkQueueParticipant(data) {
 		return nil, errors.New("custom graders require a published conclusion session and are not supported for work-queue participant workflows")
 	}
-	payload, err := graderPayload(&data.Graders, true)
+	payload, err := graderManifestJSON(&data.Graders, true)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize custom graders: %w", err)
 	}
 	source := c.setupSource(data)
-	return agentrun.NewGraderJob(data.DisplayName, source.tag, source.ref, artifactPrefixExprForDownstreamJob(data), escapeGraderJSON(payload)), nil
+	return agentrun.NewGraderJob(data.DisplayName, source.tag, source.ref, artifactPrefixExprForDownstreamJob(data), payload), nil
 }
 
 func (c *compilation) prepareGraderSetup(input *GraderJobInput) setupResult {
@@ -45,9 +43,9 @@ func buildCustomGradersJob(refs actionrefs.References, setup setupResult, input 
 	}, refs.StrictPin)...)
 	run := actions.GitHubScript(refs.StrictPin("actions/github-script"), scriptMain("custom_graders.cjs"))
 	run.Name = "Run isolated custom graders"
-	graderChunks(input.ManifestJSON(), "GH_AW_CUSTOM_GRADER_MANIFEST", func(key, value string) {
-		run.SetEnv(key, actions.Literal(value))
-	})
+	for _, entry := range graderManifestChunks(input.ManifestJSON(), "GH_AW_CUSTOM_GRADER_MANIFEST") {
+		run.SetEnv(entry.key, actions.Literal(entry.value))
+	}
 	upload := actions.ActionStep{Uses: refs.StrictPin("actions/upload-artifact")}
 	upload.Name = "Upload custom grader results"
 	upload.If = actions.Context("always()")

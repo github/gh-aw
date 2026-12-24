@@ -13,6 +13,11 @@ func visitStrings(value any, visit func(string)) {
 	switch v := value.(type) {
 	case string:
 		visit(v)
+	case map[string]string:
+		for key, item := range v {
+			visit(key)
+			visit(item)
+		}
 	case []any:
 		for _, item := range v {
 			visitStrings(item, visit)

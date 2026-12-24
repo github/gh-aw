@@ -3,15 +3,10 @@ package maintenance
 import (
 	"strings"
 
-	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
-
-func indentReportScript(script string) string {
-	return "            " + strings.ReplaceAll(strings.TrimSuffix(script, "\n"), "\n", "\n            ") + "\n"
-}
 
 // activityReportReadScript is the github-script prelude that reads the generated
 // activity report markdown into `reportBody`, returning early when it is unusable.
@@ -44,17 +39,6 @@ const activityReportBodyScript = `const body = [
   reportBody,
 ].join('\n');
 `
-
-// activityReportSaveCacheStep returns the step that saves the activity report logs cache.
-func activityReportSaveCacheStep(resolver actionpins.SHAResolver) string {
-	return `      - name: Save activity report logs cache
-        if: ${{ always() }}
-        uses: ` + actionrefs.CachedPin("actions/cache/save", resolver) + `
-        with:
-          path: ./.cache/gh-aw/activity-report-logs
-          key: ${{ steps.activity_report_logs_cache.outputs.cache-primary-key }}
-`
-}
 
 func (s maintenanceSteps) reportJob(runner, id, operation string, timeout int) maintenanceJob {
 	name := strings.ReplaceAll(id, "_", " ")

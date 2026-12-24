@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -97,7 +96,7 @@ func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, co
 		for _, w := range warnings {
 			compilerJobsLog.Printf("sanitized run: expression in job '%s' step: %s", jobName, w)
 		}
-		pinnedSteps.Append(jobsteps.Authored(actions.AuthoredStep(sanitizedMap)))
+		pinnedSteps.Append(jobsteps.Authored(sanitizedMap))
 	}
 
 	return pinnedSteps, nil

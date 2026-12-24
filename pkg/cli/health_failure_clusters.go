@@ -78,6 +78,9 @@ func healthFailureRecords(runs []WorkflowRun, config HealthConfig) []RunData {
 				pr := ProcessedRun{Run: run, JobDetails: jobs.details}
 				data.FailureSignals = append(data.FailureSignals, failureSignalsForRun(pr)...)
 			}
+			if observations := config.collection.DependencyEvidence[run.DatabaseID]; len(observations) > 0 {
+				data.FailureSignals = append(data.FailureSignals, dependencyEvidenceFailureSignals(observations)...)
+			}
 		}
 		failures = append(failures, data)
 	}

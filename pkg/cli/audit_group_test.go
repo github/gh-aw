@@ -238,13 +238,19 @@ func TestRecordGroupedAuditRunAppendsActionableFindings(t *testing.T) {
 // writeCachedAuditRunFixture writes a cached run_summary.json and matching audit.json
 // for runID under outputDir so that AuditWorkflowRun takes the offline cache path and
 // runs without any network access.
-func writeCachedAuditRunFixture(t *testing.T, outputDir string, runID int64, findings []AuditFinding) {
+func writeCachedAuditRunFixture(t *testing.T, outputDir string, runID int64, findings []AuditFinding, attemptScoped ...bool) {
 	t.Helper()
 	runOutputDir := resolveAuditOutputDir(outputDir, runID)
+	attempt := 0
+	if len(attemptScoped) > 0 && attemptScoped[0] {
+		runOutputDir = filepath.Join(runOutputDir, "attempt-1")
+		attempt = 1
+	}
 	require.NoError(t, os.MkdirAll(runOutputDir, 0755))
 
 	run := WorkflowRun{
 		DatabaseID: runID,
+		Attempt:    attempt,
 		Status:     "completed",
 		Conclusion: "success",
 		LogsPath:   runOutputDir,
