@@ -421,7 +421,7 @@ func TestWorkerWithoutSafeOutputsSkipsOutputJobs(t *testing.T) {
 	compiler := newHostContractCompiler(t, "string", path)
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nProcess work.\n", path)
 	require.NoError(t, err)
-	data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
+	data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice(), GitHub: &GitHubToolConfig{Mode: "remote"}}
 	data.SafeOutputs = nil
 	lock, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)

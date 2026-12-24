@@ -3,13 +3,14 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
-	"slices"
 )
 
 // Only decisions needed across phases survive on the build. Routing is bound
