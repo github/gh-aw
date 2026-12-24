@@ -363,38 +363,45 @@ func routingGenerationHash(data *WorkflowData) string {
 	return data.Document.RoutingFrontmatterHash + ":" + data.Document.BodyHash
 }
 
-func setRoutingCoreEnv(opts *actions.StepOptions, workflowID, generation, engineID, goal string) {
-	opts.SetEnv("GH_AW_ROUTING_WORKFLOW", actions.Literal(workflowID))
-	opts.SetEnv("GH_AW_ROUTING_GENERATION", actions.Literal(generation))
-	opts.SetEnv("GH_AW_ROUTING_ENGINE", actions.Literal(engineID))
-	opts.SetEnv("GH_AW_ROUTING_GOAL", actions.Literal(goal))
+type routingStepInput struct {
+	workflowID, generation, engineID, goal string
+	dynamic, guarded                       bool
+}
+
+func (in routingStepInput) setEnv(opts *actions.StepOptions) {
+	opts.SetEnv("GH_AW_ROUTING_WORKFLOW", actions.Literal(in.workflowID))
+	opts.SetEnv("GH_AW_ROUTING_GENERATION", actions.Literal(in.generation))
+	opts.SetEnv("GH_AW_ROUTING_ENGINE", actions.Literal(in.engineID))
+	opts.SetEnv("GH_AW_ROUTING_GOAL", actions.Literal(in.goal))
+	if in.dynamic {
+		opts.SetEnv("GH_AW_ROUTING_LEVEL", actions.Literal("${{ "+modelRoutingModeDownstream+" }}"))
+	}
 }
 
 const routingEnabledExpr = actions.Literal("${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}")
 const routingTrustedExpr = actions.Literal("${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}")
 
-func (c *compilation) generatePrepareAdaptiveRoutingStep(data *WorkflowData) actions.Step {
-	step := actions.GitHubScript(c.getCachedActionPin("actions/github-script"), `const path = require('node:path');
+func (in routingStepInput) prepare(pin, mode, concurrency string, pr conditions.ConditionNode) actions.Step {
+	step := actions.GitHubScript(pin, `const path = require('node:path');
 const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
 const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
 setupGlobals(core, github, context, exec, io, getOctokit);
 const { main } = require(path.join(actionsDir, 'prepare_routing_history.cjs'));
 await main({ mode: "live" });
 `)
-	setRoutingCoreEnv(&step.StepOptions, data.WorkflowID, routingGenerationHash(data), strings.ToLower(data.Engine.ID), data.Engine.ModelRouting.Goal)
+	in.setEnv(&step.StepOptions)
 	step.Name, step.ID = "Prepare adaptive routing summary", prepareRoutingHistoryStepID
-	if pr := adaptiveRoutingPullRequestPrepareCondition(data); pr != nil {
+	if pr != nil {
 		step.If = actions.Context(RenderCondition(pr))
 	}
-	if isModelRoutingDynamic(data) {
-		step.SetEnv("GH_AW_ROUTING_LEVEL", actions.Literal("${{ "+modelRoutingModeDownstream+" }}"))
+	if in.dynamic {
 		step.SetEnv("GH_AW_ROUTING_DYNAMIC_LEVEL", actions.Literal("true"))
 	} else {
-		step.SetEnv("GH_AW_ROUTING_LEVEL", actions.Literal(data.Engine.ModelRouting.Mode))
+		step.SetEnv("GH_AW_ROUTING_LEVEL", actions.Literal(mode))
 	}
-	step.SetEnv("GH_AW_ROUTING_CONCURRENCY_MODE", actions.Literal(adaptiveRoutingConcurrencyMode(data)))
+	step.SetEnv("GH_AW_ROUTING_CONCURRENCY_MODE", actions.Literal(concurrency))
 	step.SetEnv("GH_AW_ROUTING_SUMMARY_FILE", actions.Literal("${{ runner.temp }}/awf-adaptive-routing-summary.json"))
-	if isModelRoutingRuntimeGuarded(data) {
+	if in.guarded {
 		step.SetEnv("GH_AW_ROUTING_ENABLED", routingEnabledExpr)
 	}
 	return step
@@ -450,10 +457,15 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	} else if setup.hasRef {
 		setup.cleanup = generateRecordJobResultStep()
 	}
+	input := routingStepInput{
+		workflowID: data.WorkflowID, generation: routingGenerationHash(data), engineID: strings.ToLower(data.Engine.ID),
+		goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(data), guarded: isModelRoutingRuntimeGuarded(data),
+	}
+	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
 	history := routingHistoryInput{
-		verifyPR: shouldVerifyPullRequestRoutingTrust(data), guarded: isModelRoutingRuntimeGuarded(data),
+		verifyPR: verifyPR, guarded: input.guarded,
 		artifact: artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
-		env:      c.routingHistoryEnv(data),
+		env:      input.historyEnv(verifyPR, subagentModelDeclarations(data, input.engineID, false, c.settings.actionCache)),
 	}
 	return jobs.AddJob(buildPushRoutingHistoryJob(c.references().generated, setup, history, c.formatFrameworkJobRunsOn(data), RenderCondition(jobCond)))
 }
@@ -527,25 +539,20 @@ func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetu
 	return slots
 }
 
-func (c *compilation) routingHistoryEnv(data *WorkflowData) actions.StepOptions {
-	engineID := strings.ToLower(data.Engine.ID)
+func (in routingStepInput) historyEnv(verifyPR bool, models string) actions.StepOptions {
 	var env actions.StepOptions
 	env.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
-	setRoutingCoreEnv(&env, data.WorkflowID, routingGenerationHash(data), engineID, data.Engine.ModelRouting.Goal)
-	// A level chosen at run time keeps its own records; otherwise levels share them.
-	if isModelRoutingDynamic(data) {
-		env.SetEnv("GH_AW_ROUTING_LEVEL", actions.Literal("${{ "+modelRoutingModeDownstream+" }}"))
-	}
-	if isModelRoutingRuntimeGuarded(data) {
+	in.setEnv(&env)
+	if in.guarded {
 		env.SetEnv("GH_AW_ROUTING_ENABLED", routingEnabledExpr)
 	}
 	env.SetEnv("GH_AW_ROUTING_EXPLORE_ALLOWED", actions.Literal("${{ needs."+string(constants.AgentJobName)+".outputs.adaptive_routing_explore_allowed }}"))
 	env.SetEnv("GH_AW_ROUTING_EXPLORE_REASON", actions.Literal("${{ needs."+string(constants.AgentJobName)+".outputs.adaptive_routing_explore_reason }}"))
-	if shouldVerifyPullRequestRoutingTrust(data) {
+	if verifyPR {
 		env.SetEnv("GH_AW_ROUTING_PR_TRUSTED", routingTrustedExpr)
 	}
 	env.SetEnv("GH_AW_ROUTING_SESSION_FILE", actions.Literal(path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl")))
-	if models := subagentModelDeclarations(data, engineID, false, c.settings.actionCache); models != "" {
+	if models != "" {
 		env.SetEnv("GH_AW_INFO_SUB_AGENT_MODELS", actions.Literal(models))
 	}
 	return env

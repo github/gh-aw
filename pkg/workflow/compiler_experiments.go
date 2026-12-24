@@ -63,6 +63,10 @@ func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
 	return experiments.ParseMetricOutcomeReference(metric)
 }
 
+type experimentSource struct {
+	workflowID, prefix, version string
+}
+
 // generateExperimentSteps creates the steps that pick and upload A/B experiment variants.
 //
 // When storage is "cache" (legacy) the steps are:
@@ -78,15 +82,13 @@ func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
 //     empty state when the branch/file does not yet exist)
 //  2. Pick variants              – same as cache mode
 //  3. Upload experiment artifact – same as cache mode (NO cache save; a separate push job commits state)
-func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
-	cfg := data.Experiments
+func generateExperimentSteps(refs actionrefs.References, cfg experiments.Config, source experimentSource) []actions.Step {
 	if len(cfg.Experiments) == 0 {
 		return nil
 	}
 	storage := cfg.EffectiveStorage()
 	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(cfg.Experiments), sliceutil.SortedKeys(cfg.Experiments), storage)
-	id := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
-	refs := c.references().generated
+	id := SanitizeWorkflowIDForCacheKey(source.workflowID)
 	pin := refs.Pin("actions/github-script")
 	var steps []actions.Step
 	key := "experiments-" + id + "-"
@@ -104,20 +106,20 @@ func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step
 		restore := activationScript(pin, "Restore experiment state from git", "restore-experiment-state", "load_experiment_state_from_repo.cjs", "")
 		restore.SetEnv("GH_AW_EXPERIMENT_STATE_FILE", actions.Literal(experimentStateFile))
 		restore.SetEnv("GH_AW_EXPERIMENT_STATE_DIR", actions.Literal(experimentsCacheDir))
-		restore.SetEnv("GH_AW_EXPERIMENT_BRANCH", actions.Literal(experimentsBranchName(data.WorkflowID)))
+		restore.SetEnv("GH_AW_EXPERIMENT_BRANCH", actions.Literal(experimentsBranchName(source.workflowID)))
 		steps = append(steps, restore)
 	}
-	if usesExperimentsBroker(data) {
+	if storage == experiments.StorageBroker && !cfg.DryRunSuppressed {
 		pick := runnerTempScriptStep(pin, "const { assign } = require('"+SetupActionDestination+"/experiments_broker.cjs');\nawait assign({core});\n")
 		pick.Name, pick.ID = "Pick experiment variants", "pick-experiment"
-		setExperimentBrokerEnv(&pick.StepOptions, cfg, data.WorkflowID, artifactPrefixExprForActivationJob(data))
+		setExperimentBrokerEnv(&pick.StepOptions, cfg, source.workflowID, source.prefix)
 		steps = append(steps, pick)
 	} else {
 		pick := activationScript(pin, "Pick experiment variants", "pick-experiment", "pick_experiment.cjs", "")
 		pick.SetEnv("GH_AW_EXPERIMENT_SPEC", actions.Literal(buildExperimentSpecJSON(cfg.Experiments)))
 		pick.SetEnv("GH_AW_EXPERIMENT_STATE_FILE", actions.Literal(experimentStateFile))
 		pick.SetEnv("GH_AW_EXPERIMENT_STATE_DIR", actions.Literal(experimentsCacheDir))
-		pick.SetEnv("GH_AW_HARNESS_VERSION", actions.Literal(experimentHarnessVersion(data.Document)))
+		pick.SetEnv("GH_AW_HARNESS_VERSION", actions.Literal(source.version))
 		steps = append(steps, pick)
 	}
 	if storage == experiments.StorageCache && !cfg.DryRunSuppressed {
@@ -129,7 +131,7 @@ func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step
 	}
 	upload := actions.ActionStep{Uses: refs.StrictPin("actions/upload-artifact")}
 	upload.Name, upload.If = "Upload experiment artifact", actions.Context("always()")
-	upload.SetWith("name", actions.Literal(experimentArtifactUploadName(data, id)))
+	upload.SetWith("name", actions.Literal(experimentArtifactUploadName(source.prefix, id)))
 	upload.SetWith("path", actions.Literal(experimentsCacheDir))
 	upload.SetWith("if-no-files-found", actions.Literal("ignore"))
 	upload.SetWith("retention-days", actions.Number(30))
@@ -275,9 +277,9 @@ func RewriteActivationOutputsToLocalStepOutputs(s string, experiments map[string
 // uniquely identifies the producing workflow (e.g. "smokecopilot-experiment").
 // An empty sanitizedID falls back to the base name for defensive compatibility; in practice
 // the compiler always sets a non-empty WorkflowID before this function is called.
-func experimentArtifactUploadName(data *WorkflowData, sanitizedID string) string {
-	if hasWorkflowCallTrigger(data.Triggers.YAML) {
-		return artifactPrefixExprForActivationJob(data) + constants.ExperimentArtifactName.String()
+func experimentArtifactUploadName(prefix, sanitizedID string) string {
+	if prefix != "" {
+		return prefix + constants.ExperimentArtifactName.String()
 	}
 	if sanitizedID == "" {
 		return constants.ExperimentArtifactName.String()
@@ -293,14 +295,7 @@ func experimentArtifactUploadName(data *WorkflowData, sanitizedID string) string
 // An empty sanitizedID falls back to the base name for defensive compatibility; in practice
 // the compiler always sets a non-empty WorkflowID before this function is called.
 func experimentArtifactDownloadName(data *WorkflowData) string {
-	if hasWorkflowCallTrigger(data.Triggers.YAML) {
-		return artifactPrefixExprForDownstreamJob(data) + constants.ExperimentArtifactName.String()
-	}
-	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
-	if sanitizedID == "" {
-		return constants.ExperimentArtifactName.String()
-	}
-	return sanitizedID + "-" + constants.ExperimentArtifactName.String()
+	return experimentArtifactUploadName(artifactPrefixExprForDownstreamJob(data), SanitizeWorkflowIDForCacheKey(data.WorkflowID))
 }
 
 // usageExperimentArtifactName returns the experiment artifact name the conclusion job downloads

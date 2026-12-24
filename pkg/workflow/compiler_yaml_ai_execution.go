@@ -627,7 +627,11 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		result.insert(yaml, "routing-conversation", generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(data)))
 	}
 	if c.adaptiveRoutingActive(data) {
-		result.insert(yaml, prepareRoutingHistoryStepID, c.generatePrepareAdaptiveRoutingStep(data))
+		input := routingStepInput{
+			workflowID: data.WorkflowID, generation: routingGenerationHash(data), engineID: strings.ToLower(data.Engine.ID),
+			goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(data), guarded: isModelRoutingRuntimeGuarded(data),
+		}
+		result.insert(yaml, prepareRoutingHistoryStepID, input.prepare(c.getCachedActionPin("actions/github-script"), data.Engine.ModelRouting.Mode, adaptiveRoutingConcurrencyMode(data), adaptiveRoutingPullRequestPrepareCondition(data)))
 	}
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,

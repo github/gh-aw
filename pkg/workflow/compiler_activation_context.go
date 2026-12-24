@@ -192,7 +192,10 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 // variants are available both to the aw_info step (which resolves an engine.model that
 // references an experiment) and to the prompt substitute_placeholders step later in the job.
 func (c *compilation) addActivationExperimentSteps(ctx *activationJobBuildContext) {
-	experimentSteps := c.generateExperimentSteps(ctx.data)
+	data := ctx.data
+	experimentSteps := generateExperimentSteps(c.references().generated, data.Experiments, experimentSource{
+		workflowID: data.WorkflowID, prefix: artifactPrefixExprForActivationJob(data), version: experimentHarnessVersion(data.Document),
+	})
 	if len(experimentSteps) == 0 {
 		return
 	}

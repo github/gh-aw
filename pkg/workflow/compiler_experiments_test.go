@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/nodejs"
@@ -79,6 +80,15 @@ func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
 }
 
 // ── generateExperimentSteps ───────────────────────────────────────────────
+
+func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
+	ctx := &activationJobBuildContext{data: data}
+	c.addActivationExperimentSteps(ctx)
+	if len(ctx.stepSlots) == 0 {
+		return nil
+	}
+	return ctx.stepSlots[0].Steps
+}
 
 func TestGenerateExperimentSteps_Empty(t *testing.T) {
 	c := withTestJobs(&Compiler{})
