@@ -3,6 +3,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -58,12 +59,8 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 }
 
 func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement stateJobPlacement, decisionsData DecisionsInput, evidence evalsEvidence, detection bool) *Job {
-	body, request := buildEvalsJobSteps(refs, evidence, decisionsData)
-	if len(request.Steps) > 0 {
-		request.Before += len(setup.steps)
-		setup.slots = append(setup.slots, request)
-	}
-	steps := append(setup.steps, body...)
+	steps := append(setup.steps, generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")...)
+	setup.slots = append(setup.slots, generatedAt(len(steps), buildEvalsJobSteps(refs, evidence, decisionsData)...))
 	slots := setup.finish(refs, steps)
 	hasEvals := len(decisionsData.Questions()) > 0
 	// Determine job dependencies.
@@ -105,9 +102,9 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 		Outputs: map[string]string{
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
-		steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
-		setup: setup.requirements,
 	}
+	setup.steps, setup.stepSlots = steps, slots
+	job.addSetup(setup.setupResult)
 	if !hasEvals {
 		// Two Decisions requests time out after two minutes each. Bound the new
 		// judge-only job without changing existing workflow evals timeouts.
@@ -145,7 +142,7 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 	steps := setup.steps
 	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
 	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download evals artifact", evalsArtifactName, evalsStateDir, refs.StrictPin("actions/download-artifact"))))
-	steps = append(steps, buildPushEvalsStateScript(refs, branch)...)
+	setup.slots = append(setup.slots, generatedAt(len(steps), buildPushEvalsStateScript(refs, branch)))
 
 	evalsFinished := BuildNotEquals(
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.EvalsJobName)),
@@ -165,9 +162,9 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 		If:          RenderCondition(jobCondition),
 		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
-		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)}),
-		setup:       setup.requirements,
 	}
+	setup.stepSlots = setup.finish(refs, steps)
+	job.addSetup(setup.setupResult)
 
 	return job
 }
@@ -175,25 +172,11 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 // buildPushEvalsStateScript builds the step that pushes evals.jsonl to the evals state
 // branch. push_evals_state.cjs skips not-evaluated input (evals_status.json) before the
 // generic state writer runs, so the branch keeps answer history only.
-func buildPushEvalsStateScript(refs actionrefs.References, branch string) []string {
-	return []string{
-		"      - name: Push evals results to git\n",
-		"        id: push_evals_state\n",
-		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")),
-		"        env:\n",
-		"          GH_TOKEN: ${{ github.token }}\n",
-		"          GITHUB_RUN_ID: ${{ github.run_id }}\n",
-		"          GITHUB_SERVER_URL: ${{ github.server_url }}\n",
-		fmt.Sprintf("          GH_AW_STATE_DIR: %s\n", evalsStateDir),
-		fmt.Sprintf("          GH_AW_STATE_BRANCH: %s\n", branch),
-		fmt.Sprintf("          GH_AW_STATE_FILES: %s\n", constants.EvalsResultFilename),
-		"          GH_AW_STATE_LABEL: evals results\n",
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('" + SetupActionDestination + "/push_evals_state.cjs');\n",
-		"            await main();\n",
-	}
+func buildPushEvalsStateScript(refs actionrefs.References, branch string) actions.Step {
+	step := statePushScript(refs, "Push evals results to git", "push_evals_state", "push_evals_state.cjs")
+	step.SetEnv("GH_AW_STATE_DIR", actions.Literal(evalsStateDir))
+	step.SetEnv("GH_AW_STATE_BRANCH", actions.Literal(branch))
+	step.SetEnv("GH_AW_STATE_FILES", actions.Literal(constants.EvalsResultFilename))
+	step.SetEnv("GH_AW_STATE_LABEL", actions.Literal("evals results"))
+	return step
 }

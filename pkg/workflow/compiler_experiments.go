@@ -14,7 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -79,150 +79,74 @@ func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
 //     empty state when the branch/file does not yet exist)
 //  2. Pick variants              – same as cache mode
 //  3. Upload experiment artifact – same as cache mode (NO cache save; a separate push job commits state)
-func (c *compilation) generateExperimentSteps(data *WorkflowData) []string {
-	if len(data.Experiments.Experiments) == 0 {
+func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
+	cfg := data.Experiments
+	if len(cfg.Experiments) == 0 {
 		return nil
 	}
-
-	storage := data.Experiments.EffectiveStorage()
-	experimentNames := sliceutil.SortedKeys(data.Experiments.Experiments)
-	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(experimentNames), experimentNames, storage)
-
-	if storage == experiments.StorageBroker {
-		if data.Experiments.DryRunSuppressed {
-			steps := []string{initializeBrokerExperimentStateStep(nil)}
-			steps = append(steps, c.generatePickExperimentStep(data)...)
-			return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
-		}
-		return c.generateBrokerExperimentSteps(data)
-	}
-	if storage == experiments.StorageCache {
-		return c.generateExperimentCacheSteps(data)
-	}
-	// Default: repo storage.
-	return c.generateExperimentRepoSteps(data)
-}
-
-// generateExperimentCacheSteps generates the experiment steps using GitHub Actions cache for persistence.
-func (c *compilation) generateExperimentCacheSteps(data *WorkflowData) []string {
-	// Use the literal sanitized workflow ID in the cache key so it is correct in the
-	// activation job, which does not have GH_AW_WORKFLOW_ID_SANITIZED in its environment.
-	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
-	cacheKey := fmt.Sprintf("experiments-%s-${{ github.run_id }}", sanitizedID)
-	restoreKey := fmt.Sprintf("experiments-%s-", sanitizedID)
-
-	var steps []string
-
-	// ── Step 1: Restore experiment cache ──────────────────────────────────────
-	steps = append(steps,
-		"      - name: Restore experiment state\n",
-		"        id: restore-experiment-cache\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/restore")),
-		"        with:\n",
-		fmt.Sprintf("          key: %s\n", cacheKey),
-		fmt.Sprintf("          restore-keys: %s\n", restoreKey),
-		fmt.Sprintf("          path: %s\n", experimentsCacheDir),
-	)
-
-	steps = append(steps, c.generatePickExperimentStep(data)...)
-
-	// ── Step 3: Save experiment cache ─────────────────────────────────────────
-	if !data.Experiments.DryRunSuppressed {
-		steps = append(steps,
-			"      - name: Save experiment state\n",
-			"        if: always()\n",
-			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/save")),
-			"        with:\n",
-			fmt.Sprintf("          key: %s\n", cacheKey),
-			fmt.Sprintf("          path: %s\n", experimentsCacheDir),
-		)
-	}
-
-	steps = append(steps, c.generateExperimentArtifactUploadStep(data, sanitizedID)...)
-	return steps
-}
-
-// generateExperimentRepoSteps generates the experiment steps using a git branch for durable persistence.
-// The activation job restores state via the GitHub API (read-only); a separate push_experiments_state
-// job commits and pushes the updated state after the activation job succeeds.
-func (c *compilation) generateExperimentRepoSteps(data *WorkflowData) []string {
-	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
-	branchName := experimentsBranchName(data.WorkflowID)
-
-	var steps []string
-
-	// ── Step 1: Restore experiment state from git branch ─────────────────────
-	steps = append(steps,
-		"      - name: Restore experiment state from git\n",
-		"        id: restore-experiment-state\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
-		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_DIR: %s\n", experimentsCacheDir),
-		fmt.Sprintf("          GH_AW_EXPERIMENT_BRANCH: %s\n", branchName),
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('"+SetupActionDestination+"/load_experiment_state_from_repo.cjs');\n",
-		"            await main();\n",
-	)
-
-	steps = append(steps, c.generatePickExperimentStep(data)...)
-	steps = append(steps, c.generateExperimentArtifactUploadStep(data, sanitizedID)...)
-	return steps
-}
-
-// generatePickExperimentStep generates the "Pick experiment variants" step shared by both storage modes.
-func (c *compilation) generatePickExperimentStep(data *WorkflowData) []string {
-	specJSON := buildExperimentSpecJSON(data.Experiments.Experiments)
-	harnessVersion := experimentHarnessVersion(data)
-	return []string{
-		"      - name: Pick experiment variants\n",
-		"        id: pick-experiment\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_EXPERIMENT_SPEC: '%s'\n", strings.ReplaceAll(specJSON, "'", "''")),
-		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
-		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_DIR: %s\n", experimentsCacheDir),
-		fmt.Sprintf("          GH_AW_HARNESS_VERSION: %s\n", harnessVersion),
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('" + SetupActionDestination + "/pick_experiment.cjs');\n",
-		"            await main();\n",
-	}
-}
-
-func experimentHarnessVersion(data *WorkflowData) string {
-	switch {
-	case data.Document.FrontmatterHash == "" && data.Document.BodyHash == "":
-		return "unknown"
-	case data.Document.FrontmatterHash == "":
-		return data.Document.BodyHash
-	case data.Document.BodyHash == "":
-		return data.Document.FrontmatterHash
+	storage := cfg.EffectiveStorage()
+	experimentsLog.Printf("Generating experiment steps for %d experiment(s): %v (storage=%s)", len(cfg.Experiments), sliceutil.SortedKeys(cfg.Experiments), storage)
+	id := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
+	refs := c.references().generated
+	pin := refs.Pin("actions/github-script")
+	var steps []actions.Step
+	key := "experiments-" + id + "-"
+	switch storage {
+	case experiments.StorageBroker:
+		steps = append(steps, initializeBrokerExperimentStateStep(actions.StepOptions{}))
+	case experiments.StorageCache:
+		restore := actions.ActionStep{Uses: refs.StrictPin("actions/cache/restore")}
+		restore.Name, restore.ID = "Restore experiment state", "restore-experiment-cache"
+		restore.SetWith("key", actions.Literal(key+"${{ github.run_id }}"))
+		restore.SetWith("restore-keys", actions.Literal(key))
+		restore.SetWith("path", actions.Literal(experimentsCacheDir))
+		steps = append(steps, restore)
 	default:
-		return data.Document.FrontmatterHash + ":" + data.Document.BodyHash
+		restore := activationScript(pin, "Restore experiment state from git", "restore-experiment-state", "load_experiment_state_from_repo.cjs", "")
+		restore.SetEnv("GH_AW_EXPERIMENT_STATE_FILE", actions.Literal(experimentStateFile))
+		restore.SetEnv("GH_AW_EXPERIMENT_STATE_DIR", actions.Literal(experimentsCacheDir))
+		restore.SetEnv("GH_AW_EXPERIMENT_BRANCH", actions.Literal(experimentsBranchName(data.WorkflowID)))
+		steps = append(steps, restore)
 	}
+	if usesExperimentsBroker(data) {
+		pick := runnerTempScriptStep(pin, "const { assign } = require('"+SetupActionDestination+"/experiments_broker.cjs');\nawait assign({core});\n")
+		pick.Name, pick.ID = "Pick experiment variants", "pick-experiment"
+		setExperimentBrokerEnv(&pick.StepOptions, cfg, data.WorkflowID, artifactPrefixExprForActivationJob(data))
+		steps = append(steps, pick)
+	} else {
+		pick := activationScript(pin, "Pick experiment variants", "pick-experiment", "pick_experiment.cjs", "")
+		pick.SetEnv("GH_AW_EXPERIMENT_SPEC", actions.Literal(buildExperimentSpecJSON(cfg.Experiments)))
+		pick.SetEnv("GH_AW_EXPERIMENT_STATE_FILE", actions.Literal(experimentStateFile))
+		pick.SetEnv("GH_AW_EXPERIMENT_STATE_DIR", actions.Literal(experimentsCacheDir))
+		pick.SetEnv("GH_AW_HARNESS_VERSION", actions.Literal(experimentHarnessVersion(data.Document)))
+		steps = append(steps, pick)
+	}
+	if storage == experiments.StorageCache && !cfg.DryRunSuppressed {
+		save := actions.ActionStep{Uses: refs.StrictPin("actions/cache/save")}
+		save.Name, save.If = "Save experiment state", actions.Literal("always()")
+		save.SetWith("key", actions.Literal(key+"${{ github.run_id }}"))
+		save.SetWith("path", actions.Literal(experimentsCacheDir))
+		steps = append(steps, save)
+	}
+	upload := actions.ActionStep{Uses: refs.StrictPin("actions/upload-artifact")}
+	upload.Name, upload.If = "Upload experiment artifact", actions.Literal("always()")
+	upload.SetWith("name", actions.Literal(experimentArtifactUploadName(data, id)))
+	upload.SetWith("path", actions.Literal(experimentsCacheDir))
+	upload.SetWith("if-no-files-found", actions.Literal("ignore"))
+	upload.SetWith("retention-days", actions.Number(30))
+	return append(steps, upload)
 }
 
-// generateExperimentArtifactUploadStep generates the artifact upload step shared by both storage modes.
-func (c *compilation) generateExperimentArtifactUploadStep(data *WorkflowData, sanitizedID string) []string {
-	// For workflow_call the artifact prefix expression is prepended at runtime.
-	// For regular workflows the sanitized workflow ID is used as a prefix so the
-	// artifact name uniquely identifies which workflow produced it.
-	experimentArtifactName := experimentArtifactUploadName(data, sanitizedID)
-	return []string{
-		"      - name: Upload experiment artifact\n",
-		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
-		"        with:\n",
-		fmt.Sprintf("          name: %s\n", experimentArtifactName),
-		fmt.Sprintf("          path: %s\n", experimentsCacheDir),
-		"          if-no-files-found: ignore\n",
-		"          retention-days: 30\n",
+func experimentHarnessVersion(doc WorkflowDocument) string {
+	switch {
+	case doc.FrontmatterHash == "" && doc.BodyHash == "":
+		return "unknown"
+	case doc.FrontmatterHash == "":
+		return doc.BodyHash
+	case doc.BodyHash == "":
+		return doc.FrontmatterHash
+	default:
+		return doc.FrontmatterHash + ":" + doc.BodyHash
 	}
 }
 
@@ -423,37 +347,24 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, artifact, branch string) *Job {
 	steps := setup.steps
 	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download experiment artifact", artifact, experimentsCacheDir, refs.StrictPin("actions/download-artifact"))))
-	steps = append(steps, buildPushExperimentsStateScriptStep(refs, branch))
-	return &Job{
+	setup.slots = append(setup.slots, generatedAt(len(steps), buildPushExperimentsStateScriptStep(refs, branch)))
+	job := &Job{
 		Name:        pushExperimentsStateJobName,
 		RunsOn:      runsOn,
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)}),
-		setup:       setup.requirements,
 	}
+	setup.stepSlots = setup.finish(refs, steps)
+	job.addSetup(setup.setupResult)
+	return job
 }
 
-func buildPushExperimentsStateScriptStep(refs actionrefs.References, branchName string) string {
-	var pushStep strings.Builder
-	pushStep.WriteString("      - name: Push experiment state to git\n")
-	pushStep.WriteString("        id: push_experiments_state\n")
-	pushStep.WriteString("        if: always()\n")
-	pushStep.WriteString("        uses: " + refs.Pin("actions/github-script") + "\n")
-	pushStep.WriteString("        env:\n")
-	pushStep.WriteString("          GH_TOKEN: ${{ github.token }}\n")
-	pushStep.WriteString("          GITHUB_RUN_ID: ${{ github.run_id }}\n")
-	pushStep.WriteString("          GITHUB_SERVER_URL: ${{ github.server_url }}\n")
-	pushStep.WriteString("          GH_AW_EXPERIMENT_STATE_DIR: " + experimentsCacheDir + "\n")
-	pushStep.WriteString("          GH_AW_EXPERIMENT_BRANCH: " + branchName + "\n")
-	pushStep.WriteString("        with:\n")
-	pushStep.WriteString("          script: |\n")
-	pushStep.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
-	pushStep.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	pushStep.WriteString("            const { main } = require('" + SetupActionDestination + "/push_experiment_state.cjs');\n")
-	pushStep.WriteString("            await main();\n")
-	return pushStep.String()
+func buildPushExperimentsStateScriptStep(refs actionrefs.References, branch string) actions.Step {
+	step := statePushScript(refs, "Push experiment state to git", "push_experiments_state", "push_experiment_state.cjs")
+	step.SetEnv("GH_AW_EXPERIMENT_STATE_DIR", actions.Literal(experimentsCacheDir))
+	step.SetEnv("GH_AW_EXPERIMENT_BRANCH", actions.Literal(branch))
+	return step
 }
 
 func pushExperimentsStateJobCondition() string {

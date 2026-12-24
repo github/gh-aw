@@ -197,7 +197,7 @@ func (c *compilation) addActivationExperimentSteps(ctx *activationJobBuildContex
 		return
 	}
 	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(ctx.data.Experiments.Experiments))
-	ctx.steps = append(ctx.steps, experimentSteps...)
+	ctx.addGenerated(experimentSteps...)
 }
 
 // addActivationExperimentOutputs exposes the selected experiment variants as activation job

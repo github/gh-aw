@@ -238,10 +238,10 @@ func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 			Experiments: map[string]*ExperimentConfig{"variant": {Variants: []string{"a", "b"}}},
 		},
 	}
-	normal := strings.Join(compiler.generateExperimentSteps(data), "")
+	normal := renderedSharedSteps(compiler.generateExperimentSteps(data))
 	assert.Contains(t, normal, "actions/cache/save@")
 	compiler.settings.dryRun = true
-	steps := strings.Join(compiler.generateExperimentSteps(compiler.dryRunWorkflowData(data)), "")
+	steps := renderedSharedSteps(compiler.generateExperimentSteps(compiler.dryRunWorkflowData(data)))
 	assert.Contains(t, steps, "actions/cache/restore@")
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "actions/upload-artifact@")

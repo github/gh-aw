@@ -349,9 +349,15 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 }
 
 func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *actioncache.ActionCache) {
+	if models := subagentModelDeclarations(data, engineID, inActivation, cache); models != "" {
+		yaml.WriteString(formatYAMLEnv("          ", "GH_AW_INFO_SUB_AGENT_MODELS", models))
+	}
+}
+
+func subagentModelDeclarations(data *WorkflowData, engineID string, inActivation bool, cache *actioncache.ActionCache) string {
 	routing := builtinEnginePolicies[engineID].routing
 	if len(data.SubAgentModels) == 0 || routing.defaultProvider == "" {
-		return
+		return ""
 	}
 	declarations := make([]map[string]any, 0, len(data.SubAgentModels))
 	provider := copilotRoutingNamespace
@@ -396,7 +402,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode sub-agent model declarations: %v", err))
 	}
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_INFO_SUB_AGENT_MODELS", string(encoded)))
+	return string(encoded)
 }
 
 // stripSubagentProviderPrefix removes a `<provider>/` prefix that names the engine's provider,

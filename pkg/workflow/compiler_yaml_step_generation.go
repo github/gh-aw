@@ -204,13 +204,6 @@ func (c *compilation) prepareSetup(setup setupStep, checkout []actions.Step) set
 	}
 }
 
-func appendStepEnv(lines, env []string) []string {
-	if len(env) == 0 {
-		return lines
-	}
-	return append(append(lines, "        env:\n"), env...)
-}
-
 type setupStep struct {
 	jobName                                    string
 	telemetry                                  observability.Resolved

@@ -626,9 +626,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if isModelRoutingEnabled(data) {
 		result.insert(yaml, "routing-conversation", generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(data)))
 	}
-	result.routingStart = yaml.Len()
-	c.generatePrepareAdaptiveRoutingStep(yaml, data)
-	result.routingEnd = yaml.Len()
+	if c.adaptiveRoutingActive(data) {
+		result.insert(yaml, prepareRoutingHistoryStepID, c.generatePrepareAdaptiveRoutingStep(data))
+	}
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar

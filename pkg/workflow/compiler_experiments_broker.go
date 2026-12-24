@@ -4,13 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
@@ -21,52 +20,28 @@ func usesExperimentsBroker(data *WorkflowData) bool {
 	return data != nil && len(data.Experiments.Experiments) > 0 && data.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.Experiments.DryRunSuppressed
 }
 
-func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {
-	spec := buildExperimentSpecJSON(data.Experiments.Experiments)
+func setExperimentBrokerEnv(step *actions.StepOptions, cfg experiments.Config, workflowID, invocationID string) {
 	if invocationID == "" {
 		invocationID = "default"
 	}
-	brokerURL := "${{ secrets.GH_AW_EXPERIMENTS_BROKER_URL }}"
-	if data.Experiments.BrokerURL != "" {
-		brokerURL = "'" + strings.ReplaceAll(data.Experiments.BrokerURL, "'", "''") + "'"
+	url := cfg.BrokerURL
+	if url == "" {
+		url = "${{ secrets.GH_AW_EXPERIMENTS_BROKER_URL }}"
 	}
-	return []string{
-		fmt.Sprintf("          GH_AW_EXPERIMENT_SPEC: '%s'\n", strings.ReplaceAll(spec, "'", "''")),
-		fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID),
-		"          GH_AW_WORKFLOW_REF: ${{ job.workflow_ref || github.workflow_ref }}\n",
-		fmt.Sprintf("          GH_AW_EXPERIMENT_INVOCATION_ID: %s\n", invocationID),
-		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_DIR: %s\n", experimentsCacheDir),
-		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
-		"          GH_AW_BROKER_EXPERIMENTS_URL: " + brokerURL + "\n",
-	}
+	step.SetEnv("GH_AW_EXPERIMENT_SPEC", actions.Literal(buildExperimentSpecJSON(cfg.Experiments)))
+	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal(workflowID))
+	step.SetEnv("GH_AW_WORKFLOW_REF", actions.Literal("${{ job.workflow_ref || github.workflow_ref }}"))
+	step.SetEnv("GH_AW_EXPERIMENT_INVOCATION_ID", actions.Literal(invocationID))
+	step.SetEnv("GH_AW_EXPERIMENT_STATE_DIR", actions.Literal(experimentsCacheDir))
+	step.SetEnv("GH_AW_EXPERIMENT_STATE_FILE", actions.Literal(experimentStateFile))
+	step.SetEnv("GH_AW_BROKER_EXPERIMENTS_URL", actions.Literal(url))
 }
 
-func (c *compilation) generateBrokerExperimentSteps(data *WorkflowData) []string {
-	steps := []string{
-		initializeBrokerExperimentStateStep(nil),
-		"      - name: Pick experiment variants\n",
-		"        id: pick-experiment\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-	}
-	steps = appendStepEnv(steps, experimentBrokerEnv(data, artifactPrefixExprForActivationJob(data)))
-	steps = append(steps,
-		"        with:\n",
-		"          script: |\n",
-		"            const { assign } = require('"+SetupActionDestination+"/experiments_broker.cjs');\n",
-		"            await assign({core});\n",
-	)
-	return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
+func initializeBrokerExperimentStateStep(opts actions.StepOptions) actions.RunStep {
+	opts.Name = "Initialize ephemeral experiment files"
+	return actions.RunStep{StepOptions: opts, Run: "mkdir -p " + experimentsCacheDir + "\nrm -f " + experimentsCacheDir + "/assignments.json " + experimentsCacheDir + "/state.json " + experimentStateFile + "\n"}
 }
 
-func initializeBrokerExperimentStateStep(env []string) string {
-	return strings.Join(appendStepEnv([]string{"      - name: Initialize ephemeral experiment files\n"}, env), "") +
-		"        run: |\n" +
-		"          mkdir -p " + experimentsCacheDir + "\n" +
-		"          rm -f " + experimentsCacheDir + "/assignments.json " + experimentsCacheDir + "/state.json " + experimentStateFile + "\n"
-}
-
-// Reporting runs after usage collection, including when the agent fails, but never
-// grants the agent or custom grader code access to the broker's OIDC credentials.
 func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowData) error {
 	if !usesExperimentsBroker(data) {
 		return nil
@@ -88,14 +63,25 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	// runner.temp is available in step contexts, not the job environment.
 	keys := []string{"HOME", "TMPDIR", "TMP", "TEMP"}
 	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", keys)
-	setup = buildReportExperimentsSteps(c.references().generated, data, setup, keys)
+	prefix := artifactPrefixExprForDownstreamJob(data)
+	refs := c.references().generated
+	report := runnerTempScriptStep(refs.StrictPin("actions/github-script"), "const { report } = require('"+SetupActionDestination+"/experiments_broker.cjs');\nawait report({core});\n")
+	report.Name = "Report experiment results"
+	var env actions.StepOptions
+	for _, key := range keys {
+		env.SetEnv(key, actions.Literal("${{ runner.temp }}"))
+		report.SetEnv(key, actions.Literal("${{ runner.temp }}"))
+	}
+	setExperimentBrokerEnv(&report.StepOptions, data.Experiments, data.WorkflowID, prefix)
+	steps := buildReportExperimentsSteps(refs, experimentArtifactDownloadName(data), prefix, env, report)
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
 	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, env))
 }
 
 func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string, env map[string]string) *Job {
 	perms := permissions.NewContentsRead()
 	perms.Set(PermissionIdToken, PermissionWrite)
-	return &Job{
+	job := &Job{
 		Name:                      string(constants.ReportExperimentsJobName),
 		RunsOn:                    runsOn,
 		Needs:                     needs,
@@ -103,64 +89,35 @@ func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string,
 		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
-		steps:                     jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
-		setup:                     setup.requirements,
 		experimentsBrokerReporter: true,
 	}
+	job.addSetup(setup)
+	return job
 }
 
-func buildReportExperimentsSteps(refs actionrefs.References, data *WorkflowData, setup setupResult, keys []string) setupResult {
-	var env []string
-	var downloadEnv actions.StepOptions
-	for _, key := range keys {
-		env = append(env, "          "+key+": ${{ runner.temp }}\n")
-		downloadEnv.SetEnv(key, actions.Literal("${{ runner.temp }}"))
-	}
-	steps := append(setup.steps, initializeBrokerExperimentStateStep(env),
-		"      - name: Initialize experiment usage files\n",
-	)
-	steps = appendStepEnv(steps, env)
-	steps = append(steps,
-		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
-	)
+func buildReportExperimentsSteps(refs actionrefs.References, artifact, prefix string, downloadEnv actions.StepOptions, report actions.ActionStep) []actions.Step {
+	usage := actions.RunStep{StepOptions: downloadEnv, Run: "rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json"}
+	usage.Name = "Initialize experiment usage files"
+	steps := []actions.Step{initializeBrokerExperimentStateStep(downloadEnv), usage}
 	downloads := buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
-		ArtifactName:    experimentArtifactDownloadName(data),
+		ArtifactName:    artifact,
 		DownloadPath:    experimentsCacheDir,
 		StepName:        "Download experiment assignments",
 		ContinueOnError: new(false),
 	}, refs.StrictPin, downloadEnv)
 	downloads = append(downloads, buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
-		ArtifactName:    artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
+		ArtifactName:    prefix + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download experiment usage results",
 		ContinueOnError: new(false),
 	}, refs.StrictPin, downloadEnv)...)
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), downloads...))
-	setup.steps = append(steps, buildReportExperimentsScriptStep(refs, data, env)...)
-	return setup
+	report.SetEnv("GH_AW_EXPERIMENT_RESULTS_FILE", actions.Literal("/tmp/gh-aw/usage/activity/experiment-results.json"))
+	report.SetEnv("GH_AW_EXPERIMENT_METADATA_FILE", actions.Literal("/tmp/gh-aw/usage/aw_info.json"))
+	report.SetEnv("GH_AW_EXPERIMENT_AGENT_RESULT", actions.Literal("${{ needs.agent.result }}"))
+	steps = append(steps, downloads...)
+	return append(steps, report)
 }
 
-func buildReportExperimentsScriptStep(refs actionrefs.References, data *WorkflowData, env []string) []string {
-	steps := []string{
-		"      - name: Report experiment results\n",
-		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/github-script")),
-	}
-	steps = appendStepEnv(steps, env)
-	steps = append(steps, experimentBrokerEnv(data, artifactPrefixExprForDownstreamJob(data))...)
-	return append(steps,
-		"          GH_AW_EXPERIMENT_RESULTS_FILE: /tmp/gh-aw/usage/activity/experiment-results.json\n",
-		"          GH_AW_EXPERIMENT_METADATA_FILE: /tmp/gh-aw/usage/aw_info.json\n",
-		"          GH_AW_EXPERIMENT_AGENT_RESULT: ${{ needs.agent.result }}\n",
-		"        with:\n",
-		"          script: |\n",
-		"            const { report } = require('"+SetupActionDestination+"/experiments_broker.cjs');\n",
-		"            await report({core});\n",
-	)
-}
-
-// Job-level overrides take effect before any action or interpreter starts. A
-// minimal setup config alone cannot isolate BASH_ENV/NODE_OPTIONS inherited from
-// authored or imported workflow-level env.
 func brokerReportJobEnv(data *WorkflowData) (map[string]string, error) {
 	var workflow struct {
 		Env map[string]any `yaml:"env"`

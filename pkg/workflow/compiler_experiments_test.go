@@ -96,7 +96,7 @@ func TestGenerateExperimentSteps_Generated(t *testing.T) {
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
 
-	joined := strings.Join(steps, "")
+	joined := renderedSharedSteps(steps)
 	// Repo storage: restore via GitHub API, no cache save step.
 	assert.Contains(t, joined, "Restore experiment state from git", "should include git restore step for repo storage")
 	assert.Contains(t, joined, "load_experiment_state_from_repo.cjs", "should reference load helper for repo storage")
@@ -122,7 +122,7 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
 
-	joined := strings.Join(steps, "")
+	joined := renderedSharedSteps(steps)
 	// Cache storage: classic actions/cache restore and save.
 	assert.Contains(t, joined, "Restore experiment state", "should include cache restore step")
 	assert.NotContains(t, joined, "load_experiment_state_from_repo.cjs", "cache storage should not reference git load helper")
@@ -148,16 +148,16 @@ func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 		Experiments: cfg,
 	}
 	steps := c.generateExperimentSteps(data)
-	joined := strings.Join(steps, "")
-	assert.Contains(t, joined, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, "emit both forms as sorted, full configs")
-	assert.Contains(t, joined, "GH_AW_HARNESS_VERSION: frontmatter-hash:body-hash", "assignment should use the compiled workflow hashes")
+	joined := renderedSharedSteps(steps)
+	assert.Contains(t, joined, `{\"format\":{\"variants\":[\"text\",\"json\"],\"weight\":[70,30]},\"style\":{\"variants\":[\"concise\",\"detailed\"]}}`, "emit both forms as sorted, full configs")
+	assert.Contains(t, joined, `GH_AW_HARNESS_VERSION: "frontmatter-hash:body-hash"`, "assignment should use the compiled workflow hashes")
 }
 
 func TestExperimentHarnessVersionUsesAvailableCompiledHashes(t *testing.T) {
-	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}}))
-	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash"}}))
-	assert.Equal(t, "body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{BodyHash: "body-hash"}}))
-	assert.Equal(t, "unknown", experimentHarnessVersion(&WorkflowData{}))
+	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}))
+	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(WorkflowDocument{FrontmatterHash: "frontmatter-hash"}))
+	assert.Equal(t, "body-hash", experimentHarnessVersion(WorkflowDocument{BodyHash: "body-hash"}))
+	assert.Equal(t, "unknown", experimentHarnessVersion(WorkflowDocument{}))
 }
 
 func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
@@ -166,10 +166,13 @@ func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
 		Experiments: testExperiment("variant", "Bob's choice", "Alice's choice"),
 	}
 	steps := c.generateExperimentSteps(data)
-	joined := strings.Join(steps, "")
-	// Single quotes in JSON string values must be doubled for YAML single-quoted scalar.
-	assert.Contains(t, joined, "Bob''s", "single quotes in variant values must be escaped as '' in YAML")
-	assert.Contains(t, joined, "Alice''s", "single quotes in variant values must be escaped as '' in YAML")
+	joined := renderedSharedSteps(steps)
+	var decoded []struct {
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(joined), &decoded))
+	require.Len(t, decoded, 3)
+	assert.JSONEq(t, `{"variant":{"variants":["Bob's choice","Alice's choice"]}}`, decoded[1].Env["GH_AW_EXPERIMENT_SPEC"])
 }
 
 func TestExperimentExpressionMappings(t *testing.T) {
@@ -553,11 +556,11 @@ func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 		}},
 	}
 	steps := c.generateExperimentSteps(data)
-	joined := strings.Join(steps, "")
+	joined := renderedSharedSteps(steps)
 	// The spec should embed the full config object.
-	assert.Contains(t, joined, `"variants"`, "spec should include variants key")
-	assert.Contains(t, joined, `"weight"`, "spec should include weight key")
-	assert.Contains(t, joined, `"start_date"`, "spec should include start_date key")
+	assert.Contains(t, joined, `\"variants\"`, "spec should include variants key")
+	assert.Contains(t, joined, `\"weight\"`, "spec should include weight key")
+	assert.Contains(t, joined, `\"start_date\"`, "spec should include start_date key")
 }
 
 // ── experimentsBranchName ─────────────────────────────────────────────────

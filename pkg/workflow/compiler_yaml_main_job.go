@@ -44,12 +44,11 @@ type preparedAgent struct {
 }
 
 type agentResult struct {
-	installedVersion         string
-	insertions               []agentInsertion
-	storage                  storageRequirements
-	data                     *WorkflowData
-	checkouts                []detectionCheckout
-	routingStart, routingEnd int
+	installedVersion string
+	insertions       []agentInsertion
+	storage          storageRequirements
+	data             *WorkflowData
+	checkouts        []detectionCheckout
 }
 
 type agentInsertion struct {
@@ -86,18 +85,11 @@ func (result *agentResult) insert(yaml *strings.Builder, name string, step actio
 	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
 }
 
-func (result *agentResult) position(start, offset int) jobsteps.TokenPosition {
-	if result.routingEnd > result.routingStart && offset >= result.routingStart {
-		return jobsteps.TokenPosition{Fragment: start + 1, Offset: offset - result.routingStart}
-	}
-	return jobsteps.TokenPosition{Fragment: start, Offset: offset}
-}
-
 func (result *agentResult) stepSlots(start int) []jobsteps.Slot {
 	var slots []jobsteps.Slot
 	for _, insertion := range result.insertions {
-		at := result.position(start, insertion.offset)
-		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset, Steps: insertion.generated})
+
+		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: start, Offset: insertion.offset, Steps: insertion.generated})
 	}
 	return slots
 }
