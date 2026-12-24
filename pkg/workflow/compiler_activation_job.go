@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -13,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"

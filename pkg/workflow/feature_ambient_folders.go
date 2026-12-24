@@ -1,12 +1,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 )
 

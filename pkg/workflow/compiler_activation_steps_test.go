@@ -684,6 +684,16 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 }
 
 func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
+	t.Run("keeps author text in one environment value", func(t *testing.T) {
+		const name = "Report: \"ready\" #2\n  run: not a step"
+		ctx := newActivationStepsTestContext(&WorkflowData{DisplayName: name})
+		step, err := ctx.statusCommentStep("actions/github-script@v9")
+		require.NoError(t, err)
+		steps := testSteps(t, renderedSharedStep(step))
+		require.Len(t, steps, 1)
+		assert.Equal(t, map[string]any{"GH_AW_WORKFLOW_NAME": name}, steps[0]["env"])
+	})
+
 	t.Run("adds serialized messages env with message value", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{

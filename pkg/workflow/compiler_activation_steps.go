@@ -3,15 +3,15 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"path"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // compiler_activation_steps contains activation job step generation helpers.
@@ -191,7 +191,7 @@ func (ctx *activationJobBuildContext) versionCheckStep(pin, version string) acti
 	step.If = ctx.quotaCondition()
 	step.SetEnv("GH_AW_COMPILED_VERSION", actions.Literal(version))
 	step.SetEnv("GH_AW_HAS_SAFE_OUTPUTS", actions.Literal(strconv.FormatBool(ctx.data.SafeOutputs != nil)))
-	step.SetEnv("GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE", actions.Literal(*activationBlockedVersionReportAsIssueValue(ctx)))
+	step.SetEnv("GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE", actions.Literal(activationBlockedVersionReportAsIssueValue(ctx)))
 	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(ctx.data.DisplayName))
 	return step
 }
@@ -212,17 +212,14 @@ func frontmatterSkillStepName(skill string, stepNumber int) string {
 	return "Install frontmatter skill: " + identifier
 }
 
-func (refs jobActionRefs) activationSkillInstallSteps(ctx *activationJobBuildContext) ([]actions.Step, error) {
-	skillRefs := ctx.data.Skills.References
-	if len(skillRefs) == 0 {
-		return nil, nil
-	}
+func (ctx *activationJobBuildContext) skillPrerequisites(pin string, skillRefs []skills.Reference) ([]actions.Step, error) {
 	var steps []actions.Step
-	pin := refs.Pin("actions/github-script")
+	var upgradeConditions []string
 	conditions := make(map[int]*skills.Condition)
 	for i, ref := range skillRefs {
 		if ref.Enabled != nil {
 			conditions[i+1] = ref.Enabled
+			upgradeConditions = append(upgradeConditions, fmt.Sprintf("steps.resolve-skills.outputs.skill_%d == 'true'", i+1))
 		}
 	}
 	if len(conditions) > 0 {
@@ -240,27 +237,30 @@ func (refs jobActionRefs) activationSkillInstallSteps(ctx *activationJobBuildCon
 		}
 		steps = append(steps, step)
 	}
+	upgrade := actions.RunStep{Run: fmt.Sprintf("bash \"${RUNNER_TEMP}/gh-aw/actions/ensure_gh_cli_min_version.sh\" \"%s\"", constants.GhSkillsMinVersion)}
+	upgrade.Name = "Upgrade gh CLI for frontmatter skills"
+	if len(upgradeConditions) == len(skillRefs) {
+		upgrade.If = actions.Context(strings.Join(upgradeConditions, " || "))
+	}
+	return append(steps, upgrade), nil
+}
+
+func (refs jobActionRefs) activationSkillInstallSteps(ctx *activationJobBuildContext) ([]actions.Step, error) {
+	skillRefs := ctx.data.Skills.References
+	if len(skillRefs) == 0 {
+		return nil, nil
+	}
+	pin := refs.Pin("actions/github-script")
+	steps, err := ctx.skillPrerequisites(pin, skillRefs)
+	if err != nil {
+		return nil, err
+	}
 	engineID := resolveActivationEngineID(ctx.data)
 	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	skillInstallAgentName := ""
 	if engine, err := ctx.inputs.engineRegistry.GetEngine(strings.ToLower(ctx.inputs.engineRuntimeID(engineID))); err == nil {
 		skillInstallAgentName = engine.GetGHSkillAgentName()
 	}
-
-	var upgradeConditions []string
-	for i, ref := range skillRefs {
-		if ref.Enabled == nil {
-			upgradeConditions = nil
-			break
-		}
-		upgradeConditions = append(upgradeConditions, fmt.Sprintf("steps.resolve-skills.outputs.skill_%d == 'true'", i+1))
-	}
-	upgrade := actions.RunStep{Run: fmt.Sprintf("bash \"${RUNNER_TEMP}/gh-aw/actions/ensure_gh_cli_min_version.sh\" \"%s\"", constants.GhSkillsMinVersion)}
-	upgrade.Name = "Upgrade gh CLI for frontmatter skills"
-	if len(upgradeConditions) > 0 {
-		upgrade.If = actions.Context(strings.Join(upgradeConditions, " || "))
-	}
-	steps = append(steps, upgrade)
 	fallback := resolveActivationToken(ctx.data)
 	for i, ref := range skillRefs {
 		n := i + 1

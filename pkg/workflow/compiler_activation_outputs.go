@@ -3,15 +3,15 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/goccy/go-yaml"
 )
 
@@ -146,7 +146,6 @@ func (c *compilation) configureActivationNeedsAndCondition(ctx *activationJobBui
 
 const activationContentSlot = "activation-content"
 
-// addActivationArtifactUploadStep appends the activation artifact upload step for downstream jobs.
 func (ctx *activationJobBuildContext) addArtifactSteps(refs jobActionRefs, useSamples bool) {
 	data := ctx.data
 	base := ctx.inputs.engineConfigBaseDir(resolveActivationEngineID(data))
@@ -179,7 +178,15 @@ func (ctx *activationJobBuildContext) addArtifactSteps(refs jobActionRefs, useSa
 	if isWorkQueueEnabled(data) {
 		paths = append(paths, constants.WorkQueueSnapshotPath)
 	}
-	paths = append(paths, "/tmp/gh-aw/models.json", "/tmp/gh-aw/aw-prompts/prompt.txt", "/tmp/gh-aw/aw-prompts/system.txt", "/tmp/gh-aw/aw-prompts/user.txt", "/tmp/gh-aw/aw-prompts/prompt-template.txt", "/tmp/gh-aw/aw-prompts/prompt-import-tree.json", "/tmp/gh-aw/aw-prompts/prompt-literal-values.json")
+	paths = append(paths,
+		"/tmp/gh-aw/models.json",
+		"/tmp/gh-aw/aw-prompts/prompt.txt",
+		"/tmp/gh-aw/aw-prompts/system.txt",
+		"/tmp/gh-aw/aw-prompts/user.txt",
+		"/tmp/gh-aw/aw-prompts/prompt-template.txt",
+		"/tmp/gh-aw/aw-prompts/prompt-import-tree.json",
+		"/tmp/gh-aw/aw-prompts/prompt-literal-values.json",
+	)
 	if lazy {
 		paths = append(paths, "/tmp/gh-aw/system-prompt-handoff")
 	}
@@ -295,7 +302,6 @@ func workQueueRequiresAssignment(data *WorkflowData) bool {
 	return data != nil && data.EffectiveTools().WorkQueue.RequiresAssignment()
 }
 
-// addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.
 func (c *compilation) buildActivationEnvironment(ctx *activationJobBuildContext) string {
 	if ctx.data.Triggers.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")

@@ -247,8 +247,9 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	}
 
 	job.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}))
-	cleanup := c.buildReactionCleanupSteps(&job.appTokens, data)
-	job.steps.Append(jobsteps.LegacyText(cleanup.steps, &jobsteps.Legacy{Slots: cleanup.stepSlots}))
+	for _, step := range c.jobRefs().buildReactionCleanupSteps(&job.appTokens, data) {
+		job.steps.Append(jobsteps.Generated(step, nil))
+	}
 	return job, nil
 }
 

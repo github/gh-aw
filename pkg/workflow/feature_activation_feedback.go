@@ -6,7 +6,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -102,27 +101,28 @@ func withReactionCleanupCondition(data *WorkflowData, condition conditions.Condi
 	return BuildOr(condition, BuildAnd(BuildFunctionCall("always"), hasReaction))
 }
 
-func (c *compilation) buildReactionCleanupSteps(appTokens *appTokenOrigins, data *WorkflowData) preparedJobSteps {
+func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
 	if !reactionCleanupEnabled(data) {
-		return preparedJobSteps{}
+		return nil
 	}
+	const condition = "always() && needs.activation.outputs.reaction_id != ''"
 	var mint []actions.Step
 
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		permissions := tokenperms.New()
 		addReactionCleanupPermissions(data, permissions)
-		mint = c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
+		mint = refs.buildGitHubAppTokenMintStepForJob(appTokens,
 			"conclusion", app, permissions, "",
 			"",
 			"Generate GitHub App token for reaction cleanup", "activation-app-token",
-			"always() && needs.activation.outputs.reaction_id != ''",
+			condition,
 		)
 	}
-	step := activationScript(c.getCachedActionPin("actions/github-script"), "Remove trigger reaction on completion", "remove-trigger-reaction", "add_reaction.cjs", resolveActivationToken(data))
-	step.If = actions.Context("always() && needs.activation.outputs.reaction_id != ''")
+	step := activationScript(refs.Pin("actions/github-script"), "Remove trigger reaction on completion", "remove-trigger-reaction", "add_reaction.cjs", resolveActivationToken(data))
+	step.If = actions.Context(condition)
 	step.SetEnv("GH_AW_REACTION", actions.Literal(data.Triggers.ActivationFeedback.Reaction.Type))
 	step.SetEnv("GH_AW_REMOVE_REACTION_ID", actions.Context("needs.activation.outputs.reaction_id"))
-	return preparedJobSteps{stepSlots: []jobsteps.Slot{{Steps: append(mint, step)}}}
+	return append(mint, step)
 }
 
 func resolveCentralizedEventFeedback(wd *WorkflowData, eventName string) (reaction string, statusComment bool) {

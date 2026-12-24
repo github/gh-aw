@@ -186,7 +186,7 @@ func TestBuildActivationSteeringIssueAttribution(t *testing.T) {
 	assert.Contains(t, step, `GH_AW_WORKFLOW_ID: "steering-test"`)
 	assert.Contains(t, step, `GH_AW_TRACKER_ID: "tracker-123"`)
 	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE: "owner/repo/steering.md@main"`)
-	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/owner/repo/blob/main/steering.md"`)
+	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/owner/repo/blob/main/steering.md`)
 	assert.Contains(t, step, "GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}")
 	assert.Contains(t, step, "GH_AW_ENGINE_MODEL: ${{ steps.generate_aw_info.outputs.model }}")
 	assert.Contains(t, step, `GH_AW_ENGINE_VERSION: "1.0.0"`)
