@@ -69,11 +69,6 @@ func (c *resolver) buildInitialWorkflowData(
 			concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
 		}
 	}
-	if err := wrapModelPolicyError(engineSetup.modelDiagnostics.Policy); err != nil {
-		return nil, err
-	}
-	c.emitModelPolicyWarnings(engineSetup.modelDiagnostics.Warnings)
-
 	// The external capability hook must see the authored tools and sandbox,
 	// before connector, memory and job defaults are installed.
 	resolvedSandbox.DockerImagePullPolicy = r.pullPolicy

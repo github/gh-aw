@@ -157,6 +157,10 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err != nil {
 		return err
 	}
+	if err := wrapModelPolicyError(r.engine.modelDiagnostics.Policy); err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
+	c.emitModelPolicyWarnings(r.engine.modelDiagnostics.Warnings)
 	fm, imports := ctx.frontmatter.Frontmatter, r.engine.importsResult
 	r.jobs, err = resolveJobSettings(&c.report, fm, imports)
 	if err != nil {
