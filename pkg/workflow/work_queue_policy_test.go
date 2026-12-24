@@ -9,12 +9,21 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/require"
 )
 
 func workQueueObserverSlice() workqueueslice.Resolved {
 	return workqueueslice.FromConfig(workqueueslice.Config{Enabled: true}, workqueueslice.ParseFacts{})
+}
+
+func (c *compilation) testWorkQueuePolicyEnv(data *WorkflowData) map[string]string {
+	env := map[string]string{}
+	for _, entry := range workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON) {
+		env[entry.Key] = entry.Value
+	}
+	return env
 }
 
 func decodeWorkQueue(frontmatter, tools map[string]any) (workqueueslice.Resolved, error) {
@@ -148,8 +157,8 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	steps, err := compiler.buildSafeOutputsUserProvidedSteps(observer)
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(steps, ""), "echo ordinary")
-	require.Contains(t, strings.Join(compiler.workQueuePolicyEnvironment(observer), ""), `GH_AW_WORK_QUEUE_ROLE: "observer"`)
-	require.NotContains(t, strings.Join(compiler.workQueuePolicyEnvironment(observer), ""), "GH_AW_WORK_QUEUE_POLICY")
+	require.Equal(t, "observer", compiler.testWorkQueuePolicyEnv(observer)["GH_AW_WORK_QUEUE_ROLE"])
+	require.NotContains(t, compiler.testWorkQueuePolicyEnv(observer), "GH_AW_WORK_QUEUE_POLICY")
 	for _, env := range []map[string]string{compiler.buildMainJobEnv(observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
 		require.Equal(t, `"observer"`, env["GH_AW_WORK_QUEUE_ROLE"])
 	}
@@ -178,7 +187,7 @@ func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
 	require.Equal(t, []string{"work_queue_read", "work_queue_claim_finish"}, workQueueMCPToolNames(data))
 	steps, err := newJobBuilderCompiler().buildWorkQueueControlProcessingStep(data)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(steps, ""), `GH_AW_WORK_QUEUE_ALLOW_SUBMIT: "false"`)
+	require.Contains(t, renderedSharedStep(steps), `GH_AW_WORK_QUEUE_ALLOW_SUBMIT: "false"`)
 	for _, format := range []string{"json", "toml"} {
 		var output strings.Builder
 		renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: format, IncludeCopilotFields: true})
@@ -190,7 +199,7 @@ func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
 	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, config)
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Contains(t, workQueueMCPToolNames(data), "work_queue_submit")
-	require.NotContains(t, strings.Join(newJobBuilderCompiler().workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
+	require.NotContains(t, newJobBuilderCompiler().testWorkQueuePolicyEnv(data), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
 }
 
 func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
@@ -223,7 +232,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(data)
 	require.NoError(t, err)
-	step := strings.Join(controlSteps, "")
+	step := renderedSharedStep(controlSteps)
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_CONTROL_CONFIG")
 	require.Contains(t, step, `await main("controls", { requireAssignment: true });`)
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_TOKEN: ")
@@ -234,18 +243,20 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	setup := &Job{}
 	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engines, setup, data, ""))
 	require.NotContains(t, strings.Join(setup.stepFragments(), ""), "work_queue_finish")
-	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("worker.md"), data, "")
+	handler, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
-	all := strings.Join(testPrepared(handler), "")
+	job := &Job{steps: jobsteps.LegacyText(handler.steps, &jobsteps.Legacy{Slots: handler.slots})}
+	all := strings.Join(job.stepFragments(), "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
 	require.Contains(t, all, "id: work_queue_finish")
 	require.Contains(t, all, `await main("finish", { requireAssignment: true });`)
-	intentEnv := "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl"
-	require.Equal(t, 2, strings.Count(all, intentEnv))
+	require.Equal(t, 2, strings.Count(all, "GH_AW_WORK_QUEUE_FINISH_INTENT:"))
 	manager := all[strings.Index(all, "id: process_safe_outputs"):strings.Index(all, "- name: Finish work queue claim")]
-	require.Contains(t, manager, intentEnv, "Process Safe Outputs authorizes a Claim against the finish intent the finish step commits")
-	require.Equal(t, 2, strings.Count(all, "GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl"))
-	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", outputs["work_queue_outcome"])
+	require.Contains(t, manager, "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl", "Process Safe Outputs authorizes a Claim against the finish intent the finish step commits")
+	require.Contains(t, all, `GH_AW_WORK_QUEUE_FINISH_INTENT: "/tmp/gh-aw/work-queue.finish.jsonl"`)
+	require.Contains(t, manager, "GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl")
+	require.Contains(t, all, `GH_AW_WORK_QUEUE_EFFECTS: "/tmp/gh-aw/work-queue.effects.jsonl"`)
+	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", handler.outputs["work_queue_outcome"])
 
 	dispatcher := &WorkflowData{
 		Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()},
@@ -256,8 +267,8 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NoError(t, validateWorkQueueConfiguration(dispatcher))
 	controlSteps, err = compiler.buildWorkQueueControlProcessingStep(dispatcher)
 	require.NoError(t, err)
-	step = strings.Join(controlSteps, "")
-	require.Contains(t, step, `await main("controls");`+"\n")
+	step = renderedSharedStep(controlSteps)
+	require.Contains(t, step, `await main("controls");`)
 	// The worker-launch credential is its own variable, never part of the control config.
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN: ${{ secrets.LAUNCH_TOKEN }}\n")
 	require.Equal(t, 1, strings.Count(step, "secrets.LAUNCH_TOKEN"))

@@ -186,7 +186,7 @@ func TestReactionCleanupDoesNotExpandSafeOutputAppToken(t *testing.T) {
 	}
 	c := newJobBuilderCompiler()
 	assert.Contains(t, computeConclusionJobPermissions(data).RenderToYAML(), "discussions: write")
-	setup := strings.Join(c.buildConclusionSetupSteps(new(appTokenOrigins), c.engines, data, c.bindConnectorRoutes(data)).steps, "")
+	setup := strings.Join(c.buildConclusionSetupSteps(new(appTokenOrigins), c.engines, data, c.bindConnectorRoutes(data)).stepFragments(), "")
 	assert.NotContains(t, setup, "permission-discussions:")
 	cleanup := strings.Join(testPrepared(c.buildReactionCleanupSteps(new(appTokenOrigins), data)), "")
 	assert.Contains(t, cleanup, "github-token: ${{ secrets.GITHUB_TOKEN }}")

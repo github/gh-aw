@@ -9,23 +9,11 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
-func writeSharedStep(b *strings.Builder, step actions.Step) {
-	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
-	if err != nil {
-		panic("BUG: invalid shared workflow step: " + err.Error())
-	}
-	text, err := actions.RenderStep(step, fields)
-	if err != nil {
-		panic("BUG: cannot render shared workflow step: " + err.Error())
-	}
-	b.WriteString(text)
-	b.WriteByte('\n')
-}
-
 func SharedSteps(steps ...actions.Step) string {
 	var b strings.Builder
 	for _, step := range steps {
 		writeSharedStep(&b, step)
+		b.WriteByte('\n')
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -43,33 +31,41 @@ func WriteConditionalActionsCheckoutStep(b *strings.Builder, actionMode actionre
 }
 
 func WriteActionsFolderCheckoutStep(b *strings.Builder, resolver actionpins.SHAResolver) {
-	b.WriteString(`      - name: Checkout actions folder
-        uses: ` + actionrefs.CachedPin("actions/checkout", resolver) + `
-        with:
-          sparse-checkout: |
-            actions
-          clean: false
-          persist-credentials: false
-
-`)
+	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/checkout", resolver)}
+	step.Name = "Checkout actions folder"
+	step.SetWith("sparse-checkout", actions.Literal("actions\n"))
+	step.SetWith("clean", actions.Boolean(false))
+	step.SetWith("persist-credentials", actions.Boolean(false))
+	writeSharedStep(b, step)
+	b.WriteByte('\n')
 }
 
 func WriteRepositoryCheckoutStep(b *strings.Builder, resolver actionpins.SHAResolver) {
-	b.WriteString(`      - name: Checkout repository
-        uses: ` + actionrefs.CachedPin("actions/checkout", resolver) + `
-        with:
-          persist-credentials: false
-
-`)
+	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/checkout", resolver)}
+	step.Name = "Checkout repository"
+	step.SetWith("persist-credentials", actions.Boolean(false))
+	writeSharedStep(b, step)
+	b.WriteByte('\n')
 }
 
 func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
-	b.WriteString(`      - name: Setup Scripts
-        uses: ` + setupActionRef + `
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
+	step := actions.ActionStep{Uses: setupActionRef}
+	step.Name = "Setup Scripts"
+	step.SetWith("destination", actions.Literal("${{ runner.temp }}/gh-aw/actions"))
+	writeSharedStep(b, step)
+	b.WriteByte('\n')
+}
 
-`)
+func writeSharedStep(b *strings.Builder, step actions.Step) {
+	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
+	if err != nil {
+		panic("BUG: invalid shared workflow step: " + err.Error())
+	}
+	text, err := actions.RenderStep(step, fields)
+	if err != nil {
+		panic("BUG: cannot render shared workflow step: " + err.Error())
+	}
+	b.WriteString(text)
 }
 
 func ScatterSeed(identifier, repoSlug string, actionMode actionrefs.ActionMode) string {

@@ -149,9 +149,12 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Custom frontmatter jobs run as independent GitHub Actions jobs that
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
-		scaffold := []string{generateGHESHostConfigurationStep(container)}
+		host := generateGHESHostConfigurationStep(container)
+		result.stepSlots = []jobsteps.Slot{{Before: len(result.steps), Steps: []actions.Step{host}}}
+		var scaffold []string
 		addScaffold := func(setup setupResult, lines []string) {
-			if len(setup.steps) > 0 {
+			if len(setup.stepSlots) > 0 {
+				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
 				result.setup = setup.requirements
 				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
 				scaffold = append(scaffold, setup.steps...)
@@ -165,7 +168,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		hasSetupAction := false
 		if hasRestoreMemory {
 			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.stepSlots, len(result.steps)+len(scaffold), &result.appTokens, restoreMemCfg, jobName, data)
-			hasSetupAction = len(memorySetup.steps) > 0
+			hasSetupAction = len(memorySetup.stepSlots) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {
 				result.storage.drive = PermissionRead
@@ -223,19 +226,34 @@ func isolateCustomScaffold(chunks []string, slots []jobsteps.Slot, start int, co
 	last := 0
 	for i := range slots {
 		slot := &slots[i]
-		result = append(result, isolateCustomJobRunSteps([]string{source[last:slot.Offset]}, container)...)
+		result = append(result, isolateCustomJobRunSteps([]string{source[last:slot.Offset]}, nil, container)...)
 		last = slot.Offset
 		slot.Before, slot.Offset = start+len(result), 0
 	}
-	return append(result, isolateCustomJobRunSteps([]string{source[last:]}, container)...)
+	return append(result, isolateCustomJobRunSteps([]string{source[last:]}, slots, container)...)
 }
 
 // isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.
-func isolateCustomJobRunSteps(chunks []string, container bool) []string {
+func isolateCustomJobRunSteps(chunks []string, slots []jobsteps.Slot, container bool) []string {
 	lines := strings.SplitAfter(strings.Join(chunks, ""), "\n")
 	shell := "bash"
 	if container {
 		shell = "sh"
+	}
+	for _, slot := range slots {
+		for i, step := range slot.Steps {
+			run, ok := step.(actions.RunStep)
+			if !ok {
+				continue
+			}
+			if run.Shell == "" {
+				run.Shell = shell
+			}
+			if run.WorkingDirectory == "" {
+				run.WorkingDirectory = "${{ github.workspace }}"
+			}
+			slot.Steps[i] = run
+		}
 	}
 	var result []string
 	for start := 0; start < len(lines); {

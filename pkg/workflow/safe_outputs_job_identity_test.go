@@ -65,6 +65,7 @@ func TestSafeOutputsPublishingJobIdentity(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			job.Strategy = tc.strategy
+			job.steps = job.loweredTestSteps()
 			require.NoError(t, compiler.jobManager.AddJob(job))
 			var rendered strings.Builder
 			compiler.jobManager.WriteJobsYAML(&rendered)

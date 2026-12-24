@@ -262,9 +262,9 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 	)
 }
 
-func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
+func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext, slots []jobsteps.Slot) []jobsteps.Slot {
 	if !isWorkQueueEnabled(ctx.data) {
-		return
+		return slots
 	}
 
 	compilerActivationJobLog.Print("Adding activation-time work queue snapshot")
@@ -281,19 +281,20 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 		ID:    "work_queue_snapshot",
 		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: token,
-		Env:   c.workQueuePolicyEnvironment(ctx.data),
+		Env:   workQueuePolicyEnvironment(ctx.data.EffectiveTools().WorkQueue, ctx.data.SafeOutputs, c.compileState.features.queue.PolicyJSON),
 		Step:  "snapshot",
 	}
 	if workQueueRequiresAssignment(ctx.data) {
-		step.Env = append(step.Env, workQueueStagedEnv(c.settings.trialMode, ctx.data)...)
+		step.Env = append(step.Env, workQueueStagedEnv(c.settings.trialMode, ctx.data.SafeOutputs)...)
 	}
-	ctx.steps = append(ctx.steps, step.lines()...)
+	slots = append(slots, generatedAt(len(ctx.steps), step.Action()))
 	if broker {
 		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(ctx.data)...)
 	}
 	if workQueueRequiresAssignment(ctx.data) {
 		ctx.outputs[workQueueAssignmentSettledOutput] = "${{ steps.work_queue_snapshot.outputs." + workQueueAssignmentSettledOutput + " }}"
 	}
+	return slots
 }
 
 // workQueueAssignmentSettledOutput is set by the worker snapshot when the

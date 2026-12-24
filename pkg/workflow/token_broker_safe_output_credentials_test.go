@@ -97,7 +97,8 @@ func TestAssetGitCredentialSelection(t *testing.T) {
 					require.Contains(t, steps, "uses: ./actions/upload-assets")
 					require.Contains(t, steps, "token: "+tt.want)
 				}
-				require.Contains(t, steps, "GITHUB_TOKEN: ''")
+				require.Contains(t, steps, `GITHUB_TOKEN: ""`)
+				require.Contains(t, steps, `GIT_TOKEN: ""`)
 				if tt.wantBroker {
 					require.Less(t, strings.Index(steps, "Request brokered GitHub App credential"), strings.Index(steps, "GH_AW_ASSET_GIT_TOKEN:"))
 				} else {

@@ -64,6 +64,24 @@ func SingleQuotedJS(s string) string {
 	return "'" + body + "'"
 }
 
+// RunnerTempScript resolves compiler module imports before typed script validation.
+func RunnerTempScript(script string) string {
+	var out strings.Builder
+	header := false
+	for line := range strings.SplitAfterSeq(script, "\n") {
+		rewritten, changed := rewriteGitHubScriptActionRequire(strings.TrimSuffix(line, "\n"))
+		if changed && !header {
+			out.WriteString("const path = require('path');\n" + safeActionsDirLine + "\n")
+			header = true
+		}
+		out.WriteString(rewritten)
+		if strings.HasSuffix(line, "\n") {
+			out.WriteByte('\n')
+		}
+	}
+	return out.String()
+}
+
 func rewriteGitHubScriptActionRequire(line string) (string, bool) {
 	matches := githubScriptActionRequirePrefixRE.FindStringSubmatchIndex(line)
 	if matches == nil {

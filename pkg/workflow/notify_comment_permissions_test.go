@@ -163,7 +163,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 			require.Equal(t, !withPROutput, issueOnly)
 			steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(compiler.settings.markdownPath), data, "agent", conclusionFailureInputs{})
 			require.NoError(t, err)
-			require.Equal(t, !withPROutput, strings.Contains(strings.Join(steps, ""), "GH_AW_ISSUE_ONLY"))
+			require.Equal(t, !withPROutput, strings.Contains(renderedSharedStep(steps), "GH_AW_ISSUE_ONLY"))
 		})
 	}
 }

@@ -563,6 +563,13 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 }
 
 // TestGenerateMainJobSteps tests the main job steps generation orchestration
+func assembledAgentSteps(t *testing.T, text string, result *agentResult) string {
+	t.Helper()
+	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{text}, &jobsteps.Legacy{Slots: result.stepSlots(0)})}
+	require.NoError(t, result.fillSteps(&job.steps))
+	return strings.Join(job.stepFragments(), "")
+}
+
 func TestGenerateMainJobSteps(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -698,7 +705,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			data := tt.setupData()
 			var yaml strings.Builder
 
-			_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+			agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -707,7 +714,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 				}
 			} else {
 				require.NoError(t, err, "unexpected error: %v", err)
-				result := yaml.String()
+				result := assembledAgentSteps(t, yaml.String(), agent)
 
 				for _, expected := range tt.expectInOutput {
 					assert.Contains(t, result, expected, "output should contain %q", expected)
@@ -1244,12 +1251,12 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 
 	// Should not error - step ordering should be valid
 	require.NoError(t, err, "step ordering validation should pass")
 
-	output := yaml.String()
+	output := assembledAgentSteps(t, yaml.String(), agent)
 	start := strings.Index(output, "- name: Log GitHub rate limits at agent start")
 	execution := strings.Index(output, "id: agentic_execution")
 	end := strings.Index(output, "- name: Log GitHub rate limits at agent end")
@@ -1452,10 +1459,10 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
-		result := yaml.String()
+		result := assembledAgentSteps(t, yaml.String(), agent)
 		assert.Contains(t, result, "Restore actions folder", "agent job should have restore step in dev mode with external root checkout")
 		assert.Contains(t, result, "repository: github/gh-aw", "restore step should checkout github/gh-aw")
 		assert.Contains(t, result, "actions/setup", "restore step should checkout actions/setup")
@@ -1472,10 +1479,10 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
-		result := yaml.String()
+		result := assembledAgentSteps(t, yaml.String(), agent)
 		assert.NotContains(t, result, "Restore actions folder", "agent job should NOT have restore step when external checkout uses a subdirectory")
 	})
 
@@ -1487,10 +1494,10 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		data := makeData(nil)
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
-		result := yaml.String()
+		result := assembledAgentSteps(t, yaml.String(), agent)
 		assert.NotContains(t, result, "Restore actions folder", "agent job should NOT have restore step when no external checkouts")
 	})
 
@@ -1504,10 +1511,10 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
-		result := yaml.String()
+		result := assembledAgentSteps(t, yaml.String(), agent)
 		assert.NotContains(t, result, "Restore actions folder", "agent job should NOT have restore step in action mode")
 	})
 }

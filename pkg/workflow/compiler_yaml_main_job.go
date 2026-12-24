@@ -17,7 +17,6 @@ type agentStepSlots struct {
 	beforeMCPSetup     agentSteps
 	afterAgent         agentSteps
 	afterGatewayStop   agentSteps
-	beforeRedaction    agentSteps
 }
 
 type executionStepPair struct {
@@ -86,6 +85,10 @@ func (result *agentResult) generatedSlots(start int) []jobsteps.Slot {
 	}
 	return slots
 }
+func (result *agentResult) insert(yaml *strings.Builder, name string, step actions.Step) {
+	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
+}
+
 func (result *agentResult) position(start, offset int) jobsteps.TokenPosition {
 	if result.routingEnd > result.routingStart && offset >= result.routingStart {
 		return jobsteps.TokenPosition{Fragment: start + 1, Offset: offset - result.routingStart}
@@ -187,7 +190,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 5: Artifact collection, log parsing, upload, and cleanup
 	compilerYamlLog.Printf("Main job steps generation complete for workflow: %s", data.DisplayName)
-	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, data, agent.engine, artifactPaths, logFileFull, checkoutMgr)
+	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
 	if err != nil {
 		return nil, err
 	}

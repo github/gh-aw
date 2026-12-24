@@ -92,7 +92,7 @@ func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
 		"report-missing-tool": map[string]any{"staged": true},
 	}
 	data := &WorkflowData{SafeOutputs: decodedConfig(config)}
-	env := strings.Join(compiler.standaloneSteps().buildConclusionSafeOutputPolicyEnvVars(data), "")
+	env := compiler.standaloneSteps().buildConclusionSafeOutputPolicyEnvVars(data).rendered()
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_NOOP: "true"`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_INCOMPLETE: ${{ inputs.preview }}`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_MISSING_TOOL: "true"`)
@@ -131,7 +131,8 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 						"GH_AW_SAFE_OUTPUTS_STAGED":             `"false"`,
 						"GH_AW_AUTHORIZATION_PROTECTED_REPORTS": `""`,
 						"GH_AW_ALLOWED_DOMAINS":                 `"ignored.example.com"`,
-						"CUSTOM_SETTING":                        `"preserved"`,
+						"CUSTOM_SETTING":                        "preserved",
+						"QUOTED_SETTING":                        `"preserved"`,
 					},
 				},
 			}
@@ -161,6 +162,7 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 				require.Equal(t, "${{ github.server_url }}", step.Env["GITHUB_SERVER_URL"])
 				require.Equal(t, "${{ github.api_url }}", step.Env["GITHUB_API_URL"])
 				require.Equal(t, "preserved", step.Env["CUSTOM_SETTING"])
+				require.Equal(t, `"preserved"`, step.Env["QUOTED_SETTING"])
 				return
 			}
 			t.Fatal("missing completion comment step")

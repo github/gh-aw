@@ -98,14 +98,14 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	} else {
 		cleanup = c.jobRefs().buildTokenBrokerInvalidationStep(data)
 	}
-	before := len(steps)
+	job.steps.Append(jobsteps.LegacyText(steps, nil))
+	job.steps.Append(generatedSteps(cleanup))
 	if c.settings.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
-		steps = append(steps, c.generateRestoreActionsSetupStep())
+		job.steps.Append(jobsteps.Generated(c.generateRestoreActionsSetupStep(), nil))
 		consolidatedSafeOutputsJobLog.Print("Added restore actions folder step to safe_outputs job (dev mode with checkout)")
 	}
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		job.steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
 	}
-	job.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Before: before, Steps: cleanup}}}))
 	job.hasSecretMaskingSteps = hasMasks
 }

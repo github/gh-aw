@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
@@ -43,31 +44,30 @@ func generateGitHubScriptSetup(withCredentialSource bool) string {
 	return workflowyaml.GitHubScriptSetup(withCredentialSource)
 }
 
-// generatePlaceholderSubstitutionStep generates a JavaScript-based step that performs
-// safe placeholder substitution using the substitute_placeholders script.
-// This replaces the multiple sed commands with a single JavaScript step.
-func generatePlaceholderSubstitutionStep(yaml *strings.Builder, expressionMappings []*ExpressionMapping, indent string, data *WorkflowData, pins ...actionPinServices) {
-	generatePlaceholderSubstitutionStepForFile(yaml, expressionMappings, indent, data, "Substitute placeholders", constants.AwPromptsFileExpr, pins...)
+func placeholderEnvironment(mappings []*ExpressionMapping, file string) map[string]string {
+	env := map[string]string{"GH_AW_PROMPT": file}
+	for _, mapping := range mappings {
+		value := mapping.Content
+		if !mapping.IsLiteral && len(value) >= 2 && (value[0] == '\'' || value[0] == '"') && value[len(value)-1] == value[0] {
+			quoted := value
+			value = value[1 : len(value)-1]
+			if quoted[0] == '\'' && !strings.Contains(value, "\n") {
+				value = strings.ReplaceAll(value, "''", "'")
+			}
+		} else {
+			value = mapping.environmentValue()
+		}
+		env[mapping.EnvVar] = value
+	}
+	return env
 }
 
-func generatePlaceholderSubstitutionStepForFile(yaml *strings.Builder, expressionMappings []*ExpressionMapping, indent string, data *WorkflowData, name, promptFile string, pins ...actionPinServices) {
-	if len(expressionMappings) == 0 {
-		return
+func placeholderStep(ref string, mappings []*ExpressionMapping) WorkflowStep {
+	return WorkflowStep{
+		Name: "Substitute placeholders", Uses: ref,
+		Env:  placeholderEnvironment(mappings, constants.AwPromptsFileExpr),
+		With: map[string]any{"script": placeholderScript(mappings)},
 	}
-	var activePins actionPinServices
-	if len(pins) > 0 {
-		activePins = pins[0]
-	}
-
-	compilerGitHubActionsStepsLog.Printf("Generating placeholder substitution step with %d mappings", len(expressionMappings))
-
-	// Use actions/github-script to perform the substitutions
-	yaml.WriteString(indent + "- name: " + name + "\n")
-	fmt.Fprintf(yaml, indent+"  uses: %s\n", getCachedActionPinWithPins("actions/github-script", data, activePins)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString(indent + "  env:\n")
-	fmt.Fprintf(yaml, indent+"    GH_AW_PROMPT: %s\n", promptFile) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	generatePlaceholderEnvironment(yaml, expressionMappings, indent)
-	generatePlaceholderSubstitutionScript(yaml, expressionMappings, indent)
 }
 
 type inlineArtifactSubstitutionTarget struct {
@@ -114,93 +114,52 @@ func promptDeferredBindingsJSON(mappings []*ExpressionMapping) string {
 	return "{" + strings.Join(bindings, ",") + "}"
 }
 
-func (c *compilation) generateDeferredPromptSubstitutionStep(engines engineBinding, yaml *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
-	if len(bindings) == 0 {
-		return
-	}
-	yaml.WriteString("      - name: " + constants.DeferredPromptStepName + "\n")
-	yaml.WriteString("        id: " + constants.DeferredPromptStepID.String() + "\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("        env:\n")
-	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFile) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	generatePlaceholderEnvironment(yaml, bindings, "      ")
-	engineID := ""
-	if data.Engine != nil {
-		engineID = data.Engine.ID
-	}
+func deferredPromptStep(engines engineBinding, engineID, ref string, bindings []*ExpressionMapping) actions.ActionStep {
 	baseDir := engines.engineConfigBaseDir(engineID)
-	generatePlaceholderSubstitutionScript(yaml, bindings, "      ",
+	script := placeholderScript(bindings,
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(engines.engineRuntimeID(engineID))},
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(engines.engineRuntimeID(engineID))},
 	)
-}
-
-func generatePlaceholderEnvironment(yaml *strings.Builder, expressionMappings []*ExpressionMapping, indent string) {
-	// Add all environment variables
-	// For static values (wrapped in quotes), output them directly without ${{ }}
-	// For GitHub expressions, wrap them in ${{ }}
-	for _, mapping := range expressionMappings {
-		if mapping.IsLiteral {
-			writeYAMLEnv(yaml, indent+"    ", mapping.EnvVar, mapping.Content)
-			continue
-		}
-		content := mapping.Content
-		// Check if this is a static quoted value (starts and ends with quotes)
-		if (strings.HasPrefix(content, "'") && strings.HasSuffix(content, "'")) ||
-			(strings.HasPrefix(content, "\"") && strings.HasSuffix(content, "\"")) {
-			// Static value - output directly without ${{ }} wrapper
-			// Check if inner value is multi-line; if so use a YAML double-quoted scalar
-			// with escaped newlines to avoid invalid YAML.
-			innerValue := content[1 : len(content)-1]
-			if strings.Contains(innerValue, "\n") {
-				escaped := strings.ReplaceAll(innerValue, `\`, `\\`)
-				escaped = strings.ReplaceAll(escaped, `"`, `\"`)
-				escaped = strings.ReplaceAll(escaped, "\n", `\n`)
-				fmt.Fprintf(yaml, indent+"    %s: \"%s\"\n", mapping.EnvVar, escaped) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			} else {
-				fmt.Fprintf(yaml, indent+"    %s: %s\n", mapping.EnvVar, content) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			}
-		} else {
-			// GitHub expression - wrap in ${{ }}
-			fmt.Fprintf(yaml, indent+"    %s: ${{ %s }}\n", mapping.EnvVar, content) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-		}
+	step := actions.GitHubScript(ref, workflowyaml.RunnerTempScript(script))
+	step.Name = constants.DeferredPromptStepName
+	step.ID = actions.StepID(constants.DeferredPromptStepID.String())
+	env := placeholderEnvironment(bindings, constants.AwPromptsFile)
+	step.SetEnv("GH_AW_PROMPT", actions.Literal(env["GH_AW_PROMPT"]))
+	for _, mapping := range bindings {
+		step.SetEnv(mapping.EnvVar, actions.Literal(env[mapping.EnvVar]))
 	}
+	return step
 }
 
-func generatePlaceholderSubstitutionScript(yaml *strings.Builder, expressionMappings []*ExpressionMapping, indent string, inlineArtifacts ...inlineArtifactSubstitutionTarget) {
-	yaml.WriteString(indent + "  with:\n")
-	yaml.WriteString(indent + "    script: |\n")
-
-	// Use setup_globals helper to make GitHub Actions objects available globally
-	yaml.WriteString(indent + "      const { setupGlobals } = require('" + path.Join(SetupActionDestination, "setup_globals.cjs") + "');\n")
-	yaml.WriteString(indent + "      setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	yaml.WriteString(indent + "      \n")
-	// Use require() to load script from copied files
-	yaml.WriteString(indent + "      const substitutePlaceholders = require('" + path.Join(SetupActionDestination, "substitute_placeholders.cjs") + "');\n")
-	yaml.WriteString(indent + "      \n")
-	yaml.WriteString(indent + "      // Call the substitution function\n")
-	yaml.WriteString(indent + "      return await substitutePlaceholders({\n")
-	yaml.WriteString(indent + "        file: process.env.GH_AW_PROMPT,\n")
+func placeholderScript(expressionMappings []*ExpressionMapping, inlineArtifacts ...inlineArtifactSubstitutionTarget) string {
+	var script strings.Builder
+	script.WriteString("const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
+	script.WriteString("setupGlobals(core, github, context, exec, io, getOctokit);\n\n")
+	script.WriteString("const substitutePlaceholders = require('" + SetupActionDestination + "/substitute_placeholders.cjs');\n\n")
+	script.WriteString("// Call the substitution function\n")
+	script.WriteString("return await substitutePlaceholders({\n")
+	script.WriteString("  file: process.env.GH_AW_PROMPT,\n")
 	if bindings := promptDeferredBindingsJSON(expressionMappings); bindings != "{}" {
-		yaml.WriteString(indent + "        deferredBindings: " + bindings + ",\n")
+		script.WriteString("  deferredBindings: " + bindings + ",\n")
 	}
 	if len(inlineArtifacts) > 0 {
 		targets := make([]string, 0, len(inlineArtifacts))
 		for _, target := range inlineArtifacts {
 			targets = append(targets, fmt.Sprintf(`{"directory":%q,"extension":%q}`, target.Directory, target.Extension))
 		}
-		fmt.Fprintf(yaml, indent+"        inlineArtifacts: [%s],\n", strings.Join(targets, ",")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(&script, "  inlineArtifacts: [%s],\n", strings.Join(targets, ",")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
-	yaml.WriteString(indent + "        substitutions: {\n")
+	script.WriteString("  substitutions: {\n")
 
 	for i, mapping := range expressionMappings {
 		comma := ","
 		if i == len(expressionMappings)-1 {
 			comma = ""
 		}
-		fmt.Fprintf(yaml, indent+"          %s: process.env.%s%s\n", mapping.EnvVar, mapping.EnvVar, comma) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(&script, "    %s: process.env.%s%s\n", mapping.EnvVar, mapping.EnvVar, comma) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 
-	yaml.WriteString(indent + "        }\n")
-	yaml.WriteString(indent + "      });\n")
+	script.WriteString("  }\n")
+	script.WriteString("});\n")
+	return script.String()
 }

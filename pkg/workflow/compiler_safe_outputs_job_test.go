@@ -224,11 +224,9 @@ func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 	}
 	compiler := newJobBuilderCompiler()
 	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("workflow.md"), data, "")
+	handler, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("workflow.md"), data, "")
 	require.ErrorContains(t, err, "invalid action pin mapping")
-	require.Empty(t, steps)
-	require.Nil(t, outputs)
-	require.Nil(t, names)
+	require.Nil(t, handler)
 }
 
 func TestSafeOutputsRequireAgentSuccess(t *testing.T) {

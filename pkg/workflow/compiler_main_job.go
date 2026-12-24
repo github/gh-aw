@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -33,13 +34,6 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
 	steps := setup.steps
-	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
-	// These cannot be set in job-level env: because the runner context is not
-	// available there (only in step-level env: and run: blocks).
-	if data.SafeOutputs != nil {
-		compilerMainJobLog.Print("Adding runtime-paths step for safe-outputs")
-		steps = append(steps, c.generateSetRuntimePathsStep()...)
-	}
 	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
 	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
 	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)
@@ -55,6 +49,9 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	data = result.data
 	agentStart := len(steps)
 	slots := result.stepSlots(agentStart)
+	if data.SafeOutputs != nil {
+		slots = append([]jobsteps.Slot{{Before: agentStart, Steps: []actions.Step{runtimePathsStep()}}}, slots...)
+	}
 	fields := c.compileState.agentTokenFields
 	for i := range fields {
 		fields[i].TokenPosition = result.position(agentStart, fields[i].Offset)
@@ -87,7 +84,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 
 	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
 
 	cacheMode := ""
@@ -103,11 +100,15 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if err := result.fillSteps(&list); err != nil {
 		return nil, nil, err
 	}
+	runsOn := data.RunsOn
+	if runsOn == "" {
+		runsOn = renderRunsOnSnippet("ubuntu-latest")
+	}
 	return &Job{
 		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
-		RunsOn:                c.indentYAMLLines(data.RunsOn, "    "),
+		RunsOn:                c.indentYAMLLines(runsOn, "    "),
 		Environment:           c.indentYAMLLines(data.Environment, "    "),
 		Container:             c.indentYAMLLines(data.Container, "    "),
 		Services:              c.indentYAMLLines(data.Services, "    "),

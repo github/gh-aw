@@ -15,23 +15,24 @@ type MissingToolConfig = model.MissingToolConfig
 
 type ReportIncompleteConfig = model.ReportIncompleteConfig
 
-func issueReportEnv(config *IssueReportingConfig, prefix string, metadata []string) []string {
-	env := buildTemplatableIntEnvVar(prefix+"_MAX", config.Max)
-	env = append(env, buildTemplatableBoolEnvVar(prefix+"_CREATE_ISSUE", config.CreateIssue)...)
+func issueReportEnv(config *IssueReportingConfig, prefix string, metadata scriptEnv) scriptEnv {
+	var env scriptEnv
+	env.optional(prefix+"_MAX", config.Max)
+	env.optional(prefix+"_CREATE_ISSUE", config.CreateIssue)
 	if config.TitlePrefix != "" {
-		env = append(env, fmt.Sprintf("          %s_TITLE_PREFIX: %q\n", prefix, config.TitlePrefix))
+		env.add(prefix+"_TITLE_PREFIX", config.TitlePrefix)
 	}
 	if len(config.Labels) > 0 {
 		labels, err := json.Marshal(config.Labels)
 		if err != nil {
 			panic(fmt.Sprintf("BUG: failed to marshal issue labels: %v", err))
 		}
-		env = append(env, fmt.Sprintf("          %s_LABELS: %q\n", prefix, labels))
+		env.add(prefix+"_LABELS", string(labels))
 	}
 	return append(env, metadata...)
 }
 
-func missingToolConclusion(config *IssueReportingConfig, metadata []string) conclusionReport {
+func missingToolConclusion(config *IssueReportingConfig, metadata scriptEnv) conclusionReport {
 	if config == nil {
 		return conclusionReport{}
 	}
@@ -51,7 +52,7 @@ func missingToolConclusion(config *IssueReportingConfig, metadata []string) conc
 	}
 }
 
-func incompleteConclusion(config *IssueReportingConfig, metadata []string) conclusionReport {
+func incompleteConclusion(config *IssueReportingConfig, metadata scriptEnv) conclusionReport {
 	if config == nil {
 		return conclusionReport{}
 	}

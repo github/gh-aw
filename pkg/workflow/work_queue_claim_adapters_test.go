@@ -46,7 +46,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
-	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engines, data, "custom", []byte("{}")).steps
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engines, data, "custom", []byte("{}")).stepFragments()
 	var compiled struct {
 		Steps []struct {
 			ID  string
@@ -164,7 +164,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.Contains(t, steps, `GH_AW_CLAIM_ADAPTER_INDEX: "0"`)
 	require.Contains(t, steps, "/claims/")
 	require.NotContains(t, steps, "claim_authorized")
-	download := strings.Join(compiler.buildSafeOutputsDownloadSteps(data, ""), "")
+	download := renderedSharedSteps(compiler.buildSafeOutputsDownloadSteps(data, ""))
 	require.Contains(t, download, "Download isolated Claim adapter preparation custom")
 	require.Equal(t, 1, strings.Count(download, "Download isolated Claim adapter preparation"))
 	require.Equal(t, 1, strings.Count(download, "artifact-ids: ${{ needs.work_queue_prepare_custom_0.outputs.artifact_id }}"))

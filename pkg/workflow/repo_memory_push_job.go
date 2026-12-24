@@ -7,7 +7,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -61,9 +63,9 @@ type memoryUpstream struct {
 
 func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) *Job {
 	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...)
-	if len(ledger.slot.Steps) > 0 {
-		ledger.slot.Before += len(steps)
-		setup.slots = append(setup.slots, ledger.slot)
+	if len(ledger.downloads.Steps) != 0 {
+		ledger.downloads.Before += len(steps)
+		setup.slots = append(setup.slots, ledger.downloads)
 	}
 	steps = append(steps, ledger.steps...)
 	tokens := ledger.tokens
@@ -103,13 +105,14 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), &jobsteps.Legacy{Slots: setup.slots}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs.References, steps)}),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}
 }
 
 type stateJobSetup struct {
+	cleanup actions.Step
 	setupResult
 	hasRef, dev bool
 	slots       []jobsteps.Slot
@@ -117,7 +120,7 @@ type stateJobSetup struct {
 
 func (c *compilation) prepareStateSetup(data *WorkflowData, job string) stateJobSetup {
 	result := c.workflowSetup(c.engines, data, jobSetup{jobName: job, traceFrom: constants.ActivationJobName})
-	return stateJobSetup{setupResult: result, slots: result.stepSlots, hasRef: len(result.steps) > 0, dev: c.settings.GetActionMode().IsDev()}
+	return stateJobSetup{setupResult: result, hasRef: len(result.stepSlots) > 0, dev: c.settings.GetActionMode().IsDev()}
 }
 
 func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) stateJobSetup {
@@ -131,15 +134,17 @@ func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) state
 	checkoutStep.WriteString("          persist-credentials: false\n")
 	checkoutStep.WriteString("          sparse-checkout: .\n")
 	steps = append(steps, checkoutStep.String())
-	setup.steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
+	setup.steps = steps
+	setup.slots = append(setup.slots, generatedAt(len(steps), gitConfigurationStep(trialPolicy{}, checkout.Resolved{})))
 	return setup
 }
 
-func (s stateJobSetup) finish(refs actionrefs.References, steps []string) []string {
+func (s stateJobSetup) finish(refs actionrefs.References, steps []string) []jobsteps.Slot {
+	slots := s.slots
 	if s.dev {
-		return append(steps, restoreActionsSetupStep(refs.StrictPin("actions/checkout")))
+		slots = append(slots, generatedAt(len(steps), restoreActionsSetupStep(refs.StrictPin("actions/checkout"))))
 	}
-	return steps
+	return slots
 }
 
 // buildPushRepoMemoryDownloadSteps builds download-artifact steps for all memory entries.

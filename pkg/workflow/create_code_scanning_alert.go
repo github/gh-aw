@@ -90,7 +90,8 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		}
 	}
 
-	uploadSteps := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
+	uploadSteps, download := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
+	download.Before += len(tokenMintSteps)
 	steps := make([]string, 0, typeutil.SafeAllocationCapacity(len(tokenMintSteps), len(uploadSteps)))
 
 	steps = append(steps, uploadSteps...)
@@ -121,7 +122,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(preStepsAt(0), jobsteps.Slot{Steps: tokenMintSteps})}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(preStepsAt(0), generatedAt(0, tokenMintSteps...), download)}),
 		// App mint or checkout is always first.
 		Needs: needs,
 	}
@@ -132,7 +133,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 
 // buildCodeScanningUploadSteps restores the triggering commit because upload-sarif requires HEAD
 // to match the scanned commit, then downloads the SARIF artifact because this job has a fresh workspace.
-func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData, restoreToken, uploadToken string) []string {
+func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData, restoreToken, uploadToken string) ([]string, jobsteps.Slot) {
 	steps := []string{
 		"      - name: Restore checkout to triggering commit\n",
 		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/checkout")),
@@ -142,7 +143,7 @@ func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData
 		"          persist-credentials: false\n",
 		"          fetch-depth: 1\n",
 	}
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	download := generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.SarifArtifactName.String(),
 		DownloadPath: constants.SarifArtifactDownloadPath.String(),
 		StepName:     "Download SARIF artifact",
@@ -163,5 +164,5 @@ func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData
 	steps = append(steps, "          sha: ${{ github.sha }}\n")
 	steps = append(steps, "          wait-for-processing: true\n")
 
-	return steps
+	return steps, download
 }

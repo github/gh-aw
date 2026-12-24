@@ -49,7 +49,7 @@ func (c *compilation) addGatewayAdmissionJob(jobs *JobManager, data *WorkflowDat
 		generateGitHubScriptWithRequire("check_gateway_admission.cjs"),
 	)
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(nil))
+		setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), c.generateScriptModeCleanupStep(nil)))
 	}
 	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.stepSlots}))
 }

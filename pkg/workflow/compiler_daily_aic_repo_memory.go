@@ -9,10 +9,10 @@ import (
 )
 
 type dailyAICLedger struct {
-	slot   jobsteps.Slot
-	steps  []string
-	writer string
-	tokens appTokenOrigins
+	downloads jobsteps.Slot
+	steps     []string
+	writer    string
+	tokens    appTokenOrigins
 }
 
 type usageArtifacts struct {
@@ -22,24 +22,24 @@ type usageArtifacts struct {
 
 func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID string, limit *string, artifacts usageArtifacts) dailyAICLedger {
 	var steps []string
-	var slot jobsteps.Slot
 	var tokens appTokenOrigins
 	prefix := artifacts.prefix
-	steps = append(steps, buildAgentOutputDownloadSteps(prefix, refs.StrictPin)...)
+	inputs := buildAgentOutputDownloadSteps(prefix, refs.StrictPin)
 	if artifacts.detection {
-		steps = append(steps, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
+		inputs = append(inputs, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
 	}
-	steps = append(steps, buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
+	inputs = append(inputs, buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
+	downloads := generatedAt(0, inputs...)
 	ledgerDir := dailyAICRepoMemoryDir(entry)
 	hydrationDir := dailyAICLedgerHydrationDir(entry)
 	if entry.GitHubAppForRead() != nil {
 		mint, origins := repoMemoryMint(entry, PermissionRead, pushRepoMemoryJobName, refs.federatedPin, "always()")
 		tokens = origins
-		slot = jobsteps.Slot{Before: len(steps), Steps: mint}
+		downloads.Steps = append(downloads.Steps, mint...)
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
 	steps = append(steps, buildDailyAICRepoMemoryAppendStep(refs.References, workflowID, limit, ledgerDir))
-	return dailyAICLedger{slot: slot, steps: steps, writer: entry.ID, tokens: tokens}
+	return dailyAICLedger{downloads: downloads, steps: steps, writer: entry.ID, tokens: tokens}
 }
 
 func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hydrationDir string) []string {

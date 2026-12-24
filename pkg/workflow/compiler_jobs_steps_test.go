@@ -681,8 +681,11 @@ func TestIsolateCustomJobRunSteps(t *testing.T) {
 		"      - name: Action\n        uses: actions/example@v1\n",
 		"      - name: Default shell\n        run: echo two\n",
 	}
-
-	output := strings.Join(isolateCustomJobRunSteps(input, true), "")
+	slots := []jobsteps.Slot{generatedAt(0, actions.RunStep{Run: "bash setup.sh"})}
+	output := strings.Join(isolateCustomJobRunSteps(input, slots, true), "")
+	run := slots[0].Steps[0].(actions.RunStep)
+	assert.Equal(t, "sh", run.Shell)
+	assert.Equal(t, "${{ github.workspace }}", run.WorkingDirectory)
 	assert.Contains(t, output, "        shell: bash\n        working-directory: ${{ github.workspace }}\n        run: echo one\n")
 	assert.Contains(t, output, "      - name: Action\n        uses: actions/example@v1\n")
 	assert.Contains(t, output, "        shell: sh\n        working-directory: ${{ github.workspace }}\n        run: echo two\n")
