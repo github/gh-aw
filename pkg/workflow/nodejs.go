@@ -401,7 +401,6 @@ func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPr
 }
 
 func npmInstallation(packageName, version, stepName string, options NPMInstallOptions) installation {
-	days, cooldownEnabled := npmInstallCooldownDays(options)
 	nodejsLog.Printf("Generating npm install steps: package=%s, version=%s, includeNodeSetup=%v, isGlobal=%v, runInstallScripts=%v", packageName, version, options.IncludeNodeSetup, options.IsGlobal, options.RunInstallScripts)
 
 	var steps installation
@@ -412,7 +411,11 @@ func npmInstallation(packageName, version, stepName string, options NPMInstallOp
 		steps = append(steps, nodeInstallation(nil, actionPinServices{}))
 	}
 
-	// Add npm install step
+	return append(steps, installStep{typed: npmInstallStep(packageName, version, stepName, options)})
+}
+
+func npmInstallStep(packageName, version, stepName string, options NPMInstallOptions) actions.RunStep {
+	days, cooldownEnabled := npmInstallCooldownDays(options)
 	globalFlag := ""
 	if options.IsGlobal {
 		globalFlag = "-g "
@@ -436,7 +439,7 @@ func npmInstallation(packageName, version, stepName string, options NPMInstallOp
 	if cooldownEnabled {
 		step.SetEnv("NPM_CONFIG_MIN_RELEASE_AGE", actions.Literal(strconv.Itoa(days)))
 	}
-	return append(steps, installStep{typed: step})
+	return step
 }
 
 func npmInstallCooldownDays(options NPMInstallOptions) (int, bool) {

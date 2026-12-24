@@ -398,6 +398,7 @@ func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	outcomes["steps.redact_secrets.outcome"] = "failure"
 	require.False(t, evaluateTestCondition(t, guard, outcomes))
 	upload := extractWorkflowStepByName(t, text, "Upload durable checkpoint artifact")
+	require.Regexp(t, `(?m)^\s+retention-days: 7$`, upload)
 	require.Contains(t, upload, "if: always() && steps.validate_durable_checkpoint.outputs.present == 'true' && steps.validate_durable_checkpoint.outcome == 'success'")
 	require.Less(t, strings.Index(text, "Stage durable session files"), strings.Index(text, "Redact secrets in logs"))
 	require.Less(t, strings.Index(text, "Redact secrets in logs"), strings.Index(text, "Validate durable checkpoint artifact"))

@@ -11,9 +11,9 @@ import (
 )
 
 func TestRustLSPInstallStepUsesOnlyPinnedServer(t *testing.T) {
-	step := strings.Join(generateRustLSPInstallStep(), "\n")
+	step := renderedSharedStep(generateRustLSPInstallStep())
 	for _, required := range []string{
-		"BASH_ENV: ''",
+		"BASH_ENV: \"\"",
 		`/install_rust_lsp.sh" ` + rustLSPVersion + " " + rustLSPSHA256,
 		"timeout-minutes: 5",
 	} {

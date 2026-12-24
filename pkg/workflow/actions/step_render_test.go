@@ -49,6 +49,9 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 		{"with", "{a,b}", `"{a,b}"`},
 		{"run", `"tool" --flag`, `"\"tool\" --flag"`},
 		{"run", "check https://example.org/#docs", "check https://example.org/#docs"},
+		{"run", `rm -f -- "$file"`, `rm -f -- "$file"`},
+		{"run", `echo -- a: b`, `"echo -- a: b"`},
+		{"run", `- command`, `"- command"`},
 	} {
 		fields := map[string]any{tc.field: tc.value}
 		if tc.field != "run" {
