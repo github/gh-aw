@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"io"
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"

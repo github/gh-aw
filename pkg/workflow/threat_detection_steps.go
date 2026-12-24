@@ -271,7 +271,7 @@ func (c *compilation) buildCleanFirewallDirsStep() []string {
 // them under threat-detection/ (rather than uploading the raw AWFProxyLogsDir/AWFAuditDir
 // paths directly) avoids colliding with the agent job's identically-named firewall log
 // files when both artifacts are extracted into the same /tmp/gh-aw/ root in the conclusion
-// job — and matches the layout collect_usage_artifact_files.sh expects for detection usage.
+// job â€” and matches the layout collect_usage_artifact_files.sh expects for detection usage.
 const detectionFirewallLogsDir = constants.ThreatDetectionDir + "/sandbox/firewall"
 
 // buildCopyDetectionFirewallLogsStep creates a step that copies the detection AWF run's
@@ -341,7 +341,7 @@ func buildPrepareDetectionFilesStep(prompt activationResult) []string {
 }
 
 // resolveThreatDetectionContinueOnError determines the continue-on-error mode for
-// threat-detection steps (default: true — detection failures produce warnings). When
+// threat-detection steps (default: true â€” detection failures produce warnings). When
 // ContinueOnErrorExpr is set the value is resolved at runtime; compile-time we use true as
 // a safe default so the step-level continue-on-error is included (permissive).
 func resolveThreatDetectionContinueOnError(data *WorkflowData) (bool, *string) {
@@ -364,7 +364,7 @@ func resolveThreatDetectionContinueOnError(data *WorkflowData) (bool, *string) {
 // The RUN_DETECTION env var lets the script short-circuit with conclusion=skipped when
 // the detection guard determined there was no output to analyze.
 func (c *compilation) buildDetectionConclusionStep(data *WorkflowData) []string {
-	// Determine continue-on-error mode (default: true — detection failures produce warnings).
+	// Determine continue-on-error mode (default: true â€” detection failures produce warnings).
 	// When ContinueOnErrorExpr is set the value is resolved at runtime; compile-time we use
 	// true as a safe default so the step-level continue-on-error is included (permissive).
 	continueOnError, continueOnErrorExpr := resolveThreatDetectionContinueOnError(data)

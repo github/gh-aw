@@ -406,7 +406,7 @@ Read the private repository's issues through the enclave.
 	assert.Contains(t, lock, `"write-sink"`)
 	assert.Contains(t, lock, `"private:octo-org/private-service"`)
 	assert.Contains(t, lock, `"sink-visibility": "${GH_AW_SINK_VISIBILITY}"`)
-	// The sink-visibility env var must reference the step actually generated above — no
+	// The sink-visibility env var must reference the step actually generated above â€” no
 	// dangling steps.<id>.outputs.* reference.
 	assert.Contains(t, lock, "steps.determine-automatic-lockdown.outputs.visibility")
 	assert.Contains(t, lock, `"${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}":{"servers":["github"],"tools":{"github":["list_issues","issue_read"]},"allow-only":{"min-integrity":"none","repos":["octo-org/private-service"]}}`)
@@ -532,7 +532,7 @@ Read the private repository's issues through the enclave and post a triage comme
 	assertNoDanglingStepOutputReferences(t, lock)
 
 	// The determine-automatic-lockdown step and its producer for GH_AW_SINK_VISIBILITY must
-	// either both be present, or both be absent — never a dangling reference to one without
+	// either both be present, or both be absent â€” never a dangling reference to one without
 	// the other. Here, the step IS generated (solely to supply visibility for the static
 	// enclave's write-sink policy).
 	assert.Contains(t, lock, "id: determine-automatic-lockdown")
@@ -593,7 +593,7 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 	data.Tools.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 
 	// The determine-automatic-lockdown step is still generated for an enclave-only static
-	// backend, solely to supply GH_AW_SINK_VISIBILITY for the write-sink policy — but its
+	// backend, solely to supply GH_AW_SINK_VISIBILITY for the write-sink policy â€” but its
 	// min_integrity/repos outputs must never drive the primary GitHub MCP server's guard
 	// policy, which stays derived statically from the enclave declaration.
 	assert.True(t, githubLockdownDetectionStepEnabled(data))

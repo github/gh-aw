@@ -415,7 +415,7 @@ func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *Engine
 		// GITHUB_TOKEN cannot read a private callee in a cross-repo invocation.
 		var condition string
 		if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
-			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
+			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN â€” restricting cross-repo checkout to same-repo invocations")
 			condition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
 		}
 		return cm.generateActivationCheckoutStep(cm.GetCrossRepoTargetRepo(), checkoutRef, activationToken, c.getActionPin, fullCheckout, condition, extraPaths...)

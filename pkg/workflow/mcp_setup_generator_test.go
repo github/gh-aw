@@ -997,7 +997,7 @@ Test that GH_AW_SAFE_OUTPUTS is passed to the HTTP server startup step.
 
 // TestOIDCEnvVarsPassedToGatewayContainer verifies that ACTIONS_ID_TOKEN_REQUEST_URL and
 // ACTIONS_ID_TOKEN_REQUEST_TOKEN are passed to the MCP gateway container when an HTTP MCP server
-// uses auth.type: "github-oidc". This is required for the gateway to mint OIDC tokens (spec ง7.6.1).
+// uses auth.type: "github-oidc". This is required for the gateway to mint OIDC tokens (spec ยง7.6.1).
 func TestOIDCEnvVarsPassedToGatewayContainer(t *testing.T) {
 	frontmatter := `---
 on: workflow_dispatch
