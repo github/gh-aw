@@ -85,7 +85,7 @@ func prepareWorkQueueConfiguration(data *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	bindWorkflow(data, resolved)
+	bindWorkflow(data, workflowBindings{queue: &resolved})
 	if resolved.Backoff != nil {
 		workQueueBackoffLog.Printf("Compiled work queue backoff: size=%d, step=%d, schedules=%v", resolved.Backoff.Size, resolved.Backoff.Step, resolved.Backoff.Schedules)
 	}

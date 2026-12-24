@@ -135,7 +135,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 	if !strings.Contains(pushSteps, "Download safe-output temporary ID map") {
 		t.Error("push_repo_memory should download the temporary ID map artifact from safe_outputs")
 	}
-	if !strings.Contains(pushSteps, "GH_AW_TEMPORARY_ID_MAP_FILE: /tmp/gh-aw/safe-outputs-items/temporary-id-map.json") {
+	if !strings.Contains(pushSteps, `GH_AW_TEMPORARY_ID_MAP_FILE: "/tmp/gh-aw/safe-outputs-items/temporary-id-map.json"`) {
 		t.Error("push_repo_memory should receive the temporary ID map artifact path")
 	}
 

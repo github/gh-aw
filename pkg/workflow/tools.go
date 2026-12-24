@@ -38,23 +38,23 @@ type resolvedDefaults struct {
 }
 
 // applyDefaults resolves shared settings after command lowering.
-func applyDefaults(ctx *workflowBuildContext, commandGenerated bool) (*resolvedDefaults, error) {
+func applyDefaults(ctx *workflowBuildContext, resolved *triggerResult, outputs *SafeOutputsConfig) (*resolvedDefaults, error) {
 	data := ctx.workflowData
 	cfg, err := decodeSection(ctx.frontmatter.Frontmatter, "token-broker", tokenbroker.Decode)
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	d := &resolvedDefaults{
-		commandGenerated: commandGenerated,
+		commandGenerated: resolved.commandGenerated,
 		discriminator:    data.ConcurrencyJobDiscriminator,
 		runName:          data.RunName,
 		timeout:          data.TimeoutMinutes,
 		runsOn:           data.RunsOn,
 		permissions:      data.Permissions,
 		tools:            toolsForDefaults(data.EffectiveTools()),
-		outputs:          data.SafeOutputs,
+		outputs:          outputs,
 		checkouts:        data.Checkout.Entries,
-		activation:       data.Triggers.ActivationCredentials,
+		activation:       resolved.summary.ActivationCredentials,
 	}
 	if d.discriminator == "" {
 		d.discriminator = resolveImportedConcurrencyJobDiscriminator(ctx.engineSetup.importsResult.Frontmatters)
