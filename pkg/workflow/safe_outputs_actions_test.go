@@ -598,7 +598,7 @@ func TestBuildActionStepsWithEnv(t *testing.T) {
 					ResolvedRef: "owner/repo@abc123 # v1",
 					Env: map[string]string{
 						"MY_SECRET": "${{ secrets.MY_SECRET }}",
-						"MY_VAR":    "static-value",
+						"MY_VAR":    "release #2: ready",
 					},
 					Inputs: map[string]*ActionYAMLInput{
 						"title": {Required: true},
@@ -615,7 +615,7 @@ func TestBuildActionStepsWithEnv(t *testing.T) {
 	fullYAML := strings.Join(steps, "")
 	assert.Contains(t, fullYAML, "env:", "Should have env block")
 	assert.Contains(t, fullYAML, "MY_SECRET: ${{ secrets.MY_SECRET }}", "Should have MY_SECRET env var")
-	assert.Contains(t, fullYAML, "MY_VAR: static-value", "Should have MY_VAR env var")
+	assert.Contains(t, fullYAML, `MY_VAR: "release #2: ready"`, "Should preserve the entire author value")
 	// Env block should appear before with: block
 	envIdx := strings.Index(fullYAML, "env:")
 	withIdx := strings.Index(fullYAML, "with:")

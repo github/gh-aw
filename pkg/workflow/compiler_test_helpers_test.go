@@ -460,6 +460,11 @@ func testSetupSteps(setup setupResult) []string {
 	return testPrepared(preparedJobSteps{steps: setup.steps, stepSlots: setup.stepSlots})
 }
 
+type preparedJobSteps struct {
+	steps     []string
+	stepSlots []jobsteps.Slot
+}
+
 func testPrepared(p preparedJobSteps) []string {
 	return testRenderedList(jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots}))
 }

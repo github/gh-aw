@@ -97,12 +97,6 @@ type setupRequirements struct {
 	telemetryOIDC   bool // Direct OTLP mint or exchange only. App federation has its own grant.
 }
 
-type preparedJobSteps struct {
-	steps     []string
-	setup     setupRequirements
-	stepSlots []jobsteps.Slot
-}
-
 type setupResult struct {
 	stepSlots    []jobsteps.Slot
 	steps        []string

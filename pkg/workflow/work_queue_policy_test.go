@@ -251,10 +251,8 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.Contains(t, all, `await main("finish", { requireAssignment: true });`)
 	require.Equal(t, 2, strings.Count(all, "GH_AW_WORK_QUEUE_FINISH_INTENT:"))
 	manager := all[strings.Index(all, "id: process_safe_outputs"):strings.Index(all, "- name: Finish work queue claim")]
-	require.Contains(t, manager, "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl", "Process Safe Outputs authorizes a Claim against the finish intent the finish step commits")
-	require.Contains(t, all, `GH_AW_WORK_QUEUE_FINISH_INTENT: "/tmp/gh-aw/work-queue.finish.jsonl"`)
-	require.Contains(t, manager, "GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl")
-	require.Contains(t, all, `GH_AW_WORK_QUEUE_EFFECTS: "/tmp/gh-aw/work-queue.effects.jsonl"`)
+	require.Contains(t, manager, `GH_AW_WORK_QUEUE_FINISH_INTENT: "/tmp/gh-aw/work-queue.finish.jsonl"`, "Process Safe Outputs authorizes a Claim against the finish intent the finish step commits")
+	require.Equal(t, 2, strings.Count(all, `GH_AW_WORK_QUEUE_EFFECTS: "/tmp/gh-aw/work-queue.effects.jsonl"`))
 	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", handler.outputs["work_queue_outcome"])
 
 	dispatcher := &WorkflowData{
