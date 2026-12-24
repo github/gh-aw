@@ -6642,6 +6642,116 @@
             "started"
           ],
           "additionalProperties": false
+        },
+        "dependency_evidence": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "hostname": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "workflow_id": {
+                "type": "integer"
+              },
+              "workflow_path": {
+                "type": "string"
+              },
+              "workflow_ref": {
+                "type": "string"
+              },
+              "head_sha": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "integer"
+              },
+              "attempt": {
+                "type": "integer"
+              },
+              "job_id": {
+                "type": "integer"
+              },
+              "step_number": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "unsupported_tool": {
+                "type": "string",
+                "enum": [
+                  "npm",
+                  "uv",
+                  "nuget",
+                  "pip",
+                  "yarn",
+                  "pnpm",
+                  "bun"
+                ]
+              },
+              "diagnostic": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "record_version": {
+                    "type": "string"
+                  },
+                  "runtime_id": {
+                    "type": "string"
+                  },
+                  "package_manager": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "native_code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_version",
+                  "runtime_id",
+                  "package_manager",
+                  "operation",
+                  "category"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "version",
+              "hostname",
+              "repository",
+              "workflow_id",
+              "workflow_path",
+              "head_sha",
+              "run_id",
+              "attempt",
+              "job_id",
+              "step_number",
+              "status"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -10067,6 +10177,583 @@
       "required": [
         "runs_analyzed",
         "entries"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "partial": {
+          "type": "boolean",
+          "const": true
+        },
+        "complete": {
+          "type": "boolean",
+          "const": false
+        },
+        "error": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "metadata",
+            "artifacts",
+            "analysis",
+            "report",
+            "job_logs",
+            "cached_report"
+          ]
+        },
+        "overview": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "integer"
+            },
+            "workflow_name": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "conclusion": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "started_at": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "duration": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "logs_path": {
+              "type": "string"
+            },
+            "experiment": {
+              "type": "string"
+            },
+            "context": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "workflow_id": {
+                  "type": "string"
+                },
+                "workflow_call_id": {
+                  "type": "string"
+                },
+                "episode_id": {
+                  "type": "string"
+                },
+                "hop_id": {
+                  "type": "string"
+                },
+                "parent_hop_id": {
+                  "type": "string"
+                },
+                "origin_event": {
+                  "type": "string"
+                },
+                "root_repo": {
+                  "type": "string"
+                },
+                "root_workflow_id": {
+                  "type": "string"
+                },
+                "root_run_id": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "event_type": {
+                  "type": "string"
+                },
+                "item_type": {
+                  "type": "string"
+                },
+                "item_number": {
+                  "type": "string"
+                },
+                "comment_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repo",
+                "run_id",
+                "workflow_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "run_id",
+            "workflow_name",
+            "status",
+            "created_at",
+            "event",
+            "branch",
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        "suggestions": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "dependency_evidence": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "hostname": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "workflow_id": {
+                "type": "integer"
+              },
+              "workflow_path": {
+                "type": "string"
+              },
+              "workflow_ref": {
+                "type": "string"
+              },
+              "head_sha": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "integer"
+              },
+              "attempt": {
+                "type": "integer"
+              },
+              "job_id": {
+                "type": "integer"
+              },
+              "step_number": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "unsupported_tool": {
+                "type": "string",
+                "enum": [
+                  "npm",
+                  "uv",
+                  "nuget",
+                  "pip",
+                  "yarn",
+                  "pnpm",
+                  "bun"
+                ]
+              },
+              "diagnostic": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "record_version": {
+                    "type": "string"
+                  },
+                  "runtime_id": {
+                    "type": "string"
+                  },
+                  "package_manager": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "native_code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_version",
+                  "runtime_id",
+                  "package_manager",
+                  "operation",
+                  "category"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "version",
+              "hostname",
+              "repository",
+              "workflow_id",
+              "workflow_path",
+              "head_sha",
+              "run_id",
+              "attempt",
+              "job_id",
+              "step_number",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "jobs": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "conclusion": {
+                "type": "string"
+              },
+              "duration": {
+                "type": "string"
+              },
+              "steps": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "conclusion": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "type": "string"
+                    },
+                    "completed_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "name",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "missing_tools": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "tool": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "alternatives": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string"
+              },
+              "workflow_name": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "integer"
+              },
+              "experiment_name": {
+                "type": "string"
+              },
+              "variant": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "reason",
+              "timestamp"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "missing_data": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "data_type": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "context": {
+                "type": "string"
+              },
+              "alternatives": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string"
+              },
+              "workflow_name": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "integer"
+              },
+              "experiment_name": {
+                "type": "string"
+              },
+              "variant": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "data_type",
+              "reason",
+              "timestamp"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "mcp_failures": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "server_name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string"
+              },
+              "workflow_name": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "integer"
+              },
+              "experiment_name": {
+                "type": "string"
+              },
+              "variant": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server_name",
+              "status",
+              "timestamp"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "partial",
+        "complete",
+        "error",
+        "stage",
+        "overview",
+        "suggestions"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "dependency_evidence": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "hostname": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "workflow_id": {
+                "type": "integer"
+              },
+              "workflow_path": {
+                "type": "string"
+              },
+              "workflow_ref": {
+                "type": "string"
+              },
+              "head_sha": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "integer"
+              },
+              "attempt": {
+                "type": "integer"
+              },
+              "job_id": {
+                "type": "integer"
+              },
+              "step_number": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "unsupported_tool": {
+                "type": "string",
+                "enum": [
+                  "npm",
+                  "uv",
+                  "nuget",
+                  "pip",
+                  "yarn",
+                  "pnpm",
+                  "bun"
+                ]
+              },
+              "diagnostic": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "record_version": {
+                    "type": "string"
+                  },
+                  "runtime_id": {
+                    "type": "string"
+                  },
+                  "package_manager": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "native_code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_version",
+                  "runtime_id",
+                  "package_manager",
+                  "operation",
+                  "category"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "version",
+              "hostname",
+              "repository",
+              "workflow_id",
+              "workflow_path",
+              "head_sha",
+              "run_id",
+              "attempt",
+              "job_id",
+              "step_number",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "dependency_evidence"
       ],
       "additionalProperties": false
     }

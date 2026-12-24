@@ -117,6 +117,7 @@ type ToolCallInfo = agentlogs.ToolCallInfo
 // ProcessedRun represents a workflow run with its associated analysis
 type ProcessedRun struct {
 	Run                     WorkflowRun
+	DependencyEvidence      []AuditDependencyObservation
 	Regrading               *RegradedRun
 	AwContext               *AwContext
 	EpisodeContexts         []*AwInfo

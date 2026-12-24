@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,6 +34,7 @@ type GitHubURLComponents struct {
 	Repo       string        // Repository name
 	Type       GitHubURLType // Type of URL (run, pull, issue, blob, tree, raw, rawcontent)
 	Number     int64         // Number for runs, PRs, issues, jobs
+	Attempt    int           // Run attempt selected by an Actions URL, or zero for latest
 	Path       string        // File path for blob/tree/raw URLs
 	Ref        string        // Git reference (branch, tag, SHA) for file URLs
 	JobID      int64         // Job ID for job URLs (e.g., /job/123)
@@ -196,13 +198,31 @@ func parseRunURL(host, owner, repo string, parts []string) (*GitHubURLComponents
 		Number: runID,
 	}
 
-	// Check for additional path components (job ID, attempts, etc.)
-	if len(parts) >= 3 && parts[1] == "job" {
-		jobID, err := strconv.ParseInt(parts[2], 10, 64)
+	rest := parts[1:]
+	if len(rest) > 0 && rest[0] == "attempts" {
+		if len(rest) < 2 {
+			return nil, errors.New("missing run attempt")
+		}
+		attempt, err := strconv.Atoi(rest[1])
+		if err != nil || attempt <= 0 {
+			return nil, fmt.Errorf("invalid run attempt: %s", rest[1])
+		}
+		components.Attempt = attempt
+		rest = rest[2:]
+	}
+	if len(rest) > 0 && rest[0] == "job" {
+		if len(rest) < 2 {
+			return nil, errors.New("missing job ID")
+		}
+		jobID, err := strconv.ParseInt(rest[1], 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("invalid job ID: %s", parts[2])
+			return nil, fmt.Errorf("invalid job ID: %s", rest[1])
 		}
 		components.JobID = jobID
+		rest = rest[2:]
+	}
+	if slices.Contains(rest, "attempts") {
+		return nil, errors.New("unsupported run attempt URL")
 	}
 
 	return components, nil

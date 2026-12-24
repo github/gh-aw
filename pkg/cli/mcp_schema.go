@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/uasdtw"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
@@ -84,7 +85,46 @@ func GenerateNamedOutputSchema(name string) ([]byte, error) {
 	fixCreatedItemIDSchema(schema)
 	makeOutcomeEvidenceCompletenessOptional(schema)
 	constrainSteeringDeliverySchema(schema)
+	constrainDependencyEvidenceSchema(schema)
 	return MarshalOutputSchema(schema)
+}
+
+func constrainDependencyEvidenceSchema(schema *jsonschema.Schema) {
+	if schema == nil {
+		return
+	}
+	if unsupportedTool, ok := schema.Properties["unsupported_tool"]; ok {
+		unsupportedTool.Enum = []any{
+			string(workflow.RuntimeDiagnosticToolNPM),
+			string(workflow.RuntimeDiagnosticToolUV),
+			string(workflow.RuntimeDiagnosticToolNuGet),
+			string(workflow.RuntimeDiagnosticToolPip),
+			string(workflow.RuntimeDiagnosticToolYarn),
+			string(workflow.RuntimeDiagnosticToolPNPM),
+			string(workflow.RuntimeDiagnosticToolBun),
+		}
+	}
+	for _, child := range schema.Properties {
+		constrainDependencyEvidenceSchema(child)
+	}
+	if schema.Items != nil {
+		constrainDependencyEvidenceSchema(schema.Items)
+	}
+	for _, child := range schema.ItemsArray {
+		constrainDependencyEvidenceSchema(child)
+	}
+	if schema.AdditionalProperties != nil {
+		constrainDependencyEvidenceSchema(schema.AdditionalProperties)
+	}
+	for _, child := range schema.OneOf {
+		constrainDependencyEvidenceSchema(child)
+	}
+	for _, child := range schema.AnyOf {
+		constrainDependencyEvidenceSchema(child)
+	}
+	for _, child := range schema.AllOf {
+		constrainDependencyEvidenceSchema(child)
+	}
 }
 
 func makeOutcomeEvidenceCompletenessOptional(schema *jsonschema.Schema) {
@@ -351,7 +391,37 @@ func generateAuditOutputSchema() (*jsonschema.Schema, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &jsonschema.Schema{OneOf: []*jsonschema.Schema{auditData, auditDiff, auditDiffs, groupedAudit}}, nil
+	incompleteAudit, err := GenerateOutputSchema[incompleteAuditOutputSchema]()
+	if err != nil {
+		return nil, err
+	}
+	jobEvidence, err := GenerateOutputSchema[auditJobEvidencePayload]()
+	if err != nil {
+		return nil, err
+	}
+	incompleteAudit.Properties["partial"].Const = boolSchemaConst(true)
+	incompleteAudit.Properties["complete"].Const = boolSchemaConst(false)
+	incompleteAudit.Properties["stage"].Enum = []any{"metadata", "artifacts", "analysis", "report", "job_logs", "cached_report"}
+	return &jsonschema.Schema{OneOf: []*jsonschema.Schema{auditData, auditDiff, auditDiffs, groupedAudit, incompleteAudit, jobEvidence}}, nil
+}
+
+type incompleteAuditOutputSchema struct {
+	Partial            bool                          `json:"partial"`
+	Complete           bool                          `json:"complete"`
+	Error              string                        `json:"error"`
+	Stage              string                        `json:"stage"`
+	Overview           OverviewData                  `json:"overview"`
+	Suggestions        []string                      `json:"suggestions"`
+	DependencyEvidence *[]AuditDependencyObservation `json:"dependency_evidence,omitempty"`
+	Jobs               []JobData                     `json:"jobs,omitempty"`
+	MissingTools       []MissingToolReport           `json:"missing_tools,omitempty"`
+	MissingData        []MissingDataReport           `json:"missing_data,omitempty"`
+	MCPFailures        []MCPFailureReport            `json:"mcp_failures,omitempty"`
+}
+
+func boolSchemaConst(value bool) *any {
+	var constraint any = value
+	return &constraint
 }
 
 func generateLogsOutputSchema() (*jsonschema.Schema, error) {
