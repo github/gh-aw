@@ -1023,6 +1023,7 @@ func GetAWFCommandPrefix(workflowData *EngineRun) string {
 //   - string: Shell-wrapped command suitable for AWF execution
 func WrapCommandInShell(command string) string {
 	awfHelpersLog.Print("Wrapping command in shell for AWF execution")
+	command, args := childShellArguments(command)
 
 	// Escape single quotes in the command by replacing ' with '\''
 	escapedCommand := strings.ReplaceAll(command, "'", "'\\''")
@@ -1030,5 +1031,5 @@ func WrapCommandInShell(command string) string {
 	// Wrap in shell invocation.
 	// set +o histexpand is first to prevent bash from expanding !-patterns in any
 	// double-quoted strings that appear in the engine command or its arguments.
-	return fmt.Sprintf("/bin/bash -c 'set +o histexpand; %s'", escapedCommand)
+	return fmt.Sprintf("/bin/bash -c 'set +o histexpand; %s'", escapedCommand) + args
 }

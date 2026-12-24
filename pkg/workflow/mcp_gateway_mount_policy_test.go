@@ -14,6 +14,23 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
+func TestMCPGatewayCustomCommandExpressions(t *testing.T) {
+	const expression = "${{ vars.GATEWAY_ARG }}"
+	data := &WorkflowData{
+		Tools: NewTools(map[string]any{"github": map[string]any{}}),
+		Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{
+			Entrypoint: expression, EntrypointArgs: []string{"--name=" + expression}, Args: []string{expression},
+		}},
+	}
+	var output strings.Builder
+	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
+	env, script, ok := strings.Cut(output.String(), "        run: |\n")
+	require.True(t, ok)
+	require.Contains(t, env, expression)
+	require.NotContains(t, script, "${{")
+	require.Contains(t, script, ` --entrypoint "'"${GH_AW_MCP_EXPR_`)
+}
+
 func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	const mount = "${{ github.workspace }}/cache:/cache:ro"
 	data := &WorkflowData{

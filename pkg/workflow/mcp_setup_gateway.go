@@ -98,23 +98,26 @@ type gatewayBootstrap struct {
 	expiryScript            string
 }
 
-func (fields *tokenFields) writeGatewayBootstrap(yaml *strings.Builder, setup gatewayBootstrap) error {
-	yaml.WriteString("      - name: Start MCP Gateway\n")
-	yaml.WriteString("        id: start-mcp-gateway\n")
+func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup gatewayBootstrap) error {
+	step.WriteString("      - name: Start MCP Gateway\n")
+	step.WriteString("        id: start-mcp-gateway\n")
 	run := setup.run
 	config := *run.Sandbox().MCP
 	gatewayConfig := &config
 	stepEnvVars := maps.Clone(setup.mcpEnvVars)
-	config.Mounts = slices.Clone(config.Mounts)
-	for i, mount := range config.Mounts {
-		value, bindings := mcpconfig.ReplaceExpressions(mount, false)
+	bind := func(input string) string {
+		value, bindings := mcpconfig.ReplaceExpressions(input, false)
 		// Unlike the config heredoc, both the mount roots and Docker command
 		// expand these references in the host shell.
 		for key, expression := range bindings {
 			stepEnvVars[key] = expression
 			value = strings.ReplaceAll(value, `\${`+key+`}`, `${`+key+`}`)
 		}
-		config.Mounts[i] = value
+		return value
+	}
+	config.Mounts = slices.Clone(config.Mounts)
+	for i, mount := range config.Mounts {
+		config.Mounts[i] = bind(mount)
 	}
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
@@ -124,7 +127,7 @@ func (fields *tokenFields) writeGatewayBootstrap(yaml *strings.Builder, setup ga
 			stepEnvVars["OTEL_RESOURCE_ATTRIBUTES"] = "${{ env.OTEL_RESOURCE_ATTRIBUTES }}"
 		}
 	}
-	fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, stepEnvVars, setup.safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID, run)
+	yaml := &strings.Builder{}
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          set -eo pipefail\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
@@ -182,9 +185,12 @@ func (fields *tokenFields) writeGatewayBootstrap(yaml *strings.Builder, setup ga
 	// DOCKER_HOST parsing, stat -Lc symlink following, and numeric validation.
 	// See actions/setup/sh/resolve_docker_socket_gid.sh for implementation details.
 	yaml.WriteString("          source \"${RUNNER_TEMP}/gh-aw/actions/resolve_docker_socket_gid.sh\"\n")
-	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(containerCmd)
+	// Bind after quoting so custom entrypoint and argument boundaries survive.
+	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(bind(containerCmd))
 	yaml.WriteString("          export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
 	yaml.WriteString("          \n")
+	fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(step, stepEnvVars, setup.safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID, run)
+	step.WriteString(yaml.String())
 	return nil
 }
 

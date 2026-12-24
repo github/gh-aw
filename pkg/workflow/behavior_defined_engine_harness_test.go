@@ -55,6 +55,24 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
 }
 
+func TestNestedLaunchArguments(t *testing.T) {
+	const value = `two "words" $(printf expanded) 'quoted'`
+	launch := engineExecution{
+		header:  actions.StepOptions{ID: "agentic_execution"},
+		command: WrapCommandInShell(`printf '<%s>' "${{ env.MOUNT_ROOT }}" '${{ vars.VALUE }}'`),
+		env:     map[string]string{"MOUNT_ROOT": "${{ vars.ROOT }}"},
+	}
+	step := launch.prepared(nil)[0].typed.(actions.RunStep)
+	env := renderedStepEnvByID(t, stepsToString(launch.steps(nil)), "agentic_execution")
+	require.Equal(t, "${{ vars.ROOT }}", env["GH_AW_LAUNCH_VALUE_0"])
+	require.Equal(t, "${{ vars.VALUE }}", env["GH_AW_LAUNCH_VALUE_1"])
+	cmd := exec.Command("bash", "-ec", step.Run)
+	cmd.Env = []string{"GH_AW_LAUNCH_VALUE_0=" + value, "GH_AW_LAUNCH_VALUE_1=" + value}
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Equal(t, "<"+value+"><"+value+">", string(out))
+}
+
 func TestLaunchHeredocValues(t *testing.T) {
 	const expression = "${{ vars.VALUE }}"
 	const value = `two "words" and 'quotes'`

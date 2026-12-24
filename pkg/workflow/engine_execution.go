@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/shelltext"
 )
@@ -84,6 +85,9 @@ func (e engineExecution) prepared(main *mainLaunch) installation {
 			setEngineStepEnv(&step, key, e.env[key])
 		}
 	}
+	if command, ok := step.Env["GH_AW_COPILOT_COMMAND"].(actions.Literal); ok {
+		step.SetEnv("GH_AW_COPILOT_COMMAND", actions.Literal(resolveLaunchEnv(string(command), step.Env)))
+	}
 	step.Run = bindLaunchExpressions(&step, e.command) + "\n"
 	return append(e.setup, installStep{typed: step})
 }
@@ -103,10 +107,53 @@ func bindLaunchExpressions(step *actions.RunStep, command string) string {
 			key = "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
 		}
 		index++
-		step.SetEnv(key, actions.Literal(value))
+		step.SetEnv(key, actions.Literal(resolveLaunchEnv(value, step.Env)))
 		names = append(names, key)
 		return "${" + key + "}"
 	}
+	command = replaceLaunchExpressions(command, bind)
+	if len(names) == 0 {
+		return command
+	}
+	return "export -n " + strings.Join(names, " ") + "\n" + command
+}
+
+// Step env expressions cannot see sibling entries. Reuse the original value
+// for direct references, leaving inherited env references for Actions.
+func resolveLaunchEnv(value string, env map[string]actions.Expression) string {
+	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
+		expr, ok := actionslanguageservice.WrappedExpression(full)
+		if !ok {
+			return full
+		}
+		path, ok := actionslanguageservice.Reference(expr)
+		if ok && len(path) == 2 && path[0] == "env" {
+			if literal, ok := env[path[1]].(actions.Literal); ok {
+				return string(literal)
+			}
+		}
+		return full
+	})
+}
+
+// Keep values out of the child shell's program text, including when a shell
+// harness is itself launched by AWF. Bash takes $0 before positional arguments.
+func childShellArguments(command string) (string, string) {
+	if !strings.Contains(command, "${{") {
+		return command, ""
+	}
+	var args []string
+	command = replaceLaunchExpressions(command, func(value string) string {
+		args = append(args, shellEscapeArg(value))
+		return "${" + strconv.Itoa(len(args)) + "}"
+	})
+	if len(args) == 0 {
+		return command, ""
+	}
+	return command, " bash " + strings.Join(args, " ")
+}
+
+func replaceLaunchExpressions(command string, bind func(string) string) string {
 	command = shelltext.BindLiteralHeredocs(command, bind)
 	quotes := shelltext.ExpressionQuotes(command)
 	var out strings.Builder
@@ -125,11 +172,8 @@ func bindLaunchExpressions(step *actions.RunStep, command string) string {
 		}
 		last = end
 	}
-	if len(names) == 0 {
-		return command
-	}
 	out.WriteString(command[last:])
-	return "export -n " + strings.Join(names, " ") + "\n" + out.String()
+	return out.String()
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

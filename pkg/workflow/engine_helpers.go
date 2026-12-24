@@ -195,13 +195,14 @@ func applyHarnessRetryPolicyEnv(env map[string]string, workflowData *EngineRun) 
 // This gives engines with shell pipeline execution the same stall diagnostics as
 // the dedicated JavaScript harnesses.
 func buildShellHarnessCommand(engineName, command string) string {
+	command, args := childShellArguments(command)
 	return fmt.Sprintf(
 		`%s %s/shell_harness.cjs %s %s`,
 		nodeRuntimeResolutionCommand,
 		SetupActionDestinationShell,
 		shellEscapeArg(engineName),
 		shellEscapeArg(command),
-	)
+	) + args
 }
 
 // applyEngineAndAgentEnv merges custom environment variables from engine and agent configs.
