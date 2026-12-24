@@ -615,8 +615,10 @@ func TestImportedDetectorRuntimeUsesWorkflowPin(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	compiler := NewCompiler()
 	compiler.gitRoot = t.TempDir()
-	writeAWJSON(t, compiler.gitRoot, `{"action_pins":{"custom/setup-node@v7":"mirror/setup-node@`+sha+`"}}`)
+	writeAWJSON(t, compiler.gitRoot, `{"action_pins":{"custom/setup-node@v7":"mirror/setup-node@v7.2.0"}}`)
 	compiler.configureGHESCompatibility()
+	require.True(t, compiler.GetSharedActionCache().Set("mirror/setup-node", "v7.2.0", sha))
+	compiler.actionResolver = actioncache.NewOfflineActionResolver(compiler.GetSharedActionCache())
 	c := withTestJobs(compiler)
 	def := &EngineDefinition{ID: "setup-test", DetectionEngine: "setup-test", Behaviors: &EngineBehaviorDefinition{
 		SecretStrategy: behaviorSecretStrategyUniversalLLMConsumer,
