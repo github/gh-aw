@@ -88,7 +88,7 @@ func writeFrozenNpmInventory(tracker FileCreationTracker, dir, manifest, lock st
 
 // generateNpmManifests generates package.json and package-lock.json for npm dependencies
 // detected in the workflows. It returns true if npm dependencies were found.
-func (c manifestWriter) generateNpmManifests(ctx context.Context, npmDeps []NpmDependency, workflowDir string, forceOverwrite bool) (bool, error) {
+func (c manifestWriter) generateNpmManifests(ctx context.Context, npmDeps []NpmDependency, workflowDir string) (bool, error) {
 	if len(npmDeps) == 0 {
 		return false, nil
 	}
@@ -99,7 +99,7 @@ func (c manifestWriter) generateNpmManifests(ctx context.Context, npmDeps []NpmD
 	}
 
 	packageJSONPath := filepath.Join(workflowDir, "package.json")
-	if err := c.generatePackageJSON(packageJSONPath, npmDeps, forceOverwrite); err != nil {
+	if err := c.generatePackageJSON(packageJSONPath, npmDeps); err != nil {
 		return true, c.handleManifestGenerationError("package.json", err)
 	}
 
@@ -112,7 +112,7 @@ func (c manifestWriter) generateNpmManifests(ctx context.Context, npmDeps []NpmD
 
 // generatePipManifests generates requirements.txt for pip dependencies detected in the
 // workflows. It returns true if pip dependencies were found.
-func (c manifestWriter) generatePipManifests(pipDeps []PipDependency, workflowDir string, forceOverwrite bool) (bool, error) {
+func (c manifestWriter) generatePipManifests(pipDeps []PipDependency, workflowDir string) (bool, error) {
 	if len(pipDeps) == 0 {
 		return false, nil
 	}
@@ -123,7 +123,7 @@ func (c manifestWriter) generatePipManifests(pipDeps []PipDependency, workflowDi
 	}
 
 	requirementsPath := filepath.Join(workflowDir, "requirements.txt")
-	if err := c.generateRequirementsTxt(requirementsPath, pipDeps, forceOverwrite); err != nil {
+	if err := c.generateRequirementsTxt(requirementsPath, pipDeps); err != nil {
 		return true, c.handleManifestGenerationError("requirements.txt", err)
 	}
 
@@ -132,7 +132,7 @@ func (c manifestWriter) generatePipManifests(pipDeps []PipDependency, workflowDi
 
 // generateGoManifests generates go.mod for Go dependencies detected in the workflows.
 // It returns true if Go dependencies were found.
-func (c manifestWriter) generateGoManifests(goDeps []GoDependency, workflowDir string, forceOverwrite bool) (bool, error) {
+func (c manifestWriter) generateGoManifests(goDeps []GoDependency, workflowDir string) (bool, error) {
 	if len(goDeps) == 0 {
 		return false, nil
 	}
@@ -143,7 +143,7 @@ func (c manifestWriter) generateGoManifests(goDeps []GoDependency, workflowDir s
 	}
 
 	goModPath := filepath.Join(workflowDir, "go.mod")
-	if err := c.generateGoMod(goModPath, goDeps, forceOverwrite); err != nil {
+	if err := c.generateGoMod(goModPath, goDeps); err != nil {
 		return true, c.handleManifestGenerationError("go.mod", err)
 	}
 
@@ -254,7 +254,7 @@ func loadOrInitPackageJSON(verbose bool, path string) (PackageJSON, error) {
 }
 
 // generatePackageJSON creates or updates package.json with dependencies
-func (c manifestWriter) generatePackageJSON(path string, deps []NpmDependency, forceOverwrite bool) error {
+func (c manifestWriter) generatePackageJSON(path string, deps []NpmDependency) error {
 	dependabotLog.Printf("Generating package.json at %s", path)
 
 	pkgJSON, err := loadOrInitPackageJSON(c.verbose, path)
@@ -456,7 +456,7 @@ func mergeExistingRequirements(verbose bool, path string, reqMap map[string]stri
 }
 
 // generateRequirementsTxt creates or updates requirements.txt with dependencies
-func (c manifestWriter) generateRequirementsTxt(path string, deps []PipDependency, forceOverwrite bool) error {
+func (c manifestWriter) generateRequirementsTxt(path string, deps []PipDependency) error {
 	dependabotLog.Printf("Generating requirements.txt at %s", path)
 
 	// Build requirements map for merging
@@ -615,7 +615,7 @@ func appendGoModRequireSection(lines []string, deps []GoDependency) []string {
 }
 
 // generateGoMod creates or updates go.mod with dependencies
-func (c manifestWriter) generateGoMod(path string, deps []GoDependency, forceOverwrite bool) error {
+func (c manifestWriter) generateGoMod(path string, deps []GoDependency) error {
 	dependabotLog.Printf("Generating go.mod at %s", path)
 
 	lines, err := loadOrInitGoModLines(c.verbose, path)

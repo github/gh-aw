@@ -74,7 +74,7 @@ type manifestWriter struct {
 }
 
 // GenerateDependabotManifests generates manifest files and dependabot.yml for detected dependencies
-func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowDataList []*WorkflowData, workflowDir string, forceOverwrite bool) error {
+func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowDataList []*WorkflowData, workflowDir string, _ bool) error {
 	writer := manifestWriter{verbose: c.verbose, fileTracker: c.fileTracker, strict: c.effectiveStrictMode(), report: &c.report}
 	dependabotLog.Print("Starting Dependabot manifest generation")
 
@@ -82,19 +82,19 @@ func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowData
 	ecosystems := make(map[string]struct {
 	})
 
-	if added, err := writer.generateNpmManifests(ctx, c.collectNpmDependencies(workflowDataList), workflowDir, forceOverwrite); err != nil {
+	if added, err := writer.generateNpmManifests(ctx, c.collectNpmDependencies(workflowDataList), workflowDir); err != nil {
 		return err
 	} else if added {
 		ecosystems["npm"] = struct{}{}
 	}
 
-	if added, err := writer.generatePipManifests(c.collectPipDependencies(workflowDataList), workflowDir, forceOverwrite); err != nil {
+	if added, err := writer.generatePipManifests(c.collectPipDependencies(workflowDataList), workflowDir); err != nil {
 		return err
 	} else if added {
 		ecosystems["pip"] = struct{}{}
 	}
 
-	if added, err := writer.generateGoManifests(c.collectGoDependencies(workflowDataList), workflowDir, forceOverwrite); err != nil {
+	if added, err := writer.generateGoManifests(c.collectGoDependencies(workflowDataList), workflowDir); err != nil {
 		return err
 	} else if added {
 		ecosystems["gomod"] = struct{}{}
@@ -117,7 +117,7 @@ func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowData
 
 	// Generate dependabot.yml with all detected ecosystems
 	dependabotPath := filepath.Join(configDir, "dependabot.yml")
-	if err := writer.generateDependabotConfig(dependabotPath, ecosystems, forceOverwrite, sdkDirectories...); err != nil {
+	if err := writer.generateDependabotConfig(dependabotPath, ecosystems, sdkDirectories...); err != nil {
 		if err := writer.handleManifestGenerationError("dependabot.yml", err); err != nil {
 			return err
 		}
