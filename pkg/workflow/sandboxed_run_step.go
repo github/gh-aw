@@ -151,7 +151,11 @@ func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionNam
 	}
 	for i, raw := range result {
 		if sandbox, ok := pending[i]; ok {
-			result[i], err = sandbox.lower(raw.(map[string]any), engineSettings(workflowData), actionCache)
+			step, ok := raw.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("%s[%d]: expected a sandboxed run step mapping, got %T", sectionName, i, raw)
+			}
+			result[i], err = sandbox.lower(step, engineSettings(workflowData), actionCache)
 			if err != nil {
 				return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 			}
