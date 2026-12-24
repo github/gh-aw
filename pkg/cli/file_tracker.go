@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -232,7 +233,7 @@ func (ft *FileTracker) RollbackCreatedFiles(verbose bool) error {
 	fileTrackerLog.Printf("Rolling back %d created files", len(ft.CreatedFiles))
 	console.LogVerbose(verbose, fmt.Sprintf("Rolling back %d created files...", len(ft.CreatedFiles)))
 
-	var errors []string
+	var rollbackErrors []string
 	for _, file := range ft.CreatedFiles {
 		console.LogVerbose(verbose, "  - Deleting "+file)
 		var err error
@@ -241,14 +242,14 @@ func (ft *FileTracker) RollbackCreatedFiles(verbose bool) error {
 		} else {
 			err = os.Remove(file)
 		}
-		if err != nil && !os.IsNotExist(err) {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			fileTrackerLog.Printf("Failed to delete %s: %v", file, err)
-			errors = append(errors, fmt.Sprintf("failed to delete %s: %v", file, err))
+			rollbackErrors = append(rollbackErrors, fmt.Sprintf("failed to delete %s: %v", file, err))
 		}
 	}
 
-	if len(errors) > 0 {
-		return fmt.Errorf("rollback errors: %s", strings.Join(errors, "; "))
+	if len(rollbackErrors) > 0 {
+		return fmt.Errorf("rollback errors: %s", strings.Join(rollbackErrors, "; "))
 	}
 
 	fileTrackerLog.Print("Successfully rolled back created files")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -243,7 +244,7 @@ func addWorkflowWithTracking(ctx context.Context, resolved *ResolvedWorkflow, tr
 	workflowTarget := workflowName + ".md"
 	workflowInfo, statErr := workflowRoot.Lstat(workflowTarget)
 	fileExists := statErr == nil
-	if statErr != nil && !os.IsNotExist(statErr) {
+	if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
 		return fmt.Errorf("failed to inspect workflow destination %s: %w", destFile, statErr)
 	}
 	if fileExists && workflowInfo.Mode()&os.ModeSymlink != 0 {

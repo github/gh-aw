@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -178,7 +179,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 	}
 
 	entries, err := os.ReadDir(opts.WorkflowDir)
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%w: reading %s: %w", ErrWorkQueueDispatcherWorkflow, opts.WorkflowDir, err)
 	}
 	// Dispatcher files must not differ from another file only in case: on a case-insensitive
