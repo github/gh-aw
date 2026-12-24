@@ -434,7 +434,7 @@ func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig
 // generateSandboxedRunAWFInstallationStep installs a native AWF executable in
 // runner-temp storage that is not mounted into sandboxed steps. It deliberately
 // does not add the private directory to PATH; callers use its absolute path.
-func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) *WorkflowStep {
+func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) actions.RunStep {
 	if version == "" {
 		version = string(constants.DefaultFirewallVersion)
 	}
@@ -445,15 +445,8 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	}
 	installCmd += " --rootless --sandboxed-run"
 
-	env := make(map[string]string)
-	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
-		env[name] = ""
-	}
-	return &WorkflowStep{
-		Name:  "Install AWF binary for sandboxed run steps",
-		If:    "always()",
+	step := actions.RunStep{
 		Shell: "/bin/bash --noprofile --norc -pe -o pipefail {0}",
-		Env:   env,
 		Run: strings.Join([]string{
 			"export PATH=" + sandboxedRunStepHostPath,
 			`test ! -e "$RUNNER_TEMP/gh-aw-sandboxed-run-events"`,
@@ -463,6 +456,13 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 			installCmd, "",
 		}, "\n"),
 	}
+	step.Name = "Install AWF binary for sandboxed run steps"
+	step.If = actions.Context("always()")
+	step.Env = make(map[string]actions.Expression)
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		step.Env[name] = actions.Literal("")
+	}
+	return step
 }
 
 // Docker enclaves keep the orchestrator rootless and delegate storage operations

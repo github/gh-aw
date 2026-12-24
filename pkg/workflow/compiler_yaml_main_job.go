@@ -9,11 +9,11 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
-// Unlike late-bound jobsteps.Slot entries, these slots must be written into the
-// agent fragment in order: redaction scans the preceding YAML before upload.
+// Before redaction, write legacy fragments in order and register typed steps
+// with agentResult so its secret scan sees both representations.
 type agentStepSlots struct {
-	beforeMCPSetup agentSteps
-	afterAgent     agentSteps
+	beforeMCPSetup actions.RunStep
+	afterAgent     []actions.RunStep
 }
 
 type executionStepPair struct {
@@ -41,7 +41,7 @@ type preparedAgent struct {
 	durablePlan      *preparedDurablePlan
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
-	afterAgent       agentSteps
+	afterAgent       []actions.RunStep
 }
 
 type agentResult struct {

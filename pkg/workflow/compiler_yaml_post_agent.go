@@ -44,7 +44,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
 		constants.TmpGhAwDirSlash+"aw-prompts/user.txt", constants.TmpGhAwDirSlash+"aw-prompts/system.txt")
-	if hasSandboxedAgentRunSteps(data) {
+	if data != nil && data.SandboxedAgentStepCount > 0 {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
 	if data.Plugins.Enabled() {
@@ -260,7 +260,10 @@ func (c *compilation) generateOTLPMetricsConclusionStep(yaml *strings.Builder, d
 func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	data := result.data
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
-	generateEnclaveDiagnosticsCollect(yaml, data)
+	if enclaveDiagnosticsEnabled(data) {
+		result.insert(yaml, "collect-diagnostics", generateEnclaveDiagnosticsCollect())
+		result.insert(yaml, "upload-diagnostics", enclaveDiagnosticsUploadStep())
+	}
 
 	// Generate engine output cleanup step so workspace files are removed after collection.
 	// The engine-declared output paths are gathered by collectPostAgentOutputs below.
@@ -328,7 +331,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
 
 	// Add post-steps (if any) after AI execution
-	if err := writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
+	if err := result.writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
 		return false, err
 	}
 	c.generateSandboxedRunStepActivityCollector(yaml, data)
@@ -342,10 +345,10 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// and creates a nested directory layout that breaks downstream artifact downloads.
 	// See gh-aw#34896 Bug B.
 	if isArcDindTopology(data) {
-		c.generateArcDindArtifactConsolidationStep(yaml, arcDindArtifactCopy{
+		result.insert(yaml, "arc-consolidate", generateArcDindArtifactConsolidationStep(arcDindArtifactCopy{
 			sourcePath: "sandbox/agent/harness_retry.json",
 			targetPath: "agent/harness_retry.json",
-		})
+		}))
 	}
 
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")
@@ -405,7 +408,7 @@ func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowD
 }
 
 func (c *compilation) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
-	if !hasSandboxedAgentRunSteps(data) {
+	if data == nil || data.SandboxedAgentStepCount == 0 {
 		return
 	}
 	yaml.WriteString("      - name: Collect sandboxed run-step activity\n")

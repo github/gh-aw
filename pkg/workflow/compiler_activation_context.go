@@ -220,8 +220,8 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext, engine CodingAgentEngine) {
 	ctx.engine = engine
 	compilerActivationJobLog.Print("Generating aw_info step in activation job")
-	if decisionStep := generateModelRoutingDecisionStep(ctx.data); decisionStep != "" {
-		ctx.steps = append(ctx.steps, decisionStep)
+	if isModelRoutingRuntimeGuarded(ctx.data) {
+		ctx.addGenerated(generateModelRoutingDecisionStep(ctx.data.Engine, ctx.data.Experiments.Variants()))
 		ctx.outputs[modelRoutingDecisionOutput] = "${{ steps." + modelRoutingDecisionStepID + ".outputs." + modelRoutingDecisionOutput + " }}"
 		if isModelRoutingDynamic(ctx.data) {
 			ctx.outputs[modelRoutingModeOutput] = "${{ " + modelRoutingModeInActivation + " }}"

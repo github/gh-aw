@@ -17,6 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDockerImageExpressionStaysOutOfScript(t *testing.T) {
+	const image = "registry.example.com/tool:${{ vars.TAG }}"
+	step := generateDownloadDockerImagesStep([]string{"alpine", image, "tool:$TAG"}, "", "")
+	require.True(t, strings.HasSuffix(step.Run, ` alpine "$GH_AW_DOCKER_IMAGE_1" 'tool:$TAG'`))
+	require.Contains(t, renderedSharedStep(step), "GH_AW_DOCKER_IMAGE_1: "+image)
+}
+
 // TestApplyContainerPins verifies that applyContainerPins substitutes
 // cached digest references while leaving unpinned images unchanged.
 func TestApplyContainerPins(t *testing.T) {
@@ -186,11 +193,10 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 			images := collectDockerImages(nil, data, ActionModeRelease)
 			require.Contains(t, images, expectedImage)
 
-			var yaml strings.Builder
-			generateDownloadDockerImagesStep(&yaml, images, "never", authoritativeMicroVMProbeImage(data, actionPinServices{}))
-			assert.Contains(t, yaml.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY: never")
-			assert.Contains(t, yaml.String(), `GH_AW_BUSYBOX_PROBE_IMAGE: "`+expectedImage+`"`)
-			assert.Contains(t, yaml.String(), expectedImage)
+			yaml := renderedSharedStep(generateDownloadDockerImagesStep(images, "never", authoritativeMicroVMProbeImage(data, actionPinServices{})))
+			assert.Contains(t, yaml, "GH_AW_DOCKER_IMAGE_PULL_POLICY: \"never\"")
+			assert.Contains(t, yaml, `GH_AW_BUSYBOX_PROBE_IMAGE: "`+expectedImage+`"`)
+			assert.Contains(t, yaml, expectedImage)
 		})
 	}
 
@@ -231,9 +237,8 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 		},
 	}
 	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
-	var yaml strings.Builder
-	generateDownloadDockerImagesStep(&yaml, []string{expectedImage}, "always", authoritativeMicroVMProbeImage(data, actionPinServices{}))
-	assert.NotContains(t, yaml.String(), "GH_AW_BUSYBOX_PROBE_IMAGE")
+	yaml := renderedSharedStep(generateDownloadDockerImagesStep([]string{expectedImage}, "always", authoritativeMicroVMProbeImage(data, actionPinServices{})))
+	assert.NotContains(t, yaml, "GH_AW_BUSYBOX_PROBE_IMAGE")
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {

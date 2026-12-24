@@ -30,7 +30,7 @@ func generateCloudHypervisorHostPreflightStep(data *EngineRun) actions.RunStep {
 }
 
 // Labels and runner groups do not always identify the actual runner at compile time.
-func generateMicroVMRunnerGuard(data *WorkflowData) GitHubActionStep {
+func generateMicroVMRunnerGuard(data engineInput) actions.Step {
 	var reason string
 	switch {
 	case hasCloudHypervisorEnclaves(data) && !canAttemptSelfHostedEnclaves(data):
@@ -44,13 +44,10 @@ func generateMicroVMRunnerGuard(data *WorkflowData) GitHubActionStep {
 	default:
 		return nil
 	}
-	return GitHubActionStep{
-		"      - name: Check microVM runner compatibility",
-		"        if: runner.environment != 'github-hosted'",
-		"        run: |",
-		`          echo "::error::` + reason + `"`,
-		"          exit 1",
-	}
+	step := actions.RunStep{Run: `echo "::error::` + reason + "\"\nexit 1\n"}
+	step.Name = "Check microVM runner compatibility"
+	step.If = actions.Context("runner.environment != 'github-hosted'")
+	return step
 }
 
 func generateCloudHypervisorBundleSetupStep(awfVersion string) actions.RunStep {
@@ -75,11 +72,9 @@ func appendCloudHypervisorSetupSteps(steps installation, workflowData *EngineRun
 		return steps
 	}
 
-	steps = append(steps,
-		installStep{typed: generateCloudHypervisorKVMAccessStep()},
-		installStep{typed: generateCloudHypervisorHostPreflightStep(workflowData)},
-		installStep{typed: generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData))},
-	)
+	steps = append(steps, installStep{typed: generateCloudHypervisorKVMAccessStep()})
+	steps = append(steps, installStep{typed: generateCloudHypervisorHostPreflightStep(workflowData)})
+	steps = append(steps, installStep{typed: generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData))})
 	// Server VMs use the primary bundle and the pinned OCI image, not repository executor rootfs images.
 	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Enclaves().Server() == nil {
 		steps = append(steps, installStep{typed: generateCloudHypervisorEnclaveArtifactsStep()})
