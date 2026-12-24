@@ -116,7 +116,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 
 func statePushScript(refs actionrefs.References, name string, id actions.StepID, file string) actions.ActionStep {
 	step := activationScript(refs.Pin("actions/github-script"), name, id, file, "")
-	step.If = actions.Literal("always()")
+	step.If = actions.Context("always()")
 	step.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
 	step.SetEnv("GITHUB_RUN_ID", actions.Literal("${{ github.run_id }}"))
 	step.SetEnv("GITHUB_SERVER_URL", actions.Literal("${{ github.server_url }}"))

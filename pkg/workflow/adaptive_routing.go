@@ -384,7 +384,7 @@ await main({ mode: "live" });
 	setRoutingCoreEnv(&step.StepOptions, data.WorkflowID, routingGenerationHash(data), strings.ToLower(data.Engine.ID), data.Engine.ModelRouting.Goal)
 	step.Name, step.ID = "Prepare adaptive routing summary", prepareRoutingHistoryStepID
 	if pr := adaptiveRoutingPullRequestPrepareCondition(data); pr != nil {
-		step.If = actions.Literal(RenderCondition(pr))
+		step.If = actions.Context(RenderCondition(pr))
 	}
 	if isModelRoutingDynamic(data) {
 		step.SetEnv("GH_AW_ROUTING_LEVEL", actions.Literal("${{ "+modelRoutingModeDownstream+" }}"))
@@ -486,7 +486,7 @@ func shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
 func buildVerifyPullRequestRoutingTrustStep(refs actionrefs.References, guarded bool) actions.Step {
 	step := runnerTempScriptStep(refs.Pin("actions/github-script"), workflowyaml.GitHubScriptSetupBody(false)+"const { verifyTrustMain } = require('"+SetupActionDestination+"/push_routing_history.cjs');\nawait verifyTrustMain();\n")
 	step.Name, step.ID = "Verify pull request routing lockfile", verifyRoutingTrustStepID
-	step.If = actions.Literal("github.event_name == 'pull_request'")
+	step.If = actions.Context("github.event_name == 'pull_request'")
 	step.SetEnv("GH_AW_ROUTING_PR_TRUSTED", routingTrustedExpr)
 	if guarded {
 		step.SetEnv("GH_AW_ROUTING_ENABLED", routingEnabledExpr)
@@ -556,7 +556,7 @@ func buildPushRoutingHistoryScriptStep(refs actionrefs.References, env actions.S
 	step.StepOptions = env
 	step.Name, step.ID = "Record the run in the routing history", "push_routing_history"
 	if condition != "" {
-		step.If = actions.Literal(condition)
+		step.If = actions.Context(condition)
 	}
 	return step
 }
@@ -570,7 +570,7 @@ func generateRecordJobResultStep() actions.Step {
 fi
 `}
 	step.Name = "Record job result for OTLP"
-	step.If = actions.Literal("always()")
+	step.If = actions.Context("always()")
 	step.ContinueOnError = actions.Boolean(true)
 	step.SetEnv("GH_AW_JOB_RESULT", actions.Literal("${{ job.status }}"))
 	return step

@@ -303,7 +303,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.Contains(t, stepsYAML, "pattern: evals", "evals download should tolerate missing artifacts with pattern matching")
 	assert.Contains(t, stepsYAML, "merge-multiple: true", "evals download should preserve direct extraction into the state directory")
 	assert.NotContains(t, stepsYAML, "name: evals", "evals download should not use exact artifact name downloads")
-	assert.Contains(t, stepsYAML, "GH_AW_STATE_FILES: evals.jsonl", "steps should configure evals filename")
+	assert.Contains(t, stepsYAML, `GH_AW_STATE_FILES: "evals.jsonl"`, "steps should configure evals filename")
 	assert.NotContains(t, stepsYAML, "GH_AW_STATE_APPEND_FILES", "steps should use the state file itself for append-only history")
 	assert.Contains(t, stepsYAML, "push_evals_state.cjs", "steps should guard the generic state writer with push_evals_state.cjs")
 	assert.NotContains(t, stepsYAML, "evals_status.json", "the not-evaluated marker must not be pushed as answer history")

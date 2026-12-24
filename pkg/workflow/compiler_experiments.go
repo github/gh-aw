@@ -122,13 +122,13 @@ func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step
 	}
 	if storage == experiments.StorageCache && !cfg.DryRunSuppressed {
 		save := actions.ActionStep{Uses: refs.StrictPin("actions/cache/save")}
-		save.Name, save.If = "Save experiment state", actions.Literal("always()")
+		save.Name, save.If = "Save experiment state", actions.Context("always()")
 		save.SetWith("key", actions.Literal(key+"${{ github.run_id }}"))
 		save.SetWith("path", actions.Literal(experimentsCacheDir))
 		steps = append(steps, save)
 	}
 	upload := actions.ActionStep{Uses: refs.StrictPin("actions/upload-artifact")}
-	upload.Name, upload.If = "Upload experiment artifact", actions.Literal("always()")
+	upload.Name, upload.If = "Upload experiment artifact", actions.Context("always()")
 	upload.SetWith("name", actions.Literal(experimentArtifactUploadName(data, id)))
 	upload.SetWith("path", actions.Literal(experimentsCacheDir))
 	upload.SetWith("if-no-files-found", actions.Literal("ignore"))

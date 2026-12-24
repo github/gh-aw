@@ -100,7 +100,7 @@ func evalsScript(pin, name, file, entry, gate string) actions.ActionStep {
 	step.Name = name
 	step.ContinueOnError = actions.Boolean(true)
 	if gate != "" {
-		step.If = actions.Literal(gate)
+		step.If = actions.Context(gate)
 	}
 	return step
 }
@@ -109,7 +109,7 @@ func buildPrepareEvalsFilesStep(gate string) actions.Step {
 	step := actions.RunStep{Run: "mkdir -p " + evalsDir + "\nif [ -f /tmp/gh-aw/agent_output.json ]; then cp /tmp/gh-aw/agent_output.json " + evalsDir + "/agent_output.json; fi\n"}
 	step.Name = "Prepare evals files"
 	if gate != "" {
-		step.If = actions.Literal(gate)
+		step.If = actions.Context(gate)
 	}
 	return step
 }
@@ -143,7 +143,7 @@ func setEvalsModel(step *actions.ActionStep, model string) {
 
 func buildRedactEvalsSecretsStep(pins actionrefs.References, refs []string) actions.Step {
 	step := activationScript(pins.Pin("actions/github-script"), "Redact secrets in evals results", "redact_evals_results", "redact_evals_results.cjs", "")
-	step.If = actions.Literal("always()")
+	step.If = actions.Context("always()")
 	if len(refs) > 0 {
 		step.SetEnv("GH_AW_SECRET_NAMES", actions.Literal(strings.Join(refs, ",")))
 	}
@@ -159,7 +159,7 @@ func buildUploadEvalsArtifactStep(refs actionrefs.References, prefix string) []a
 	accounting := "/tmp/gh-aw/evals_token_usage.jsonl\n" + evalsExecutionEvidencePath + "\n"
 	upload := func(name, gate, paths string) actions.Step {
 		step := actions.ActionStep{Uses: refs.StrictPin("actions/upload-artifact")}
-		step.Name, step.If = name, actions.Literal(gate)
+		step.Name, step.If = name, actions.Context(gate)
 		step.SetWith("name", actions.Literal(prefix+constants.EvalsArtifactName.String()))
 		step.SetWith("path", actions.Literal(paths))
 		step.SetWith("if-no-files-found", actions.Literal("ignore"))
