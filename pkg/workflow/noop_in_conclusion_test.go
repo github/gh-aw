@@ -92,11 +92,14 @@ func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
 		"report-missing-tool": map[string]any{"staged": true},
 	}
 	data := &WorkflowData{SafeOutputs: decodedConfig(config)}
-	env := buildConclusionSafeOutputPolicyEnvVars(data.SafeOutputs, false).rendered()
-	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_NOOP: "true"`)
-	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_INCOMPLETE: ${{ inputs.preview }}`)
-	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_MISSING_TOOL: "true"`)
-	require.NotContains(t, env, "GH_AW_COMPLETION_STAGED_REPORT_MISSING_DATA:")
+	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
+	job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
+	require.NoError(t, err)
+	env := stepEnv(t, renderedJobSteps(t, job.stepFragments()), "conclusion")
+	require.Equal(t, "true", env["GH_AW_COMPLETION_STAGED_NOOP"])
+	require.Equal(t, "${{ inputs.preview }}", env["GH_AW_COMPLETION_STAGED_REPORT_INCOMPLETE"])
+	require.Equal(t, "true", env["GH_AW_COMPLETION_STAGED_REPORT_MISSING_TOOL"])
+	require.NotContains(t, env, "GH_AW_COMPLETION_STAGED_REPORT_MISSING_DATA")
 }
 
 func TestCompletionCommentPublicationInputs(t *testing.T) {

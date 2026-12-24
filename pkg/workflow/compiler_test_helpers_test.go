@@ -88,6 +88,13 @@ func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 	return workflow.Jobs
 }
 
+func renderedJobSteps(t *testing.T, fragments []string) map[string]any {
+	t.Helper()
+	var job map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(fragments, "")), &job))
+	return job
+}
+
 func lockStep(t *testing.T, job map[string]any, field, value string) map[string]any {
 	t.Helper()
 	for _, step := range job["steps"].([]any) {

@@ -269,14 +269,15 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 
 func TestAdmissionSessionOutputs(t *testing.T) {
 	for _, daily := range []bool{false, true} {
-		step := renderedSharedStep(buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{admission: true, daily: daily}))
+		activity := buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{admission: true, daily: daily})
+		step := parseGeneratedSteps(t, renderedSharedStep(activity))[0]
 		for env, output := range map[string]string{
 			"GH_AW_ADMISSION_RESULT":                          "admission-result",
 			"GH_AW_ADMISSION_MAX_AI_CREDITS":                  "admission-max-ai-credits",
 			"GH_AW_ADMISSION_MAX_AI_CREDITS_THREAT_DETECTION": "admission-max-ai-credits-threat-detection",
 			"GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS":            "admission-max-ai-credits-evals",
 		} {
-			assert.Contains(t, step, env+": ${{ needs.activation.outputs."+output+" }}")
+			assert.Subset(t, step["env"], map[string]any{env: "${{ needs.activation.outputs." + output + " }}"})
 		}
 	}
 }

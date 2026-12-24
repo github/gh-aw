@@ -109,23 +109,8 @@ Test workflow to verify audit file is in artifact paths.
 }
 
 func TestPreAgentAuditStepCallsShellScript(t *testing.T) {
-	stepYAML := renderedSharedStep(generatePreAgentAuditStep())
-
-	assert.Contains(t, stepYAML, "audit_pre_agent_workspace.sh",
-		"step should invoke the audit shell script")
-	assert.Contains(t, stepYAML, "RUNNER_TEMP",
-		"step should use RUNNER_TEMP to locate the shell script")
-}
-
-func TestPreAgentAuditStepNoInlineInterpolation(t *testing.T) {
-	stepYAML := renderedSharedStep(generatePreAgentAuditStep())
-
-	// The step must be a simple script invocation with no hardcoded paths or
-	// inline shell logic interpolated from Go values.
-	assert.NotContains(t, stepYAML, "/tmp/gh-aw/pre-agent-audit.txt",
-		"hardcoded audit file path should not be interpolated into the step YAML")
-	assert.NotContains(t, stepYAML, "node_modules",
-		"exclude patterns should live in the shell script, not inlined in YAML")
-	assert.NotContains(t, stepYAML, "GITHUB_OUTPUT",
-		"GITHUB_OUTPUT writes should be in the shell script, not inlined in YAML")
+	steps := parseGeneratedSteps(t, renderedSharedStep(generatePreAgentAuditStep()))
+	require.Len(t, steps, 1)
+	assert.Equal(t, `bash "${RUNNER_TEMP}/gh-aw/actions/audit_pre_agent_workspace.sh"`, steps[0]["run"])
+	assert.Equal(t, true, steps[0]["continue-on-error"])
 }
