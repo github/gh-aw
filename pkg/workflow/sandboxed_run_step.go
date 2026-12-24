@@ -192,7 +192,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData engineInput, stepI
 	return cfg.lower(step, workflowData, stepIndex, cache)
 }
 
-// Lower at the authored step boundary, before implicit routing selects agent images.
+// Preserve authored step fields while lowering sandbox limits into the runner environment.
 func (cfg *sandboxedRunStepConfig) lower(step map[string]any, workflowData engineInput, stepIndex int, cache *actioncache.ActionCache) (map[string]any, error) {
 	innerShell, _ := step["shell"].(string)
 	workingDir, _ := step["working-directory"].(string)

@@ -8,28 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestModelRoutingCandidateIsolatedDuringResolution(t *testing.T) {
-	config := &EngineConfig{ID: "claude"}
-	data := &WorkflowData{Model: "copilot/auto", Engine: config}
-
-	reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		candidate.Model = ""
-		candidate.Engine.LLMProvider = LLMProviderGitHub
-		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto"}
-
-		require.Equal(t, "copilot/auto", data.Model)
-		require.Same(t, config, data.Engine)
-		require.Empty(t, config.LLMProvider)
-		require.Nil(t, config.ModelRouting)
-		return "reject candidate"
-	})
-
-	require.Equal(t, "reject candidate", reason)
-	require.Equal(t, "copilot/auto", data.Model)
-	require.Same(t, config, data.Engine)
-	require.Equal(t, EngineConfig{ID: "claude"}, *config)
-}
-
 func TestAutoModelRoutingStage1RejectionIsolated(t *testing.T) {
 	config := &EngineConfig{ID: "claude", UserAgent: "test-agent"}
 	firewall := &FirewallConfig{Enabled: true, Version: "v0.29.20"}
@@ -37,7 +15,7 @@ func TestAutoModelRoutingStage1RejectionIsolated(t *testing.T) {
 	data.Network.Firewall = firewall
 	wantData, wantConfig, wantFirewall := *data, *config, *firewall
 
-	outcome := NewCompiler().resolveAutoModelRouting(data, data.Model, false, false, "test.md")
+	outcome := NewCompiler().resolveAutoModelRouting(data, data.Model, false, false, "test.md").auto
 
 	require.False(t, outcome.Routed)
 	require.Contains(t, outcome.Reason, "AWF version does not support router fallback")
@@ -51,28 +29,28 @@ func TestAutoModelRoutingStage1RejectionIsolated(t *testing.T) {
 func TestModelRoutingResolution(t *testing.T) {
 	const selector = "${{ inputs.level }}"
 	paths := []struct {
-		name        string
-		apply       func(*Compiler, *workflowBuildContext)
+		name string
+
 		model       string
 		provider    LLMProvider
 		wantModel   string
 		wantRouting CopilotModelRoutingConfig
 	}{
 		{
-			name:        "default",
-			apply:       (*Compiler).applyDefaultModelRouting,
+			name: "default",
+
 			provider:    LLMProviderGitHub,
 			wantRouting: CopilotModelRoutingConfig{Goal: "cost", Mode: "auto", Implicit: true},
 		},
 		{
-			name:        "auto on Claude",
-			apply:       (*Compiler).applyAutoModelRouting,
+			name: "auto on Claude",
+
 			model:       "copilot/auto",
 			wantRouting: CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: "auto", Requested: "router"},
 		},
 		{
-			name:        "dynamic",
-			apply:       (*Compiler).applyDynamicModelRouting,
+			name: "dynamic",
+
 			model:       selector,
 			provider:    LLMProviderGitHub,
 			wantModel:   "${{ needs.activation.outputs.model-selector }}",
@@ -109,15 +87,19 @@ func TestModelRoutingResolution(t *testing.T) {
 						wantModel = path.wantModel
 					}
 
-					path.apply(NewCompiler(), ctx)
-
-					require.Same(t, ctx.engineSetup.engineConfig, data.Engine)
-					require.Equal(t, wantConfig, *config)
-					require.Equal(t, wantModel, data.Model)
+					choice := NewCompiler().chooseModel(ctx)
+					require.Equal(t, path.model, data.Model)
+					require.Same(t, config, data.Engine)
+					require.Nil(t, config.ModelRouting)
+					require.Equal(t, path.provider, config.LLMProvider)
+					require.Nil(t, data.ModelPolicy.AutoRouting)
+					selected := assembleWorkflow(*data, choice, nil)
+					require.Equal(t, wantConfig, *selected.Engine)
+					require.Equal(t, wantModel, selected.Model)
 					require.Same(t, firewall, data.Network.Firewall)
 					require.Equal(t, wantFirewall, *firewall)
 					if path.model == "copilot/auto" {
-						outcome := data.ModelPolicy.AutoRouting
+						outcome := selected.ModelPolicy.AutoRouting
 						require.NotNil(t, outcome)
 						require.Equal(t, accepted, outcome.Routed)
 						if !accepted {

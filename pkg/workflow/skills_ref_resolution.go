@@ -14,16 +14,14 @@ import (
 // no ref specified (owner/repo[/path]@) are left unpinned and trigger an advisory warning
 // recommending an explicit ref. Local skill paths and GitHub Actions expressions are
 // ignored.
-func (c *compilation) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath string) {
-	if data == nil {
-		return
-	}
+func (c *compilation) resolveFrontmatterSkillRefs(cfg skills.Config, markdownPath string) skills.Config {
 	// Dry-run copies can share the original references.
-	refs := slices.Clone(data.Skills.References)
+	refs := slices.Clone(cfg.References)
 	for i, ref := range refs {
 		refs[i].Skill = c.resolveSkillRefSpec(markdownPath, ref.Skill, i)
 	}
-	data.Skills.References = refs
+	cfg.References = refs
+	return cfg
 }
 
 // resolveSkillRefSpec resolves a single skills[] entry, returning the (possibly

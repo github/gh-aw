@@ -55,6 +55,7 @@ type compilerServices struct {
 
 // A resolver owns the reader and its engine registrations, never a build.
 type resolver struct {
+	sourceFailures []actionpins.ResolutionFailure
 	operation
 	engineBinding
 }

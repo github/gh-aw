@@ -38,16 +38,16 @@ func resolvePlugins(
 }
 
 // CompileToYAML callers can supply or change plugins after parsing.
-func (c *compilation) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
-	if !isPluginsEnabled(workflowData) {
-		return nil
+func (c *compilation) resolveFrontmatterPluginRefs(cfg plugins.Config, engineID string) (plugins.Config, error) {
+	if !cfg.Enabled() {
+		return cfg, nil
 	}
-	engine, err := c.engines.getAgenticEngine(ResolveEngineID(workflowData))
+	engine, err := c.engines.getAgenticEngine(engineID)
 	if err != nil {
-		return err
+		return cfg, err
 	}
 	resolved, err := plugins.Resolve(
-		workflowData.Plugins,
+		cfg,
 		nil,
 		plugins.Options{
 			EngineID:       engine.GetID(),
@@ -55,20 +55,20 @@ func (c *compilation) resolveFrontmatterPluginRefs(workflowData *WorkflowData) e
 		},
 	)
 	if err != nil {
-		return err
+		return cfg, err
 	}
 	// Resolve owns its references. Publish only after every pin succeeds.
 	refs := resolved.References
 	for i, ref := range refs {
 		parsed := plugins.ParseRef(ref.Plugin)
 		if !parsed.IsRemote || parsed.Ref == "" {
-			return fmt.Errorf("plugins[%d]: plugin reference %q cannot be pinned; expected owner/repository[/path]@ref, for example github/awesome-copilot/plugins/example@v1", i, ref.Plugin)
+			return cfg, fmt.Errorf("plugins[%d]: plugin reference %q cannot be pinned; expected owner/repository[/path]@ref, for example github/awesome-copilot/plugins/example@v1", i, ref.Plugin)
 		}
 		if parsed.IsFullSHA {
 			continue
 		}
 		if c.settings.actionResolver == nil {
-			return fmt.Errorf("plugins[%d]: %q cannot be resolved to a commit SHA because no GitHub reference resolver is available; expected an ActionResolver to be configured", i, ref.Plugin)
+			return cfg, fmt.Errorf("plugins[%d]: %q cannot be resolved to a commit SHA because no GitHub reference resolver is available; expected an ActionResolver to be configured", i, ref.Plugin)
 		}
 
 		sha, err := c.settings.actionResolver.ResolveSHA(
@@ -77,16 +77,15 @@ func (c *compilation) resolveFrontmatterPluginRefs(workflowData *WorkflowData) e
 			parsed.Ref,
 		)
 		if err != nil {
-			return fmt.Errorf("plugins[%d]: %q could not be resolved to a commit SHA, expected a valid branch, tag, or SHA reachable from the repository: %w", i, ref.Plugin, err)
+			return cfg, fmt.Errorf("plugins[%d]: %q could not be resolved to a commit SHA, expected a valid branch, tag, or SHA reachable from the repository: %w", i, ref.Plugin, err)
 		}
 		if !gitutil.IsValidFullSHA(sha) {
-			return fmt.Errorf("plugins[%d]: resolved %q to invalid commit SHA %q; expected a full 40-character lowercase hexadecimal SHA", i, ref.Plugin, sha)
+			return cfg, fmt.Errorf("plugins[%d]: resolved %q to invalid commit SHA %q; expected a full 40-character lowercase hexadecimal SHA", i, ref.Plugin, sha)
 		}
 		refs[i].Plugin = parsed.RepoPath + "@" + sha
 	}
 
-	workflowData.Plugins = plugins.Config{References: refs}
-	return nil
+	return plugins.Config{References: refs}, nil
 }
 
 func isPluginsEnabled(input engineInput) bool {
