@@ -51,7 +51,7 @@ func (c *compilation) addGatewayAdmissionJob(jobs *JobManager, data *WorkflowDat
 	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildGatewayAdmissionJob(runsOn string, setup setupRequirements, steps []actions.Step) *Job {
+func buildGatewayAdmissionJob(runsOn any, setup setupRequirements, steps []actions.Step) *Job {
 	permissions := tokenperms.NewContentsRead()
 	permissions.Set(PermissionIdToken, PermissionWrite)
 	return &Job{

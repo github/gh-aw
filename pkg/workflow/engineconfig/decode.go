@@ -252,26 +252,19 @@ func applyEngineTurnFields(config *engine.EngineConfig, engineObj map[string]any
 }
 
 func applyEngineConcurrencyField(config *engine.EngineConfig, engineObj map[string]any) {
-	concurrency, hasConcurrency := engineObj["concurrency"]
-	if !hasConcurrency {
-		return
-	}
-	if concurrencyStr, ok := concurrency.(string); ok {
-		config.Concurrency = fmt.Sprintf("concurrency:\n  group: \"%s\"", concurrencyStr)
-		return
-	}
-	concurrencyObj, ok := concurrency.(map[string]any)
-	if !ok {
-		return
-	}
-	if groupStr, ok := concurrencyObj["group"].(string); ok {
-		config.Concurrency = fmt.Sprintf("concurrency:\n  group: \"%s\"", groupStr)
-	}
-	if cancelBool, ok := concurrencyObj["cancel-in-progress"].(bool); ok && cancelBool && config.Concurrency != "" {
-		config.Concurrency += "\n  cancel-in-progress: true"
-	}
-	if queueStr, ok := concurrencyObj["queue"].(string); ok && queueStr != "" && config.Concurrency != "" {
-		config.Concurrency += "\n  queue: " + queueStr
+	switch value := engineObj["concurrency"].(type) {
+	case string:
+		config.Concurrency.Group = value
+	case map[string]any:
+		group, ok := value["group"].(string)
+		if !ok {
+			return
+		}
+		config.Concurrency.Group = group
+		if cancel, _ := value["cancel-in-progress"].(bool); cancel {
+			config.Concurrency.Cancel = &cancel
+		}
+		config.Concurrency.Queue, _ = value["queue"].(string)
 	}
 }
 

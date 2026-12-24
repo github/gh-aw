@@ -266,12 +266,7 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			Run: NewMainEngineRun(&WorkflowData{
 				DisplayName: "test-workflow",
 				Engine:      &EngineConfig{ID: "copilot"},
-				Services: `services:
-  postgres:
-    image: postgres:18
-    ports:
-      - 5432:5432
-`,
+				Services:    map[string]any{"postgres": map[string]any{"image": "postgres:18", "ports": []any{"5432:5432"}}},
 				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
@@ -353,12 +348,7 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			Run: NewMainEngineRun(&WorkflowData{
 				DisplayName: "test-workflow",
 				Engine:      &EngineConfig{ID: "copilot"},
-				Services: `services:
-  postgres:
-    image: postgres:18
-    ports:
-      - 5432:5432
-`,
+				Services:    map[string]any{"postgres": map[string]any{"image": "postgres:18", "ports": []any{"5432:5432"}}},
 				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},

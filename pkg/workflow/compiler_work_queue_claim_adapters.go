@@ -128,12 +128,12 @@ func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, na
 }
 
 type adapterAccess struct {
-	runsOn      string
+	runsOn      any
 	env         map[string]string
 	permissions *Permissions
 }
 
-func workQueueAdapterAccess(runsOn string, names []string) adapterAccess {
+func workQueueAdapterAccess(runsOn any, names []string) adapterAccess {
 	access := adapterAccess{runsOn: runsOn,
 		permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionActions: PermissionRead}),
 		env: map[string]string{
@@ -236,7 +236,7 @@ func workQueuePreparedCustomJobSteps(so *SafeOutputsConfig, name string, access 
 			for key, value := range config.Env {
 				access.env[key] = fmt.Sprintf("%q", value)
 			}
-			if config.RunsOn != "" {
+			if !isEmptyRunsOnValue(config.RunsOn) {
 				access.runsOn = config.RunsOn
 			}
 			break

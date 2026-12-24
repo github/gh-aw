@@ -16,24 +16,27 @@ var concurrencyLog = logger.New("workflow:concurrency")
 // across workflows hosted in the same Actions repository. Targets and memory IDs
 // can be selected by agent outputs, so narrower compile-time keys are unsafe.
 // Actions concurrency does not coordinate writers hosted in other repositories.
-func generateSafeOutputsConcurrencyConfig(data *WorkflowData) (string, error) {
+func generateSafeOutputsConcurrencyConfig(data *WorkflowData) (any, error) {
 	group := data.SafeOutputs.ConcurrencyGroup
 	if data.EffectiveTools().Memory.Comment != nil {
 		const commentMemoryGroup = "gh-aw-comment-memory"
 		if group != "" && group != commentMemoryGroup {
-			return "", errors.New("safe-outputs.concurrency-group cannot be combined with tools.comment-memory: remove concurrency-group to use the shared comment-memory writer group")
+			return nil, errors.New("safe-outputs.concurrency-group cannot be combined with tools.comment-memory: remove concurrency-group to use the shared comment-memory writer group")
 		}
-		group = commentMemoryGroup
-		config := fmt.Sprintf("concurrency:\n  group: %q\n  cancel-in-progress: false", group)
-		if isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features) {
-			config += "\n  queue: max"
-		}
-		return config, nil
+		return serializedJobGroup(commentMemoryGroup, isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features)), nil
 	}
 	if group == "" {
-		return "", nil
+		return nil, nil
 	}
-	return fmt.Sprintf("concurrency:\n  group: %q\n  cancel-in-progress: false", group), nil
+	return serializedJobGroup(group, false), nil
+}
+
+func serializedJobGroup(group string, queue bool) JobConcurrency {
+	policy := JobConcurrency{Group: group, Cancel: new(bool)}
+	if queue {
+		policy.Queue = "max"
+	}
+	return policy
 }
 
 // GenerateConcurrencyConfig generates the concurrency configuration for a workflow
@@ -95,24 +98,24 @@ func GenerateConcurrencyConfig(workflowData *WorkflowData, isCommandTrigger bool
 
 // GenerateJobConcurrencyConfig generates the agent concurrency configuration
 // for the agent job based on engine.concurrency field
-func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
+func GenerateJobConcurrencyConfig(workflowData *WorkflowData) any {
 	concurrencyLog.Print("Generating job-level concurrency config")
 
 	// If concurrency is explicitly configured in engine, use it
-	if workflowData.Engine != nil && workflowData.Engine.Concurrency != "" {
+	if workflowData.Engine != nil && workflowData.Engine.Concurrency.Group != "" {
 		concurrencyLog.Print("Using engine-configured concurrency")
 		return workflowData.Engine.Concurrency
 	}
 
 	if isWorkQueueWorker(workflowData) {
-		return ""
+		return nil
 	}
 
 	// Check if this workflow has special trigger handling (issues, PRs, discussions, push, command,
 	// or workflow_dispatch-only). For these cases, no default concurrency should be applied at agent level
 	if hasSpecialTriggers(workflowData) {
 		concurrencyLog.Print("Workflow has special triggers, skipping default job concurrency")
-		return ""
+		return nil
 	}
 
 	// For remaining generic triggers like schedule, apply default concurrency
@@ -124,7 +127,7 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
 
 	if engineID == "" {
 		// If no engine ID is available, skip default concurrency
-		return ""
+		return nil
 	}
 
 	// Build the default concurrency configuration.
@@ -140,12 +143,11 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
 		concurrencyLog.Printf("Appending job discriminator to job-level concurrency group: %s", workflowData.ConcurrencyJobDiscriminator)
 		groupValue = fmt.Sprintf("%s-%s", groupValue, workflowData.ConcurrencyJobDiscriminator)
 	}
-	concurrencyConfig := fmt.Sprintf("concurrency:\n  group: \"%s\"", groupValue)
+	policy := JobConcurrency{Group: groupValue}
 	if isGroupConcurrencyQueueEnabled(workflowData.WorkflowPolicy.Features) {
-		concurrencyConfig += "\n  queue: max"
+		policy.Queue = "max"
 	}
-
-	return concurrencyConfig
+	return policy
 }
 
 // hasSpecialTriggers checks if the workflow has special trigger types that require

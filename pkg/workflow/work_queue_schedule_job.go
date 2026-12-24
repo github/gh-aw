@@ -74,7 +74,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildWorkQueueScheduleJob(runsOn string, setup setupRequirements, steps []actions.Step) *Job {
+func buildWorkQueueScheduleJob(runsOn any, setup setupRequirements, steps []actions.Step) *Job {
 	permissions := tokenperms.New()
 	permissions.Set(PermissionContents, PermissionWrite)
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.

@@ -29,6 +29,7 @@ func injectWorkflowCallNetworkAllowedEnv(env map[string]string, input engineInpu
 
 type (
 	EngineConfig       = engine.EngineConfig
+	JobConcurrency     = engine.JobConcurrency
 	InlineEngineDriver = engine.InlineEngineDriver
 	EngineAuthConfig   = engine.EngineAuthConfig
 )

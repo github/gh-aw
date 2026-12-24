@@ -77,7 +77,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, jobEnv))
 }
 
-func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string, env map[string]string) *Job {
+func buildReportExperimentsJob(setup setupResult, runsOn any, needs []string, env map[string]string) *Job {
 	perms := permissions.NewContentsRead()
 	perms.Set(PermissionIdToken, PermissionWrite)
 	job := &Job{

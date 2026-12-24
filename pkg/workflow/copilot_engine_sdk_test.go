@@ -150,7 +150,7 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKTimeoutExpression(t *testing.T
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		DisplayName:    "test-workflow",
-		TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}",
+		TimeoutMinutes: "${{ inputs.timeout }}",
 		Engine: &EngineConfig{
 			CopilotSDK: true,
 		},

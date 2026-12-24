@@ -151,16 +151,16 @@ func TestValidateDriveMemoryRuntime(t *testing.T) {
 		},
 		{
 			name: "ubuntu-latest runner",
-			data: &WorkflowData{RunsOn: "runs-on: ubuntu-latest", Tools: &ToolsConfig{Memory: memory.Config{Drive: driveConfig}}},
+			data: &WorkflowData{RunsOn: "ubuntu-latest", Tools: &ToolsConfig{Memory: memory.Config{Drive: driveConfig}}},
 		},
 		{
 			name:    "unsupported runner",
-			data:    &WorkflowData{RunsOn: "runs-on: windows-latest", Tools: &ToolsConfig{Memory: memory.Config{Drive: driveConfig}}},
+			data:    &WorkflowData{RunsOn: "windows-latest", Tools: &ToolsConfig{Memory: memory.Config{Drive: driveConfig}}},
 			wantErr: "requires runs-on: ubuntu-latest",
 		},
 		{
 			name:    "main job container",
-			data:    &WorkflowData{Container: "container: node:24", Tools: &ToolsConfig{Memory: memory.Config{Drive: driveConfig}}},
+			data:    &WorkflowData{Container: "node:24", Tools: &ToolsConfig{Memory: memory.Config{Drive: driveConfig}}},
 			wantErr: "cannot be used with a job container",
 		},
 		{
@@ -637,7 +637,7 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	job, _ := jobs.GetJob(name)
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
+	assert.Equal(t, "ubuntu-latest", job.RunsOn)
 	assert.Equal(t, PermissionWrite, job.storage.drive)
 	assert.Contains(t, strings.Join(job.stepFragments(), "\n"), "actions/gh-drives-preview/commit@")
 	assert.Equal(t, driveMemoryAcceptedCondition, job.If)

@@ -96,7 +96,7 @@ func TestBuildCustomJobsWithCircularDetection(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Jobs: map[string]any{
 			"job_a": map[string]any{
 				"runs-on": "ubuntu-latest",
@@ -259,7 +259,7 @@ func TestBuildCustomJobsWithReusableWorkflowAndWith(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Jobs: map[string]any{
 			"reusable_job": map[string]any{
 				"uses": "owner/repo/.github/workflows/reusable.yml@main",
@@ -304,7 +304,7 @@ func TestBuildCustomJobsWithInvalidSecrets(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Jobs: map[string]any{
 			"reusable_job": map[string]any{
 				"uses": "owner/repo/.github/workflows/reusable.yml@main",
@@ -337,7 +337,7 @@ func TestBuildCustomJobsAutomaticActivationDependency(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Jobs: map[string]any{
 			"custom_job": map[string]any{
 				"runs-on": "ubuntu-latest",
@@ -375,7 +375,7 @@ func TestBuildCustomJobsSkipsPreActivationJob(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Jobs: map[string]any{
 			"pre_activation": map[string]any{
 				"runs-on": "ubuntu-latest",

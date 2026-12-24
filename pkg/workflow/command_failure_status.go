@@ -108,7 +108,7 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 		return err
 	}
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: commandFailureStatusJob})
-	var environment string
+	var environment any
 	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
 		environment = activation.Environment
 	}

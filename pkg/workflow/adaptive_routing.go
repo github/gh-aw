@@ -481,7 +481,7 @@ type routingHistoryInput struct {
 	env               actions.StepOptions
 }
 
-func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn, condition string) *Job {
+func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn any, condition string) *Job {
 	setup.stepSlots = buildPushRoutingHistorySteps(refs, setup, history)
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	job := &Job{

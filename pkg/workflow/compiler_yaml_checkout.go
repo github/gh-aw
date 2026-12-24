@@ -93,7 +93,7 @@ func importCheckoutAndMergeSteps(pin, cached func(string) string, data *Workflow
 	if len(imports) == 0 && !legacy {
 		return nil, nil
 	}
-	if strings.Contains(strings.ToLower(data.RunsOn), "windows") {
+	if strings.Contains(strings.ToLower(fmt.Sprint(data.RunsOn)), "windows") {
 		return nil, errors.New("remote .github imports require a Linux runner for symlink-safe merging; Windows runners are unsupported")
 	}
 	var steps []actions.Step

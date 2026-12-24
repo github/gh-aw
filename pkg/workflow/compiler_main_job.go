@@ -92,21 +92,22 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		return nil, nil, err
 	}
 	runsOn := data.RunsOn
-	if runsOn == "" {
-		runsOn = renderRunsOnSnippet("ubuntu-latest")
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = "ubuntu-latest"
 	}
 	return &Job{
 		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
-		RunsOn:                c.indentYAMLLines(runsOn, "    "),
-		Environment:           c.indentYAMLLines(data.Environment, "    "),
-		Container:             c.indentYAMLLines(data.Container, "    "),
-		Services:              c.indentYAMLLines(data.Services, "    "),
+		RunsOn:                runsOn,
+		workflowRunner:        true,
+		Environment:           data.Environment,
+		Container:             data.Container,
+		Services:              data.Services,
 		Permissions:           permissions,
 		permissionLayout:      layout,
 		CacheMode:             cacheMode,
-		Concurrency:           c.indentYAMLLines(agentConcurrency, "    "),
+		Concurrency:           agentConcurrency,
 		Env:                   env,
 		steps:                 list,
 		setup:                 setup.requirements,

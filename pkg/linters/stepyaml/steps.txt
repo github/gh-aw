@@ -93,7 +93,6 @@ step engine_helpers.go formatExecutionStep 8aa7752e4827b4b8
 step expression_builder.go RenderConditionAsIf 64adaa8f5357e523
 step imported_steps_validation.go validateCheckoutPersistCredentials 15cd141da558b56c
 step imported_steps_validation.go validateCheckoutPersistCredentials 2eef3e8a89ab23f3
-step jobs.go renderJobWithOrigins 7b3eb265af8665cb
 step mcp_cli_mount.go generateMCPCLIMountStep 2eef3e8a89ab23f3
 step mcp_cli_mount.go generateMCPCLIMountStep 4aca0fd4375affbd
 step mcp_cli_mount.go generateMCPCLIMountStep 8aa7752e4827b4b8

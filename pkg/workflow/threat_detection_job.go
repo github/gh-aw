@@ -197,9 +197,9 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// Determine runs-on: use threat detection override if set, otherwise ubuntu-latest.
 	// The detection job runs on a fresh runner separate from the agent job, so it does
 	// not need the same custom runner as safe-outputs.
-	runsOn := "runs-on: ubuntu-latest"
-	if data.SafeOutputs.ThreatDetection.RunsOn != "" {
-		runsOn = normalizeRunsOnSnippet(data.SafeOutputs.ThreatDetection.RunsOn)
+	runsOn := data.SafeOutputs.ThreatDetection.RunsOn
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = "ubuntu-latest"
 	}
 
 	// Detection job condition: always run whenever the agent job was not skipped,
@@ -273,9 +273,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// and safe-output jobs so that environment-scoped secrets are accessible).
 	environment := data.Environment
 	if data.SafeOutputs.ThreatDetection.Environment != "" {
-		// ThreatDetectionConfig.Environment holds the raw environment name; normalize it to
-		// a YAML field so Job.Environment renders as "environment: <name>" not just "<name>".
-		environment = "environment: " + data.SafeOutputs.ThreatDetection.Environment
+		environment = data.SafeOutputs.ThreatDetection.Environment
 	}
 
 	job := &Job{
@@ -283,8 +281,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		Name:        string(constants.DetectionJobName),
 		Needs:       needs,
 		If:          jobCondition,
-		RunsOn:      c.indentYAMLLines(runsOn, "    "),
-		Environment: c.indentYAMLLines(environment, "    "),
+		RunsOn:      runsOn,
+		Environment: environment,
 		Permissions: perms,
 		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:       setup.requirements,

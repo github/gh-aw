@@ -511,7 +511,7 @@ func TestBuildDynamicEnclaveExpiryScriptResolvesMinOfConfiguredAndJobExpiry(t *t
 
 	t.Run("job timeout minutes bound the envelope lifetime", func(t *testing.T) {
 		enclave := newEnclave("2999-01-01T00:00:00Z", 30)
-		workflowData := &WorkflowData{TimeoutMinutes: "timeout-minutes: 1"}
+		workflowData := &WorkflowData{TimeoutMinutes: "1"}
 		got, err := time.Parse(time.RFC3339, runScript(t, workflowData, enclave))
 		require.NoError(t, err)
 		assert.WithinDuration(t, time.Now().UTC().Add(1*time.Minute), got, 5*time.Second)
@@ -1012,10 +1012,10 @@ func TestServerEnclavePolicy(t *testing.T) {
 	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	require.NoError(t, validateEnclavesConfig(data))
 	for _, label := range []string{"ubuntu-latest-8-cores", "githubnext-ace-ubuntu-24.04-xl"} {
-		data.RunsOn = "runs-on: " + label
+		data.RunsOn = label
 		require.NoError(t, validateCloudHypervisorEnclaves(data), label)
 	}
-	data.RunsOn = "runs-on: self-hosted"
+	data.RunsOn = "self-hosted"
 	data.Network.Firewall.Version = "v0.29.30"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
 	data.Network.Firewall.Version = ""

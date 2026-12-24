@@ -248,7 +248,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			}
 		}
 		if data.Document.Source == nil {
-			data.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(data.RunsOn))
+			data.AgentImageRunner = formatAgentImageRunnerIdentifier(data.RunsOn)
 		}
 
 		if data.EngineDefinitions.ByID == nil && c.engines.engineCatalog != nil {

@@ -630,7 +630,7 @@ type ResolvePullRequestReviewThreadConfig struct {
 var runsOnUnmarshalLog = logger.New("workflow:runs_on_unmarshal")
 
 // UnmarshalJSON supports string/array/object forms for safe-outputs.runs-on while
-// storing a normalized runs-on YAML snippet for downstream rendering.
+// retaining the original value for job rendering.
 func (c *SafeOutputsConfig) UnmarshalJSON(data []byte) error {
 	type alias SafeOutputsConfig
 	aux := &struct {
@@ -645,8 +645,7 @@ func (c *SafeOutputsConfig) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	c.RunsOn = RenderRunsOnSnippet(aux.RunsOn)
-	runsOnUnmarshalLog.Printf("Unmarshaled SafeOutputsConfig with runs-on snippet (%d bytes)", len(c.RunsOn))
+	c.RunsOn = aux.RunsOn
 	return nil
 }
 
@@ -792,7 +791,7 @@ type SafeOutputsConfig struct {
 	GitHubToken                            string                                 `yaml:"github-token,omitempty"`              // GitHub token for safe output jobs
 	MaximumPatchSize                       int                                    `yaml:"max-patch-size,omitempty"`            // Maximum allowed patch size in KB (defaults to 4096)
 	MaximumPatchFiles                      int                                    `yaml:"max-patch-files,omitempty"`           // Maximum allowed unique files per create-pull-request patch (defaults to 100)
-	RunsOn                                 string                                 `yaml:"runs-on,omitempty"`                   // Runner configuration for safe-outputs jobs
+	RunsOn                                 any                                    `yaml:"runs-on,omitempty"`                   // Runner configuration for safe-outputs jobs
 	Messages                               *SafeOutputMessagesConfig              `yaml:"messages,omitempty"`                  // Custom message templates for footer and notifications
 	Mentions                               *MentionsConfig                        `yaml:"mentions,omitempty"`                  // Configuration for @mention filtering in safe outputs
 	Footer                                 *bool                                  `yaml:"footer,omitempty"`                    // Global footer control - when false, omits visible footer from all safe outputs (XML markers still included)
@@ -809,7 +808,7 @@ type SafeOutputsConfig struct {
 	IDToken                                *string                                `yaml:"id-token,omitempty"`                  // Override id-token permission: "write" to force-add, "none" to disable auto-detection
 	ConcurrencyGroup                       string                                 `yaml:"concurrency-group,omitempty"`         // Concurrency group for the safe-outputs job (cancel-in-progress is always false)
 	Needs                                  []string                               `yaml:"needs,omitempty"`                     // Additional custom workflow jobs that safe_outputs should depend on
-	Environment                            string                                 `yaml:"environment,omitempty"`               // Override the GitHub deployment environment for the safe-outputs job (defaults to the top-level environment: field)
+	Environment                            any                                    `yaml:"environment,omitempty"`               // Override the GitHub deployment environment for the safe-outputs job (defaults to the top-level environment: field)
 	Actions                                map[string]*SafeOutputActionConfig     `yaml:"actions,omitempty"`                   // Custom GitHub Actions mounted as safe output tools (resolved at compile time)
 	TimeoutMinutes                         int                                    `yaml:"timeout-minutes,omitempty"`           // Timeout for the safe_outputs job in minutes. Defaults to 45.
 	AutoInjectedCreateIssue                bool                                   `yaml:"-"`                                   // Internal: true when create-issues was automatically injected by the compiler (not user-configured)

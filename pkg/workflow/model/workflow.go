@@ -182,12 +182,12 @@ type Workflow struct {
 	PreAgentSteps           StepList                       // steps to run immediately before the agent execution step
 	EnginePrerequisites     map[string]EnginePrerequisites `json:"-" yaml:"-"` // definition-local runtimes and pinned pre-agent-steps
 	PostSteps               StepList                       // steps to run after AI execution
-	RunsOn                  string
-	AgentImageRunner        string                 // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
-	RunsOnSlim              string                 // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
-	Environment             string                 // environment setting for the main job
-	Container               string                 // container setting for the main job
-	Services                string                 // services setting for the main job
+	RunsOn                  any
+	AgentImageRunner        string // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
+	RunsOnSlim              any
+	Environment             any
+	Container               any
+	Services                map[string]any
 	Tools                   *ToolsConfig           // Effective built-in and MCP tool policy
 	SubAgentModels          []parser.SubAgentModel // models declared by inline and imported sub-agents
 	SubAgents               []parser.InlineSubAgent

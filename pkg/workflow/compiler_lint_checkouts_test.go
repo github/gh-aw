@@ -38,9 +38,9 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 			block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
-			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest"}
+			job := &Job{Name: tc.job, RunsOn: "ubuntu-latest"}
 			if tc.windows {
-				job.RunsOn = "runs-on: windows-latest"
+				job.RunsOn = "windows-latest"
 			}
 			if tc.sameFragment {
 				job.steps.Append(jobsteps.LegacyText([]string{block + block}, &jobsteps.Legacy{CheckoutFragments: true}))

@@ -459,11 +459,12 @@ func validateConcurrencyConfiguration(workflowData *WorkflowData, markdownPath s
 		}
 	}
 	workflowLog.Printf("Validating engine-level concurrency configuration")
-	if workflowData.Engine != nil && workflowData.Engine.Concurrency != "" {
-		if err := validateConcurrencyQueueConfiguration(workflowData.Engine.Concurrency); err != nil {
+	if workflowData.Engine != nil && workflowData.Engine.Concurrency.Group != "" {
+		policy := workflowData.Engine.Concurrency
+		if err := validateConcurrencyQueue(policy.Queue == "max", policy.Cancel != nil && *policy.Cancel); err != nil {
 			return formatCompilerError(markdownPath, "error", "engine.concurrency validation failed: "+err.Error(), err)
 		}
-		groupExpr := extractConcurrencyGroupFromYAML(workflowData.Engine.Concurrency)
+		groupExpr := policy.Group
 		if groupExpr != "" {
 			if err := validateConcurrencyGroupExpression(groupExpr); err != nil {
 				return formatCompilerError(markdownPath, "error", "engine.concurrency validation failed: "+err.Error(), err)

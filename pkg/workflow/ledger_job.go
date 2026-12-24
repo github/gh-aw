@@ -16,7 +16,7 @@ type ledgerJobInputs struct {
 	tokens              appTokenOrigins
 	setup               setupResult
 	permissions         *Permissions
-	concurrency, runsOn string
+	concurrency, runsOn any
 	detection           bool
 }
 
@@ -71,9 +71,9 @@ func ledgerPersistenceSteps(refs actionrefs.References, config string, env scrip
 	return []actions.Step{download, checkout, push}
 }
 
-func ledgerPersistencePolicy(config *LedgerToolConfig, comment *CommentMemoryConfig, queue bool) (*Permissions, string) {
+func ledgerPersistencePolicy(config *LedgerToolConfig, comment *CommentMemoryConfig, queue bool) (*Permissions, any) {
 	permissions := tokenperms.NewContentsWrite()
-	concurrency := ""
+	var concurrency any
 	if config.HasCommentStorage() {
 		permissions.Set(PermissionContents, PermissionRead)
 		permissions.Set(PermissionIssues, PermissionWrite)
@@ -93,10 +93,10 @@ func ledgerPersistencePolicy(config *LedgerToolConfig, comment *CommentMemoryCon
 		if repo := comment.TargetRepoSlug; repo != "" {
 			repoExpression = "'" + strings.ReplaceAll(strings.ToLower(repo), "'", "''") + "'"
 		}
-		concurrency = fmt.Sprintf("concurrency:\n      group: ${{ format('gh-aw-comment-ledger-{0}-{1}', %s, %s) }}\n      cancel-in-progress: false", repoExpression, targetExpression)
-		if queue {
-			concurrency += "\n      queue: max"
-		}
+		group := fmt.Sprintf("${{ format('gh-aw-comment-ledger-{0}-{1}', %s, %s) }}", repoExpression, targetExpression)
+		policy := serializedJobGroup(group, queue)
+		policy.Expression = true
+		concurrency = policy
 	}
 	return permissions, concurrency
 }

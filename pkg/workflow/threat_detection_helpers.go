@@ -308,7 +308,7 @@ func resetDetectionEngineTaskSettings(config *EngineConfig) {
 	config.DeprecatedMaxTurns = ""
 	config.MaxContinuations = 0
 	config.Cwd = ""
-	config.Concurrency = ""
+	config.Concurrency = JobConcurrency{}
 	config.CopilotSDK = false
 	config.CopilotSDKPin = nil
 	config.ModelRouting = nil

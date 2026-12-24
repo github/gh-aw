@@ -70,7 +70,7 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	if data.Engine.Durable.RetentionDays < 1 || data.Engine.Durable.RetentionDays > 90 {
 		return errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 	}
-	if data.Concurrency != "" || data.Engine.Concurrency != "" {
+	if data.Concurrency != "" || data.Engine.Concurrency.Group != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {

@@ -324,7 +324,7 @@ func typedSecretValidation(engine CodingAgentEngine) (secretValidationEngine, bo
 	}
 }
 
-func (config EngineSecretValidationConfig) required(engine *EngineConfig, environment string) bool {
+func (config EngineSecretValidationConfig) required(engine *EngineConfig, environment any) bool {
 	if len(config.SecretNames) == 0 {
 		return false
 	}
@@ -332,7 +332,7 @@ func (config EngineSecretValidationConfig) required(engine *EngineConfig, enviro
 		engineHelpersLog.Printf("Skipping secret validation step: custom command specified (%s)", engine.Command)
 		return false
 	}
-	if strings.TrimSpace(environment) != "" {
+	if environment != nil {
 		engineHelpersLog.Print("Skipping secret validation step: top-level environment is configured")
 		return false
 	}

@@ -396,22 +396,22 @@ func TestFormatFrameworkJobRunsOn(t *testing.T) {
 		{
 			name: "runs-on-slim used when safe-outputs.runs-on is empty",
 			data: &WorkflowData{
-				RunsOnSlim: "runs-on: self-hosted",
+				RunsOnSlim: "self-hosted",
 			},
 			expectedRunsOn: "runs-on: self-hosted",
 		},
 		{
 			name: "safe-outputs.runs-on takes precedence over runs-on-slim",
 			data: &WorkflowData{
-				RunsOnSlim:  "runs-on: ubuntu-22.04",
-				SafeOutputs: &SafeOutputsConfig{RunsOn: "runs-on: self-hosted"},
+				RunsOnSlim:  "ubuntu-22.04",
+				SafeOutputs: &SafeOutputsConfig{RunsOn: "self-hosted"},
 			},
 			expectedRunsOn: "runs-on: self-hosted",
 		},
 		{
 			name: "safe-outputs.runs-on used when runs-on-slim is empty",
 			data: &WorkflowData{
-				SafeOutputs: &SafeOutputsConfig{RunsOn: "runs-on: windows-latest"},
+				SafeOutputs: &SafeOutputsConfig{RunsOn: "windows-latest"},
 			},
 			expectedRunsOn: "runs-on: windows-latest",
 		},
@@ -426,28 +426,28 @@ func TestFormatFrameworkJobRunsOn(t *testing.T) {
 		{
 			name: "safe-outputs.runs-on array snippet preserves valid YAML nesting",
 			data: &WorkflowData{
-				SafeOutputs: &SafeOutputsConfig{RunsOn: "runs-on:\n- self-hosted\n- linux"},
+				SafeOutputs: &SafeOutputsConfig{RunsOn: []any{"self-hosted", "linux"}},
 			},
 			expectedRunsOn: "runs-on:\n      - self-hosted\n      - linux",
 		},
 		{
 			name: "safe-outputs.runs-on object snippet preserves valid YAML nesting",
 			data: &WorkflowData{
-				SafeOutputs: &SafeOutputsConfig{RunsOn: "runs-on:\n  group: runner-group\n  labels:\n  - linux"},
+				SafeOutputs: &SafeOutputsConfig{RunsOn: map[string]any{"group": "runner-group", "labels": []any{"linux"}}},
 			},
 			expectedRunsOn: "runs-on:\n      group: runner-group\n      labels:\n        - linux",
 		},
 		{
 			name: "runs-on-slim array snippet preserves valid YAML nesting",
 			data: &WorkflowData{
-				RunsOnSlim: "runs-on:\n- self-hosted\n- ubuntu2404",
+				RunsOnSlim: []any{"self-hosted", "ubuntu2404"},
 			},
 			expectedRunsOn: "runs-on:\n      - self-hosted\n      - ubuntu2404",
 		},
 		{
 			name: "runs-on-slim group+labels object snippet preserves valid YAML nesting",
 			data: &WorkflowData{
-				RunsOnSlim: "runs-on:\n  group: runner-group\n  labels:\n  - ubuntu2404",
+				RunsOnSlim: map[string]any{"group": "runner-group", "labels": []any{"ubuntu2404"}},
 			},
 			expectedRunsOn: "runs-on:\n      group: runner-group\n      labels:\n        - ubuntu2404",
 		},
@@ -455,7 +455,7 @@ func TestFormatFrameworkJobRunsOn(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.standaloneSteps().formatFrameworkJobRunsOn(tt.data)
+			result := renderedSetting(t, "runs-on", compiler.standaloneSteps().formatFrameworkJobRunsOn(tt.data))
 			if result != tt.expectedRunsOn {
 				t.Errorf("formatFrameworkJobRunsOn() = %q, want %q", result, tt.expectedRunsOn)
 			}
