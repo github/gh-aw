@@ -112,7 +112,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(prefix)...)
 	}
 	steps = append(steps, c.buildAzureBrokerEvidenceDownloadSteps(prefix, routes)...)
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
+	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	return setup
 }
 
@@ -454,7 +454,7 @@ func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobNa
 	if slices.Contains(inputs.safeOutputJobNames, string(constants.SafeOutputsJobName)) {
 		envVars.add("GH_AW_SAFE_OUTPUTS_RESULT", "${{ needs.safe_outputs.result }}")
 		notifyCommentLog.Print("Added safe_outputs job result environment variable to conclusion job")
-		if exportsActivationCommentLinks(data) {
+		if exportsActivationCommentLinks(data.SafeOutputs) {
 			envVars.output("GH_AW_ACTIVATION_COMMENT_LINKS", "safe_outputs", "activation_comment_links")
 		}
 	}

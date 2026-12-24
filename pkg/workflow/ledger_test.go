@@ -841,7 +841,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 
 	var uploadState safeOutputsHandlerOutputsAndActionState
 	NewCompiler().standaloneSteps().appendLedgerTransactionsArtifactUpload(data, &uploadState)
-	uploadSteps := strings.Join(uploadState.steps, "")
+	uploadSteps := renderedSharedSteps(uploadState.steps)
 	require.Contains(t, uploadSteps, "name: "+ledgerTransactionsArtifactName)
 	require.Contains(t, uploadSteps, "path: "+ledgerTransactionsArtifactPath+"\n")
 	var persistence []struct {
@@ -863,7 +863,8 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	require.Contains(t, downloadStep, "          path: "+ledgerTransactionsArtifactDir)
 	handlerManagerSteps, err := newJobBuilderCompiler().buildHandlerManagerStep(data)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(handlerManagerSteps, ""), "GH_AW_LEDGER_TRANSACTIONS: "+ledgerTransactionsArtifactPath+"\n")
+	handlerEnv := renderedStepEnvByID(t, strings.Join(handlerManagerSteps, ""), "process_safe_outputs")
+	require.Equal(t, ledgerTransactionsArtifactPath, handlerEnv["GH_AW_LEDGER_TRANSACTIONS"])
 	safeOutputsEnv := NewCompiler().standaloneSteps().buildJobLevelSafeOutputEnvVars(data, "")
 	require.NotContains(t, safeOutputsEnv, "GH_AW_LEDGER_TRANSACTIONS")
 

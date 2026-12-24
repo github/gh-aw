@@ -9,8 +9,8 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
@@ -47,7 +47,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: workQueueScheduleJobName})
-	steps := setup.steps
+	steps := setup.generatedSteps()
 	env := []workQueueEnv{
 		{Key: "GH_AW_WORKFLOW_ID", Value: data.WorkflowID},
 		{Key: "GH_AW_WORK_QUEUE_SCHEDULE_POOL", Value: workQueueSchedulePool(data)},
@@ -66,15 +66,15 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		Env:   append(env, workQueueStagedEnv(c.settings.trialMode, data.SafeOutputs)...),
 		Step:  "schedule",
 	}.Action()
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), step))
+	steps = append(steps, step)
 	if c.settings.GetActionMode().IsScript() {
-		setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
+		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
-	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.stepSlots}))
+	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
+func buildWorkQueueScheduleJob(runsOn string, setup setupRequirements, steps []actions.Step) *Job {
 	permissions := tokenperms.New()
 	permissions.Set(PermissionContents, PermissionWrite)
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.
@@ -84,8 +84,8 @@ func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
 		Name:           workQueueScheduleJobName,
 		RunsOn:         runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
-		setup:          prepared.setup,
+		steps:          generatedSteps(steps),
+		setup:          setup,
 		TimeoutMinutes: 5,
 	}
 }

@@ -21,8 +21,10 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
 	setup := c.buildSafeOutputsSetupSteps(in.engines, data)
-	steps := setup.steps
-	slots := append(setup.preStepSlots(), generatedAt(len(steps), safeOutputsMasks(data)...), generatedAt(len(steps), buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...))
+	var steps jobsteps.List
+	steps.Reserve(setup.preStepSlots()...)
+	steps.Append(generatedSteps(safeOutputsMasks(data)))
+	steps.Append(generatedSteps(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)))
 	implementation := map[string]any{
 		"workflow": workflowName, "path": callJob.Uses, "with": callJob.With,
 		"revision": "${{ github.workflow_sha }}", "repository_id": "${{ github.repository_id }}",
@@ -35,20 +37,20 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	if err != nil {
 		return nil, err
 	}
-	slots = append(slots, generatedAt(len(steps), gate, c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name)))
-	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}
-	return newCallWorkflowAuthorization(callJob, c.formatFrameworkJobRunsOn(data), permissions, c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath), prepared), nil
+	steps.Append(jobsteps.Generated(gate, nil))
+	steps.Append(jobsteps.Generated(c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name), nil))
+	return newCallWorkflowAuthorization(callJob, c.formatFrameworkJobRunsOn(data), permissions, c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath), setup.requirements, steps), nil
 }
 
-func newCallWorkflowAuthorization(callJob *Job, runsOn string, permissions *Permissions, env map[string]string, prepared preparedJobSteps) *Job {
+func newCallWorkflowAuthorization(callJob *Job, runsOn string, permissions *Permissions, env map[string]string, setup setupRequirements, steps jobsteps.List) *Job {
 	job := &Job{
-		setup: prepared.setup,
+		setup: setup,
 
 		Name: "authorize-" + callJob.Name, RunsOn: runsOn,
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
 		Permissions: permissions, TimeoutMinutes: 5,
 		Env:     env,
-		steps:   jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
+		steps:   steps,
 		Outputs: map[string]string{"authorized": "${{ steps.authorize_call_workflow.outputs.authorized }}"},
 	}
 	job.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"] = `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`

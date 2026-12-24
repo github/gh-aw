@@ -389,20 +389,10 @@ func TestConsolidatedSafeOutputsJobWithCustomEnv(t *testing.T) {
 		t.Fatal("Consolidated job should have at least one step")
 	}
 
-	// Convert steps to string for verification
-	stepsContent := strings.Join(job.stepFragments(), "")
-
-	// Verify custom environment variables are present
-	expectedEnvVars := map[string]string{
-		"SHARED_VAR":   "SHARED_VAR: shared_value",
-		"GITHUB_TOKEN": "GITHUB_TOKEN: ${{ secrets.CUSTOM_PAT }}",
-		"DEBUG":        "DEBUG: true",
-	}
-
-	for envVarName, expectedContent := range expectedEnvVars {
-		if !strings.Contains(stepsContent, expectedContent) {
-			t.Errorf("Expected custom environment variable %s not found in consolidated job.\nExpected: %s\nJob steps:\n%s",
-				envVarName, expectedContent, stepsContent)
+	env := stepEnv(t, renderedJobSteps(t, job.stepFragments()), "process_safe_outputs")
+	for key, want := range workflowData.SafeOutputs.Env {
+		if got := env[key]; got != want {
+			t.Errorf("process_safe_outputs env %s = %#v, want %q", key, got, want)
 		}
 	}
 

@@ -362,7 +362,7 @@ fi
 }
 
 func buildUpdateCacheMemoryJob(steps []actions.Step, setup stateJobSetup, runsOn, workflowID string, writeOnly bool) *Job {
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
+	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	agentSucceeded := BuildEquals(
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),
 		BuildStringLiteral("success"),

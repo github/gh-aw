@@ -90,7 +90,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		traceSourceJob = constants.AgentJobName
 	}
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "detection", traceFrom: traceSourceJob})
-	steps := setup.steps
+	var steps []string
 	hasSetup := len(setup.stepSlots) > 0
 	slots := setup.preStepSlots()
 
