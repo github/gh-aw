@@ -38,18 +38,14 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 		{
 			name: "top-level secrets",
 			validate: func(c *Compiler) error {
-				return validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), map[string]any{
-					"env": map[string]any{"TOKEN": "${{ secrets.MY_TOKEN }}"},
-				}, "env", nil)
+				return validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), map[string]any{"TOKEN": "${{ secrets.MY_TOKEN }}"}, true, "env")
 			},
 			message: "secrets detected in 'env'",
 		},
 		{
 			name: "engine secrets",
 			validate: func(c *Compiler) error {
-				return validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), map[string]any{
-					"env": map[string]any{"TOKEN": "${{ secrets.MY_TOKEN }}"},
-				}, "engine.env", nil)
+				return validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), map[string]any{"TOKEN": "${{ secrets.MY_TOKEN }}"}, true, "engine.env")
 			},
 			message: "secrets detected in 'engine.env'",
 		},

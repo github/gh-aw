@@ -46,7 +46,7 @@ var importedStepsValidationLog = logger.New("workflow:imported_steps_validation"
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning.
 // Only applies to the agent job. Custom jobs under 'jobs:' are not checked.
-func validateCheckoutPersistCredentials(report *diagnostics.Reporter, strict bool, frontmatter map[string]any, importsResult *parser.ImportsResult) error {
+func validateCheckoutPersistCredentials(report *diagnostics.Reporter, strict bool, mainSteps any, importsResult *parser.ImportsResult) error {
 	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", strict)
 
 	var offendingStepNames []string
@@ -67,7 +67,7 @@ func validateCheckoutPersistCredentials(report *diagnostics.Reporter, strict boo
 	}
 
 	// Check main frontmatter steps (agent job steps defined in the main workflow)
-	checkSteps(frontmatter["steps"])
+	checkSteps(mainSteps)
 
 	// Check imported steps from shared workflow files in dependency order
 	for _, imported := range importsResult.FrontmattersInDependencyOrder() {

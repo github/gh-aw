@@ -73,20 +73,21 @@ func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmat
 		// Validate the full top-level env after imported values have been merged.
 		return nil
 	}
+	env, hasEnv := frontmatter["env"]
 	if mainEngine.Config != nil && len(mainEngine.Config.FallbackModels) > 0 {
 		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.Config.FallbackModels))
 		// Provider aliases are not available until imports have been merged.
-		return validateEnvSecretsSection(&c.report, strict, frontmatter, "env", nil)
+		return validateEnvSecretsSection(&c.report, strict, env, hasEnv, "env")
 	}
-	if err := validateEnvSecretsSection(&c.report, strict, frontmatter, "env", nil); err != nil {
+	if err := validateEnvSecretsSection(&c.report, strict, env, hasEnv, "env"); err != nil {
 		return err
 	}
 	return c.validateEngineEnvSecrets(strict, mainEngine, BuiltinModelAliases())
 }
 
 func (c *resolver) validateEnvSecretsWithModels(frontmatter map[string]any, models map[string][]string) error {
-	// Check top-level env section (no allowed overrides here)
-	if err := validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), frontmatter, "env", nil); err != nil {
+	env, hasEnv := frontmatter["env"]
+	if err := validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), env, hasEnv, "env"); err != nil {
 		return err
 	}
 	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
@@ -171,13 +172,7 @@ func (c engineBinding) getEngineBaseEnvVarKeys(engineID string) map[string]struc
 	return keys
 }
 
-// validateEnvSecretsSection checks a single config map's "env" key for secrets.
-// sectionName is used in log and error messages (e.g. "env" or "engine.env").
-// allowedEnvVarKeys is an optional set of env var key names whose secret values are
-// permitted (used for engine.env to allow overriding engine env vars).
-func validateEnvSecretsSection(report *diagnostics.Reporter, strict bool, config map[string]any, sectionName string, allowedEnvVarKeys map[string]struct {
-}) error {
-	envValue, exists := config["env"]
+func validateEnvSecretsSection(report *diagnostics.Reporter, strict bool, envValue any, exists bool, sectionName string) error {
 	if !exists {
 		strictModeValidationLog.Printf("No %s section found, validation passed", sectionName)
 		return nil
@@ -197,7 +192,7 @@ func validateEnvSecretsSection(report *diagnostics.Reporter, strict bool, config
 			envStrings[key] = strValue
 		}
 	}
-	return validateEnvSecretsMap(report, strict, envStrings, sectionName, allowedEnvVarKeys)
+	return validateEnvSecretsMap(report, strict, envStrings, sectionName, nil)
 }
 
 func validateEnvSecretsMap(report *diagnostics.Reporter, strict bool, envStrings map[string]string, sectionName string, allowedEnvVarKeys map[string]struct {

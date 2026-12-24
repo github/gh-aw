@@ -13,7 +13,8 @@ func TestValidateStrictMCPNetwork_NoMCPServers(t *testing.T) {
 		"on": "push",
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for frontmatter without mcp-servers, got: %v", err)
 	}
@@ -26,7 +27,8 @@ func TestValidateStrictMCPNetwork_EmptyMCPServers(t *testing.T) {
 		"mcp-servers": map[string]any{},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for empty mcp-servers, got: %v", err)
 	}
@@ -39,7 +41,8 @@ func TestValidateStrictMCPNetwork_InvalidMCPServersType(t *testing.T) {
 		"mcp-servers": "invalid-type",
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for invalid mcp-servers type (should skip), got: %v", err)
 	}
@@ -61,7 +64,8 @@ func TestValidateStrictMCPNetwork_ContainerWithTopLevelNetwork(t *testing.T) {
 		Allowed: []string{"example.com"},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, networkPermissions)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions)
 	if err != nil {
 		t.Errorf("Expected no error for container with top-level network configuration, got: %v", err)
 	}
@@ -78,7 +82,8 @@ func TestValidateStrictMCPNetwork_ContainerWithoutNetwork(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err == nil {
 		t.Error("Expected error for container without top-level network configuration, got nil")
 	}
@@ -105,7 +110,8 @@ func TestValidateStrictMCPNetwork_ExplicitStdioTypeContainerWithNetwork(t *testi
 		Allowed: []string{"example.com"},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, networkPermissions)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions)
 	if err != nil {
 		t.Errorf("Expected no error for explicit stdio type with container and top-level network, got: %v", err)
 	}
@@ -123,7 +129,8 @@ func TestValidateStrictMCPNetwork_ExplicitStdioTypeContainerWithoutNetwork(t *te
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err == nil {
 		t.Error("Expected error for stdio type with container but no network, got nil")
 	}
@@ -146,7 +153,8 @@ func TestValidateStrictMCPNetwork_LocalTypeContainerWithNetwork(t *testing.T) {
 		Allowed: []string{"example.com"},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, networkPermissions)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions)
 	if err != nil {
 		t.Errorf("Expected no error for local type (converted to stdio) with container and top-level network, got: %v", err)
 	}
@@ -164,7 +172,8 @@ func TestValidateStrictMCPNetwork_LocalTypeContainerWithoutNetwork(t *testing.T)
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err == nil {
 		t.Error("Expected error for local type with container but no network, got nil")
 	}
@@ -182,7 +191,8 @@ func TestValidateStrictMCPNetwork_HTTPTypeNoValidation(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for HTTP type (no network validation required), got: %v", err)
 	}
@@ -201,7 +211,8 @@ func TestValidateStrictMCPNetwork_StdioWithCommandNoContainer(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for stdio with command but no container, got: %v", err)
 	}
@@ -216,7 +227,8 @@ func TestValidateStrictMCPNetwork_InvalidServerConfigType(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for invalid server config type (should skip), got: %v", err)
 	}
@@ -234,7 +246,8 @@ func TestValidateStrictMCPNetwork_NonMCPServerSkipped(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for non-MCP server config (should skip), got: %v", err)
 	}
@@ -264,7 +277,8 @@ func TestValidateStrictMCPNetwork_MultipleServers(t *testing.T) {
 		Allowed: []string{"example.com"},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, networkPermissions)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions)
 	if err != nil {
 		t.Errorf("Expected no error for multiple valid servers, got: %v", err)
 	}
@@ -288,7 +302,8 @@ func TestValidateStrictMCPNetwork_MultipleServersOneFails(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err == nil {
 		t.Error("Expected error when one server missing network configuration, got nil")
 	}
@@ -311,7 +326,8 @@ func TestValidateStrictMCPNetwork_InferredStdioFromContainer(t *testing.T) {
 		Allowed: []string{"example.com"},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, networkPermissions)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions)
 	if err != nil {
 		t.Errorf("Expected no error for inferred stdio from container with top-level network, got: %v", err)
 	}
@@ -329,7 +345,8 @@ func TestValidateStrictMCPNetwork_InferredHTTPFromURL(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for inferred HTTP type (no validation), got: %v", err)
 	}
@@ -348,7 +365,8 @@ func TestValidateStrictMCPNetwork_InferredStdioFromCommand(t *testing.T) {
 		},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err != nil {
 		t.Errorf("Expected no error for inferred stdio from command (no container), got: %v", err)
 	}
@@ -366,7 +384,8 @@ func TestValidateStrictMCPNetwork_ContainerWithNoNetworkConfig(t *testing.T) {
 	}
 
 	// No top-level network configuration (nil)
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	if err == nil {
 		t.Error("Expected error for container without any network configuration, got nil")
 	}
@@ -393,7 +412,8 @@ func TestValidateStrictMCPNetwork_ContainerWithEmptyTopLevelNetwork(t *testing.T
 		Allowed: []string{},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, networkPermissions)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions)
 	if err == nil {
 		t.Error("Expected error for container with empty top-level network configuration, got nil")
 	}
@@ -424,7 +444,8 @@ func TestValidateStrictMCPNetwork_MultipleServersWithTopLevelNetwork(t *testing.
 		Allowed: []string{"github.com"},
 	}
 
-	err := validateStrictMCPNetwork(frontmatter, networkPermissions)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions)
 	if err != nil {
 		t.Errorf("Expected no error for multiple servers with top-level network, got: %v", err)
 	}

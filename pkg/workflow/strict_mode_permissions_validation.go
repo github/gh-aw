@@ -18,8 +18,7 @@ import (
 )
 
 // validateStrictPermissions refuses write permissions in strict mode
-func validateStrictPermissions(frontmatter map[string]any) error {
-	permissionsValue, exists := frontmatter["permissions"]
+func validateStrictPermissions(permissionsValue any, exists bool) error {
 	if !exists {
 		// No permissions specified is fine
 		strictModeValidationLog.Printf("No permissions specified, validation passed")

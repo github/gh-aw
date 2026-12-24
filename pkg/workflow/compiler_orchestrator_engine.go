@@ -696,7 +696,7 @@ func runPostEngineValidations(
 		return networkSlice, sandboxSlice, err
 	}
 	orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", strict)
-	if err := validateCheckoutPersistCredentials(report, strict, frontmatter, importsResult); err != nil {
+	if err := validateCheckoutPersistCredentials(report, strict, frontmatter["steps"], importsResult); err != nil {
 		orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}

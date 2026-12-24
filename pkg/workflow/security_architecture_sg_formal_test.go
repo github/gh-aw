@@ -751,7 +751,8 @@ func TestFormalRS007_MCPNetworkPolicyValidation(t *testing.T) {
 			},
 		},
 	}
-	err := validateStrictMCPNetwork(frontmatter, nil)
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, nil)
 	require.Error(t, err, "T-RS-007: strict mode must require top-level network rules for containerized MCP servers")
 	require.ErrorContains(t, err, "top-level network configuration",
 		"T-RS-007: MCP network enforcement error must explain the missing top-level network requirement")

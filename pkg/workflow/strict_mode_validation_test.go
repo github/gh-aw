@@ -188,7 +188,8 @@ func TestValidateStrictPermissions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateStrictPermissions(tt.frontmatter)
+			permissionsValue, hasPermissions := tt.frontmatter["permissions"]
+			err := validateStrictPermissions(permissionsValue, hasPermissions)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -662,7 +663,8 @@ func TestValidateStrictCacheMemoryScope(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateStrictTools(tt.frontmatter)
+			toolsValue, hasTools := tt.frontmatter["tools"]
+			err := validateStrictTools(toolsValue, hasTools)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -758,7 +760,8 @@ func TestValidateStrictMinIntegrityNoneBash(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateStrictTools(tt.frontmatter)
+			toolsValue, hasTools := tt.frontmatter["tools"]
+			err := validateStrictTools(toolsValue, hasTools)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -969,7 +972,8 @@ func TestValidateStrictBashDisabledRequiresExplicitCLIProxy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateStrictTools(tt.frontmatter)
+			toolsValue, hasTools := tt.frontmatter["tools"]
+			err := validateStrictTools(toolsValue, hasTools)
 
 			if tt.expectError {
 				if err == nil {

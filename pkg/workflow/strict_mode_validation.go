@@ -54,7 +54,8 @@ func validateStrictMode(failFast, strict bool, frontmatter map[string]any, netwo
 	collector := NewErrorCollector(failFast)
 
 	// 1. Refuse write permissions
-	if err := validateStrictPermissions(frontmatter); err != nil {
+	permissionsValue, hasPermissions := frontmatter["permissions"]
+	if err := validateStrictPermissions(permissionsValue, hasPermissions); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}
@@ -68,14 +69,16 @@ func validateStrictMode(failFast, strict bool, frontmatter map[string]any, netwo
 	}
 
 	// 3. Require network configuration on custom MCP servers
-	if err := validateStrictMCPNetwork(frontmatter, networkPermissions); err != nil {
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	if err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}
 	}
 
 	// 4. Validate tools configuration
-	if err := validateStrictTools(frontmatter); err != nil {
+	toolsValue, hasTools := frontmatter["tools"]
+	if err := validateStrictTools(toolsValue, hasTools); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}

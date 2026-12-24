@@ -25,9 +25,8 @@ func validateStrictNetwork(networkPermissions *NetworkPermissions) error {
 }
 
 // validateStrictMCPNetwork requires top-level network configuration when custom MCP servers use containers
-func validateStrictMCPNetwork(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
+func validateStrictMCPNetwork(mcpServersValue any, exists bool, networkPermissions *NetworkPermissions) error {
 	// Check mcp-servers section (new format)
-	mcpServersValue, exists := frontmatter["mcp-servers"]
 	if !exists {
 		strictModeValidationLog.Print("No mcp-servers section, skipping MCP network validation")
 		return nil
@@ -76,8 +75,7 @@ func validateStrictMCPNetwork(frontmatter map[string]any, networkPermissions *Ne
 }
 
 // validateStrictTools validates tools configuration in strict mode
-func validateStrictTools(frontmatter map[string]any) error {
-	toolsValue, exists := frontmatter["tools"]
+func validateStrictTools(toolsValue any, exists bool) error {
 	if !exists {
 		strictModeValidationLog.Print("No tools section, skipping strict tools validation")
 		return nil
