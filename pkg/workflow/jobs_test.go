@@ -1091,6 +1091,13 @@ func TestWindowsAuthoredScriptPaths(t *testing.T) {
 
 }
 
+func TestWindowsBareEnvironment(t *testing.T) {
+	text := renderStepForRunner("  agent:\n    steps:\n      - name: Prepare\n        env:\n        run: echo ready\n", "windows-latest", "agent")
+	if script := decodeWindowsWSLRunScript(t, text); script != "echo ready" {
+		t.Fatalf("unexpected script with bare env: %q", script)
+	}
+}
+
 func TestWindowsLegacyAliasesAndPin(t *testing.T) {
 	const pin = "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4\n"
 	text := renderStepForRunner("  agent:\n    steps:\n"+pin+`      - name: First

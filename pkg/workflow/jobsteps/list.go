@@ -245,8 +245,9 @@ func (job *List) WithFields(i int, original, fields map[string]any, render Rende
 		if s.legacy.node == nil && reflect.DeepEqual(original, fields) {
 			return List{steps: []step{s}}
 		}
-		_, opaqueEnv := fields["env"].(string)
-		if script, run := fields["run"].(string); run && !opaqueEnv {
+		env, present := fields["env"]
+		_, mapping := env.(map[string]any)
+		if script, run := fields["run"].(string); run && (!present || mapping) {
 			s.typed = actions.RunStep{Run: script}
 		} else {
 			adapted := Authored(fields)
