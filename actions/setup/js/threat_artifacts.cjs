@@ -4,10 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const bundleReader = require("./threat_bundle_diff.cjs");
 const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
+const { MAX_MESSAGE_BYTES } = require("./pull_request_artifact_limits.cjs");
 const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
 // Keep complete structured output small enough to fit in detector context.
-const artifactEvidenceLimit = 64 * 1024;
+const artifactEvidenceLimit = MAX_MESSAGE_BYTES;
 const entryLimit = 256;
 
 const labels = {

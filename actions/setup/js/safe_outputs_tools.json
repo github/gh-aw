@@ -645,7 +645,7 @@
                 },
                 "maxItems": 3,
                 "uniqueItems": true,
-                "description": "Markdown only: generated PNG basenames within max-attachments and max-attachments-size. Reference each as ![description](filename.png). Keep all serialized safe outputs below 64 KiB."
+                "description": "Markdown only: generated PNG basenames within max-attachments and max-attachments-size. Reference each as ![description](filename.png). Keep all serialized safe outputs within 1 MiB."
               }
             },
             "additionalProperties": false
@@ -2428,7 +2428,7 @@
           "items": { "type": "string" },
           "maxItems": 3,
           "uniqueItems": true,
-          "description": "Markdown only: generated PNG basenames within max-attachments and max-attachments-size. Reference each as ![description](filename.png). Keep all serialized safe outputs below 64 KiB."
+          "description": "Markdown only: generated PNG basenames within max-attachments and max-attachments-size. Reference each as ![description](filename.png). Keep all serialized safe outputs within 1 MiB."
         },
         "pull_request_number": { "type": "integer", "minimum": 1, "description": "PR in this repository; required for target: '*'. Otherwise inferred." },
         "head_sha": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "description": "Full head SHA evaluated. Required when the event does not supply the target PR head; never substitute a newer head." }

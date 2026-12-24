@@ -108,7 +108,7 @@ steps:
           if "$PROJECTIONS" compare "$comparison_range" -p "$id" --png "$out/$id.png" \
               --frame card --focus changes --theme light --scale 2 > /dev/null 2> "$RUNNER_TEMP/$id.png.log"; then
             image_size="$(wc -c < "$out/$id.png")"
-            if [ "$attachment_count" -lt 3 ] && [ $((attachment_bytes + image_size)) -le 24576 ]; then
+            if [ "$attachment_count" -lt 3 ] && [ $((attachment_bytes + image_size)) -le 524288 ]; then
               attachment_count=$((attachment_count + 1))
               attachment_bytes=$((attachment_bytes + image_size))
               attachment_name="projection-${attachment_count}.png"
@@ -132,7 +132,7 @@ safe-outputs:
   create-pull-request-artifact:
     max: 1
     max-size: 24kb
-    max-attachments-size: 24kb
+    max-attachments-size: 512kb
     allowed-types: [generic]
   noop:
 evals:
@@ -162,7 +162,7 @@ Do not rerun the comparison, check out other revisions or execute repository cod
 
 1. If `summary.md` is missing, or every projection has `Status: failed`, call `report_incomplete` with the failure output.
 2. If no projection reports a change, call `noop` stating that no projected changes were found.
-3. If this is a same-repository PR, call `create_pull_request_artifact` once with name "Projections review" and `artifact_type: "generic"`. Build a concise Markdown report from the inputs, attach only PNGs identified as `Image: attachment: \`projection-N.png\``, and reference every attached basename in the content as `![<projection title> changes](projection-N.png)`. Pass those same basenames in `attachments`. Keep the report body and combined PNG attachments within their configured 24 KiB limits and the complete serialized request below 64 KiB. For a fork PR, do not call this tool.
+3. If this is a same-repository PR, call `create_pull_request_artifact` once with name "Projections review" and `artifact_type: "generic"`. Build a concise Markdown report from the inputs, attach only PNGs identified as `Image: attachment: \`projection-N.png\``, and reference every attached basename in the content as `![<projection title> changes](projection-N.png)`. Pass those same basenames in `attachments`. Keep the report body within 24 KiB, combined PNG attachments within 512 KiB, and all serialized safe outputs within 1 MiB. For a fork PR, do not call this tool.
 4. Post exactly one comment with `add-comment`:
    - Start with a one-sentence overview: number of changes per projection.
    - Under `### ⚠️ Needs attention`, list every comparator `warning` interpretation (for example `permissions-widened`, `network-widened`, `secrets-added`, `triggers-widened`, `gate-removed`, `lock-stale`) with the affected entity and the concrete before → after values. Omit the section when there are none.

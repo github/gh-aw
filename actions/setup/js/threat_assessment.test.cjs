@@ -221,17 +221,27 @@ describe("assessment preparation", () => {
   it("blocks the complete PR artifact batch if the last report exceeds the evidence budget", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
-    const report = { type: "create_pull_request_artifact", name: "Tests", content: "a".repeat(32768) };
-    write("agent_output.json", JSON.stringify({ items: [report, { ...report, name: "Benchmarks" }] }));
+    const report = { type: "create_pull_request_artifact", name: "Tests", content: "a".repeat(1024 * 1024) };
+    write("agent_output.json", JSON.stringify({ items: [report] }));
     expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
   it("rejects complete issue-artifact evidence above the detector context budget", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
-    const output = write("agent_output.json", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "\u0001".repeat(12 * 1024) } }] }));
+    const output = write("agent_output.json", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "\u0001".repeat(180 * 1024) } }] }));
     expect(fs.statSync(output).size).toBeLessThan(32 * 1024 * 1024);
-    expect(fs.statSync(output).size).toBeGreaterThan(64 * 1024);
+    expect(fs.statSync(output).size).toBeGreaterThan(1024 * 1024);
     expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
+  });
+
+  it("prepares complete 512 KiB image evidence for detection", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    const image = Buffer.alloc(512 * 1024).toString("base64");
+    const items = [{ type: "create_pull_request_artifact", name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: image }] }];
+    write("agent_output.json", JSON.stringify({ items }));
+    const result = prepare();
+    expect(JSON.parse(fs.readFileSync(evidence(result).AGENT_OUTPUT_FILE, "utf8")).items).toEqual(items);
+    expect(result.prompt).toContain("do not submit a clean verdict");
   });
 
   it("clips warnings by code point and neutralizes both workflow-command syntaxes in annotations", () => {

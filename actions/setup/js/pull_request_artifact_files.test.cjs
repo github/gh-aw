@@ -115,6 +115,16 @@ describe("PR artifact MCP inputs", () => {
     expect(resolvePullRequestArtifactFiles(input, root, { max_attachments_size: png.length * 2 }).attachments).toHaveLength(2);
   });
 
+  it("accepts 512 KiB of PNG attachments but rejects larger inputs", () => {
+    const bytes = Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]);
+    fs.writeFileSync(local("large.png"), bytes);
+    const input = { content: "![large](large.png)", attachments: ["large.png"] };
+    const result = resolve(input);
+    expect(Buffer.from(result.attachments[0].data, "base64")).toEqual(bytes);
+    fs.appendFileSync(local("large.png"), Buffer.alloc(1));
+    expect(() => resolve(input)).toThrow();
+  });
+
   it("rejects ambiguous, ill-formed, and oversized bodies", () => {
     fs.writeFileSync(local("bad"), Buffer.from([0xff]));
     fs.writeFileSync(local("big"), Buffer.alloc(32 * 1024 + 1, 65));
@@ -135,13 +145,12 @@ describe("PR artifact MCP inputs", () => {
 
   it("requires distinct local PNGs within the aggregate byte budget", () => {
     fs.writeFileSync(local("a.png"), png);
-    fs.writeFileSync(local("b.png"), Buffer.concat([png, Buffer.alloc(32 * 1024 - png.length)]));
+    fs.writeFileSync(local("b.png"), Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]));
     fs.writeFileSync(local("bad.png"), "not a PNG");
     for (const attachments of [["a.png", "b.png"], ["bad.png"], ["a.png", "a.png"], ["a.png", "b.png", "c.png", "d.png"], ["../a.png"], [{ name: "a.png", data: "forged" }]]) {
       expect(() => resolve({ content: "report", attachments })).toThrow();
     }
-    expect(() => resolve({ content: "a".repeat(32768), attachments: ["b.png"] })).toThrow("64 KiB");
-    expect(() => resolve({ content: '"'.repeat(32768) })).toThrow("64 KiB");
+    expect(resolve({ content: "a".repeat(32768), attachments: ["b.png"] }).attachments).toHaveLength(1);
   });
 
   it("rejects missing wildcard targets and forbidden default types before consuming quota", () => {
@@ -182,9 +191,9 @@ describe("PR artifact MCP inputs", () => {
   it("includes earlier messages and generated metadata in the complete queue budget", () => {
     const queue = local("output.jsonl");
     const append = createAppendFunction(queue);
-    append({ type: "noop", message: "x".repeat(32768) });
+    append({ type: "noop", message: "x".repeat(1024 * 1024) });
     const original = fs.readFileSync(queue, "utf8");
-    expect(() => append({ type, content: "a".repeat(32768) })).toThrow("64 KiB");
+    expect(() => append({ type, content: "a".repeat(32768) })).toThrow("1 MiB");
     expect(fs.readFileSync(queue, "utf8")).toEqual(original);
   });
 });

@@ -59,7 +59,7 @@ function collectorConfig() {
 /** @param {{items: any[]}} output */
 function validateCollectedArtifactOutput(output) {
   if (output.items.some(isArtifact) && Buffer.byteLength(JSON.stringify(output)) > MAX_MESSAGE_BYTES) {
-    throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 64 KiB`);
+    throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 1 MiB`);
   }
 }
 
@@ -102,7 +102,7 @@ function createAppendFunction(outputFile) {
         }
         if (isArtifact(entry) || items.some(isArtifact)) {
           if (invalid || projectedOutputBytes([...items, entry], collectorConfig()) > MAX_MESSAGE_BYTES) {
-            throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 64 KiB`);
+            throw new Error(`${ERR_VALIDATION}: reduce the artifact size so all safe outputs fit within 1 MiB`);
           }
         }
         fs.fchmodSync(fd, 0o600);

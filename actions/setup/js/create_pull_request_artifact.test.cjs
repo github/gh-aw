@@ -1,6 +1,7 @@
 // @ts-check
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
+import { crc32 } from "node:zlib";
 const { main } = require("./create_pull_request_artifact.cjs");
 const { loadHandlers, processMessages } = require("./safe_output_handler_manager.cjs");
 
@@ -227,6 +228,21 @@ describe("PR artifacts", () => {
     expect(request.mock.calls[1][1].data).toEqual(Buffer.from(png, "base64"));
     expect(request.mock.calls[2][1].body).toBe(`![After](${url})\n${example}`);
     expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("publishes a 512 KiB PNG and rewrites its image URL", async () => {
+    const original = Buffer.from(png, "base64");
+    const chunk = Buffer.alloc(512 * 1024 - original.length);
+    chunk.writeUInt32BE(chunk.length - 12);
+    chunk.write("tEXt", 4);
+    chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+    const large = Buffer.concat([original.subarray(0, 33), chunk, original.subarray(33)]);
+    const url = "https://github.com/user-attachments/assets/abcdef-1234";
+    request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });
+    const result = await (await main())({ ...visual, attachments: [{ name: "after.png", data: large.toString("base64") }] });
+    expect(result).toMatchObject({ success: true });
+    expect(request.mock.calls[1][1].data).toEqual(original);
+    expect(request.mock.calls[2][1].body).toBe(`![After](${url})`);
   });
 
   it("accepts uppercase PNG screenshot extensions", async () => {

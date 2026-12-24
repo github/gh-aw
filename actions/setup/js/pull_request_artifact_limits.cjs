@@ -4,9 +4,9 @@ const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { isWellFormedUnicodeString } = require("./service_correlation.cjs");
 
 const MAX_CONTENT_BYTES = 32 * 1024;
-const MAX_ATTACHMENT_BYTES = 32 * 1024;
+const MAX_ATTACHMENT_BYTES = 512 * 1024;
 const MAX_ATTACHMENTS = 3;
-const MAX_MESSAGE_BYTES = 64 * 1024;
+const MAX_MESSAGE_BYTES = 1024 * 1024;
 const DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS = 0;
 const PNG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.png$/i;
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
@@ -69,7 +69,7 @@ function validateArtifactAttachments(attachments, limits) {
 
 /** @param {object} message */
 function validateArtifactMessageSize(message) {
-  if (Buffer.byteLength(JSON.stringify(message)) + 1 > MAX_MESSAGE_BYTES) throw new Error(`${ERR_VALIDATION}: serialized artifact including attachments must fit within 64 KiB`);
+  if (Buffer.byteLength(JSON.stringify(message)) + 1 > MAX_MESSAGE_BYTES) throw new Error(`${ERR_VALIDATION}: serialized artifact including attachments must fit within 1 MiB`);
 }
 
 module.exports = { artifactLimits, DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS, MAX_MESSAGE_BYTES, PNG_NAME, isAllowedArtifactType, maxPullRequestArtifacts, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize };

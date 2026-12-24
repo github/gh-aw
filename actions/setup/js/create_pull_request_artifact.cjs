@@ -162,7 +162,7 @@ async function publishPullRequestArtifact(message, staged, config, inline) {
     validateArtifactMessageSize(message);
     validateArtifactContent(content, limits.size);
   } catch {
-    return fail("invalid_content", `Expected nonblank UTF-8 up to ${limits.size} bytes and serialized input up to 64 KiB`);
+    return fail("invalid_content", `Expected nonblank UTF-8 up to ${limits.size} bytes and serialized input up to 1 MiB`);
   }
   if (containsSensitiveContent(content, secrets)) return fail("sensitive_content", "Remove sensitive data from the report");
   // The public API does not promise a particular iframe sandbox. Allow
