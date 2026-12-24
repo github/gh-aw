@@ -410,10 +410,13 @@ func pushWorkflowFiles(ctx context.Context, workflowName string, files []string,
 	// Check if there are any staged files in git (after we've staged our files)
 	runPushLog.Printf("Checking staged files with git diff --cached --name-only")
 	statusCmd := exec.CommandContext(ctx, "git", "diff", "--cached", "--name-only")
-	statusOutput, err := statusCmd.CombinedOutput()
+	// Read stdout separately: only the staged file list decides whether there is
+	// anything to commit, and git may print warnings on stderr even on success.
+	statusOutput, statusStderr, err := runCommandSeparateStreams(statusCmd)
 	if err != nil {
-		runPushLog.Printf("Failed to check git status: %v, output: %s", err, string(statusOutput))
-		return fmt.Errorf("failed to check git status: %w\nOutput: %s", err, string(statusOutput))
+		diagnostics := combineDiagnostics(statusOutput, statusStderr)
+		runPushLog.Printf("Failed to check git status: %v, output: %s", err, string(diagnostics))
+		return fmt.Errorf("failed to check git status: %w\nOutput: %s", err, string(diagnostics))
 	}
 	runPushLog.Printf("Git status output: %s", string(statusOutput))
 
