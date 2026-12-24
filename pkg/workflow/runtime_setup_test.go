@@ -577,7 +577,7 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 				Runtime: runtime,
 				Version: "3.12",
-			}}, data, pins)
+			}}, &data.Document, pins)
 			require.Len(t, steps, 1)
 
 			wantPin := getActionPin(runtime.ActionRepo)
@@ -668,7 +668,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 				"node": {Runtime: findRuntimeByID("node"), Version: "22"},
 			}
 			applyRuntimeOverrides(map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}, requirements)
-			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{*requirements["node"]}, data, pins)
+			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{*requirements["node"]}, &data.Document, pins)
 			require.NotEmpty(t, steps)
 			return steps[0]
 		}},

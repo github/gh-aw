@@ -218,9 +218,10 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, 
 // RenderMCPScriptsMCP generates the MCP Scripts server configuration
 func (r *MCPConfigRendererUnified) RenderMCPScriptsMCP(yaml *strings.Builder, mcpScripts *MCPScriptsConfig, workflowData *WorkflowData) {
 	mcpRendererLog.Printf("Rendering MCP Scripts: format=%s", r.options.Format)
+	agentDisabled := workflowData != nil && workflowData.Sandbox.AgentDisabled()
 
 	if r.options.Format == "toml" {
-		r.renderMCPScriptsTOML(yaml, mcpScripts, workflowData)
+		r.renderMCPScriptsTOML(yaml, mcpScripts, agentDisabled)
 		// Add guard policies for TOML format as a separate section
 		if len(r.options.WriteSinkGuardPolicies) > 0 {
 			mcpRendererLog.Print("Adding guard-policies to mcp-scripts TOML (derived from GitHub guard-policy)")
@@ -230,19 +231,19 @@ func (r *MCPConfigRendererUnified) RenderMCPScriptsMCP(yaml *strings.Builder, mc
 	}
 
 	// JSON format
-	renderMCPScriptsMCPConfigWithOptions(yaml, mcpScripts, r.options.IsLast, r.options.IncludeCopilotFields, workflowData, r.options.WriteSinkGuardPolicies)
+	renderMCPScriptsMCPConfigWithOptions(yaml, mcpScripts, r.options.IsLast, r.options.IncludeCopilotFields, agentDisabled, r.options.WriteSinkGuardPolicies)
 }
 
 // renderMCPScriptsTOML generates MCP Scripts configuration in TOML format
 // Uses HTTP transport exclusively
-func (r *MCPConfigRendererUnified) renderMCPScriptsTOML(yaml *strings.Builder, mcpScripts *MCPScriptsConfig, workflowData *WorkflowData) {
+func (r *MCPConfigRendererUnified) renderMCPScriptsTOML(yaml *strings.Builder, mcpScripts *MCPScriptsConfig, agentDisabled bool) {
 	yaml.WriteString("          \n")
 	yaml.WriteString("          [mcp_servers." + constants.MCPScriptsMCPServerID.String() + "]\n")
 	yaml.WriteString("          type = \"http\"\n")
 
 	// Determine host based on whether agent is disabled
 	host := "host.docker.internal"
-	if workflowData != nil && workflowData.Sandbox.AgentDisabled() {
+	if agentDisabled {
 		// When agent is disabled (no firewall), use localhost instead of host.docker.internal
 		host = "localhost"
 		mcpRendererLog.Print("Using localhost for mcp-scripts (agent disabled)")

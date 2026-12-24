@@ -158,7 +158,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 	steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 		Runtime: ghAwRuntime,
 		Version: "",
-	}}, data, pins)
+	}}, &data.Document, pins)
 	require.NotEmpty(t, steps)
 
 	content := strings.Join(steps[0], "\n")

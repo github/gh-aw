@@ -19,21 +19,23 @@ var runtimeStepGeneratorLog = logger.New("workflow:runtime_step_generator")
 // Pass data for lock-file-aware pin resolution, or nil when it is unavailable.
 // This function does not record generated references for compiler linting.
 func GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, data *WorkflowData) []GitHubActionStep {
-	return generateRuntimeSetupStepsWithPins(requirements, data, actionPinServices{})
+	if data == nil {
+		return generateRuntimeSetupStepsWithPins(requirements, nil, actionPinServices{})
+	}
+	return generateRuntimeSetupStepsWithPins(requirements, &data.Document, actionPinServices{})
 }
 
 // GenerateRuntimeSetupSteps generates setup steps using the compiler's shared action pins.
 func (c *Compiler) GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, data *WorkflowData) []GitHubActionStep {
 	c.ensureSharedActionCacheAndResolver()
-	return generateRuntimeSetupStepsWithPins(requirements, data, c.pinServices())
+	if data == nil {
+		return generateRuntimeSetupStepsWithPins(requirements, nil, c.pinServices())
+	}
+	return generateRuntimeSetupStepsWithPins(requirements, &data.Document, c.pinServices())
 }
 
-func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
-	var ctx *actionpins.PinContext
-	if data != nil {
-		ctx = pins.pinContext(&data.Document)
-	}
-	return runtimeInstallation(requirements, ctx, pins, "").actions()
+func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, document *WorkflowDocument, pins actionPinServices) []GitHubActionStep {
+	return runtimeInstallation(requirements, pins.pinContext(document), pins, "").actions()
 }
 
 func runtimeInstallation(requirements []RuntimeRequirement, ctx *actionpins.PinContext, pins actionPinServices, gate string) installation {

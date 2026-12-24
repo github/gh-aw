@@ -49,10 +49,9 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 	yaml.WriteString("          mkdir -p \"$HOME/.copilot\"\n")
 
 	// Copilot uses JSON format with type and tools fields, and inline args
-	return renderStandardJSONMCPConfig(yaml, renderStandardJSONMCPConfigOptions{
+	return renderStandardJSONMCPConfig(yaml, workflowData, renderStandardJSONMCPConfigOptions{
 		tools:                tools,
 		mcpTools:             mcpTools,
-		workflowData:         workflowData,
 		configPath:           "$HOME/.copilot/mcp-config.json",
 		includeCopilotFields: true,
 		inlineArgs:           true,
