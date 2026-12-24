@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 )
 
 func TestExtractDriveMemoryConfig(t *testing.T) {
@@ -410,9 +411,9 @@ func TestAuthoredDriveAccessWithoutMemory(t *testing.T) {
 		},
 	}
 
-	steps, err := data.AgentJobSteps()
+	agentSteps, err := data.AgentJobSteps()
 	require.NoError(t, err)
-	access := authoredDriveAccess(steps, data.Triggers.ActivationHooks.Steps, data.Jobs, data.SafeOutputs, isWorkQueueParticipant(data))
+	access := authoredDriveAccess(agentSteps, data.Triggers.ActivationHooks.Steps, data.Jobs, data.SafeOutputs, isWorkQueueParticipant(data))
 	for _, name := range []string{"pre_activation", "safe_outputs", "publish_state", "detection"} {
 		assert.Equal(t, PermissionWrite, access[name], name)
 	}
@@ -675,6 +676,25 @@ func TestDriveMemoryUpdateCheckoutStepIDsAreUnique(t *testing.T) {
 
 	assert.Contains(t, steps, "id: checkout_drive_612d62")
 	assert.Contains(t, steps, "id: checkout_drive_615f62")
+}
+
+func TestDriveMemoryInputsRoundTrip(t *testing.T) {
+	drives := []DriveMemoryEntry{{ID: "notes", DriveName: "a: b #2", DiskSize: "1.10", AllowedExtensions: []string{"a'b"}}}
+	setup := driveMemorySteps(drives, driveSetup{pin: getActionPin})
+	save, commits := drivePersistenceSteps(drives, drivePersistence{pin: getActionPin})
+	require.True(t, commits)
+	var steps []struct {
+		With map[string]any    `yaml:"with"`
+		Env  map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(append(setup, save...))), &steps))
+	require.Len(t, steps, 4)
+	assert.Equal(t, "1.10", steps[0].With["disk-size"])
+	assert.Equal(t, "a'b", steps[2].Env["GH_AW_ALLOWED_EXTENSIONS"])
+	for _, step := range []int{0, 3} {
+		assert.Equal(t, "a: b #2", steps[step].With["drive-name"])
+		assert.Equal(t, driveMemoryMountPathFor("notes"), steps[step].With["path"])
+	}
 }
 
 func testDrivePersistence(out *strings.Builder, data *WorkflowData, pin func(string) string) bool {
