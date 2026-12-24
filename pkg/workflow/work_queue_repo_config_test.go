@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/stretchr/testify/require"
@@ -107,20 +108,16 @@ func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 			require.Equal(t, "owner/repo", policy.EffectScope)
 			require.Contains(t, c.compileState.features.queue.PolicyJSON, `"effect_scope":"${{ github.repository }}"`)
 			require.NotContains(t, c.compileState.features.queue.PolicyJSON, `"profiles"`, "workers are listed once, not per pool")
-			env := strings.Join(c.workQueuePolicyEnvironment(data), "")
-			require.Contains(t, env, "GH_AW_WORK_QUEUE_POLICY:")
+			env := c.testWorkQueuePolicyEnv(data)
+			require.Contains(t, env, "GH_AW_WORK_QUEUE_POLICY")
 			require.NotContains(t, env, "GH_AW_WORK_QUEUE_ISSUES")
 			steps, err := c.buildWorkQueueControlProcessingStep(data)
 			require.NoError(t, err)
 			var controls map[string]any
-			for _, line := range steps {
-				if !strings.Contains(line, "GH_AW_WORK_QUEUE_CONTROL_CONFIG:") {
-					continue
-				}
-				var encoded string
-				require.NoError(t, json.Unmarshal([]byte(strings.TrimSpace(strings.SplitN(line, ":", 2)[1])), &encoded))
-				require.NoError(t, json.Unmarshal([]byte(encoded), &controls))
-			}
+			fields, err := actions.LowerStep(steps, "", &actions.Workflow{})
+			require.NoError(t, err)
+			encoded := fields["env"].(map[string]any)["GH_AW_WORK_QUEUE_CONTROL_CONFIG"].(string)
+			require.NoError(t, json.Unmarshal([]byte(encoded), &controls))
 			require.Equal(t, []any{"beta"}, controls["work_queue_workflows"])
 			require.NotContains(t, controls, "work_queue_dispatch_credential")
 		})
@@ -236,8 +233,8 @@ func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
 	policy := compileAWQueuePolicy(t, c, data, filepath.Join(filepath.Dir(path), "alpha.md"))
 	require.Equal(t, 2, policy.Pools["default"].Concurrency)
 	require.Contains(t, policy.Workers, "alpha")
-	env := strings.Join(c.workQueuePolicyEnvironment(data), "")
-	require.Contains(t, env, "GH_AW_WORK_QUEUE_POLICY:")
+	env := c.testWorkQueuePolicyEnv(data)
+	require.Contains(t, env, "GH_AW_WORK_QUEUE_POLICY")
 	require.NotContains(t, env, "GH_AW_WORK_QUEUE_CONTRACT")
 }
 

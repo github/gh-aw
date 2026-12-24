@@ -32,11 +32,18 @@ func TestExpressionMappingEnvironmentValue(t *testing.T) {
 		var environment map[string]any
 		require.NoError(t, yaml.Unmarshal([]byte(emitted.String()), &environment))
 		assert.Equal(t, content, environment["VALUE"])
-		var substitution strings.Builder
-		generatePlaceholderEnvironment(&substitution, []*ExpressionMapping{mapping}, "")
-		require.NoError(t, yaml.Unmarshal([]byte(substitution.String()), &environment))
-		assert.Equal(t, content, environment["VALUE"])
+		assert.Equal(t, content, placeholderEnvironment([]*ExpressionMapping{mapping}, "prompt.txt")["VALUE"])
 	}
+}
+
+func TestPlaceholderEnvironmentQuotedApostrophe(t *testing.T) {
+	mappings := []*ExpressionMapping{
+		{EnvVar: "STATIC", Content: "'It''s ready'"},
+		{EnvVar: "LITERAL", Content: "'It''s ready'", IsLiteral: true},
+	}
+	env := placeholderEnvironment(mappings, "prompt.txt")
+	assert.Equal(t, "It's ready", env["STATIC"])
+	assert.Equal(t, "'It''s ready'", env["LITERAL"])
 }
 
 func TestRewriteDeferredPromptExpressions(t *testing.T) {

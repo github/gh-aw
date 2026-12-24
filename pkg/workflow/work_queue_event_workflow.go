@@ -111,18 +111,18 @@ func writeWorkQueueIssueEventsJob(b *strings.Builder, actionMode ActionMode, set
 `)
 	workflowyaml.WriteConditionalActionsCheckoutStep(b, actionMode, resolver)
 	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
-	env := []string{
-		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
-		"          GH_AW_WORKFLOW_ID: \"agentic-workqueue\"\n",
+	env := []workQueueEnv{
+		{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
+		{Key: "GH_AW_WORKFLOW_ID", Value: "agentic-workqueue"},
 	}
 	if policy != "" {
-		env = append(env, workQueuePolicyJSONEnvironment(policy)...)
+		env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(policy)...)
 	}
-	b.WriteString(strings.Join(workQueueStep{
+	workQueueStep{
 		Name:  "Process work queue Issue event",
 		Uses:  githubScript,
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "issue-event",
-	}.lines(), ""))
+	}.WriteToWorkflow(b)
 }

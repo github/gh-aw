@@ -35,7 +35,8 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	setup, permissions := c.buildPreActivationPermissions(engines, data)
 	steps := setup.steps
 	steps = c.appendIssueStatusFilterStep(data, steps)
-	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck)
+	slots := setup.preStepSlots()
+	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck, &slots)
 
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
 	// and any skip-if check is present. Both checks share the same minted token.
@@ -60,14 +61,14 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 
 	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
 
 	placement := c.outputPlacement(data)
 	if activationHooksRequireUbuntuLatestRunner(data) {
 		placement.runsOn = "runs-on: ubuntu-latest"
 	}
-	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
+	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}
 	access := preActivationAccess{permissions: permissions, drive: driveAccess}
 	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
 	job := newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs)
@@ -140,7 +141,7 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 	return setup, perms
 }
 
-func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool) []string {
+func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool, slots *[]jobsteps.Slot) []string {
 	// For command workflows, run command position check before the membership check.
 	// check_membership uses an if: condition that requires command_position_ok == 'true',
 	// so the command check must execute first. This prevents a confusing "access denied"
@@ -158,7 +159,8 @@ func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []s
 		steps = c.generateCooldownCheck(data, steps)
 	}
 	if usesPreActivationWorkQueueBackoff(data) {
-		steps = c.generateWorkQueueBackoffCheck(data, steps)
+		step := generateWorkQueueBackoffCheck(c.getCachedActionPin("actions/github-script"), data.EffectiveTools().WorkQueue.Backoff.Env)
+		*slots = append(*slots, generatedAt(len(steps), step))
 	}
 	if !data.Triggers.RunGating.HasStopTime() {
 		return steps

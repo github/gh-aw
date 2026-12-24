@@ -78,6 +78,10 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 		default:
 			var comment string
 			switch key {
+			case "continue-on-error":
+				if literal, ok := opts.ContinueOnError.(Boolean); ok {
+					value = bool(literal)
+				}
 			case "uses":
 				value, comment, _ = strings.Cut(action.Uses, " # ")
 			case "if":
@@ -92,7 +96,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			if strings.ContainsAny(comment, "\r\n") {
 				return "", fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, false)
+			child, err = stepScalar(value, key == "working-directory")
 			if err != nil {
 				return "", err
 			}
@@ -170,7 +174,7 @@ func stepScalar(value any, env bool) (*yaml.Node, error) {
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
-	if text, ok := value.(string); ok && !strings.Contains(text, "\n") {
+	if text, ok := value.(string); ok && (!strings.Contains(text, "\n") || env && !strings.HasPrefix(text, "\n")) {
 		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
 			node.Style = yaml.DoubleQuotedStyle
 		}

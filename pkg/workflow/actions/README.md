@@ -30,6 +30,13 @@ comment metadata (`SetEnv`, `SetWith`, `Comment`, `Before`, `RunComment`).
 Native `Emit` does not use this layout for constructed workflows. It preserves
 source formatting for parsed workflows.
 
+Before adding a generated step, check the shared builders in the parent
+`workflow` package: `checkoutActionsFolder` and `restoreActionsSetupStep` for
+setup, `gitConfigurationStep` for checkout identity, and `mergedArtifactDownload`
+for downloads that must also work with download-artifact v3. Add the result
+directly with `jobsteps.Generated` or use `generatedAt` between legacy fragments.
+Separately generated workflows use `workflowyaml` for checkout and setup.
+
 Workflow and step IDs are job-scoped. A step can read only outputs from earlier steps in its job, and workflow-level environment values cannot reference job or step outputs.
 
 Expression nodes also include `Binary`, `Boolean`, `Call`, `Context`, `Literal`,

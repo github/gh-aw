@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
@@ -1707,7 +1708,7 @@ func TestAssetPublicationWithoutCompiler(t *testing.T) {
 	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
 	require.False(t, brokered)
 	require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
-	parts.script = []string{"      - name: Publish\n"}
+	parts.script = []actions.Step{actions.RunStep{StepOptions: actions.StepOptions{Name: "Publish"}, Run: "true"}}
 	setup := setupResult{steps: []string{"      - name: Setup\n"}, requirements: setupRequirements{actionsCheckout: true}}
 	job := buildSafeOutputJob(setup, stateJobPlacement{}, config, parts, nil)
 	require.True(t, job.setup.actionsCheckout)

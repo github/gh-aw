@@ -105,7 +105,7 @@ func TestRequestContinuationMetadataOnly(t *testing.T) {
 	require.False(t, safeoutputs.HandlerSupportsPerHandlerGitHubAppToken("request-continuation"))
 	report := continuationConclusion(config.RequestContinuation)
 	require.NotNil(t, report.step)
-	require.Contains(t, strings.Join(report.step.CustomEnvVars, ""), `GH_AW_REQUEST_CONTINUATION_MAX: "1"`)
+	require.Contains(t, report.step.CustomEnvVars.rendered(), `GH_AW_REQUEST_CONTINUATION_MAX: "1"`)
 	job, err := c.buildConclusionJob(&WorkflowData{SafeOutputs: config}, "agent", nil)
 	require.NoError(t, err)
 	steps := strings.Join(job.stepFragments(), "")

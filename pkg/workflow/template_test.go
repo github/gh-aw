@@ -27,16 +27,16 @@ func TestGenerateInterpolationAndTemplateStep_DeduplicatesEnvVars(t *testing.T) 
 	}
 
 	var yaml strings.Builder
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, expressionMappings, data, false)
+	compiler.testInterpolationStep(compiler.engines, &yaml, expressionMappings, data, false)
 
 	result := yaml.String()
 
 	// MY_VAR should appear exactly once
-	count := strings.Count(result, `GH_AW_VARS_MY_VAR: "${{ vars.MY_VAR }}"`)
+	count := strings.Count(result, `GH_AW_VARS_MY_VAR: ${{ vars.MY_VAR }}`)
 	assert.Equal(t, 1, count, "duplicate env var GH_AW_VARS_MY_VAR should appear exactly once")
 
 	// OTHER_VAR should be present
-	assert.Contains(t, result, `GH_AW_VARS_OTHER_VAR: "${{ vars.OTHER_VAR }}"`, "OTHER_VAR should be present")
+	assert.Contains(t, result, `GH_AW_VARS_OTHER_VAR: ${{ vars.OTHER_VAR }}`, "OTHER_VAR should be present")
 }
 
 // TestGenerateInterpolationAndTemplateStep_SkipPath tests that the step is not generated
@@ -50,7 +50,7 @@ func TestGenerateInterpolationAndTemplateStep_SkipPath(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, nil, data, false)
+	compiler.testInterpolationStep(compiler.engines, &yaml, nil, data, false)
 
 	assert.Empty(t, yaml.String(), "step YAML should be empty when MarkdownContent has no expressions or template patterns")
 }
@@ -65,7 +65,7 @@ func TestGenerateInterpolationAndTemplateStep_GeneratePath(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, nil, data, false)
+	compiler.testInterpolationStep(compiler.engines, &yaml, nil, data, false)
 
 	result := yaml.String()
 	assert.Contains(t, result, "Interpolate variables and render templates", "step name should be present when template patterns exist")
@@ -86,7 +86,7 @@ func TestGenerateInterpolationAndTemplateStep_WithInlineSubAgent(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, nil, data, false)
+	compiler.testInterpolationStep(compiler.engines, &yaml, nil, data, false)
 
 	result := yaml.String()
 	assert.Contains(t, result, "Interpolate variables and render templates", "step should be present when inline sub-agents are defined")
@@ -102,7 +102,7 @@ func TestGenerateInterpolationAndTemplateStep_WithPreservedDefinitions(t *testin
 				Tools:  NewTools(map[string]any{}),
 			}
 			var yaml strings.Builder
-			compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, nil, data, false)
+			compiler.testInterpolationStep(compiler.engines, &yaml, nil, data, false)
 			assert.Contains(t, yaml.String(), "interpolate_prompt.cjs", "a preserved definition alone must trigger extraction")
 		})
 	}
@@ -112,13 +112,13 @@ func TestGenerateInterpolationAndTemplateStep_SystemPromptOptIn(t *testing.T) {
 	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var yaml strings.Builder
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, nil, data, true)
+	compiler.testInterpolationStep(compiler.engines, &yaml, nil, data, true)
 	assert.Contains(t, yaml.String(), "await main();")
 	assert.NotContains(t, yaml.String(), "GH_AW_SYSTEM_PROMPT_MODE")
 
 	data.WorkflowPolicy.Features = map[string]any{systemPromptFeature: "eager"}
 	yaml.Reset()
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, nil, data, false)
+	compiler.testInterpolationStep(compiler.engines, &yaml, nil, data, false)
 	assert.Contains(t, yaml.String(), "GH_AW_SYSTEM_PROMPT_OPT_IN: \"true\"")
 	assert.Contains(t, yaml.String(), "await main({ systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true' });")
 	assert.Contains(t, yaml.String(), "steps.create-system-prompt.outputs.mode")
@@ -139,7 +139,7 @@ func TestGenerateInterpolationAndTemplateStep_WithRuntimeImport(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	compiler.generateInterpolationAndTemplateStep(compiler.engines, &yaml, nil, data, true)
+	compiler.testInterpolationStep(compiler.engines, &yaml, nil, data, true)
 
 	result := yaml.String()
 	assert.Contains(t, result, "Interpolate variables and render templates",

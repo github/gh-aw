@@ -76,7 +76,13 @@ func splitContentIntoChunks(content string) []string {
 	return chunks
 }
 
-func (c *compilation) generatePrompt(in jobInputs, output *strings.Builder, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
+type promptSteps struct {
+	before, after strings.Builder
+	actions       []WorkflowStep
+	envNames      []string
+}
+
+func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
 	yaml := &strings.Builder{}
 	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.DisplayName, len(data.Prompt.MarkdownContent))
 
@@ -130,11 +136,31 @@ func (c *compilation) generatePrompt(in jobInputs, output *strings.Builder, data
 	hasRuntimeImports := sliceutil.Any(prompt.chunks, func(chunk string) bool {
 		return strings.Contains(chunk, "{{#runtime-import ") || strings.Contains(chunk, "{{#runtime-import? ")
 	})
-	c.generateInterpolationAndTemplateStep(in.engineBinding, yaml, allExpressionMappings, data, hasRuntimeImports)
-
-	if len(allExpressionMappings) > 0 {
-		generatePlaceholderSubstitutionStep(yaml, allExpressionMappings, "      ", data, c.pinServicesFor(in.engineBinding))
+	output.envNames = c.workflowEnvForJobs(data).names
+	if step := c.generateInterpolationAndTemplateStep(in.engineBinding, allExpressionMappings, data, hasRuntimeImports); step != nil {
+		output.actions = append(output.actions, *step)
 	}
+	if len(allExpressionMappings) > 0 {
+		ref := getCachedActionPinWithPins("actions/github-script", data, c.pinServicesFor(in.engineBinding))
+		output.actions = append(output.actions, placeholderStep(ref, allExpressionMappings))
+	}
+	// Preserve the original literal block layout alongside the prompt content.
+	var multiline []WorkflowStep
+	if sliceutil.Any(output.actions, func(step WorkflowStep) bool {
+		for _, value := range step.Env {
+			if strings.Contains(value, "\n") {
+				return true
+			}
+		}
+		return false
+	}) {
+		multiline = output.actions
+		output.actions = nil
+	}
+	if err := writeCredentialFreePromptSteps(&output.before, yaml.String(), output.envNames, promptContent, multiline...); err != nil {
+		return nil, err
+	}
+	yaml.Reset()
 
 	if len(bindings) > 0 {
 		yaml.WriteString("      - name: Validate prompt placeholders\n        env:\n")
@@ -149,7 +175,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *strings.Builder, data
 		writePromptBashStep(yaml, "Validate prompt placeholders", "validate_prompt_placeholders.sh")
 	}
 	writePromptBashStep(yaml, "Print prompt", "print_prompt_summary.sh")
-	if err := writeCredentialFreePromptSteps(output, yaml.String(), c.workflowEnvForJobs(data).names, promptContent); err != nil {
+	if err := writeCredentialFreePromptSteps(&output.after, yaml.String(), output.envNames, nil); err != nil {
 		return nil, err
 	}
 	return bindings, nil

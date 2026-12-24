@@ -144,12 +144,12 @@ func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data 
 			}
 		}
 	}
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: prefix + structuralSnapshotsArtifact,
 		DownloadPath: "${{ runner.temp }}/gh-aw-lsp-input",
 		StepName:     "Download structural diff snapshots",
 		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
-	}, refs.StrictPin)...)
+	}, refs.StrictPin)...))
 	crossRunFlag := ""
 	if data.StructuralDiffCrossRunFingerprints() {
 		crossRunFlag = " --cross-run-fingerprints"
@@ -194,7 +194,7 @@ func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data 
 		Outputs:         map[string]string{"produced": "${{ steps.upload_structural_evidence.outcome == 'success' }}"},
 		TimeoutMinutes:  10,
 		ContinueOnError: new(true),
-		steps:           jobsteps.LegacyText(steps, nil),
+		steps:           jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:           setup.requirements,
 	}
 }

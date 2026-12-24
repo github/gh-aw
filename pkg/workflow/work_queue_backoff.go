@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var workQueueBackoffLog = logger.New("workflow:work_queue_backoff")
@@ -41,14 +42,14 @@ func workQueueBackoffSchedules(source scheduleSource) ([]string, error) {
 
 // generateWorkQueueBackoffCheck adds the pre_activation step that skips a scheduled
 // dispatcher run while its backed-off schedule has not fired.
-func (c *compilation) generateWorkQueueBackoffCheck(data *WorkflowData, steps []string) []string {
+func generateWorkQueueBackoffCheck(uses, backoff string) actions.Step {
 	workQueueBackoffLog.Print("Adding work queue backoff check step")
-	return append(steps, workQueueStep{
+	return workQueueStep{
 		Name:  "Check work queue backoff",
 		ID:    string(constants.CheckWorkQueueBackoffStepID),
-		Uses:  c.getCachedActionPin("actions/github-script"),
+		Uses:  uses,
 		Token: "${{ secrets.GITHUB_TOKEN }}",
-		Env:   []string{formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env)},
+		Env:   []workQueueEnv{{Key: "GH_AW_WORK_QUEUE_BACKOFF", Value: backoff}},
 		Step:  "backoff",
-	}.lines()...)
+	}.Action()
 }

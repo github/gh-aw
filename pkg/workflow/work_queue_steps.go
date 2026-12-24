@@ -4,26 +4,27 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
-// workQueueStagedEnv is the GH_AW_SAFE_OUTPUTS_STAGED line of a queue step, if staged.
-func workQueueStagedEnv(trialMode bool, data *WorkflowData) []string {
+func workQueueStagedEnv(trialMode bool, outputs *SafeOutputsConfig) []workQueueEnv {
 	var staged *TemplatableBool
-	if data.SafeOutputs != nil {
-		staged = data.SafeOutputs.Staged
+	if outputs != nil {
+		staged = outputs.Staged
 	}
-	return buildTemplatableEnvVar("GH_AW_SAFE_OUTPUTS_STAGED", resolveSafeOutputsStagedValue(trialMode, staged))
+	if value := resolveSafeOutputsStagedValue(trialMode, staged); value != nil {
+		return []workQueueEnv{{Key: "GH_AW_SAFE_OUTPUTS_STAGED", Value: *value}}
+	}
+	return nil
 }
 
 // workQueueProjectorEnv passes the Issue projector token, and whether it is required.
-func workQueueProjectorEnv(token string, required bool) []string {
-	lines := []string{"          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: " + token + "\n"}
+func workQueueProjectorEnv(token string, required bool) []workQueueEnv {
+	env := []workQueueEnv{{Key: "GH_AW_WORK_QUEUE_PROJECTOR_TOKEN", Value: token}}
 	if required {
-		lines = append(lines, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED: \"true\"\n")
+		env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED", Value: "true"})
 	}
-	return lines
+	return env
 }
 
 const workQueueDefaultToken = workflowyaml.WorkQueueDefaultToken
 
-type workQueueStep workflowyaml.WorkQueueStep
-
-func (s workQueueStep) lines() []string { return workflowyaml.WorkQueueStep(s).Lines() }
+type workQueueStep = workflowyaml.WorkQueueStep
+type workQueueEnv = workflowyaml.WorkQueueEnv

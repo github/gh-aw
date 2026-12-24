@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -15,7 +16,6 @@ type agentStepSlots struct {
 	beforeMCPSetup     agentSteps
 	afterAgent         agentSteps
 	afterGatewayStop   agentSteps
-	beforeRedaction    agentSteps
 }
 
 type executionStepPair struct {
@@ -59,6 +59,10 @@ type agentInsertion struct {
 	name   string
 	offset int
 	steps  jobsteps.List
+}
+
+func (result *agentResult) insert(yaml *strings.Builder, name string, step actions.Step) {
+	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
 }
 
 func (result *agentResult) position(start, offset int) jobsteps.TokenPosition {
@@ -120,14 +124,19 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
 	checkouts := checkoutMgr.agentCheckouts(c.settings.trialMode, c.settings.trialLogicalRepoSlug)
-	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(appTokens, in, yaml, data, stepSections.customSteps, checkouts, bindings)
+	result := &agentResult{}
+	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(result, appTokens, in, yaml, data, stepSections.customSteps, checkouts, bindings)
 	if err != nil {
 		return nil, err
 	}
 	needsGitConfig := needsCheckout || customStepsContainCheckout
 
 	// Phase 3: Engine installation, MCP setup, and pre-agent preparation
-	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig, agentJobNeeds)
+	result.storage.drive = driveAccess
+	if needsGitConfig {
+		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
+	}
+	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +151,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	}
 
 	// Phase 4: Agent execution and immediate post-agent steps
-	result := &agentResult{data: data, storage: storageRequirements{drive: driveAccess}}
+	result.data = data
 	if needsDetectionCheckoutState(data) {
 		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
 		if err != nil {
@@ -157,7 +166,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 5: Artifact collection, log parsing, upload, and cleanup
 	compilerYamlLog.Printf("Main job steps generation complete for workflow: %s", data.DisplayName)
-	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, data, agent.engine, artifactPaths, logFileFull, checkoutMgr)
+	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
 	if err != nil {
 		return nil, err
 	}

@@ -3,11 +3,14 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -40,15 +43,15 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 	// "Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under .../actions/setup".
 	// We add a restore checkout step (if: always()) after the main step so the post-step
 	// can always find action.yml and complete its /tmp/gh-aw cleanup.
-	var postSteps []string
+	var restore actions.Step
 	if mode.IsDev() {
-		postSteps = append(postSteps, restoreActionsSetupStep(refs.StrictPin("actions/checkout")))
+		restore = restoreActionsSetupStep(refs.StrictPin("actions/checkout"))
 		publishAssetsLog.Print("Added restore actions folder step to upload_assets job (dev mode)")
 	}
 
 	config := assetJobConfig(data, mainJobName, threatDetectionEnabled)
 	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
-	parts.pre, parts.post = pre, postSteps
+	parts.pre, parts.restore = pre, restore
 	var actionRef string
 	if mode.UsesExternalActions() {
 		if path := DefaultScriptRegistry.GetActionPath("upload_assets"); path != "" {
@@ -63,48 +66,41 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath)), nil
 }
 
-func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData) ([]string, []string, error) {
-	preSteps := []string{"      - name: Checkout repository\n", fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/checkout")), "        with:\n"}
+func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData) ([]actions.Step, scriptEnv, error) {
+	repo := actions.ActionStep{Uses: refs.StrictPin("actions/checkout")}
+	repo.Name = "Checkout repository"
 	if trial.Enabled && trial.LogicalRepo != "" {
-		preSteps = append(preSteps, fmt.Sprintf("          repository: %s\n", trial.LogicalRepo))
+		repo.SetWith("repository", actions.Literal(trial.LogicalRepo))
 	}
-	preSteps = append(preSteps, "          persist-credentials: false\n", "          fetch-depth: 0\n")
+	repo.SetWith("persist-credentials", actions.Boolean(false))
+	repo.SetWith("fetch-depth", actions.Number(0))
 	if trial.Enabled {
-		preSteps = append(preSteps, "          token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n")
+		repo.SetWith("token", actions.Literal("${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"))
 	}
-	// Step 2: Download assets artifact if it exists.
-	// In workflow_call context, use the per-invocation prefix from the agent job to match the uploaded artifact name.
-	assetsArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
-	preSteps = append(preSteps, "      - name: Download assets\n")
-	preSteps = append(preSteps, "        continue-on-error: true\n") // Continue if no assets were uploaded
-	preSteps = append(preSteps, fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/download-artifact")))
-	preSteps = append(preSteps, "        with:\n")
-	preSteps = append(preSteps, fmt.Sprintf("          name: %ssafe-outputs-assets\n", assetsArtifactPrefix))
-	preSteps = append(preSteps, fmt.Sprintf("          path: %s\n", constants.TmpGhAwAssetsDirSlash))
+	preSteps := append([]actions.Step{repo}, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+		StepName:     "Download assets",
+		ArtifactName: artifactPrefixExprForAgentDownstreamJob(data) + "safe-outputs-assets",
+		DownloadPath: constants.TmpGhAwAssetsDirSlash,
+	}, refs.StrictPin)...)
+	list := actions.RunStep{Run: "echo \"Downloaded asset files:\"\nfind " + constants.TmpGhAwAssetsDirSlash + " -maxdepth 1 -ls\n"}
+	list.Name = "List downloaded asset files"
+	list.ContinueOnError = actions.Boolean(true)
+	preSteps = append(preSteps, list)
 
-	// Step 4: List files
-	preSteps = append(preSteps, "      - name: List downloaded asset files\n")
-	preSteps = append(preSteps, "        continue-on-error: true\n") // Continue if no assets were uploaded
-	preSteps = append(preSteps, "        run: |\n")
-	preSteps = append(preSteps, "          echo \"Downloaded asset files:\"\n")
-	preSteps = append(preSteps, fmt.Sprintf("          find %s -maxdepth 1 -ls\n", constants.TmpGhAwAssetsDirSlash))
-
-	// Build custom environment variables specific to upload-assets
-	var customEnvVars []string
-	// Single source of truth for the staged-assets directory: the consumer script
-	// reads exactly the directory the download step above wrote to.
-	customEnvVars = append(customEnvVars, fmt.Sprintf("          GH_AW_ASSETS_DIR: %q\n", constants.TmpGhAwAssetsDir))
-	customEnvVars = append(customEnvVars, fmt.Sprintf("          GH_AW_ASSETS_BRANCH: %q\n", data.SafeOutputs.UploadAssets.BranchName))
-	customEnvVars = append(customEnvVars, fmt.Sprintf("          GH_AW_ASSETS_MAX_SIZE_KB: %d\n", data.SafeOutputs.UploadAssets.MaxSizeKB))
-	customEnvVars = append(customEnvVars, fmt.Sprintf("          GH_AW_ASSETS_ALLOWED_EXTS: %q\n", strings.Join(data.SafeOutputs.UploadAssets.AllowedExts, ",")))
+	assets := data.SafeOutputs.UploadAssets
+	customEnvVars := scriptEnv{
+		{"GH_AW_ASSETS_DIR", constants.TmpGhAwAssetsDir},
+		{"GH_AW_ASSETS_BRANCH", assets.BranchName},
+		{"GH_AW_ASSETS_MAX_SIZE_KB", strconv.Itoa(assets.MaxSizeKB)},
+		{"GH_AW_ASSETS_ALLOWED_EXTS", strings.Join(assets.AllowedExts, ",")},
+	}
 	if data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil {
 		gateConfig, err := authorizationGateConfig(data.SafeOutputs, "upload_asset", "standalone", data.SafeOutputs.UploadAssets, data.SafeOutputs.UploadAssets.Staged, "")
 		if err != nil {
 			return nil, nil, err
 		}
-		customEnvVars = append(customEnvVars, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_AUTHORIZATION_GATE: %q\n",
-			gateConfig))
-		customEnvVars = append(customEnvVars, fmt.Sprintf("          GH_AW_AUTHORIZATION_ARTIFACT_ROOT: %q\n", constants.TmpGhAwAssetsDir))
+		customEnvVars.add("GH_AW_SAFE_OUTPUT_AUTHORIZATION_GATE", gateConfig)
+		customEnvVars.add("GH_AW_AUTHORIZATION_ARTIFACT_ROOT", constants.TmpGhAwAssetsDir)
 	}
 
 	// Add standard environment variables (metadata + staged/target repo)
@@ -193,21 +189,21 @@ func prepareAssetCredentials(refs jobActionRefs, data *WorkflowData, trial trial
 	}
 
 	// Configure identity without storing credentials. Only the publisher receives the selected token.
-	git := generateGitConfigurationStepsWithToken(trial, "''", "")
-	parts.git = append(git[:len(git)-1], "          GIT_TOKEN: ''\n", git[len(git)-1])
+	parts.git = gitConfigurationStep(trial, checkout.Resolved{})
+	parts.git.SetEnv("GITHUB_TOKEN", actions.Literal(""))
+	parts.git.SetEnv("GIT_TOKEN", actions.Literal(""))
 	return parts, token, brokered
 }
 
 func prepareAssetPublishing(refs jobActionRefs, data *WorkflowData, parts singleOutputSteps, script GitHubScriptStepConfig, brokered bool, actionRef string) singleOutputSteps {
-	scriptData := *data
-	outputs := *data.SafeOutputs
-	outputs.GitHubApp = nil
-	scriptData.SafeOutputs = &outputs
-	if actionRef != "" {
-		parts.script = buildCustomActionStep(refs.References, &scriptData, script, actionRef)
-	} else {
-		parts.script = buildGitHubScriptStepCommon(refs.References, &scriptData, script, true)
+	asset := assetAction{
+		prefix: artifactPrefixExprForAgentDownstreamJob(data), ref: actionRef,
+		env: safeOutputEnv(data.SafeOutputs, data.Connectors.Resolved),
 	}
+	if actionRef != "" {
+		script.CustomToken = customActionGitHubToken(data.SafeOutputs, script)
+	}
+	parts.script = buildGitHubScriptStep(refs.References, asset, script)
 	if brokered {
 		parts.post = append(parts.post, renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)...)
 	}
@@ -217,37 +213,31 @@ func prepareAssetPublishing(refs jobActionRefs, data *WorkflowData, parts single
 	return parts
 }
 
-func assetGitEnv(env []string, token string) []string {
+func assetGitEnv(env scriptEnv, token string) scriptEnv {
 	helper := `!f() { protocol= host=; while IFS= read -r line && [ -n "$line" ]; do case "$line" in protocol=*) protocol=${line#protocol=} ;; host=*) host=${line#host=} ;; esac; done; server=${GITHUB_SERVER_URL#https://}; if [ "$server" != "$GITHUB_SERVER_URL" ] && [ "$protocol" = https ] && [ "$host" = "$server" ] && [ -n "$GH_AW_ASSET_GIT_TOKEN" ]; then printf 'username=x-access-token\npassword=%s\n' "$GH_AW_ASSET_GIT_TOKEN"; else printf 'quit=true\n'; fi; }; f`
-	return append(env,
-		"          GH_AW_ASSET_GIT_AUTH_REQUIRED: 'true'\n",
-		"          GH_AW_ASSET_GIT_TOKEN: "+token+"\n",
-		"          GIT_CONFIG_COUNT: '7'\n",
-		"          GIT_CONFIG_KEY_0: credential.helper\n",
-		"          GIT_CONFIG_VALUE_0: ''\n",
-		"          GIT_CONFIG_KEY_1: credential.helper\n",
-		fmt.Sprintf("          GIT_CONFIG_VALUE_1: %q\n", helper),
-		"          GIT_CONFIG_KEY_2: http.extraheader\n",
-		"          GIT_CONFIG_VALUE_2: ''\n",
-		"          GIT_CONFIG_KEY_3: http.${{ github.server_url }}/.extraheader\n",
-		"          GIT_CONFIG_VALUE_3: ''\n",
-		"          GIT_CONFIG_KEY_4: http.followRedirects\n",
-		"          GIT_CONFIG_VALUE_4: 'false'\n",
-		"          GIT_CONFIG_KEY_5: http.${{ github.server_url }}/${{ github.repository }}.extraheader\n",
-		"          GIT_CONFIG_VALUE_5: ''\n",
-		"          GIT_CONFIG_KEY_6: http.${{ github.server_url }}/${{ github.repository }}.git.extraheader\n",
-		"          GIT_CONFIG_VALUE_6: ''\n",
-		"          GIT_TERMINAL_PROMPT: '0'\n",
-		"          GIT_ASKPASS: 'false'\n",
-		"          GIT_SSH_COMMAND: 'false'\n",
-		"          GIT_TRACE: '0'\n",
-		"          GIT_TRACE_CURL: '0'\n",
-		"          GIT_TRACE_PACKET: '0'\n",
-		"          GIT_TRACE2: '0'\n",
-		"          GIT_TRACE2_EVENT: '0'\n",
-		"          GIT_TRACE2_PERF: '0'\n",
-		"          GIT_CURL_VERBOSE: '0'\n",
-	)
+	env.add("GH_AW_ASSET_GIT_AUTH_REQUIRED", "true")
+	env.add("GH_AW_ASSET_GIT_TOKEN", token)
+	settings := []scriptVar{
+		{"credential.helper", ""},
+		{"credential.helper", helper},
+		{"http.extraheader", ""},
+		{"http.${{ github.server_url }}/.extraheader", ""},
+		{"http.followRedirects", "false"},
+		{"http.${{ github.server_url }}/${{ github.repository }}.extraheader", ""},
+		{"http.${{ github.server_url }}/${{ github.repository }}.git.extraheader", ""},
+	}
+	env.add("GIT_CONFIG_COUNT", strconv.Itoa(len(settings)))
+	for i, setting := range settings {
+		env.add(fmt.Sprintf("GIT_CONFIG_KEY_%d", i), setting.key)
+		env.add(fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), setting.value)
+	}
+	env.add("GIT_TERMINAL_PROMPT", "0")
+	env.add("GIT_ASKPASS", "false")
+	env.add("GIT_SSH_COMMAND", "false")
+	for _, key := range []string{"GIT_TRACE", "GIT_TRACE_CURL", "GIT_TRACE_PACKET", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF", "GIT_CURL_VERBOSE"} {
+		env.add(key, "0")
+	}
+	return env
 }
 
 // generateSafeOutputsAssetsArtifactUpload generates a step to upload safe-outputs assets as a separate artifact.
