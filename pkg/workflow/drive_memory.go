@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -235,7 +236,7 @@ func driveValidation(drive DriveMemoryEntry, dir, ref string, writeMarker bool) 
 			step.SetEnv("MEMORY_JSON_SCHEMAS_B64", actions.Literal(memoryValidationSchemasBase64(config)))
 			step.SetEnv("MEMORY_JSON_SCHEMAS_REQUIRED", actions.Literal("true"))
 		}
-		step.SetEnv("VALIDATION_TIMEOUT_SECONDS", actions.Literal(fmt.Sprint(memoryValidationTimeoutSeconds(config))))
+		step.SetEnv("VALIDATION_TIMEOUT_SECONDS", actions.Literal(strconv.Itoa(memoryValidationTimeoutSeconds(config))))
 	}
 	return step
 }
