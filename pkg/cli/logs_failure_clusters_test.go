@@ -23,7 +23,7 @@ func TestFailureSignalsForRun(t *testing.T) {
 	pr := ProcessedRun{
 		Run: WorkflowRun{Conclusion: "failure"},
 		DependencyEvidence: []AuditDependencyObservation{{
-			Status: "classified",
+			Status: "recovered",
 			Diagnostic: &workflow.RuntimeDiagnosticClassifier{
 				Tool:      workflow.RuntimeDiagnosticToolNPM,
 				Operation: workflow.RuntimeDiagnosticOperationCI,

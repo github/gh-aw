@@ -151,7 +151,7 @@ func compareFailureSignals(a, b FailureSignal) int {
 func dependencyEvidenceFailureSignals(observations []AuditDependencyObservation) []FailureSignal {
 	signals := make([]FailureSignal, 0, len(observations))
 	for _, observation := range observations {
-		if observation.Status == "classified" && observation.Diagnostic != nil {
+		if observation.Status == "recovered" && observation.Diagnostic != nil {
 			diagnostic := observation.Diagnostic
 			value := failureClusterKey(
 				string(diagnostic.Tool),

@@ -127,10 +127,10 @@ func collectHealthDependencyEvidence(run WorkflowRun, collection *HealthCollecti
 		Hostname: host, Owner: owner, Repo: repo,
 		RunID: run.DatabaseID, Attempt: run.Attempt,
 	}
-	observations, err := collectAuditDependencyEvidence(collection.context(), cfg, func(_ context.Context, endpoint string, _ int) ([]byte, error) {
+	observations, _ := collectAuditDependencyEvidence(collection.context(), cfg, func(_ context.Context, endpoint string, _ int) ([]byte, error) {
 		return healthAPI(collection, endpoint)
 	})
-	if err != nil || len(observations) == 0 {
+	if len(observations) == 0 {
 		return
 	}
 	if collection.DependencyEvidence == nil {
