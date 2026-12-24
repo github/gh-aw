@@ -25,7 +25,7 @@ The public model validator and externally registered engines must keep receiving
 Split workflow validation into two phases.
 
 1. **Authored settings.** Check the original model, engine settings and tools before applying defaults or rewriting experiment references. Keep warnings here so later failures do not hide them. Fallback model checks use the registered engines and repository pins.
-2. **Whole-workflow phase (late, in `populateWorkflowBuildContext`).** After `assembleWorkflow` builds the candidate workflow, `validateWorkflowEngineSettings` runs the checks that need the finished workflow, including durable execution, LSP support, harness script, driver, MCP timeouts, and the Copilot SDK checks. Durable validation takes the authored concurrency value as an explicit argument.
+2. **Whole-workflow phase.** After assembly, check LSP support, harness scripts, drivers, MCP timeouts and the Copilot SDK. External durable plan callbacks also run here. Built-in durable checks use authored concurrency and run early because resolving dependencies can emit warnings.
 
 Narrower inputs:
 

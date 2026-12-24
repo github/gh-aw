@@ -130,9 +130,14 @@ func (c *Compiler) resolveWorkflow(resolver *resolver, content *string) (*Workfl
 	if err := resolver.validateAuthoredEngine(ctx, run, source.Runtimes.RunInstallScripts); err != nil {
 		return nil, err
 	}
-	if source.Engine != nil && len(source.Engine.FallbackModels) > 0 {
+	if source.Engine != nil && (source.Engine.Durable != nil || source.Engine.DurableError != nil || len(source.Engine.FallbackModels) > 0) {
 		pins := resolver.pinServicesFor(ctx.engineSetup.engines)
-		if err := validateEngineFallbackModelsWithPins(pins.settings(source), pins); err != nil {
+		authored := pins.settings(source)
+		// Durable dependencies can emit pin warnings before tool and telemetry checks.
+		if err := validateEngineDurable(ctx.engineSetup.agenticEngine, authored, pins, source.Concurrency, hasWorkflowCallTrigger(source.Triggers.YAML)); err != nil {
+			return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
+		}
+		if err := validateEngineFallbackModelsWithPins(authored, pins); err != nil {
 			return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
 		}
 	}
@@ -510,10 +515,14 @@ func (c *resolver) validateWorkflowModelAliasMap(path string, setup *engineSetup
 	return c.validateModelAliasMap(setup.modelPolicy.Aliases, setup.modelPolicy.MainAliases, engineModel, path)
 }
 
-func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, engines engineBinding, authoredConcurrency string) error {
-	pins := c.pinServicesFor(engines)
+func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, setup *engineSetupResult) error {
+	if _, builtin := setup.agenticEngine.(actionPinDurableEngine); !builtin && workflowData.Engine != nil && workflowData.Engine.Durable != nil {
+		// External engines validate through a public callback that needs the finished workflow.
+		if _, err := validatedDurablePlan(setup.agenticEngine, workflowData, c.pinServicesFor(setup.engines)); err != nil {
+			return fmt.Errorf("%s: %w", cleanPath, err)
+		}
+	}
 	checks := []func() error{
-		func() error { return engines.validateEngineDurable(workflowData, pins, authoredConcurrency) },
 		func() error { return validateLSPSupport(workflowData) },
 		func() error { return validateEngineHarnessScript(workflowData.Engine) },
 		func() error { return validateEngineDriver(workflowData.Engine) },
@@ -597,7 +606,7 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext, sourc
 	choice := authoredChoice(source)
 	choice.model = RewriteExperimentsReferenceForDownstreamJobs(choice.model, source.Experiments.Variants())
 	candidate := assembleWorkflow(*source, choice, sections)
-	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, candidate, ctx.engineSetup.engines, source.Concurrency); err != nil {
+	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, candidate, ctx.engineSetup); err != nil {
 		return nil, err
 	}
 	if err := validateRouterModelValuePlacement(candidate); err != nil {

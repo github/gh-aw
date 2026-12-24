@@ -63,39 +63,34 @@ func durableCheckpointName(data *EngineRun) string {
 	return "pi-durable-" + durableWorkflowID(data.WorkflowID(), data.Name()) + ".json"
 }
 
-func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins actionPinServices, authoredConcurrency string) error {
-	if data.Engine == nil {
+func validateEngineDurable(engine CodingAgentEngine, run *EngineRun, pins actionPinServices, concurrency string, workflowCall bool) error {
+	config := run.EngineConfig()
+	if config == nil {
 		return nil
 	}
-	if data.Engine.DurableError != nil {
-		return data.Engine.DurableError
+	if config.DurableError != nil {
+		return config.DurableError
 	}
-	if data.Engine.Durable == nil {
+	if config.Durable == nil {
 		return nil
 	}
-	if data.Engine.Durable.RetentionDays < 1 || data.Engine.Durable.RetentionDays > 90 {
+	if config.Durable.RetentionDays < 1 || config.Durable.RetentionDays > 90 {
 		return errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 	}
-	if authoredConcurrency != "" || data.Engine.Concurrency.Group != "" {
+	if concurrency != "" || config.Concurrency.Group != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
-	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
+	if workflowCall || run.WorkQueue().HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := engines.getAgenticEngine(engineConfigID(data.Engine))
-	if err != nil {
-		return err
-	}
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
-		_, _, err := imported.durableInputs(pins.settings(data), pins)
+		_, _, err := imported.durableInputs(run, pins)
 		return err
 	}
 	if _, builtin := engine.(actionPinDurableEngine); builtin {
-		return validateSessionDurable(engine.GetID(), workflowEngineSettings(data))
+		return validateSessionDurable(engine.GetID(), run)
 	}
-	// Registered engines own their validation through the public plan hook.
-	_, err = validatedDurablePlan(engine, data, pins)
-	return err
+	return nil
 }
 
 func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*preparedDurablePlan, error) {

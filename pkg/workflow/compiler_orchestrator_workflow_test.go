@@ -337,7 +337,7 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 		}}},
 	}
 
-	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData, compiler.newEngineResolution().engines, "")
+	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData, &engineSetupResult{agenticEngine: NewCodexEngine()})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "workflow.md: lsp is currently only supported for engine: copilot")
 }
