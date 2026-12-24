@@ -2,14 +2,16 @@
 package uas
 
 // Event retains source-dependent fields in data and provenance. Array position
-// is the stable reference, not the optional native identifier.
+// is the stable reference, not the optional native identifier. An adapter
+// expanding retained events can preserve their positions with SourceIndex.
 type Event struct {
-	Type       string         `json:"type"`
-	Data       map[string]any `json:"data"`
-	Provenance map[string]any `json:"provenance"`
-	ID         any            `json:"id,omitempty"`
-	ParentID   any            `json:"parentId,omitempty"`
-	AgentID    any            `json:"agentId,omitempty"`
+	Type        string         `json:"type"`
+	Data        map[string]any `json:"data"`
+	Provenance  map[string]any `json:"provenance"`
+	ID          any            `json:"id,omitempty"`
+	ParentID    any            `json:"parentId,omitempty"`
+	AgentID     any            `json:"agentId,omitempty"`
+	SourceIndex *int           `json:"-"`
 }
 
 // WorkflowInfoSource matches the collector's metadata locations for

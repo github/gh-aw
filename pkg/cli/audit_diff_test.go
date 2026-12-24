@@ -3,12 +3,15 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/uas"
+	"github.com/github/gh-aw/pkg/uasdtw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,22 +41,42 @@ func TestAuditDTWCachedDiff(t *testing.T) {
 		require.Equal(t, 1, *diff.DTW.AdditionalDenials)
 		require.Empty(t, diff.DTW.Channels["behavior"].Path)
 		require.Zero(t, *diff.DTW.Channels["behavior"].Distance)
-		plain, _ := run(append(args, "--dtw=false", "--json")...)
-		require.NotContains(t, plain, `"dtw"`)
 	}
 	_, pretty := run("123", "124")
-	require.Contains(t, pretty, "UAS DTW (full v1)")
+	require.Contains(t, pretty, "UAS DTW (full v2)")
+	require.NotContains(t, pretty, "| Channel |")
 	stdout, _ := run("123", "124", "--dtw-path", "--format", "markdown")
 	require.Contains(t, stdout, "behavior alignment")
 	require.Contains(t, stdout, "Additional observed denials: 1")
 	require.NotContains(t, stdout, "No behavioral changes")
 	_, stderr := run("123", "124", "--dtw-profile", "behavior")
-	require.Contains(t, stderr, "UAS DTW (behavior v1)")
+	require.Contains(t, stderr, "UAS DTW (behavior v2)")
 	require.Contains(t, stderr, "mcp.guard.blocked")
 	require.NoError(t, os.Remove(filepath.Join(resolveAuditOutputDir(root, 124), "usage", "aw_session.jsonl")))
 	missing, _ := run("123", "124", "--json")
 	require.Contains(t, missing, `"rightStatus": "missing"`)
 	require.NotContains(t, missing, `"distance":`)
+}
+
+func TestAuditDTWChildShellCoverage(t *testing.T) {
+	child := func(command string) []uas.Event {
+		return []uas.Event{{Type: "tool.execution_start", AgentID: "child",
+			Data:       map[string]any{"toolName": "bash", "command": command},
+			Provenance: map[string]any{"component": "agent", "phase": "agent"}}}
+	}
+	r, err := uasdtw.Compare(t.Context(), child(`/bin/bash -lc 'rg needle src'`), child(`custom private`), "behavior", uasdtw.Options{IncludePath: true})
+	require.NoError(t, err)
+	require.False(t, isEmptyAuditDiff(&AuditDiff{DTW: &r}))
+	for _, markdown := range []bool{false, true} {
+		var buf bytes.Buffer
+		renderAuditDTW(&buf, &r, markdown)
+		output := buf.String()
+		require.Contains(t, output, "Matched branch at events 0 / 0")
+		require.Contains(t, output, "Unknown operations: 0 of 1 left, 1 of 1 right")
+		require.Contains(t, output, "code.search [0] → unknown [0]")
+		require.Contains(t, output, "behavior alignment")
+		require.NotContains(t, output, "private")
+	}
 }
 
 func TestAuditDTWOptionalRunIdentity(t *testing.T) {
@@ -69,6 +92,46 @@ func TestAuditDTWOptionalRunIdentity(t *testing.T) {
 	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+info+mismatch))
 	_, err = loadAuditTrace(t.Context(), 123, root)
 	require.ErrorContains(t, err, "session run identity mismatch")
+	const trusted = `{"type":"workflow.info","data":{"runId":"123","engineId":"copilot"},"provenance":{"component":"workflow","path":"aw_info.json"}}` + "\n"
+	const untrusted = `{"type":"workflow.info","data":{},"provenance":{"component":"workflow","path":"agent-session.jsonl"}}` + "\n"
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+trusted+untrusted))
+	trace, err = loadAuditTrace(t.Context(), 123, root)
+	require.NoError(t, err)
+	require.NotEmpty(t, trace.inventory)
+}
+
+func TestAuditDTWPublishedPiIndices(t *testing.T) {
+	requireSessionTestNode(t)
+	root := t.TempDir()
+	dir := resolveAuditOutputDir(root, 123)
+	writeSessionTestFile(t, dir, "aw_info.json", `{"engine_id":"pi"}`)
+	const dispatch = `{"type":"pi.subagent_dispatch","data":{"agent":"reader","invocation_id":"child","resolved_model":"small"},"provenance":{"component":"agent","phase":"agent","index":0}}` + "\n"
+	const call = `{"type":"tool.execution_start","data":{"toolName":"read"},"provenance":{"component":"agent","phase":"agent","index":0}}` + "\n"
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+dispatch+call))
+	trace, err := loadAuditTrace(t.Context(), 123, root)
+	require.NoError(t, err)
+	r, err := compareAuditTraces(t.Context(), trace, trace, &RunSummary{}, &RunSummary{}, AuditOptions{DTWProfile: "full", DTWPath: true})
+	require.NoError(t, err)
+	require.Equal(t, 4, r.Left.Events)
+	require.Equal(t, 2, r.Channels["behavior"].Path[0].Left)
+	require.Len(t, r.Branches, 1)
+	require.Equal(t, 1, *r.Branches[0].RightEvent)
+	require.Equal(t, 1, r.Branches[0].Channels["model"].Path[0].Right)
+	require.True(t, isEmptyAuditDiff(&AuditDiff{DTW: r}))
+}
+
+func TestAuditDTWRunIdentityMismatch(t *testing.T) {
+	root := t.TempDir()
+	writeATIFCachedRun(t, root, 123)
+	writeATIFCachedRun(t, root, 124)
+	const mismatch = `{"type":"workflow.info","data":{"runId":"999"},"provenance":{"component":"workflow","path":"aw_info.json"}}` + "\n"
+	writeSessionTestFile(t, resolveAuditOutputDir(root, 123), "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+mismatch))
+	for _, ids := range [][]string{{"123", "124"}, {"124", "123"}} {
+		cmd := NewAuditCommand()
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		cmd.SetArgs(append(ids, "--output", root, "--repo", "owner/repo"))
+		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "session run identity mismatch at record 2")
+	}
 }
 
 func TestAuditDTWPolicyChanges(t *testing.T) {
@@ -86,16 +149,23 @@ func TestAuditDTWPolicyChanges(t *testing.T) {
 }
 
 func TestAuditDTWValidation(t *testing.T) {
-	for _, args := range [][]string{
-		{"123", "--dtw"}, {"123", "--dtw-profile", "full"}, {"123", "--dtw-path"},
-		{"123", "124", "--group", "--dtw"}, {"123", "124", "--dtw-profile", "invalid"},
-		{"123", "124", "--dtw=false", "--dtw-path"}, {"diff", "123", "124", "--dtw=false", "--dtw-profile", "model"},
+	const multi = "--dtw-profile and --dtw-path require a multi-run audit without --group or --detector"
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"123", "--dtw-profile", "full"}, multi},
+		{[]string{"123", "--dtw-path"}, multi},
+		{[]string{"123", "124", "--group", "--dtw-path"}, multi},
+		{[]string{"123", "124", "--dtw-profile", "invalid"}, `invalid --dtw-profile "invalid"`},
+		{[]string{"123", "124", "--dtw=false"}, "unknown flag: --dtw"},
+		{[]string{"diff", "123", "124", "--dtw=false"}, "unknown flag: --dtw"},
 	} {
 		cmd := NewAuditCommand()
-		cmd.SetArgs(append(args, "--repo", "owner/repo"))
+		cmd.SetArgs(append(tc.args, "--repo", "owner/repo"))
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "--dtw")
+		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), tc.want)
 	}
 }
 
@@ -837,6 +907,11 @@ func TestIsEmptyMCPToolsDiff(t *testing.T) {
 
 func TestIsEmptyAuditDiff(t *testing.T) {
 	t.Parallel()
+	r, err := uasdtw.Compare(t.Context(), nil, nil, "full", uasdtw.Options{})
+	require.NoError(t, err)
+	require.True(t, isEmptyAuditDiff(&AuditDiff{DTW: &r}))
+	r.Left.Retries, r.Right.Retries = new(1), new(2)
+	require.False(t, isEmptyAuditDiff(&AuditDiff{DTW: &r}))
 	assert.True(t, isEmptyAuditDiff(&AuditDiff{}), "Empty AuditDiff should be detected")
 	assert.True(t, isEmptyAuditDiff(&AuditDiff{
 		FirewallDiff: &FirewallDiff{},

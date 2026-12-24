@@ -388,7 +388,7 @@ type AuditDiff struct {
 	FirewallDiff   *FirewallDiff   `json:"firewall_diff,omitempty"`
 	MCPToolsDiff   *MCPToolsDiff   `json:"mcp_tools_diff,omitempty"`
 	RunMetricsDiff *RunMetricsDiff `json:"run_metrics_diff,omitempty"`
-	DTW            *uasdtw.Result  `json:"dtw,omitempty"`
+	DTW            *uasdtw.Result  `json:"dtw"`
 }
 
 // computeAuditDiff produces a full AuditDiff combining firewall, MCP tool, and run metrics diffs.

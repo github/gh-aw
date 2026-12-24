@@ -308,9 +308,11 @@ func generateLogsJSONLItemSchema() (*jsonschema.Schema, error) {
 }
 
 func constrainUASDTW(schema *jsonschema.Schema) {
+	schema.Types = nil
+	schema.Type = "object"
 	schema.Properties["algorithm"].Enum = []any{"uas-dtw"}
 	schema.Properties["schemaVersion"].Enum = []any{1}
-	schema.Properties["profileVersion"].Enum = []any{1}
+	schema.Properties["profileVersion"].Enum = []any{1, 2}
 	schema.Properties["strategy"].Enum = []any{"independent", "shared"}
 	for _, profile := range uasdtw.Profiles() {
 		schema.Properties["profile"].Enum = append(schema.Properties["profile"].Enum, profile)
@@ -322,7 +324,7 @@ func constrainUASDTW(schema *jsonschema.Schema) {
 	}
 	for _, channels := range []*jsonschema.Schema{schema.Properties["channels"], schema.Properties["branches"].Items.Properties["channels"]} {
 		fields := channels.AdditionalProperties.Properties
-		fields["version"].Enum = []any{1}
+		fields["version"].Enum = []any{1, 2}
 		fields["normalization"].Enum = []any{"sum-lengths-v1", "shared-mean-v1", "ordered-equality-v1"}
 		for _, key := range []string{"status", "leftStatus", "rightStatus"} {
 			fields[key].Enum = statuses

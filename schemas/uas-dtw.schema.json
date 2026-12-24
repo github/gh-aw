@@ -28,7 +28,8 @@
     "profileVersion": {
       "type": "integer",
       "enum": [
-        1
+        1,
+        2
       ]
     },
     "strategy": {
@@ -192,7 +193,8 @@
           "version": {
             "type": "integer",
             "enum": [
-              1
+              1,
+              2
             ]
           },
           "status": {
@@ -244,6 +246,12 @@
             "type": "integer"
           },
           "rightRepeats": {
+            "type": "integer"
+          },
+          "leftUnknownOperations": {
+            "type": "integer"
+          },
+          "rightUnknownOperations": {
             "type": "integer"
           },
           "leftModelTransitions": {
@@ -418,7 +426,8 @@
                 "version": {
                   "type": "integer",
                   "enum": [
-                    1
+                    1,
+                    2
                   ]
                 },
                 "status": {
@@ -470,6 +479,12 @@
                   "type": "integer"
                 },
                 "rightRepeats": {
+                  "type": "integer"
+                },
+                "leftUnknownOperations": {
+                  "type": "integer"
+                },
+                "rightUnknownOperations": {
                   "type": "integer"
                 },
                 "leftModelTransitions": {

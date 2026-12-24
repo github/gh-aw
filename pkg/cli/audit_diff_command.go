@@ -33,7 +33,7 @@ against that base. This enables tracking behavioral drift across multiple runs a
 
 This command downloads artifacts for all runs (using cached data when available),
 analyzes their data, and produces a diff showing:
-- Ordered unified session comparisons (use --dtw=false to skip)
+- Ordered unified session comparisons using DTW
 - New domains that appeared in the comparison run
 - Removed domains that were in the base run but not the comparison
 - Status changes (domains that flipped between allowed and denied)
@@ -88,9 +88,8 @@ analyzes their data, and produces a diff showing:
 				repo = parts[1]
 			}
 
-			noDTW, profile, path := auditDTWFlags(cmd)
+			profile, path := auditDTWFlags(cmd)
 			return RunAuditDiff(cmd.Context(), baseRunID, compareRunIDs, AuditOptions{
-				NoDTW:        noDTW,
 				DTWProfile:   profile,
 				DTWPath:      path,
 				Owner:        owner,
@@ -127,7 +126,7 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 	artifactSets := opts.ArtifactSets
 
 	auditDiffLog.Printf("Starting audit diff: base=%d, compare=%v", baseRunID, compareRunIDs)
-	profile, err := resolveAuditDTWProfile(opts)
+	profile, err := resolveAuditDTWProfile(opts.DTWProfile)
 	if err != nil {
 		return err
 	}
@@ -182,12 +181,9 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 	}
 
 	diffs := make([]*AuditDiff, 0, len(compareRunIDs))
-	var baseTrace auditTrace
-	if opts.DTWProfile != "" {
-		baseTrace, err = loadAuditTrace(ctx, baseRunID, outputDir)
-		if err != nil {
-			return fmt.Errorf("DTW base run %d: %w", baseRunID, err)
-		}
+	baseTrace, err := loadAuditTrace(ctx, baseRunID, outputDir)
+	if err != nil {
+		return fmt.Errorf("DTW base run %d: %w", baseRunID, err)
 	}
 
 	for _, compareRunID := range compareRunIDs {
@@ -223,15 +219,13 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 		}
 
 		diff := computeAuditDiff(baseRunID, compareRunID, baseSummary, compareSummary)
-		if opts.DTWProfile != "" {
-			right, err := loadAuditTrace(ctx, compareRunID, outputDir)
-			if err != nil {
-				return fmt.Errorf("DTW run %d: %w", compareRunID, err)
-			}
-			diff.DTW, err = compareAuditTraces(ctx, baseTrace, right, baseSummary, compareSummary, opts)
-			if err != nil {
-				return fmt.Errorf("compare UAS for runs %d and %d: %w", baseRunID, compareRunID, err)
-			}
+		right, err := loadAuditTrace(ctx, compareRunID, outputDir)
+		if err != nil {
+			return fmt.Errorf("DTW run %d: %w", compareRunID, err)
+		}
+		diff.DTW, err = compareAuditTraces(ctx, baseTrace, right, baseSummary, compareSummary, opts)
+		if err != nil {
+			return fmt.Errorf("compare UAS for runs %d and %d: %w", baseRunID, compareRunID, err)
 		}
 		diffs = append(diffs, diff)
 	}

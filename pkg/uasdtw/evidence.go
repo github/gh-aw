@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/uas"
@@ -15,12 +16,12 @@ const MaxEvents = 100_000
 
 // Discover caller relationships before projecting. Collection order can put
 // untimed lifecycle events after the child's first timed operation.
-func inspect(ctx context.Context, events []uas.Event) (map[string]string, bool, error) {
+func inspect(ctx context.Context, events []uas.Event) (*lineage, bool, error) {
 	if len(events) > MaxEvents {
 		return nil, false, fmt.Errorf("UAS DTW input exceeds %d events", MaxEvents)
 	}
 	remaining := MaxEvents
-	parents := make(map[string]string)
+	tree := &lineage{parents: make(map[link]string), launchers: make(map[link]string)}
 	warning := false
 	for i, e := range events {
 		if err := ctx.Err(); err != nil {
@@ -51,20 +52,31 @@ func inspect(ctx context.Context, events []uas.Event) (map[string]string, bool, 
 			}
 		}
 		if e.Type == "subagent.started" && e.Provenance["component"] == "agent" {
-			if id := text(e.AgentID); id != "" && !maskedID(id) {
+			s := eventScope(e)
+			if id := text(e.AgentID); id != "" && !maskedID(id) && !s.masked() {
 				// Payload parentId names an agent; envelope parentId names an event.
 				parent := field(e.Data, "parentId", "agentId", "parentToolCallId", "parentToolUseId")
 				if caller := text(e.Data["agentId"]); caller != "" && caller != parent && !maskedID(caller) && !maskedID(parent) {
 					return nil, false, fmt.Errorf("ambiguous UAS parent at index %d", i)
 				}
-				if prior, ok := parents[id]; ok && parent != prior {
+				key := link{s, "agent", id}
+				if prior, ok := tree.parents[key]; ok && parent != prior {
 					return nil, false, fmt.Errorf("ambiguous UAS parent at index %d", i)
 				}
-				parents[id] = parent
+				tree.parents[key] = parent
+				if tool := text(e.Data["toolCallId"]); tool != "" && !maskedID(tool) {
+					launcher := link{s, "tool", tool}
+					if previous, ok := tree.launchers[launcher]; ok && previous != id {
+						// A launcher with multiple children cannot identify one.
+						tree.launchers[launcher] = ""
+					} else {
+						tree.launchers[launcher] = id
+					}
+				}
 			}
 		}
 	}
-	return parents, warning, nil
+	return tree, warning, nil
 }
 
 func retryCount(e uas.Event, s scope) int {
@@ -98,6 +110,22 @@ func maskedID(id string) bool {
 	return mark(id) || strings.Contains(id, "***")
 }
 
+func containsMask(v any) bool {
+	switch value := v.(type) {
+	case []any:
+		return slices.ContainsFunc(value, containsMask)
+	case map[string]any:
+		for key, item := range value {
+			if mark(key) || containsMask(item) {
+				return true
+			}
+		}
+	case string:
+		return mark(value)
+	}
+	return false
+}
+
 // Only inspect marks on fields used by this projection, never free text
 // results or messages. Caller evidence restrictions take precedence.
 func masked(name string, e uas.Event) bool {
@@ -106,13 +134,13 @@ func masked(name string, e uas.Event) bool {
 	case "behavior":
 		if e.Type == "tool.execution_start" {
 			input, _ := d["input"].(map[string]any)
-			return mark(d["toolName"]) || mark(d["command"]) || mark(d["input"]) || mark(input["command"]) || mark(input["cmd"])
+			return mark(d["toolName"]) || mark(d["mcpServerName"]) || mark(d["command"]) || mark(d["input"]) || mark(input["command"]) || mark(input["cmd"])
 		}
 	case "network":
 		if e.Type == "firewall.upstream_error" {
 			return mark(upstreamStatus(d))
 		}
-		return e.Type == "firewall.http_access" && e.Provenance["component"] == "firewall" && mark(d["decision"])
+		return e.Type == "firewall.http_access" && (mark(d["decision"]) || mark(d["host"]))
 	case "model":
 		id, requested := modelIDs(d)
 		return mark(id) || mark(requested)

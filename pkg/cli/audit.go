@@ -34,7 +34,6 @@ type AuditOptions struct {
 	Models           bool
 	Delivery         bool
 	Adoption         bool
-	NoDTW            bool
 	DTWProfile       string
 	DTWPath          bool
 }

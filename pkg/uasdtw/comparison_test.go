@@ -1,3 +1,5 @@
+//go:build !integration
+
 package uasdtw
 
 import (
@@ -7,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/dtw"
@@ -94,10 +97,69 @@ func TestDivergenceAndRecovery(t *testing.T) {
 	require.Equal(t, "file.read", c.Regions[0].Left)
 	require.Equal(t, "file.write", c.Regions[0].Right)
 	require.True(t, c.Regions[0].Reconverged)
-	for command, want := range map[string]string{"git diff --stat": "vcs.diff", "git status": "vcs.status", "rg word": "code.search", "gh pr create": "pull_request.create", "go test": "test.execute", "npm test": "test.execute", "git status && npm test": "unknown", "$dynamic test": "unknown", "'git' diff": "vcs.diff"} {
-		got, _, _ := shellOperation(command)
-		require.Equal(t, want, got, command)
+}
+
+func TestShellProjection(t *testing.T) {
+	for command, want := range map[string]string{
+		"git diff --stat": "vcs.diff", "git status": "vcs.status", "rg word": "code.search",
+		"gh pr create": "pull_request.create", "go test": "test.execute", "npm test": "test.execute",
+		"git status && npm test": "shell.sequence", "'git' diff": "vcs.diff",
+		`/bin/bash -lc 'rg "a|b" src'`: "code.search", `/bin/sh -c "cat a"`: "file.read",
+		`bash -c 'sed -n "1,20p" src'`: "file.range", `sh -c 'safeoutputs noop --help'`: "safe_output.help",
+		`safeoutputs noop '{"message":"ok"}'`:       "safe_output.noop",
+		`bash -lc 'cd repo && git diff | head -10'`: "shell.sequence",
+		`cat a; echo separator; cat b`:              "shell.sequence",
+		`ls 2>/dev/null || echo unavailable`:        "shell.sequence",
+	} {
+		require.Equal(t, want, shellOperation(command).label, command)
 	}
+	for _, command := range []string{
+		`$dynamic test`, `rg word file "$(date)"`, `rg term <(cat hidden)`, `X=1 git status`,
+		`bash -lc "$dynamic"`, `bash -lc 'rg word file "$(date)"'`, `sh -c 'git status' extra`,
+		`cat file > output`, `rg --pre=helper word`, `sed -n '1e date' file`, `sed -i 's/a/b/' file`,
+		`git diff --output=patch`, `rg word &`, `cat x | bash`, `bash -c 'unterminated`,
+		`bash -c "bash -c 'bash -c pwd'"`, strings.Repeat("ls;", 33), strings.Repeat(" ", 8192) + "ls",
+	} {
+		require.Equal(t, "unknown", shellOperation(command).label, command)
+	}
+}
+
+func TestShellAlignment(t *testing.T) {
+	shell := func(command string) uas.Event {
+		return agent("tool.execution_start", map[string]any{"toolName": "bash", "command": command})
+	}
+	left := []uas.Event{shell(`/bin/bash -lc 'rg needle private'`), shell(`rg private | head`), shell(`$dynamic`)}
+	right := []uas.Event{shell(`grep needle elsewhere`), shell(`head | rg private`), shell(`$dynamic`)}
+	r, err := Compare(t.Context(), left, right, "full", Options{IncludePath: true})
+	require.NoError(t, err)
+	c := r.Channels["behavior"]
+	require.Equal(t, Partial, c.Status)
+	require.Equal(t, 1, c.LeftUnknown)
+	require.Equal(t, 1, c.RightUnknown)
+	require.Len(t, c.Path, 3)
+	require.InDelta(t, 1.0/6, *c.Distance, 1e-12)
+	require.Equal(t, dtw.Pair{Left: 1, Right: 1}, c.Regions[0].Start)
+	require.Equal(t, "code.search", c.Regions[0].Left)
+	require.Equal(t, "file.head", c.Regions[0].Right)
+	data, err := json.Marshal(r)
+	require.NoError(t, err)
+	require.NotContains(t, string(data), "private")
+	require.NotContains(t, string(data), "needle")
+	require.NotContains(t, string(data), "dynamic")
+	for _, pair := range [][2]string{
+		{"work-queue work_queue_read '{}'", "work-queue work_queue_claim_finish '{}'"},
+		{"cat a | head", "cat a && head"},
+		{"git status; custom", "git diff; custom"},
+	} {
+		r, err := Compare(t.Context(), []uas.Event{shell(pair[0])}, []uas.Event{shell(pair[1])}, "behavior", Options{})
+		require.NoError(t, err)
+		require.Positive(t, *r.Channels["behavior"].Distance)
+	}
+	r, err = Compare(t.Context(), []uas.Event{shell(`bash -lc 'cat a | head'`), shell("$dynamic")}, []uas.Event{shell("cat b | head"), shell("$dynamic"), shell("$dynamic")}, "behavior", Options{})
+	require.NoError(t, err)
+	require.Zero(t, *r.Channels["behavior"].Distance)
+	require.Equal(t, 1, r.Channels["behavior"].LeftUnknown)
+	require.Equal(t, 2, r.Channels["behavior"].RightUnknown)
 }
 
 func TestCoverageAndLimits(t *testing.T) {
@@ -330,6 +392,75 @@ func TestBranchParentEvidence(t *testing.T) {
 	conflict.Data["agentId"] = "b"
 	_, err = Compare(t.Context(), []uas.Event{conflict}, nil, "full", Options{})
 	require.ErrorContains(t, err, "ambiguous UAS parent")
+}
+
+func TestScopedChildLaunchers(t *testing.T) {
+	seq := func(session, caller string) []uas.Event {
+		start := agent("subagent.started", map[string]any{"sessionId": session, "toolCallId": "launch", "parentId": caller})
+		start.AgentID = "child"
+		call := tool("read")
+		call.Data["sessionId"], call.Data["parentToolUseId"] = session, "launch"
+		return []uas.Event{call, start}
+	}
+	events := append(seq("first", "a"), seq("second", "b")...)
+	r, err := Compare(t.Context(), events, events, "full", Options{IncludePath: true})
+	require.NoError(t, err)
+	require.Len(t, r.Branches, 2)
+	for i, branch := range r.Branches {
+		require.Equal(t, 2*i, branch.Channels["behavior"].Path[0].Left)
+		require.Equal(t, 2*i+1, branch.Channels["execution"].Path[0].Right)
+	}
+	a, b := tool("read"), tool("read")
+	a.AgentID, b.AgentID = "child", "child"
+	a.Data["parentToolCallId"], b.Data["parentToolCallId"] = "launch-a", "launch-b"
+	r, err = Compare(t.Context(), []uas.Event{a}, []uas.Event{b}, "behavior", Options{})
+	require.NoError(t, err)
+	require.Len(t, r.Branches, 2)
+	require.Nil(t, r.Branches[0].RightEvent)
+}
+
+func TestPortableSecurityEvidence(t *testing.T) {
+	denial := func(id string) uas.Event {
+		return agent("session.result", map[string]any{"permissionDenials": []any{map[string]any{"tool_name": "Bash", "tool_use_id": id, "tool_input": map[string]any{"command": "cat file"}}}})
+	}
+	rpc := func(phase, path string) uas.Event {
+		return uas.Event{Type: "mcp.rpc.response", Data: map[string]any{"integrityBelowMinimum": true}, Provenance: map[string]any{"component": "mcp", "phase": phase, "path": path}}
+	}
+	const path = "mcp-logs/rpc-messages.jsonl"
+	left := []uas.Event{denial("a")}
+	right := []uas.Event{denial("b"), rpc("agent", "other"), rpc("detection", path)}
+	r, err := Compare(t.Context(), left, right, "security", Options{})
+	require.NoError(t, err)
+	require.Zero(t, *r.Channels["security"].Distance)
+	require.Empty(t, r.Changes)
+	r, err = Compare(t.Context(), left, append(right, rpc("agent", path)), "behavior", Options{})
+	require.NoError(t, err)
+	require.Equal(t, []Change{{Kind: "mcp.integrity_denied", Side: "right", Event: 3}}, r.Changes)
+}
+
+func TestMaskedIdentityNeverCancels(t *testing.T) {
+	events := fixture(t, "base")
+	events[4].Data["host"] = "[REDACTED]"
+	events[5].Data["serverName"] = "***"
+	events[2].Data["mcpServerName"] = "<redacted>"
+	r, err := Compare(t.Context(), events, events, "full", Options{})
+	require.NoError(t, err)
+	for _, name := range []string{"network", "security", "behavior"} {
+		require.Equal(t, Redacted, r.Channels[name].Status)
+		require.Nil(t, r.Channels[name].Distance)
+	}
+	require.Len(t, r.Changes, 4)
+	require.Equal(t, 1, *r.Left.Denials)
+	require.Nil(t, r.AdditionalDenials)
+}
+
+func TestExecutionConclusion(t *testing.T) {
+	run := func(conclusion string) []uas.Event {
+		return []uas.Event{{Type: "execution.result", Data: map[string]any{"conclusion": conclusion}, Provenance: map[string]any{"component": "execution"}}}
+	}
+	r, err := Compare(t.Context(), run("success"), run("failure"), "execution", Options{})
+	require.NoError(t, err)
+	require.Positive(t, *r.Channels["execution"].Distance)
 }
 
 func TestMainInferenceIsRoot(t *testing.T) {

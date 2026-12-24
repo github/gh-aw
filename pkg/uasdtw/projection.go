@@ -14,7 +14,13 @@ import (
 	"github.com/github/gh-aw/pkg/uas"
 )
 
-type branchKey struct{ agent, parent, unlinked string }
+type branchKey struct {
+	scope
+	agent, parent, unlinked string
+}
+type lineage struct {
+	parents, launchers map[link]string
+}
 type scope struct{ component, phase, path, session, conversation, attempt, startup string }
 type link struct {
 	scope
@@ -26,6 +32,8 @@ type step struct {
 	label, identity, model string
 	links                  []link
 	values                 *measurements
+	masked                 bool
+	shell                  []string
 }
 
 type projection struct {
@@ -36,11 +44,12 @@ type projection struct {
 }
 
 type projected struct {
-	trace    Trace
-	branches map[branchKey]*projection
-	order    []branchKey
-	static   map[string][]string
-	security []step
+	trace        Trace
+	branches     map[branchKey]*projection
+	order        []branchKey
+	static       map[string][]string
+	security     []step
+	maskedDenial bool
 }
 
 func (p *projection) status(name string) Status {
@@ -125,23 +134,30 @@ func links(e uas.Event, s scope, primary bool) []link {
 	return result
 }
 
-func agentBranch(e uas.Event, parents map[string]string, side string, index int) branchKey {
+func (tree *lineage) agentBranch(e uas.Event, s scope, side string, index int) branchKey {
 	agent := text(e.AgentID)
 	if agent == "" {
 		agent = text(e.Data["agentId"])
-		if _, child := parents[agent]; agent == "main" && !child {
+		if _, child := tree.parents[link{s, "agent", agent}]; agent == "main" && !child {
 			agent = ""
 		}
 	}
-	parent := parents[agent]
-	if agent == "" {
-		parent = field(e.Data, "parentToolCallId", "parentToolUseId")
+	launcher := field(e.Data, "parentToolCallId", "parentToolUseId")
+	if agent == "" && launcher != "" {
+		agent = tree.launchers[link{s, "tool", launcher}]
 	}
-	if maskedID(agent) || maskedID(parent) {
+	parent, resolved := tree.parents[link{s, "agent", agent}]
+	if !resolved {
+		parent = launcher
+	}
+	if agent == "" && parent == "" {
+		return branchKey{}
+	}
+	if s.masked() || maskedID(agent) || maskedID(parent) {
 		// A masked branch is neither the root nor a match for another mask.
 		return branchKey{unlinked: side + strconv.Itoa(index)}
 	}
-	return branchKey{agent: agent, parent: parent}
+	return branchKey{scope: s, agent: agent, parent: parent}
 }
 
 func project(ctx context.Context, events []uas.Event, coverage map[string]Status, names []string, shared bool, side string) (projected, error) {
@@ -164,7 +180,7 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 		return p
 	}
 	root := branch(branchKey{}, 0)
-	parents, warning, err := inspect(ctx, events)
+	tree, warning, err := inspect(ctx, events)
 	if err != nil {
 		return out, err
 	}
@@ -180,9 +196,16 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 		d := e.Data
 		key := branchKey{}
 		if s.component == "agent" {
-			key = agentBranch(e, parents, side, i)
+			key = tree.agentBranch(e, s, side, i)
 		}
-		p := branch(key, i)
+		index := i
+		if e.SourceIndex != nil {
+			index = *e.SourceIndex
+			if index < 0 || index >= MaxEvents {
+				return out, fmt.Errorf("invalid UAS source index at event %d", i)
+			}
+		}
+		p := branch(key, index)
 		if err := out.recordStatic(e, s, coverage); err != nil {
 			return out, err
 		}
@@ -207,9 +230,9 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 				continue
 			}
 			items := registry[name].selectSteps(e, s)
-			if (len(items) > 0 || name == "resources") && masked(name, e) {
+			redacted := (len(items) > 0 || name == "resources") && masked(name, e)
+			if redacted && len(items) == 0 {
 				p.coverage[name] = Redacted
-				continue
 			}
 			if len(items) == 0 {
 				continue
@@ -218,7 +241,23 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 				return out, fmt.Errorf("observed-empty contradicts %s evidence", name)
 			}
 			for _, item := range items {
-				item.index = i
+				item.index = index
+				if redacted || item.masked {
+					p.coverage[name] = Redacted
+					// A known denial with a withheld identity still happened.
+					// Keep it visible but never cancel or score it as a match.
+					if name == "security" || name == "network" && item.label != "network.allowed" && !mark(d["decision"]) {
+						item.masked = true
+						out.security = append(out.security, item)
+						if name == "security" {
+							securityCount++
+						} else if item.label == "network.denied" {
+							out.maskedDenial, decisions = true, true
+							denials++
+						}
+					}
+					continue
+				}
 				if item.identity == "" {
 					return out, fmt.Errorf("invalid %s evidence at index %d", name, i)
 				}
@@ -397,11 +436,13 @@ func compareStatic(a, b map[string][]string) map[string]string {
 func differences(a, b []step, side string) []Change {
 	counts := make(map[string]int)
 	for _, s := range b {
-		counts[s.identity]++
+		if !s.masked {
+			counts[s.identity]++
+		}
 	}
 	var changes []Change
 	for _, s := range a {
-		if counts[s.identity] > 0 {
+		if !s.masked && counts[s.identity] > 0 {
 			counts[s.identity]--
 			continue
 		}

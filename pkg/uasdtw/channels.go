@@ -5,8 +5,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/dtw"
 	"github.com/github/gh-aw/pkg/uas"
-	"github.com/github/gh-aw/pkg/workflow/gradershell"
-	"mvdan.cc/sh/v3/syntax"
 )
 
 type channelDefinition struct {
@@ -17,12 +15,12 @@ type channelDefinition struct {
 }
 
 var registry = map[string]channelDefinition{
-	"behavior":  {1, behavior, categorical, false},
+	"behavior":  {2, behavior, categorical, false},
 	"model":     {1, model, categorical, false},
-	"network":   {1, network, categorical, false},
-	"security":  {1, security, categorical, false},
+	"network":   {2, network, categorical, false},
+	"security":  {2, security, categorical, false},
 	"resources": {1, resources, resourceCost, false},
-	"execution": {1, execution, categorical, false},
+	"execution": {2, execution, categorical, false},
 	"outcome":   {1, outcome, categorical, true},
 }
 
@@ -34,7 +32,8 @@ func categorical(a, b step) float64 {
 }
 
 func observation(label string, fields ...any) []step {
-	return []step{{label: label, identity: tuple(label, fields)}}
+	identity := tuple(label, fields)
+	return []step{{label: label, identity: identity, masked: identity != "" && containsMask(fields)}}
 }
 
 func behavior(e uas.Event, s scope) []step {
@@ -46,6 +45,7 @@ func behavior(e uas.Event, s scope) []step {
 	server := text(d["mcpServerName"])
 	input, _ := d["input"].(map[string]any)
 	op, resource, access := "unknown", "unknown", "unknown"
+	var sequence []string
 	switch name {
 	case "bash", "shell", "shell_command", "exec_command", "run_shell_command", "terminal", "execute_command":
 		command := text(d["command"])
@@ -55,7 +55,8 @@ func behavior(e uas.Event, s scope) []step {
 		if command == "" {
 			command = text(d["input"])
 		}
-		op, resource, access = shellOperation(command)
+		shell := shellOperation(command)
+		op, resource, access, sequence = shell.label, shell.resource, shell.access, shell.sequence
 	case "view", "read", "read_file", "readfile":
 		op, resource, access = "file.read", "file", "read"
 	case "write", "write_file", "edit", "edit_file", "apply_patch", "str_replace_editor":
@@ -88,43 +89,9 @@ func behavior(e uas.Event, s scope) []step {
 	if d["command"] != nil || input["command"] != nil || input["cmd"] != nil {
 		shape = "command"
 	}
-	return observation(op, identity, server, resource, access, shape)
-}
-
-// Only classify a single simple command; do not evaluate expansions, aliases,
-// pipelines, compound commands or interpreter strings.
-func shellOperation(command string) (string, string, string) {
-	unknown := "unknown"
-	if command == "" || len(command) > 8192 {
-		return unknown, unknown, unknown
-	}
-	file, err := syntax.NewParser().Parse(strings.NewReader(command), "")
-	if err != nil || len(file.Stmts) != 1 {
-		return unknown, unknown, unknown
-	}
-	stmt := file.Stmts[0]
-	call, ok := stmt.Cmd.(*syntax.CallExpr)
-	if !ok || len(stmt.Redirs) > 0 || stmt.Background {
-		return unknown, unknown, unknown
-	}
-	var words [3]string
-	for i, arg := range call.Args[:min(3, len(call.Args))] {
-		words[i], _ = gradershell.LiteralWord(arg)
-	}
-	switch {
-	case words[0] == "git" && words[1] == "diff":
-		return "vcs.diff", "repository", "read"
-	case words[0] == "git" && words[1] == "status":
-		return "vcs.status", "repository", "read"
-	case words[0] == "rg" || words[0] == "grep":
-		return "code.search", "code", "read"
-	case (words[0] == "go" || words[0] == "npm") && words[1] == "test":
-		return "test.execute", "code", "execute"
-	case words == [3]string{"gh", "pr", "create"}:
-		return "pull_request.create", "pull_request", "write"
-	default:
-		return unknown, unknown, unknown
-	}
+	items := observation(op, identity, server, resource, access, shape, sequence)
+	items[0].shell = sequence
+	return items
 }
 
 func modelIDs(d map[string]any) (resolved, requested string) {
@@ -196,6 +163,11 @@ func network(e uas.Event, s scope) []step {
 func security(e uas.Event, s scope) []step {
 	d := e.Data
 	switch s.component + ":" + e.Type {
+	case "mcp:mcp.rpc.response":
+		if s.phase != "agent" || s.path != "mcp-logs/rpc-messages.jsonl" || d["integrityBelowMinimum"] != true {
+			return nil
+		}
+		return observation("mcp.integrity_denied", d["serverName"], d["toolName"])
 	case "mcp:mcp.guard.blocked", "mcp:mcp.difc.filtered":
 		return observation(e.Type, s.phase, d["serverName"], d["toolName"], d["reason"], d["integrityBelowMinimum"])
 	case "detection:detection.result":
@@ -209,8 +181,17 @@ func security(e uas.Event, s scope) []step {
 	case "agent:session.result":
 		denials, _ := d["permissionDenials"].([]any)
 		result := make([]step, 0, len(denials))
-		for _, denial := range denials {
-			result = append(result, step{label: "permission.denied", identity: tuple("permission.denied", denial)})
+		for _, raw := range denials {
+			denial, ok := raw.(map[string]any)
+			if !ok {
+				result = append(result, observation("permission.denied", raw)...)
+				continue
+			}
+			input := denial["tool_input"]
+			if input == nil {
+				input = denial["toolInput"]
+			}
+			result = append(result, observation("permission.denied", field(denial, "tool_name", "toolName"), input, denial["permission"], denial["reason"], denial["decision"])...)
 		}
 		return result
 	case "agent:assistant.refusal":
@@ -242,7 +223,7 @@ func execution(e uas.Event, s scope) []step {
 		"agent:engine.retry", "agent:subagent.started", "agent:subagent.completed", "agent:subagent.failed",
 		"agent:dynamicWorkflows.task_started", "agent:dynamicWorkflows.task_notification", "agent:session.compaction_start", "agent:session.compaction_end",
 		"harness:harness.attempt", "harness:harness.decision", "harness:harness.retry", "execution:execution.result", "workflow:workflow.job_result", "workflow:execution.result":
-		return observation(e.Type, s.phase, e.Data["status"], e.Data["outcome"], e.Data["result"], e.Data["exitCode"], e.Data["errorCode"], e.Data["categories"], e.Data["errorCodes"], e.Data["attempts"])
+		return observation(e.Type, s.phase, e.Data["status"], e.Data["outcome"], e.Data["result"], e.Data["conclusion"], e.Data["exitCode"], e.Data["errorCode"], e.Data["categories"], e.Data["errorCodes"], e.Data["attempts"])
 	case "safe_output:safe_output.request":
 		if e.Data["type"] == "request_continuation" {
 			return observation("continuation")

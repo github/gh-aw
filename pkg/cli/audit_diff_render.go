@@ -61,7 +61,7 @@ func renderSingleAuditDiffMarkdown(diff *AuditDiff) {
 	auditDiffRenderLog.Printf("Rendering audit diff as markdown: run1=%d, run2=%d", diff.Run1ID, diff.Run2ID)
 	fmt.Fprintf(os.Stdout, "### Audit Diff: Run #%d → Run #%d\n\n", diff.Run1ID, diff.Run2ID)
 	if diff.DTW != nil {
-		renderAuditDTW(os.Stdout, diff.DTW)
+		renderAuditDTW(os.Stdout, diff.DTW, true)
 	}
 
 	if isEmptyAuditDiff(diff) {
@@ -80,7 +80,7 @@ func renderSingleAuditDiffPretty(diff *AuditDiff) {
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Audit Diff: Run #%d → Run #%d", diff.Run1ID, diff.Run2ID)))
 	fmt.Fprintln(os.Stderr)
 	if diff.DTW != nil {
-		renderAuditDTW(os.Stderr, diff.DTW)
+		renderAuditDTW(os.Stderr, diff.DTW, false)
 	}
 
 	if isEmptyAuditDiff(diff) {
@@ -860,5 +860,5 @@ func isEmptyAuditDiff(diff *AuditDiff) bool {
 	fwEmpty := diff.FirewallDiff == nil || isEmptyFirewallDiff(diff.FirewallDiff)
 	mcpEmpty := diff.MCPToolsDiff == nil || isEmptyMCPToolsDiff(diff.MCPToolsDiff)
 	metricsEmpty := diff.RunMetricsDiff == nil
-	return diff.DTW == nil && fwEmpty && mcpEmpty && metricsEmpty
+	return fwEmpty && mcpEmpty && metricsEmpty && !hasDTWChanges(diff.DTW)
 }

@@ -87,6 +87,8 @@ type Channel struct {
 	RightLength       int        `json:"rightLength"`
 	LeftRepeats       int        `json:"leftRepeats,omitempty"`
 	RightRepeats      int        `json:"rightRepeats,omitempty"`
+	LeftUnknown       int        `json:"leftUnknownOperations,omitempty"`
+	RightUnknown      int        `json:"rightUnknownOperations,omitempty"`
 	LeftTransitions   int        `json:"leftModelTransitions,omitempty"`
 	RightTransitions  int        `json:"rightModelTransitions,omitempty"`
 	Normalization     string     `json:"normalization,omitempty"`
@@ -142,12 +144,15 @@ func Compare(ctx context.Context, left, right []uas.Event, profile string, opts 
 		return Result{}, err
 	}
 	r := Result{SchemaVersion: 1, Algorithm: "uas-dtw", Profile: profile, ProfileVersion: 1, Strategy: "independent", Window: opts.Window, Left: a.trace, Right: b.trace}
+	for _, name := range names {
+		r.ProfileVersion = max(r.ProfileVersion, registry[name].version)
+	}
 	if opts.Shared {
 		r.Strategy = "shared"
 	}
 	r.Configuration = compareStatic(a.static, b.static)
 	r.Changes = append(differences(a.security, b.security, "left"), differences(b.security, a.security, "right")...)
-	if a.trace.Denials != nil && b.trace.Denials != nil {
+	if a.trace.Denials != nil && b.trace.Denials != nil && !a.maskedDenial && !b.maskedDenial {
 		count := 0
 		for _, c := range r.Changes {
 			if c.Side == "right" && c.Kind == "network.denied" {
@@ -205,8 +210,8 @@ func compareChannel(ctx context.Context, name string, x, y *projection, limits d
 	def := registry[name]
 	c := Channel{Version: def.version, LeftLength: len(a), RightLength: len(b), LeftStatus: x.status(name), RightStatus: y.status(name)}
 	if name != "resources" {
-		c.LeftRepeats, c.LeftTransitions = counts(a)
-		c.RightRepeats, c.RightTransitions = counts(b)
+		c.LeftRepeats, c.LeftTransitions, c.LeftUnknown = counts(a)
+		c.RightRepeats, c.RightTransitions, c.RightUnknown = counts(b)
 	}
 	c.Status = Available
 	for _, state := range []Status{Redacted, Unsupported, Missing, Incompatible, Empty, Partial} {
@@ -267,9 +272,12 @@ func compareChannel(ctx context.Context, name string, x, y *projection, limits d
 	return c, d.Path, nil
 }
 
-func counts(seq []step) (repeats, transitions int) {
+func counts(seq []step) (repeats, transitions, unknown int) {
 	var previous string
 	for i, s := range seq {
+		if s.label == "unknown" {
+			unknown++
+		}
 		if i > 0 && s.identity == seq[i-1].identity {
 			repeats++
 		}
@@ -293,6 +301,15 @@ func (c *Channel) explain(l, r step, cost float64) {
 			c.Regions[n-1].End = p
 		}
 	} else if cost != 0 {
+		// Explain a compound call at its first differing operation or connector.
+		if len(l.shell) > 0 && len(r.shell) > 0 {
+			for i := range max(len(l.shell), len(r.shell)) {
+				if a, b := l.shellLabel(i), r.shellLabel(i); a != b {
+					l.label, r.label = a, b
+					break
+				}
+			}
+		}
 		c.Regions = append(c.Regions, Region{Start: p, End: p, Left: l.label, Right: r.label})
 	}
 }

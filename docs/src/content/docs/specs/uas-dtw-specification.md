@@ -35,7 +35,9 @@ Comparators MUST accept two authorized arrays of UAS events, left (baseline) and
 
 The trace identity is its side within the pair and, when available, decimal `workflow.info` run ID and attempt from the collector's workflow metadata. Callers MUST bind repository, host, retention and artifact identity outside the report. Engines need not match. A reference is the zero-based index in that side's input array, including the header if present. Comparators MUST preserve array order, including ties and untimed events, and MUST NOT merge native clocks, sort by ID or fetch omitted evidence.
 
-The root excludes identified child events. For agent records, top-level `agentId` takes precedence over `data.agentId`. The payload value `main` denotes the root unless an explicit child invocation or parent tool identifies a branch. For `subagent.started`, `data.parentId` and `data.agentId` identify the caller; the envelope's `parentId` instead links events. Fall back to the parent tool ID when caller identity is absent. Conflicting parents are an error.
+When legacy normalization expands a record, every derived observation MUST reference the same retained input position. Audit counts retained records, not expanded observations. Paths can therefore repeat a source index even for distinct observations.
+
+The root excludes identified child events. For agent records, top-level `agentId` takes precedence over `data.agentId`. The payload value `main` denotes the root unless an explicit child invocation or parent tool identifies a branch. For `subagent.started`, `data.parentId` and `data.agentId` identify the caller; the envelope's `parentId` instead links events. Scope child keys and parent lookup by component, phase, path, session, conversation, attempt and startup attempt. Conflicting parents within one scope are an error. Within that scope, resolve a parent tool ID to a child only when exactly one child has that launcher `toolCallId`. Without a lifecycle record, retain the explicit `parentToolCallId` or `parentToolUseId` even if the child ID is known.
 
 Compare branches only on equal observed agent and parent keys, without guessing equivalence by position. Emit root first, then branches by first left observation, then unmatched right branches by first observation. A missing branch has no distances. IDs local to unrelated runs will often not match. Unscoped firewall traffic remains run-level evidence, not attributed child traffic.
 
@@ -59,32 +61,46 @@ DTW is a dissimilarity, **not a metric**. Symmetric costs and symmetric constrai
 
 ## 3. Profiles and projections
 
-All built-ins are profile version 1, projection version 1, with no weights. `behavior`, `network`, `security`, `model` and `execution` select their namesake; `efficiency` selects `resources`. `full` selects all rows below in order. All profiles retain static context, independent security observations and retry counts. A channel requires at least one selected observation on each side for a distance.
+The `behavior`, `network`, `security` and `execution` projections and their namesake profiles are version 2. `full` is version 2 and selects all rows below in order. `model` and `efficiency` select `model` and `resources` respectively. Other projections and profiles remain version 1. No profile applies weights. All profiles retain static context, independent security observations and retry counts. A channel requires at least one selected observation on each side for a distance.
 
 | Channel | Evidence and comparison |
 | --- | --- |
 | `behavior` | Agent-phase agent `tool.execution_start` in issue order. Compare canonical operation, MCP server, resource, access, argument shape and matched result. Match completions FIFO by nonempty `toolCallId` within branch, component, phase, path, session, conversation, attempt and startup attempt. Boolean `success` takes precedence over `isError` or non-null `error`; no result is a distinct unknown. Never infer a successful call from a request. |
 | `model` | Agent-phase `model.resolution`, `firewall.model_routing`, `firewall.token_usage`, `usage.report`, `subagent.configured`, `subagent.request`, `assistant.message`, `context.inference` and `tool.execution_start` with model or selection evidence. Compare recorded model, requested model, effort, engine, role, stage, selection source, fallback, routed flag and outcome. Family labels are fixed prefixes, not model resolution. Count adjacent changes of known model IDs. Multiple sources may observe one decision. |
 | `network` | Agent-phase firewall `firewall.http_access`: compare lowercased host identity internally, method, decision, status and explicit protocol/policy if supplied. Ignore `NONE`/`NONE_NONE`; `TCP_DENIED` and explicit block/deny labels are denials; tunnel, hit, miss, refresh and explicit allow labels are allows. Unknown decisions remain unknown. `firewall.upstream_error` compares `httpStatus` (legacy fallback `status`), error code and provider. It is a failure, not a policy denial. No protocol or retry is inferred from a port or duplicate requests. |
-| `security` | MCP guard blocks and DIFC filtering, detection verdict and threat flags, admission and daily credit decisions, safe-output errors and executions, explicit permission denials, assistant refusals and runtime container evidence integrity. Compare type and recorded decision fields. Each `session.result.permissionDenials` element is separate evidence. |
+| `security` | MCP guard blocks, integrity denials and DIFC filtering, detection verdict and threat flags, admission and daily credit decisions, safe-output errors and executions, explicit permission denials, assistant refusals and runtime container evidence integrity. Compare type and recorded decision fields. Each `session.result.permissionDenials` element is separate evidence. Compare tool, input, permission, reason and decision, not run-local call IDs. `mcp.integrity_denied` requires an agent-phase MCP `mcp.rpc.response` from `mcp-logs/rpc-messages.jsonl` with `integrityBelowMinimum: true`. |
 | `resources` | Agent-phase measured request usage and tool completion durations; see below. |
-| `execution` | Session initialization, messages or observed turn boundaries, compaction, subagent lifecycle and dynamic task notifications, durable restore/resume, continuation requests, native retries, harness attempts and decisions, execution and job results. Compare event type, phase and recorded status, outcome, result, exit and error classifications. Messages are not a provider-independent count of turns. |
+| `execution` | Session initialization, messages or observed turn boundaries, compaction, subagent lifecycle and dynamic task notifications, durable restore/resume, continuation requests, native retries, harness attempts and decisions, execution and job results. Compare event type, phase and recorded status, outcome, result, conclusion, exit and error classifications. Messages are not a provider-independent count of turns. |
 | `outcome` | Direct `ordered-equality-v1`: zero for equal lists of outcome tuples, one otherwise. Compare safe-output request/result/execution/error type, disposition, staging and artifact evidence, session/task status, execution failure categories and job outcomes. Neither a request nor a staged result proves publication. No path or warping. |
 
 `session.result` counts toward execution and outcome only with explicit disposition evidence such as a status, exit code or nonempty error list. Compare error presence, not free-form error contents. Usage snapshots, turn counts, elapsed time and cost alone MUST NOT imply a terminal result. Both `agent` and `usage` components can supply agent-phase `usage.report` model observations.
 
-The [v1 registry](https://github.com/github/gh-aw/blob/main/pkg/uasdtw/channels.go) defines exact field aliases and source-component selectors. Unless otherwise stated compare projected tuples by equality (zero equal, one unequal). JSON object key order is insignificant. Unknown extensions do not become new channels.
+The [channel registry](https://github.com/github/gh-aw/blob/main/pkg/uasdtw/channels.go) defines exact field aliases and source-component selectors. Unless otherwise stated compare projected tuples by equality (zero equal, one unequal). JSON object key order is insignificant. Unknown extensions do not become new channels.
 
 ### Behavioral canonicalization
 
-Case-fold tool names; collapse read/view tools to `file.read`, edit/write tools to `file.write`, search tools to `code.search` and recognized PR creation tools to `pull_request.create`. Shell wrappers use top-level `command`, then `input.command`, `input.cmd` or string input. Parse at most 8,192 bytes as a single simple command. Inspect literal command words only; NEVER execute, expand or access filesystem targets. Compound, redirected, background, invalid or unrecognized commands are `unknown`. Unknown tool names remain private equality keys. Shape distinguishes absent, object, empty object, string, array, scalar and command. Shape and server can distinguish two wrappers even for the same operation.
+Case-fold tool names; collapse read/view tools to `file.read`, edit/write tools to `file.write`, search tools to `code.search` and recognized PR creation tools to `pull_request.create`. Shell tools use top-level `command`, then `input.command`, `input.cmd` or string input. Unknown tool names remain private equality keys. Shape distinguishes absent, object, empty object, string, array, scalar and command. Shape and server can distinguish two wrappers even for the same operation.
+
+Behavior v2 MUST parse shell syntax without executing commands, expanding words or accessing filesystem targets. Accept at most 8,192 bytes, 32 simple calls and 32 levels of statement nodes per parsed program. Unwrap at most two nested literal invocations of `bash` or `sh` (bare, `/bin/` or `/usr/bin/`) with exactly one of `-c`, `-lc`, `-cl` and one script argument. Check **every** argument for literal syntax after quote removal. Assignments, expansions, substitutions, loops, negation, background execution, unsupported syntax, parse failures and exceeded bounds make the call `unknown`. Only literal diagnostic redirections `2>&1` and `2>/dev/null` are ignored. Other redirects are unsupported.
+
+Keep one observation per UAS tool start. For a compound program, compare the ordered operation labels and connectors, not raw operands. Distinguish sequential lists (semicolon or newline), conditional lists (`&&`, `||`), pipelines (`|`, `|&`) and nested shell boundaries. These are syntactic operations, not claims about which conditional branch ran. A known compound is `shell.sequence`; an unrecognized literal utility makes the compound `unknown` but retains the known operations and connectors. When two sequences differ, explain the first differing operation or connector, using `shell.end` for an exhausted sequence.
 
 | Literal prefix | Operation | Resource / access |
 | --- | --- | --- |
-| `git diff`, `git status` | `vcs.diff`, `vcs.status` | repository / read |
-| `rg`, `grep` | `code.search` | code / read |
+| `git diff`, `status`, `show`, `log`, `ls-files`, `rev-parse` | `vcs.<verb>` | repository / read |
+| `rg`, `grep`, `git grep` | `code.search` | code / read |
+| `ls`, `rg --files` | `file.list` | file / read |
+| `cat`, `nl`; `head`; `tail`; `wc` | `file.read`; `file.head`; `file.tail`; `file.count` | file / read |
+| `sed -n` with a numeric line or line range followed by `p`, at most one file | `file.range` | file / read |
+| `pwd`, `stat` | `file.inspect` | file / read |
+| `cd`; `echo`; `jq` | `directory.change`; `shell.echo`; `data.query` | directory, shell or data / execute |
 | `go test`, `npm test` | `test.execute` | code / execute |
-| `gh pr create` | `pull_request.create` | pull_request / write |
+| `gh pr create`, `view`, `diff`, `list` | `pull_request.<verb>` | pull_request / write for create, otherwise read |
+| `safeoutputs`, `work-queue` | `safe_output.<operation>`, `work_queue.<operation>` | corresponding resource / read for help or queue read, otherwise execute |
+
+The [shell projection](https://github.com/github/gh-aw/blob/main/pkg/uasdtw/shell.go) defines the exact verb allowlists and option exclusions, including Git external diff and output options and ripgrep preprocessors. A safe-output or queue call identifies an attempted operation, never a published effect. This classifier is not an authorization policy.
+
+`leftUnknownOperations` and `rightUnknownOperations` count unclassified behavior observations once per tool start, not per constituent command or aligned pair. Omitted counts mean zero among selected observations. Unknown operations make that side `partial`. Even a zero distance does not establish command equivalence.
 
 ### Numeric projections
 
@@ -113,7 +129,7 @@ A future multivariate profile could join vectors before optimization and minimiz
 
 Preserve both side statuses. Redacted, unsupported and missing take precedence in that order. Only available or partial comparisons MAY have distances. Restrictions apply before projection. An observed-empty declaration conflicting with selected events is an error. No telemetry is **not** a measured zero, evidence of safety or perfect similarity. A caller SHOULD declare known coverage limitations; collectors cannot identify all forms of masking.
 
-Recognize `***`, `***REDACTED***`, `[REDACTED]` and `<redacted>` on selected fields. Never use masked IDs as keys for shared alignment, completion matching or branch identity. A masked scope prevents correlation; a masked branch remains unmatched rather than being assigned to the root.
+Recognize `***`, `***REDACTED***`, `[REDACTED]` and `<redacted>` on selected fields. Never use masked IDs as keys for shared alignment, completion matching or branch identity. A masked scope prevents correlation; a masked branch remains unmatched rather than being assigned to the root. An otherwise known security event or denial with masked identity stays visible and unmatched but MUST NOT be scored or cancelled against another mask. Preserve known denial counts but omit `additionalDenials` when a denial identity is withheld.
 
 Consecutive nonzero local costs form a divergence region. Report its first labels, inclusive endpoint references and whether a zero-cost match follows. A horizontal or vertical step is not proof of an insertion, deletion or reorder. Length differences, adjacent equal observations and explicit retries are separate. Retry observations count `engine.retry`, tool starts marked `contextActionKind: retry`, and positive harness attempts beyond the first. A failed operation alone does not prove retry. These are observations across layers, not deduplicated incidents.
 
@@ -121,7 +137,7 @@ Every profile MUST independently compare security observations and non-allow net
 
 ## 5. Results, privacy and compatibility
 
-Emit [the generated result schema](https://github.com/github/gh-aw/blob/main/schemas/uas-dtw.schema.json) (`gh aw json-schema uas-dtw`), embedded as optional `dtw` in [Audit JSON](https://github.com/github/gh-aw/blob/main/schemas/audit.schema.json). `schemaVersion: 1`, `algorithm: uas-dtw`, profile, profile version, strategy, optional radius, side summaries, root channels and evaluated cell count identify the comparison. Each channel records version, coverage and lengths; successful DTW adds raw cost, normalized distance, normalization and path length. Paths are opt-in arrays of `{left,right}` UAS indices. Branch references identify first events, not raw agent names.
+Emit [the generated result schema](https://github.com/github/gh-aw/blob/main/schemas/uas-dtw.schema.json) (`gh aw json-schema uas-dtw`), embedded as `dtw` in every [Audit JSON](https://github.com/github/gh-aw/blob/main/schemas/audit.schema.json) comparison. `schemaVersion: 1`, `algorithm: uas-dtw`, profile, profile version, strategy, optional radius, side summaries, root channels and evaluated cell count identify the comparison. Each channel records version, coverage and lengths; successful DTW adds raw cost, normalized distance, normalization and path length. Paths are opt-in arrays of `{left,right}` UAS indices. Branch references identify first events, not raw agent names.
 
 Report static context by field name and `changed`, `left-only` or `right-only`, not values. Compare recorded engine, model policy, revision, runtime, skill and tool inventory, experiment assignments and explicitly supplied permissions/network metadata. Compare only opt-in v1 `sdiff` cross-run edit fingerprints, never run-local file IDs. Audit supplements this with comparable behavioral fingerprints, policy summaries and [AgBOM inventory](/gh-aw/specs/acs-agbom-implementation-specification/) projections. Unavailable context is not reconstructed from current repository settings.
 
@@ -163,7 +179,7 @@ Appendix D also shows why evaluating symbolic projections only on tool-name over
 
 ## 8. Implementation and future consumers
 
-Audit multi-run diffs select `full` by default. `--dtw-profile` overrides that choice. `--dtw=false` skips trace comparison and omits the `dtw` result. Only `--dtw-path` requests aligned event pairs.
+Audit multi-run diffs always include trace comparison. `--dtw-profile` overrides the default `full` profile. Only `--dtw-path` requests aligned event pairs.
 
 See the [decision record](https://github.com/github/gh-aw/blob/main/docs/adr/uas-dtw.md) and [benchmark measurements](https://github.com/github/gh-aw/blob/main/pkg/uasdtw/README.md). Future logs and authorized CAO jobs could partition by workflow revision and coverage, compute bounded pair matrices, choose observed medoids and validate candidate clusters at matched coverage. Version catalogs separately, review novelty and mine candidate regressions outside DTW. Detectors should inspect denial and retry evidence directly. Experiments should compare treatment and control within task strata, reporting independent channels and excluded pairs. Graders require separate thresholds and reference provenance.
 

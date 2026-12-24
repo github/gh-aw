@@ -7618,10 +7618,7 @@
           "additionalProperties": false
         },
         "dtw": {
-          "type": [
-            "null",
-            "object"
-          ],
+          "type": "object",
           "properties": {
             "schemaVersion": {
               "type": "integer",
@@ -7650,7 +7647,8 @@
             "profileVersion": {
               "type": "integer",
               "enum": [
-                1
+                1,
+                2
               ]
             },
             "strategy": {
@@ -7814,7 +7812,8 @@
                   "version": {
                     "type": "integer",
                     "enum": [
-                      1
+                      1,
+                      2
                     ]
                   },
                   "status": {
@@ -7866,6 +7865,12 @@
                     "type": "integer"
                   },
                   "rightRepeats": {
+                    "type": "integer"
+                  },
+                  "leftUnknownOperations": {
+                    "type": "integer"
+                  },
+                  "rightUnknownOperations": {
                     "type": "integer"
                   },
                   "leftModelTransitions": {
@@ -8040,7 +8045,8 @@
                         "version": {
                           "type": "integer",
                           "enum": [
-                            1
+                            1,
+                            2
                           ]
                         },
                         "status": {
@@ -8092,6 +8098,12 @@
                           "type": "integer"
                         },
                         "rightRepeats": {
+                          "type": "integer"
+                        },
+                        "leftUnknownOperations": {
+                          "type": "integer"
+                        },
+                        "rightUnknownOperations": {
                           "type": "integer"
                         },
                         "leftModelTransitions": {
@@ -8300,7 +8312,8 @@
       },
       "required": [
         "run1_id",
-        "run2_id"
+        "run2_id",
+        "dtw"
       ],
       "additionalProperties": false
     },
@@ -9274,10 +9287,7 @@
             "additionalProperties": false
           },
           "dtw": {
-            "type": [
-              "null",
-              "object"
-            ],
+            "type": "object",
             "properties": {
               "schemaVersion": {
                 "type": "integer",
@@ -9306,7 +9316,8 @@
               "profileVersion": {
                 "type": "integer",
                 "enum": [
-                  1
+                  1,
+                  2
                 ]
               },
               "strategy": {
@@ -9470,7 +9481,8 @@
                     "version": {
                       "type": "integer",
                       "enum": [
-                        1
+                        1,
+                        2
                       ]
                     },
                     "status": {
@@ -9522,6 +9534,12 @@
                       "type": "integer"
                     },
                     "rightRepeats": {
+                      "type": "integer"
+                    },
+                    "leftUnknownOperations": {
+                      "type": "integer"
+                    },
+                    "rightUnknownOperations": {
                       "type": "integer"
                     },
                     "leftModelTransitions": {
@@ -9696,7 +9714,8 @@
                           "version": {
                             "type": "integer",
                             "enum": [
-                              1
+                              1,
+                              2
                             ]
                           },
                           "status": {
@@ -9748,6 +9767,12 @@
                             "type": "integer"
                           },
                           "rightRepeats": {
+                            "type": "integer"
+                          },
+                          "leftUnknownOperations": {
+                            "type": "integer"
+                          },
+                          "rightUnknownOperations": {
                             "type": "integer"
                           },
                           "leftModelTransitions": {
@@ -9956,7 +9981,8 @@
         },
         "required": [
           "run1_id",
-          "run2_id"
+          "run2_id",
+          "dtw"
         ],
         "additionalProperties": false
       }

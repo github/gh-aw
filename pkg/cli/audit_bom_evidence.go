@@ -53,6 +53,10 @@ type auditInventoryChange struct {
 }
 
 func parseAuditBOMEvidence(content []byte, runID int64) (map[string]any, []bom.Entry, []auditInventoryChange, error) {
+	return parseAuditBOMEvidenceWithSource(content, runID, nil)
+}
+
+func parseAuditBOMEvidenceWithSource(content []byte, runID int64, trusted func(component, phase, path string) bool) (map[string]any, []bom.Entry, []auditInventoryChange, error) {
 	reader := bufio.NewReader(bytes.NewReader(content))
 	header := false
 	var info map[string]any
@@ -80,7 +84,8 @@ func parseAuditBOMEvidence(content []byte, runID int64) (map[string]any, []bom.E
 				if json.Unmarshal(event.Data, &data) != nil {
 					return nil, nil, nil, errors.New("malformed session data")
 				}
-				if event.Type == "workflow.info" && event.Provenance.Component == "workflow" {
+				p := event.Provenance
+				if event.Type == "workflow.info" && p.Component == "workflow" && (trusted == nil || trusted(p.Component, p.Phase, p.Path)) {
 					if !auditBOMRunMatches(data, runID) {
 						return nil, nil, nil, errors.New("session run identity mismatch")
 					}
