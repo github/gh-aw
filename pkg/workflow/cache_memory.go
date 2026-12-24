@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -112,8 +111,7 @@ func cacheValidationStep(cache CacheMemoryEntry, ref, name, condition string, wr
 	step.If = actions.Context(condition)
 	step.SetEnv("MEMORY_DIR", actions.Literal(cacheMemoryDirFor(cache.ID)))
 	step.SetEnv("MEMORY_ID", actions.Literal(cache.ID))
-	allowed, _ := json.Marshal(cache.AllowedExtensions)
-	step.SetEnv("ALLOWED_EXTENSIONS", actions.Literal(allowed))
+	step.SetEnv("ALLOWED_EXTENSIONS", memoryExtensionsJSON(cache.AllowedExtensions))
 	setMemoryValidationEnv(&step, cache.Validation)
 	return step
 }

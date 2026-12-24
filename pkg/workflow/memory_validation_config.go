@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -18,6 +19,11 @@ func memoryValidationTimeoutSeconds(config *MemoryValidationConfig) int {
 	return config.TimeoutMinutes * 60
 }
 
+func memoryExtensionsJSON(extensions []string) actions.Literal {
+	encoded, _ := json.Marshal(extensions) //nolint:jsonmarshalignoredeerror // A string slice is always JSON-serializable.
+	return actions.Literal(encoded)
+}
+
 func setMemoryValidationEnv(step *actions.ActionStep, config *MemoryValidationConfig) {
 	if config == nil {
 		return
@@ -30,7 +36,7 @@ func setMemoryValidationEnv(step *actions.ActionStep, config *MemoryValidationCo
 		step.SetEnv("MEMORY_JSON_SCHEMAS_B64", actions.Literal(memoryValidationSchemasBase64(config)))
 		step.SetEnv("MEMORY_JSON_SCHEMAS_REQUIRED", actions.Literal("true"))
 	}
-	step.SetEnv("VALIDATION_TIMEOUT_SECONDS", actions.Literal(fmt.Sprint(memoryValidationTimeoutSeconds(config))))
+	step.SetEnv("VALIDATION_TIMEOUT_SECONDS", actions.Literal(strconv.Itoa(memoryValidationTimeoutSeconds(config))))
 }
 
 func appendMemoryValidationEnvironment(builder *strings.Builder, config *MemoryValidationConfig) {

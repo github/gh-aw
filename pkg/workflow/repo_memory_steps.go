@@ -1,8 +1,8 @@
 package workflow
 
 import (
-	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -109,8 +109,7 @@ func (out memoryUploads) repo(config *RepoMemoryConfig) {
 }
 
 func setRepoMemoryFilters(step *actions.ActionStep, memory RepoMemoryEntry) {
-	allowed, _ := json.Marshal(memory.AllowedExtensions)
-	step.SetEnv("ALLOWED_EXTENSIONS", actions.Literal(allowed))
+	step.SetEnv("ALLOWED_EXTENSIONS", memoryExtensionsJSON(memory.AllowedExtensions))
 	if len(memory.FileGlob) > 0 {
 		step.SetEnv("FILE_GLOB_FILTER", actions.Literal(strings.Join(memory.FileGlob, " ")))
 	}
@@ -186,7 +185,7 @@ func repoMemorySteps(config *RepoMemoryConfig, tokens *appTokenOrigins, job stri
 		clone.SetEnv("BRANCH_NAME", actions.Literal(memory.BranchName))
 		clone.SetEnv("TARGET_REPO", actions.Literal(repoMemoryTargetRepo(memory, PermissionRead)))
 		clone.SetEnv("MEMORY_DIR", actions.Literal(constants.TmpRepoMemoryDir+memory.ID))
-		clone.SetEnv("CREATE_ORPHAN", actions.Literal(fmt.Sprint(memory.CreateOrphan)))
+		clone.SetEnv("CREATE_ORPHAN", actions.Literal(strconv.FormatBool(memory.CreateOrphan)))
 		steps = append(steps, clone)
 	}
 	return steps

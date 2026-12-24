@@ -206,9 +206,9 @@ func buildSinglePushRepoMemoryStep(refs actionrefs.References, memory RepoMemory
 	if memory.Wiki || (memory.GitHubAppForWrite() != nil && memory.TargetRepo != "") {
 		step.SetEnv("REPO_MEMORY_ALLOWED_REPOS", actions.Literal(targetRepo))
 	}
-	step.SetEnv("MAX_FILE_SIZE", actions.Literal(fmt.Sprint(memory.MaxFileSize)))
-	step.SetEnv("MAX_FILE_COUNT", actions.Literal(fmt.Sprint(memory.MaxFileCount)))
-	step.SetEnv("MAX_PATCH_SIZE", actions.Literal(fmt.Sprint(memory.MaxPatchSize)))
+	step.SetEnv("MAX_FILE_SIZE", actions.Literal(strconv.Itoa(memory.MaxFileSize)))
+	step.SetEnv("MAX_FILE_COUNT", actions.Literal(strconv.Itoa(memory.MaxFileCount)))
+	step.SetEnv("MAX_PATCH_SIZE", actions.Literal(strconv.Itoa(memory.MaxPatchSize)))
 	setRepoMemoryFilters(&step, memory)
 	if memory.FormatJSON {
 		step.SetEnv("FORMAT_JSON", actions.Literal("true"))
