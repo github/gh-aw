@@ -5,772 +5,413 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+	"github.com/goccy/go-yaml/token"
 )
 
-func writeMaintenanceConditionalActionsCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
-	workflowyaml.WriteConditionalActionsCheckoutStep(b, opts.actionMode, opts.resolver)
+type jobEntry struct{ key, value string }
+
+type maintenanceJob struct {
+	id, name, needs, condition, runner string
+	timeout                            int
+	concurrency                        string
+	reason                             string
+	permissions, outputs               []jobEntry
+	// A group keeps adjacent steps together without an intervening blank line.
+	groups [][]actions.Step
 }
 
-func writeMaintenanceAdminPermissionsStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, id string) {
-	b.WriteString("      - name: Check admin/maintainer permissions\n")
-	if id != "" {
-		b.WriteString("        id: " + id + "\n")
-	}
-	b.WriteString(`        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/check_team_member.cjs');
-            await main();
-
-`)
+func (j *maintenanceJob) add(steps ...actions.Step) {
+	j.groups = append(j.groups, steps)
 }
 
-func quoteYAMLActionPin(actionPin string) (string, error) {
-	if err := actionrefs.ValidateYAMLActionPin(actionPin); err != nil {
-		return "", err
+func (j maintenanceJob) write(b *strings.Builder) error {
+	if !strings.HasPrefix(j.id, "close-expired-") {
+		b.WriteByte('\n')
 	}
-	actionRef, version, hasVersion := strings.Cut(actionPin, " # ")
-	quotedActionRef := "'" + strings.ReplaceAll(actionRef, "'", "''") + "'"
-	if hasVersion {
-		return quotedActionRef + " # " + version, nil
+	fmt.Fprintf(b, "  %s:\n", j.id)
+	field := func(key, value string) {
+		fmt.Fprintf(b, "    %s: %s\n", key, value)
 	}
-	return quotedActionRef, nil
+	entries := func(key string, values []jobEntry) {
+		fmt.Fprintf(b, "    %s:\n", key)
+		for _, entry := range values {
+			fmt.Fprintf(b, "      %s: %s\n", entry.key, entry.value)
+		}
+	}
+	field("name", j.name)
+	if j.needs != "" {
+		field("needs", j.needs)
+	}
+	field("if", "${{ "+j.condition+" }}")
+	field("runs-on", j.runner)
+	if j.timeout != 0 {
+		field("timeout-minutes", strconv.Itoa(j.timeout))
+	}
+	if j.concurrency != "" {
+		entries("concurrency", []jobEntry{{"group", j.concurrency}, {"cancel-in-progress", "true"}})
+	}
+	if j.reason != "" {
+		fmt.Fprintf(b, "    # %s\n", j.reason)
+	}
+	entries("permissions", j.permissions)
+	if len(j.outputs) > 0 {
+		entries("outputs", j.outputs)
+	}
+	entries("steps", nil)
+	for i, group := range j.groups {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		for _, step := range group {
+			fields, err := actions.LowerStep(step, actions.JobID(j.id), &actions.Workflow{})
+			if err != nil {
+				return fmt.Errorf("%s: %w", j.id, err)
+			}
+			text, err := actions.RenderStep(step, fields)
+			if err != nil {
+				return fmt.Errorf("%s: %w", j.id, err)
+			}
+			b.WriteString(text)
+		}
+	}
+	return nil
 }
 
-func writeMaintenanceCloseExpiredJobYAML(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef, jobName, permissionLine, stepName, scriptName string) {
-	b.WriteString(`  ` + jobName + `:
-    name: ` + stepName + `
-    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Closing expired resources requires write access to this resource type only.
-    permissions:
-      ` + permissionLine + `
-    steps:
-`)
-	writeMaintenanceConditionalActionsCheckoutStep(b, opts)
-	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
-	b.WriteString(`      - name: ` + stepName + `
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        with:
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/` + scriptName + `.cjs');
-            await main();
-`)
+func maintenanceScalar(value string) string {
+	_, numberErr := strconv.ParseFloat(value, 64)
+	if numberErr == nil || token.IsNeedQuoted(value) || strings.ContainsAny(value, "\r\n\t\u0085\u2028\u2029") || strings.HasPrefix(value, "? ") || value == "?" {
+		return strconv.Quote(value)
+	}
+	return value
 }
 
-func buildMaintenanceCloseExpiredJobs(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("close-expired-entities") {
-		return ""
+func maintenanceRunner(labels repoconfig.RunsOnValue, fallback string) string {
+	if len(labels) > 1 {
+		return workflowyaml.FormatRunsOn(labels, fallback)
 	}
-	var b strings.Builder
-	writeMaintenanceCloseExpiredJobYAML(&b, opts, setupActionRef, "close-expired-discussions", "discussions: write", "Close expired discussions", "close_expired_discussions")
-	writeMaintenanceCloseExpiredJobYAML(&b, opts, setupActionRef, "close-expired-issues", "issues: write", "Close expired issues", "close_expired_issues")
-	writeMaintenanceCloseExpiredJobYAML(&b, opts, setupActionRef, "close-expired-pull-requests", "pull-requests: write", "Close expired pull requests", "close_expired_pull_requests")
-	return b.String()
+	return maintenanceScalar(workflowyaml.FormatRunsOn(labels, fallback))
 }
 
-func buildMaintenanceCleanupStaleSteeringIssuesJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("cleanup-stale-steering-issues") {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString(`
-  cleanup-stale-steering-issues:
-    name: Cleanup stale steering issues
-    if: ${{ ` + conditions.RenderCondition(conditions.BuildAnd(
-		workflowyaml.NotForkCondition(),
-		conditions.BuildEventTypeEquals("schedule"),
-	)) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Reading workflow runs and closing issues requires these permissions.
-    permissions:
-      actions: read
-      issues: write
-`)
-	if opts.actionMode == actionrefs.ActionModeDev || opts.actionMode == actionrefs.ActionModeScript {
-		b.WriteString("      contents: read\n")
-	}
-	b.WriteString("    steps:\n")
-	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	b.WriteString(`      - name: Close stale steering issues
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        with:
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/cleanup_stale_steering_issues.cjs');
-            await main();
-`)
-	return b.String()
+type maintenanceSteps struct {
+	resolver actionpins.SHAResolver
+	mode     actionrefs.ActionMode
+	setup    actions.ActionStep
+	cli      func() []actions.Step
+	ghes     bool
 }
 
-func buildMaintenanceCleanupCacheJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("cleanup-cache-memory") {
-		return ""
+func (s maintenanceSteps) pin(repo string) string {
+	if s.ghes {
+		if ref, ok := actionpins.ResolveGHESActionPin(repo); ok {
+			return ref
+		}
 	}
-	var b strings.Builder
-	b.WriteString(`
-  cleanup-cache-memory:
-    name: Cleanup cache memory
-    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnlyOrOperation("clean_cache_memories")) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Removing obsolete Actions caches requires actions: write.
-    permissions:
-      actions: write
-    steps:
-`)
-	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	b.WriteString(`      - name: Cleanup outdated cache-memory entries
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        with:
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/cleanup_cache_memory.cjs');
-            await main();
-`)
-	return b.String()
+	return actionrefs.CachedPin(repo, s.resolver)
 }
 
-func buildMaintenanceRunOperationJob(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("run_operation") {
-		return ""
+func (s maintenanceSteps) setupJob(j *maintenanceJob) {
+	if s.mode == actionrefs.ActionModeDev || s.mode == actionrefs.ActionModeScript {
+		j.add(workflowyaml.ActionsFolderCheckoutStep(s.resolver))
 	}
-	var b strings.Builder
-	b.WriteString(`
-  run_operation:
-    name: Run maintenance operation
-    if: ${{ ` + conditions.RenderCondition(buildRunOperationCondition(maintenanceRunOperationExclusions(opts)...)) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Updates, upgrades, and workflow enable/disable operations need repository write access.
-    permissions:
-      actions: write
-      contents: write
-      pull-requests: write
-    outputs:
-      operation: ${{ steps.record.outputs.operation }}
-    steps:
-`)
-	workflowyaml.WriteRepositoryCheckoutStep(&b, opts.resolver)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "")
-	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
-	b.WriteString(`      - name: Run operation
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_OPERATION: ${{ inputs.operation }}
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(opts.actionMode) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/run_operation_update_upgrade.cjs');
-            await main();
-
-      - name: Record outputs
-        id: record
-        env:
-          GH_AW_OPERATION: ${{ inputs.operation }}
-        run: echo "operation=$GH_AW_OPERATION" >> "$GITHUB_OUTPUT"
-`)
-	return b.String()
+	j.add(s.setup)
 }
 
-// maintenanceRunOperationExclusions lists operations handled by dedicated jobs rather than run_operation.
-func maintenanceRunOperationExclusions(opts buildMaintenanceWorkflowYAMLOptions) []string {
-	excluded := []string{"safe_outputs", "create_labels", "activity_report", "close_agentic_workflows_issues", "clean_cache_memories", "update_pull_request_branches", "validate", "forecast"}
+const maintenanceToken = "${{ secrets.GITHUB_TOKEN }}"
+
+func (s maintenanceSteps) script(name, module, token string) actions.ActionStep {
+	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/github-script", s.resolver)}
+	step.Name = name
+	if token != "" {
+		step.SetWith("github-token", actions.Literal(token))
+	}
+	body := workflowyaml.GitHubScriptSetupBody(false) +
+		"const { main } = require('" + constants.GhAwRootDir + "/actions/" + module + ".cjs');\nawait main();\n"
+	step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(body)))
+	return step
+}
+
+func (s maintenanceSteps) admin(id actions.StepID) actions.ActionStep {
+	step := s.script("Check admin/maintainer permissions", "check_team_member", maintenanceToken)
+	step.ID = id
+	return step
+}
+
+func (s maintenanceSteps) setupCLI(j *maintenanceJob) {
+	j.add(workflowyaml.RepositoryCheckoutStep(s.resolver))
+	j.add(s.setup)
+	j.add(s.admin(""))
+	for _, step := range s.cli() {
+		j.add(step)
+	}
+}
+
+func recordOutput(key string) actions.RunStep {
+	env := "GH_AW_" + strings.ToUpper(key)
+	step := actions.RunStep{Run: `echo "` + key + `=$` + env + `" >> "$GITHUB_OUTPUT"`}
+	step.Name, step.ID = "Record outputs", "record"
+	step.SetEnv(env, actions.Literal("${{ inputs."+key+" }}"))
+	return step
+}
+
+func maintenanceJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupRef string) ([]maintenanceJob, error) {
+	s := maintenanceSteps{
+		resolver: opts.resolver, mode: opts.actionMode, ghes: opts.ghes,
+		setup: workflowyaml.SetupScriptsStep(setupRef),
+		cli: sync.OnceValue(func() []actions.Step {
+			return installCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver)
+		}),
+	}
+	runner := maintenanceRunner(opts.configuredRunsOn, opts.runsOnValue)
+	disabled := opts.maintenanceConfig.IsJobDisabled
+	var jobs []maintenanceJob
+	scheduled := conditions.RenderCondition(buildNotForkAndScheduleOnly())
+	if !disabled("close-expired-entities") {
+		for _, resource := range []string{"discussions", "issues", "pull-requests"} {
+			name := "Close expired " + strings.ReplaceAll(resource, "-", " ")
+			j := maintenanceJob{id: "close-expired-" + resource, name: name, condition: scheduled, runner: runner,
+				reason:      "Closing expired resources requires write access to this resource type only.",
+				permissions: []jobEntry{{resource, "write"}}}
+			s.setupJob(&j)
+			j.add(s.script(name, strings.ReplaceAll(j.id, "-", "_"), ""))
+			jobs = append(jobs, j)
+		}
+	}
+	if opts.hasSteering && !disabled("cleanup-stale-steering-issues") {
+		j := maintenanceJob{id: "cleanup-stale-steering-issues", name: "Cleanup stale steering issues", runner: runner,
+			condition:   conditions.RenderCondition(conditions.BuildAnd(workflowyaml.NotForkCondition(), conditions.BuildEventTypeEquals("schedule"))),
+			reason:      "Reading workflow runs and closing issues requires these permissions.",
+			permissions: []jobEntry{{"actions", "read"}, {"issues", "write"}}}
+		if s.mode == actionrefs.ActionModeDev || s.mode == actionrefs.ActionModeScript {
+			j.permissions = append(j.permissions, jobEntry{"contents", "read"})
+		}
+		s.setupJob(&j)
+		j.add(s.script("Close stale steering issues", "cleanup_stale_steering_issues", ""))
+		jobs = append(jobs, j)
+	}
+	if opts.hasCacheMemory && !disabled("cleanup-cache-memory") {
+		j := maintenanceJob{id: "cleanup-cache-memory", name: "Cleanup cache memory", runner: runner,
+			condition: conditions.RenderCondition(buildNotForkAndScheduleOnlyOrOperation("clean_cache_memories")),
+			reason:    "Removing obsolete Actions caches requires actions: write.", permissions: []jobEntry{{"actions", "write"}}}
+		s.setupJob(&j)
+		j.add(s.script("Cleanup outdated cache-memory entries", "cleanup_cache_memory", ""))
+		jobs = append(jobs, j)
+	}
+	jobs = append(jobs, s.operationJobs(runner, maintenanceRunner(opts.configuredRunsOn, "ubuntu-latest"), len(opts.compactionLedgers) > 0, disabled)...)
+	if !opts.disableLabelTrigger {
+		jobs = append(jobs, s.labelJobs(runner, disabled)...)
+	}
+	if s.mode == actionrefs.ActionModeDev {
+		jobs = append(jobs, s.compileJob(runner, opts.compileGitHubToken), s.secretJob(runner, opts.copilotOrgBilling))
+	}
 	if len(opts.compactionLedgers) > 0 {
+		ledger, err := s.ledgerJobs(runner, opts.compactionLedgers)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, ledger...)
+	}
+	if opts.hasWorkQueue {
+		jobs = append(jobs, s.workQueueJob(runner, opts.workQueuePolicy))
+	}
+	return jobs, nil
+}
+
+var replayPermissions = []jobEntry{{"actions", "read"}, {"contents", "write"}, {"discussions", "write"}, {"issues", "write"}, {"pull-requests", "write"}}
+
+func (s maintenanceSteps) replay(name, module string) actions.ActionStep {
+	step := s.script(name, module, maintenanceToken)
+	step.SetEnv("GH_AW_JOB_CHECK_RUN_ID", actions.Literal("${{ job.check_run_id }}"))
+	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal("agentics-maintenance"))
+	step.SetEnv("GH_TOKEN", actions.Literal(maintenanceToken))
+	return step
+}
+
+func (s maintenanceSteps) runOperation(runner string, hasLedgers bool) maintenanceJob {
+	excluded := []string{"safe_outputs", "create_labels", "activity_report", "close_agentic_workflows_issues", "clean_cache_memories", "update_pull_request_branches", "validate", "forecast"}
+	if hasLedgers {
 		excluded = append(excluded, maintenanceCompactLedgerOperation)
 	}
-	return excluded
+	j := maintenanceJob{id: "run_operation", name: "Run maintenance operation", runner: runner,
+		condition:   conditions.RenderCondition(buildRunOperationCondition(excluded...)),
+		reason:      "Updates, upgrades, and workflow enable/disable operations need repository write access.",
+		permissions: []jobEntry{{"actions", "write"}, {"contents", "write"}, {"pull-requests", "write"}},
+		outputs:     []jobEntry{{"operation", "${{ steps.record.outputs.operation }}"}}}
+	s.setupCLI(&j)
+	step := s.script("Run operation", "run_operation_update_upgrade", maintenanceToken)
+	step.SetEnv("GH_TOKEN", actions.Literal(maintenanceToken))
+	step.SetEnv("GH_AW_OPERATION", actions.Literal("${{ inputs.operation }}"))
+	step.SetEnv("GH_AW_CMD_PREFIX", actions.Literal(getCLICmdPrefix(s.mode)))
+	j.add(step)
+	j.add(recordOutput("operation"))
+	return j
 }
 
-func buildMaintenanceUpdatePRBranchesJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("update_pull_request_branches") {
-		return ""
+func (s maintenanceSteps) replayJob(runner string) maintenanceJob {
+	j := maintenanceJob{id: "apply_safe_outputs", name: "Apply safe outputs", runner: runner, condition: conditions.RenderCondition(buildDispatchOperationCondition("safe_outputs")),
+		reason: "Replay can create or update any supported safe-output resource.", permissions: replayPermissions,
+		outputs: []jobEntry{{"run_url", "${{ steps.record.outputs.run_url }}"}}}
+	j.add(workflowyaml.ActionsFolderCheckoutStep(s.resolver))
+	j.add(s.setup)
+	j.add(s.admin(""))
+	step := s.replay("Apply Safe Outputs", "apply_safe_outputs_replay")
+	step.SetEnv("GH_AW_RUN_URL", actions.Literal("${{ inputs.run_url }}"))
+	j.add(step)
+	j.add(recordOutput("run_url"))
+	return j
+}
+
+func (s maintenanceSteps) operationJobs(runner, validationRunner string, hasLedgers bool, disabled func(string) bool) []maintenanceJob {
+	var jobs []maintenanceJob
+	prefix := actions.Literal(getCLICmdPrefix(s.mode))
+	dispatch := func(operation string) string {
+		return conditions.RenderCondition(buildDispatchOperationCondition(operation))
 	}
-	var b strings.Builder
-	b.WriteString(`
-  update_pull_request_branches:
-    name: Update pull request branches
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("update_pull_request_branches")) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Branch updates may write commits and update pull requests.
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-`)
-	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "")
-	b.WriteString(`      - name: Update pull request branches
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/update_pull_request_branches.cjs');
-            await main();
-`)
-	return b.String()
-}
-
-func buildMaintenanceApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("apply_safe_outputs") {
-		return ""
+	if !disabled("run_operation") {
+		jobs = append(jobs, s.runOperation(runner, hasLedgers))
 	}
-	var b strings.Builder
-	b.WriteString(`
-  apply_safe_outputs:
-    name: Apply safe outputs
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("safe_outputs")) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Replay can create or update any supported safe-output resource.
-    permissions:
-      actions: read
-      contents: write
-      discussions: write
-      issues: write
-      pull-requests: write
-    outputs:
-      run_url: ${{ steps.record.outputs.run_url }}
-    steps:
-`)
-	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "")
-	b.WriteString(`      - name: Apply Safe Outputs
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_RUN_URL: ${{ inputs.run_url }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/apply_safe_outputs_replay.cjs');
-            await main();
-
-      - name: Record outputs
-        id: record
-        env:
-          GH_AW_RUN_URL: ${{ inputs.run_url }}
-        run: echo "run_url=$GH_AW_RUN_URL" >> "$GITHUB_OUTPUT"
-`)
-	return b.String()
-}
-
-func buildMaintenanceCreateLabelsJob(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("create_labels") {
-		return ""
+	if !disabled("update_pull_request_branches") {
+		j := maintenanceJob{id: "update_pull_request_branches", name: "Update pull request branches", runner: runner,
+			condition: dispatch("update_pull_request_branches"), reason: "Branch updates may write commits and update pull requests.",
+			permissions: []jobEntry{{"contents", "write"}, {"pull-requests", "write"}}}
+		s.setupJob(&j)
+		j.add(s.admin(""))
+		step := s.script(j.name, j.id, maintenanceToken)
+		step.SetEnv("GH_TOKEN", actions.Literal(maintenanceToken))
+		j.add(step)
+		jobs = append(jobs, j)
 	}
-	var b strings.Builder
-	b.WriteString(`
-  create_labels:
-    name: Create labels
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("create_labels")) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Creating repository labels uses the issues API.
-    permissions:
-      contents: read
-      issues: write
-    steps:
-`)
-	workflowyaml.WriteRepositoryCheckoutStep(&b, opts.resolver)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "")
-	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
-	b.WriteString(`      - name: Create missing labels
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(opts.actionMode) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/create_labels.cjs');
-            await main();
-`)
-	return b.String()
-}
-
-func writeMaintenanceIssueReportJobPrefix(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef, jobName, operation string, timeoutMinutes int) {
-	b.WriteString(`
-  ` + jobName + `:
-    name: ` + strings.ReplaceAll(jobName, "_", " ") + `
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition(operation)) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    timeout-minutes: ` + strconv.Itoa(timeoutMinutes) + `
-    # Read workflow logs and create the resulting report issue.
-    permissions:
-      actions: read
-      contents: read
-      issues: write
-    steps:
-`)
-	workflowyaml.WriteRepositoryCheckoutStep(b, opts.resolver)
-	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(b, opts, "")
-}
-
-func buildMaintenanceActivityReportJob(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("activity_report") {
-		return ""
+	if !disabled("apply_safe_outputs") {
+		jobs = append(jobs, s.replayJob(runner))
 	}
-	var b strings.Builder
-	writeMaintenanceIssueReportJobPrefix(&b, opts, setupActionRef, "activity_report", "activity_report", 120)
-	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
-	b.WriteString(buildMaintenanceActivityReportCacheAndDownloadSteps(opts))
-	b.WriteString(buildMaintenanceActivityReportIssueStep(opts.resolver))
-	return b.String()
-}
-
-// buildMaintenanceActivityReportCacheAndDownloadSteps returns the cache-restore, download, and cache-save steps.
-func buildMaintenanceActivityReportCacheAndDownloadSteps(opts buildMaintenanceWorkflowYAMLOptions) string {
-	return `      - name: Restore activity report logs cache
-        id: activity_report_logs_cache
-        uses: ` + opts.actionPin("actions/cache/restore") + `
-        with:
-          path: ./.cache/gh-aw/activity-report-logs
-          key: ${{ runner.os }}-activity-report-logs-${{ github.repository }}-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            ${{ runner.os }}-activity-report-logs-${{ github.repository }}-
-            ${{ runner.os }}-activity-report-logs-
-      - name: Download activity report logs
-        timeout-minutes: 20
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(opts.actionMode) + `
-        run: |
-          ${GH_AW_CMD_PREFIX} logs \
-            --repo "$GITHUB_REPOSITORY" \
-            --start-date -1w \
-            --count 500 \
-            --output ./.cache/gh-aw/activity-report-logs \
-            --format markdown \
-            --report-file ./.cache/gh-aw/activity-report-logs/report.md
-
-` + activityReportSaveCacheStep(opts.resolver) + `
-`
-}
-
-// buildMaintenanceActivityReportIssueStep returns the "Generate activity report issue" step.
-func buildMaintenanceActivityReportIssueStep(resolver actionpins.SHAResolver) string {
-	return `      - name: Generate activity report issue
-        uses: ` + actionrefs.CachedPin("actions/github-script", resolver) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-` + activityReportReadScript + `            const repoSlug = context.repo.owner + '/' + context.repo.repo;
-` + activityReportBodyScript + `            const createdIssue = await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: '[aw] agentic status report',
-              body,
-              labels: [process.env.GH_AW_ISSUE_LABEL || 'agentic-workflows'],
-            });
-            core.info('Created issue #' + createdIssue.data.number + ': ' + createdIssue.data.html_url);
-`
-}
-
-func buildMaintenanceForecastReportJob(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("forecast_report") {
-		return ""
+	if !disabled("create_labels") {
+		j := maintenanceJob{id: "create_labels", name: "Create labels", runner: runner, condition: dispatch("create_labels"),
+			reason: "Creating repository labels uses the issues API.", permissions: []jobEntry{{"contents", "read"}, {"issues", "write"}}}
+		s.setupCLI(&j)
+		step := s.script("Create missing labels", "create_labels", maintenanceToken)
+		step.SetEnv("GH_AW_CMD_PREFIX", prefix)
+		j.add(step)
+		jobs = append(jobs, j)
 	}
-	var b strings.Builder
-	writeMaintenanceIssueReportJobPrefix(&b, opts, setupActionRef, "forecast_report", "forecast", 60)
-	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
-	b.WriteString(buildMaintenanceForecastRunSteps(opts))
-	b.WriteString(buildMaintenanceForecastIssueStep(opts.resolver))
-	return b.String()
+	if !disabled("activity_report") {
+		jobs = append(jobs, s.reportJob(runner, "activity_report", "activity_report", 120))
+	}
+	if !disabled("forecast_report") {
+		jobs = append(jobs, s.reportJob(runner, "forecast_report", "forecast", 60))
+	}
+	if !disabled("close_agentic_workflows_issues") {
+		j := maintenanceJob{id: "close_agentic_workflows_issues", name: "Close agentic workflows issues", runner: runner,
+			condition: dispatch("close_agentic_workflows_issues"), reason: "Closing no-repro issues requires issues: write.",
+			permissions: []jobEntry{{"issues", "write"}}}
+		s.setupJob(&j)
+		j.add(s.admin(""))
+		j.add(s.script("Close no-repro agentic-workflows issues", j.id, maintenanceToken))
+		jobs = append(jobs, j)
+	}
+	if !disabled("validate_workflows") {
+		j := maintenanceJob{id: "validate_workflows", name: "Validate workflows", runner: validationRunner, condition: dispatch("validate"),
+			reason: "Read workflow sources and file issues for validation findings.", permissions: []jobEntry{{"contents", "read"}, {"issues", "write"}}}
+		s.setupCLI(&j)
+		step := s.script("Validate workflows and file issue on findings", "run_validate_workflows", maintenanceToken)
+		step.SetEnv("GH_AW_CMD_PREFIX", prefix)
+		j.add(step)
+		jobs = append(jobs, j)
+	}
+	return jobs
 }
 
-// buildMaintenanceForecastRunSteps returns the cache-restore, run, debug, and cache-save steps.
-func buildMaintenanceForecastRunSteps(opts buildMaintenanceWorkflowYAMLOptions) string {
-	return `      - name: Restore forecast report logs cache
-        id: forecast_report_logs_cache
-        uses: ` + opts.actionPin("actions/cache/restore") + `
-        with:
-          path: ./.github/aw/logs
-          key: ${{ runner.os }}-forecast-report-logs-${{ github.repository }}-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            ${{ runner.os }}-forecast-report-logs-${{ github.repository }}-
-            ${{ runner.os }}-forecast-report-logs-
-
-      - name: Generate forecast report
-        id: generate_forecast_report
-        timeout-minutes: 30
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(opts.actionMode) + `
-        run: |
-          mkdir -p ./.cache/gh-aw/forecast
-          set +e
-          ${GH_AW_CMD_PREFIX} forecast --repo "$GITHUB_REPOSITORY" --timeout 30 --verbose --json > ./.cache/gh-aw/forecast/report.json
-          forecast_exit_code=$?
-          set -e
-          if [ "${forecast_exit_code}" -eq 124 ]; then
-            echo '{"outcome":"timeout","message":"Forecast computation timed out after 30 minutes."}' > ./.cache/gh-aw/forecast/error.json
-            echo "::error::Forecast computation timed out after 30 minutes."
-            exit 1
-          fi
-          if [ "${forecast_exit_code}" -ne 0 ]; then
-            echo '{"outcome":"error","message":"Forecast computation failed before producing a report."}' > ./.cache/gh-aw/forecast/error.json
-            echo "::error::Forecast computation failed with exit code ${forecast_exit_code}."
-            exit 1
-          fi
-
-      - name: Debug forecast logs folder
-        if: ${{ always() }}
-        shell: bash
-        run: |
-          if [ ! -d ./.github/aw/logs ]; then
-            echo "Logs directory not found: ./.github/aw/logs"
-            exit 0
-          fi
-          echo "Files under ./.github/aw/logs:"
-          find ./.github/aw/logs -type f | sort
-
-      - name: Save forecast report logs cache
-        if: ${{ always() }}
-        uses: ` + opts.actionPin("actions/cache/save") + `
-        with:
-          path: ./.github/aw/logs
-          key: ${{ runner.os }}-forecast-report-logs-${{ github.repository }}-${{ github.ref_name }}-${{ github.run_id }}
-
-`
+func (s maintenanceSteps) labelJobs(runner string, disabled func(string) bool) []maintenanceJob {
+	var jobs []maintenanceJob
+	add := func(j maintenanceJob, step actions.ActionStep) {
+		j.runner = runner
+		j.add(workflowyaml.ActionsFolderCheckoutStep(s.resolver))
+		j.add(s.setup)
+		j.add(s.admin("check_permissions"))
+		step.If = actions.Context("steps.check_permissions.outcome == 'success'")
+		j.add(step)
+		jobs = append(jobs, j)
+	}
+	if !disabled("label_disable_agentic_workflow") {
+		add(maintenanceJob{id: "label_disable_agentic_workflow", name: "Disable agentic workflow by label",
+			condition:   conditions.RenderCondition(buildLabeledDisableCondition()),
+			reason:      "Label requests disable workflow runs and update the requesting issue.",
+			permissions: []jobEntry{{"actions", "write"}, {"contents", "read"}, {"issues", "write"}}},
+			s.script("Disable agentic workflow", "disable_agentic_workflow", maintenanceToken))
+	}
+	if !disabled("label_apply_safe_outputs") {
+		add(maintenanceJob{id: "label_apply_safe_outputs", name: "Apply safe outputs by label",
+			condition: conditions.RenderCondition(buildLabeledApplySafeOutputsCondition()),
+			reason:    "Applying safe outputs can update each supported repository resource.", permissions: replayPermissions},
+			s.replay("Apply safe outputs from referenced run", "label_apply_safe_outputs"))
+	}
+	return jobs
 }
 
-// buildMaintenanceForecastIssueStep returns the "Generate forecast issue" step.
-func buildMaintenanceForecastIssueStep(resolver actionpins.SHAResolver) string {
-	return `      - name: Generate forecast issue
-        if: ${{ always() }}
-        uses: ` + actionrefs.CachedPin("actions/github-script", resolver) + `
-        env:
-          FORECAST_STEP_OUTCOME: ${{ steps.generate_forecast_report.outcome }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/create_forecast_issue.cjs');
-            await main();
-`
+func (s maintenanceSteps) compileJob(runner, token string) maintenanceJob {
+	j := maintenanceJob{id: "compile-workflows", name: "Compile workflows", runner: runner,
+		condition:   conditions.RenderCondition(buildNotForkAndScheduled()),
+		concurrency: "${{ github.workflow }}-compile-workflows-${{ github.repository }}",
+		reason:      "Detect drift by reading sources and open a tracking issue when necessary.",
+		permissions: []jobEntry{{"contents", "read"}, {"issues", "write"}}}
+	checkout := workflowyaml.RepositoryCheckoutStep(s.resolver)
+	checkout.Uses = s.pin("actions/checkout")
+	j.add(checkout)
+	for _, step := range s.cli() {
+		j.add(step)
+	}
+	prefix := getCLICmdPrefix(s.mode)
+	j.add(actions.RunStep{StepOptions: actions.StepOptions{Name: "Pre-compile validation"}, Run: prefix + " compile --validate --no-emit --verbose\necho \"✓ Pre-compile validation passed\"\n"})
+	j.add(actions.RunStep{StepOptions: actions.StepOptions{Name: "Compile workflows"}, Run: prefix + " compile --validate --verbose\necho \"✓ All workflows compiled successfully\"\n"})
+	j.add(s.setup)
+	input := ""
+	if token != "" {
+		input = "${{ env.GH_AW_MAINTENANCE_GITHUB_TOKEN }}"
+	}
+	check := s.script("Check for out-of-sync workflows and create issue or pull request if needed", "check_workflow_recompile_needed", input)
+	if token != "" {
+		check.SetEnv("GH_AW_MAINTENANCE_GITHUB_TOKEN", actions.Literal(token))
+	}
+	j.add(check)
+	return j
 }
 
-func buildMaintenanceCloseIssuesJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("close_agentic_workflows_issues") {
-		return ""
+func (s maintenanceSteps) secretJob(runner string, orgBilling bool) maintenanceJob {
+	j := maintenanceJob{id: "secret-validation", name: "Validate secrets", runner: runner,
+		condition:   conditions.RenderCondition(buildNotForkAndScheduleOnly()),
+		reason:      "Read repository scripts to check configured integration secrets without write access.",
+		permissions: []jobEntry{{"contents", "read"}}}
+	j.add(workflowyaml.ActionsFolderCheckoutStep(s.resolver))
+	node := actions.ActionStep{Uses: actionrefs.CachedPin("actions/setup-node", s.resolver)}
+	node.Name = "Setup Node.js"
+	node.SetWith("node-version", actions.Literal("22"))
+	j.add(node)
+	j.add(s.setup)
+	check := s.script("Validate Secrets", "validate_secrets", "")
+	check.Before = map[string]string{"env.GH_AW_GITHUB_TOKEN": "GitHub tokens", "env.ANTHROPIC_API_KEY": "AI Engine API keys", "env.NOTION_API_TOKEN": "Integration tokens"}
+	for _, key := range []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "GH_AW_PROJECT_GITHUB_TOKEN", "GH_AW_COPILOT_TOKEN"} {
+		check.SetEnv(key, actions.Secret(key))
 	}
-	var b strings.Builder
-	b.WriteString(`
-  close_agentic_workflows_issues:
-    name: Close agentic workflows issues
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("close_agentic_workflows_issues")) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Closing no-repro issues requires issues: write.
-    permissions:
-      issues: write
-    steps:
-`)
-	writeMaintenanceConditionalActionsCheckoutStep(&b, opts)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "")
-	b.WriteString(`      - name: Close no-repro agentic-workflows issues
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/close_agentic_workflows_issues.cjs');
-            await main();
-`)
-	return b.String()
-}
-
-func buildMaintenanceValidateWorkflowsJob(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.maintenanceConfig.IsJobDisabled("validate_workflows") {
-		return ""
+	if orgBilling {
+		check.SetEnv("GH_AW_COPILOT_ORG_BILLING", actions.Literal("true"))
 	}
-	var b strings.Builder
-	b.WriteString(`
-  validate_workflows:
-    name: Validate workflows
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("validate")) + ` }}
-    runs-on: ` + workflowyaml.FormatRunsOn(opts.configuredRunsOn, "ubuntu-latest") + `
-    # Read workflow sources and file issues for validation findings.
-    permissions:
-      contents: read
-      issues: write
-    steps:
-`)
-	workflowyaml.WriteRepositoryCheckoutStep(&b, opts.resolver)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "")
-	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
-	b.WriteString(`      - name: Validate workflows and file issue on findings
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(opts.actionMode) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/run_validate_workflows.cjs');
-            await main();
-`)
-	return b.String()
-}
-
-func buildMaintenanceLabelDisableJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) (string, error) {
-	actionPin, err := quoteYAMLActionPin(actionrefs.CachedPin("actions/github-script", opts.resolver))
-	if err != nil {
-		return "", fmt.Errorf("label_disable_agentic_workflow: %w", err)
+	for _, key := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "BRAVE_API_KEY", "NOTION_API_TOKEN"} {
+		check.SetEnv(key, actions.Secret(key))
 	}
-	var b strings.Builder
-	b.WriteString(`
-  label_disable_agentic_workflow:
-    name: Disable agentic workflow by label
-    if: ${{ ` + conditions.RenderCondition(buildLabeledDisableCondition()) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Label requests disable workflow runs and update the requesting issue.
-    permissions:
-      actions: write
-      contents: read
-      issues: write
-    steps:
-`)
-	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
-	b.WriteString(`      - name: Disable agentic workflow
-        if: ${{ steps.check_permissions.outcome == 'success' }}
-        uses: ` + actionPin + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/disable_agentic_workflow.cjs');
-            await main();
-`)
-	return b.String(), nil
-}
-
-func buildMaintenanceLabelApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) (string, error) {
-	actionPin, err := quoteYAMLActionPin(actionrefs.CachedPin("actions/github-script", opts.resolver))
-	if err != nil {
-		return "", fmt.Errorf("label_apply_safe_outputs: %w", err)
-	}
-	var b strings.Builder
-	b.WriteString(`
-  label_apply_safe_outputs:
-    name: Apply safe outputs by label
-    if: ${{ ` + conditions.RenderCondition(buildLabeledApplySafeOutputsCondition()) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Applying safe outputs can update each supported repository resource.
-    permissions:
-      actions: read
-      contents: write
-      discussions: write
-      issues: write
-      pull-requests: write
-    steps:
-`)
-	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
-	b.WriteString(`      - name: Apply safe outputs from referenced run
-        if: ${{ steps.check_permissions.outcome == 'success' }}
-        uses: ` + actionPin + `
-        env:
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/label_apply_safe_outputs.cjs');
-            await main();
-`)
-	return b.String(), nil
-}
-
-func buildMaintenanceLabelTriggeredJobs(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) (string, error) {
-	labelDisableJobEnabled := !opts.disableLabelTrigger && !opts.maintenanceConfig.IsJobDisabled("label_disable_agentic_workflow")
-	labelApplySafeOutputsJobEnabled := !opts.disableLabelTrigger && !opts.maintenanceConfig.IsJobDisabled("label_apply_safe_outputs")
-	if !labelDisableJobEnabled && !labelApplySafeOutputsJobEnabled {
-		return "", nil
-	}
-	var b strings.Builder
-	if labelDisableJobEnabled {
-		job, err := buildMaintenanceLabelDisableJob(opts, setupActionRef)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString(job)
-	}
-	if labelApplySafeOutputsJobEnabled {
-		job, err := buildMaintenanceLabelApplySafeOutputsJob(opts, setupActionRef)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString(job)
-	}
-	return b.String(), nil
-}
-
-func writeMaintenanceCompileWorkflowsTokenStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
-	b.WriteString(`      - name: Check for out-of-sync workflows and create issue or pull request if needed
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-`)
-	if opts.compileGitHubToken != "" {
-		b.WriteString("        env:\n")
-		fmt.Fprintf(b, "          GH_AW_MAINTENANCE_GITHUB_TOKEN: %q\n", opts.compileGitHubToken)
-	}
-	b.WriteString(`        with:
-`)
-	if opts.compileGitHubToken != "" {
-		b.WriteString(`          github-token: ${{ env.GH_AW_MAINTENANCE_GITHUB_TOKEN }}
-`)
-	}
-	b.WriteString(`          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/check_workflow_recompile_needed.cjs');
-            await main();
-`)
-}
-
-func buildMaintenanceCompileWorkflowsJob(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	var b strings.Builder
-	b.WriteString(`
-  compile-workflows:
-    name: Compile workflows
-    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduled()) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    concurrency:
-      group: ${{ github.workflow }}-compile-workflows-${{ github.repository }}
-      cancel-in-progress: true
-    # Detect drift by reading sources and open a tracking issue when necessary.
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - name: Checkout repository
-        uses: ` + opts.actionPin("actions/checkout") + `
-        with:
-          persist-credentials: false
-
-`)
-	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
-	b.WriteString(`      - name: Pre-compile validation
-        run: |
-          ` + getCLICmdPrefix(opts.actionMode) + ` compile --validate --no-emit --verbose
-          echo "✓ Pre-compile validation passed"
-
-      - name: Compile workflows
-        run: |
-          ` + getCLICmdPrefix(opts.actionMode) + ` compile --validate --verbose
-          echo "✓ All workflows compiled successfully"
-
-`)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	writeMaintenanceCompileWorkflowsTokenStep(&b, opts)
-	return b.String()
-}
-
-func buildMaintenanceSecretValidationJob(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	copilotOrgBillingLine := ""
-	if opts.copilotOrgBilling {
-		maintenanceWorkflowYAMLLog.Print("Copilot org billing mode detected: adding GH_AW_COPILOT_ORG_BILLING=true to secret-validation step")
-		copilotOrgBillingLine = `          GH_AW_COPILOT_ORG_BILLING: "true"
-`
-	}
-	var b strings.Builder
-	b.WriteString(`
-  secret-validation:
-    name: Validate secrets
-    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Read repository scripts to check configured integration secrets without write access.
-    permissions:
-      contents: read
-    steps:
-`)
-	workflowyaml.WriteActionsFolderCheckoutStep(&b, opts.resolver)
-	b.WriteString(`      - name: Setup Node.js
-        uses: ` + actionrefs.CachedPin("actions/setup-node", opts.resolver) + `
-        with:
-          node-version: '22'
-
-`)
-	workflowyaml.WriteSetupScriptsStep(&b, setupActionRef)
-	b.WriteString(`      - name: Validate Secrets
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          # GitHub tokens
-          GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
-          GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
-          GH_AW_PROJECT_GITHUB_TOKEN: ${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}
-          GH_AW_COPILOT_TOKEN: ${{ secrets.GH_AW_COPILOT_TOKEN }}
-` + copilotOrgBillingLine + `          # AI Engine API keys
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
-          # Integration tokens
-          NOTION_API_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
-        with:
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/validate_secrets.cjs');
-            await main();
-
-      - name: Upload secret validation report
-        if: always()
-        uses: ` + opts.actionPin("actions/upload-artifact") + `
-        with:
-          name: secret-validation-report
-          path: secret-validation-report.md
-          retention-days: 30
-          if-no-files-found: warn
-`)
-	return b.String()
-}
-
-func buildMaintenanceDevOnlyJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) string {
-	if opts.actionMode != actionrefs.ActionModeDev {
-		return ""
-	}
-	maintenanceWorkflowYAMLLog.Printf("Adding dev-only jobs: compile-workflows and secret-validation")
-	return buildMaintenanceCompileWorkflowsJob(ctx, opts, setupActionRef) + buildMaintenanceSecretValidationJob(opts, setupActionRef)
+	j.add(check)
+	upload := actions.ActionStep{Uses: s.pin("actions/upload-artifact")}
+	upload.Name, upload.If = "Upload secret validation report", actions.Context("always()")
+	upload.SetWith("name", actions.Literal("secret-validation-report"))
+	upload.SetWith("path", actions.Literal("secret-validation-report.md"))
+	upload.SetWith("retention-days", actions.Number(30))
+	upload.SetWith("if-no-files-found", actions.Literal("warn"))
+	j.add(upload)
+	return j
 }

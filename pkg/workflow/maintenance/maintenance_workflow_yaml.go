@@ -16,15 +16,6 @@ import (
 
 var maintenanceWorkflowYAMLLog = logger.New("workflow:maintenance_workflow_yaml")
 
-func (opts buildMaintenanceWorkflowYAMLOptions) actionPin(repo string) string {
-	if opts.ghes {
-		if ref, ok := actionpins.ResolveGHESActionPin(repo); ok {
-			return ref
-		}
-	}
-	return actionrefs.CachedPin(repo, opts.resolver)
-}
-
 type buildMaintenanceWorkflowYAMLOptions struct {
 	build               workflowyaml.Build
 	ghes                bool
@@ -73,43 +64,23 @@ func buildMaintenanceWorkflowYAML(
 	var yaml strings.Builder
 	yaml.WriteString(buildMaintenanceWorkflowHeaderYAML(opts))
 	yaml.WriteString(buildMaintenanceWorkflowTriggerYAML(opts, labelDisableJobEnabled, labelApplySafeOutputsJobEnabled, appliedRunURLDescription, appliedRunURLValue))
-	yaml.WriteString(buildMaintenanceCloseExpiredJobs(opts, setupActionRef))
-	if opts.hasSteering {
-		yaml.WriteString(buildMaintenanceCleanupStaleSteeringIssuesJob(opts, setupActionRef))
-	}
-	if opts.hasCacheMemory {
-		yaml.WriteString(buildMaintenanceCleanupCacheJob(opts, setupActionRef))
-	}
-	yaml.WriteString(buildMaintenanceRunOperationJob(ctx, opts, setupActionRef))
-	yaml.WriteString(buildMaintenanceUpdatePRBranchesJob(opts, setupActionRef))
-	yaml.WriteString(buildMaintenanceApplySafeOutputsJob(opts, setupActionRef))
-	yaml.WriteString(buildMaintenanceCreateLabelsJob(ctx, opts, setupActionRef))
-	yaml.WriteString(buildMaintenanceActivityReportJob(ctx, opts, setupActionRef))
-	yaml.WriteString(buildMaintenanceForecastReportJob(ctx, opts, setupActionRef))
-	yaml.WriteString(buildMaintenanceCloseIssuesJob(opts, setupActionRef))
-	yaml.WriteString(buildMaintenanceValidateWorkflowsJob(ctx, opts, setupActionRef))
-	labelJobs, err := buildMaintenanceLabelTriggeredJobs(opts, setupActionRef)
+	jobs, err := maintenanceJobs(ctx, opts, setupActionRef)
 	if err != nil {
 		return "", err
-	}
-	yaml.WriteString(labelJobs)
-	yaml.WriteString(buildMaintenanceDevOnlyJobs(ctx, opts, setupActionRef))
-	ledgerJobs, err := buildMaintenanceLedgerCompactionJobs(opts, setupActionRef)
-	if err != nil {
-		return "", err
-	}
-	yaml.WriteString(ledgerJobs)
-	if opts.hasWorkQueue {
-		yaml.WriteString(buildMaintenanceWorkQueueCompactionJobs(ctx, opts, setupActionRef))
 	}
 	if pinValidator != nil && pinValidator.Err != nil {
 		return "", pinValidator.Err
+	}
+	for _, job := range jobs {
+		if err := job.write(&yaml); err != nil {
+			return "", err
+		}
 	}
 	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return workflowyaml.FormatWorkflow(finalYAML, "")
+	return workflowyaml.DocumentPermissionComments(finalYAML, "")
 }
 
 func buildMaintenanceAppliedRunURLOutput(opts buildMaintenanceWorkflowYAMLOptions) (string, string) {
@@ -144,12 +115,13 @@ Agentic maintenance docs:
 			scheduleBasis = "for steering issue cleanup"
 		}
 	}
-	return opts.build.Header("", "pkg/workflow/maintenance_workflow.go", customInstructions, !opts.noLogo) + `name: Agentic Maintenance
+	header := opts.build.Header("", "pkg/workflow/maintenance_workflow.go", customInstructions, !opts.noLogo)
+	return header + fmt.Sprintf(`name: Agentic Maintenance
 
 on:
   schedule:
-    - cron: "` + opts.cronSchedule + `"  # ` + opts.scheduleDesc + ` (` + scheduleBasis + `)
-`
+    - cron: %q  # %s (%s)
+`, opts.cronSchedule, strings.Join(strings.Fields(opts.scheduleDesc), " "), scheduleBasis)
 }
 
 func buildMaintenanceWorkflowTriggerYAML(
@@ -162,7 +134,7 @@ func buildMaintenanceWorkflowTriggerYAML(
 	var yaml strings.Builder
 	if opts.actionMode == actionrefs.ActionModeDev {
 		maintenanceWorkflowYAMLLog.Printf("Adding dev-mode push trigger for branch %q", opts.defaultBranch)
-		yaml.WriteString("  push:\n    branches:\n      - " + opts.defaultBranch + "\n    paths:\n      - '.github/workflows/*.md'\n")
+		yaml.WriteString("  push:\n    branches:\n      - " + maintenanceScalar(opts.defaultBranch) + "\n    paths:\n      - '.github/workflows/*.md'\n")
 	}
 	if labelDisableJobEnabled || labelApplySafeOutputsJobEnabled {
 		types := ""
