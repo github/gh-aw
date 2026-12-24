@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -410,8 +411,8 @@ func TestGenerateAdditionalCheckoutSteps(t *testing.T) {
 		assert.Contains(t, combined, "sparse-checkout: |", "should include sparse-checkout header")
 		assert.Contains(t, combined, "filter: blob:limit=1073741824", "sparse-checkout should emit blob:limit filter to ensure blobs are fetched")
 		assert.Contains(t, combined, "Clear partial clone markers after sparse checkout", "sparse-checkout should repair partial clone state after checkout")
-		assert.Contains(t, combined, `git -C "${{ github.workspace }}/./libs" config --local --unset-all remote.origin.promisor || true`, "additional checkout repair should target checkout path")
-		assert.Contains(t, combined, `git -C "${{ github.workspace }}/./libs" config --local --unset-all remote.origin.partialclonefilter || true`, "additional checkout repair should clear partial clone filter")
+		assert.Contains(t, combined, `git -C "$GH_AW_CHECKOUT_PATH" config --local --unset-all remote.origin.promisor || true`, "additional checkout repair should target checkout path")
+		assert.Contains(t, combined, `git -C "$GH_AW_CHECKOUT_PATH" config --local --unset-all remote.origin.partialclonefilter || true`, "additional checkout repair should clear partial clone filter")
 	})
 
 	t.Run("additional checkout without sparse-checkout does not emit filter", func(t *testing.T) {
@@ -906,10 +907,18 @@ func TestFetchRefToRefspec(t *testing.T) {
 }
 
 // TestGenerateFetchStep verifies that the git fetch YAML step is generated correctly.
+func renderFetchStep(entry *resolvedCheckout, index int) string {
+	step := new(CheckoutManager).fetchStep(entry, index)
+	if step == nil {
+		return ""
+	}
+	return workflowyaml.SharedSteps(step)
+}
+
 func TestGenerateFetchStep(t *testing.T) {
 	t.Run("no fetch refs returns empty string", func(t *testing.T) {
 		entry := &resolvedCheckout{}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Empty(t, got, "empty fetchRefs should produce no step")
 	})
 
@@ -917,7 +926,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"*"},
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "Fetch additional refs", "should include step name")
 		assert.Contains(t, got, "+refs/heads/*:refs/remotes/origin/*", "should include correct refspec")
 		assert.Contains(t, got, "GH_AW_FETCH_TOKEN", "should set fetch token env var")
@@ -932,7 +941,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"refs/pulls/open/*"},
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "+refs/pull/*/head:refs/remotes/origin/pull/*/head", "should include PR refspec")
 	})
 
@@ -941,7 +950,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs: []string{"main"},
 			Token:     "${{ secrets.MY_PAT }}",
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "${{ secrets.MY_PAT }}", "should use custom token from checkout config")
 		assert.NotContains(t, got, "github.token", "should not fall back to github.token when custom token set")
 	})
@@ -951,7 +960,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			Target:    checkoutKey{Repository: "owner/side-repo"},
 			FetchRefs: []string{"main"},
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "Fetch additional refs for owner/side-repo", "should include repo in step name")
 	})
 
@@ -960,15 +969,15 @@ func TestGenerateFetchStep(t *testing.T) {
 			Target:    checkoutKey{Path: "libs/other"},
 			FetchRefs: []string{"main"},
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
-		assert.Contains(t, got, `-C "${{ github.workspace }}/libs/other"`, "should use -C flag for non-root path")
+		got := renderFetchStep(entry, 0)
+		assert.Contains(t, got, `-C "$GH_AW_CHECKOUT_PATH"`, "should use -C flag for non-root path")
 	})
 
 	t.Run("root path does not add -C flag", func(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"main"},
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.NotContains(t, got, "-C ", "root checkout should not use -C flag")
 	})
 
@@ -976,7 +985,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"*", "refs/pulls/open/*"},
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "+refs/heads/*:refs/remotes/origin/*", "should include branches refspec")
 		assert.Contains(t, got, "+refs/pull/*/head:refs/remotes/origin/pull/*/head", "should include PR refspec")
 		assert.Contains(t, got, `for refspec in "${refspecs[@]}"; do`)
@@ -987,7 +996,7 @@ func TestGenerateFetchStep(t *testing.T) {
 	})
 
 	t.Run("expression refspecs are passed as environment data", func(t *testing.T) {
-		got := new(CheckoutManager).generateFetchStepLines(&resolvedCheckout{
+		got := renderFetchStep(&resolvedCheckout{
 			FetchRefs: []string{"main", "${{ github.head_ref }}"},
 		}, 0)
 		assert.Contains(t, got, `GH_AW_FETCH_REFSPEC_1: "+refs/heads/${{ github.head_ref }}:refs/remotes/origin/${{ github.head_ref }}"`)
@@ -1002,7 +1011,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"main"},
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "--depth=1", "default shallow checkout should pass --depth=1 to git fetch")
 	})
 
@@ -1012,7 +1021,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs:  []string{"main"},
 			FetchDepth: &depth,
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "--depth=1", "explicit fetch-depth: 1 should pass --depth=1 to git fetch")
 	})
 
@@ -1022,7 +1031,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs:  []string{"main"},
 			FetchDepth: &depth,
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.NotContains(t, got, "--depth", "fetch-depth: 0 (full history) should not add --depth flag to git fetch")
 	})
 
@@ -1032,7 +1041,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs:  []string{"main"},
 			FetchDepth: &depth,
 		}
-		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
+		got := renderFetchStep(entry, 0)
 		assert.Contains(t, got, "--depth=10", "fetch-depth: 10 should pass --depth=10 to git fetch")
 	})
 }
@@ -1051,7 +1060,7 @@ func TestGenerateFetchStepSyntax(t *testing.T) {
 			var steps []struct {
 				Run string `yaml:"run"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(new(CheckoutManager).generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
+			require.NoError(t, yaml.Unmarshal([]byte(renderFetchStep(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
 			require.Len(t, steps, 1)
 			for _, check := range []struct {
 				name string
@@ -1126,7 +1135,7 @@ func TestGenerateFetchStepExecution(t *testing.T) {
 				Run string            `yaml:"run"`
 				Env map[string]string `yaml:"env"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(new(CheckoutManager).generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
+			require.NoError(t, yaml.Unmarshal([]byte(renderFetchStep(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
 			require.Len(t, steps, 1)
 			cmd := exec.Command("bash", "-e", "-o", "pipefail", "-c", steps[0].Run)
 			cmd.Dir = dir

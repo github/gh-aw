@@ -137,11 +137,7 @@ func (c *compilation) appendSharedPRCheckouts(job *Job, data *WorkflowData, chec
 func (steps checkoutSteps) appendSharedPRCheckoutLayout() jobsteps.List {
 	var list jobsteps.List
 	for _, s := range steps {
-		if s.step != nil {
-			list.Append(jobsteps.Generated(s.step, &jobsteps.GeneratedOptions{Checkout: true}))
-		} else {
-			list.Append(jobsteps.LegacyText([]string{s.script}, &jobsteps.Legacy{CheckoutFragments: true}))
-		}
+		list.Append(jobsteps.Generated(s, &jobsteps.GeneratedOptions{Checkout: true}))
 	}
 	return list
 }

@@ -204,7 +204,7 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 
 func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
-	comment := generateCopilotToolArgumentsComment(toolArgs, "        ")
+	comment := generateCopilotToolArgumentsComment(toolArgs, "")
 	return engineExecution{
 		header:  executionHeader(workflowData, copilotExecutionStepName, comment),
 		command: command,
@@ -252,7 +252,11 @@ func (e *CopilotEngine) prepareCopilotExecution(workflowData *EngineRun, logFile
 		env["COPILOT_GITHUB_TOKEN"] = tokenBrokerCopilotRequestOutput
 	}
 
-	return command, filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData)), copilotToolArgs
+	filtered := filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData))
+	if config := workflowData.EngineConfig(); config != nil && conditions.ContainsExpression(config.Command) {
+		filtered["GH_AW_COPILOT_COMMAND"] = config.Command
+	}
+	return command, filtered, copilotToolArgs
 }
 
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
@@ -810,6 +814,12 @@ func extractAddDirPaths(args []string) []string {
 func buildEngineCommandScriptSetup(command string) string {
 	// engine.command intentionally accepts shell-form commands from trusted workflow
 	// configuration authored in-repo; preserve shell semantics and forward driver args.
+	if conditions.ContainsExpression(command) {
+		return `mkdir -p /tmp/gh-aw
+(umask 0177; printf '%s\n' '#!/usr/bin/env bash' 'set +o histexpand' 'set -eo pipefail' "$GH_AW_COPILOT_COMMAND"' "$@"' > ` + customEngineCommandScriptPath + `)
+unset GH_AW_COPILOT_COMMAND
+chmod 700 ` + customEngineCommandScriptPath
+	}
 	scriptContent := fmt.Sprintf("#!/usr/bin/env bash\nset +o histexpand\nset -eo pipefail\n%s \"$@\"\n", command)
 	heredocDelimiter := "GH_AW_ENGINE_COMMAND_EOF"
 	for strings.Contains(scriptContent, heredocDelimiter) { //nolint:stringsconcatloop // trivial cold path, runs 0 times in normal operation

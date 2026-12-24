@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var universalLLMConsumerLog = logger.New("workflow:universal_llm_consumer_engine")
@@ -376,14 +377,12 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		maps.Copy(env, agentConfig.Env)
 	}
 
-	stepLines := []string{
-		"      - name: " + cfg.StepName,
-		"        id: agentic_execution",
-	}
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
 	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
-
-	steps = append(steps, GitHubActionStep(stepLines))
-	return steps
+	launch := engineExecution{
+		header:  actions.StepOptions{Name: cfg.StepName, ID: "agentic_execution"},
+		command: wrapAgentExecutionCommand(command),
+		env:     filteredEnv,
+	}
+	return append(steps, launch.steps(nil)...)
 }

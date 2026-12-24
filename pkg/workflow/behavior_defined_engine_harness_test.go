@@ -39,14 +39,17 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	launch := engineExecution{
 		setup:   installation{{typed: actions.RunStep{Run: "prepare"}}},
 		header:  executionHeader(NewMainEngineRun(&WorkflowData{}), "Launch", ""),
-		command: `${{ vars.ENGINE_COMMAND }} "$@"`,
+		command: `engine "${{ vars.ENGINE_ARGUMENT }}"`,
 		env:     map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
 	}
-	typed, text := launch.prepared(&mainLaunch{})
-	require.Equal(t, launch.setup, typed)
-	require.Len(t, text, 1)
-	rendered := strings.Join(text[0], "\n")
-	require.Contains(t, rendered, launch.command)
+	typed := launch.prepared(&mainLaunch{})
+	require.Len(t, typed, 2)
+	require.Equal(t, launch.setup[0], typed[0])
+	step := typed[1].typed.(actions.RunStep)
+	require.NotContains(t, step.Run, "${{")
+	require.Contains(t, step.Run, `engine "${GH_AW_LAUNCH_VALUE_0}"`)
+	rendered := strings.Join(typed.actions()[1], "\n")
+	require.Contains(t, rendered, "GH_AW_LAUNCH_VALUE_0: ${{ vars.ENGINE_ARGUMENT }}")
 	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
 }

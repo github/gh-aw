@@ -1,34 +1,36 @@
 package workflow
 
 import (
-	"maps"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
 // are independent steps, even when their scripts mention agentic_execution.
 type engineExecution struct {
 	setup   installation
-	header  []string
+	header  actions.StepOptions
 	command string
 	env     map[string]string
 }
 
-// Expression-bearing scripts still use the public text format. Only the
-// engine launch has an execution ID and timeout, not its setup commands.
-func executionHeader(data *EngineRun, name, toolComment string) []string {
-	header := []string{"      - name: " + name}
-	if data == nil {
-		return header
-	}
-	header = append(header, "        id: agentic_execution")
+func executionHeader(data *EngineRun, name, toolComment string) actions.StepOptions {
+	header := actions.StepOptions{Name: name, ID: "agentic_execution"}
 	if toolComment != "" {
-		for line := range strings.SplitSeq(strings.TrimSuffix(toolComment, "\n"), "\n") {
-			header = append(header, strings.TrimSuffix(line, "\r"))
-		}
+		header.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
 	}
-	return append(header, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(data))
+	timeout := resolveExecutionStepTimeoutValue(data)
+	if minutes, err := strconv.Atoi(timeout); err == nil {
+		header.TimeoutMinutes = minutes
+	} else {
+		header.TimeoutMinutesExpression = actions.Literal(timeout)
+	}
+	return header
 }
 
 type launchBinding struct {
@@ -59,28 +61,52 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
-	setup, deferred := e.prepared(main)
-	return append(setup.actions(), deferred...)
+	return e.prepared(main).actions()
 }
 
-func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActionStep) {
-	if len(e.header) == 0 {
-		return e.setup, nil
+func (e engineExecution) prepared(main *mainLaunch) installation {
+	if e.header.ID == "" {
+		return e.setup
 	}
-	var first []launchBinding
+	step := actions.RunStep{StepOptions: e.header}
 	if main != nil {
 		lines := strings.Split(e.command, "\n")
 		lines = slices.Insert(lines, executionStartIndex(lines), componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath)...)
 		e.command = strings.Join(lines, "\n")
-		first = main.bindings
-		if len(first) > 0 {
-			e.env = maps.Clone(e.env)
-			for _, binding := range first {
-				delete(e.env, binding.key)
-			}
+		for _, binding := range main.bindings {
+			setEngineStepEnv(&step, binding.key, binding.value)
 		}
 	}
-	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.command, e.env, first)}
+	for _, key := range sliceutil.SortedKeys(e.env) {
+		if _, exists := step.Env[key]; !exists {
+			setEngineStepEnv(&step, key, e.env[key])
+		}
+	}
+	step.Run = bindLaunchExpressions(&step, e.command) + "\n"
+	return append(e.setup, installStep{typed: step})
+}
+
+// AWF arguments and its JSON printf argument are double quoted. Keep these
+// values available to the shell, but out of the environment inherited by AWF
+// and the agent, even on direct launches without a firewall.
+func bindLaunchExpressions(step *actions.RunStep, command string) string {
+	var names []string
+	index := 0
+	command = conditions.ExpressionPattern.ReplaceAllStringFunc(command, func(expression string) string {
+		key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
+		for step.Env[key] != nil {
+			index++
+			key = "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
+		}
+		index++
+		step.SetEnv(key, actions.Literal(expression))
+		names = append(names, key)
+		return "${" + key + "}"
+	})
+	if len(names) == 0 {
+		return command
+	}
+	return "export -n " + strings.Join(names, " ") + "\n" + command
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

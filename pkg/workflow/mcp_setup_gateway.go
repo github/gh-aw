@@ -69,8 +69,7 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 			return err
 		}
 	}
-	// Gateway mounts can contain authored Actions expressions. Keep this step
-	// and the engine's script continuation together until run can represent them.
+	// The engine continues the same shell step to provide the gateway config on stdin.
 	if err := fields.writeGatewayBootstrap(yaml, gatewayBootstrap{
 		run: run, engine: engine, servers: gatewayServers{names: mcpTools, tools: tools},
 		mcpEnvVars: mcpEnvVars, safeOutputsInputEnvVars: safeOutputsInputEnvVars, pins: pins,
@@ -103,8 +102,20 @@ func (fields *tokenFields) writeGatewayBootstrap(yaml *strings.Builder, setup ga
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
 	run := setup.run
-	gatewayConfig := run.Sandbox().MCP
+	config := *run.Sandbox().MCP
+	gatewayConfig := &config
 	stepEnvVars := maps.Clone(setup.mcpEnvVars)
+	config.Mounts = slices.Clone(config.Mounts)
+	for i, mount := range config.Mounts {
+		value, bindings := mcpconfig.ReplaceExpressions(mount, false)
+		// Unlike the config heredoc, both the mount roots and Docker command
+		// expand these references in the host shell.
+		for key, expression := range bindings {
+			stepEnvVars[key] = expression
+			value = strings.ReplaceAll(value, `\${`+key+`}`, `${`+key+`}`)
+		}
+		config.Mounts[i] = value
+	}
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
 	if setup.otel && isWindowsWSLRunner(run.RunsOn()) &&

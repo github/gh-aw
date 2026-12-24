@@ -45,7 +45,7 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(run *EngineRun, logFile 
 		}
 		plan.installation = append(plan.installation, depEngine.getInstallationSteps(depData, pins)...)
 	}
-	plan.setup, plan.ExecutionSteps = launch.prepared(main)
+	plan.setup = launch.prepared(main)
 	return plan, nil
 }
 

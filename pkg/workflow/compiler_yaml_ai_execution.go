@@ -78,9 +78,7 @@ func emitEngineExecutionSteps(result *agentResult, pins actionPinServices, yaml 
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
-			generated, deferred := p.prepareExecution(run, logFile, pins).prepared(main)
-			generated.emit(result, yaml)
-			steps = deferred
+			p.prepareExecution(run, logFile, pins).prepared(main).emit(result, yaml)
 		} else {
 			steps = main.legacySteps(engine.GetExecutionSteps(run, logFile))
 		}

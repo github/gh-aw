@@ -11,6 +11,8 @@ This guide documents the internal compilation process that transforms markdown w
 
 The `gh aw compile` command transforms a markdown workflow file into a complete GitHub Actions `.lock.yml` by embedding frontmatter and setting up runtime loading of the markdown body. The process runs five phases, described below.
 
+The next compile may produce a one-time change to checkout, engine launch, MCP gateway, and work queue summary steps. These steps now read expression values from environment variables instead of embedding them in scripts. Commands keep the same behavior, except that Git now uses the literal checkout folder name even when it contains shell characters such as quotes.
+
 ## Network access
 
 Workflow schemas and built-in Actions/AW lint rules are bundled with the CLI, so compilation downloads no schemas or linters. Remote imports and action references without cached or embedded pins can require GitHub requests. `--validate` also checks runtime packages, container images, and repository features. External scanners are opt-in and may download images or contact upstream services.
