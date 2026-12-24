@@ -156,7 +156,6 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 			if len(setup.stepSlots) > 0 {
 				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
 				result.setup = setup.requirements
-				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
 				scaffold = append(scaffold, setup.steps...)
 			}
 			scaffold = append(scaffold, lines...)
@@ -203,22 +202,6 @@ func isolateCustomScaffold(chunks []string, slots []jobsteps.Slot, start int, co
 	for i := range slots {
 		slot := &slots[i]
 		slot.Offset += offsets[slot.Before-start]
-		for j, step := range slot.Steps {
-			run, ok := step.(actions.RunStep)
-			if !ok {
-				continue
-			}
-			if run.Shell == "" {
-				run.Shell = "bash"
-				if container {
-					run.Shell = "sh"
-				}
-			}
-			if run.WorkingDirectory == "" {
-				run.WorkingDirectory = "${{ github.workspace }}"
-			}
-			slot.Steps[j] = run
-		}
 	}
 	slices.SortStableFunc(slots, func(a, b jobsteps.Slot) int { return a.Offset - b.Offset })
 	source := strings.Join(chunks, "")

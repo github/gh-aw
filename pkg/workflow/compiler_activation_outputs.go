@@ -262,9 +262,9 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 	)
 }
 
-func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext, slots []jobsteps.Slot) []jobsteps.Slot {
+func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	if !isWorkQueueEnabled(ctx.data) {
-		return slots
+		return
 	}
 
 	compilerActivationJobLog.Print("Adding activation-time work queue snapshot")
@@ -287,14 +287,13 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext, s
 	if workQueueRequiresAssignment(ctx.data) {
 		step.Env = append(step.Env, workQueueStagedEnv(c.settings.trialMode, ctx.data.SafeOutputs)...)
 	}
-	slots = append(slots, generatedAt(len(ctx.steps), step.Action()))
+	ctx.addGenerated(step.Action())
 	if broker {
 		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(ctx.data)...)
 	}
 	if workQueueRequiresAssignment(ctx.data) {
 		ctx.outputs[workQueueAssignmentSettledOutput] = "${{ steps.work_queue_snapshot.outputs." + workQueueAssignmentSettledOutput + " }}"
 	}
-	return slots
 }
 
 // workQueueAssignmentSettledOutput is set by the worker snapshot when the

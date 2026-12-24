@@ -68,20 +68,18 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	slots := ctx.stepSlots
-	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &slots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
+	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &ctx.stepSlots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err
 	}
-	slots = c.addWorkQueueSnapshotStep(ctx, slots)
-	ctx.stepSlots = slots
+	c.addWorkQueueSnapshotStep(ctx)
 	c.addActivationArtifactUploadStep(ctx)
 	if len(ctx.steps) == 0 {
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
 	if c.settings.GetActionMode().IsScript() {
-		slots = append(slots, generatedAt(len(ctx.steps), c.generateScriptModeCleanupStep(data)))
+		ctx.addGenerated(c.generateScriptModeCleanupStep(data))
 	}
 
 	permissions, err := c.buildActivationPermissions(ctx)

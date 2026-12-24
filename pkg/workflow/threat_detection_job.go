@@ -119,7 +119,6 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
 	var appTokens appTokenOrigins
-	slots := setup.preStepSlots()
 	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(&slots, len(steps), &appTokens, data, checkouts)
 	steps = append(steps, checkoutSteps...)
 

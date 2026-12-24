@@ -63,8 +63,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	ctx := &activationJobBuildContext{data: data, outputs: map[string]string{}}
-	slots := compiler.addWorkQueueSnapshotStep(ctx, nil)
-	job := &Job{steps: jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: slots})}
+	compiler.addWorkQueueSnapshotStep(ctx)
 	var activation []struct {
 		ID   string            `yaml:"id"`
 		If   string            `yaml:"if"`
@@ -82,7 +81,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	require.Contains(t, activation[2].With["script"], "invalidateBrokerTokens")
 
 	projector, termination := compiler.buildWorkQueueTerminationStep(new(appTokenOrigins), data)
-	conclusion := strings.Join(projector, "") + renderedSharedStep(termination)
+	conclusion := renderedSharedSteps(projector) + renderedSharedStep(termination)
 	require.Contains(t, conclusion, "GH_AW_WORK_QUEUE_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}")
 	require.NotContains(t, conclusion, "secrets.GITHUB_TOKEN")
 	require.NotContains(t, conclusion, "work-queue-projector-token")

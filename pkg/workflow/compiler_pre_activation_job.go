@@ -37,7 +37,6 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	steps := setup.steps
 	slots := setup.preStepSlots()
 	steps = c.appendIssueStatusFilterStep(data, steps)
-	slots := setup.preStepSlots()
 	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck, &slots)
 
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
