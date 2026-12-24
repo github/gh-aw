@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 type lintOrigins struct {
@@ -264,7 +265,7 @@ func removeAuthoredActionRef(generated map[string]struct{}, value map[string]any
 	}
 }
 
-func lintPolicyDocument(source *aw.Document, strict bool) *aw.Document {
+func lintPolicyDocument(source *model.SourceDocument, strict bool) *aw.Document {
 	if source == nil {
 		return nil
 	}

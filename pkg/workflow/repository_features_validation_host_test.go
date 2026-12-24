@@ -118,7 +118,7 @@ func TestCompilerRepositoryFeaturesExplicitRepoBypassesCache(t *testing.T) {
 	currentRepositoryCache.Override(currentRepository{name: "other/repo", host: "github.com"}, nil)
 	t.Cleanup(currentRepositoryCache.Reset)
 
-	repo, err := NewCompiler(WithDefaultGHHost("")).standaloneSteps().currentRepositoryDetails()
+	repo, err := currentRepositoryDetails(NewCompiler(WithDefaultGHHost("")).requestContext())
 	if err != nil {
 		t.Fatal(err)
 	}

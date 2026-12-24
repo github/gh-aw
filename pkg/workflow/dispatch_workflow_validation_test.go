@@ -238,7 +238,7 @@ Run assigned work.
 					DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
 				},
 			}
-			err := NewCompiler(WithVersion("1.0.0")).standaloneSteps().validateDispatchWorkflow(data, dispatcherPath)
+			err := NewCompiler(WithVersion("1.0.0")).validateDispatchWorkflow(data, dispatcherPath)
 			if tc.wantErr {
 				require.ErrorContains(t, err, "tools.work-queue.worker: true")
 				return
