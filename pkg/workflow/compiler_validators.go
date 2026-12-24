@@ -396,6 +396,9 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 	if err := c.validateBYOKProviderHostAllowlist(engines, c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
+	for _, warning := range c.compileState.checkoutPathWarnings {
+		c.settings.emitCountedWarning(warning)
+	}
 	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")

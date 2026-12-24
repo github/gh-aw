@@ -14,6 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func (c *compilation) deriveAndWarnCrossRepoCheckoutPaths(configs []*CheckoutConfig, path string) {
+	for _, warning := range deriveCrossRepoCheckoutPaths(configs, path) {
+		c.settings.emitCountedWarning(warning)
+	}
+}
+
 // TestDeriveAndWarnCrossRepoCheckoutPaths verifies that cross-repo checkout entries
 // without an explicit path: get a warning and an auto-derived path.
 func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {

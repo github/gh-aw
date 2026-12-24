@@ -220,7 +220,7 @@ func (c *compilation) prepareWorkflow(data *WorkflowData, path string) error {
 	if err := c.settings.resolveContinuationTarget(data.SafeOutputs, path); err != nil {
 		return formatCompilerError(path, "error", err.Error(), err)
 	}
-	c.deriveAndWarnCrossRepoCheckoutPaths(data.Checkout.Entries, path)
+	c.compileState.checkoutPathWarnings = deriveCrossRepoCheckoutPaths(data.Checkout.Entries, path)
 	if mode := actionModeOverride(data.WorkflowPolicy.Features); mode != "" {
 		c.settings.actionMode = mode
 		c.refs.actionMode = mode
