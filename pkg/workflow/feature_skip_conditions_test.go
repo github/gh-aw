@@ -10,13 +10,14 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestPreActivationSkipValuesAndOrder(t *testing.T) {

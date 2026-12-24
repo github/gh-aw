@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	yamlparser "github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -13,7 +15,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	yamlparser "github.com/goccy/go-yaml"
 )
 
 // assembleDetectionJob creates a separate detection job that runs after the agent job.

@@ -3,10 +3,11 @@ package workflow
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 func resolveTestObservability(t *testing.T, data *WorkflowData, frontmatter map[string]any) *WorkflowData {

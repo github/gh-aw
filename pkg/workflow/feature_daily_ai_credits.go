@@ -1,6 +1,10 @@
 package workflow
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+)
 
 const (
 	maxDailyAICreditsEnvVar           = "GH_AW_MAX_DAILY_AI_CREDITS"

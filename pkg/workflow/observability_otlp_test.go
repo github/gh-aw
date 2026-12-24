@@ -9,12 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestCompileOTLPOptOut(t *testing.T) {
@@ -95,47 +96,37 @@ observability:
 }
 
 func TestHasOTLPGitHubOIDCAuth(t *testing.T) {
-	assert.True(t, resolvedObservability(&WorkflowData{
-		Observability: observability.Resolved{
-			State: observability.StateConfigured,
-			WorkloadIdentity: &observability.WorkloadIdentity{
-				Provider: "google",
-				Audience: "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/pool/providers/github",
-			},
+	assert.True(t, (observability.Resolved{
+		State: observability.StateConfigured,
+		WorkloadIdentity: &observability.WorkloadIdentity{
+			Provider: "google",
+			Audience: "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/pool/providers/github",
 		},
 	}).HasGitHubOIDCAuth())
 
-	assert.True(t, resolvedObservability(&WorkflowData{
-		Observability: observability.Resolved{
-			State:     observability.StateConfigured,
-			Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-			GitHubApp: &observability.GitHubAppAuth{},
+	assert.True(t, (observability.Resolved{
+		State:     observability.StateConfigured,
+		Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+		GitHubApp: &observability.GitHubAppAuth{},
+	}).HasGitHubOIDCAuth())
+
+	assert.False(t, (observability.Resolved{
+		State: observability.StateConfigured,
+	}).HasGitHubOIDCAuth())
+
+	assert.False(t, (observability.Resolved{
+		State: observability.StateConfigured,
+		GitHubApp: &GitHubAppConfig{
+			AppID:      "${{ vars.APP_ID }}",
+			PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
 		},
 	}).HasGitHubOIDCAuth())
 
-	assert.False(t, resolvedObservability(&WorkflowData{
-		Observability: observability.Resolved{
-			State: observability.StateConfigured,
-		},
-	}).HasGitHubOIDCAuth())
-
-	assert.False(t, resolvedObservability(&WorkflowData{
-		Observability: observability.Resolved{
-			State: observability.StateConfigured,
-			GitHubApp: &GitHubAppConfig{
-				AppID:      "${{ vars.APP_ID }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
-			},
-		},
-	}).HasGitHubOIDCAuth())
-
-	assert.False(t, resolvedObservability(&WorkflowData{
-		Observability: (observability.Resolved{
-			State:     observability.StateConfigured,
-			Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
-			GitHubApp: &observability.GitHubAppAuth{Audience: "collector"},
-		}).DryRun(),
-	}).HasGitHubOIDCAuth())
+	assert.False(t, ((observability.Resolved{
+		State:     observability.StateConfigured,
+		Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
+		GitHubApp: &observability.GitHubAppAuth{Audience: "collector"},
+	}).DryRun()).HasGitHubOIDCAuth())
 }
 
 func TestObservabilityGitHubAppCredentials(t *testing.T) {
@@ -1242,7 +1233,7 @@ func TestInjectOTLPConfig_CustomAttributes(t *testing.T) {
 
 // TestValidateOTLPWorkloadIdentity verifies the workload identity configuration validation.
 func TestValidateOTLPWorkloadIdentity(t *testing.T) {
-	newData := func(workloadIdentity map[string]any, extra map[string]any) *WorkflowData {
+	newData := func(workloadIdentity map[string]any, extra map[string]any) observability.Resolved {
 		otlp := map[string]any{}
 		if workloadIdentity != nil {
 			otlp["workload-identity"] = workloadIdentity
@@ -1250,7 +1241,7 @@ func TestValidateOTLPWorkloadIdentity(t *testing.T) {
 		maps.Copy(otlp, extra)
 		return resolveTestObservability(t, nil, map[string]any{
 			"observability": map[string]any{"otlp": otlp},
-		})
+		}).Observability
 	}
 
 	t.Run("no workload identity is valid", func(t *testing.T) {

@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 // TestValidateUpdateCheck tests check-for-updates resolution through the activation checks slice.

@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/goccy/go-yaml"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // ========================================
@@ -19,7 +20,6 @@ import (
 
 // TestExtractJobsFromFrontmatter tests the extractJobsFromFrontmatter method
 func TestExtractJobsFromFrontmatter(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name        string
@@ -73,7 +73,6 @@ func TestExtractJobsFromFrontmatter(t *testing.T) {
 
 // TestReferencesCustomJobOutputsAdditional tests additional edge cases for referencesCustomJobOutputs method
 func TestReferencesCustomJobOutputsAdditional(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name       string
@@ -146,7 +145,6 @@ func TestJobDependsOnPreActivationEdgeCases(t *testing.T) {
 
 // TestGetCustomJobsDependingOnPreActivationEdgeCases tests edge cases for getCustomJobsDependingOnPreActivation method
 func TestGetCustomJobsDependingOnPreActivationEdgeCases(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name           string
@@ -252,7 +250,6 @@ func TestJobDependsOnActivation(t *testing.T) {
 // This prevents the compiler from adding such jobs to activation's needs (which would
 // create a circular dependency: activation → job → activation).
 func TestGetCustomJobsDependingOnPreActivationExcludesActivationDependents(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name         string

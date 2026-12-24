@@ -8,15 +8,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestBuildPreActivationActivatedExpression(t *testing.T) {
@@ -226,7 +227,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	baseIf := "github.ref == 'refs/heads/main'"
 
 	t.Run("combines label and comment-author guards when eligible", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Triggers: TriggerSummary{
 				LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n",
@@ -243,7 +244,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	})
 
 	t.Run("does not add comment-author guard for expression-based bot list", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Triggers: TriggerSummary{
 				YAML:          "issue_comment:\n  types: [created]\n",
@@ -258,7 +259,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	})
 
 	t.Run("adds skip-author-associations guard", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Triggers: TriggerSummary{
 				SkipConditions: skipconditions.Config{

@@ -7,10 +7,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"github.com/goccy/go-yaml"
 )
 
 var secretMaskingLog = logger.New("workflow:secret_masking")

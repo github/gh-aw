@@ -20,27 +20,27 @@ func resolveActivationFeedback(
 	return activationfeedback.Resolve(cfg, hasCommandTrigger)
 }
 
-func (ctx *activationJobBuildContext) statusCommentStep(pin string) (actions.ActionStep, error) {
-	sc := ctx.data.Triggers.ActivationFeedback.StatusComment
+func (ctx *activationJobBuildContext) statusCommentStep(data *WorkflowData, pin string) (actions.ActionStep, error) {
+	sc := data.Triggers.ActivationFeedback.StatusComment
 	statusCommentCondition := BuildStatusCommentCondition(
 		sc.IncludesIssues(),
 		sc.IncludesPullRequests(),
 		sc.IncludesDiscussions(),
-		ctx.data.Triggers.Commands.Slash.Centralized,
+		data.Triggers.Commands.Slash.Centralized,
 	)
-	step := activationScript(pin, "Add comment with workflow run link", "add-comment", "add_workflow_run_comment.cjs", ctx.customActivationToken())
-	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(ctx.data.DailyAICredits, statusCommentCondition)))
-	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(ctx.data.DisplayName))
-	if ctx.data.Emoji != "" {
-		step.SetEnv("GH_AW_WORKFLOW_EMOJI", actions.Literal(ctx.data.Emoji))
+	step := activationScript(pin, "Add comment with workflow run link", "add-comment", "add_workflow_run_comment.cjs", ctx.customActivationToken(data.Triggers.ActivationCredentials))
+	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(data.DailyAICredits, statusCommentCondition)))
+	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(data.DisplayName))
+	if data.Emoji != "" {
+		step.SetEnv("GH_AW_WORKFLOW_EMOJI", actions.Literal(data.Emoji))
 	}
-	if ctx.data.TrackerID != "" {
-		step.SetEnv("GH_AW_TRACKER_ID", actions.Literal(ctx.data.TrackerID))
+	if data.TrackerID != "" {
+		step.SetEnv("GH_AW_TRACKER_ID", actions.Literal(data.TrackerID))
 	}
-	if ctx.data.Triggers.ActivationFeedback.LockForAgent {
+	if data.Triggers.ActivationFeedback.LockForAgent {
 		step.SetEnv("GH_AW_LOCK_FOR_AGENT", actions.Literal("true"))
 	}
-	if err := setActivationMessages(&step, ctx.data.SafeOutputs); err != nil {
+	if err := setActivationMessages(&step, data.SafeOutputs); err != nil {
 		return actions.ActionStep{}, err
 	}
 	ctx.outputs["comment_id"] = "${{ steps.add-comment.outputs.comment-id }}"
@@ -49,29 +49,29 @@ func (ctx *activationJobBuildContext) statusCommentStep(pin string) (actions.Act
 	return step, nil
 }
 
-func (ctx *activationJobBuildContext) issueLockStep(pin string) actions.ActionStep {
+func (ctx *activationJobBuildContext) issueLockStep(credits dailyaicredits.Resolved, pin string) actions.ActionStep {
 	lockCondition := BuildOr(
 		BuildEventTypeEquals("issues"),
 		BuildEventTypeEquals("issue_comment"),
 	)
 	step := activationScript(pin, "Lock issue for agentic workflow", "lock-issue", "lock-issue.cjs", "")
-	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(ctx.data.DailyAICredits, lockCondition)))
+	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(credits, lockCondition)))
 	ctx.outputs["issue_locked"] = "${{ steps.lock-issue.outputs.locked }}"
 	return step
 }
 
-func (ctx *activationJobBuildContext) reactionStep(pin string) actions.ActionStep {
+func (ctx *activationJobBuildContext) reactionStep(data *WorkflowData, pin string) actions.ActionStep {
 	reactionCondition := BuildReactionConditionForTargets(
 		ctx.reactionIssues,
 		ctx.reactionPullRequests,
 		ctx.reactionDiscussions,
-		ctx.data.Triggers.Commands.Slash.Centralized,
+		data.Triggers.Commands.Slash.Centralized,
 	)
-	reactionType := ctx.data.Triggers.ActivationFeedback.Reaction.Type
-	step := activationScript(pin, fmt.Sprintf("Add %s reaction for immediate feedback", reactionType), "react", "add_reaction.cjs", resolveActivationToken(ctx.data.Triggers.ActivationCredentials))
-	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(ctx.data.DailyAICredits, reactionCondition)))
+	reactionType := data.Triggers.ActivationFeedback.Reaction.Type
+	step := activationScript(pin, fmt.Sprintf("Add %s reaction for immediate feedback", reactionType), "react", "add_reaction.cjs", resolveActivationToken(data.Triggers.ActivationCredentials))
+	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(data.DailyAICredits, reactionCondition)))
 	step.SetEnv("GH_AW_REACTION", actions.Literal(reactionType))
-	if reactionCleanupEnabled(ctx.data.Triggers) {
+	if reactionCleanupEnabled(data.Triggers) {
 		ctx.outputs["reaction_id"] = "${{ steps.react.outputs.reaction-id }}"
 	}
 	return step
@@ -84,7 +84,7 @@ func reactionCleanupEnabled(trigger TriggerSummary) bool {
 func addReactionCleanupPermissions(data *WorkflowData, permissions *Permissions) {
 	ctx := newActivationBuildContext(data, false, "", "")
 	ctx.hasStatusComment = false
-	addActivationAppInteractionPermissions(permissions, ctx)
+	addActivationAppInteractionPermissions(data.Triggers, permissions, ctx)
 }
 
 func addReactionCleanupJobPermissions(data *WorkflowData, permissions *Permissions) {

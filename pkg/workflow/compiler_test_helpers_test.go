@@ -406,10 +406,10 @@ func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTool
 	return nil
 }
 
-func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
+func (c *compilation) generateEngineExecutionSteps(data *WorkflowData, engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
 	var mixed agentResult
 	var text strings.Builder
-	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
+	emitEngineExecutionSteps(data, &mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(data))
 	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
 	if err := mixed.fillSteps(&list); err != nil {
 		panic(err)

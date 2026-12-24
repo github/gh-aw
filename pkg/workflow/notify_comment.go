@@ -101,7 +101,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 		ctx := newActivationBuildContext(data, false, "", "")
 		ctx.hasReaction = false
 		perms := tokenperms.New()
-		addActivationAppInteractionPermissions(perms, ctx)
+		addActivationAppInteractionPermissions(data.Triggers, perms, ctx)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 			return errors.New("safe-outputs.report-issues: false is incompatible with status comments requiring issues: write; disable status comments or enable issue reporting")
 		}

@@ -131,9 +131,9 @@ func TestCopilotExecutionStep_ContainsExitCodeAnnotation(t *testing.T) {
 func TestCompiledDirectExecution_RegistersExitTrapBeforeEvidenceWrites(t *testing.T) {
 	var compiled strings.Builder
 	builder := NewCompiler()
-	builder.standaloneSteps().generateEngineExecutionSteps(builder.engineBinding,
+	builder.standaloneSteps().generateEngineExecutionSteps(&WorkflowData{DisplayName: "direct"}, builder.engineBinding,
 		&compiled,
-		&preparedAgent{data: &WorkflowData{DisplayName: "direct"}, engine: NewClaudeEngine()},
+		&preparedAgent{engine: NewClaudeEngine()},
 		"/tmp/gh-aw/test.log",
 	)
 

@@ -9,10 +9,11 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"go.yaml.in/yaml/v3"
 )
 
 // Keep event facts intact for authorization and event-specific job conditions.

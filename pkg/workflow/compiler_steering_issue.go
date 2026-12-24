@@ -46,41 +46,41 @@ func (refs jobActionRefs) buildSteeringIssueTokenSteps(appTokens *appTokenOrigin
 	return steps, appToken
 }
 
-func (refs jobActionRefs) activationSteeringIssueSteps(ctx *activationJobBuildContext) ([]actions.Step, error) {
-	if !isSteeringIssueEnabled(ctx.data.SafeOutputs) {
+func (refs jobActionRefs) activationSteeringIssueSteps(data *WorkflowData, ctx *activationJobBuildContext) ([]actions.Step, error) {
+	if !isSteeringIssueEnabled(data.SafeOutputs) {
 		return nil, nil
 	}
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
 	tokenSteps, token := refs.buildSteeringIssueTokenSteps(&ctx.appTokens,
-		ctx.data,
+		data,
 		"activation",
-		steeringIssueApp(ctx.data.SafeOutputs),
+		steeringIssueApp(data.SafeOutputs),
 		permissions,
 		"Generate GitHub App token (create steering issue)",
 		steeringIssueAppTokenStepID,
 	)
 	step := activationScript(refs.Pin("actions/github-script"), "Create steering issue", "create-steering-issue", "create_steering_issue.cjs", token)
-	if ctx.data.DailyAICredits.GuardrailEnabled() {
+	if data.DailyAICredits.GuardrailEnabled() {
 		condition := "steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true'"
-		if !ctx.data.DailyAICredits.ContinueOnError {
+		if !data.DailyAICredits.ContinueOnError {
 			condition += " && steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'"
 		}
 		step.If = actions.Context(condition)
 	}
-	for _, entry := range buildWorkflowMetadataEnvVarsWithTrackerID(ctx.data.DisplayName, ctx.data.Source, ctx.data.TrackerID, buildLocalWorkflowSourceURL(ctx.inputs.markdownPath)) {
+	for _, entry := range buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(ctx.inputs.markdownPath)) {
 		step.SetEnv(entry.key, actions.Literal(entry.value))
 	}
-	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal(ctx.data.WorkflowID))
+	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal(data.WorkflowID))
 	step.SetEnv("GH_AW_ENGINE_ID", actions.Context("steps.generate_aw_info.outputs.engine_id"))
-	if isModelRoutingRuntimeGuarded(ctx.data) {
+	if isModelRoutingRuntimeGuarded(data) {
 		step.SetEnv("GH_AW_ENGINE_MODEL", actions.Context(modelRoutingInactiveInActivation+" && steps.generate_aw_info.outputs.model || ''"))
-	} else if ctx.data.Engine == nil || ctx.data.Engine.ModelRouting == nil {
+	} else if data.Engine == nil || data.Engine.ModelRouting == nil {
 		step.SetEnv("GH_AW_ENGINE_MODEL", actions.Context("steps.generate_aw_info.outputs.model"))
 	}
-	if ctx.data.Engine != nil && ctx.data.Engine.Version != "" {
-		step.SetEnv("GH_AW_ENGINE_VERSION", actions.Literal(ctx.data.Engine.Version))
+	if data.Engine != nil && data.Engine.Version != "" {
+		step.SetEnv("GH_AW_ENGINE_VERSION", actions.Literal(data.Engine.Version))
 	}
-	if err := setActivationMessages(&step, ctx.data.SafeOutputs); err != nil {
+	if err := setActivationMessages(&step, data.SafeOutputs); err != nil {
 		return nil, err
 	}
 	ctx.outputs["steering_issue_number"] = "${{ steps.create-steering-issue.outputs.issue_number }}"

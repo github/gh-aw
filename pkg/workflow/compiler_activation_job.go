@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -16,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/goccy/go-yaml"
 )
 
 var compilerActivationJobLog = logger.New("workflow:compiler_activation_job")
@@ -53,35 +54,35 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		ctx.addGenerated(buildPolicyStrictEnforcementStep())
 	}
 
-	if err := c.addActivationFeedbackAndValidationSteps(ctx); err != nil {
+	if err := c.addActivationFeedbackAndValidationSteps(data, ctx); err != nil {
 		return nil, nil, fmt.Errorf("failed to add activation feedback and validation steps: %w", err)
 	}
-	if err := c.addActivationRepositoryAndOutputSteps(ctx); err != nil {
+	if err := c.addActivationRepositoryAndOutputSteps(data, ctx); err != nil {
 		return nil, nil, fmt.Errorf("failed to add activation repository and output steps: %w", err)
 	}
-	skills, err := c.jobRefs().activationSkillInstallSteps(ctx)
+	skills, err := c.jobRefs().activationSkillInstallSteps(data, ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	ctx.addGenerated(skills...)
-	if err := ctx.addCommandAndLabelOutputs(c.getCachedActionPin("actions/github-script")); err != nil {
+	if err := ctx.addCommandAndLabelOutputs(data, c.getCachedActionPin("actions/github-script")); err != nil {
 		return nil, nil, fmt.Errorf("failed to add activation command and label outputs: %w", err)
 	}
 	ctx.addGenerated(buildRuntimeFeaturesSummaryStep())
 
-	c.configureActivationNeedsAndCondition(ctx)
+	c.configureActivationNeedsAndCondition(data, ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
 	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &ctx.stepSlots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err
 	}
-	c.addWorkQueueSnapshotStep(ctx)
-	ctx.addArtifactSteps(c.jobRefs(), c.settings.effectiveUseSamples(data))
+	c.addWorkQueueSnapshotStep(data, ctx)
+	ctx.addArtifactSteps(data, c.jobRefs(), c.settings.effectiveUseSamples(data))
 	if c.settings.GetActionMode().IsScript() {
 		ctx.addGenerated(c.generateScriptModeCleanupStep(data))
 	}
 
-	permissions, err := c.buildActivationPermissions(ctx)
+	permissions, err := c.buildActivationPermissions(data, ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to build activation permissions: %w", err)
 	}
@@ -97,7 +98,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		HasWorkflowRunSafetyChecks: workflowRunRepoSafety != "",
 		RunsOn:                     c.formatFrameworkJobRunsOn(data),
 		Permissions:                permissions,
-		Environment:                buildActivationEnvironment(ctx),
+		Environment:                buildActivationEnvironment(data),
 		Env:                        env,
 		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: ctx.stepSlots}),
 		setup:                      ctx.setup,

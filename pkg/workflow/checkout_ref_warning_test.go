@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/testutil"
-	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 func TestCheckoutRefWithStepsWarning(t *testing.T) {

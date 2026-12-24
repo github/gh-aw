@@ -18,11 +18,10 @@ import (
 // compiler_activation_outputs contains activation outputs, artifact upload wiring, and environment assembly.
 
 // addActivationFeedbackAndValidationSteps appends token minting, reactions, secret validation, and guidance.
-func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJobBuildContext) error {
-	data := ctx.data
+func (c *compilation) addActivationFeedbackAndValidationSteps(data *WorkflowData, ctx *activationJobBuildContext) error {
 	compilerActivationJobLog.Printf("Adding activation feedback/validation steps: reaction=%t, status_comment=%t, remove_label=%t, app_token_for_access=%t",
 		ctx.hasReaction, ctx.hasStatusComment, ctx.shouldRemoveLabel, ctx.needsAppTokenForAccess)
-	c.maybeAddActivationAppTokenMintStep(ctx)
+	c.maybeAddActivationAppTokenMintStep(data, ctx)
 	if data.DailyAICredits.GuardrailEnabled() {
 		if app := data.DailyAICredits.GitHubApp; app != nil {
 			ctx.addGenerated(c.jobRefs().buildDailyAICAppTokenMintStep(app))
@@ -45,9 +44,9 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJob
 		ctx.outputs["daily_ai_credits_threshold"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_threshold || '' }}"
 	}
 	if ctx.hasReaction {
-		ctx.addGenerated(ctx.reactionStep(c.getCachedActionPin("actions/github-script")))
+		ctx.addGenerated(ctx.reactionStep(data, c.getCachedActionPin("actions/github-script")))
 	}
-	addActivationSecretValidationStep(ctx)
+	addActivationSecretValidationStep(data, ctx)
 	ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
 	if needsActivationHostRepoCheckout(data) {
 		ctx.addGenerated(activationCrossRepoGuidanceStep())
@@ -55,8 +54,7 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJob
 	return nil
 }
 
-func (ctx *activationJobBuildContext) addCommandAndLabelOutputs(pin string) error {
-	data := ctx.data
+func (ctx *activationJobBuildContext) addCommandAndLabelOutputs(data *WorkflowData, pin string) error {
 	if data.Triggers.Commands.Slash.Enabled() {
 		if ctx.preActivationJob {
 			ctx.outputs["slash_command"] = fmt.Sprintf("${{ needs.%s.outputs.%s }}", string(constants.PreActivationJobName), constants.MatchedCommandOutput)
@@ -66,8 +64,8 @@ func (ctx *activationJobBuildContext) addCommandAndLabelOutputs(pin string) erro
 	}
 
 	if ctx.shouldRemoveLabel {
-		step := activationScript(pin, "Remove trigger label", actions.StepID(constants.RemoveTriggerLabelStepID), "remove_trigger_label.cjs", ctx.customActivationToken())
-		step.If = ctx.quotaCondition()
+		step := activationScript(pin, "Remove trigger label", actions.StepID(constants.RemoveTriggerLabelStepID), "remove_trigger_label.cjs", ctx.customActivationToken(data.Triggers.ActivationCredentials))
+		step.If = ctx.quotaCondition(data.DailyAICredits)
 		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
 			return fmt.Errorf("failed to marshal label-command names: %w", err)
@@ -90,8 +88,7 @@ func (ctx *activationJobBuildContext) addCommandAndLabelOutputs(pin string) erro
 
 // configureActivationNeedsAndCondition computes and sets activation dependencies and final job condition.
 // This helper mutates the context but only derives values from workflow data and has no error paths.
-func (c *compilation) configureActivationNeedsAndCondition(ctx *activationJobBuildContext) {
-	data := ctx.data
+func (c *compilation) configureActivationNeedsAndCondition(data *WorkflowData, ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Printf("Configuring activation needs and condition: pre_activation=%t, has_if=%t", ctx.preActivationJob, data.If != "")
 	customJobsBeforeActivation := getCustomJobsDependingOnPreActivation(data.Jobs)
 	for _, jobName := range data.Triggers.ActivationHooks.Needs {
@@ -155,8 +152,7 @@ func (c *compilation) configureActivationNeedsAndCondition(ctx *activationJobBui
 
 const activationContentSlot = "activation-content"
 
-func (ctx *activationJobBuildContext) addArtifactSteps(refs jobActionRefs, useSamples bool) {
-	data := ctx.data
+func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs jobActionRefs, useSamples bool) {
 	base := ctx.inputs.engineConfigBaseDir(resolveActivationEngineID(data))
 	inventory := hasSkillInventory(data, useSamples)
 	lazy := systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples)
@@ -243,36 +239,36 @@ func activationSkillInventoryStep(pin, dir string, refs []skills.Reference, lazy
 	return step
 }
 
-func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
-	if !isWorkQueueEnabled(ctx.data) {
+func (c *compilation) addWorkQueueSnapshotStep(data *WorkflowData, ctx *activationJobBuildContext) {
+	if !isWorkQueueEnabled(data) {
 		return
 	}
 
 	compilerActivationJobLog.Print("Adding activation-time work queue snapshot")
-	broker := usesTokenBrokerSafeOutputs(ctx.data)
+	broker := usesTokenBrokerSafeOutputs(data)
 	if broker {
 		ctx.addGenerated(c.jobRefs().buildGitHubBrokerTokenStep("work-queue-activation-broker-token")...)
 	}
 	token := workQueueDefaultToken
 	if broker {
-		token = workQueueProjectorToken(ctx.data, "activation")
+		token = workQueueProjectorToken(data, "activation")
 	}
 	step := workQueueStep{
 		Name:  "Snapshot work queue state",
 		ID:    "work_queue_snapshot",
 		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: token,
-		Env:   workQueuePolicyEnvironment(ctx.data.EffectiveTools().WorkQueue, ctx.data.SafeOutputs, c.compileState.features.queue.PolicyJSON),
+		Env:   workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON),
 		Step:  "snapshot",
 	}
-	if workQueueRequiresAssignment(ctx.data) {
-		step.Env = append(step.Env, workQueueStagedEnv(c.settings.trialMode, ctx.data.SafeOutputs)...)
+	if workQueueRequiresAssignment(data) {
+		step.Env = append(step.Env, workQueueStagedEnv(c.settings.trialMode, data.SafeOutputs)...)
 	}
 	ctx.addGenerated(step.Action())
 	if broker {
-		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(ctx.data)...)
+		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(data)...)
 	}
-	if workQueueRequiresAssignment(ctx.data) {
+	if workQueueRequiresAssignment(data) {
 		ctx.outputs[workQueueAssignmentSettledOutput] = "${{ steps.work_queue_snapshot.outputs." + workQueueAssignmentSettledOutput + " }}"
 	}
 }
@@ -311,16 +307,16 @@ func workQueueRequiresAssignment(data *WorkflowData) bool {
 	return data != nil && data.EffectiveTools().WorkQueue.RequiresAssignment()
 }
 
-func buildActivationEnvironment(ctx *activationJobBuildContext) any {
-	if ctx.data.Triggers.RunGating.HasManualApproval() {
+func buildActivationEnvironment(data *WorkflowData) any {
+	if data.Triggers.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
-		manualApproval := stringutil.StripANSI(ctx.data.Triggers.RunGating.ManualApproval)
-		if env, ok := ctx.data.Environment.(map[string]any); ok {
+		manualApproval := stringutil.StripANSI(data.Triggers.RunGating.ManualApproval)
+		if env, ok := data.Environment.(map[string]any); ok {
 			updated := maps.Clone(env)
 			updated["name"] = manualApproval
 			return updated
 		}
 		return manualApproval
 	}
-	return ctx.data.Environment
+	return data.Environment
 }

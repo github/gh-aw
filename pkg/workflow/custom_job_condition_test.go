@@ -5,7 +5,6 @@ package workflow
 import "testing"
 
 func TestReferencesCustomJobOutputs(t *testing.T) {
-	c := &Compiler{}
 
 	tests := []struct {
 		name       string
@@ -139,7 +138,6 @@ func TestJobDependsOnPreActivation(t *testing.T) {
 }
 
 func TestGetCustomJobsDependingOnPreActivation(t *testing.T) {
-	c := &Compiler{}
 
 	tests := []struct {
 		name       string

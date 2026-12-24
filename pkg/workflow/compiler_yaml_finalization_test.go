@@ -8,8 +8,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
-	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/actionpins"
 )
 
 func TestYAMLFinalizationUsesPreparedInputs(t *testing.T) {

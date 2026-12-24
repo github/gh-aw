@@ -29,23 +29,22 @@ func newActivationStepsTestCompiler(version string) *jobBuilder {
 	return compiler
 }
 
-func newActivationStepsTestContext(data *WorkflowData) *activationJobBuildContext {
+func newActivationStepsTestContext(data *WorkflowData) (*activationJobBuildContext, *WorkflowData) {
 	if data == nil {
 		data = &WorkflowData{}
 	}
 	return &activationJobBuildContext{
 		inputs:       NewCompiler().standaloneSteps().builderInputs(),
-		data:         data,
 		lockFilename: "test.lock.yml",
 		outputs:      map[string]string{},
-	}
+	}, data
 }
 
 func TestActivationStepsAddReactionStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds reaction step", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
 			},
@@ -56,7 +55,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 		engine, err := compiler.engines.getAgenticEngine("copilot")
 		require.NoError(t, err)
 		ctx.engine = engine
-		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Add eyes reaction for immediate feedback")
@@ -68,7 +67,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 	})
 
 	t.Run("skips when reaction is disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
 			},
@@ -77,7 +76,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 		engine, err := compiler.engines.getAgenticEngine("copilot")
 		require.NoError(t, err)
 		ctx.engine = engine
-		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(data, ctx))
 
 		assert.NotContains(t, activationTestSteps(ctx), "id: react")
 	})
@@ -88,10 +87,10 @@ func TestActivationStepsAddSecretValidationStep(t *testing.T) {
 	engine, err := compiler.engines.getAgenticEngine("copilot")
 	require.NoError(t, err)
 
-	ctx := newActivationStepsTestContext(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}})
+	ctx, data := newActivationStepsTestContext(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}})
 	ctx.engine = engine
 
-	addActivationSecretValidationStep(ctx)
+	addActivationSecretValidationStep(data, ctx)
 
 	steps := activationTestSteps(ctx)
 	assert.Contains(t, steps, "id: validate-secret")
@@ -106,10 +105,10 @@ func (externalSecretValidator) GetSecretValidationStep(*WorkflowData) GitHubActi
 }
 
 func TestActivationUsesExternalSecretValidationOverride(t *testing.T) {
-	ctx := newActivationStepsTestContext(&WorkflowData{Environment: "production"})
+	ctx, data := newActivationStepsTestContext(&WorkflowData{Environment: "production"})
 	ctx.engine = externalSecretValidator{NewCopilotEngine()}
-	require.True(t, EngineHasValidateSecretStep(ctx.engine, ctx.data))
-	addActivationSecretValidationStep(ctx)
+	require.True(t, EngineHasValidateSecretStep(ctx.engine, data))
+	addActivationSecretValidationStep(data, ctx)
 	assert.Contains(t, strings.Join(ctx.steps, ""), "Validate external credential")
 	assert.Empty(t, ctx.stepSlots)
 }
@@ -119,7 +118,7 @@ func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 	engine, err := compiler.engines.getAgenticEngine("copilot")
 	require.NoError(t, err)
 
-	ctx := newActivationStepsTestContext(&WorkflowData{
+	ctx, data := newActivationStepsTestContext(&WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
@@ -127,7 +126,7 @@ func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 	})
 	ctx.engine = engine
 
-	addActivationSecretValidationStep(ctx)
+	addActivationSecretValidationStep(data, ctx)
 
 	steps := activationTestSteps(ctx)
 	assert.NotContains(t, steps, "JIRA_USER_EMAIL")
@@ -144,9 +143,9 @@ func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 
 	t.Run("uses default copilot token secret", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		ctx.addGenerated(activationOAuthTokenCheckStep(ctx.data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(ctx.data)))
+		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check for OAuth tokens")
@@ -158,7 +157,7 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 	})
 
 	t.Run("uses engine env override for copilot token", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Engine: &EngineConfig{
 				Env: map[string]string{
 					constants.CopilotGitHubToken: "${{ secrets.CUSTOM_COPILOT_TOKEN }}",
@@ -166,17 +165,17 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 			},
 		})
 
-		ctx.addGenerated(activationOAuthTokenCheckStep(ctx.data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(ctx.data)))
+		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
 
 		assert.Contains(t, activationTestSteps(ctx), constants.CopilotGitHubToken+": ${{ secrets.CUSTOM_COPILOT_TOKEN }}")
 	})
 
 	t.Run("omits COPILOT_GITHUB_TOKEN when copilot-requests write permission is set", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		})
 
-		ctx.addGenerated(activationOAuthTokenCheckStep(ctx.data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(ctx.data)))
+		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check for OAuth tokens")
@@ -190,14 +189,14 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds workflow_call guidance", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"},
 		})
 
 		engine, err := compiler.engines.getAgenticEngine("copilot")
 		require.NoError(t, err)
 		ctx.engine = engine
-		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Print cross-repo setup guidance")
@@ -206,7 +205,7 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 	})
 
 	t.Run("skips for inlined imports", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"},
 			Prompt:   PromptConfig{InlinedImports: true},
 		})
@@ -214,7 +213,7 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 		engine, err := compiler.engines.getAgenticEngine("copilot")
 		require.NoError(t, err)
 		ctx.engine = engine
-		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(data, ctx))
 
 		assert.NotContains(t, activationTestSteps(ctx), "Print cross-repo setup guidance")
 	})
@@ -227,10 +226,11 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationBuildContext(&WorkflowData{Permissions: permissions.NewContentsRead()}, false, "", "test.lock.yml")
+		data := &WorkflowData{Permissions: permissions.NewContentsRead()}
+		ctx := newActivationBuildContext(data, false, "", "test.lock.yml")
 		ctx.inputs = compiler.builderInputs()
 
-		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
+		err := compiler.addActivationRepositoryAndOutputSteps(data, ctx)
 
 		require.NoError(t, err)
 		steps := activationTestSteps(ctx)
@@ -243,16 +243,17 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 
 	t.Run("returns text output errors", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("")
-		ctx := newActivationBuildContext(&WorkflowData{
+		data := &WorkflowData{
 			NeedsTextOutput: true,
 			Model:           "/bad-provider",
 			Engine: &EngineConfig{
 				ID: "pi",
 			},
-		}, false, "", "test.lock.yml")
+		}
+		ctx := newActivationBuildContext(data, false, "", "test.lock.yml")
 		ctx.inputs = compiler.builderInputs()
 
-		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
+		err := compiler.addActivationRepositoryAndOutputSteps(data, ctx)
 
 		require.Error(t, err)
 	})
@@ -262,9 +263,9 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds checkout and save-base steps", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{Permissions: permissions.NewContentsRead()})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{Permissions: permissions.NewContentsRead()})
 
-		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
+		compiler.addActivationCheckoutAndBaseRestoreStep(data, ctx)
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Checkout base repository snapshot")
@@ -275,14 +276,14 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 	t.Run("stages SDK agents even when the PR checkout is disabled", func(t *testing.T) {
 		prCheckout := false
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_call:\n"},
 			Engine:   &EngineConfig{ID: "copilot", CopilotSDK: true},
 			Prompt:   PromptConfig{InlinedImports: true},
 			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{PullRequest: &prCheckout}}},
 		})
 
-		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
+		compiler.addActivationCheckoutAndBaseRestoreStep(data, ctx)
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "repository: ${{ steps.resolve-host-repo.outputs.target_repo }}")
@@ -291,7 +292,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	})
 
 	t.Run("SDK staging uses the callee ref when activation-context is current", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				YAML: "on:\n  pull_request:\n  workflow_call:\n",
 				ActivationChecks: activationchecks.Config{
@@ -302,7 +303,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 			Prompt: PromptConfig{InlinedImports: true},
 		})
 
-		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
+		compiler.addActivationCheckoutAndBaseRestoreStep(data, ctx)
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
@@ -310,13 +311,13 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	})
 
 	t.Run("skips when checkout is disabled by action tag", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"action-tag": "v1.2.3",
 			}},
 		})
 
-		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
+		compiler.addActivationCheckoutAndBaseRestoreStep(data, ctx)
 
 		assert.NotContains(t, activationTestSteps(ctx), "Checkout base repository snapshot")
 	})
@@ -326,7 +327,7 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds stale lock step", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationChecks: activationchecks.Config{
 					StaleCheck: activationchecks.StaleCheckFull,
@@ -335,7 +336,7 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 			},
 		})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check workflow lock file")
@@ -347,7 +348,7 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 	})
 
 	t.Run("skips when stale check is disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationChecks: activationchecks.Config{
 					StaleCheck: activationchecks.StaleCheckDisabled,
@@ -355,7 +356,7 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 			},
 		})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		assert.NotContains(t, activationTestSteps(ctx), "id: check-lock-file")
 	})
@@ -368,9 +369,9 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check compile-agentic version")
@@ -387,11 +388,11 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{ReportFailureAsIssue: templatableBoolPtr("false")},
 		})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: \"false\"")
@@ -404,7 +405,7 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationChecks: activationchecks.Config{
 					ReportBlockedVersionDisabled: true,
@@ -412,7 +413,7 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 			},
 		})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: \"false\"")
@@ -424,7 +425,7 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationChecks: activationchecks.Config{
 					ReportBlockedVersionDisabled: true,
@@ -433,7 +434,7 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{ReportFailureAsIssue: templatableBoolPtr("${{ inputs.report-failure-as-issue }}")},
 		})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: \"false\"")
@@ -441,9 +442,9 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 
 	t.Run("skips version check for dev builds", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("dev")
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		assert.NotContains(t, activationTestSteps(ctx), "Check compile-agentic version")
 	})
@@ -456,9 +457,9 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 
 	t.Run("adds issues write for released compiler version checks", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		permissions, err := compiler.buildActivationPermissions(ctx)
+		permissions, err := compiler.buildActivationPermissions(data, ctx)
 
 		require.NoError(t, err)
 		assert.Contains(t, permissions.RenderToYAML(), "issues: write")
@@ -466,11 +467,11 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 
 	t.Run("omits issues write when failure issue reporting is disabled", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{ReportFailureAsIssue: templatableBoolPtr("false")},
 		})
 
-		permissions, err := compiler.buildActivationPermissions(ctx)
+		permissions, err := compiler.buildActivationPermissions(data, ctx)
 
 		require.NoError(t, err)
 		assert.NotContains(t, permissions.RenderToYAML(), "issues: write")
@@ -478,7 +479,7 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 
 	t.Run("omits issues write when on.report-blocked-version is false", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationChecks: activationchecks.Config{
 					ReportBlockedVersionDisabled: true,
@@ -486,7 +487,7 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 			},
 		})
 
-		permissions, err := compiler.buildActivationPermissions(ctx)
+		permissions, err := compiler.buildActivationPermissions(data, ctx)
 
 		require.NoError(t, err)
 		assert.NotContains(t, permissions.RenderToYAML(), "issues: write")
@@ -497,12 +498,12 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds skill install steps", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Engine: &EngineConfig{ID: "claude"},
 			Skills: testSkills("githubnext/skills@deadbeef"),
 		})
 
-		generated, err := compiler.jobRefs().activationSkillInstallSteps(ctx)
+		generated, err := compiler.jobRefs().activationSkillInstallSteps(data, ctx)
 		require.NoError(t, err)
 		ctx.addGenerated(generated...)
 
@@ -518,9 +519,9 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 	})
 
 	t.Run("skips when no skills are configured", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		generated, err := compiler.jobRefs().activationSkillInstallSteps(ctx)
+		generated, err := compiler.jobRefs().activationSkillInstallSteps(data, ctx)
 		require.NoError(t, err)
 		ctx.addGenerated(generated...)
 
@@ -538,8 +539,8 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 			{"one unconditional", []skills.Reference{{Skill: "skills/a", Enabled: &skills.Condition{Op: "false"}}, {Skill: "skills/b"}}, "        run:"},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
-				ctx := newActivationStepsTestContext(&WorkflowData{Skills: skills.Config{References: tt.refs}})
-				generated, err := compiler.jobRefs().activationSkillInstallSteps(ctx)
+				ctx, data := newActivationStepsTestContext(&WorkflowData{Skills: skills.Config{References: tt.refs}})
+				generated, err := compiler.jobRefs().activationSkillInstallSteps(data, ctx)
 				require.NoError(t, err)
 				ctx.addGenerated(generated...)
 				assert.Contains(t, activationTestSteps(ctx), "- name: Upgrade gh CLI for frontmatter skills\n"+tt.want)
@@ -552,7 +553,7 @@ func TestActivationStepsAddTextOutputStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds text output step", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			NeedsTextOutput: true,
 			Triggers:        TriggerSummary{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}}},
 			Engine:          &EngineConfig{ID: "copilot"},
@@ -561,7 +562,7 @@ func TestActivationStepsAddTextOutputStep(t *testing.T) {
 			},
 		})
 
-		err := compiler.addActivationTextOutputStep(ctx)
+		err := compiler.addActivationTextOutputStep(data, ctx)
 
 		require.NoError(t, err)
 		steps := activationTestSteps(ctx)
@@ -579,16 +580,16 @@ func TestActivationStepsAddTextOutputStep(t *testing.T) {
 	})
 
 	t.Run("skips when text output is not needed", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		err := compiler.addActivationTextOutputStep(ctx)
+		err := compiler.addActivationTextOutputStep(data, ctx)
 
 		require.NoError(t, err)
 		assert.NotContains(t, activationTestSteps(ctx), "id: sanitized")
 	})
 
 	t.Run("returns sanitization errors", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			NeedsTextOutput: true,
 			Model:           "/bad-provider",
 			Engine: &EngineConfig{
@@ -596,7 +597,7 @@ func TestActivationStepsAddTextOutputStep(t *testing.T) {
 			},
 		})
 
-		err := compiler.addActivationTextOutputStep(ctx)
+		err := compiler.addActivationTextOutputStep(data, ctx)
 
 		require.Error(t, err)
 	})
@@ -645,7 +646,7 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds status comment step", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			DisplayName: "test-workflow",
 			Emoji:       "🤖",
 			TrackerID:   "tracker-1234",
@@ -663,7 +664,7 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 		})
 		ctx.hasStatusComment = true
 
-		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
+		err := compiler.addActivationRepositoryAndOutputSteps(data, ctx)
 
 		require.NoError(t, err)
 		steps := activationTestSteps(ctx)
@@ -683,7 +684,7 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 	})
 
 	t.Run("skips when status comments are disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationFeedback: activationfeedback.Config{
 					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentDisabled},
@@ -691,7 +692,7 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 			},
 		})
 
-		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
+		err := compiler.addActivationRepositoryAndOutputSteps(data, ctx)
 
 		require.NoError(t, err)
 		assert.NotContains(t, activationTestSteps(ctx), "id: add-comment")
@@ -701,8 +702,8 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
 	t.Run("keeps author text in one environment value", func(t *testing.T) {
 		const name = "Report: \"ready\" #2\n  run: not a step"
-		ctx := newActivationStepsTestContext(&WorkflowData{DisplayName: name})
-		step, err := ctx.statusCommentStep("actions/github-script@v9")
+		ctx, data := newActivationStepsTestContext(&WorkflowData{DisplayName: name})
+		step, err := ctx.statusCommentStep(data, "actions/github-script@v9")
 		require.NoError(t, err)
 		steps := testSteps(t, renderedSharedStep(step))
 		require.Len(t, steps, 1)
@@ -710,7 +711,7 @@ func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
 	})
 
 	t.Run("adds serialized messages env with message value", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{
 				Messages: &SafeOutputMessagesConfig{
 					RunFailure: "failed",
@@ -719,7 +720,7 @@ func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
 		})
 
 		action := actions.ActionStep{Uses: "owner/action@v1"}
-		require.NoError(t, setActivationMessages(&action, ctx.data.SafeOutputs))
+		require.NoError(t, setActivationMessages(&action, data.SafeOutputs))
 		ctx.addGenerated(action)
 
 		combined := activationTestSteps(ctx)
@@ -728,10 +729,10 @@ func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
 	})
 
 	t.Run("skips when messages are absent", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
 		action := actions.ActionStep{Uses: "owner/action@v1"}
-		require.NoError(t, setActivationMessages(&action, ctx.data.SafeOutputs))
+		require.NoError(t, setActivationMessages(&action, data.SafeOutputs))
 		ctx.addGenerated(action)
 
 		assert.NotContains(t, activationTestSteps(ctx), "GH_AW_SAFE_OUTPUT_MESSAGES")
@@ -742,7 +743,7 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds issue lock step", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{
+		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationFeedback: activationfeedback.Config{
 					Reaction:     activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
@@ -751,7 +752,7 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 			},
 		})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Lock issue for agentic workflow")
@@ -761,9 +762,9 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 	})
 
 	t.Run("skips when lock-for-agent is disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(data, ctx))
 
 		assert.NotContains(t, activationTestSteps(ctx), "id: lock-issue")
 	})
@@ -771,7 +772,7 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 
 func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 	t.Run("adds missing outputs", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
 		ensureActivationCommentOutputs(ctx)
 
@@ -780,7 +781,7 @@ func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 	})
 
 	t.Run("preserves existing outputs", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{})
+		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 		ctx.outputs["comment_id"] = "existing-id"
 		ctx.outputs["comment_repo"] = "existing-repo"
 

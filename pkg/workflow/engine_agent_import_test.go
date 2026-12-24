@@ -565,7 +565,7 @@ func TestInvalidAgentFilePathGeneratesFailingStep(t *testing.T) {
 // TestCheckoutWithAgentFromImports tests that checkout step is added when agent file is imported
 func TestCheckoutWithAgentFromImports(t *testing.T) {
 	t.Run("checkout_added_with_agent", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		workflowData := &WorkflowData{
 			Engine: &EngineConfig{
 				ID: "copilot",
@@ -581,7 +581,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 	})
 
 	t.Run("checkout_added_with_agent_no_contents_permission", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		workflowData := &WorkflowData{
 			Engine: &EngineConfig{
 				ID: "copilot",
@@ -615,7 +615,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 	})
 
 	t.Run("checkout_with_custom_steps_containing_checkout", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		workflowData := &WorkflowData{
 			Engine: &EngineConfig{
 				ID: "copilot",

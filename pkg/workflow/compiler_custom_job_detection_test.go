@@ -10,12 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCustomJobDetectionStatusOnlyPreAgentOutputs(t *testing.T) {
@@ -363,7 +364,7 @@ func TestCustomJobDetectionOrdering(t *testing.T) {
 		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "detection", Needs: []string{"agent"}}))
 		prepare := &Job{Name: "prepare", If: "always()"}
 		require.NoError(t, compiler.jobManager.AddJob(prepare))
-		err := compiler.jobManager.guardCustomJobDetection(&WorkflowData{Jobs: map[string]any{"prepare": map[string]any{}}})
+		err := compiler.jobManager.guardCustomJobDetection(map[string]any{"prepare": map[string]any{}})
 		if beforeAgent {
 			require.NoError(t, err)
 			assert.Empty(t, prepare.Needs)

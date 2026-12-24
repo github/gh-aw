@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/evals"
-	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {

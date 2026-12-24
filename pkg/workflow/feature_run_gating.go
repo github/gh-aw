@@ -146,11 +146,10 @@ func isSHA256Hex(value string) bool {
 	return true
 }
 
-func (c *compilation) addActivationAdmissionStep(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationAdmissionStep(data *WorkflowData, ctx *activationJobBuildContext) error {
 	if !c.compileState.features.admission {
 		return nil
 	}
-	data := ctx.data
 	if err := validateAdmissionWorkflowHashes(data.Document); err != nil {
 		return err
 	}

@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
@@ -74,7 +75,7 @@ func TestBuildMainJobCondition(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := NewCompiler()
+
 			data := &WorkflowData{
 				If:   tt.dataIf,
 				Jobs: tt.jobs,
@@ -92,21 +93,21 @@ func TestBuildMainJobCondition(t *testing.T) {
 // TestBuildMainJobDependencies tests the dependency list built for the main agent job.
 func TestBuildMainJobDependencies(t *testing.T) {
 	t.Run("with activation includes activation in depends", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{}
 		depends, _ := buildMainJobDependencies(data, true)
 		assert.Contains(t, depends, string(constants.ActivationJobName))
 	})
 
 	t.Run("without activation does not include activation in depends", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{}
 		depends, _ := buildMainJobDependencies(data, false)
 		assert.NotContains(t, depends, string(constants.ActivationJobName))
 	})
 
 	t.Run("custom job with no special needs is a direct dependency", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				"prepare": map[string]any{
@@ -119,7 +120,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("custom job depending on pre_activation is excluded from direct deps", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				"pre_act_job": map[string]any{
@@ -133,7 +134,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("post-agent jobs are excluded even when referenced", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				"prepare": map[string]any{"needs": "activation"},
@@ -157,7 +158,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				continue
 			}
 			t.Run(job, func(t *testing.T) {
-				c := NewCompiler()
+
 				data := &WorkflowData{
 					Jobs: map[string]any{
 						"publish": map[string]any{"needs": []any{job}},
@@ -177,7 +178,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	t.Run("authored maintenance names remain agent prerequisites", func(t *testing.T) {
 		for job := range constants.MaintenanceJobDependencies {
 			t.Run(job, func(t *testing.T) {
-				c := NewCompiler()
+
 				data := &WorkflowData{Jobs: map[string]any{
 					job:       map[string]any{"runs-on": "ubuntu-latest"},
 					"publish": map[string]any{"needs": []any{job}},
@@ -190,7 +191,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("experiment persistence does not imply an agent dependency", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{Jobs: map[string]any{
 			"publish": map[string]any{"needs": []any{"push_experiments_state"}},
 		}}
@@ -199,7 +200,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("builtin job names are never added to depends", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				string(constants.ActivationJobName): map[string]any{
@@ -219,7 +220,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("job depending on both activation phases still runs before agent", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{Jobs: map[string]any{
 			"prepare": map[string]any{"needs": []any{"pre_activation", "activation"}},
 		}}
@@ -228,7 +229,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("engine env content is returned for builtin-reference warning use", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Engine: &EngineConfig{
 				ID:  "copilot",

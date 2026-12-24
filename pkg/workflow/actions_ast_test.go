@@ -23,7 +23,7 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 	legacy := jobsteps.LegacyText([]string{first, middle, last}, &jobsteps.Legacy{Checkouts: []jobsteps.CheckoutStart{{Fragment: 1}}})
 	require.Equal(t, legacy.Secrets(), result.secrets(first+last))
 	var capture strings.Builder
-	generateProtectedSessionCaptureEnv(&capture, &WorkflowData{}, &result)
+	generateProtectedSessionCaptureEnv(&capture, "", &result)
 	require.Contains(t, capture.String(), "SECRET_DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}")
 	mixed := jobsteps.LegacyText([]string{first, last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
 	require.NoError(t, result.fillSteps(&mixed))

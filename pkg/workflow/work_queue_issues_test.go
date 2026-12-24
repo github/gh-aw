@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
@@ -62,8 +63,8 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 	}
 	require.NoError(t, prepareWorkQueueConfiguration(data))
-	ctx := &activationJobBuildContext{data: data, outputs: map[string]string{}}
-	compiler.addWorkQueueSnapshotStep(ctx)
+	ctx := &activationJobBuildContext{outputs: map[string]string{}}
+	compiler.addWorkQueueSnapshotStep(data, ctx)
 	var activation []struct {
 		ID   string            `yaml:"id"`
 		If   string            `yaml:"if"`

@@ -474,7 +474,8 @@ engine: copilot
 
 func TestActivationPermissionsCentralizedSlashCommandText(t *testing.T) {
 	perms := map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}
-	ctx := &activationJobBuildContext{data: &WorkflowData{
+	ctx := &activationJobBuildContext{}
+	data := &WorkflowData{
 		NeedsTextOutput: true,
 		Triggers: TriggerSummary{
 			Commands: commands.Config{
@@ -484,14 +485,14 @@ func TestActivationPermissionsCentralizedSlashCommandText(t *testing.T) {
 				},
 			},
 		},
-	}}
-	NewCompiler().standaloneSteps().addCentralizedCommandActivationPermissions(perms, ctx)
+	}
+	addCentralizedCommandActivationPermissions(data, perms, ctx)
 	assert.Equal(t, PermissionWrite, perms[PermissionIssues])
 	assert.Equal(t, PermissionRead, perms[PermissionPullRequests])
 	assert.Equal(t, PermissionRead, perms[PermissionDiscussions])
 
 	readPerms := make(map[PermissionScope]PermissionLevel)
-	NewCompiler().standaloneSteps().addCentralizedCommandActivationPermissions(readPerms, ctx)
+	addCentralizedCommandActivationPermissions(data, readPerms, ctx)
 	assert.Equal(t, PermissionRead, readPerms[PermissionIssues])
 	assert.Equal(t, PermissionRead, readPerms[PermissionPullRequests])
 	assert.Equal(t, PermissionRead, readPerms[PermissionDiscussions])
@@ -524,7 +525,8 @@ ${{ steps.sanitized.outputs.text }}
 
 func TestActivationPermissionsCentralizedPullRequestComment(t *testing.T) {
 	perms := make(map[PermissionScope]PermissionLevel)
-	ctx := &activationJobBuildContext{data: &WorkflowData{
+	ctx := &activationJobBuildContext{}
+	data := &WorkflowData{
 		NeedsTextOutput: true,
 		Triggers: TriggerSummary{
 			Commands: commands.Config{
@@ -534,9 +536,9 @@ func TestActivationPermissionsCentralizedPullRequestComment(t *testing.T) {
 				},
 			},
 		},
-	}}
+	}
 
-	NewCompiler().standaloneSteps().addCentralizedCommandActivationPermissions(perms, ctx)
+	addCentralizedCommandActivationPermissions(data, perms, ctx)
 
 	assert.Equal(t, PermissionRead, perms[PermissionPullRequests])
 	assert.NotContains(t, perms, PermissionIssues)

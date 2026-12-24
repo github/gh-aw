@@ -7,9 +7,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/goccy/go-yaml"
 )
 
 var workflowCallLog = logger.New("workflow:compiler_workflow_call")
