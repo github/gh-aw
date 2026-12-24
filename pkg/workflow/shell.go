@@ -44,16 +44,18 @@ func shellEscapeArg(arg string) string {
 		shellLog.Print("Argument contains GitHub Actions expression, using double-quote wrapping")
 		// Escape only literal parts; quotes inside an Actions string belong to
 		// the expression, not the shell argument.
-		escape := strings.NewReplacer(`"`, `\"`, `$`, `\$`)
+		escape := func(literal string) string {
+			return escapeBareShellDollarSigns(strings.ReplaceAll(literal, `"`, `\"`))
+		}
 		var out strings.Builder
 		out.WriteByte('"')
 		last := 0
 		for _, span := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(arg, -1) {
-			out.WriteString(escape.Replace(arg[last:span[0]]))
+			out.WriteString(escape(arg[last:span[0]]))
 			out.WriteString(arg[span[0]:span[1]])
 			last = span[1]
 		}
-		out.WriteString(escape.Replace(arg[last:]))
+		out.WriteString(escape(arg[last:]))
 		out.WriteByte('"')
 		return out.String()
 	}

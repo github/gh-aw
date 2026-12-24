@@ -12,7 +12,7 @@ Actions substitutes expressions before the shell or JavaScript parses a step. A 
 
 ## Decision
 
-Bind expression values in the generated step's environment. Read them as quoted shell values or, for the work queue snapshot, through the JavaScript environment. Keep launch-only values out of child process environments. Write expression-bearing configuration and wrapper contents from the environment rather than interpolating them into heredocs.
+Bind compiler-generated argument values in the step's environment. Read them as quoted shell values or, for the work queue snapshot, through the JavaScript environment. Keep launch-only values out of child process environments. Read existing environment variables directly. Leave compound expressions that depend on the step environment in place because sibling bindings cannot see each other.
 
 Copilot's custom command is the exception to treating a value as data. It remains a trusted shell command, including its quoted arguments. The wrapper forwards the driver's arguments as before.
 

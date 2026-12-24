@@ -406,7 +406,7 @@ func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[str
 	return formatExecutionStep(stepLines, command, env, nil)
 }
 
-func formatExecutionStep(stepLines []string, command string, env map[string]string, first []launchBinding) []string {
+func formatExecutionStep(stepLines []string, command string, env map[string]string, first []launchBinding, last ...launchBinding) []string {
 	engineHelpersLog.Printf("Formatting step with command and %d environment variables", len(env))
 	// Add the run section
 	stepLines = append(stepLines, "        run: |")
@@ -423,7 +423,7 @@ func formatExecutionStep(stepLines []string, command string, env map[string]stri
 	}
 
 	// Add environment variables
-	if len(env) > 0 || len(first) > 0 {
+	if len(env) > 0 || len(first) > 0 || len(last) > 0 {
 		stepLines = append(stepLines, "        env:")
 		for _, binding := range first {
 			stepLines = append(stepLines, binding.line())
@@ -431,6 +431,9 @@ func formatExecutionStep(stepLines []string, command string, env map[string]stri
 		for _, key := range sliceutil.SortedKeys(env) {
 			value := env[key]
 			stepLines = appendEnvVarLine(stepLines, key, value)
+		}
+		for _, binding := range last {
+			stepLines = append(stepLines, binding.line())
 		}
 	}
 

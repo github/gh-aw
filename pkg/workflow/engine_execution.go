@@ -89,7 +89,6 @@ func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActio
 			}
 		}
 	}
-	e.command = e.values.finish(e.command, e.env)
 	if e.wrapper != nil {
 		step := *e.wrapper
 		for _, binding := range first {
@@ -100,10 +99,17 @@ func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActio
 				setEngineStepEnv(&step, key, e.env[key])
 			}
 		}
-		step.Run = e.command + "\n"
+		for _, binding := range *e.values {
+			step.SetEnv(binding.key, actions.Literal(binding.value))
+		}
+		step.Run = e.values.finish(e.command, nil) + "\n"
 		return e.setup, []GitHubActionStep{workflowyaml.EngineStep(step)}
 	}
-	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.command, e.env, first)}
+	var last []launchBinding
+	if e.values != nil {
+		last = *e.values
+	}
+	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.values.finish(e.command, nil), e.env, first, last...)}
 }
 
 // Bind only compiler-owned values. An env reference can read a sibling at
@@ -204,7 +210,9 @@ func (v *launchValues) finish(command string, env map[string]string) string {
 	}
 	var names []string
 	for _, binding := range *v {
-		env[binding.key] = binding.value
+		if env != nil {
+			env[binding.key] = binding.value
+		}
 		names = append(names, binding.key)
 	}
 	// The host shell expands these values; do not export them to the agent.
