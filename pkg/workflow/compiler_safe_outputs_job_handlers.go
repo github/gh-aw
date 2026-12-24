@@ -139,7 +139,7 @@ func (c *compilation) appendHandlerManagerStep(appTokens *appTokenOrigins, engin
 		state.steps = append(state.steps, handlerManagerSteps...)
 		checkouts := NewCheckoutManager(data.Checkout.Entries)
 		checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
-		state.steps = append(state.steps, checkouts.unsignedPushCleanupSteps()...)
+		state.slots = append(state.slots, generatedAt(len(state.steps), checkouts.unsignedPushCleanupSteps()...))
 		state.safeOutputStepNames = append(state.safeOutputStepNames, "process_safe_outputs")
 		addHandlerManagerOutputs(data, state.outputs)
 	}

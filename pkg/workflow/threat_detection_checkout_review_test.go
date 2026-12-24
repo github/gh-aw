@@ -86,10 +86,10 @@ func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 	entry := &resolvedCheckout{Target: checkoutKey{Multi: true, Path: "targets"}}
 	before := *entry
 	pin := NewCompiler().getActionPin
-	steps := detectionReviewSteps(t, strings.Join(generateDynamicCheckoutSteps(entry, 0, dynamicCheckoutOptions{detectionState: "[]"}, pin), ""))
+	steps := detectionReviewSteps(t, renderedSharedSteps(generateDynamicCheckoutSteps(entry, 0, dynamicCheckoutOptions{detectionState: "[]"}, pin)))
 	require.Equal(t, before, *entry)
 	require.Equal(t, "[]", steps[0]["env"].(map[string]any)["GH_AW_DYNAMIC_CHECKOUT_STATE"])
-	require.NotContains(t, strings.Join(generateDynamicCheckoutSteps(entry, 0, dynamicCheckoutOptions{}, pin), ""), "GH_AW_DYNAMIC_CHECKOUT_STATE")
+	require.NotContains(t, renderedSharedSteps(generateDynamicCheckoutSteps(entry, 0, dynamicCheckoutOptions{}, pin)), "GH_AW_DYNAMIC_CHECKOUT_STATE")
 	for _, index := range []int{1, 2} {
 		condition := steps[index]["if"].(string)
 		require.Contains(t, condition, "steps.checkout-validate-0.outcome == 'success'")
@@ -142,11 +142,11 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 		require.NotNil(t, replay.sparseConeMode)
 		require.False(t, *replay.sparseConeMode)
 		before := *replay.entry
-		steps := strings.Join(NewCompiler().standaloneSteps().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot", "snapshot[0].sha != ''"), "")
+		steps := renderedSharedSteps(buildStaticDetectionCheckoutSteps(NewCompiler().getActionPin, *replay.entry, *replay, "snapshot", "snapshot[0].sha != ''"))
 		require.Contains(t, steps, "if: always() && needs.agent.outputs.has_patch == 'true' && (snapshot[0].sha != '')")
 		require.Contains(t, steps, "continue-on-error: true")
 		require.Equal(t, before, *replay.entry)
-		require.NotContains(t, strings.Join(new(CheckoutManager).generateCheckoutStepLines(replay.entry, 0, NewCompiler().getActionPin), ""), "sparse-checkout-cone-mode")
+		require.NotContains(t, strings.Join(new(CheckoutManager).generateCheckoutStepLines(replay.entry, 0, NewCompiler().getActionPin).standalone(), ""), "sparse-checkout-cone-mode")
 		require.Contains(t, steps, "sparse-checkout-cone-mode: false")
 		require.Contains(t, steps, "/go.mod")
 	}

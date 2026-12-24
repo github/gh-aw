@@ -276,7 +276,7 @@ func TestGenerateRuntimeCheckoutSteps(t *testing.T) {
 	steps := strings.Join(manager.GenerateAdditionalCheckoutSteps(pin), "")
 	assert.Contains(t, steps, "uses: ./.gh-aw/checkouts/0")
 	assert.Contains(t, steps, "id: checkout-validate-0")
-	assert.Contains(t, steps, `GH_AW_DYNAMIC_REPOSITORIES: "${{ inputs.repos }}"`)
+	assert.Contains(t, steps, `GH_AW_DYNAMIC_REPOSITORIES: ${{ inputs.repos }}`)
 	assert.Contains(t, steps, `GH_AW_DYNAMIC_ALLOWED_REPOS: "org/*"`)
 	assert.Contains(t, steps, `GH_AW_DYNAMIC_MAX_REPOS: "10"`)
 	assert.Contains(t, steps, `GH_AW_DYNAMIC_ALLOW_PRIVATE_REPOS: "false"`)

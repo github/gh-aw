@@ -83,8 +83,7 @@ func TestEffectiveRootGitCredentialIdentity(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					content := strings.Join(steps, "")
 					repository := tc.expected
-					if (name == "agent" && !strings.Contains(repository, "${{")) ||
-						(name == "safe outputs" && tc.trial && repository == "org/trial") {
+					if !strings.Contains(repository, "${{") {
 						repository = `"` + repository + `"`
 					}
 					require.Contains(t, content, "GH_AW_GIT_REPOSITORY: "+repository+"\n")
