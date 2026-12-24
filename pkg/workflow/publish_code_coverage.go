@@ -81,7 +81,7 @@ func (c *compilation) assembleUploadCodeCoverageJob(in outputJobInputs, data *Wo
 	if data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil || usesTokenBrokerCodeCoverage(data) {
 		setup = c.buildSafeOutputsSetupSteps(in.engines, data)
 	}
-	return buildUploadCodeCoverageJob(c.jobRefs(), setup, c.outputPlacement(data), data, mainJobName, c.outputAuthorizationEnv(data, in.markdownPath))
+	return buildUploadCodeCoverageJob(c.jobRefs(), setup, c.outputPlacement(data), data, mainJobName, c.settings.outputAuthorizationEnv(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath))
 }
 
 func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement stateJobPlacement, data *WorkflowData, mainJobName string, jobEnv map[string]string) (*Job, error) {

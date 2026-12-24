@@ -332,7 +332,7 @@ fi
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
 // Only call this in script mode (c.settings.GetActionMode().IsScript()).
-func (c *compilation) generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
+func generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
 	step := actions.RunStep{Run: "bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"\n"}
 	step.Name = "Clean Scripts"
 	step.If = actions.Context("always()")

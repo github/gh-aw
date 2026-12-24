@@ -140,11 +140,11 @@ func (c *compilation) outputPlacement(data *WorkflowData) stateJobPlacement {
 	return stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: resolveSafeOutputsEnvironment(data)}
 }
 
-func (c *compilation) outputAuthorizationEnv(data *WorkflowData, markdownPath string) map[string]string {
+func (services *compilerServices) outputAuthorizationEnv(root string, report *diagnostics.Reporter, trial trialPolicy, installed string, data *WorkflowData, markdownPath string) map[string]string {
 	if !safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		return nil
 	}
-	return c.buildJobLevelSafeOutputEnvVars(data, markdownPath)
+	return services.buildJobLevelSafeOutputEnvVars(root, report, trial, installed, data, markdownPath)
 }
 
 func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *WorkflowData, jobName string, threatDetectionEnabled bool) ([]string, error) {

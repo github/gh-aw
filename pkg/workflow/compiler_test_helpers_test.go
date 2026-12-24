@@ -654,3 +654,7 @@ func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowD
 func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
 	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
 }
+
+func (c *compilation) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
+	return c.settings.buildJobLevelSafeOutputEnvVars(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, markdownPath)
+}

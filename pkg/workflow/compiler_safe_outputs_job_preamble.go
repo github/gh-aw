@@ -99,7 +99,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		consolidatedSafeOutputsJobLog.Print("Added restore actions folder step to safe_outputs job (dev mode with checkout)")
 	}
 	if c.settings.GetActionMode().IsScript() {
-		job.steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
+		job.steps.Append(jobsteps.Generated(generateScriptModeCleanupStep(data), nil))
 	}
 	job.hasSecretMaskingSteps = hasMasks
 }

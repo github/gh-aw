@@ -79,7 +79,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 	c.addWorkQueueSnapshotStep(data, ctx)
 	ctx.addArtifactSteps(data, c.jobRefs(), c.settings.effectiveUseSamples(data))
 	if c.settings.GetActionMode().IsScript() {
-		ctx.addGenerated(c.generateScriptModeCleanupStep(data))
+		ctx.addGenerated(generateScriptModeCleanupStep(data))
 	}
 
 	permissions, err := c.buildActivationPermissions(data, ctx)

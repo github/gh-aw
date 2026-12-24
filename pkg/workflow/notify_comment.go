@@ -92,13 +92,13 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 	}
 	if reactionCleanupEnabled(data.Triggers) {
 		perms := tokenperms.New()
-		addReactionCleanupPermissions(data, perms)
+		addReactionCleanupPermissions(data.Triggers, perms)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 			return errors.New("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
 		}
 	}
 	if data.Triggers.ActivationFeedback.StatusComment.Started() {
-		ctx := newActivationBuildContext(data, false, "", "")
+		ctx := newActivationBuildContext(data.Triggers, false, "", "")
 		ctx.hasReaction = false
 		perms := tokenperms.New()
 		addActivationAppInteractionPermissions(data.Triggers, perms, ctx)
@@ -176,7 +176,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data.SafeOutputs), workflowEnv)
 	participant := isWorkQueueParticipant(data)
 	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
-	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(&job.appTokens, data)
+	steeringTokenSteps, steeringToken := c.jobRefs().buildConclusionSteeringIssueTokenSteps(&job.appTokens, data.SafeOutputs)
 	if participant {
 		// Queue outputs and failure reports are settled only in their trusted Claim pass.
 		addReport(detection, "always()")
@@ -240,9 +240,9 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
 	if c.settings.GetActionMode().IsScript() {
-		job.steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
+		job.steps.Append(jobsteps.Generated(generateScriptModeCleanupStep(data), nil))
 	}
-	for _, step := range c.jobRefs().buildReactionCleanupSteps(&job.appTokens, data) {
+	for _, step := range c.jobRefs().buildReactionCleanupSteps(&job.appTokens, data.Triggers) {
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
 	return job, nil
@@ -342,7 +342,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 	conclusionPerms := safeoutputs.ComputePermissionsForSafeOutputs(conclusionOutputs(data.SafeOutputs))
 	if reaction {
-		addReactionCleanupJobPermissions(data, conclusionPerms)
+		addReactionCleanupJobPermissions(data.Triggers, conclusionPerms)
 	}
 	// Session job-duration collection is always enabled, independently of failure
 	// reporting, and reads the current run attempt's Actions jobs.
@@ -367,7 +367,7 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 		}
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
 		if reaction {
-			addReactionCleanupJobPermissions(data, conclusionPerms)
+			addReactionCleanupJobPermissions(data.Triggers, conclusionPerms)
 		}
 		limitConclusionIssuePermissions(data, conclusionPerms)
 		return conclusionPerms

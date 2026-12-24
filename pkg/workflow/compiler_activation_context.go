@@ -78,7 +78,7 @@ func (c *compilation) newActivationJobBuildContext(
 	lockFilename string,
 ) (*activationJobBuildContext, error) {
 	compilerActivationJobLog.Printf("Initializing activation job build context: pre_activation=%t, lock=%s", preActivationJobCreated, lockFilename)
-	ctx := newActivationBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	ctx := newActivationBuildContext(data.Triggers, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
 	ctx.inputs = in
 	if err := cacheActivationPreStepPermissions(data.Jobs, ctx); err != nil {
 		return nil, err
@@ -105,22 +105,22 @@ func (c *compilation) newActivationJobBuildContext(
 	return ctx, nil
 }
 
-func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety, lockFilename string) *activationJobBuildContext {
+func newActivationBuildContext(trigger TriggerSummary, preActivationJobCreated bool, workflowRunRepoSafety, lockFilename string) *activationJobBuildContext {
 	ctx := &activationJobBuildContext{
 		preActivationJob:       preActivationJobCreated,
 		workflowRunRepoSafety:  workflowRunRepoSafety,
 		lockFilename:           lockFilename,
 		outputs:                map[string]string{},
-		hasReaction:            data.Triggers.ActivationFeedback.Reaction.Active(),
-		reactionIssues:         data.Triggers.ActivationFeedback.Reaction.IncludesIssues(),
-		reactionPullRequests:   data.Triggers.ActivationFeedback.Reaction.IncludesPullRequests(),
-		reactionDiscussions:    data.Triggers.ActivationFeedback.Reaction.IncludesDiscussions(),
-		hasStatusComment:       data.Triggers.ActivationFeedback.StatusComment.Started(),
-		hasLabelCommand:        data.Triggers.Commands.Label.Enabled(),
-		filteredLabelEvents:    FilterLabelCommandEvents(data.Triggers.Commands.Label.Events),
-		needsAppTokenForAccess: data.Triggers.ActivationCredentials.GitHubApp != nil && data.Triggers.ActivationChecks.StaleCheckEnabled(),
+		hasReaction:            trigger.ActivationFeedback.Reaction.Active(),
+		reactionIssues:         trigger.ActivationFeedback.Reaction.IncludesIssues(),
+		reactionPullRequests:   trigger.ActivationFeedback.Reaction.IncludesPullRequests(),
+		reactionDiscussions:    trigger.ActivationFeedback.Reaction.IncludesDiscussions(),
+		hasStatusComment:       trigger.ActivationFeedback.StatusComment.Started(),
+		hasLabelCommand:        trigger.Commands.Label.Enabled(),
+		filteredLabelEvents:    FilterLabelCommandEvents(trigger.Commands.Label.Events),
+		needsAppTokenForAccess: trigger.ActivationCredentials.GitHubApp != nil && trigger.ActivationChecks.StaleCheckEnabled(),
 	}
-	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.Triggers.Commands.Label.RemoveLabel
+	ctx.shouldRemoveLabel = ctx.hasLabelCommand && trigger.Commands.Label.RemoveLabel
 	return ctx
 }
 

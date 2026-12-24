@@ -29,7 +29,7 @@ func (ctx *activationJobBuildContext) statusCommentStep(data *WorkflowData, pin 
 		sc.IncludesDiscussions(),
 		data.Triggers.Commands.Slash.Centralized,
 	)
-	step := activationScript(pin, "Add comment with workflow run link", "add-comment", "add_workflow_run_comment.cjs", ctx.customActivationToken(data.Triggers.ActivationCredentials))
+	step := activationScript(pin, "Add comment with workflow run link", "add-comment", "add_workflow_run_comment.cjs", customActivationToken(data.Triggers.ActivationCredentials))
 	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(data.DailyAICredits, statusCommentCondition)))
 	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(data.DisplayName))
 	if data.Emoji != "" {
@@ -82,15 +82,15 @@ func reactionCleanupEnabled(trigger TriggerSummary) bool {
 	return trigger.ActivationFeedback.Reaction.CleanupEnabled()
 }
 
-func addReactionCleanupPermissions(data *WorkflowData, permissions *Permissions) {
-	ctx := newActivationBuildContext(data, false, "", "")
+func addReactionCleanupPermissions(trigger TriggerSummary, permissions *Permissions) {
+	ctx := newActivationBuildContext(trigger, false, "", "")
 	ctx.hasStatusComment = false
-	addActivationAppInteractionPermissions(data.Triggers, permissions, ctx)
+	addActivationAppInteractionPermissions(trigger, permissions, ctx)
 }
 
-func addReactionCleanupJobPermissions(data *WorkflowData, permissions *Permissions) {
-	if reactionCleanupEnabled(data.Triggers) && data.Triggers.ActivationCredentials.MayUseGitHubToken() {
-		addReactionCleanupPermissions(data, permissions)
+func addReactionCleanupJobPermissions(trigger TriggerSummary, permissions *Permissions) {
+	if reactionCleanupEnabled(trigger) && trigger.ActivationCredentials.MayUseGitHubToken() {
+		addReactionCleanupPermissions(trigger, permissions)
 	}
 }
 
@@ -102,16 +102,16 @@ func withReactionCleanupCondition(trigger TriggerSummary, condition conditions.C
 	return BuildOr(condition, BuildAnd(BuildFunctionCall("always"), hasReaction))
 }
 
-func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
-	if !reactionCleanupEnabled(data.Triggers) {
+func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, trigger TriggerSummary) []actions.Step {
+	if !reactionCleanupEnabled(trigger) {
 		return nil
 	}
 	const condition = "always() && needs.activation.outputs.reaction_id != ''"
 	var mint []actions.Step
 
-	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
+	if app := trigger.ActivationCredentials.GitHubApp; app != nil {
 		permissions := tokenperms.New()
-		addReactionCleanupPermissions(data, permissions)
+		addReactionCleanupPermissions(trigger, permissions)
 		mint = refs.buildGitHubAppTokenMintStepForJob(appTokens,
 			"conclusion", app, permissions, "",
 			"",
@@ -119,9 +119,9 @@ func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, 
 			condition,
 		)
 	}
-	step := activationScript(refs.Pin("actions/github-script"), "Remove trigger reaction on completion", "remove-trigger-reaction", "add_reaction.cjs", resolveActivationToken(data.Triggers.ActivationCredentials))
+	step := activationScript(refs.Pin("actions/github-script"), "Remove trigger reaction on completion", "remove-trigger-reaction", "add_reaction.cjs", resolveActivationToken(trigger.ActivationCredentials))
 	step.If = actions.Context(condition)
-	step.SetEnv("GH_AW_REACTION", actions.Literal(data.Triggers.ActivationFeedback.Reaction.Type))
+	step.SetEnv("GH_AW_REACTION", actions.Literal(trigger.ActivationFeedback.Reaction.Type))
 	step.SetEnv("GH_AW_REMOVE_REACTION_ID", actions.Context("needs.activation.outputs.reaction_id"))
 	return append(mint, step)
 }

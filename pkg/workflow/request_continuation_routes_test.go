@@ -204,7 +204,8 @@ func TestWorkQueueWorkerContinuationRoute(t *testing.T) {
 	writeContinuationWorkflow(t, dir, "advisory.md", "---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\nsafe-outputs:\n  request-continuation: true\n---\nwork\n")
 	c := NewCompiler()
 	for name, route := range map[string]string{"imported": "issue", "direct": "workqueue", "advisory": ""} {
-		actual, err := c.standaloneSteps().workQueueWorkerContinuationRoute(filepath.Join(dir, name+".md"))
+		build := c.standaloneSteps()
+		actual, err := build.settings.workQueueWorkerContinuationRoute(build.engines, filepath.Join(dir, name+".md"))
 		require.NoError(t, err, name)
 		require.Equal(t, route, actual, name)
 	}

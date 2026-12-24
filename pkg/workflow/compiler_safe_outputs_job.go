@@ -283,7 +283,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
 	needs := buildSafeOutputsJobNeeds(opts.in.jobs, data, mainJobName, threatDetectionEnabled)
-	jobEnv := c.buildJobLevelSafeOutputEnvVars(data, opts.in.markdownPath)
+	jobEnv := c.settings.buildJobLevelSafeOutputEnvVars(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, opts.in.markdownPath)
 
 	concurrencyConfig, err := generateSafeOutputsConcurrencyConfig(data)
 	if err != nil {

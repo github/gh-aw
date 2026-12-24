@@ -18,19 +18,9 @@ func isSteeringIssueStaged(outputs *SafeOutputsConfig) bool {
 	return safeoutputs.TemplatableBoolIsTrue(outputs.Staged)
 }
 
-func steeringIssueApp(outputs *SafeOutputsConfig) *GitHubAppConfig {
-	if !isSteeringIssueEnabled(outputs) {
-		return nil
-	}
-	return outputs.GitHubApp
-}
-
-func steeringIssueFallbackToken(outputs *SafeOutputsConfig) string {
-	return resolveSafeOutputGitHubToken(outputs.GitHubToken)
-}
-
-func (refs jobActionRefs) buildSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]actions.Step, string) {
-	token := steeringIssueFallbackToken(data.SafeOutputs)
+func (refs jobActionRefs) buildSteeringIssueTokenSteps(appTokens *appTokenOrigins, outputs *SafeOutputsConfig, jobName string, permissions *Permissions, stepName string, stepID string) ([]actions.Step, string) {
+	token := resolveSafeOutputGitHubToken(outputs.GitHubToken)
+	app := outputs.GitHubApp
 	if app == nil {
 		return nil, token
 	}
@@ -52,9 +42,8 @@ func (refs jobActionRefs) activationSteeringIssueSteps(data *WorkflowData, ctx *
 	}
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
 	tokenSteps, token := refs.buildSteeringIssueTokenSteps(&ctx.appTokens,
-		data,
+		data.SafeOutputs,
 		"activation",
-		steeringIssueApp(data.SafeOutputs),
 		permissions,
 		"Generate GitHub App token (create steering issue)",
 		steeringIssueAppTokenStepID,
@@ -88,15 +77,14 @@ func (refs jobActionRefs) activationSteeringIssueSteps(data *WorkflowData, ctx *
 	return append(tokenSteps, step), nil
 }
 
-func (c *compilation) buildConclusionSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData) ([]actions.Step, string) {
-	if !isSteeringIssueEnabled(data.SafeOutputs) {
+func (refs jobActionRefs) buildConclusionSteeringIssueTokenSteps(appTokens *appTokenOrigins, outputs *SafeOutputsConfig) ([]actions.Step, string) {
+	if !isSteeringIssueEnabled(outputs) {
 		return nil, ""
 	}
 
-	app := steeringIssueApp(data.SafeOutputs)
 	stepID := "safe-outputs-app-token"
 	stepName := ""
-	return c.jobRefs().buildSteeringIssueTokenSteps(appTokens, data, "conclusion", app, tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
+	return refs.buildSteeringIssueTokenSteps(appTokens, outputs, "conclusion", tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
 }
 
 func (c *compilation) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobName, token string) actions.Step {

@@ -68,7 +68,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	}.Action()
 	steps = append(steps, step)
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		steps = append(steps, generateScriptModeCleanupStep(data))
 	}
 
 	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))

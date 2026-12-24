@@ -309,7 +309,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		normalizedJobName := entry.normalizedName
 
 		environment := resolveSafeOutputsEnvironment(data)
-		env := c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath)
+		env := c.settings.buildJobLevelSafeOutputEnvVars(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath)
 		prepared, err := c.prepareSafeJobSteps(in.engines, data, entry, threatDetectionEnabled)
 		if err != nil {
 			return nil, err

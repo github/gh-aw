@@ -461,7 +461,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	setup := c.prepareStateSetup(data, pushRoutingHistoryJobName)
 
 	if c.settings.GetActionMode().IsScript() {
-		setup.cleanup = scriptModeCleanupStepWithJobResult(c.generateScriptModeCleanupStep(data))
+		setup.cleanup = scriptModeCleanupStepWithJobResult(generateScriptModeCleanupStep(data))
 	} else if setup.hasRef {
 		setup.cleanup = generateRecordJobResultStep()
 	}

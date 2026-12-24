@@ -75,7 +75,7 @@ func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath str
 	}
 	workQueueRepoConfigLog.Printf("Configuring work queue policy: path=%s, workers=%d", markdownPath, len(workers))
 	if workQueueRuntimeRole(data) == "dispatcher" {
-		bound.ApprovalReads, err = c.workQueueApprovalReads(markdownPath, workers)
+		bound.ApprovalReads, err = c.settings.workQueueApprovalReads(c.engines, markdownPath, workers)
 		if err != nil {
 			return bound, err
 		}
@@ -110,10 +110,10 @@ func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, work
 }
 
 // Dispatchers read approval Issues only for workers with an issue continuation route.
-func (c *compilation) workQueueApprovalReads(markdownPath string, workers []string) (bool, error) {
+func (op *operation) workQueueApprovalReads(engines engineBinding, markdownPath string, workers []string) (bool, error) {
 	for _, worker := range workers {
 		path := filepath.Join(filepath.Dir(markdownPath), worker+".md")
-		route, err := c.workQueueWorkerContinuationRoute(path)
+		route, err := op.workQueueWorkerContinuationRoute(engines, path)
 		if err != nil {
 			return false, fmt.Errorf("work-queue: resolve request-continuation route of worker %s: %w", worker, err)
 		}

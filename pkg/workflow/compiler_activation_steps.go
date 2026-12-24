@@ -69,7 +69,7 @@ func activationScript(pin, name string, id actions.StepID, file, token string) a
 	return step
 }
 
-func (ctx *activationJobBuildContext) customActivationToken(creds activationcredentials.Config) string {
+func customActivationToken(creds activationcredentials.Config) string {
 	token := resolveActivationToken(creds)
 	if token == "${{ secrets.GITHUB_TOKEN }}" {
 		return ""
@@ -77,7 +77,7 @@ func (ctx *activationJobBuildContext) customActivationToken(creds activationcred
 	return token
 }
 
-func (ctx *activationJobBuildContext) quotaCondition(credits dailyaicredits.Resolved) actions.Expression {
+func quotaCondition(credits dailyaicredits.Resolved) actions.Expression {
 	if condition := dailyAICQuotaStepCondition(credits, nil); condition != nil {
 		return actions.Context(RenderCondition(condition))
 	}
@@ -140,7 +140,7 @@ func (c *compilation) addActivationRepositoryAndOutputSteps(data *WorkflowData, 
 		ctx.addGenerated(ctx.lockFileStep(data, pin))
 	}
 	if data.Triggers.ActivationChecks.UpdateCheckEnabled() && c.settings.release {
-		ctx.addGenerated(ctx.versionCheckStep(data, pin, c.settings.version))
+		ctx.addGenerated(versionCheckStep(data, pin, c.settings.version))
 	}
 	if err := c.addActivationTextOutputStep(data, ctx); err != nil {
 		return err
@@ -181,8 +181,8 @@ func (c *compilation) addActivationCheckoutAndBaseRestoreStep(data *WorkflowData
 }
 
 func (ctx *activationJobBuildContext) lockFileStep(data *WorkflowData, pin string) actions.ActionStep {
-	step := activationScript(pin, "Check workflow lock file", "check-lock-file", "check_workflow_timestamp_api.cjs", ctx.customActivationToken(data.Triggers.ActivationCredentials))
-	step.If = ctx.quotaCondition(data.DailyAICredits)
+	step := activationScript(pin, "Check workflow lock file", "check-lock-file", "check_workflow_timestamp_api.cjs", customActivationToken(data.Triggers.ActivationCredentials))
+	step.If = quotaCondition(data.DailyAICredits)
 	step.SetEnv("GH_AW_WORKFLOW_FILE", actions.Literal(ctx.lockFilename))
 	step.SetEnv("GH_AW_CONTEXT_WORKFLOW_REF", actions.Context("github.workflow_ref"))
 	if data.Triggers.ActivationChecks.StaleCheckFull() {
@@ -191,9 +191,9 @@ func (ctx *activationJobBuildContext) lockFileStep(data *WorkflowData, pin strin
 	return step
 }
 
-func (ctx *activationJobBuildContext) versionCheckStep(data *WorkflowData, pin, version string) actions.ActionStep {
+func versionCheckStep(data *WorkflowData, pin, version string) actions.ActionStep {
 	step := activationScript(pin, "Check compile-agentic version", "", "check_version_updates.cjs", "")
-	step.If = ctx.quotaCondition(data.DailyAICredits)
+	step.If = quotaCondition(data.DailyAICredits)
 	step.SetEnv("GH_AW_COMPILED_VERSION", actions.Literal(version))
 	step.SetEnv("GH_AW_HAS_SAFE_OUTPUTS", actions.Literal(strconv.FormatBool(data.SafeOutputs != nil)))
 	step.SetEnv("GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE", actions.Literal(activationBlockedVersionReportAsIssueValue(data)))
@@ -217,7 +217,7 @@ func frontmatterSkillStepName(skill string, stepNumber int) string {
 	return "Install frontmatter skill: " + identifier
 }
 
-func (ctx *activationJobBuildContext) skillPrerequisites(cfg experiments.Config, pin string, skillRefs []skills.Reference) ([]actions.Step, error) {
+func skillPrerequisites(cfg experiments.Config, pin string, skillRefs []skills.Reference) ([]actions.Step, error) {
 	var steps []actions.Step
 	var upgradeConditions []string
 	conditions := make(map[int]*skills.Condition)
@@ -256,7 +256,7 @@ func (refs jobActionRefs) activationSkillInstallSteps(data *WorkflowData, ctx *a
 		return nil, nil
 	}
 	pin := refs.Pin("actions/github-script")
-	steps, err := ctx.skillPrerequisites(data.Experiments, pin, skillRefs)
+	steps, err := skillPrerequisites(data.Experiments, pin, skillRefs)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +310,7 @@ func (c *compilation) addActivationTextOutputStep(data *WorkflowData, ctx *activ
 	if err != nil {
 		return err
 	}
-	ctx.addGenerated(activationTextStep(c.getCachedActionPin("actions/github-script"), ctx.quotaCondition(data.DailyAICredits), data.Triggers.TriggerAccess.Bots, domains))
+	ctx.addGenerated(activationTextStep(c.getCachedActionPin("actions/github-script"), quotaCondition(data.DailyAICredits), data.Triggers.TriggerAccess.Bots, domains))
 	ctx.outputs["text"] = "${{ steps.sanitized.outputs.text }}"
 	ctx.outputs["title"] = "${{ steps.sanitized.outputs.title }}"
 	ctx.outputs["body"] = "${{ steps.sanitized.outputs.body }}"

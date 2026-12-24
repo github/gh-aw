@@ -228,7 +228,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
 		data := &WorkflowData{Permissions: permissions.NewContentsRead()}
-		ctx := newActivationBuildContext(data, false, "", "test.lock.yml")
+		ctx := newActivationBuildContext(data.Triggers, false, "", "test.lock.yml")
 		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(data, ctx)
@@ -251,7 +251,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 				ID: "pi",
 			},
 		}
-		ctx := newActivationBuildContext(data, false, "", "test.lock.yml")
+		ctx := newActivationBuildContext(data.Triggers, false, "", "test.lock.yml")
 		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(data, ctx)

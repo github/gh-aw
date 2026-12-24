@@ -63,7 +63,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 		CustomEnvVars: assetGitEnv(env, token), CustomToken: token,
 	}
 	parts = prepareAssetPublishing(refs, data, parts, script, brokered, actionRef)
-	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath)), nil
+	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.settings.outputAuthorizationEnv(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath)), nil
 }
 
 func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData, installed string) ([]actions.Step, scriptEnv, error) {

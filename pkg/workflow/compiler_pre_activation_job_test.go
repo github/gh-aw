@@ -34,7 +34,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			value, err := buildPreActivationActivatedExpression(&tt.data, nil)
+			value, err := buildPreActivationActivatedExpression(tt.data.Triggers, nil)
 			require.NoError(t, err)
 			assert.Equal(t, `"true"`, value)
 			var outputs map[string]any
@@ -48,7 +48,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 			BuildComparison(BuildPropertyAccess("steps.check.outputs.ok"), "==", BuildStringLiteral("true")),
 		}
 		for _, count := range []int{1, 2} {
-			value, err := buildPreActivationActivatedExpression(&WorkflowData{}, conditions[:count])
+			value, err := buildPreActivationActivatedExpression(TriggerSummary{}, conditions[:count])
 			require.NoError(t, err)
 			assert.Equal(t, "${{ "+strings.Join([]string{
 				"steps.gate.outputs.ok == 'true'",
@@ -57,7 +57,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		}
 	})
 	t.Run("missing checks remain an error", func(t *testing.T) {
-		_, err := buildPreActivationActivatedExpression(&WorkflowData{}, nil)
+		_, err := buildPreActivationActivatedExpression(TriggerSummary{}, nil)
 		require.ErrorContains(t, err, "without activation checks or custom steps")
 	})
 }
@@ -201,7 +201,7 @@ func TestInteractionTriggerMembership(t *testing.T) {
 		t.Run(tc.on, func(t *testing.T) {
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}}
 			assert.Equal(t, tc.prompt, c.standaloneSteps().hasCommentRelatedTriggers(data))
-			condition := applyPreActivationIfConditionGuards(data, true, "")
+			condition := applyPreActivationIfConditionGuards(data.Triggers, true, "")
 			assert.Equal(t, tc.guard, strings.Contains(condition, "author_association"))
 			assert.Equal(t, tc.trial, hasIssueTrigger(tc.on))
 		})
@@ -235,7 +235,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := applyPreActivationIfConditionGuards(data, true, baseIf)
+		result := applyPreActivationIfConditionGuards(data.Triggers, true, baseIf)
 
 		assert.Contains(t, result, "github.event.label == null")
 		assert.Contains(t, result, "github.event.label.name == 'bug'")
@@ -252,7 +252,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := applyPreActivationIfConditionGuards(data, true, baseIf)
+		result := applyPreActivationIfConditionGuards(data.Triggers, true, baseIf)
 
 		assert.NotContains(t, result, "author_association")
 		assert.Equal(t, baseIf, result)
@@ -270,7 +270,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := applyPreActivationIfConditionGuards(data, false, "")
+		result := applyPreActivationIfConditionGuards(data.Triggers, false, "")
 
 		assert.Contains(t, result, "github.event_name")
 		assert.Contains(t, result, "github.event.comment.author_association")

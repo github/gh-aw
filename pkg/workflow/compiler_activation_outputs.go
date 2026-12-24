@@ -64,8 +64,8 @@ func (ctx *activationJobBuildContext) addCommandAndLabelOutputs(data *WorkflowDa
 	}
 
 	if ctx.shouldRemoveLabel {
-		step := activationScript(pin, "Remove trigger label", actions.StepID(constants.RemoveTriggerLabelStepID), "remove_trigger_label.cjs", ctx.customActivationToken(data.Triggers.ActivationCredentials))
-		step.If = ctx.quotaCondition(data.DailyAICredits)
+		step := activationScript(pin, "Remove trigger label", actions.StepID(constants.RemoveTriggerLabelStepID), "remove_trigger_label.cjs", customActivationToken(data.Triggers.ActivationCredentials))
+		step.If = quotaCondition(data.DailyAICredits)
 		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
 			return fmt.Errorf("failed to marshal label-command names: %w", err)

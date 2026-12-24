@@ -39,7 +39,7 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	}
 	steps.Append(jobsteps.Generated(gate, nil))
 	steps.Append(jobsteps.Generated(c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name), nil))
-	return newCallWorkflowAuthorization(callJob, c.formatFrameworkJobRunsOn(data), permissions, c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath), setup.requirements, steps), nil
+	return newCallWorkflowAuthorization(callJob, c.formatFrameworkJobRunsOn(data), permissions, c.settings.buildJobLevelSafeOutputEnvVars(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath), setup.requirements, steps), nil
 }
 
 func newCallWorkflowAuthorization(callJob *Job, runsOn any, permissions *Permissions, env map[string]string, setup setupRequirements, steps jobsteps.List) *Job {

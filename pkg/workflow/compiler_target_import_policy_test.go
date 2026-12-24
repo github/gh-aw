@@ -179,7 +179,8 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 			return err
 		},
 		"continuation worker route": func() error {
-			_, err := compiler.standaloneSteps().workQueueWorkerContinuationRoute(target)
+			build := compiler.standaloneSteps()
+			_, err := build.settings.workQueueWorkerContinuationRoute(build.engines, target)
 			return err
 		},
 		"compiler dispatch validation": func() error {
@@ -217,7 +218,8 @@ func TestWorkerContinuationRouteRejectsMalformedConfiguration(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "worker.md")
 	require.NoError(t, os.WriteFile(path, []byte("---\nsafe-outputs:\n  request-continuation:\n    route: invalid\n---\n"), 0o600))
-	_, err := NewAuthorizationVerificationCompiler(root).standaloneSteps().workQueueWorkerContinuationRoute(path)
+	build := NewAuthorizationVerificationCompiler(root).standaloneSteps()
+	_, err := build.settings.workQueueWorkerContinuationRoute(build.engines, path)
 	require.Error(t, err)
 }
 
