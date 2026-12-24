@@ -272,15 +272,16 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 		return nil, err
 	}
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
-		StepName:             "Update reaction comment with completion status",
-		StepID:               "conclusion",
-		MainJobName:          mainJobName,
-		CustomEnvVars:        append(envVars, domains...),
-		ProtectCustomEnvVars: true,
-		Script:               getNotifyCommentErrorScript(),
-		ScriptFile:           "notify_comment_error.cjs",
-		CustomToken:          token,
-		StepCondition:        stepCondition,
+		StepName:              "Update reaction comment with completion status",
+		StepID:                "conclusion",
+		MainJobName:           mainJobName,
+		CustomEnvVars:         append(envVars, domains...),
+		ProtectCustomEnvVars:  true,
+		Script:                getNotifyCommentErrorScript(),
+		ScriptFile:            "notify_comment_error.cjs",
+		CustomToken:           token,
+		FallbackToGitHubToken: true,
+		StepCondition:         stepCondition,
 	}), nil
 }
 
