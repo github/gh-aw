@@ -75,7 +75,9 @@ func emitEngineExecutionSteps(result *agentResult, pins actionPinServices, yaml 
 	} else {
 		pins.installedVersion = agent.installedVersion
 		pins.inlineRouting = agent.inlineRouting
-		run := agent.run
+		// The firewall setup between MCP preparation and execution finalizes the
+		// allowed domains, including custom provider hosts.
+		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
 			generated, deferred := p.prepareExecution(run, logFile, pins).prepared(main)
@@ -523,12 +525,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// Mount MCP servers as CLI tools (runs after gateway is started)
 	generateMCPCLIMountStep(yaml, data, c.getActionPin)
 
-	var run *EngineRun
-	if plan == nil && !c.settings.effectiveUseSamples(data) {
-		run = newMainEngineRun(data, c.pinServicesFor(in.engineBinding), inputs)
-	}
 	return &preparedAgent{
-		run:  run,
 		data: data, installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
 		inlineRouting: &routing,
 		afterAgent:    nvx.afterAgent,

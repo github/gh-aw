@@ -408,10 +408,6 @@ func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTool
 }
 
 func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
-	if agent.run == nil && agent.durablePlan == nil {
-		agent = new(*agent)
-		agent.run = newMainEngineRun(agent.data, c.pinServicesFor(engines), agent.safeOutputInputs)
-	}
 	var mixed agentResult
 	var text strings.Builder
 	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
