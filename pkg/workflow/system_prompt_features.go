@@ -316,28 +316,27 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	}
 }
 
-func (c *compilation) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string, checkoutBindings map[string]string) {
-	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", mode)
-	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_FEATURES", featureJSON)
+func (c *compilation) emitSystemPromptFeatures(env map[string]string, data *WorkflowData, mode string, featureJSON string, checkoutBindings map[string]string) {
+	env["GH_AW_SYSTEM_PROMPT_MODE"] = mode
+	env["GH_AW_SYSTEM_PROMPT_FEATURES"] = featureJSON
 	for _, key := range slices.Sorted(maps.Keys(checkoutBindings)) {
-		writeYAMLEnv(yaml, "          ", key, checkoutBindings[key])
+		env[key] = checkoutBindings[key]
 	}
 	useSamples := c.settings.effectiveUseSamples(data)
 	if lazySystemPromptSupported(data, useSamples) {
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data, useSamples))
+		env["GH_AW_SYSTEM_PROMPT_ISOLATION"] = systemPromptIsolation(data, useSamples)
 	}
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
-		writeYAMLEnv(yaml, "          ", "GH_AW_WEBHOOK_TRIGGER", webhookTriggerExpression(data))
+		env["GH_AW_WEBHOOK_TRIGGER"] = webhookTriggerExpression(data)
 	}
 	if isSteeringIssueEnabled(data) {
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_STEERING_ISSUE", "${{ steps.create-steering-issue.outputs.issue_number }}")
+		env["GH_AW_SYSTEM_PROMPT_STEERING_ISSUE"] = "${{ steps.create-steering-issue.outputs.issue_number }}"
 	}
 	for _, key := range []string{"item_type", "item_number", "comment_id", "issue_status"} {
 		expression := "fromJSON(steps.generate_aw_info.outputs.aw_context || '{}')." + key
 		if key == "issue_status" {
 			expression += " != null"
 		}
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_"+strings.ToUpper(key),
-			"${{ "+expression+" }}")
+		env["GH_AW_SYSTEM_PROMPT_"+strings.ToUpper(key)] = "${{ " + expression + " }}"
 	}
 }

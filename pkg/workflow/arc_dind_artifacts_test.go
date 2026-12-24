@@ -57,15 +57,15 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 	compiler := withTestJobs(&Compiler{})
 
 	var output strings.Builder
-	compiler.generateTokenUsageSummary(&output, data)
+	output.WriteString(renderedSharedStep(tokenUsageSummary(compiler.getCachedActionPin("actions/github-script"), data)))
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()
-	compiler.generateAgentStepSummaryAppend(&output, data)
+	output.WriteString(renderedSharedStep(appendAgentSummary(secretMaskingSuccessCondition(data), isArcDindTopology(data))))
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()
-	compiler.generateAgentOutputPlaceholderStep(&output, data)
+	output.WriteString(renderedSharedStep(agentOutputPlaceholder()))
 	assert.Contains(t, output.String(), "/tmp/gh-aw/agent_output.json")
 	assert.NotContains(t, output.String(), "${RUNNER_TEMP}/gh-aw/agent_output.json")
 	assert.Contains(t, output.String(), "docker_lease.cjs\" assert")

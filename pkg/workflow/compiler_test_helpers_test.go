@@ -561,3 +561,45 @@ func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	}
 	return result
 }
+
+func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
+	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engines.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
+	return mappings
+}
+
+func (c *compilation) processPromptImportEntries(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processPromptImportEntries(c.settings.sink(), path, data)
+}
+func (c *compilation) processOrderedPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processOrderedPromptImports(c.settings.sink(), path, data)
+}
+func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processLegacyPromptImports(c.settings.sink(), path, data)
+}
+
+func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
+	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
+	writePromptTestStep(yaml, step)
+	content := map[string]string{}
+	for key, value := range step.Env {
+		if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
+			content[key] = value
+		}
+	}
+	return mappings, content
+}
+func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowData, chunks []string, mappings []*ExpressionMapping) (assembledPrompt, []*ExpressionMapping, error) {
+	return buildMainWorkflowPromptChunks(c.settings.sink(), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), path, data.Prompt, chunks, mappings)
+}
+func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
+	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
+}
+func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.trackedRedaction(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+}
+func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.secretRedaction(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+}
+func generateRecoveryEnvelopeValidationStep(out *strings.Builder, id, target string, data *WorkflowData, pin func(string) string, roots ...string) {
+	out.WriteString(renderedSharedStep(recoveryValidation(id, target, secretMaskingSuccessCondition(data), pin, roots...)))
+}

@@ -1,8 +1,6 @@
 package workflow
 
 import (
-	"strings"
-
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -84,10 +82,8 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	if !isStaged || hasMergeDecisions {
 		claimArtifacts := isWorkQueueWorker(data)
 		if claimArtifacts || hasMergeDecisions {
-			var redaction strings.Builder
 			sources := job.stepsForInspection()
-			fields := c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(), data, nil)
-			job.steps.Append(jobsteps.LegacyText([]string{redaction.String()}, &jobsteps.Legacy{Tokens: fields}))
+			job.steps.Append(c.trackedRedaction(order, sources.Secrets(), data, nil))
 			hasMasks = hasSecretMaskingSteps(data)
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)

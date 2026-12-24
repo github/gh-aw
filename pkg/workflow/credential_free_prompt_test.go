@@ -149,7 +149,7 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 		{"changed content", "- env:\n    GH_AW_PROMPT_CONTENT_0000: \"continuation\\nnext\\n\"\n", "preserved exactly"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validatePromptContentRoundTrip([]byte(tt.encoded), expected, intendedContent)
+			err := validatePromptContentRoundTrip([]byte(tt.encoded), len(expected), intendedContent)
 			if tt.message == "" {
 				require.NoError(t, err)
 			} else {
@@ -333,4 +333,19 @@ func TestCompilerRejectsSecretBackedLocalAuthorBinding(t *testing.T) {
 	require.NoError(t, os.WriteFile(filename, []byte(source), 0600))
 	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	require.ErrorContains(t, compiler.CompileWorkflow(filename), "prompt creation has no secrets")
+}
+
+func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string, multiline ...WorkflowStep) error {
+	var steps []WorkflowStep
+	if err := yaml.Unmarshal([]byte(content), &steps); err != nil {
+		return err
+	}
+	for _, source := range steps {
+		step, err := credentialFreePromptStep(source, envNames, func(s string) string { return s })
+		if err != nil {
+			return err
+		}
+		output.WriteString(renderedSharedStep(step))
+	}
+	return validatePromptContentRoundTrip([]byte(output.String()), len(steps), intendedPromptContent)
 }

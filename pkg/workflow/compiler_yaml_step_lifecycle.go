@@ -6,6 +6,8 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
@@ -76,6 +78,16 @@ func renderStepSection(name string, steps stepList) (string, error) {
 func (result *agentResult) writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
 	if data.SandboxedInstallSection == name {
 		result.insert(out, "sandboxed-run-install", sandboxedRunAWFInstallStep(data))
+	}
+	if name == "pre-agent-steps" || name == "post-steps" {
+		var section jobsteps.List
+		for _, step := range steps {
+			section.Append(jobsteps.Authored(step))
+		}
+		if section.Len() > 0 {
+			result.insertList(out, name, section)
+		}
+		return nil
 	}
 	text, err := renderStepSection(name, steps)
 	if err != nil {

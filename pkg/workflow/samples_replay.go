@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -246,50 +248,30 @@ func marshalRepoTokens(m map[string]string) []byte {
 	return out
 }
 
-// writeSampleReplayInputEnvVars forwards GH_AW_INPUT_* vars referenced by the
-// safe-outputs config so the replay's safe_outputs_config.cjs can resolve
-// ${GH_AW_INPUT_…} placeholders (e.g. push-to-pull-request-branch's
-// `target: ${{ inputs.pull_request_number }}`), the same way the agentic
-// execution step does via applySafeOutputEnvToMap.
-func writeSampleReplayInputEnvVars(yaml *strings.Builder, inputEnvVars map[string]string) {
-	if len(inputEnvVars) == 0 {
-		return
-	}
-	names := make([]string, 0, len(inputEnvVars))
-	for name := range inputEnvVars {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		fmt.Fprintf(yaml, "          %s: %s\n", name, inputEnvVars[name])
-	}
-}
-
-func writeSampleReplayPayloadEnv(yaml *strings.Builder, entries []SampleEntry, payload []byte) {
-	bindings, sampleValues := collectSampleRuntimeBindings(entries)
+func samplePayload(step *actions.RunStep, entries []SampleEntry, payload []byte) {
+	bindings, values := collectSampleRuntimeBindings(entries)
 	// Only the driver decodes JSON escapes; Actions cannot expand control data.
-	staticPayload := strings.ReplaceAll(string(payload), "$", `\u0024`)
-	yaml.WriteString("          GH_AW_SAMPLES: |\n")
-	for line := range strings.SplitSeq(staticPayload, "\n") {
-		yaml.WriteString("            " + line + "\n")
-	}
+	step.SetBlockEnv("GH_AW_SAMPLES", strings.ReplaceAll(string(payload), "$", `\u0024`)+"\n")
 	if len(bindings) == 0 {
 		return
 	}
-	bindingJSON, _ := json.Marshal(bindings) //nolint:jsonmarshalignoredeerror // bindings contain only integers and strings.
-	yaml.WriteString("          GH_AW_SAMPLE_BINDINGS: |\n            " + strings.ReplaceAll(string(bindingJSON), "$", `\u0024`) + "\n")
+	encoded, err := json.Marshal(bindings)
+	if err != nil {
+		panic(fmt.Sprintf("BUG: cannot encode sample bindings: %v", err))
+	}
+	step.SetBlockEnv("GH_AW_SAMPLE_BINDINGS", strings.ReplaceAll(string(encoded), "$", `\u0024`)+"\n")
 	for _, binding := range bindings {
-		writeYAMLEnv(yaml, "          ", binding.Env, sampleValues[binding.Env])
+		step.SetEnv(binding.Env, actions.Literal(values[binding.Env]))
 	}
 }
 
-// generateSamplesReplayStep emits the YAML that replaces the agentic
+// samplesReplayStep builds the step that replaces the agentic
 // `Execute coding agent` step when the hidden `gh aw compile --use-samples`
 // flag is used. It spawns the safe-outputs MCP server over stdio and feeds it
 // a `tools/call` for every collected sample, after pre-staging branches/patches
 // for samples that carry them.
-func generateSamplesReplayStep(yaml *strings.Builder, data *WorkflowData, logFile string, safeOutputInputs map[string]string) {
-	entries := collectSampleEntries(data.SafeOutputs)
+func samplesReplayStep(outputs *SafeOutputsConfig, checkouts []*CheckoutConfig, logFile string, safeOutputInputs map[string]string) actions.RunStep {
+	entries := collectSampleEntries(outputs)
 	compilerYamlLog.Printf("Generating samples replay step: entries=%d", len(entries))
 
 	// Normalize a nil slice to an empty slice so json.Marshal emits "[]" not "null".
@@ -314,31 +296,23 @@ func generateSamplesReplayStep(yaml *strings.Builder, data *WorkflowData, logFil
 	// Build the per-repo token map so apply_samples.cjs can reach repos that
 	// require a non-default token (cross-repo `checkout:` entries with their
 	// own `github-token:` or `github-app:`).
-	repoTokens := collectSampleRepoTokens(data.Checkout.Entries)
+	repoTokens := collectSampleRepoTokens(checkouts)
 	repoTokensPayload := marshalRepoTokens(repoTokens)
 
-	yaml.WriteString("      - name: Replay safe-outputs samples (deterministic)\n")
-	yaml.WriteString("        id: agentic_execution\n")
-	yaml.WriteString("        env:\n")
-	writeSampleReplayPayloadEnv(yaml, entries, payload)
-	fmt.Fprintf(yaml, "          GH_AW_AGENT_STDIO_LOG: %s\n", logFile)
-	yaml.WriteString("          GH_AW_SAFE_OUTPUTS_CONFIG_PATH: ${{ runner.temp }}/gh-aw/safeoutputs/config.json\n")
-	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl\n")
-	writeSampleReplayInputEnvVars(yaml, safeOutputInputs)
-	// GITHUB_TOKEN is the fallback used by apply_samples.cjs when resolving a
-	// pull-request head ref via the REST API for issue_comment / slash_command
-	// events. For cross-repo samples whose target repository has its own
-	// `checkout:` entry with `github-token:` or `github-app:`, the driver
-	// prefers the matching token from GH_AW_REPO_TOKENS below.
-	yaml.WriteString("          GITHUB_TOKEN: ${{ github.token }}\n")
-	if repoTokensPayload != nil {
-		yaml.WriteString("          GH_AW_REPO_TOKENS: |\n")
-		for line := range strings.SplitSeq(string(repoTokensPayload), "\n") {
-			fmt.Fprintf(yaml, "            %s\n", line)
-		}
+	step := actions.RunStep{Run: `set -euo pipefail
+mkdir -p "$(dirname "$GH_AW_AGENT_STDIO_LOG")"
+node "${RUNNER_TEMP}/gh-aw/actions/apply_samples.cjs"`}
+	step.Name, step.ID = "Replay safe-outputs samples (deterministic)", "agentic_execution"
+	samplePayload(&step, entries, payload)
+	step.SetEnv("GH_AW_AGENT_STDIO_LOG", actions.Literal(logFile))
+	step.SetEnv("GH_AW_SAFE_OUTPUTS_CONFIG_PATH", actions.Literal("${{ runner.temp }}/gh-aw/safeoutputs/config.json"))
+	step.SetEnv("GH_AW_SAFE_OUTPUTS", actions.Literal("${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl"))
+	for _, name := range slices.Sorted(maps.Keys(safeOutputInputs)) {
+		step.SetEnv(name, actions.Literal(safeOutputInputs[name]))
 	}
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          set -euo pipefail\n")
-	yaml.WriteString("          mkdir -p \"$(dirname \"$GH_AW_AGENT_STDIO_LOG\")\"\n")
-	yaml.WriteString("          node \"${RUNNER_TEMP}/gh-aw/actions/apply_samples.cjs\"\n")
+	step.SetEnv("GITHUB_TOKEN", actions.Literal("${{ github.token }}"))
+	if repoTokensPayload != nil {
+		step.SetBlockEnv("GH_AW_REPO_TOKENS", string(repoTokensPayload)+"\n")
+	}
+	return step
 }

@@ -152,65 +152,39 @@ func preparePromptStep(step *WorkflowStep, envNames []string) error {
 	return nil
 }
 
-func promptAction(source WorkflowStep, envNames []string, rewrite func(string) string) (actions.ActionStep, error) {
+func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite func(string) string) (actions.Step, error) {
 	if err := preparePromptStep(&source, envNames); err != nil {
-		return actions.ActionStep{}, err
+		return nil, err
 	}
-	step := actions.ActionStep{Uses: source.Uses}
-	step.Name = source.Name
+	options := actions.StepOptions{Name: source.Name, ID: actions.StepID(source.ID)}
 	for _, key := range sliceutil.SortedKeys(source.Env) {
-		step.SetEnv(key, actions.Literal(rewrite(source.Env[key])))
+		value := rewrite(source.Env[key])
+		if strings.Contains(value, "\n") {
+			options.SetBlockEnv(key, value)
+		} else {
+			options.SetEnv(key, actions.Literal(value))
+		}
 	}
+	if source.Uses == "" {
+		return actions.RunStep{StepOptions: options, Run: source.Run}, nil
+	}
+	step := actions.ActionStep{StepOptions: options, Uses: source.Uses}
 	script, ok := source.With["script"].(string)
 	if !ok {
-		return actions.ActionStep{}, fmt.Errorf("prompt step %q requires a script string", source.Name)
+		return nil, fmt.Errorf("prompt step %q requires a script string", source.Name)
 	}
 	step.SetWith("github-token", actions.Literal(promptGitHubScriptToken))
 	step.SetWith("script", actions.Literal(script))
 	return step, nil
 }
 
-// Prompt modules receive no authenticated API client or inherited credentials.
-func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string, multiline ...WorkflowStep) error {
-	var steps []WorkflowStep
-	comments := yaml.CommentMap{}
-	if err := yaml.UnmarshalWithOptions([]byte(content), &steps, yaml.CommentToMap(comments)); err != nil {
-		return fmt.Errorf("parse generated prompt steps: %w", err)
-	}
-	for _, step := range multiline {
-		if ref, comment, found := strings.Cut(step.Uses, " # "); found {
-			step.Uses = ref
-			comments[fmt.Sprintf("$[%d].uses", len(steps))] = []*yaml.Comment{yaml.LineComment(" " + comment)}
-		}
-		steps = append(steps, step)
-	}
-	for i := range steps {
-		step := &steps[i]
-		if err := preparePromptStep(step, envNames); err != nil {
-			return err
-		}
-	}
-	options := append([]yaml.EncodeOption{yaml.WithComment(comments)}, DefaultMarshalOptions...)
-	encoded, err := marshalYAMLWithOptions(steps, options...)
-	if err != nil {
-		return fmt.Errorf("encode credential-free prompt steps: %w", err)
-	}
-	if err := validatePromptContentRoundTrip(encoded, steps, intendedPromptContent); err != nil {
-		return err
-	}
-	for line := range strings.SplitSeq(strings.TrimRight(string(encoded), "\n"), "\n") {
-		output.WriteString("      " + line + "\n")
-	}
-	return nil
-}
-
-func validatePromptContentRoundTrip(encoded []byte, steps []WorkflowStep, intendedPromptContent map[string]string) error {
+func validatePromptContentRoundTrip(encoded []byte, count int, intendedPromptContent map[string]string) error {
 	var decoded []WorkflowStep
 	if err := yaml.Unmarshal(encoded, &decoded); err != nil {
 		return fmt.Errorf("parse encoded prompt steps: %w", err)
 	}
-	if len(decoded) != len(steps) {
-		return fmt.Errorf("YAML round trip changed the prompt step count — expected %d, got %d", len(steps), len(decoded))
+	if len(decoded) != count {
+		return fmt.Errorf("YAML round trip changed the prompt step count — expected %d, got %d", count, len(decoded))
 	}
 	seenContent := make(map[string]struct{}, len(intendedPromptContent))
 	for _, step := range decoded {

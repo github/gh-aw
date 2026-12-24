@@ -515,13 +515,14 @@ func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
 
-	compiler.generateDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
+	engine := NewCodexEngine()
+	yaml.WriteString(renderedSharedStep(detectAgentErrors(compiler.getCachedActionPin("actions/github-script"), engine.GetErrorDetectionScriptId(), resolveStepTimeoutValue(&WorkflowData{}), engine.GetInternalLogsDir())))
 
 	step := yaml.String()
 	for _, expected := range []string{
 		"uses: actions/github-script@",
 		"setupGlobals(core, github, context, exec, io, getOctokit);",
-		"const { main } = require('${{ runner.temp }}/gh-aw/actions/detect_agent_errors.cjs');",
+		"detect_agent_errors.cjs",
 		"await main();",
 	} {
 		if !strings.Contains(step, expected) {

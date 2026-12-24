@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
@@ -276,5 +278,9 @@ func TestDailyAICEvalsAccountingTransport(t *testing.T) {
 
 func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
 	lines, slot := buildEvalsJobSteps(c.references().generated, c.evalsEvidence(data, input), input)
+	initEvidence := executionEvidenceStep("evals", evalsExecutionEvidencePath)
+	initEvidence.If = actions.Context("always()")
+	lines = append([]string{renderedSharedStep(initEvidence)}, lines...)
+	slot.Before++
 	return append(lines[:slot.Before:slot.Before], append(standaloneCheckoutMints(slot.Steps), lines[slot.Before:]...)...)
 }

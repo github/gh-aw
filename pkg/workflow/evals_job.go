@@ -4,6 +4,8 @@ package workflow
 import (
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
@@ -59,6 +61,9 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement stateJobPlacement, decisionsData DecisionsInput, evidence evalsEvidence, detection bool) *Job {
 	body, request := buildEvalsJobSteps(refs, evidence, decisionsData)
+	initEvidence := executionEvidenceStep("evals", evalsExecutionEvidencePath)
+	initEvidence.If = actions.Context("always()")
+	setup.slots = append(setup.slots, generatedAt(len(setup.steps), initEvidence))
 	if len(request.Steps) > 0 {
 		request.Before += len(setup.steps)
 		setup.slots = append(setup.slots, request)

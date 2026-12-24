@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -156,12 +157,7 @@ func buildSafeOutputsPromptSections(sink diagnosticSink, config *SafeOutputsConf
 //
 // The function handles chunking for large content and ensures proper environment variable handling.
 // Returns the combined expression mappings for use in the placeholder substitution step.
-func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
-	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engines.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
-	return mappings
-}
-
-func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
+func (c *compilation) promptCreation(catalog *EngineCatalog, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) (WorkflowStep, []*ExpressionMapping) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
 	unifiedPromptLog.Print("Generating unified prompt creation step")
 	unifiedPromptLog.Printf("Built-in sections: %d, User prompt chunks: %d", len(builtinSections), len(prompt.chunks))
 
@@ -317,18 +313,19 @@ func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *Engi
 
 	// Generate the step with all environment variables. Prompt text and expression
 	// values are passed as environment data and never interpolated into JavaScript.
-	yaml.WriteString("      - name: Create prompt with built-in context\n")
+	step := WorkflowStep{Name: "Create prompt with built-in context", Uses: c.getCachedActionPin("actions/github-script"), Env: map[string]string{
+		"GH_AW_ACTIONS_DIR":   SetupActionDestination,
+		"GH_AW_PROMPT":        constants.AwPromptsFileExpr,
+		"GH_AW_PROMPT_CONFIG": string(configJSON),
+	}, With: map[string]any{"script": `const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
+await main(core);
+`}}
 	if systemPromptMode(data) != "" {
-		yaml.WriteString("        id: create-system-prompt\n")
+		step.ID = "create-system-prompt"
 	}
-	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions\n")
-	yaml.WriteString("          GH_AW_PROMPT: " + constants.AwPromptsFileExpr + "\n")
 	if data.SafeOutputs != nil {
-		yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl\n")
+		step.Env["GH_AW_SAFE_OUTPUTS"] = "${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl"
 	}
-	writeYAMLEnv(yaml, "          ", "GH_AW_PROMPT_CONFIG", string(configJSON))
 	if mode := systemPromptMode(data); mode != "" {
 		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data).values)
 		features, err := json.Marshal(c.systemPromptFeatures(catalog, data, checkouts))
@@ -336,30 +333,12 @@ func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *Engi
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))
 		}
 		// Keep Actions expressions in feature values inert until JSON decoding.
-		c.emitSystemPromptFeatures(yaml, data, mode, inertJSON(features), bindings)
+		c.emitSystemPromptFeatures(step.Env, data, mode, inertJSON(features), bindings)
 	}
 
-	// Add all environment variables in sorted order for consistency
-	envKeys := sliceutil.SortedKeys(allEnvVars)
-	for _, key := range envKeys {
-		writeYAMLEnv(yaml, "          ", key, allEnvVars[key])
-	}
-	for _, key := range sliceutil.SortedKeys(renderContent) {
-		writeYAMLEnv(yaml, "          ", key, renderContent[key])
-	}
-
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { setupGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_globals.cjs');\n")
-	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	yaml.WriteString("            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');\n")
-	yaml.WriteString("            await main(core);\n")
-
-	unifiedPromptLog.Print("Unified prompt creation step generated successfully")
-
-	// Return all expression mappings for use in the placeholder substitution step
-	// This allows the substitution to happen AFTER runtime-import processing
-	return allExpressionMappings, renderContent
+	maps.Copy(step.Env, allEnvVars)
+	maps.Copy(step.Env, renderContent)
+	return step, allExpressionMappings
 }
 
 var safeOutputsPromptLog = logger.New("workflow:safe_outputs_prompt")

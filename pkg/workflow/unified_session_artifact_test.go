@@ -166,7 +166,9 @@ func TestOTLPMetricsConclusionRunsBeforeArtifactUploadWithRuntimeGuard(t *testin
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var yaml strings.Builder
-			NewCompiler().standaloneSteps().generateOTLPMetricsConclusionStep(&yaml, &WorkflowData{Env: WorkflowEnv{YAML: tt.env}})
+			if isOTLPLocalTelemetryEnabled(&WorkflowData{Env: WorkflowEnv{YAML: tt.env}}) {
+				yaml.WriteString(renderedSharedStep(otlpConclusion()))
+			}
 
 			if tt.want {
 				assert.Contains(t, yaml.String(), "action_conclusion_otlp.cjs")
