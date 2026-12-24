@@ -167,7 +167,7 @@ func (c *compilation) buildActivationBasePermissions(ctx *activationJobBuildCont
 // hard failure.
 func (c *compilation) activationBlockedVersionIssueEnabled(ctx *activationJobBuildContext) bool {
 	checks := ctx.data.Triggers.ActivationChecks
-	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && c.settings.release && conclusionReportFailureAsIssueEnabled(ctx.data)
+	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && c.settings.release && conclusionReportFailureAsIssueEnabled(ctx.data.SafeOutputs)
 }
 
 // activationBlockedVersionReportAsIssueValue returns the templatable
@@ -181,17 +181,14 @@ func (c *compilation) activationBlockedVersionIssueEnabled(ctx *activationJobBui
 // is set in frontmatter, this always returns a literal "false", overriding any
 // report-failure-as-issue value, since that flag is a dedicated off-switch for
 // this notification.
-func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) *string {
+func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) string {
 	if !ctx.data.Triggers.ActivationChecks.ReportBlockedVersionEnabled() {
-		v := "false"
-		return &v
+		return "false"
 	}
 	if ctx.data.SafeOutputs == nil || ctx.data.SafeOutputs.ReportFailureAsIssue == nil {
-		v := "true"
-		return &v
+		return "true"
 	}
-	v := ctx.data.SafeOutputs.ReportFailureAsIssue.String()
-	return &v
+	return ctx.data.SafeOutputs.ReportFailureAsIssue.String()
 }
 
 func (c *compilation) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {

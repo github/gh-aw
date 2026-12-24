@@ -80,7 +80,7 @@ func TestRecoveryEnvelopeValidationGatesMemoryUploads(t *testing.T) {
 		{generateRepoMemoryArtifactUpload, "validate_recovery_repo_notes", "/tmp/gh-aw/repo-memory/notes"},
 		{generateCacheMemoryArtifactUpload, "validate_recovery_cache_notes", cacheMemoryDirFor("notes")},
 		{func(output *strings.Builder, data *WorkflowData, pin func(string) string) {
-			assert.False(t, generateDriveMemoryPersistence(output, data, pin))
+			assert.False(t, testDrivePersistence(output, data, pin))
 		}, "validate_recovery_drive_notes", "${{ github.workspace }}/" + driveMemoryMountPathFor("notes")},
 	} {
 		t.Run(test.id, func(t *testing.T) {

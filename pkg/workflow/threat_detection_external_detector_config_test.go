@@ -84,7 +84,7 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 								t.Errorf("main provider setting %q leaked into detection", forbidden)
 							}
 						}
-						if !strings.Contains(steps, "DETECTION_FLAG: detection-only") {
+						if detectorEnv(t, steps)["DETECTION_FLAG"] != "detection-only" {
 							t.Error("detection-specific env was lost")
 						}
 					})
@@ -166,7 +166,7 @@ func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
 	engineID := compiler.engines.getThreatDetectionEngineID(data)
 	require.Equal(t, "codex", engineID)
 	require.NoError(t, compiler.engines.validateBundledDetectionEngine(data))
-	config := resolveExternalDetectorEngineConfig(data, engineID)
+	config := resolveExternalDetectorEngineConfig(data, engineID, "")
 	require.Equal(t, "codex", config.ID)
 	require.Equal(t, "0.105.0", config.Version)
 	require.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), "codex")
@@ -233,7 +233,7 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 					t.Error("external detector must use the provider-matched Codex engine")
 				}
 			}
-			if !strings.Contains(steps, "GH_AW_MODEL_DETECTION_CODEX: gpt-5") {
+			if detectorEnv(t, steps)["GH_AW_MODEL_DETECTION_CODEX"] != "gpt-5" {
 				t.Error("Pi provider/model syntax was not normalized for Codex detection")
 			}
 		})
@@ -271,6 +271,19 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 			t.Fatal("merged env must not alias main engine env")
 		}
 	}
+}
+
+func TestExternalDetectorInheritsTargetExpression(t *testing.T) {
+	const session = "${{ github.run_id }}"
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
+			"copilot": {SessionId: session},
+		}}},
+	}
+	content := strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{}), "")
+	require.Contains(t, content, session)
 }
 
 func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
@@ -330,7 +343,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 		allSteps := strings.Join(steps, "")
 
-		if !strings.Contains(allSteps, "COPILOT_MODEL: claude-haiku-4.5") {
+		if detectorEnv(t, allSteps)["COPILOT_MODEL"] != "claude-haiku-4.5" {
 			t.Errorf("expected COPILOT_MODEL to be set to the main workflow model 'claude-haiku-4.5', but got:\n%s", allSteps)
 		}
 		// When a model is configured, COPILOT_MODEL must be a static value — not
@@ -385,7 +398,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 		allSteps := strings.Join(steps, "")
 
-		if !strings.Contains(allSteps, "COPILOT_MODEL: claude-haiku-4.5") {
+		if detectorEnv(t, allSteps)["COPILOT_MODEL"] != "claude-haiku-4.5" {
 			t.Errorf("expected COPILOT_MODEL to use the threat-detection model override 'claude-haiku-4.5'; got:\n%s", allSteps)
 		}
 	})
@@ -452,7 +465,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 
 		// Detection engine is explicitly Copilot (not Pi), so the model
 		// should not be stripped of any prefix.
-		if !strings.Contains(allSteps, "COPILOT_MODEL: copilot/gpt-5.4") {
+		if detectorEnv(t, allSteps)["COPILOT_MODEL"] != "copilot/gpt-5.4" {
 			t.Errorf("expected COPILOT_MODEL to remain 'copilot/gpt-5.4' when detection engine is explicitly copilot; got:\n%s", allSteps)
 		}
 	})
@@ -465,7 +478,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 			SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
 		steps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
-		require.Contains(t, steps, "GH_AW_PI_MODEL: copilot/claude-haiku-4.5")
+		require.Equal(t, "copilot/claude-haiku-4.5", detectorEnv(t, steps)["GH_AW_PI_MODEL"])
 		require.Contains(t, steps, "stage_threat_detection_runtime.cjs\" pi")
 		require.NotContains(t, steps, "COPILOT_MODEL:")
 	})
@@ -545,6 +558,22 @@ func TestBuildExternalDetectorWorkflowDataMaxAICreditsNotInheritedFromMainAgent(
 }
 
 func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *testing.T) {
+	t.Run("installed version precedes the imported default but not a detector pin", func(t *testing.T) {
+		data := &WorkflowData{
+			Engine:      &EngineConfig{ID: "opencode"},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		data.EngineDefinitions.ByID = map[string]*EngineDefinition{"opencode": {ID: "opencode", Version: "1.0.0"}}
+		engines := engineBinding{installedVersion: "2.0.0"}
+		pins := actionPinServices{installedVersion: engines.installedVersion}
+		run := engines.externalDetectorSetupData(data, "opencode", pins)
+		require.Equal(t, "2.0.0", run.EngineConfig().Version)
+		data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "opencode", Version: "3.0.0"}
+		run = engines.externalDetectorSetupData(data, "opencode", pins)
+		require.Equal(t, "3.0.0", run.EngineConfig().Version)
+		require.Empty(t, data.Engine.Version)
+	})
+
 	// Regression test: when no safe-outputs.threat-detection.engine override is configured,
 	// the external detector path must still install the same pinned engine version as the
 	// main agent job (e.g. a version declared as the default on a behavior-defined engine's
@@ -567,7 +596,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "opencode")
+		got := resolveExternalDetectorEngineConfig(data, "opencode", "")
 		if got.Version != "1.2.14" {
 			t.Errorf("expected Version to be inherited as 1.2.14, got %q", got.Version)
 		}
@@ -607,7 +636,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "codex")
+		got := resolveExternalDetectorEngineConfig(data, "codex", "")
 		if got.Version != "2.0.0" {
 			t.Errorf("expected explicit override Version 2.0.0 to win, got %q", got.Version)
 		}
@@ -631,7 +660,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "copilot")
+		got := resolveExternalDetectorEngineConfig(data, "copilot", "")
 		if got.ID != "copilot" {
 			t.Errorf("expected resolved ID copilot, got %q", got.ID)
 		}
@@ -660,7 +689,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "copilot")
+		got := resolveExternalDetectorEngineConfig(data, "copilot", "")
 		if got.ID != "copilot" {
 			t.Errorf("expected ID copilot, got %q", got.ID)
 		}
@@ -710,12 +739,12 @@ func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *tes
 	}
 
 	allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, allSteps, "GH_AW_MAX_TURNS: 3")
-	require.NotContains(t, allSteps, "GH_AW_MAX_TURNS: 10")
+	require.Equal(t, "3", detectorEnv(t, allSteps)["GH_AW_MAX_TURNS"])
+	require.NotEqual(t, "10", detectorEnv(t, allSteps)["GH_AW_MAX_TURNS"])
 
 	// Without an explicit threat-detection.engine.max-turns override, main max-turns must not leak.
 	data.SafeOutputs.ThreatDetection.EngineConfig = nil
 	inheritedSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
-	require.NotContains(t, inheritedSteps, "GH_AW_MAX_TURNS: 10")
+	require.NotEqual(t, "10", detectorEnv(t, inheritedSteps)["GH_AW_MAX_TURNS"])
 	require.Contains(t, inheritedSteps, "vars."+compilerenv.DefaultMaxTurns)
 }

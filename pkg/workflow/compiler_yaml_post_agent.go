@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var (
@@ -31,7 +32,7 @@ func buildConditionalAWFReflectArtifactPath(arcDind bool) string {
 
 type postAgentOutputs struct {
 	artifactPaths []string
-	summaryStep   string
+	summaryStep   actions.Step
 }
 
 // collectPostAgentOutputs gathers paths for the unified upload and the associated summary.
@@ -43,7 +44,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
 		constants.TmpGhAwDirSlash+"aw-prompts/user.txt", constants.TmpGhAwDirSlash+"aw-prompts/system.txt")
-	if hasSandboxedAgentRunSteps(data) {
+	if data != nil && data.SandboxedAgentStepCount > 0 {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
 	if data.Plugins.Enabled() {
@@ -200,13 +201,16 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 // generateSummarySteps emits all GITHUB_STEP_SUMMARY log-parsing steps for the agent job.
 // It covers agent log parsing, MCP scripts, MCP gateway, firewall logs, token usage,
 // AWF reflect summary, and observability summary.
-func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, scriptsSummary string) {
+func (c *compilation) generateSummarySteps(yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, scriptsSummary actions.Step) {
+	data := result.data
 	// Parse agent logs for GITHUB_STEP_SUMMARY
 	if protectedSessionCaptureParserID(engine) == "" {
 		c.generateLogParsing(yaml, data, engine, nil)
 	}
 
-	yaml.WriteString(scriptsSummary)
+	if scriptsSummary != nil {
+		result.insert(yaml, "mcp-scripts-summary", scriptsSummary)
+	}
 
 	// Parse MCP gateway logs for GITHUB_STEP_SUMMARY.
 	// The MCP gateway is always enabled, even when agent sandbox is disabled.
@@ -216,11 +220,7 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 	// This replaces the previous per-engine blocks (Copilot, Codex, Claude) and extends
 	// support to all engines (including Gemini) so every agentic workflow uploads audit logs.
 	if workflowFirewallEnabled(data) {
-		firewallLogParsing := generateFirewallLogParsingStep(data.DisplayName, data)
-		for _, line := range firewallLogParsing {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		result.insert(yaml, "firewall-logs", generateFirewallLogParsingStep(data.Sandbox.Agent, isArcDindTopology(data), data.Enclaves.HasCloudHypervisor()))
 	}
 
 	// Parse token usage and append to the step summary. Copilot can fall back to
@@ -240,34 +240,27 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 	c.generateObservabilitySummary(yaml, data)
 }
 
-func (c *compilation) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data *WorkflowData) {
-	if !isOTLPLocalTelemetryEnabled(data) {
-		return
-	}
-	yaml.WriteString("      - name: Emit OTLP job conclusion before artifacts\n")
-	yaml.WriteString("        if: always() && env.GH_AW_OTEL_METRICS == 'true'\n")
-	yaml.WriteString("        continue-on-error: true\n")
-	yaml.WriteString("        run: node \"${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs\"\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          INPUT_JOB_NAME: ${{ github.job }}\n")
-	yaml.WriteString("          GH_AW_JOB_RESULT: ${{ job.status }}\n")
-	yaml.WriteString("          GH_AW_OTEL_CONCLUSION_PREUPLOAD: 'true'\n")
+func otlpConclusion() actions.RunStep {
+	step := actions.RunStep{Run: `node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"`}
+	step.Name, step.If, step.ContinueOnError = "Emit OTLP job conclusion before artifacts", actions.Context("always() && env.GH_AW_OTEL_METRICS == 'true'"), actions.Boolean(true)
+	step.SetEnv("INPUT_JOB_NAME", actions.Literal("${{ github.job }}"))
+	step.SetEnv("GH_AW_JOB_RESULT", actions.Literal("${{ job.status }}"))
+	step.SetEnv("GH_AW_OTEL_CONCLUSION_PREUPLOAD", actions.Literal("true"))
+	return step
 }
 
-// generatePostAgentCollectionAndUpload orchestrates the post-agent phase:
-// engine output cleanup, artifact path accumulation via collectPostAgentOutputs,
-// step-summary generation via generateSummarySteps, safe-outputs/memory/staging artifact uploads,
-// post-steps, the unified artifact upload, token invalidation, dev-mode actions restore,
-// and step-order validation.
 func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	data := result.data
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
-	generateEnclaveDiagnosticsCollect(yaml, data)
+	if enclaveDiagnosticsEnabled(data) {
+		result.insert(yaml, "collect-diagnostics", generateEnclaveDiagnosticsCollect())
+		result.insert(yaml, "upload-diagnostics", enclaveDiagnosticsUploadStep())
+	}
 
 	// Generate engine output cleanup step so workspace files are removed after collection.
 	// The engine-declared output paths are gathered by collectPostAgentOutputs below.
-	if len(getEngineArtifactPaths(engine)) > 0 {
-		c.generateEngineOutputCleanup(yaml, engine)
+	if cleanup, ok := generateCleanupStep(engine.GetDeclaredOutputFiles()); ok {
+		installation{engineScriptStep(cleanup)}.emit(result, yaml)
 	}
 
 	// Collect all artifact paths for the unified upload.
@@ -275,23 +268,14 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	artifactPaths = outputs.artifactPaths
 
 	// Emit all GITHUB_STEP_SUMMARY log-parsing steps.
-	c.generateSummarySteps(yaml, data, engine, outputs.summaryStep)
+	c.generateSummarySteps(yaml, result, engine, outputs.summaryStep)
 
 	// Write a minimal agent_output.json placeholder when the engine fails before
 	// producing any safe outputs, so downstream safe_outputs and conclusion jobs
 	// receive a valid (empty) JSON file instead of an ENOENT error.
 	// The placeholder is only written if the engine did not already write the file.
 	if data.SafeOutputs != nil {
-		c.generateAgentOutputPlaceholderStep(yaml, data)
-	}
-
-	// Add post-execution cleanup step for Copilot engine
-	if copilotEngine, ok := engine.(*CopilotEngine); ok {
-		cleanupStep := copilotEngine.GetCleanupStep(data)
-		for _, line := range cleanupStep {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		result.insert(yaml, "output-placeholder", agentOutputPlaceholder())
 	}
 
 	// Add repo-memory artifact upload to save state for push job
@@ -320,9 +304,10 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.
-	generateDriveMemoryGitCommitSteps(yaml, data)
-	generateDriveMemoryValidation(yaml, data, c.pinServices())
-	commitsDrive := generateDriveMemoryPersistence(yaml, data, c.getActionPin)
+	drives := driveEntries(stores.Drive)
+	result.addGenerated(yaml, driveGitCommits(drives))
+	result.addGenerated(yaml, driveValidations(drives, func(repo string) string { return getCachedActionPinWithPins(repo, data, c.pinServices()) }))
+	commitsDrive := uploads.drive(drives, IsDetectionJobEnabled(data.SafeOutputs))
 
 	// Add safe-outputs assets artifact upload (after agent execution)
 	// This creates a separate artifact for assets that will be downloaded by upload_assets job
@@ -339,13 +324,17 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
 
 	// Add post-steps (if any) after AI execution
-	if err := writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
+	if err := result.writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
 		return false, err
 	}
-	c.generateSandboxedRunStepActivityCollector(yaml, data)
+	if data.SandboxedAgentStepCount > 0 {
+		result.insert(yaml, "sandbox-activity", sandboxActivity())
+	}
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
-	c.generateOTLPMetricsConclusionStep(yaml, data)
+	if isOTLPLocalTelemetryEnabled(data) {
+		result.insert(yaml, "otlp-conclusion", otlpConclusion())
+	}
 
 	// For ARC/DinD, consolidate all artifact files under ${{ runner.temp }}/gh-aw/
 	// before upload. Without this, upload-artifact receives paths from two roots
@@ -353,13 +342,13 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// and creates a nested directory layout that breaks downstream artifact downloads.
 	// See gh-aw#34896 Bug B.
 	if isArcDindTopology(data) {
-		c.generateArcDindArtifactConsolidationStep(yaml, arcDindArtifactCopy{
+		result.insert(yaml, "arc-consolidate", generateArcDindArtifactConsolidationStep(arcDindArtifactCopy{
 			sourcePath: "sandbox/agent/harness_retry.json",
 			targetPath: "agent/harness_retry.json",
-		})
+		}))
 	}
 
-	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")
+	result.addFirewallRecovery(yaml, "Prepare firewall logs for artifact upload")
 
 	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", "final agent uploads", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
@@ -369,7 +358,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	compilerYamlLog.Printf("Emitting unified agent artifact upload with %d path(s)", len(artifactPaths))
 	behaviorEngine, protectedSessionCapture := engine.(*BehaviorDefinedEngine)
 	protectedSessionCapture = protectedSessionCapture && behaviorEngine.protectedSessionCaptureEnabled()
-	c.generateContinuationEvidenceStep(yaml, data, protectedSessionCapture)
+	if data.SafeOutputs != nil && safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
+		result.insert(yaml, "continuation-evidence", generateContinuationEvidenceStep(c.getActionPin("actions/github-script"), secretRedactionSuccessCondition(data), isArcDindTopology(data), protectedSessionCapture))
+	}
 	upload := agentUpload{order: order, pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)}
 	if (data.SafeOutputs != nil && !data.SafeOutputs.AutoInjectedCreateIssue) || c.adaptiveRoutingActive(data) {
 		result.insert(yaml, "fallback-upload", upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data)))
@@ -399,48 +390,40 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	return commitsDrive, nil
 }
 
-func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowData, name string) {
-	if isCloudHypervisorRuntime(data) || hasCloudHypervisorEnclaves(data) {
-		fmt.Fprintf(yaml, `      - name: %s
-        if: always()
-        run: |
-          for dir in %s %s; do
-            if [[ -d "$dir" && ! -L "$dir" ]]; then
-              sudo -n chown -hR --from=root "$(id -u)" "$dir" || echo "::warning::Could not reclaim firewall logs in $dir"
-            fi
-          done
-`, name, constants.AWFProxyLogsDir, constants.AWFAuditDir)
+func (result *agentResult) addFirewallRecovery(yaml *strings.Builder, name string) {
+	if isCloudHypervisorRuntime(result.data) || hasCloudHypervisorEnclaves(result.data) {
+		step := actions.RunStep{Run: fmt.Sprintf(`for dir in %s %s; do
+  if [[ -d "$dir" && ! -L "$dir" ]]; then
+    sudo -n chown -hR --from=root "$(id -u)" "$dir" || echo "::warning::Could not reclaim firewall logs in $dir"
+  fi
+done
+`, constants.AWFProxyLogsDir, constants.AWFAuditDir)}
+		step.Name, step.If = name, actions.Context("always()")
+		result.insert(yaml, name, step)
 	}
 }
 
-func (c *compilation) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
-	if !hasSandboxedAgentRunSteps(data) {
-		return
-	}
-	yaml.WriteString("      - name: Collect sandboxed run-step activity\n")
-	yaml.WriteString("        if: always()\n")
-	yaml.WriteString("        continue-on-error: true\n")
-	yaml.WriteString("        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}\n")
-	yaml.WriteString("        env:\n")
+func sandboxActivity() actions.RunStep {
+	step := actions.RunStep{Shell: "/bin/bash --noprofile --norc -pe -o pipefail {0}", Run: "export PATH=" + sandboxedRunStepHostPath + "\n" +
+		"event_dir=\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"\n" +
+		"[[ -d \"$event_dir\" && ! -L \"$event_dir\" && -d /tmp/gh-aw && ! -L /tmp/gh-aw ]] || exit 0\n" +
+		"shopt -s nullglob\n" +
+		"events=(\"$event_dir\"/step-*.tsv)\n" +
+		"((${#events[@]} > 0)) || exit 0\n" +
+		"output=$(mktemp /tmp/gh-aw/.sandboxed-run-steps.XXXXXX)\n" +
+		"trap 'rm -f \"$output\"' EXIT\n" +
+		"for event in \"${events[@]}\"; do\n" +
+		"  IFS=$'\\t' read -r exit_code duration_ms < \"$event\"\n" +
+		"  [[ \"$exit_code\" =~ ^[0-9]{1,3}$ && \"$duration_ms\" =~ ^[0-9]{1,12}$ ]] || continue\n" +
+		"  outcome=success\n" +
+		"  [[ \"$exit_code\" -eq 0 ]] || outcome=failure\n" +
+		"  printf '{\"outcome\":\"%s\",\"exitCode\":%s,\"durationMs\":%s}\\n' \"$outcome\" \"$exit_code\" \"$duration_ms\" >> \"$output\"\n" +
+		"done\n" +
+		"if [[ -s \"$output\" ]]; then mv -fT \"$output\" /tmp/gh-aw/sandboxed-run-steps.jsonl; else rm -f \"$output\"; fi\n" +
+		"trap - EXIT\n"}
+	step.Name, step.If, step.ContinueOnError = "Collect sandboxed run-step activity", actions.Context("always()"), actions.Boolean(true)
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
-		yaml.WriteString("          " + name + ": ''\n")
+		step.SetEnv(name, actions.Literal(""))
 	}
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          export PATH=" + sandboxedRunStepHostPath + "\n")
-	yaml.WriteString("          event_dir=\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"\n")
-	yaml.WriteString("          [[ -d \"$event_dir\" && ! -L \"$event_dir\" && -d /tmp/gh-aw && ! -L /tmp/gh-aw ]] || exit 0\n")
-	yaml.WriteString("          shopt -s nullglob\n")
-	yaml.WriteString("          events=(\"$event_dir\"/step-*.tsv)\n")
-	yaml.WriteString("          ((${#events[@]} > 0)) || exit 0\n")
-	yaml.WriteString("          output=$(mktemp /tmp/gh-aw/.sandboxed-run-steps.XXXXXX)\n")
-	yaml.WriteString("          trap 'rm -f \"$output\"' EXIT\n")
-	yaml.WriteString("          for event in \"${events[@]}\"; do\n")
-	yaml.WriteString("            IFS=$'\\t' read -r exit_code duration_ms < \"$event\"\n")
-	yaml.WriteString("            [[ \"$exit_code\" =~ ^[0-9]{1,3}$ && \"$duration_ms\" =~ ^[0-9]{1,12}$ ]] || continue\n")
-	yaml.WriteString("            outcome=success\n")
-	yaml.WriteString("            [[ \"$exit_code\" -eq 0 ]] || outcome=failure\n")
-	yaml.WriteString("            printf '{\"outcome\":\"%s\",\"exitCode\":%s,\"durationMs\":%s}\\n' \"$outcome\" \"$exit_code\" \"$duration_ms\" >> \"$output\"\n")
-	yaml.WriteString("          done\n")
-	yaml.WriteString("          if [[ -s \"$output\" ]]; then mv -fT \"$output\" /tmp/gh-aw/sandboxed-run-steps.jsonl; else rm -f \"$output\"; fi\n")
-	yaml.WriteString("          trap - EXIT\n")
+	return step
 }

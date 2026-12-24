@@ -545,11 +545,38 @@ type mcpConfigEngine interface {
 }
 
 type actionPinPluginEngine interface {
-	getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep
+	getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation
 }
 
 type actionPinDurableEngine interface {
-	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error)
+	getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error)
+}
+
+// Only third-party callbacks still require the installation result on WorkflowData.
+func externalEngineWorkflow(data *WorkflowData, version string) *WorkflowData {
+	if version == "" || data.Engine == nil || data.Engine.Version == version {
+		return data
+	}
+	callback, cfg := *data, *data.Engine
+	cfg.Version = version
+	callback.Engine = &cfg
+	return &callback
+}
+
+func (e engineBinding) callbackWorkflow(engine CodingAgentEngine, data *WorkflowData) *WorkflowData {
+	if _, builtin := engine.(actionPinInstallEngine); builtin {
+		return data
+	}
+	return externalEngineWorkflow(data, e.installedVersion)
+}
+
+func (e engineBinding) installedConfig(cfg *EngineConfig) *EngineConfig {
+	if cfg == nil || e.installedVersion == "" || cfg.Version == e.installedVersion {
+		return cfg
+	}
+	result := *cfg
+	result.Version = e.installedVersion
+	return &result
 }
 
 func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) installation {
@@ -563,24 +590,19 @@ func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tool
 	if p, ok := engine.(mcpConfigEngine); ok {
 		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, inputs)
 	}
-	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
+	binding := engineBinding{installedVersion: inputs.pins.installedVersion}
+	return engine.RenderMCPConfig(yaml, tools, mcpTools, binding.callbackWorkflow(engine, workflowData))
 }
 
-func getEnginePluginInstallationStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
-	if p, ok := engine.(actionPinPluginEngine); ok {
-		return p.getPluginInstallationSteps(workflowData, pins)
-	}
-	if p, ok := engine.(PluginInstallationProvider); ok {
-		return p.GetPluginInstallationSteps(workflowData)
-	}
-	return nil
-}
-
-func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
+func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*preparedDurablePlan, error) {
 	if p, ok := engine.(actionPinDurableEngine); ok {
-		return p.getDurableExecutionPlan(data, logFile, pins, newMainLaunch(data))
+		return p.getDurableExecutionPlan(newMainEngineRun(data, pins, nil), logFile, pins, newMainLaunch(data))
 	}
-	return engine.GetDurableExecutionPlan(data, logFile)
+	plan, err := engine.GetDurableExecutionPlan(data, logFile)
+	if err != nil {
+		return nil, err
+	}
+	return &preparedDurablePlan{DurableExecutionPlan: plan}, nil
 }
 
 // EngineRegistry manages available agentic engines

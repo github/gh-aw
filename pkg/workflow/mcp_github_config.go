@@ -468,7 +468,7 @@ func hasReactionFieldsInToolConfig(toolConfig map[string]any) bool {
 //   - disapproval-reactions: ["THUMBS_DOWN", "CONFUSED"]
 //
 // No-op when the feature flag is disabled or the MCPG version is too old.
-func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) {
+func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data engineInput, gatewayConfig *sandbox.MCPConfig) {
 	if !isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data) {
 		return
 	}

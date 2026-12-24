@@ -76,18 +76,33 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 		Tools:       &ToolsConfig{},
 	}
-	engine := newConfigRenderingEngine([]map[string]any{{"name": configStepName, "run": "echo config"}})
+	const script = "  echo config\n\n"
+	const config = "  first line\nnext line\n\n"
+	engine := newConfigRenderingEngine([]map[string]any{{
+		"name": configStepName,
+		"run":  script,
+		"env":  map[string]string{"CONFIG": config, "TOKEN": "${{ secrets.CONFIG_ONLY }}"},
+	}})
 	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data.Engine.ID = engine.GetID()
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error with config steps")
 
-	result := yaml.String()
+	result := renderAgentSteps(t, built, yaml.String())
 
-	// Verify the config step is present in the output.
-	assert.Contains(t, result, configStepName, "config step name should appear in YAML output")
+	require.Contains(t, built.secrets("").Static, "CONFIG_ONLY")
+	var rendered map[string]any
+	for _, step := range parseGeneratedSteps(t, result) {
+		if step["name"] == configStepName {
+			rendered = step
+			break
+		}
+	}
+	require.NotNil(t, rendered)
+	assert.Equal(t, script, rendered["run"])
+	assert.Equal(t, config, rendered["env"].(map[string]any)["CONFIG"])
 
 	// The config step must appear before the execution step.
 	configIdx := strings.Index(result, configStepName)
@@ -111,10 +126,10 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error without config steps")
 
-	result := yaml.String()
+	result := renderAgentSteps(t, built, yaml.String())
 	assert.Contains(t, result, "Execute GitHub Copilot CLI",
 		"execution step should still be present when no config steps are present")
 }

@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestApplyPullRequestStackFilter_DefaultMaxStack(t *testing.T) {
@@ -46,7 +48,7 @@ func TestApplyPullRequestStackFilter_ConfiguredMaxStack(t *testing.T) {
 
 	// For max-stack: N > 1, the arithmetic check must be in a PreStep, not in job-level if:
 	assert.Empty(t, workflowData.If, "job-level if should not contain arithmetic for max-stack > 1")
-	preSteps := generatedPreSteps(workflowData)
+	preSteps := workflowyaml.SharedSteps(stackGateStep(workflowData.Triggers.PullRequestMaxStack))
 	assert.Contains(t, preSteps, "Stack position gate (max-stack: 3)")
 	assert.Contains(t, preSteps, "max_stack=3")
 	assert.Contains(t, preSteps, "STACK_POSITION + max_stack <= STACK_SIZE")
@@ -71,7 +73,7 @@ func TestApplyPullRequestStackFilter_ConfiguredMaxStackInArrayTriggerForm(t *tes
 	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Empty(t, workflowData.If, "job-level if should not contain arithmetic for max-stack > 1")
-	assert.Contains(t, generatedPreSteps(workflowData), "Stack position gate (max-stack: 2)")
+	assert.Contains(t, workflowyaml.SharedSteps(stackGateStep(workflowData.Triggers.PullRequestMaxStack)), "Stack position gate (max-stack: 2)")
 }
 
 func TestApplyPullRequestStackFilter_Disabled(t *testing.T) {
@@ -139,7 +141,7 @@ func TestApplyPullRequestStackFilter_PullRequestReviewConfiguredMaxStack(t *test
 	workflowData.If = combineTriggerConditions(workflowData.If, part)
 
 	assert.Empty(t, workflowData.If, "job-level if should not contain arithmetic for max-stack > 1")
-	preSteps := generatedPreSteps(workflowData)
+	preSteps := workflowyaml.SharedSteps(stackGateStep(workflowData.Triggers.PullRequestMaxStack))
 	assert.Contains(t, preSteps, "Stack position gate (max-stack: 2)")
 	assert.Contains(t, preSteps, "max_stack=2")
 	// Intermediate positions are gated via inequality: skip when position + N <= size
@@ -185,11 +187,13 @@ func TestApplyPullRequestStackFilter_ExistingPreStepsAppended(t *testing.T) {
 
 	assert.Contains(t, testSection(t, "steps", workflowData.PreSteps), "existing-step")
 	assert.NotContains(t, testSection(t, "steps", workflowData.PreSteps), "Stack position gate")
-	assert.Contains(t, generatedPreSteps(workflowData), "Stack position gate (max-stack: 2)")
+	assert.Contains(t, workflowyaml.SharedSteps(stackGateStep(workflowData.Triggers.PullRequestMaxStack)), "Stack position gate (max-stack: 2)")
 	var generated strings.Builder
-	require.NoError(t, writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
-	// Both steps should be present
-	idx1 := strings.Index(generated.String(), "existing-step")
-	idx2 := strings.Index(generated.String(), "Stack position gate")
+	var result agentResult
+	require.NoError(t, result.writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
+	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{generated.String()}, stepSlots: result.generatedSlots(0)}), "")
+	idx1 := strings.Index(rendered, "existing-step")
+	idx2 := strings.Index(rendered, "Stack position gate")
+	require.NotEqual(t, -1, idx1)
 	assert.Greater(t, idx2, idx1, "stack gate step should appear after existing pre-steps")
 }

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/goccy/go-yaml"
@@ -26,14 +28,12 @@ func hasWorkflowCallTrigger(onSection string) bool {
 
 // generateArtifactPrefixStep binds artifacts to the activation job's check run,
 // which is unique even when several callers supply identical inputs.
-func generateArtifactPrefixStep() []string {
-	return []string{
-		"      - name: Compute artifact prefix\n",
-		"        id: artifact-prefix\n",
-		"        env:\n",
-		"          GH_AW_ACTIVATION_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
-		"        run: bash \"${RUNNER_TEMP}/gh-aw/actions/compute_artifact_prefix.sh\"\n",
-	}
+func generateArtifactPrefixStep() actions.RunStep {
+	var step actions.RunStep
+	step.Name, step.ID = "Compute artifact prefix", "artifact-prefix"
+	step.SetEnv("GH_AW_ACTIVATION_CHECK_RUN_ID", actions.Context("job.check_run_id"))
+	step.Run = `bash "${RUNNER_TEMP}/gh-aw/actions/compute_artifact_prefix.sh"`
+	return step
 }
 
 // artifactPrefixExprForActivationJob returns the GitHub Actions expression for the artifact

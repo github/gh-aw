@@ -83,6 +83,8 @@ func TestMCPDebugLoggingOnDemand(t *testing.T) {
 on: workflow_dispatch
 strict: false
 engine: ` + engine + `
+permissions:
+  actions: read
 tools:
   agentic-workflows: true
 mcp-scripts:

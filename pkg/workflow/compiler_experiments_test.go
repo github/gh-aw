@@ -10,7 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
@@ -18,9 +23,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func testExperiment(name string, variants ...string) experimentsslice.Config {
@@ -80,6 +82,15 @@ func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
 
 // ── generateExperimentSteps ───────────────────────────────────────────────
 
+func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
+	ctx := &activationJobBuildContext{data: data}
+	c.addActivationExperimentSteps(ctx)
+	if len(ctx.stepSlots) == 0 {
+		return nil
+	}
+	return ctx.stepSlots[0].Steps
+}
+
 func TestGenerateExperimentSteps_Empty(t *testing.T) {
 	c := withTestJobs(&Compiler{})
 	data := &WorkflowData{}
@@ -96,7 +107,7 @@ func TestGenerateExperimentSteps_Generated(t *testing.T) {
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
 
-	joined := strings.Join(steps, "")
+	joined := renderedSharedSteps(steps)
 	// Repo storage: restore via GitHub API, no cache save step.
 	assert.Contains(t, joined, "Restore experiment state from git", "should include git restore step for repo storage")
 	assert.Contains(t, joined, "load_experiment_state_from_repo.cjs", "should reference load helper for repo storage")
@@ -122,7 +133,7 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
 
-	joined := strings.Join(steps, "")
+	joined := renderedSharedSteps(steps)
 	// Cache storage: classic actions/cache restore and save.
 	assert.Contains(t, joined, "Restore experiment state", "should include cache restore step")
 	assert.NotContains(t, joined, "load_experiment_state_from_repo.cjs", "cache storage should not reference git load helper")
@@ -147,17 +158,16 @@ func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 		Document:    WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"},
 		Experiments: cfg,
 	}
-	steps := c.generateExperimentSteps(data)
-	joined := strings.Join(steps, "")
-	assert.Contains(t, joined, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, "emit both forms as sorted, full configs")
-	assert.Contains(t, joined, "GH_AW_HARNESS_VERSION: frontmatter-hash:body-hash", "assignment should use the compiled workflow hashes")
+	env := renderedStepEnvByID(t, renderedSharedSteps(c.generateExperimentSteps(data)), "pick-experiment")
+	assert.JSONEq(t, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, env["GH_AW_EXPERIMENT_SPEC"], "emit both forms as full configs")
+	assert.Equal(t, "frontmatter-hash:body-hash", env["GH_AW_HARNESS_VERSION"])
 }
 
 func TestExperimentHarnessVersionUsesAvailableCompiledHashes(t *testing.T) {
-	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}}))
-	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{FrontmatterHash: "frontmatter-hash"}}))
-	assert.Equal(t, "body-hash", experimentHarnessVersion(&WorkflowData{Document: WorkflowDocument{BodyHash: "body-hash"}}))
-	assert.Equal(t, "unknown", experimentHarnessVersion(&WorkflowData{}))
+	assert.Equal(t, "frontmatter-hash:body-hash", experimentHarnessVersion(WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"}))
+	assert.Equal(t, "frontmatter-hash", experimentHarnessVersion(WorkflowDocument{FrontmatterHash: "frontmatter-hash"}))
+	assert.Equal(t, "body-hash", experimentHarnessVersion(WorkflowDocument{BodyHash: "body-hash"}))
+	assert.Equal(t, "unknown", experimentHarnessVersion(WorkflowDocument{}))
 }
 
 func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
@@ -165,11 +175,8 @@ func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
 	data := &WorkflowData{
 		Experiments: testExperiment("variant", "Bob's choice", "Alice's choice"),
 	}
-	steps := c.generateExperimentSteps(data)
-	joined := strings.Join(steps, "")
-	// Single quotes in JSON string values must be doubled for YAML single-quoted scalar.
-	assert.Contains(t, joined, "Bob''s", "single quotes in variant values must be escaped as '' in YAML")
-	assert.Contains(t, joined, "Alice''s", "single quotes in variant values must be escaped as '' in YAML")
+	env := renderedStepEnvByID(t, renderedSharedSteps(c.generateExperimentSteps(data)), "pick-experiment")
+	assert.JSONEq(t, `{"variant":{"variants":["Bob's choice","Alice's choice"]}}`, env["GH_AW_EXPERIMENT_SPEC"])
 }
 
 func TestExperimentExpressionMappings(t *testing.T) {
@@ -235,24 +242,20 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 				},
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
-			var generated strings.Builder
-			writeSubagentModelDeclarations(&generated, data, "copilot", true, nil)
-			var env map[string]string
-			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
+			run := engineSettings(data)
+			generated := subagentModelDeclarations(run, data.SubAgentModels, "copilot", true, nil)
 			var declarations []struct {
 				Name     string   `json:"name"`
 				Model    string   `json:"model"`
 				Patterns []string `json:"patterns"`
 			}
-			require.NoError(t, json.Unmarshal([]byte(env["GH_AW_INFO_SUB_AGENT_MODELS"]), &declarations))
+			require.NoError(t, json.Unmarshal([]byte(generated), &declarations))
 			require.Len(t, declarations, 1)
 			assert.Equal(t, "reader", declarations[0].Name)
 			assert.Equal(t, test.wantModel, declarations[0].Model)
 			assert.Equal(t, test.wantPatterns, declarations[0].Patterns)
-			generated.Reset()
-			writeSubagentModelDeclarations(&generated, data, "copilot", false, nil)
-			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
-			require.NoError(t, json.Unmarshal([]byte(env["GH_AW_INFO_SUB_AGENT_MODELS"]), &declarations))
+			generated = subagentModelDeclarations(run, data.SubAgentModels, "copilot", false, nil)
+			require.NoError(t, json.Unmarshal([]byte(generated), &declarations))
 			assert.Equal(t, strings.ReplaceAll(test.wantModel, "steps.pick-experiment.outputs.", "needs.activation.outputs."), declarations[0].Model)
 			assert.Equal(t, test.model, data.SubAgentModels[0].Model, "metadata generation must not mutate the runtime declaration")
 		})
@@ -552,12 +555,10 @@ func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 			},
 		}},
 	}
-	steps := c.generateExperimentSteps(data)
-	joined := strings.Join(steps, "")
-	// The spec should embed the full config object.
-	assert.Contains(t, joined, `"variants"`, "spec should include variants key")
-	assert.Contains(t, joined, `"weight"`, "spec should include weight key")
-	assert.Contains(t, joined, `"start_date"`, "spec should include start_date key")
+	spec := renderedStepEnvByID(t, renderedSharedSteps(c.generateExperimentSteps(data)), "pick-experiment")["GH_AW_EXPERIMENT_SPEC"]
+	assert.Contains(t, spec, `"variants"`)
+	assert.Contains(t, spec, `"weight"`)
+	assert.Contains(t, spec, `"start_date"`)
 }
 
 // ── experimentsBranchName ─────────────────────────────────────────────────

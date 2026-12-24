@@ -18,12 +18,12 @@ func newJSONSchemaCommand(output io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "json-schema <schema>",
 		Short: "Generate JSON Schemas for structured command output",
-		Long:  "Generate the JSON Schema for audit, logs, or cached logs JSONL items.",
+		Long:  "Generate the JSON Schema for audit, UAS DTW, logs, or cached logs JSONL items.",
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` json-schema audit
   ` + string(constants.CLIExtensionPrefix) + ` json-schema logs
   ` + string(constants.CLIExtensionPrefix) + ` json-schema logs-jsonl`,
 		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"audit", "logs", "logs-jsonl"},
+		ValidArgs: []string{"audit", "uas-dtw", "logs", "logs-jsonl"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			data, err := GenerateNamedOutputSchema(args[0])
 			if err != nil {

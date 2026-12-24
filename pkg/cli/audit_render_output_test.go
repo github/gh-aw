@@ -26,6 +26,73 @@ func TestRenderAuditOutputConsole(t *testing.T) {
 	assert.Contains(t, output, "Test Workflow")
 }
 
+func TestDependencyEvidenceRenderParity(t *testing.T) {
+	observations := []AuditDependencyObservation{{
+		Version: 1, Repository: "owner/repo", WorkflowPath: ".github/workflows/test.yml",
+		RunID: 42, Attempt: 2, JobID: 7, StepNumber: 3, Status: "incomplete",
+		Reason: "step log unavailable",
+	}}
+	data := AuditData{DependencyEvidence: &observations}
+	stdout, stderr := captureOutput(t, func() error {
+		if err := renderAuditOutput(data, t.TempDir(), true, false); err != nil {
+			return err
+		}
+		return renderAuditOutput(data, t.TempDir(), false, false)
+	})
+	var decoded AuditData
+	require.NoError(t, json.Unmarshal([]byte(stdout), &decoded))
+	require.NotNil(t, decoded.DependencyEvidence)
+	assert.Equal(t, observations, *decoded.DependencyEvidence)
+	encoded, err := json.Marshal(observations[0])
+	require.NoError(t, err)
+	assert.Contains(t, stderr, string(encoded))
+}
+
+func TestRenderAuditReportCollectsDependencyEvidence(t *testing.T) {
+	runDir := t.TempDir()
+	run := WorkflowRun{DatabaseID: 42, Attempt: 2, Status: "completed", Conclusion: "success", LogsPath: runDir}
+	called := false
+	stdout, _ := captureOutput(t, func() error {
+		return renderAuditReportWithCollector(context.Background(), ProcessedRun{Run: run}, LogMetrics{}, nil,
+			AuditOptions{Owner: "owner", Repo: "repo", OutputDir: runDir, JSONOutput: true},
+			func(_ context.Context, cfg AuditDependencyEvidenceConfig) ([]AuditDependencyObservation, error) {
+				called = true
+				assert.Equal(t, int64(42), cfg.RunID)
+				assert.Equal(t, 2, cfg.Attempt)
+				assert.Equal(t, "owner", cfg.Owner)
+				assert.Equal(t, "repo", cfg.Repo)
+				return []AuditDependencyObservation{{RunID: 42, Attempt: 2}}, nil
+			})
+	})
+	require.True(t, called)
+	var data AuditData
+	require.NoError(t, json.Unmarshal([]byte(stdout), &data))
+	require.NotNil(t, data.DependencyEvidence)
+	require.Len(t, *data.DependencyEvidence, 1)
+	assert.Equal(t, int64(42), (*data.DependencyEvidence)[0].RunID)
+}
+
+func TestFullRunDependencyEvidenceDeadlineWritesOnlyIncompleteJSON(t *testing.T) {
+	run := WorkflowRun{DatabaseID: 42}
+	observations := []AuditDependencyObservation{{RunID: 42, Attempt: 2, JobID: 7}}
+	var resultErr error
+	stdout, _ := captureOutput(t, func() error {
+		resultErr = renderAuditReportWithEvidenceError(context.Background(), AuditData{
+			Overview: buildAuditOverview(run, nil), DependencyEvidence: &observations,
+		}, AuditOptions{JSONOutput: true}, errors.Join(errors.New("collection failed"), context.DeadlineExceeded))
+		resultErr = renderIncompleteAuditIfTimedOut(
+			auditRunConfig{runID: 42, jsonOutput: true}, run, auditAnalysisResults{}, "report", resultErr,
+		)
+		return nil
+	})
+	require.ErrorIs(t, resultErr, context.DeadlineExceeded)
+	var document map[string]any
+	require.NoError(t, json.Unmarshal([]byte(stdout), &document), "output must contain exactly one JSON document")
+	assert.Equal(t, true, document["partial"])
+	assert.Equal(t, false, document["complete"])
+	assert.Equal(t, "report", document["stage"])
+}
+
 func TestRenderAuditReportReusesCompleteCache(t *testing.T) {
 	runDir := t.TempDir()
 	run := WorkflowRun{DatabaseID: 42, Status: "completed", Conclusion: "success", LogsPath: runDir}

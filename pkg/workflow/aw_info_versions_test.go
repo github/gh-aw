@@ -138,9 +138,7 @@ func TestCLIVersionInAwInfo(t *testing.T) {
 				DisplayName: "Test Workflow",
 			}
 
-			var yaml strings.Builder
-			compiler.generateCreateAwInfo(compiler.engines.engineRegistry, &yaml, workflowData, engine)
-			output := yaml.String()
+			output := compiler.renderAwInfo(workflowData, engine)
 
 			expectedLine := `GH_AW_INFO_CLI_VERSION: "` + tt.cliVersion + `"`
 			containsVersion := strings.Contains(output, expectedLine)
@@ -232,9 +230,7 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 				}
 			}
 
-			var yaml strings.Builder
-			compiler.generateCreateAwInfo(compiler.engines.engineRegistry, &yaml, workflowData, engine)
-			output := yaml.String()
+			output := compiler.renderAwInfo(workflowData, engine)
 
 			expectedLine := `GH_AW_INFO_AWF_VERSION: "` + tt.expectedAwfVersion + `"`
 			if !strings.Contains(output, expectedLine) {
@@ -271,9 +267,7 @@ func TestBothVersionsInAwInfo(t *testing.T) {
 		},
 	}
 
-	var yaml strings.Builder
-	compiler.generateCreateAwInfo(compiler.engines.engineRegistry, &yaml, workflowData, engine)
-	output := yaml.String()
+	output := compiler.renderAwInfo(workflowData, engine)
 
 	// Check for cli_version
 	expectedCLILine := `GH_AW_INFO_CLI_VERSION: "2.0.0-beta.5"`
@@ -346,9 +340,7 @@ func TestAwmgVersionInAwInfo(t *testing.T) {
 				}
 			}
 
-			var yaml strings.Builder
-			compiler.generateCreateAwInfo(compiler.engines.engineRegistry, &yaml, workflowData, engine)
-			output := yaml.String()
+			output := compiler.renderAwInfo(workflowData, engine)
 
 			expectedLine := `GH_AW_INFO_AWMG_VERSION: "` + tt.expectedAwmgVersion + `"`
 			if !strings.Contains(output, expectedLine) {
@@ -390,9 +382,7 @@ func TestAllVersionsInAwInfo(t *testing.T) {
 		},
 	}
 
-	var yaml strings.Builder
-	compiler.generateCreateAwInfo(compiler.engines.engineRegistry, &yaml, workflowData, engine)
-	output := yaml.String()
+	output := compiler.renderAwInfo(workflowData, engine)
 
 	// Check for cli_version
 	expectedCLILine := `GH_AW_INFO_CLI_VERSION: "2.0.0-beta.5"`
@@ -450,18 +440,16 @@ func TestFeaturesInAwInfo(t *testing.T) {
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
 
-			var yaml strings.Builder
-			compiler.generateCreateAwInfo(compiler.engines.engineRegistry, &yaml, workflowData, engine)
-			output := yaml.String()
+			output := compiler.renderAwInfo(workflowData, engine)
 
 			if tt.shouldInclude {
 				if !strings.Contains(output, "GH_AW_INFO_FEATURES:") {
 					t.Fatalf("Expected output to contain GH_AW_INFO_FEATURES, got:\n%s", output)
 				}
-				if !strings.Contains(output, `"gh-aw-detection":true`) {
+				if !strings.Contains(output, `\"gh-aw-detection\":true`) {
 					t.Errorf("Expected output to include boolean feature value, got:\n%s", output)
 				}
-				if !strings.Contains(output, `"mode":"strict"`) {
+				if !strings.Contains(output, `\"mode\":\"strict\"`) {
 					t.Errorf("Expected output to include string feature value, got:\n%s", output)
 				}
 			} else if strings.Contains(output, "GH_AW_INFO_FEATURES:") {

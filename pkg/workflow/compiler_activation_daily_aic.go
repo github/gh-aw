@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -53,95 +54,97 @@ func (refs jobActionRefs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) ac
 // resolveDailyAICToken returns the GitHub token to use for daily AIC guardrail steps.
 // When a dedicated DailyAICredits.GitHubApp is configured, it references the
 // minted token from that step. Otherwise it falls back to the activation token.
-func (c *compilation) resolveDailyAICToken(data *WorkflowData) string {
-	if app := data.DailyAICredits.GitHubApp; app != nil {
+func resolveDailyAICToken(app *GitHubAppConfig, fallback string) string {
+	if app != nil {
 		if app.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions(
 				fmt.Sprintf("${{ steps.%s.outputs.token }}", dailyAICAppTokenStepID),
-				c.resolveActivationToken(data),
+				fallback,
 			)
 		}
 		return fmt.Sprintf("${{ steps.%s.outputs.token }}", dailyAICAppTokenStepID)
 	}
-	return c.resolveActivationToken(data)
+	return fallback
 }
 
-func (c *compilation) buildActivationDailyAICGuardrailStep(ctx *activationJobBuildContext, data *WorkflowData) []string {
-	daily := data.DailyAICredits
-	compilerActivationJobLog.Printf("Building daily AIC guardrail step: dedicated_app=%t, cache_enabled=%t", daily.GitHubApp != nil, data.WorkflowID != "")
-	var steps []string
-	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
-		steps = append(steps, c.buildDailyAICRepoMemoryCloneStep(ctx, entry)...)
+type dailyAICGuardrail struct {
+	daily              dailyaicredits.Resolved
+	name, id, fallback string
+	slash, label       bool
+	limit              *string
+	maxCredits         int64
+	memory             *RepoMemoryEntry
+}
+
+func (refs jobActionRefs) dailyAICGuardrailSteps(input dailyAICGuardrail, origins *appTokenOrigins) []actions.Step {
+	daily := input.daily
+	pin := refs.Pin("actions/github-script")
+	token := resolveDailyAICToken(daily.GitHubApp, input.fallback)
+	condition := actions.Context(conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr))
+	var steps []actions.Step
+	if input.memory != nil {
+		entry := *input.memory
+		if entry.GitHubAppForRead() != nil {
+			mint, tokens := repoMemoryMint(entry, PermissionRead, string(constants.ActivationJobName), refs.federatedPin, admissionDailyAICFallbackIfExpr)
+			origins.merge(tokens)
+			steps = append(steps, mint...)
+		}
+		steps = append(steps, dailyAICRepoMemoryCloneStep(entry, dailyAICRepoMemoryDir(entry), admissionDailyAICFallbackIfExpr, entry.CreateOrphan))
 	}
-	// Only restore observations from a verified workflow-run artifact. Actions
-	// cache restore-key matches do not establish producer provenance or freshness.
-	if data.WorkflowID != "" && !daily.UsesRepoMemory() {
-		steps = append(steps, c.buildDailyAICScanObservationRestoreStep(data)...)
+	// Only restore verified workflow-run artifacts, never cache prefix matches.
+	scan := input.id != "" && !daily.UsesRepoMemory()
+	slash, label := actions.Literal(strconv.FormatBool(input.slash)), actions.Literal(strconv.FormatBool(input.label))
+	if scan {
+		restore := activationScript(pin, "Restore daily AIC scan observations", "restore-daily-aic-cache-fallback", "restore_aic_scan_cache.cjs", token)
+		restore.If = condition
+		restore.SetEnv("GH_AW_HAS_SLASH_COMMAND", slash)
+		restore.SetEnv("GH_AW_HAS_LABEL_COMMAND", label)
+		steps = append(steps, restore)
 	}
-	steps = append(steps, "      - name: Check daily workflow token guardrail\n")
-	steps = append(steps, "        id: daily-ai-credits-workflow-guardrail\n")
-	steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
-	steps = appendDailyAICContinueOnError(steps, data)
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID))
-	steps = append(steps, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
-	steps = append(steps, "          GH_AW_WORKFLOW_DISPATCH_AW_CONTEXT: ${{ github.event.inputs.aw_context || '' }}\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(data.Triggers.Commands.Slash.Enabled())))
-	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(data.Triggers.Commands.Label.Enabled())))
-	steps = append(steps, fmt.Sprintf("          GH_AW_GITHUB_TOKEN: %s\n", c.resolveDailyAICToken(data)))
-	steps = append(steps, buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, dailyAICLimitPtr(data))...)
+	step := activationScript(pin, "Check daily workflow token guardrail", "daily-ai-credits-workflow-guardrail", "check_daily_aic_workflow_guardrail.cjs", token)
+	step.If = condition
+	if daily.ContinueOnError {
+		step.ContinueOnError = actions.Boolean(true)
+	}
+	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(input.name))
+	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal(input.id))
+	step.SetEnv("GH_AW_RUN_URL", actions.Literal(dailyAICRunURL))
+	step.SetEnv("GH_AW_WORKFLOW_DISPATCH_AW_CONTEXT", actions.Context("github.event.inputs.aw_context || ''"))
+	step.SetEnv("GH_AW_HAS_SLASH_COMMAND", slash)
+	step.SetEnv("GH_AW_HAS_LABEL_COMMAND", label)
+	step.SetEnv("GH_AW_GITHUB_TOKEN", actions.Literal(token))
+	if limit := input.limit; limit != nil {
+		step.SetEnv(maxDailyAICreditsEnvVar, actions.Literal(*limit))
+	}
 	if daily.Backend != "" {
-		steps = append(steps, fmt.Sprintf("          %s: %q\n", maxDailyAICBackendEnvVar, daily.Backend))
+		step.SetEnv(maxDailyAICBackendEnvVar, actions.Literal(daily.Backend))
 	}
 	if daily.UsesRepoMemory() {
-		steps = append(steps, "          GH_AW_DAILY_AIC_REPO_MEMORY_TRUSTED: ${{ steps.daily-aic-repo-memory-clone.outputs.cloned == 'true' }}\n          GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC: ${{ vars.GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC || 'false' }}\n          GH_AW_DAILY_AIC_REPO_MEMORY_BRANCH_MISSING: ${{ steps.daily-aic-repo-memory-clone.outcome == 'success' && steps.daily-aic-repo-memory-clone.outputs.cloned == 'false' }}\n")
+		step.SetEnv("GH_AW_DAILY_AIC_REPO_MEMORY_TRUSTED", actions.Context("steps.daily-aic-repo-memory-clone.outputs.cloned == 'true'"))
+		step.SetEnv("GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC", actions.Context("vars.GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC || 'false'"))
+		step.SetEnv("GH_AW_DAILY_AIC_REPO_MEMORY_BRANCH_MISSING", actions.Context("steps.daily-aic-repo-memory-clone.outcome == 'success' && steps.daily-aic-repo-memory-clone.outputs.cloned == 'false'"))
 	}
-	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
-		steps = append(steps, fmt.Sprintf("          GH_AW_DAILY_AIC_REPO_MEMORY_DIR: %s\n", dailyAICRepoMemoryDir(entry)))
+	if input.memory != nil {
+		step.SetEnv("GH_AW_DAILY_AIC_REPO_MEMORY_DIR", actions.Literal(dailyAICRepoMemoryDir(*input.memory)))
 	}
-	steps = append(steps, fmt.Sprintf("          GH_AW_MAX_AI_CREDITS: %s\n", dailyAICMaxCreditsEnvValue(data)))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          github-token: %s\n", c.resolveDailyAICToken(data)))
-	steps = append(steps, "          script: |\n")
-	steps = append(steps, "            const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n")
-	steps = append(steps, "            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	steps = append(steps, "            const { main } = require('"+SetupActionDestination+"/check_daily_aic_workflow_guardrail.cjs');\n")
-	steps = append(steps, "            await main();\n")
-	if data.WorkflowID != "" && !daily.UsesRepoMemory() {
-		steps = append(steps, "      - name: Publish daily AIC scan observations\n")
-		steps = append(steps, "        if: always() && github.event_name != 'pull_request' && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''\n")
-		steps = append(steps, "        continue-on-error: true\n")
-		steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/upload-artifact")))
-		steps = append(steps, "        with:\n")
-		steps = append(steps, "          name: aic-usage-scan-v2\n")
-		steps = append(steps, "          path: /tmp/gh-aw/agentic-workflow-usage-scan-v2.jsonl\n")
-		steps = append(steps, "          overwrite: true\n")
-		steps = append(steps, "          if-no-files-found: ignore\n")
-		steps = append(steps, "          retention-days: 3\n")
+	step.SetEnv("GH_AW_MAX_AI_CREDITS", actions.Literal(dailyAICMaxCreditsEnvValue(input.maxCredits)))
+	steps = append(steps, step)
+	if scan {
+		upload := actions.ActionStep{Uses: refs.Pin("actions/upload-artifact")}
+		upload.Name = "Publish daily AIC scan observations"
+		upload.If = actions.Context("always() && github.event_name != 'pull_request' && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''")
+		upload.ContinueOnError = actions.Boolean(true)
+		upload.SetWith("name", actions.Literal("aic-usage-scan-v2"))
+		upload.SetWith("path", actions.Literal("/tmp/gh-aw/agentic-workflow-usage-scan-v2.jsonl"))
+		upload.SetWith("overwrite", actions.Boolean(true))
+		upload.SetWith("if-no-files-found", actions.Literal("ignore"))
+		upload.SetWith("retention-days", actions.Number(3))
+		steps = append(steps, upload)
 	}
 	return steps
 }
 
-func (c *compilation) buildDailyAICScanObservationRestoreStep(data *WorkflowData) []string {
-	return []string{
-		"      - name: Restore daily AIC scan observations\n",
-		"        id: restore-daily-aic-cache-fallback\n",
-		fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(data.Triggers.Commands.Slash.Enabled())),
-		fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(data.Triggers.Commands.Label.Enabled())),
-		"        with:\n",
-		fmt.Sprintf("          github-token: %s\n", c.resolveDailyAICToken(data)),
-		"          script: |\n",
-		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            const { main } = require('" + SetupActionDestination + "/restore_aic_scan_cache.cjs');\n",
-		"            await main();\n",
-	}
-}
+const dailyAICRunURL = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
 // dailyAICRepoMemoryEntry selects the repo-memory ledger for the repo-memory
 // daily AIC backend. It prefers the memory with id "default" and otherwise
@@ -186,50 +189,35 @@ func dailyAICRepoMemoryTargetRepo(memory RepoMemoryEntry) string {
 	return repoMemoryTargetRepo(memory, PermissionRead)
 }
 
-func (c *compilation) buildDailyAICRepoMemoryCloneStep(ctx *activationJobBuildContext, memory RepoMemoryEntry) []string {
-	targetRepo := dailyAICRepoMemoryTargetRepo(memory)
-	memoryLabel := "repo-memory"
-	if memory.Wiki {
-		memoryLabel = "wiki-memory"
-	}
-	memoryDir := dailyAICRepoMemoryDir(memory)
+func dailyAICRepoMemoryCloneStep(memory RepoMemoryEntry, dir, condition string, createOrphan bool) actions.RunStep {
 	token := "${{ github.token }}"
 	if memory.GitHubAppForRead() != nil {
 		token = repoMemoryAppToken(memory, PermissionRead)
 	}
-	var steps []string
-	condition := admissionDailyAICFallbackIfExpr
-	if memory.GitHubAppForRead() != nil {
-		ctx.addGenerated(c.buildRepoMemoryAppTokenMintStep(&ctx.appTokens, memory, PermissionRead, string(constants.ActivationJobName), condition)...)
+	if target := repoMemoryAppTargetCondition(memory, PermissionRead); target != "" {
+		condition = combineGitHubIfExpressions(condition, target)
 	}
-	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionRead); targetCondition != "" {
-		condition = combineGitHubIfExpressions(condition, targetCondition)
+	label := "repo-memory"
+	if memory.Wiki {
+		label = "wiki-memory"
 	}
-	return append(steps, []string{
-		fmt.Sprintf("      - name: Clone daily AIC %s ledger (%s)\n", memoryLabel, memory.ID),
-		"        id: daily-aic-repo-memory-clone\n",
-		fmt.Sprintf("        if: %s\n", condition),
-		"        env:\n",
-		fmt.Sprintf("          GH_TOKEN: %s\n", token),
-		"          GITHUB_SERVER_URL: ${{ github.server_url }}\n",
-		fmt.Sprintf("          BRANCH_NAME: %s\n", memory.BranchName),
-		fmt.Sprintf("          TARGET_REPO: %s\n", targetRepo),
-		fmt.Sprintf("          MEMORY_DIR: %s\n", memoryDir),
-		fmt.Sprintf("          CREATE_ORPHAN: %t\n", memory.CreateOrphan),
-		"        run: bash \"${RUNNER_TEMP}/gh-aw/actions/clone_repo_memory_branch.sh\"\n",
-	}...)
+	var step actions.RunStep
+	step.Name = fmt.Sprintf("Clone daily AIC %s ledger (%s)", label, memory.ID)
+	step.ID = "daily-aic-repo-memory-clone"
+	step.If = actions.Context(conditions.StripExpressionWrapper(condition))
+	step.SetEnv("GH_TOKEN", actions.Literal(token))
+	step.SetEnv("GITHUB_SERVER_URL", actions.Context("github.server_url"))
+	step.SetEnv("BRANCH_NAME", actions.Literal(memory.BranchName))
+	step.SetEnv("TARGET_REPO", actions.Literal(dailyAICRepoMemoryTargetRepo(memory)))
+	step.SetEnv("MEMORY_DIR", actions.Literal(dir))
+	step.SetEnv("CREATE_ORPHAN", actions.Literal(strconv.FormatBool(createOrphan)))
+	step.Run = `bash "` + SetupActionDestinationShell + `/clone_repo_memory_branch.sh"`
+	return step
 }
 
-func appendDailyAICContinueOnError(steps []string, data *WorkflowData) []string {
-	if data.DailyAICredits.ContinueOnError {
-		return append(steps, "        continue-on-error: true\n")
-	}
-	return steps
-}
-
-func dailyAICMaxCreditsEnvValue(data *WorkflowData) string {
-	if data != nil && data.Budgets.MaxAICredits.Numeric != 0 {
-		return strconv.Quote(strconv.FormatInt(data.Budgets.MaxAICredits.Numeric, 10))
+func dailyAICMaxCreditsEnvValue(maxCredits int64) string {
+	if maxCredits != 0 {
+		return strconv.FormatInt(maxCredits, 10)
 	}
 	return compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10))
 }
@@ -263,13 +251,4 @@ func dailyAICQuotaStepCondition(data *WorkflowData, condition conditions.Conditi
 		return guard
 	}
 	return BuildAnd(condition, guard)
-}
-
-// appendDailyAICQuotaStepIf emits the quota gate for an activation step that
-// has no other condition.
-func appendDailyAICQuotaStepIf(steps []string, data *WorkflowData) []string {
-	if condition := dailyAICQuotaStepCondition(data, nil); condition != nil {
-		steps = append(steps, fmt.Sprintf("        if: %s\n", RenderCondition(condition)))
-	}
-	return steps
 }

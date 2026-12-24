@@ -190,7 +190,7 @@ func (c *compilation) validateSecretsSerializationExpressions(workflowData *Work
 	if err != nil {
 		return err
 	}
-	allFound := findSecretsSerializationExpressions(workflowData.Prompt.MarkdownContent)
+	allFound := findSecretsSerializationExpressions(workflowData.Prompt.MarkdownContent + "\n" + workflowData.Prompt.PromptMarkdown)
 	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(frontmatter)...)
 	allFound = append(allFound, runsOnSecretsSerializationExpressions(workflowData)...)
 	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData)...)

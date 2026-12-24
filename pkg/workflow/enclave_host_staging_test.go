@@ -16,6 +16,14 @@ import (
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
+func awfInstallationText(steps installation) string {
+	var text strings.Builder
+	for _, step := range steps {
+		text.WriteString(renderedSharedStep(step.typed))
+	}
+	return text.String()
+}
+
 func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 	version := strings.TrimPrefix(string(constants.DefaultFirewallVersion), "v")
 	for _, tc := range []struct {
@@ -391,7 +399,7 @@ func TestDockerEnclaveInstallationWrapperReleaseBoundary(t *testing.T) {
 			data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 			data.Sandbox.Agent.Version = tc.version
 			data.Network.Firewall.Version = tc.version
-			setup := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)), "\n")
+			setup := awfInstallationText(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)))
 			assert.Equal(t, tc.helper, strings.Contains(setup, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, setup, "Install AWF binary")
 			assert.Contains(t, setup, "--rootless")
@@ -402,7 +410,7 @@ func TestDockerEnclaveInstallationWrapperReleaseBoundary(t *testing.T) {
 				if expectedVersion == "" {
 					expectedVersion = string(constants.DefaultFirewallVersion)
 				}
-				assert.Contains(t, setup, "AWF_HELPER_VERSION: "+expectedVersion)
+				assert.Contains(t, setup, `AWF_HELPER_VERSION: "`+expectedVersion+`"`)
 			} else {
 				assert.NotContains(t, setup, "enclave-storage-helper.py")
 			}

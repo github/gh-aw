@@ -43,53 +43,6 @@ func installCLISteps(ctx context.Context, mode actionrefs.ActionMode, version, t
 	return []actions.Step{install}
 }
 
-// generateInstallCLISteps generates YAML steps to install or build the gh-aw CLI.
-// In dev mode: builds from source using Setup Go + Build gh-aw (./gh-aw binary available)
-// In release mode: installs the released CLI via the setup-cli action (gh aw available)
-// In action mode: installs the released CLI via the gh-aw-actions/setup-cli action (gh aw available)
-// When resolver is non-nil, attempts to resolve the setup-cli action to a SHA-pinned reference.
-func generateInstallCLISteps(ctx context.Context, actionMode actionrefs.ActionMode, version string, actionTag string, resolver actionpins.SHAResolver) string {
-	if actionMode == actionrefs.ActionModeDev {
-		return `      - name: Setup Go
-        uses: ` + actionrefs.CachedPin("actions/setup-go", resolver) + `
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Build gh-aw
-        run: make build
-
-`
-	}
-
-	cliTag := actionTag
-	if cliTag == "" {
-		cliTag = version
-	}
-
-	// Action mode: use setup-cli action from external gh-aw-actions repository
-	if actionMode == actionrefs.ActionModeAction {
-		actionRepo := actionrefs.GitHubActionsOrgRepo + "/setup-cli"
-		ref := resolveActionRef(ctx, actionRepo, cliTag, resolver)
-		return `      - name: Install gh-aw
-        uses: ` + ref + `
-        with:
-          version: ` + cliTag + `
-
-`
-	}
-
-	// Release mode: use setup-cli action from external gh-aw-actions repository
-	actionRepo := actionrefs.GitHubActionsOrgRepo + "/setup-cli"
-	ref := resolveActionRef(ctx, actionRepo, cliTag, resolver)
-	return `      - name: Install gh-aw
-        uses: ` + ref + `
-        with:
-          version: ` + cliTag + `
-
-`
-}
-
 // resolveActionRef attempts to resolve an action repo@tag to a SHA-pinned reference
 // using the provided resolver. If the resolver is nil or resolution fails, it returns
 // the tag-based reference (repo@tag).
@@ -238,7 +191,7 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 			enableCompileCreatePullRequest = strings.TrimSpace(compileGitHubTokenSecret) != ""
 		}
 	}
-	runsOnValue := workflowyaml.FormatRunsOn(configuredRunsOn, defaultRunsOn)
+	runsOnValue := workflowyaml.CompanionRunner(configuredRunsOn, defaultRunsOn)
 
 	// Scan workflows for expires fields and track the minimum expires value
 	hasExpires, minExpires, triggerReason := ScanWorkflowsForExpires(workflowDataList, repoConfig)

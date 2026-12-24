@@ -97,7 +97,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
 	if prompt.hasActivation {
-		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...))
+		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...))
 	}
 
 	// Download agent output artifact to access output files (agent_output.json, patches).
@@ -105,13 +105,12 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
 	slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...))
 	// Do not attribute the agent's usage to detection, even when its scan is skipped.
-	steps = append(steps,
-		"      - name: Clear agent token usage\n",
-		"        if: always()\n",
-		"        run: rm -f /tmp/gh-aw/agent_usage.json\n",
-	)
+	clear := actions.RunStep{Run: "rm -f /tmp/gh-aw/agent_usage.json"}
+	clear.Name = "Clear agent token usage"
+	clear.If = actions.Context("always()")
+	slots = append(slots, generatedAt(len(steps), clear))
 	if prompt.hasActivation {
-		steps = append(steps, buildDetectionActivationMetadataRestoreStep(hasSetup)...)
+		slots = append(slots, generatedAt(len(steps), buildDetectionActivationMetadataRestoreStep(hasSetup)))
 		// Download experiment artifact so the detection agent can read the current variant assignments.
 		// The experiment artifact is uploaded by the activation job.
 		slots = append(slots, generatedAt(len(steps), buildExperimentArtifactDownloadSteps(data, c.getActionPin)...))
@@ -119,11 +118,11 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
 	var appTokens appTokenOrigins
-	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(&slots, len(steps), &appTokens, data, checkouts)
-	steps = append(steps, checkoutSteps...)
+	checkoutSteps, checkoutNeeds := renderDetectionCheckouts(c.jobRefs(), c.getActionPin, &appTokens, data.Permissions, checkouts)
+	slots = append(slots, generatedAt(len(steps), checkoutSteps...))
 
 	// Add all threat detection steps
-	detectionStepsContent := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
+	detectionStepsContent, custom := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs
@@ -294,16 +293,19 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}
 
-	threatLog.Printf("Built detection job with %d steps, depends on: %v", len(steps), needs)
+	if err := custom.fill(&job.steps); err != nil {
+		return nil, err
+	}
+	threatLog.Printf("Built detection job with %d steps, depends on: %v", job.steps.Len(), needs)
 	return job, nil
 }
 
 const detectionActivationArtifactDir = "/gh-aw-detection-activation"
 const detectionActivationDownloadID = "download-detection-activation"
 
-func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []actions.Step {
+func buildDetectionActivationArtifactDownloadSteps(prefix string, pinAction func(string) string) []actions.Step {
 	return buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String(),
+		ArtifactName: prefix + constants.ActivationArtifactName.String(),
 		DownloadPath: "${{ runner.temp }}" + detectionActivationArtifactDir,
 		StepName:     "Download activation artifact",
 		StepID:       detectionActivationDownloadID,
@@ -312,13 +314,11 @@ func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction
 
 // Restore activation metadata after the agent download so agent-artifact copies never win.
 // Runs even when detection is skipped because later steps read these paths.
-func buildDetectionActivationMetadataRestoreStep(hasSetup bool) []string {
-	return []string{
-		"      - name: Restore activation metadata\n",
-		"        if: " + detectionSetupCondition(hasSetup) + "\n",
-		"        run: |\n",
-		"          bash \"${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh\" \"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\" \"/tmp/gh-aw\"\n",
-	}
+func buildDetectionActivationMetadataRestoreStep(hasSetup bool) actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/restore_detection_activation_metadata.sh" "${RUNNER_TEMP}` + detectionActivationArtifactDir + `" "/tmp/gh-aw"` + "\n"}
+	step.Name = "Restore activation metadata"
+	step.If = actions.Context(detectionSetupCondition(hasSetup))
+	return step
 }
 
 // Inspect Actions expressions, not YAML source text: ordinary script text is

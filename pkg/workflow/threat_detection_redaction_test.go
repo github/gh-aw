@@ -141,8 +141,8 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 						assert.Less(t, positions[order[i-1]], positions[name])
 					}
 				}
-				assert.Contains(t, content, "/redact_secrets.cjs")
-				assert.Contains(t, content, "/detection_mask_state.cjs")
+				assert.Contains(t, content, "path.join(actionsDir, 'redact_secrets.cjs')")
+				assert.Contains(t, content, "path.join(actionsDir, 'detection_mask_state.cjs')")
 				assert.Contains(t, content, "], persistDetectionMasks });")
 				assert.Contains(t, content, `additionalDirectories: ["/tmp/gh-aw/threat-detection/sandbox/firewall"]`)
 			})

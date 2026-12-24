@@ -16,26 +16,41 @@ type List struct {
 }
 
 type step struct {
-	legacy   *legacyStep
-	fields   map[string]any
-	typed    actions.Step
-	render   Renderer
-	checkout bool
-	tokens   map[string]TokenField
-	internal bool
+	legacy         *legacyStep
+	fields         map[string]any
+	typed          actions.Step
+	render         Renderer
+	checkout       bool
+	tokens         map[string]TokenField
+	internal       bool
+	blankLineAfter bool
 }
 
 type Slot struct {
-	Name     string
-	Before   int
-	Offset   int // Within a legacy fragment, at a complete step boundary.
-	Steps    []actions.Step
-	internal bool
-	err      error
+	Name           string
+	Before         int
+	Offset         int // Within a legacy fragment, at a complete step boundary.
+	Steps          []actions.Step
+	StartsFragment bool // This slot replaces the original first step of a legacy fragment.
+	internal       bool
+	err            error
 }
 
 func (job *List) Len() int   { return len(job.steps) }
 func (job *List) Err() error { return job.err }
+
+// AsFragment keeps duplicate-name diagnostics on the first step of a producer
+// block, including when that block starts at offset zero in the agent job.
+func (job List) AsFragment() List {
+	if len(job.steps) > 1 {
+		job.steps = slices.Clone(job.steps)
+		for i := 1; i < len(job.steps); i++ {
+			job.steps[i].internal = true
+		}
+	}
+	return job
+}
+
 func (job *List) Reserve(slots ...Slot) {
 	start := len(job.slots)
 	job.slots = append(job.slots, slots...)
@@ -96,6 +111,9 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 			text, err = s.render(s.typed, s.fields)
 			if err != nil {
 				return err
+			}
+			if s.blankLineAfter {
+				text += "\n"
 			}
 		}
 		if origins != nil {

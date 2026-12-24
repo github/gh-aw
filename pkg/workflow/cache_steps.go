@@ -44,10 +44,8 @@ func cacheSteps(sink diagnosticSink, config string, pin func(string) string, ver
 						fmt.Fprintln(&lines, line)
 					}
 					step.SetWith(key, actions.Literal(lines.String()))
-				case bool:
-					step.SetWith(key, actions.Boolean(v))
 				default:
-					step.SetWith(key, actions.Literal(fmt.Sprint(v)))
+					step.SetWith(key, actionInputScalar(v))
 				}
 			}
 			steps = append(steps, step)

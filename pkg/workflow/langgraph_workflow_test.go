@@ -36,7 +36,7 @@ func runPipInstallationStep(t *testing.T, engine *BehaviorDefinedEngine) string 
 	t.Helper()
 	install := engine.pipInstallation()
 	require.NotNil(t, install)
-	rendered := engine.buildPipInstallationSteps(install, NewMainEngineRun(&WorkflowData{}))
+	rendered := engine.buildPipInstallationSteps(install, NewMainEngineRun(&WorkflowData{})).actions()
 	require.NotEmpty(t, rendered)
 	var steps []struct {
 		Run string            `yaml:"run"`

@@ -766,7 +766,7 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 	}
 	if data.Engine != nil && data.Engine.Durable != nil {
 		if behaviorEngine, ok := engine.(*BehaviorDefinedEngine); ok {
-			engine, _, err = behaviorEngine.durableExecutionEngine(data)
+			engine, _, err = behaviorEngine.durableExecutionEngine(engineSettings(data))
 			if err != nil {
 				return nil, nil, err
 			}

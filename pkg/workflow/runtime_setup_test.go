@@ -646,13 +646,14 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 		}},
 		{name: "npm engine installation", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "22"}}
-			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins)
+			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins).actions()
 			require.NotEmpty(t, steps)
 			assert.Contains(t, steps[0], "          node-version: \"22\"")
 			return steps[0]
 		}},
 		{name: "existing installation step", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			return rewriteNodeSetupStep(GenerateNodeJsSetupStep(), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
+			step := rewriteNodeSetupStep(nodeInstallation(nil, actionPinServices{}), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
+			return installation{step}.actions()[0]
 		}},
 		{name: "runtime action override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo}}

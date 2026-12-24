@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
@@ -75,7 +76,6 @@ func TestCleanFirewallDirsStepOrdering(t *testing.T) {
 }
 
 func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("returns nil when firewall disabled", func(t *testing.T) {
 		data := &WorkflowData{
@@ -83,7 +83,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
-		if steps := compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
+		if steps := buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
 			t.Fatalf("expected nil steps when firewall is disabled, got %v", steps)
 		}
 	})
@@ -98,13 +98,10 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
-		if !strings.Contains(steps, "Copy detection firewall logs") {
-			t.Fatalf("expected copy step to be present, got:\n%s", steps)
-		}
-		if !strings.Contains(steps, "continue-on-error: true") {
-			t.Fatalf("expected continue-on-error in copy step, got:\n%s", steps)
-		}
+		step, ok := buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)).(actions.RunStep)
+		require.True(t, ok)
+		require.Equal(t, actions.Boolean(true), step.ContinueOnError)
+		steps := step.Run
 		if strings.Contains(steps, "|| true") {
 			t.Fatalf("expected copy failures not to be suppressed, got:\n%s", steps)
 		}
@@ -130,7 +127,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
+		steps := strings.Join(detectionTestSteps(buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data))), "")
 		if !strings.Contains(steps, `${RUNNER_TEMP}/gh-aw/sandbox/firewall/logs`) {
 			t.Fatalf("expected arc-dind logs source path under ${RUNNER_TEMP}/gh-aw, got:\n%s", steps)
 		}

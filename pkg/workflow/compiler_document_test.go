@@ -220,7 +220,7 @@ func TestSourceDocumentHashes(t *testing.T) {
 			}
 
 			run := compiler.testBuild(t, data, compiler.inputsFor(path))
-			_, err := run.compileToYAML(workflowForCompile(data))
+			_, err := run.compileToYAML(data)
 			require.NoError(t, err)
 			hashes := run.compileState.hashes
 			require.NotNil(t, hashes)

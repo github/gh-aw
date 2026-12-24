@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -521,19 +523,14 @@ func validateModelRoutingGoal(goal string) error {
 	return nil
 }
 
-func generateModelRoutingConversationStep(yaml *strings.Builder, data *WorkflowData) {
-	if !isModelRoutingEnabled(data) {
-		return
+func generateModelRoutingConversationStep(guarded bool) actions.RunStep {
+	step := actions.RunStep{Run: `node -e "const fs=require('node:fs'); const path=require('node:path'); const readPrompt=file=>{try{return fs.readFileSync(file,'utf8');}catch(error){if(error.code==='ENOENT')return '';throw error;}}; let prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT); if (!prompt.trim()) prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT_FALLBACK); if (!prompt.trim()) throw new Error('Rendered workflow prompt is empty; cannot route this task'); const destination=process.env.GH_AW_ROUTING_CONVERSATION_FILE; fs.mkdirSync(path.dirname(destination),{recursive:true,mode:0o700}); fs.writeFileSync(destination,JSON.stringify([{role:'user',parts:[{text:prompt}]}]),{mode:0o600});"`}
+	step.Name = "Prepare model-routing conversation"
+	if guarded {
+		step.If = actions.Context(modelRoutingActiveDownstream)
 	}
-	promptFilePath := constants.AwPromptsUserFile
-	fallbackFilePath := constants.AwPromptsFile
-	yaml.WriteString("      - name: Prepare model-routing conversation\n")
-	if isModelRoutingRuntimeGuarded(data) {
-		yaml.WriteString("        if: " + modelRoutingActiveDownstream + "\n")
-	}
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_ROUTING_PROMPT: " + promptFilePath + "\n")
-	yaml.WriteString("          GH_AW_ROUTING_PROMPT_FALLBACK: " + fallbackFilePath + "\n")
-	yaml.WriteString("          GH_AW_ROUTING_CONVERSATION_FILE: " + modelRoutingConversationFile + "\n")
-	yaml.WriteString("        run: node -e \"const fs=require('node:fs'); const path=require('node:path'); const readPrompt=file=>{try{return fs.readFileSync(file,'utf8');}catch(error){if(error.code==='ENOENT')return '';throw error;}}; let prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT); if (!prompt.trim()) prompt=readPrompt(process.env.GH_AW_ROUTING_PROMPT_FALLBACK); if (!prompt.trim()) throw new Error('Rendered workflow prompt is empty; cannot route this task'); const destination=process.env.GH_AW_ROUTING_CONVERSATION_FILE; fs.mkdirSync(path.dirname(destination),{recursive:true,mode:0o700}); fs.writeFileSync(destination,JSON.stringify([{role:'user',parts:[{text:prompt}]}]),{mode:0o600});\"\n")
+	step.SetEnv("GH_AW_ROUTING_PROMPT", actions.Literal(constants.AwPromptsUserFile))
+	step.SetEnv("GH_AW_ROUTING_PROMPT_FALLBACK", actions.Literal(constants.AwPromptsFile))
+	step.SetEnv("GH_AW_ROUTING_CONVERSATION_FILE", actions.Literal(modelRoutingConversationFile))
+	return step
 }

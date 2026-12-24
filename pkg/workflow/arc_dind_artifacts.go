@@ -1,8 +1,11 @@
 package workflow
 
 import (
+	"fmt"
 	"path"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -18,22 +21,22 @@ func usesArcDindSafeOutputsExchange(data *WorkflowData) bool {
 }
 
 // Copy PR transports and logs back before redaction and ingestion.
-func writeArcDindSafeOutputsHandoff(yaml *strings.Builder) {
-	yaml.WriteString("      - name: Collect safe-output patches and bundles for ARC/DinD\n")
-	yaml.WriteString("        if: always()\n")
-	yaml.WriteString("        shell: bash\n")
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          shopt -s nullglob\n")
-	writeArcDindArtifactLine(yaml, "          exchange=%q\n", arcDindSafeOutputsExchangeDir)
-	yaml.WriteString("          status=0\n")
-	yaml.WriteString("          for artifact in \"$exchange\"/aw-?*.{patch,bundle} \"$exchange\"/claims/*/aw-?*.{patch,bundle}; do\n")
-	yaml.WriteString("            relative=${artifact#\"$exchange\"/}\n")
-	yaml.WriteString("            if [[ \"$relative\" == claims/* && ! \"$relative\" =~ ^claims/[a-f0-9]{64}/ ]]; then continue; fi\n")
-	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/$relative\" || status=1\n", safeCopyScriptPath, constants.TmpGhAwDir)
-	yaml.WriteString("          done\n")
-	writeArcDindArtifactLine(yaml, "          bash %q file \"$exchange/mcp-logs/safeoutputs/server.log\" %q || status=1\n", safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")
-	yaml.WriteString("          rm -rf -- \"$exchange\" || echo '::warning::Could not remove the safe-output exchange directory'\n")
-	yaml.WriteString("          exit \"$status\"\n")
+func arcDindSafeOutputsHandoff() actions.RunStep {
+	step := actions.RunStep{Shell: "bash", Run: fmt.Sprintf(`shopt -s nullglob
+exchange=%q
+status=0
+for artifact in "$exchange"/aw-?*.{patch,bundle} "$exchange"/claims/*/aw-?*.{patch,bundle}; do
+  relative=${artifact#"$exchange"/}
+  if [[ "$relative" == claims/* && ! "$relative" =~ ^claims/[a-f0-9]{64}/ ]]; then continue; fi
+  bash %q file "$artifact" "%s/$relative" || status=1
+done
+bash %q file "$exchange/mcp-logs/safeoutputs/server.log" %q || status=1
+rm -rf -- "$exchange" || echo '::warning::Could not remove the safe-output exchange directory'
+exit "$status"
+`, arcDindSafeOutputsExchangeDir, safeCopyScriptPath, constants.TmpGhAwDir, safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")}
+	step.Name = "Collect safe-output patches and bundles for ARC/DinD"
+	step.If = actions.Context("always()")
+	return step
 }
 
 // rewriteTmpGhAwPathsForArcDind rewrites artifact paths that use /tmp/gh-aw/ to

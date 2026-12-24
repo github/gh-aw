@@ -4,14 +4,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
+
+	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var compilerYamlStepLifecycleLog = logger.New("workflow:compiler_yaml:steps")
@@ -21,12 +27,12 @@ func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 	yaml.WriteString(formatted)
 }
 
-func (c *compilation) executingWorkflowContext(data *WorkflowData) string {
-	if c.settings.split || !c.settings.ghesArtifactCompat || data == nil {
+func (s *buildSettings) executingWorkflowContext(triggers string) string {
+	if s.split || !s.ghesArtifactCompat {
 		return "job"
 	}
 	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(data.Triggers.YAML), &parsed); err != nil {
+	if err := yaml.Unmarshal([]byte(triggers), &parsed); err != nil {
 		return "job"
 	}
 	on, ok := parsed["on"]
@@ -73,26 +79,23 @@ func renderStepSection(name string, steps stepList) (string, error) {
 	return unquoteUsesWithComments(string(out)), nil
 }
 
-func withSandboxedInstall(out *strings.Builder, data *WorkflowData, name string, steps stepList, rewritten bool) stepList {
-	if data.SandboxedInstallSection != name {
-		return steps
+func (result *agentResult) writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
+	if data.SandboxedInstallSection == name {
+		result.insert(out, "sandboxed-run-install", sandboxedRunAWFInstallStep(data))
 	}
-	if rewritten || sectionStepsChanged(data, name, steps) {
-		return append(stepList{agentStepFields(sandboxedRunInstaller(data))}, steps...)
+	if name == "pre-agent-steps" || name == "post-steps" {
+		if len(steps) > 0 {
+			result.insertList(out, name, jobsteps.AuthoredSection(steps))
+		}
+		return nil
 	}
-	agentSteps{sandboxedRunAWFInstallStep(data)}.writeTo(out)
-	return steps
-}
-
-func writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
-	steps = withSandboxedInstall(out, data, name, steps, false)
 	text, err := renderStepSection(name, steps)
 	if err != nil {
 		return err
 	}
 	writeStepsSection(out, text)
-	if name == "pre-steps" {
-		writeStepsSection(out, generatedPreSteps(data))
+	if name == "pre-steps" && data.Triggers.PullRequestMaxStack > 1 {
+		result.addGenerated(out, []actions.Step{stackGateStep(data.Triggers.PullRequestMaxStack)})
 	}
 	return nil
 }
@@ -132,12 +135,18 @@ func writeStepsSection(yaml *strings.Builder, stepsYAML string) {
 	}
 }
 
-func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
-	// Engine ID (prefer EngineConfig.ID, fallback to AI field for backwards compatibility)
+type awInfoSettings struct {
+	build                compilerBuild
+	pin, workflowContext string
+	cache                *actioncache.ActionCache
+	strict, dryRun       bool
+}
+
+func (ctx *activationJobBuildContext) awInfoStep(in awInfoSettings) actions.ActionStep { //nolint:largefunc // Run-info environment order is part of the lock file.
+	data, engine := ctx.data, ctx.engine
 	engineID := engine.GetID()
 	if data.Engine != nil && data.Engine.ID != "" {
 		engineID = data.Engine.ID
-
 	}
 
 	// Model - explicit config or runtime env var via vars context
@@ -145,7 +154,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	policy := builtinEnginePolicies[engineID]
 
 	// Agent version - use the actual installation version (includes defaults)
-	agentVersion := getInstallationVersion(data, engine, registry)
+	agentVersion := engineInstallVersion(engine.GetID(), data.Engine, ctx.inputs.engineRegistry)
 
 	// Version: prefer explicit engine config version, fall back to the installation version
 	// so the run details always show the version being used rather than "(none)".
@@ -181,9 +190,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 
 	// MCP Gateway version
 	mcpGatewayVersion := ""
-	if data.Sandbox.MCP != nil {
-		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
-	} else if enclaveDynamicRepositoryPolicyEnabled(data) {
+	if data.Sandbox.MCP != nil || enclaveDynamicRepositoryPolicyEnabled(data) {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
 	}
 
@@ -202,129 +209,121 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 
 	compilerYamlStepLifecycleLog.Printf("Generating aw_info step: engine=%s, modelConfigured=%t, version=%s, firewallEnabled=%t, staged=%s, agentRuntime=%s", engineID, modelConfigured, version, firewallEnabled, stagedValue, agentRuntime)
 
-	yaml.WriteString("      - name: Generate agentic run info\n")
-	yaml.WriteString("        id: generate_aw_info\n")
-	yaml.WriteString("        env:\n")
-	writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_ID: \"%s\"\n", engineID)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_NAME: \"%s\"\n", engine.GetDisplayName())
+	step := runnerTempScriptStep(in.pin, workflowyaml.GitHubScriptSetupBody(false)+`const { main } = require('${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs');
+await main(core, context);
+`)
+	step.Name, step.ID = "Generate agentic run info", "generate_aw_info"
+	step.SetEnv("GH_AW_INFO_ENGINE_ID", actions.Literal(engineID))
+	step.SetEnv("GH_AW_INFO_ENGINE_NAME", actions.Literal(engine.GetDisplayName()))
 	if provider := resolveBYOKGenAIProviderName(data); provider != "" {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_GENAI_PROVIDER: \"%s\"\n", provider)
+		step.SetEnv("GH_AW_INFO_GENAI_PROVIDER", actions.Literal(provider))
 	}
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint)
+		step.SetEnv("GH_AW_INFO_GENAI_ENDPOINT", actions.Literal(endpoint))
 	}
 	if isModelRoutingEnabled(data) && data.Engine.ModelRouting.SizeAlias != "" {
 		// Routing clears data.Model, but the no-routing baseline still needs the authored alias.
-		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %q\n", data.Engine.ModelRouting.SizeAlias)
+		step.SetEnv("GH_AW_INFO_MODEL", actions.Literal(data.Engine.ModelRouting.SizeAlias))
 	} else if modelConfigured {
 		// data.Model may reference an experiment variant as needs.activation.outputs.<name>
 		// (rewritten from engine.model: ${{ experiments.<name> }} for jobs downstream of
 		// activation), or the activation job's resolved model expression. This step runs
 		// inside the activation job itself, so it must read the step outputs directly
 		// rather than via the needs context.
-		infoModel := activationModelExpression(data)
-		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: \"%s\"\n", infoModel)
+		step.SetEnv("GH_AW_INFO_MODEL", actions.Literal(activationModelExpression(data)))
 		if isModelRoutingEnabled(data) && (data.Model == "auto" || data.Model == "agent" || conditions.ContainsExpression(data.Model)) {
-			yaml.WriteString("          GH_AW_INFO_MODEL_AUTHORED: \"true\"\n")
+			step.SetEnv("GH_AW_INFO_MODEL_AUTHORED", actions.Literal("true"))
 		}
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
 		if policy.agentVar != "" && conditions.ContainsExpression(data.Model) && !isModelRoutingUnconditional(data) {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_FALLBACK: %s\n", policy.modelFallbackExpression(policy.agentVar))
+			step.SetEnv("GH_AW_INFO_MODEL_FALLBACK", actions.Literal(policy.modelFallbackExpression(policy.agentVar)))
 		}
 	} else {
 		// Use the engine's default model as fallback when neither explicit model nor
 		// model variable is configured, so the run details show "agent" rather than "(none)".
 		defaultModel := getDefaultAgentModel(engineID)
 		if override := getDefaultModelOverrideVar(engineID); override != "" {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %s\n", compilerenv.BuildModelOverrideExpression(policy.agentVar, override, defaultModel))
+			step.SetEnv("GH_AW_INFO_MODEL", actions.Literal(compilerenv.BuildModelOverrideExpression(policy.agentVar, override, defaultModel)))
 		} else {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: ${{ vars.%s || '%s' }}\n", constants.EnvVarModelAgentCustom, defaultModel)
+			step.SetEnv("GH_AW_INFO_MODEL", actions.Context(fmt.Sprintf("vars.%s || '%s'", constants.EnvVarModelAgentCustom, defaultModel)))
 		}
 	}
-	writeFormattedYAML(yaml, "          GH_AW_INFO_VERSION: \"%s\"\n", version)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_AGENT_VERSION: \"%s\"\n", agentVersion)
-	// CLI version only for released builds
-	if c.settings.release {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.settings.version)
+	step.SetEnv("GH_AW_INFO_VERSION", actions.Literal(version))
+	step.SetEnv("GH_AW_INFO_AGENT_VERSION", actions.Literal(agentVersion))
+	if in.build.release {
+		step.SetEnv("GH_AW_INFO_CLI_VERSION", actions.Literal(in.build.version))
 	}
-	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.DisplayName)
-	workflowContext := c.executingWorkflowContext(data)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", workflowContext)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_SHA: ${{ %s.workflow_sha }}\n", workflowContext)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
-	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)
-	if c.settings.dryRun {
-		yaml.WriteString("          GH_AW_INFO_DRY_RUN: \"true\"\n")
+	step.SetEnv("GH_AW_INFO_WORKFLOW_NAME", actions.Literal(data.DisplayName))
+	step.SetEnv("GH_AW_INFO_WORKFLOW_ID", actions.Context(in.workflowContext+".workflow_ref"))
+	step.SetEnv("GH_AW_INFO_WORKFLOW_SHA", actions.Context(in.workflowContext+".workflow_sha"))
+	step.SetEnv("GH_AW_INFO_EXPERIMENTAL", actions.Literal(strconv.FormatBool(engine.IsExperimental())))
+	step.SetEnv("GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST", actions.Literal(strconv.FormatBool(engine.GetCapabilities().ToolsAllowlist)))
+	step.SetEnv("GH_AW_INFO_STAGED", actions.Literal(stagedValue))
+	if in.dryRun {
+		step.SetEnv("GH_AW_INFO_DRY_RUN", actions.Literal("true"))
 	}
-	writeFormattedYAML(yaml, "          GH_AW_INFO_ALLOWED_DOMAINS: '%s'\n", domainsJSON)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_FIREWALL_ENABLED: \"%t\"\n", firewallEnabled)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_AWF_VERSION: \"%s\"\n", firewallVersion)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_AWMG_VERSION: \"%s\"\n", mcpGatewayVersion)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_FIREWALL_TYPE: \"%s\"\n", firewallType)
-	writeFormattedYAML(yaml, "          GH_AW_INFO_AGENT_RUNTIME: \"%s\"\n", agentRuntime)
+	step.SetEnv("GH_AW_INFO_ALLOWED_DOMAINS", actions.Literal(domainsJSON))
+	step.SetEnv("GH_AW_INFO_FIREWALL_ENABLED", actions.Literal(strconv.FormatBool(firewallEnabled)))
+	step.SetEnv("GH_AW_INFO_AWF_VERSION", actions.Literal(firewallVersion))
+	step.SetEnv("GH_AW_INFO_AWMG_VERSION", actions.Literal(mcpGatewayVersion))
+	step.SetEnv("GH_AW_INFO_FIREWALL_TYPE", actions.Literal(firewallType))
+	step.SetEnv("GH_AW_INFO_AGENT_RUNTIME", actions.Literal(agentRuntime))
 	if harness := copilotEngineHarness(engineID, data); harness != "" {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_HARNESS: \"%s\"\n", harness)
+		step.SetEnv("GH_AW_INFO_ENGINE_HARNESS", actions.Literal(harness))
 	}
-	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, c.settings.actionCache); modelConfigJSON != "" {
+	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, in.cache); modelConfigJSON != "" {
 		modelConfigValue := modelConfigJSON
 		if isModelRoutingDynamic(data) {
 			// The activation job records the routing mode its decision step chose.
-			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, c.settings.actionCache)
+			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, in.cache)
 		} else if isModelRoutingRuntimeGuarded(data) {
 			// The activation job records routing only when it applies to this run.
-			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), c.settings.actionCache)
+			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), in.cache)
 			modelConfigValue = fmt.Sprintf("${{ %s && '%s' || '%s' }}", modelRoutingActiveInActivation,
 				strings.ReplaceAll(modelConfigJSON, "'", "''"), strings.ReplaceAll(plainModelConfigJSON, "'", "''"))
 		}
-		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_CONFIG: '%s'\n", strings.ReplaceAll(modelConfigValue, "'", "''"))
+		step.SetEnv("GH_AW_INFO_MODEL_CONFIG", actions.Literal(modelConfigValue))
 		if budget != "" {
-			if conditions.ContainsExpression(budget) {
-				writeFormattedYAML(yaml, "          GH_AW_INFO_MAX_AI_CREDITS: %s\n", budget)
-			} else {
-				writeFormattedYAML(yaml, "          GH_AW_INFO_MAX_AI_CREDITS: \"%s\"\n", budget)
-			}
+			step.SetEnv("GH_AW_INFO_MAX_AI_CREDITS", actions.Literal(budget))
 		}
 	}
 	// Only emit the cache-memory flag when at least one cache is configured.
 	if data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0 {
-		yaml.WriteString("          GH_AW_INFO_CACHE_MEMORY: \"true\"\n")
+		step.SetEnv("GH_AW_INFO_CACHE_MEMORY", actions.Literal("true"))
 	}
 	if data.Source != "" {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_FRONTMATTER_SOURCE: %q\n", data.Source)
+		step.SetEnv("GH_AW_INFO_FRONTMATTER_SOURCE", actions.Literal(data.Source))
 		// Body-modified defaults to false at compile time; update flows may override this
 		// signal when source/body drift is detected before execution.
-		yaml.WriteString("          GH_AW_INFO_BODY_MODIFIED: \"false\"\n")
+		step.SetEnv("GH_AW_INFO_BODY_MODIFIED", actions.Literal("false"))
 	}
 	if data.Emoji != "" {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_FRONTMATTER_EMOJI: %q\n", data.Emoji)
+		step.SetEnv("GH_AW_INFO_FRONTMATTER_EMOJI", actions.Literal(data.Emoji))
 	}
 	// Always include strict mode flag for lockdown validation.
 	// validateLockdownRequirements uses this to enforce strict: true for public repositories.
-	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.settings.workflowStrict(data))
+	step.SetEnv("GH_AW_COMPILED_STRICT", actions.Literal(strconv.FormatBool(in.strict)))
 	// When a workflow_call trigger is present, pass the target_repo resolved by the
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
 	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
-		yaml.WriteString("          GH_AW_INFO_WORKFLOW_INPUTS: ${{ toJSON(inputs) }}\n")
-		yaml.WriteString("          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}\n")
+		step.SetEnv("GH_AW_INFO_WORKFLOW_INPUTS", actions.Context("toJSON(inputs)"))
+		step.SetEnv("GH_AW_INFO_TARGET_REPO", actions.Context("steps.resolve-host-repo.outputs.target_repo"))
 	}
 	// Include lockdown validation env vars when lockdown is explicitly enabled.
 	// validateLockdownRequirements is called from generate_aw_info.cjs and uses these vars.
 	if github := data.EffectiveTools().GitHub; github != nil && github.LockdownSet && github.Lockdown {
-		yaml.WriteString("          GITHUB_MCP_LOCKDOWN_EXPLICIT: \"true\"\n")
-		yaml.WriteString("          GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}\n")
-		yaml.WriteString("          GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}\n")
+		step.SetEnv("GITHUB_MCP_LOCKDOWN_EXPLICIT", actions.Literal("true"))
+		step.SetEnv("GH_AW_GITHUB_TOKEN", actions.Secret("GH_AW_GITHUB_TOKEN"))
+		step.SetEnv("GH_AW_GITHUB_MCP_SERVER_TOKEN", actions.Secret("GH_AW_GITHUB_MCP_SERVER_TOKEN"))
 		if github.GitHubToken != "" {
-			writeFormattedYAML(yaml, "          CUSTOM_GITHUB_TOKEN: %s\n", github.GitHubToken)
+			step.SetEnv("CUSTOM_GITHUB_TOKEN", actions.Literal(github.GitHubToken))
 		}
 	}
 	// Pass explicit frontmatter model overlays to activation and AWF.
 	if len(data.ModelPolicy.Costs) > 0 {
 		if modelCostsJSON, err := json.Marshal(data.ModelPolicy.Costs); err == nil {
-			// Escape single quotes for YAML single-quoted scalar safety
-			escapedModelCostsJSON := strings.ReplaceAll(string(modelCostsJSON), "'", "''")
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_COSTS: '%s'\n", escapedModelCostsJSON)
+			step.SetEnv("GH_AW_INFO_MODEL_COSTS", actions.Literal(modelCostsJSON))
 		}
 	}
 	runtimeFeatures := runtimeVisibleFeatures(data.WorkflowPolicy.Features)
@@ -334,49 +333,46 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	}
 	if len(runtimeFeatures) > 0 {
 		if featuresJSON, err := json.Marshal(runtimeFeatures); err == nil {
-			// Escape single quotes for YAML single-quoted scalar safety
-			escapedFeaturesJSON := strings.ReplaceAll(string(featuresJSON), "'", "''")
-			writeFormattedYAML(yaml, "          GH_AW_INFO_FEATURES: '%s'\n", escapedFeaturesJSON)
+			step.SetEnv("GH_AW_INFO_FEATURES", actions.Literal(featuresJSON))
 		}
 	}
 	if specs := data.Skills.Specs(); len(specs) > 0 {
 		if skillsJSON, err := json.Marshal(specs); err == nil {
-			escapedSkillsJSON := strings.ReplaceAll(string(skillsJSON), "'", "''")
-			writeFormattedYAML(yaml, "          GH_AW_INFO_SKILLS: '%s'\n", escapedSkillsJSON)
+			step.SetEnv("GH_AW_INFO_SKILLS", actions.Literal(skillsJSON))
 		} else {
 			compilerYamlStepLifecycleLog.Printf("Failed to marshal skills for GH_AW_INFO_SKILLS, engine will not receive skill list: %v", err)
 		}
 	}
-	writeSubagentModelDeclarations(yaml, data, engineID, true, c.settings.actionCache)
-	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs');\n")
-	yaml.WriteString("            await main(core, context);\n")
+	if len(data.SubAgentModels) > 0 {
+		if models := subagentModelDeclarations(engineSettings(data), data.SubAgentModels, engineID, true, in.cache); models != "" {
+			step.SetEnv("GH_AW_INFO_SUB_AGENT_MODELS", actions.Literal(models))
+		}
+	}
+	return step
 }
 
-func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *actioncache.ActionCache) {
+func subagentModelDeclarations(run *EngineRun, models []parser.SubAgentModel, engineID string, inActivation bool, cache *actioncache.ActionCache) string {
 	routing := builtinEnginePolicies[engineID].routing
-	if len(data.SubAgentModels) == 0 || routing.defaultProvider == "" {
-		return
+	if len(models) == 0 || routing.defaultProvider == "" {
+		return ""
 	}
-	declarations := make([]map[string]any, 0, len(data.SubAgentModels))
+	declarations := make([]map[string]any, 0, len(models))
 	provider := copilotRoutingNamespace
 	if routing.modelConfig {
-		provider = piSubagentProvider(piConfiguredProvider(data))
+		provider = piSubagentProvider(piConfiguredProvider(run))
 		if provider == "copilot" {
 			provider = copilotRoutingNamespace
 		}
 	} else if native := routing.nativeProvider(); native != "" {
-		if resolved := resolveEngineLLMProviderFromModel(data, native); resolved != LLMProviderGitHub {
+		if resolved := resolveEngineLLMProviderFromModel(run, native); resolved != LLMProviderGitHub {
 			provider = string(resolved)
 		}
 	}
-	routedRoles := bindInlineRouting(engineSettings(data), "", cache).Roles
-	variants := data.Experiments.Variants()
-	for _, agent := range data.SubAgentModels {
+	routedRoles := bindInlineRouting(run, "", cache).Roles
+	experiments := run.Experiments()
+	aliases := run.ModelPolicy().Aliases
+	variants := experiments.Variants()
+	for _, agent := range models {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, variants)
 		if inActivation {
 			model = RewriteActivationOutputsToLocalStepOutputs(model, variants)
@@ -389,12 +385,12 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		if isReservedRouterModelName(agent.Model) {
 			patterns = []string{}
 		} else if routing.nativeProvider() != "" {
-			patterns = expandSubagentModelPatternsWith(agent.Model, data, provider, func(model string) string {
+			patterns = expandSubagentModelPatternsWith(agent.Model, aliases, experiments, provider, func(model string) string {
 				return stripSubagentProviderPrefix(model, provider)
 			})
 			patterns = providerScopedSubagentPatterns(agent.Model, patterns, provider)
 		} else {
-			patterns = expandSubagentModelPatterns(agent.Model, data, provider)
+			patterns = expandSubagentModelPatternsWith(agent.Model, aliases, experiments, provider, func(model string) string { return model })
 		}
 		declarations = append(declarations, map[string]any{
 			"name": name, "model": model,
@@ -405,7 +401,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode sub-agent model declarations: %v", err))
 	}
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_INFO_SUB_AGENT_MODELS", string(encoded)))
+	return string(encoded)
 }
 
 // stripSubagentProviderPrefix removes a `<provider>/` prefix that names the engine's provider,
@@ -434,30 +430,35 @@ func providerScopedSubagentPatterns(model string, patterns []string, provider st
 	return scoped
 }
 
-func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) error { //nolint:largefunc // Existing artifact collection keeps related output paths and ordering together.
-	// Copy the raw safe-output NDJSON to a /tmp/gh-aw/ path so it can be included in the
-	// unified agent artifact together with all other /tmp/gh-aw/ outputs.
-	yaml.WriteString("      - name: Copy Safe Outputs\n")
-	yaml.WriteString("        if: always()\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}\n")
-	yaml.WriteString("        run: |\n")
+func outputCopySteps(workQueue bool) []actions.Step {
+	const safeOutputs = actions.Context("steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS")
 	// /tmp/gh-aw is agent-writable: copy without following planted symlinks.
-	writeFormattedYAML(yaml, "          bash %q file \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s || true\n", safeCopyScriptPath, constants.SafeOutputsFilename)
-	if isWorkQueueEnabled(data) {
-		yaml.WriteString("      - name: Copy work queue claim finish intent\n")
-		yaml.WriteString("        if: always()\n")
-		yaml.WriteString("        env:\n")
-		yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}\n")
-		yaml.WriteString("        run: |\n")
-		yaml.WriteString("          finish_intent_dir=\"$(dirname \"$GH_AW_SAFE_OUTPUTS\")/work-queue\"\n")
-		writeFormattedYAML(yaml, "          if [ -f \"$finish_intent_dir/work-queue.finish.jsonl\" ] && bash %q file \"$finish_intent_dir/work-queue.finish.jsonl\" %s; then\n", safeCopyScriptPath, constants.WorkQueueFinishIntentPath)
-		yaml.WriteString("            echo 'Work queue: copied finish intent into agent artifact'\n")
-		yaml.WriteString("          else\n")
-		yaml.WriteString("            echo 'Work queue: no finish intent to copy (tool not called or file unavailable)'\n")
-		yaml.WriteString("          fi\n")
+	copyOutputs := actions.RunStep{
+		StepOptions: actions.StepOptions{Name: "Copy Safe Outputs", If: actions.Context("always()")},
+		Run:         fmt.Sprintf("bash %q file \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s || true\n", safeCopyScriptPath, constants.SafeOutputsFilename),
+	}
+	copyOutputs.SetEnv("GH_AW_SAFE_OUTPUTS", safeOutputs)
+	steps := []actions.Step{copyOutputs}
+	if workQueue {
+		intent := actions.RunStep{
+			StepOptions: actions.StepOptions{Name: "Copy work queue claim finish intent", If: actions.Context("always()")},
+			Run: fmt.Sprintf(`finish_intent_dir="$(dirname "$GH_AW_SAFE_OUTPUTS")/work-queue"
+if [ -f "$finish_intent_dir/work-queue.finish.jsonl" ] && bash %q file "$finish_intent_dir/work-queue.finish.jsonl" %s; then
+  echo 'Work queue: copied finish intent into agent artifact'
+else
+  echo 'Work queue: no finish intent to copy (tool not called or file unavailable)'
+fi
+`, safeCopyScriptPath, constants.WorkQueueFinishIntentPath),
+		}
+		intent.SetEnv("GH_AW_SAFE_OUTPUTS", safeOutputs)
+		steps = append(steps, intent)
 	}
 
+	return steps
+}
+
+// Windows rewrites these imports before runner-temp normalization.
+func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) error {
 	yaml.WriteString("      - name: Ingest agent output\n")
 	yaml.WriteString("        id: collect_output\n")
 	condition := "always()"
@@ -474,25 +475,9 @@ func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *
 		yaml.WriteString("          GH_AW_PROTECTED_SESSION_CAPTURE: 1\n")
 	}
 
-	// Config is written to file, not passed as env var
-
-	// Add allowed domains configuration for sanitization
-	// Use manually configured domains if available, otherwise compute from network configuration
-	var domainsStr string
-	if data.SafeOutputs != nil && len(data.SafeOutputs.AllowedDomains) > 0 {
-		// allowed-domains: additional domains unioned with engine/network base set; supports ecosystem identifiers
-		expanded, err := c.computeExpandedAllowedDomainsForSanitization(data)
-		if err != nil {
-			return err
-		}
-		domainsStr = expanded
-	} else {
-		// Fall back to computing from network configuration (same as firewall)
-		computed, err := c.computeAllowedDomainsForSanitization(data)
-		if err != nil {
-			return err
-		}
-		domainsStr = computed
+	domainsStr, err := c.computeActivationSanitizationDomains(data)
+	if err != nil {
+		return err
 	}
 	if domainsStr != "" {
 		writeFormattedYAML(yaml, "          GH_AW_ALLOWED_DOMAINS: %q\n", domainsStr)

@@ -4901,7 +4901,7 @@ end = source.find("// Extract title, body", start)
 if start < 0 or end < 0:
     raise SystemExit(1)
 preview = source[start:end]
-staged_return = preview.find("return { success: true, staged: true };")
+staged_return = preview.find("return { success: true, staged: true")
 create = source.find("createOrUpdatePullRequest(", start)
 publish = source.find("publishCreatedPullRequestArtifacts(", start)
 if "if (isStaged)" not in preview or staged_return < 0:

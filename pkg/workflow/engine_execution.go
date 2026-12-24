@@ -9,14 +9,20 @@ import (
 // Only the launch has a command and bindings. Setup and durable capture
 // are independent steps, even when their scripts mention agentic_execution.
 type engineExecution struct {
-	setup   []GitHubActionStep
+	setup   installation
 	header  []string
 	command string
 	env     map[string]string
 }
 
+// Expression-bearing scripts still use the public text format. Only the
+// engine launch has an execution ID and timeout, not its setup commands.
 func executionHeader(data *EngineRun, name, toolComment string) []string {
-	header := []string{"      - name: " + name, "        id: agentic_execution"}
+	header := []string{"      - name: " + name}
+	if data == nil {
+		return header
+	}
+	header = append(header, "        id: agentic_execution")
 	if toolComment != "" {
 		for line := range strings.SplitSeq(strings.TrimSuffix(toolComment, "\n"), "\n") {
 			header = append(header, strings.TrimSuffix(line, "\r"))
@@ -53,8 +59,13 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
+	setup, deferred := e.prepared(main)
+	return append(setup.actions(), deferred...)
+}
+
+func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActionStep) {
 	if len(e.header) == 0 {
-		return e.setup
+		return e.setup, nil
 	}
 	var first []launchBinding
 	if main != nil {
@@ -69,7 +80,7 @@ func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
 			}
 		}
 	}
-	return append(e.setup, formatExecutionStep(e.header, e.command, e.env, first))
+	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.command, e.env, first)}
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

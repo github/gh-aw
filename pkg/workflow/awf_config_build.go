@@ -380,6 +380,10 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		}
 	}
 
+	if config.detectionTargets != nil {
+		// Bind the resolved proxy fields, including hosts derived from engine env.
+		*config.detectionTargets = prepareDetectionTargetConfig(apiProxy)
+	}
 	awfConfig.APIProxy = apiProxy
 
 	// ── Container section ─────────────────────────────────────────────────────

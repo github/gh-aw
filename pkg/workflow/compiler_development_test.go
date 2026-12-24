@@ -93,8 +93,8 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.NotContains(t, steps.String(), "actions/cache@")
 	steps.Reset()
 	generateCacheMemoryGitCommitSteps(&steps, result)
-	generateDriveMemoryGitCommitSteps(&steps, result)
-	generateDriveMemoryPersistence(&steps, result, compiler.getActionPin)
+	steps.WriteString(renderedSharedSteps(driveGitCommits(driveEntries(result.EffectiveTools().Memory.Drive))))
+	testDrivePersistence(&steps, result, compiler.getActionPin)
 	assert.Empty(t, steps.String())
 	assert.Equal(t, activationfeedback.ReactionEyes, data.Triggers.ActivationFeedback.Reaction.Type)
 	assert.True(t, data.Triggers.ActivationFeedback.StatusComment.Started())
@@ -238,10 +238,10 @@ func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 			Experiments: map[string]*ExperimentConfig{"variant": {Variants: []string{"a", "b"}}},
 		},
 	}
-	normal := strings.Join(compiler.generateExperimentSteps(data), "")
+	normal := renderedSharedSteps(compiler.generateExperimentSteps(data))
 	assert.Contains(t, normal, "actions/cache/save@")
 	compiler.settings.dryRun = true
-	steps := strings.Join(compiler.generateExperimentSteps(compiler.dryRunWorkflowData(data)), "")
+	steps := renderedSharedSteps(compiler.generateExperimentSteps(compiler.dryRunWorkflowData(data)))
 	assert.Contains(t, steps, "actions/cache/restore@")
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "actions/upload-artifact@")
@@ -269,15 +269,15 @@ func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 		dryData := NewFileCompiler(CompilerOptions{DryRun: true}).standaloneSteps().dryRunWorkflowData(data)
 		var steps strings.Builder
 		newJobBuilderCompiler().generateCacheMemorySteps(&steps, dryData)
-		generateDriveMemorySteps(&steps, dryData, getActionPin)
+		steps.WriteString(renderedSharedSteps(driveMemorySteps(driveEntries(dryData.EffectiveTools().Memory.Drive), driveSetup{pin: getActionPin, integrity: cacheIntegrityLevel(dryData.EffectiveTools().GitHub), detection: IsDetectionJobEnabled(dryData.SafeOutputs)})))
 		assert.Contains(t, steps.String(), "actions/cache/restore@")
 		assert.NotContains(t, steps.String(), "actions/cache@")
 		assert.Contains(t, steps.String(), "write: false")
 		assert.NotContains(t, steps.String(), "write: true")
 		steps.Reset()
 		generateCacheMemoryGitCommitSteps(&steps, dryData)
-		generateDriveMemoryGitCommitSteps(&steps, dryData)
-		generateDriveMemoryPersistence(&steps, dryData, getActionPin)
+		steps.WriteString(renderedSharedSteps(driveGitCommits(driveEntries(dryData.EffectiveTools().Memory.Drive))))
+		testDrivePersistence(&steps, dryData, getActionPin)
 		assert.Empty(t, steps.String())
 	}
 }

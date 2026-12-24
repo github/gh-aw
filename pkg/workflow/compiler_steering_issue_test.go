@@ -4,11 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func steeringTestData() *WorkflowData {
@@ -132,15 +133,16 @@ func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
 	require.Contains(t, job.If, "needs.activation.outputs.steering_issue_number != ''")
-	require.NotContains(t, RenderCondition(buildConclusionCommentCondition(data)), "steering_issue_number")
-	steps := strings.Join(job.stepFragments(), "")
+	steps := renderedJobSteps(t, job.stepFragments())
 	for _, stepID := range []string{"noop", "missing_tool", "report_incomplete", "request_continuation"} {
-		require.Contains(t, steps, "id: "+stepID+"\n        if: success() && !(needs.add_comment.outputs.comment_id)")
+		require.Equal(t, "success() && !(needs.add_comment.outputs.comment_id)", lockStep(t, steps, "id", stepID)["if"])
 	}
 	for _, stepID := range []string{"handle_agent_failure", "report_failed_jobs", "conclusion"} {
-		require.Contains(t, steps, "id: "+stepID+"\n        if: always() && !(needs.add_comment.outputs.comment_id)")
+		require.Equal(t, "always() && !(needs.add_comment.outputs.comment_id)", lockStep(t, steps, "id", stepID)["if"])
 	}
-	require.Contains(t, steps, "id: detection_runs\n        if: success() && (!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'")
+	detection := lockStep(t, steps, "id", "detection_runs")["if"]
+	require.Contains(t, detection, "success() && (!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'")
+	require.NotContains(t, detection, "steering_issue_number")
 
 	job, err = newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)
@@ -157,8 +159,9 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 				data.DailyAICredits = data.DailyAICredits.DryRun()
 			}
 			ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-			newJobBuilderCompiler().addActivationSteeringIssueStep(ctx)
-			steps := strings.Join(ctx.steps, "")
+			generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(ctx)
+			require.NoError(t, err)
+			steps := renderedSharedSteps(generated)
 			assert.Contains(t, steps, "id: create-steering-issue")
 			assert.NotContains(t, steps, "daily-ai-credits-workflow-guardrail")
 		})
@@ -185,7 +188,7 @@ func TestBuildActivationSteeringIssueAttribution(t *testing.T) {
 	assert.Contains(t, step, `GH_AW_WORKFLOW_ID: "steering-test"`)
 	assert.Contains(t, step, `GH_AW_TRACKER_ID: "tracker-123"`)
 	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE: "owner/repo/steering.md@main"`)
-	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/owner/repo/blob/main/steering.md"`)
+	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/owner/repo/blob/main/steering.md`)
 	assert.Contains(t, step, "GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}")
 	assert.Contains(t, step, "GH_AW_ENGINE_MODEL: ${{ steps.generate_aw_info.outputs.model }}")
 	assert.Contains(t, step, `GH_AW_ENGINE_VERSION: "1.0.0"`)
@@ -198,9 +201,10 @@ func TestActivationSteeringIssueOmitsUnresolvedRoutedModel(t *testing.T) {
 	data := steeringTestData()
 	data.Engine = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
 	ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-	newJobBuilderCompiler().addActivationSteeringIssueStep(ctx)
+	generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(ctx)
+	require.NoError(t, err)
 
-	steps := strings.Join(ctx.steps, "")
+	steps := renderedSharedSteps(generated)
 	assert.Contains(t, steps, "GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}")
 	assert.NotContains(t, steps, "GH_AW_ENGINE_MODEL:")
 	assert.NotContains(t, steps, "needs.agent")

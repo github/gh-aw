@@ -33,6 +33,35 @@ func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
 	}
 }
 
+func TestRenderStepBlockEnvironment(t *testing.T) {
+	step := RunStep{Run: "echo ok"}
+	step.Name = "Prompt"
+	step.SeparateLeadingBlocks = true
+	step.SetBlockEnv("NOTES", "\nnotice\n")
+	step.SetBlockEnv("STATUS", "📦\nready")
+	step.SetBlockEnv("INDENTED", "\n  indented\n\n")
+	fields, err := LowerStep(step, "", &Workflow{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := RenderStep(step, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "NOTES: |\n\n            notice\n\n          STATUS: |-\n            📦\n            ready\n") {
+		t.Fatalf("unexpected block layout:\n%s", got)
+	}
+	var decoded []struct{ Env map[string]string }
+	if err := yaml.Unmarshal([]byte(got), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range fields["env"].(map[string]any) {
+		if decoded[0].Env[key] != want {
+			t.Errorf("%s: got %q, want %q", key, decoded[0].Env[key], want)
+		}
+	}
+}
+
 func TestGeneratedStepScalarQuotes(t *testing.T) {
 	for _, tc := range []struct {
 		field string
@@ -48,6 +77,7 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 		{"with", false, "false"},
 		{"with", "{a,b}", `"{a,b}"`},
 		{"run", `"tool" --flag`, `"\"tool\" --flag"`},
+		{"run", "check https://example.org/#docs", "check https://example.org/#docs"},
 		{"run", `rm -f -- "$file"`, `rm -f -- "$file"`},
 		{"run", `echo -- a: b`, `"echo -- a: b"`},
 		{"run", `- command`, `"- command"`},

@@ -15,15 +15,16 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestAdmissionCompilationSetting(t *testing.T) {
@@ -53,7 +54,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.Equal(t, workflow == "true", data.Triggers.RunGating.Admission)
 				assert.Zero(t, compiler.BatchReport().WarningCount)
 				run := compiler.testBuild(t, data, compiler.inputsFor(filepath.Join(root, "workflow.md")))
-				output, err := run.compileToYAML(workflowForCompile(data))
+				output, err := run.compileToYAML(data)
 				require.NoError(t, err)
 				var header strings.Builder
 				inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
@@ -268,14 +269,15 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 
 func TestAdmissionSessionOutputs(t *testing.T) {
 	for _, daily := range []bool{false, true} {
-		step := strings.Join(buildUsageActivityGenerationStep(true, daily, false, func(action string) string { return action }), "")
+		activity := buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{admission: true, daily: daily})
+		step := parseGeneratedSteps(t, renderedSharedStep(activity))[0]
 		for env, output := range map[string]string{
 			"GH_AW_ADMISSION_RESULT":                          "admission-result",
 			"GH_AW_ADMISSION_MAX_AI_CREDITS":                  "admission-max-ai-credits",
 			"GH_AW_ADMISSION_MAX_AI_CREDITS_THREAT_DETECTION": "admission-max-ai-credits-threat-detection",
 			"GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS":            "admission-max-ai-credits-evals",
 		} {
-			assert.Contains(t, step, env+": ${{ needs.activation.outputs."+output+" }}")
+			assert.Subset(t, step["env"], map[string]any{env: "${{ needs.activation.outputs." + output + " }}"})
 		}
 	}
 }

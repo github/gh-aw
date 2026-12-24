@@ -248,19 +248,18 @@ func TestWorkflowDataWithArtifactRetention(t *testing.T) {
 		for _, days := range []string{"7", "30", "${{ vars.RETENTION }}"} {
 			t.Run(days, func(t *testing.T) {
 				t.Parallel()
-				renderData := workflowDataWithArtifactRetention(data, &RepoConfig{ArtifactRetentionDays: new(TemplatableInt32(days))})
-				assert.NotSame(t, data, renderData)
-				assert.NotSame(t, data.SafeOutputs, renderData.SafeOutputs)
-				assert.NotSame(t, upload, renderData.SafeOutputs.UploadArtifact)
-				assert.Equal(t, days, *renderData.SafeOutputs.UploadArtifact.RetentionDays)
-				assert.Equal(t, upload.MaxUploads, renderData.SafeOutputs.UploadArtifact.MaxUploads)
+				renderData := withArtifactRetention(data.SafeOutputs, &RepoConfig{ArtifactRetentionDays: new(TemplatableInt32(days))})
+				assert.NotSame(t, data.SafeOutputs, renderData)
+				assert.NotSame(t, upload, renderData.UploadArtifact)
+				assert.Equal(t, days, *renderData.UploadArtifact.RetentionDays)
+				assert.Equal(t, upload.MaxUploads, renderData.UploadArtifact.MaxUploads)
 				assert.Same(t, upload, data.SafeOutputs.UploadArtifact)
 				assert.Equal(t, retention, data.SafeOutputs.UploadArtifact.RetentionDays)
 			})
 		}
 	}
 	for _, data := range []*WorkflowData{{}, {SafeOutputs: &SafeOutputsConfig{}}} {
-		assert.Same(t, data, workflowDataWithArtifactRetention(data, nil), "do not copy workflows without artifact safe outputs")
+		assert.Same(t, data.SafeOutputs, withArtifactRetention(data.SafeOutputs, nil), "do not copy workflows without artifact safe outputs")
 	}
 }
 
