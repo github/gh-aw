@@ -397,8 +397,11 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *s
 	var mixed agentResult
 	var text strings.Builder
 	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
-	steps := testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)})
-	out.WriteString(strings.Join(steps, ""))
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
+	if err := mixed.fillSteps(&list); err != nil {
+		panic(err)
+	}
+	out.WriteString(strings.Join(testRenderedList(list), ""))
 }
 
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
@@ -560,4 +563,41 @@ func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		panic(err)
 	}
 	return result
+}
+
+func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
+	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engines.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
+	return mappings
+}
+
+func (c *compilation) processPromptImportEntries(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processPromptImportEntries(c.settings.sink(), path, data)
+}
+func (c *compilation) processOrderedPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processOrderedPromptImports(c.settings.sink(), path, data)
+}
+func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processLegacyPromptImports(c.settings.sink(), path, data)
+}
+
+func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
+	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
+	prepared, err := credentialFreePromptSteps([]WorkflowStep{step}, nil, func(value string) string { return value })
+	if err != nil {
+		panic(err)
+	}
+	yaml.WriteString(renderedSharedSteps(prepared))
+	content := map[string]string{}
+	for key, value := range step.Env {
+		if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
+			content[key] = value
+		}
+	}
+	return mappings, content
+}
+func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowData, chunks []string, mappings []*ExpressionMapping) (assembledPrompt, []*ExpressionMapping, error) {
+	return buildMainWorkflowPromptChunks(c.settings.sink(), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), path, data.Prompt, chunks, mappings)
+}
+func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
+	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
 }

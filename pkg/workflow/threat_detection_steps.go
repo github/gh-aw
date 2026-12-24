@@ -29,7 +29,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
 	engineID := engines.getThreatDetectionEngineID(data)
 	steps = append(steps, buildResetDetectionResultsStep(data, hasSetup)...)
-	steps = append(steps, generateComponentExecutionEvidenceStep("detection", "not_started", detectionExecutionEvidencePath, "")...)
+	*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), executionEvidenceStep("detection", detectionExecutionEvidencePath)))
 
 	// Step 0: Remove agent state that must not be attributed to detection.
 	steps = append(steps, c.buildClearInheritedCopilotSessionStateStep()...)

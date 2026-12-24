@@ -41,7 +41,7 @@ func (c *compilation) evalsEvidence(data *WorkflowData, input DecisionsInput) ev
 
 func buildEvalsJobSteps(refs actionrefs.References, evidence evalsEvidence, input DecisionsInput) ([]string, jobsteps.Slot) {
 	var slot jobsteps.Slot
-	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
+	var steps []string
 	judge := evidence.judge
 	hasWorkflowEvals := len(input.Questions()) > 0
 	var workflowGate, judgeGate string
