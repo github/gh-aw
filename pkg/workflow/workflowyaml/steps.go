@@ -42,7 +42,13 @@ func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
 	b.WriteByte('\n')
 }
 
-func writeSharedStep(b *strings.Builder, step actions.ActionStep) {
+func EngineStep(step actions.Step) []string {
+	var b strings.Builder
+	writeSharedStep(&b, step)
+	return strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+}
+
+func writeSharedStep(b *strings.Builder, step actions.Step) {
 	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
 	if err != nil {
 		panic("BUG: invalid shared workflow step: " + err.Error())

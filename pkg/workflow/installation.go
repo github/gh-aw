@@ -1,11 +1,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 type installKind uint8
@@ -39,15 +40,7 @@ func (step installStep) engineLines() GitHubActionStep {
 	if step.typed == nil {
 		return step.lines
 	}
-	fields, err := actions.LowerStep(step.typed, "", &actions.Workflow{})
-	if err != nil {
-		panic("BUG: invalid engine step: " + err.Error())
-	}
-	text, err := actions.RenderStep(step.typed, fields)
-	if err != nil {
-		panic("BUG: cannot render engine step: " + err.Error())
-	}
-	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	return workflowyaml.EngineStep(step.typed)
 }
 
 func (steps installation) hasNode() bool {

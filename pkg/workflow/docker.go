@@ -1,16 +1,16 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"slices"
+	"strconv"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
@@ -354,13 +354,21 @@ func authoritativeMicroVMProbeImage(input engineInput, pins actionPinServices) s
 
 // generateDownloadDockerImagesStep generates the step to download Docker images
 func generateDownloadDockerImagesStep(images []string, policy, probe string) actions.RunStep {
-	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ` + strings.Join(images, " ")}
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh"`}
 	step.Name = "Download container images"
 	if policy == "always" || policy == "never" {
 		step.SetEnv("GH_AW_DOCKER_IMAGE_PULL_POLICY", actions.Literal(policy))
 	}
 	if probe != "" {
 		step.SetEnv("GH_AW_BUSYBOX_PROBE_IMAGE", actions.Literal(probe))
+	}
+	for i, image := range images {
+		if strings.Contains(image, "${{") {
+			key := "GH_AW_DOCKER_IMAGE_" + strconv.Itoa(i)
+			step.SetEnv(key, actions.Literal(image))
+			image = `"$` + key + `"`
+		}
+		step.Run += " " + image
 	}
 	return step
 }

@@ -42,9 +42,11 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	// so pre-pulling the containers speeds up execution and avoids on-demand pulls.
 	//
 	// Bundled detection does not call MCP setup, so emit the download step here.
+	var downloads jobsteps.List
 	if engineEnabled {
 		if step := c.buildPullAWFContainersStep(engines, data); step != nil {
 			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), step))
+			downloads = jobsteps.Generated(step, nil)
 		}
 	}
 
@@ -124,9 +126,10 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	secretContext := data.Env.YAML + "\n" + strings.Join(precedingSteps, "") + strings.Join(steps, "") + strings.Join(accountingSteps, "") + strings.Join(publicationSteps, "")
 	// Accounting renders log-derived fields, so sanitize its inputs first. Its new
 	// result files then need their own redaction pass before publication.
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secretContext, "redact_detection_logs")...)
+	secrets := downloads.Secrets(secretContext).Static
+	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_logs")...)
 	steps = append(steps, accountingSteps...)
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secretContext, "redact_detection_artifacts")...)
+	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_artifacts")...)
 	steps = append(steps, publicationSteps...)
 
 	threatLog.Printf("Generated %d detection job step lines", len(steps))
@@ -165,13 +168,12 @@ const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.r
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
 
-func (c *compilation) buildDetectionSecretRedactionStep(data *WorkflowData, secretContext, id string) []string {
+func (c *compilation) buildDetectionSecretRedactionStep(secretReferences []string, id string) []string {
 	var step strings.Builder
 	step.WriteString("      - name: Redact secrets in detection " + strings.TrimPrefix(id, "redact_detection_") + "\n")
 	step.WriteString("        id: " + id + "\n")
 	step.WriteString("        if: " + detectionStepCondition + "\n")
 	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
-	secretReferences := CollectSecretReferences(secretContext)
 	if len(secretReferences) > 0 {
 		step.WriteString("        env:\n")
 		step.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(secretReferences, ",") + "'\n")

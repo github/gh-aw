@@ -175,10 +175,8 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		}
 
 		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.
-		if hasSandboxedRunSteps {
-			if !hasSetupAction {
-				addScaffold(c.workflowSetup(c.engines, data, jobSetup{jobName: jobName}), nil)
-			}
+		if hasSandboxedRunSteps && !hasSetupAction {
+			addScaffold(c.workflowSetup(c.engines, data, jobSetup{jobName: jobName}), nil)
 		}
 
 		if defaults {

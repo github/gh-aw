@@ -17,6 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDockerImageExpressionStaysOutOfScript(t *testing.T) {
+	const image = "registry.example.com/tool:${{ vars.TAG }}"
+	step := generateDownloadDockerImagesStep([]string{"alpine", image, "busybox"}, "", "")
+	require.True(t, strings.HasSuffix(step.Run, ` alpine "$GH_AW_DOCKER_IMAGE_1" busybox`))
+	require.Contains(t, renderedSharedStep(step), "GH_AW_DOCKER_IMAGE_1: "+image)
+}
+
 // TestApplyContainerPins verifies that applyContainerPins substitutes
 // cached digest references while leaving unpinned images unchanged.
 func TestApplyContainerPins(t *testing.T) {
