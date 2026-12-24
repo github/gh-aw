@@ -38,11 +38,21 @@ func executionHeader(data *EngineRun, name, toolComment string) actions.RunStep 
 	if toolComment != "" {
 		step.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
 	}
-	config, agent := data.EngineConfig(), getAgentConfig(data)
-	if (config != nil && (config.Command != "" || len(config.Args) != 0)) || (agent != nil && agent.Command != "") {
+	if hasLaunchAuthorText(data) {
 		step = actions.WithAuthorText(step)
 	}
 	return step
+}
+
+func hasLaunchAuthorText(data *EngineRun) bool {
+	if config := data.EngineConfig(); config != nil && (config.Command != "" || len(config.Args) != 0) {
+		return true
+	}
+	if agent := getAgentConfig(data); agent != nil && (agent.Command != "" || len(agent.Args) != 0 || len(agent.Mounts) != 0) {
+		return true
+	}
+	firewall := data.Network().Firewall
+	return conditions.ContainsExpression(data.Budgets().MaxTurns) || (firewall != nil && len(firewall.Args) != 0)
 }
 
 type launchBinding struct {

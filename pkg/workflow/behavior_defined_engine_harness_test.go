@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 
 	"github.com/stretchr/testify/assert"
@@ -76,6 +77,32 @@ func TestMainLaunchAuthoredArguments(t *testing.T) {
 		launch := NewClaudeEngine().prepareExecution(run, "agent.log", actionPinServices{})
 		require.Contains(t, stepsToString(launch.steps(nil)), arg)
 		require.Contains(t, stepsToString(launch.prepared(&mainLaunch{}).actions()), arg)
+	}
+}
+
+func TestMainLaunchAuthoredOptions(t *testing.T) {
+	const expr = "${{ env.TURNS || 5 }}"
+	for name, configure := range map[string]func(*WorkflowData){
+		"max-turns":     func(d *WorkflowData) { d.Budgets = budgets.Config{MaxTurns: expr} },
+		"agent args":    func(d *WorkflowData) { d.Sandbox.Agent.Args = []string{expr} },
+		"mounts":        func(d *WorkflowData) { d.Sandbox.Agent.Mounts = []string{"/tmp/" + expr + ":/data"} },
+		"firewall args": func(d *WorkflowData) { d.Network.Firewall.Args = []string{expr} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := &WorkflowData{
+				Engine:  &EngineConfig{ID: "claude"},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+				Network: NetworkPermissions{Allowed: []string{"defaults"}, Firewall: &FirewallConfig{Enabled: true}},
+			}
+			configure(data)
+			engine := NewClaudeEngine()
+			launch := engine.prepareExecution(NewMainEngineRun(data), "agent.log", actionPinServices{})
+			require.Contains(t, stepsToString(launch.prepared(&mainLaunch{}).actions()), expr)
+			data.Engine.Durable = &DurableConfig{RetentionDays: 7}
+			plan, err := engine.getDurableExecutionPlan(NewMainEngineRun(data), "agent.log", actionPinServices{}, &mainLaunch{})
+			require.NoError(t, err)
+			require.Contains(t, stepsToString(plan.setup.actions()), expr)
+		})
 	}
 }
 
