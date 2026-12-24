@@ -79,13 +79,7 @@ import (
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
-// prepareSafeOutputsConfig resolves dispatch/call workflow targets and builds the
-// sanitized safe-outputs config.
-func (c *compilation) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
-	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, workflowData, markdownPath, c.settings.getSharedImportCache()); err != nil {
-		return "", err
-	}
-	populateCallWorkflowFiles(&c.settings.workflowReads, workflowData, markdownPath)
+func (c *compilation) prepareSafeOutputsConfig(workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
 	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
@@ -110,7 +104,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 		result.insert(yaml, "lsp-snapshot", step)
 	}
 
-	safeOutputConfig, err := c.prepareSafeOutputsConfig(in.markdownPath, workflowData, agentJobNeeds)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}

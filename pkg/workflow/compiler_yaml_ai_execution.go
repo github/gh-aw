@@ -87,6 +87,7 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *
 		}
 	} else {
 		pins := c.pinServicesFor(engines)
+		pins.installedVersion = agent.installedVersion
 		pins.inlineRouting = agent.inlineRouting
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
@@ -425,8 +426,10 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
 	if cfg := installRun.EngineConfig(); cfg != nil {
-		data = withInstalledEngineVersion(data, cfg.Version)
+		in.installedVersion = cfg.Version
+		pins.installedVersion = cfg.Version
 	}
+	callback := in.callbackWorkflow(engine, data)
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		result.insert(yaml, "microvm-guard", guard)
 	}
@@ -442,7 +445,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		durablePins := pins
 		durablePins.inlineRouting = &routing
 		durablePins.allowedDomains = &durableDomains
-		plan, err = validatedDurablePlan(engine, data, durablePins)
+		plan, err = validatedDurablePlan(engine, callback, durablePins)
 		if err != nil {
 			return nil, err
 		}
@@ -460,7 +463,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 	if _, ok := engine.(PluginInstallationProvider); ok {
 		result.addGenerated(yaml, c.generatePluginAuthTokenSteps(appTokens, data))
-		agentSteps(getEnginePluginInstallationStepsWithPins(engine, data, pins)).writeTo(yaml)
+		agentSteps(getEnginePluginInstallationStepsWithPins(engine, callback, pins)).writeTo(yaml)
 	}
 	// A custom engine command skips the engine's own Node.js setup.
 	result.addGenerated(yaml, buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
@@ -545,14 +548,14 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 
 	if installer, ok := engine.(PostConfigPluginInstallationProvider); ok {
-		agentSteps(installer.GetPostConfigPluginInstallationSteps(data)).writeTo(yaml)
+		agentSteps(installer.GetPostConfigPluginInstallationSteps(callback)).writeTo(yaml)
 	}
 
 	// Mount MCP servers as CLI tools (runs after gateway is started)
 	c.generateMCPCLIMountStep(yaml, data)
 
 	return &preparedAgent{
-		data: data, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
+		data: data, installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
 		inlineRouting: &routing,
 		afterAgent:    nvx.afterAgent,
 	}, nil
@@ -595,7 +598,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// Emit engine config steps (from RenderConfig) before the AI execution step.
 	// These steps write runtime config files to disk (e.g. provider/model config files).
 	// Most engines return no steps here; only engines that require config files use this.
-	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: data.Engine, Runtime: engine})
+	engines.installedVersion = agent.installedVersion
+	callback := engines.callbackWorkflow(engine, data)
+	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: engines.installedConfig(data.Engine), Runtime: engine})
 	if err != nil {
 		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
 	}
@@ -681,11 +686,11 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 
 	// Collect firewall logs BEFORE secret redaction so secrets in logs can be redacted
-	agentSteps(engine.GetFirewallLogsCollectionStep(data)).writeTo(yaml)
+	agentSteps(engine.GetFirewallLogsCollectionStep(callback)).writeTo(yaml)
 
 	// Run engine pre-bundle steps to relocate files before secret redaction.
 	// This ensures all artifact paths share a common ancestor under /tmp/gh-aw/.
-	agentSteps(engine.GetPreBundleSteps(data)).writeTo(yaml)
+	agentSteps(engine.GetPreBundleSteps(callback)).writeTo(yaml)
 
 	// Stop MCP gateway after agent execution and before secret redaction
 	// This ensures the gateway process is properly cleaned up

@@ -189,7 +189,7 @@ func TestTargetReadersRespectImportPolicy(t *testing.T) {
 			return err
 		},
 		"dispatch mapping": func() error {
-			return populateDispatchWorkflowFiles(new(workflowReadRecorder), dispatchData, caller, localOnly)
+			return populateDispatchWorkflowFiles(new(workflowReadRecorder), dispatchData.SafeOutputs, isWorkQueueParticipant(dispatchData), caller, localOnly)
 		},
 		"dynamic tools": func() error {
 			_, err := generateToolsMetaJSON(new(workflowReadRecorder), dispatchData, caller, localOnly)
@@ -231,7 +231,7 @@ func TestDispatchMappingSkipsSourceWithoutClaimInput(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
 	c := NewAuthorizationVerificationCompiler(root)
-	require.NoError(t, populateDispatchWorkflowFiles(new(workflowReadRecorder), data, filepath.Join(dir, "caller.md"), c.getSharedImportCache()))
+	require.NoError(t, populateDispatchWorkflowFiles(new(workflowReadRecorder), data.SafeOutputs, isWorkQueueParticipant(data), filepath.Join(dir, "caller.md"), c.getSharedImportCache()))
 	require.Equal(t, []string{"worker"}, data.SafeOutputs.DispatchWorkflow.AwContextWorkflows)
 	require.Empty(t, data.SafeOutputs.DispatchWorkflow.WorkQueueWorkflows)
 }

@@ -139,6 +139,10 @@ func omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[s
 }
 
 func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
+	access := data.Triggers.TriggerAccess
+	if c.settings.dryRun {
+		access = access.DryRun()
+	}
 	resolvedTools := data.Tools.ToMap()
 	if _, disabled := data.EffectiveTools().ExplicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
@@ -162,7 +166,7 @@ func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workf
 	resolvedAgentSandbox := isSandboxEnabled(&data.Sandbox, &data.Network)
 	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
-		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Triggers.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
+		ResolvedTools: resolvedTools, ResolvedRoles: access.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
 		AllowActionRefs:      c.settings.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data),
 		CompiledWorkflow: true,

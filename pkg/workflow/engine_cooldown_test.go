@@ -201,7 +201,7 @@ func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	compiler := newJobBuilderCompiler()
-	detectionConfig := resolveExternalDetectorEngineConfig(data, "pi")
+	detectionConfig := resolveExternalDetectorEngineConfig(data, "pi", "")
 	require.NotNil(t, detectionConfig.Cooldown)
 	assert.Equal(t, days, *detectionConfig.Cooldown)
 

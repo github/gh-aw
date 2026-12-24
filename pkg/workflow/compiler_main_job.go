@@ -46,7 +46,6 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
-	data = result.data
 	agentStart := len(steps)
 	slots := result.stepSlots(agentStart)
 	if data.SafeOutputs != nil {

@@ -326,8 +326,7 @@ type jobInputs struct {
 }
 
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
-// It returns the render settings in effect after building the agent.
-func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInputs) (*WorkflowData, error) {
+func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInputs) error {
 	compilerJobsLog.Printf("Building jobs for workflow: %s", in.markdownPath)
 
 	// Only share the current projection, after dry-run filtering, for this build.
@@ -337,29 +336,29 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 	order := NewStepOrderTracker()
 	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	data = agent.data
+	in.installedVersion = agent.installedVersion
 	if err := c.addWorkQueueScheduleJob(jobs, data); err != nil {
-		return nil, err
+		return err
 	}
 
 	outputs := outputJobInputs{routes: in.routes, jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
-		return nil, err
+		return err
 	}
 	if err := c.assembleOptionalJobs(outputs, data, activation.hasActivation); err != nil {
-		return nil, err
+		return err
 	}
 
 	// Completion needs the full graph: augment dependencies before closing
 	// conclusion, then add the failure reporter that observes all prior jobs.
 	if err := c.finalizeBuiltJobs(jobs, data, in.routes); err != nil {
-		return nil, err
+		return err
 	}
 
 	compilerJobsLog.Print("Successfully built all jobs for workflow")
-	return data, nil
+	return nil
 }
 
 func (c *compilation) assembleOptionalJobs(in outputJobInputs, data *WorkflowData, hasActivation bool) error {
@@ -385,21 +384,6 @@ func (c *compilation) assembleOptionalJobs(in outputJobInputs, data *WorkflowDat
 
 	if err := c.addPushRoutingHistoryJob(in.jobs, data); err != nil {
 		return fmt.Errorf("push_routing_history job could not be built: %w", err)
-	}
-	return nil
-}
-
-func (c *compilation) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPath string) error {
-	// Resolve custom safe-output actions early so that tool schemas (derived from action.yml)
-	// are available when buildInitialJobs → generateMCPSetup → generateToolsMetaJSON →
-	// generateDynamicTools runs. Without this early resolution the dynamic_tools entry for
-	// each action tool would have an empty schema because Inputs/ActionDescription are nil.
-	actions, err := c.resolveAllActions(data, markdownPath)
-	if err != nil {
-		return err
-	}
-	if actions != nil {
-		bindWorkflow(data, workflowBindings{actions: actions})
 	}
 	return nil
 }
@@ -546,9 +530,6 @@ func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *J
 	}
 	if err := c.addGatewayAdmissionJob(jobs, data); err != nil {
 		return nil, activationResult{}, err
-	}
-	if err := c.resolveSafeOutputActionSchemas(data, in.markdownPath); err != nil {
-		return nil, activationResult{}, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
 	}
 	activation, err := c.buildPreActivationAndActivationJobs(in, data, jobs)
 	if err != nil {

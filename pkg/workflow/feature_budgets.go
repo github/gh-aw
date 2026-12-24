@@ -51,12 +51,3 @@ func (c *resolver) resolveBudgets(
 		EngineMaxTurns: engineMaxTurns,
 	})
 }
-
-// applyDryRunBudgets applies the slice-owned dry-run daily-limit conversion.
-func applyDryRunBudgets(result, original *WorkflowData) {
-	daily := budgets.DailyCreditFallback{
-		Limit:    original.DailyAICredits.Limit,
-		Explicit: original.DailyAICredits.Explicit,
-	}
-	result.Budgets, _ = original.Budgets.DryRun(daily)
-}

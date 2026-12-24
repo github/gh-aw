@@ -23,7 +23,7 @@ func TestBundledDetectionAliasRetainsRuntimeConfiguration(t *testing.T) {
 		c := NewCompiler()
 		data, err := c.ParseWorkflowString(source+"---\nInspect.\n", "alias.md")
 		require.NoError(t, err)
-		config := resolveExternalDetectorEngineConfig(data, c.getThreatDetectionEngineID(data))
+		config := resolveExternalDetectorEngineConfig(data, c.getThreatDetectionEngineID(data), "")
 		require.Equal(t, "codex", config.ID)
 		require.Equal(t, version, config.Version)
 		require.Equal(t, []string{argument}, config.Args)
