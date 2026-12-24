@@ -841,7 +841,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 
 	var uploadState safeOutputsHandlerOutputsAndActionState
 	NewCompiler().standaloneSteps().appendLedgerTransactionsArtifactUpload(data, &uploadState)
-	uploadSteps := strings.Join(uploadState.steps, "")
+	uploadSteps := renderedSharedSteps(uploadState.steps)
 	require.Contains(t, uploadSteps, "name: "+ledgerTransactionsArtifactName)
 	require.Contains(t, uploadSteps, "path: "+ledgerTransactionsArtifactPath+"\n")
 	var persistence []struct {

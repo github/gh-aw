@@ -24,7 +24,7 @@ func TestCopilotAssignmentEnvVarIsSet(t *testing.T) {
 	}
 
 	var steps scriptEnv
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
 	stepsStr := steps.rendered()
@@ -49,7 +49,7 @@ func TestCopilotAssignmentEnvVarNotSetWithoutCopilot(t *testing.T) {
 	}
 
 	var steps scriptEnv
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
 	stepsStr := steps.rendered()
@@ -73,7 +73,7 @@ func TestCopilotAssignmentEnvVarWithMixedAssignees(t *testing.T) {
 	}
 
 	var steps scriptEnv
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
 	stepsStr := steps.rendered()
@@ -98,7 +98,7 @@ func TestCopilotAssignmentEnvVarWithNilAssignees(t *testing.T) {
 	}
 
 	var steps scriptEnv
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
 	stepsStr := steps.rendered()
@@ -122,7 +122,7 @@ func TestCopilotAssignmentEnvVarWithEmptyAssignees(t *testing.T) {
 	}
 
 	var steps scriptEnv
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
 	stepsStr := steps.rendered()
@@ -146,7 +146,7 @@ func TestCopilotAssignmentEnvVarSetForCreatePullRequestWithCopilotAssignee(t *te
 	}
 
 	var steps scriptEnv
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	stepsStr := steps.rendered()
 
@@ -170,7 +170,7 @@ func TestCopilotAssignmentEnvVarNotSetForCreatePullRequestWithoutCopilotAssignee
 	}
 
 	var steps scriptEnv
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	stepsStr := steps.rendered()
 

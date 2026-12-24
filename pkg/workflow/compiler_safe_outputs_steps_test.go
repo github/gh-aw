@@ -1016,14 +1016,14 @@ func TestAddSafeOutputTokenEnvVars(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
+
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
 			}
 
 			var steps scriptEnv
-			compiler.standaloneSteps().addSafeOutputTokenEnvVars(&steps, workflowData)
+			addSafeOutputTokenEnvVars(&steps, workflowData)
 
 			stepsContent := steps.rendered()
 

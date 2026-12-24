@@ -33,7 +33,7 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 	if err := c.appendCustomActionSteps(data, &state); err != nil {
 		return nil, err
 	}
-	addNamedSafeOutputHandlerOutputs(data, state.outputs)
+	addNamedSafeOutputHandlerOutputs(data.SafeOutputs, state.outputs)
 
 	return &state, nil
 }
@@ -212,16 +212,16 @@ func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]
 
 }
 
-func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]string) {
+func addNamedSafeOutputHandlerOutputs(so *SafeOutputsConfig, outputs map[string]string) {
 
-	for name, source := range safeoutputs.NamedOutputs(data.SafeOutputs) {
+	for name, source := range safeoutputs.NamedOutputs(so) {
 		outputs[name] = "${{ steps.process_safe_outputs.outputs." + source + " }}"
 	}
-	if exportsActivationCommentLinks(data) {
+	if exportsActivationCommentLinks(so) {
 		outputs["activation_comment_links"] = "${{ steps.process_safe_outputs.outputs.activation_comment_links }}"
 	}
 
-	if data.SafeOutputs.CallWorkflow != nil && data.SafeOutputs.AuthorizationRequirements["call_workflow"] != nil {
+	if so.CallWorkflow != nil && so.AuthorizationRequirements["call_workflow"] != nil {
 		outputs["call_workflow_record_index"] = "${{ steps.process_safe_outputs.outputs.call_workflow_record_index }}"
 	}
 }
@@ -230,6 +230,6 @@ func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]str
 // (created pull requests, fallback issues, pushed commits) to the activation comment.
 // Those links are exported so the conclusion job can preserve them when it re-renders
 // the activation comment with the final run status.
-func exportsActivationCommentLinks(data *WorkflowData) bool {
-	return data.SafeOutputs != nil && (data.SafeOutputs.CreatePullRequests != nil || data.SafeOutputs.PushToPullRequestBranch != nil)
+func exportsActivationCommentLinks(so *SafeOutputsConfig) bool {
+	return so != nil && (so.CreatePullRequests != nil || so.PushToPullRequestBranch != nil)
 }

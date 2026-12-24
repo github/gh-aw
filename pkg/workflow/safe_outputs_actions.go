@@ -485,13 +485,13 @@ func generateActionToolDefinition(actionName string, config *SafeOutputActionCon
 // used for the GH_AW_SAFE_OUTPUT_ACTIONS env var of the handler manager step.
 // This allows the handler manager to load and dispatch messages to action handlers.
 // The map value is the normalized action name (same as key) for future extensibility.
-func buildCustomSafeOutputActionsJSON(data *WorkflowData) string {
-	if data.SafeOutputs == nil || len(data.SafeOutputs.Actions) == 0 {
+func buildCustomSafeOutputActionsJSON(so *SafeOutputsConfig) string {
+	if so == nil || len(so.Actions) == 0 {
 		return ""
 	}
 
-	actionNames := make([]string, 0, len(data.SafeOutputs.Actions))
-	for actionName := range data.SafeOutputs.Actions {
+	actionNames := make([]string, 0, len(so.Actions))
+	for actionName := range so.Actions {
 		actionNames = append(actionNames, actionName)
 	}
 

@@ -257,7 +257,7 @@ func TestBuildCustomSafeOutputActionsJSON(t *testing.T) {
 		},
 	}
 
-	jsonStr := buildCustomSafeOutputActionsJSON(data)
+	jsonStr := buildCustomSafeOutputActionsJSON(data.SafeOutputs)
 	require.NotEmpty(t, jsonStr, "Should return non-empty JSON")
 
 	var result map[string]string
@@ -270,8 +270,8 @@ func TestBuildCustomSafeOutputActionsJSON(t *testing.T) {
 
 // TestBuildCustomSafeOutputActionsJSONEmpty verifies empty result when no actions
 func TestBuildCustomSafeOutputActionsJSONEmpty(t *testing.T) {
-	assert.Empty(t, buildCustomSafeOutputActionsJSON(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}}), "Should return empty for no actions")
-	assert.Empty(t, buildCustomSafeOutputActionsJSON(&WorkflowData{SafeOutputs: nil}), "Should return empty for nil SafeOutputs")
+	assert.Empty(t, buildCustomSafeOutputActionsJSON(&SafeOutputsConfig{}), "Should return empty for no actions")
+	assert.Empty(t, buildCustomSafeOutputActionsJSON(nil), "Should return empty for nil SafeOutputs")
 }
 
 // TestBuildActionSteps verifies step generation for configured actions

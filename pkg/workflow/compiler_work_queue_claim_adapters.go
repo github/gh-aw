@@ -47,14 +47,14 @@ func (c *compilation) buildWorkQueuePreparedAdapterJobs(in outputJobInputs, data
 func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, data *WorkflowData, name string, configuration []byte, threatDetectionEnabled bool) (*Job, error) {
 	access := workQueueAdapterAccess(c.formatFrameworkJobRunsOn(data), c.workflowEnvForJobs(data).names)
 	setup := c.buildWorkQueuePreparedAdapterSetup(in.engines, data, name, configuration)
-	customSteps := workQueuePreparedCustomJobSteps(data, name, &access)
-	if actionSteps := workQueuePreparedCustomActionSteps(data, name); actionSteps != nil {
+	customSteps := workQueuePreparedCustomJobSteps(data.SafeOutputs, name, &access)
+	if actionSteps := workQueuePreparedCustomActionSteps(data.SafeOutputs, name); actionSteps != nil {
 		customSteps = actionSteps
 	}
 	if name == "raw_steps" {
 		customSteps = data.SafeOutputs.Steps
 	}
-	scriptSteps, scriptSetup, err := c.buildWorkQueuePreparedCustomScriptSteps(data, name)
+	scriptSteps, scriptSetup, err := c.buildWorkQueuePreparedCustomScriptSteps(data.SafeOutputs, name)
 	if err != nil {
 		return nil, err
 	}
@@ -73,24 +73,24 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 	if err != nil {
 		return nil, err
 	}
-	job := c.newWorkQueuePreparedAdapterJob(in.order, data, name, threatDetectionEnabled, access, setup, scriptSetup, gate, authored)
+	job := c.newWorkQueuePreparedAdapterJob(in.order, data, name, threatDetectionEnabled, access, adapterSteps{setup: setup, scripts: scriptSetup, gate: gate, authored: authored})
 	return job, nil
 }
 
-func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any, *TemplatableBool, error) {
-	for rawName, config := range data.SafeOutputs.Scripts {
+func workQueuePreparedAuthorizationConfig(so *SafeOutputsConfig, name string) (any, *TemplatableBool, error) {
+	for rawName, config := range so.Scripts {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
 			return config, safeoutputs.SafeScriptAuthorizationStaged(config), nil
 		}
 	}
-	for rawName, config := range data.SafeOutputs.Actions {
+	for rawName, config := range so.Actions {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
 			return config, config.Staged, nil
 		}
 	}
-	for rawName, config := range data.SafeOutputs.Jobs {
+	for rawName, config := range so.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
-			if data.SafeOutputs.AuthorizationRequirements[name] != nil && (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
+			if so.AuthorizationRequirements[name] != nil && (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(so.Staged), config.Staged) {
 				return nil, nil, fmt.Errorf("safe-output job %q authorization requires id-token: write", name)
 			}
 			return config, config.Staged, nil
@@ -103,7 +103,7 @@ func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, na
 	if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
 		access.env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
-	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
+	configuration, staged, err := workQueuePreparedAuthorizationConfig(data.SafeOutputs, name)
 	if err != nil {
 		if name == "raw_steps" && len(data.SafeOutputs.Steps) > 0 && data.SafeOutputs.AuthorizationRequirements[name] == nil {
 			return nil, nil
@@ -150,14 +150,21 @@ func workQueueAdapterAccess(runsOn string, names []string) adapterAccess {
 	return access
 }
 
-func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, data *WorkflowData, name string, threatDetectionEnabled bool, access adapterAccess, setup setupResult, scriptSetup []string, gate actions.Step, authored jobsteps.List) *Job {
+type adapterSteps struct {
+	setup    setupResult
+	scripts  []string
+	gate     actions.Step
+	authored jobsteps.List
+}
+
+func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, data *WorkflowData, name string, threatDetectionEnabled bool, access adapterAccess, parts adapterSteps) *Job {
 	job := &Job{
 		Name: workQueuePreparedJobName(name), RunsOn: access.runsOn,
 		Needs:       []string{string(constants.AgentJobName), string(constants.ActivationJobName)},
 		If:          "always() && needs.agent.result == 'success' && needs.activation.result == 'success'",
 		Permissions: access.permissions, permissionLayout: contentsFirstPermissions,
 		TimeoutMinutes: 10, Env: access.env,
-		setup:                 setup.requirements,
+		setup:                 parts.setup.requirements,
 		hasSecretMaskingSteps: hasSecretMaskingSteps(data),
 	}
 	if threatDetectionEnabled {
@@ -165,21 +172,21 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, da
 		job.If += " && (needs.detection.result == 'success' || needs.detection.result == 'skipped')"
 	}
 	job.Outputs = map[string]string{"artifact_id": "${{ steps.claim_adapter_artifact.outputs.artifact-id }}"}
-	job.steps.Reserve(setup.stepSlots...)
+	job.steps.Reserve(parts.setup.stepSlots...)
 	legacy := func(lines []string) jobsteps.List { return jobsteps.LegacyText(lines, nil) }
-	if len(scriptSetup) > 0 {
-		job.steps.Append(legacy(scriptSetup))
+	if len(parts.scripts) > 0 {
+		job.steps.Append(legacy(parts.scripts))
 	}
-	if gate != nil {
-		job.steps.Append(jobsteps.Generated(gate, nil))
+	if parts.gate != nil {
+		job.steps.Append(jobsteps.Generated(parts.gate, nil))
 	}
-	job.steps.Append(authored)
+	job.steps.Append(parts.authored)
 	var redaction strings.Builder
 	sources := job.stepsForInspection()
 	c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(), data, nil)
 	job.steps.Append(legacy([]string{redaction.String()}))
 	job.steps.Append(jobsteps.Generated(c.workQueueAdapterUploadStep(name, secretRedactionSuccessCondition(data)), nil))
-	if data.SafeOutputs.AuthorizationRequirements[name] != nil {
+	if parts.gate != nil {
 		job.steps.Append(jobsteps.Generated(c.buildAuthorizationEvidenceUploadStep(data, job.Name), nil))
 	}
 	return job
@@ -216,9 +223,9 @@ func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, 
 	return setup
 }
 
-func workQueuePreparedCustomJobSteps(data *WorkflowData, name string, access *adapterAccess) []any {
+func workQueuePreparedCustomJobSteps(so *SafeOutputsConfig, name string, access *adapterAccess) []any {
 	var customSteps []any
-	for rawName, config := range data.SafeOutputs.Jobs {
+	for rawName, config := range so.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
 			customSteps = config.Steps
 			for key, value := range config.Env {
@@ -233,9 +240,9 @@ func workQueuePreparedCustomJobSteps(data *WorkflowData, name string, access *ad
 	return customSteps
 }
 
-func workQueuePreparedCustomActionSteps(data *WorkflowData, name string) []any {
+func workQueuePreparedCustomActionSteps(so *SafeOutputsConfig, name string) []any {
 	var customSteps []any
-	for rawName, config := range data.SafeOutputs.Actions {
+	for rawName, config := range so.Actions {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) != name {
 			continue
 		}
@@ -261,10 +268,10 @@ func workQueuePreparedCustomActionSteps(data *WorkflowData, name string) []any {
 	return customSteps
 }
 
-func (c *compilation) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, name string) ([]any, []string, error) {
+func (c *compilation) buildWorkQueuePreparedCustomScriptSteps(so *SafeOutputsConfig, name string) ([]any, []string, error) {
 	var customSteps []any
 	var steps []string
-	for rawName, config := range data.SafeOutputs.Scripts {
+	for rawName, config := range so.Scripts {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) != name {
 			continue
 		}

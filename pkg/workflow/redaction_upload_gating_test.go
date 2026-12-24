@@ -12,7 +12,6 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -209,9 +208,7 @@ func TestCustomSecretMaskingWorkQueueUploadGates(t *testing.T) {
 		},
 	}
 	compiler := newJobBuilderCompiler()
-	var legacy jobsteps.Legacy
-	lines := compiler.finishWorkQueuePreparedAdapterSteps(NewStepOrderTracker(), data, "test", nil, &legacy.Slots)
-	job := Job{steps: jobsteps.LegacyText(lines, &legacy)}
+	job := compiler.newWorkQueuePreparedAdapterJob(NewStepOrderTracker(), data, "test", false, adapterAccess{}, adapterSteps{})
 	adapter := strings.Join(job.stepFragments(), "")
 	assert.NotContains(t, adapter, "GH_AW_DURABLE_")
 	assert.Contains(t, adapter, "steps.claim_adapter_context.outputs.active == 'true' && steps.redact_secrets.outcome == 'success' && steps.custom_mask.outcome == 'success'")

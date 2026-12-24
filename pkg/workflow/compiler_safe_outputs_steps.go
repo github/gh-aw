@@ -178,8 +178,8 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 	if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
 		env.add("GH_AW_LEDGER_TRANSACTIONS", ledgerTransactionsArtifactPath)
 	}
-	c.addSafeOutputTokenEnvVars(&env, data)
-	env.add("GH_AW_GITHUB_TOKEN_SOURCE", strings.Trim(c.safeOutputGitHubTokenSource(data), `"`))
+	addSafeOutputTokenEnvVars(&env, data)
+	env.add("GH_AW_GITHUB_TOKEN_SOURCE", strings.Trim(safeOutputGitHubTokenSource(data.SafeOutputs), `"`))
 
 	// For runtime checkout pushes, expose the same shared credential as
 	// github-script, independently of GITHUB_TOKEN (shared Git checkout auth).
@@ -472,18 +472,18 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string,
 func (c *compilation) addSafeOutputCoreEnvVars(engines engineBinding, env *scriptEnv, data *WorkflowData) error {
 	env.add("GH_AW_AGENT_OUTPUT", "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}")
 	env.add("GH_AW_COMMENT_ID", "${{ needs.activation.outputs.comment_id }}")
-	env.add("GH_AW_MENTIONS_GITHUB_TOKEN", safeOutputMentionsGitHubToken(data))
+	env.add("GH_AW_MENTIONS_GITHUB_TOKEN", safeOutputMentionsGitHubToken(data.SafeOutputs))
 	domains, err := c.addSafeOutputDomainEnvVars(data)
 	if err != nil {
 		return err
 	}
 	*env = append(*env, domains...)
-	c.addSafeOutputRegistrationEnvVars(env, data)
+	addSafeOutputRegistrationEnvVars(env, data.SafeOutputs)
 	*env = append(*env, safeOutputEnv(data.SafeOutputs, nil)...)
 	if config := c.addBoundHandlerManagerConfigEnvVar(engines, data); config != "" {
 		env.add("GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", config)
 	}
-	c.addAllSafeOutputConfigEnvVars(env, data.SafeOutputs)
+	addAllSafeOutputConfigEnvVars(env, c.settings.trialMode, data.SafeOutputs)
 	return nil
 }
 
@@ -519,39 +519,39 @@ func (c *compilation) addSafeOutputDomainEnvVars(data *WorkflowData) (scriptEnv,
 	return env, nil
 }
 
-func (c *compilation) addSafeOutputRegistrationEnvVars(env *scriptEnv, data *WorkflowData) {
+func addSafeOutputRegistrationEnvVars(env *scriptEnv, so *SafeOutputsConfig) {
 	// Note: The project handler manager has been removed.
 	// All project-related operations are now handled by the unified handler.
 
 	// Add GH_AW_SAFE_OUTPUT_JOBS so the handler manager knows which message types are
 	// handled by custom safe-output job steps and should be silently skipped rather than
 	// reported as "No handler loaded for message type '...'".
-	if customJobsJSON := buildCustomSafeOutputJobsJSON(data); customJobsJSON != "" {
+	if customJobsJSON := buildCustomSafeOutputJobsJSON(so); customJobsJSON != "" {
 		env.add("GH_AW_SAFE_OUTPUT_JOBS", customJobsJSON)
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_SAFE_OUTPUT_JOBS env var for custom safe job types")
 	}
 
 	// Add GH_AW_SAFE_OUTPUT_SCRIPTS so the handler manager can load inline script handlers.
 	// The env var maps normalized script names to their .cjs filenames in the actions folder.
-	if customScriptsJSON := buildCustomSafeOutputScriptsJSON(data); customScriptsJSON != "" {
+	if customScriptsJSON := buildCustomSafeOutputScriptsJSON(so); customScriptsJSON != "" {
 		env.add("GH_AW_SAFE_OUTPUT_SCRIPTS", customScriptsJSON)
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_SAFE_OUTPUT_SCRIPTS env var for custom script handlers")
 	}
 
 	// Add GH_AW_SAFE_OUTPUT_ACTIONS so the handler manager can load custom action handlers.
 	// The env var maps normalized action names to themselves (reserved for future extensibility).
-	if customActionsJSON := buildCustomSafeOutputActionsJSON(data); customActionsJSON != "" {
+	if customActionsJSON := buildCustomSafeOutputActionsJSON(so); customActionsJSON != "" {
 		env.add("GH_AW_SAFE_OUTPUT_ACTIONS", customActionsJSON)
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_SAFE_OUTPUT_ACTIONS env var for custom action handlers")
 	}
 
 }
 
-func safeOutputMentionsGitHubToken(data *WorkflowData) string {
-	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.Mentions == nil {
+func safeOutputMentionsGitHubToken(so *SafeOutputsConfig) string {
+	if so == nil || so.Mentions == nil {
 		return "${{ github.token }}"
 	}
-	mentions := data.SafeOutputs.Mentions
+	mentions := so.Mentions
 	if mentions.GitHubApp == nil {
 		if mentions.GitHubToken != "" {
 			return mentions.GitHubToken
@@ -623,7 +623,7 @@ func isCITriggerTokenDisabled(safeOutputs *SafeOutputsConfig) bool {
 // addSafeOutputTokenEnvVars appends token-related environment variables required by the
 // handler manager step: the CI-trigger token, project URL/token, assign-to-agent token,
 // agent-session token, and the optional GITHUB_TOKEN override for cross-repo PR operations.
-func (c *compilation) addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowData) {
+func addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 	addCITriggerTokenEnvVar(env, data.SafeOutputs)
 
 	// Add GH_AW_PROJECT_URL and GH_AW_PROJECT_GITHUB_TOKEN environment variables for project operations.
@@ -643,11 +643,11 @@ func (c *compilation) addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowDa
 	if projectToken != "" {
 		env.add("GH_AW_PROJECT_GITHUB_TOKEN", projectToken)
 	}
-	c.addSafeOutputAgentTokenEnvVars(env, data)
-	c.addSafeOutputCheckoutTokenEnvVars(env, data)
+	addSafeOutputAgentTokenEnvVars(env, data)
+	addSafeOutputCheckoutTokenEnvVars(env, data)
 }
 
-func (c *compilation) addSafeOutputAgentTokenEnvVars(env *scriptEnv, data *WorkflowData) {
+func addSafeOutputAgentTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 	if usesTokenBrokerTasks(data) {
 		env.add(tokenBrokerURLEnv, tokenBrokerURLExpression)
 		return
@@ -688,7 +688,7 @@ func (c *compilation) addSafeOutputAgentTokenEnvVars(env *scriptEnv, data *Workf
 	}
 }
 
-func (c *compilation) addSafeOutputCheckoutTokenEnvVars(env *scriptEnv, data *WorkflowData) {
+func addSafeOutputCheckoutTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 	// When create-pull-request or push-to-pull-request-branch is configured with a custom token
 	// (including GitHub App), expose that token as GITHUB_TOKEN so that git CLI operations in
 	// the JavaScript handlers can authenticate. The create_pull_request.cjs handler reads

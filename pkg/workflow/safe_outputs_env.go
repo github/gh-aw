@@ -277,12 +277,12 @@ func resolveSafeOutputGitHubTokenForConfig(data *WorkflowData, configToken strin
 	return resolver(resolvedCustomToken)
 }
 
-func (c *compilation) safeOutputGitHubTokenSource(data *WorkflowData) string {
-	if data.SafeOutputs == nil {
+func safeOutputGitHubTokenSource(so *SafeOutputsConfig) string {
+	if so == nil {
 		return `"github_actions"`
 	}
 
-	safeOutputs := data.SafeOutputs
+	safeOutputs := so
 	if safeOutputs.TokenBroker {
 		return `"app"`
 	}
@@ -319,7 +319,7 @@ func safeOutputGitHubTokenSourceForToken(token string) string {
 	return "${{ secrets.GH_AW_GITHUB_TOKEN != '' && 'pat' || 'github_actions' }}"
 }
 
-func (c *compilation) addAllSafeOutputConfigEnvVars(env *scriptEnv, outputs *SafeOutputsConfig) {
+func addAllSafeOutputConfigEnvVars(env *scriptEnv, trial bool, outputs *SafeOutputsConfig) {
 	safeOutputsEnvLog.Print("Adding safe output config environment variables")
 	if outputs == nil {
 		safeOutputsEnvLog.Print("No safe outputs configured, skipping env var addition")
@@ -330,7 +330,7 @@ func (c *compilation) addAllSafeOutputConfigEnvVars(env *scriptEnv, outputs *Saf
 	// staged mode should be enabled (including trial mode), and at least one handler is
 	// configured. Staged mode is independent of target-repo.
 	if safeoutputs.HasAnySafeOutputEnabled(outputs) {
-		if value := resolveSafeOutputsStagedValue(c.settings.trialMode, outputs.Staged); value != nil {
+		if value := resolveSafeOutputsStagedValue(trial, outputs.Staged); value != nil {
 			env.add("GH_AW_SAFE_OUTPUTS_STAGED", *value)
 			safeOutputsEnvLog.Print("Added staged flag")
 		} else {

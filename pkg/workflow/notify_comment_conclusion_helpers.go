@@ -454,7 +454,7 @@ func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobNa
 	if slices.Contains(inputs.safeOutputJobNames, string(constants.SafeOutputsJobName)) {
 		envVars.add("GH_AW_SAFE_OUTPUTS_RESULT", "${{ needs.safe_outputs.result }}")
 		notifyCommentLog.Print("Added safe_outputs job result environment variable to conclusion job")
-		if exportsActivationCommentLinks(data) {
+		if exportsActivationCommentLinks(data.SafeOutputs) {
 			envVars.output("GH_AW_ACTIVATION_COMMENT_LINKS", "safe_outputs", "activation_comment_links")
 		}
 	}
