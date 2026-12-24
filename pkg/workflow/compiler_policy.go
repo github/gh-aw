@@ -380,7 +380,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		data.Triggers.ActivationChecks.StaleCheck = activationchecks.StaleCheckDisabled
-		c.settings.warnSplitPortability(data, path)
+		warnSplitPortability(c.settings.report.Warning, data, path)
 	}
 	// Dynamic tools need action input schemas before the first job is built.
 	actions, err := c.resolveAllActions(data, path)

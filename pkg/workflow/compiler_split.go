@@ -75,19 +75,19 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 	return ""
 }
 
-func (c *operation) warnSplitPortability(data *WorkflowData, markdownPath string) {
+func warnSplitPortability(warn func(string), data *WorkflowData, markdownPath string) {
 	if paths := splitStepSections(data); len(paths) > 0 {
-		c.report.Warning(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
+		warn(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
 	}
 	for _, ref := range data.Skills.References {
 		if !skills.ParseSpec(ref.Skill).IsRemote {
-			c.report.Warning(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
+			warn(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
 			break
 		}
 	}
 	if data.Engine != nil && data.Engine.CopilotSDK {
-		c.report.Warning(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
-		c.report.Warning(formatCompilerMessage(markdownPath, "warning", "Split workflows also run a caller-relative engine driver and may load caller-checkout SDK package dependencies. Verify the driver and package files are pinned and available."))
+		warn(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
+		warn(formatCompilerMessage(markdownPath, "warning", "Split workflows also run a caller-relative engine driver and may load caller-checkout SDK package dependencies. Verify the driver and package files are pinned and available."))
 	}
 }
 

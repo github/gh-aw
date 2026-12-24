@@ -401,7 +401,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 	for _, warning := range c.compileState.checkoutPathWarnings {
 		c.settings.report.Warning(warning)
 	}
-	c.settings.warnCheckoutRefWithSteps(workflowData, markdownPath, c.shouldAddCheckoutStep(workflowData))
+	warnCheckoutRefWithSteps(c.settings.report.Warning, workflowData, markdownPath, c.shouldAddCheckoutStep(workflowData))
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
 	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Checkout.Entries)
