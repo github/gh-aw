@@ -611,6 +611,33 @@ func TestCompilerGenerateRuntimeSetupStepsUsesCachedCustomAction(t *testing.T) {
 	require.Contains(t, steps[0], "        uses: "+formatActionReference(repo, sha, "v9"))
 }
 
+func TestImportedDetectorRuntimeUsesWorkflowPin(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	compiler := NewCompiler()
+	compiler.gitRoot = t.TempDir()
+	writeAWJSON(t, compiler.gitRoot, `{"action_pins":{"custom/setup-node@v7":"mirror/setup-node@`+sha+`"}}`)
+	compiler.configureGHESCompatibility()
+	c := withTestJobs(compiler)
+	def := &EngineDefinition{ID: "setup-test", DetectionEngine: "setup-test", Behaviors: &EngineBehaviorDefinition{
+		SecretStrategy: behaviorSecretStrategyUniversalLLMConsumer,
+		Execution:      &EngineExecutionDefinition{CommandName: "node", StepName: "Execute test", ModelEnvVarName: "MODEL"},
+	}}
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	c.engines.engineCatalog.Register(def)
+	require.NoError(t, c.engines.engineRegistry.Register(engine))
+	data := &WorkflowData{
+		Engine:   &EngineConfig{ID: "copilot"},
+		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24"}}},
+		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {
+			Runtimes: map[string]runtimes.Entry{"node": {Version: "22", ActionRepo: "custom/setup-node", ActionVersion: "v7"}},
+		}},
+	}
+	setup := strings.Join(c.testDetectorInstall(c.engines, data, def.ID), "")
+	require.Contains(t, setup, `node-version: "22"`)
+	require.Contains(t, setup, "uses: mirror/setup-node@"+sha)
+}
+
 func TestNodeSetupSteps_RepositoryRedirect(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	c := NewCompiler()
