@@ -60,7 +60,11 @@ func TestLaunchHeredocValues(t *testing.T) {
 	const value = `two "words" and 'quotes'`
 	for _, delimiter := range []string{"'EOF'", `"EOF"`, "EOF", "-'EOF'"} {
 		t.Run(delimiter, func(t *testing.T) {
-			script := "cat <<" + delimiter + " | cat\n\t$MODE: " + expression + "\nsecond line\nEOF\necho done"
+			indent := ""
+			if strings.HasPrefix(delimiter, "-") {
+				indent = "\t"
+			}
+			script := "cat <<" + delimiter + " | cat\n" + indent + "$MODE: " + expression + "\nsecond line\nEOF\necho done"
 			launch := engineExecution{header: actions.StepOptions{ID: "agentic_execution"}, command: script}
 			step := launch.prepared(nil)[0].typed.(actions.RunStep)
 			require.NotContains(t, step.Run, "${{")
