@@ -284,7 +284,7 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	_, setupErr := c.standaloneSteps().generateMCPSetup(c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(new(agentResult), c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
 	result := yaml.String()
 
@@ -323,7 +323,7 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	_, setupErr := c.standaloneSteps().generateMCPSetup(c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(new(agentResult), c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
 	result := yaml.String()
 

@@ -15,7 +15,6 @@ type agentStepSlots struct {
 	afterPlugins       agentSteps
 	beforeMCPSetup     agentSteps
 	afterAgent         agentSteps
-	afterGatewayStop   agentSteps
 }
 
 type executionStepPair struct {
@@ -44,7 +43,6 @@ type preparedAgent struct {
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
 	afterAgent       agentSteps
-	afterGatewayStop agentSteps
 }
 
 type agentResult struct {

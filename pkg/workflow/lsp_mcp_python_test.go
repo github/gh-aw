@@ -13,15 +13,15 @@ import (
 
 func TestPythonLSPMCPProvisioning(t *testing.T) {
 	data := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
-	steps := pythonLSPMCPInstallSteps(data)
+	steps := pythonLSPMCPInstallSteps(lspInstallOptions{runInstallScripts: data.Runtimes.RunInstallScripts})
 	require.Len(t, steps, 1)
-	step := strings.Join(steps[0], "\n")
+	step := renderedSharedStep(steps[0])
 	require.Contains(t, step, `cd "${RUNNER_TEMP}/gh-aw/lsp-mcp/python"`)
 	require.Contains(t, step, `npm pack --ignore-scripts --silent pyright@1.1.399`)
 	require.Contains(t, step, pythonLSPMCPArchiveSHA512+` pyright-1.1.399.tgz | sha512sum -c -`)
 	require.Contains(t, step, `npm install -g --prefix "${RUNNER_TEMP}/gh-aw/lsp-mcp/python" --offline --omit=optional --ignore-scripts --no-audit --no-fund "./pyright-1.1.399.tgz"`)
 	require.Less(t, strings.Index(step, "sha512sum -c"), strings.Index(step, "npm install"))
-	require.Contains(t, step, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+	require.Contains(t, step, "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
 	require.Contains(t, step, "NPM_CONFIG_MIN_RELEASE_AGE:")
 	require.Equal(t, []string{`${RUNNER_TEMP}/gh-aw/lsp-mcp/python:/pyright:ro`}, pythonLSPMCPMounts(data))
 }
@@ -42,12 +42,7 @@ func TestPythonLSPMCPRejectsTamperedArchive(t *testing.T) {
 
 	var script strings.Builder
 	script.WriteString("set -euo pipefail\n")
-	for _, line := range pythonLSPMCPInstallSteps(nil)[0][3:] {
-		if !strings.HasPrefix(line, "          ") {
-			break
-		}
-		script.WriteString(strings.TrimPrefix(line, "          ") + "\n")
-	}
+	script.WriteString(pythonLSPMCPInstallSteps(lspInstallOptions{})[0].Run)
 	cmd := exec.Command(bash, "-c", script.String())
 	cmd.Env = append(os.Environ(), "RUNNER_TEMP="+temp, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	output, err := cmd.CombinedOutput()

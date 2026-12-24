@@ -1,9 +1,10 @@
 package workflow
 
 import (
-	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -48,38 +49,29 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 	return result
 }
 
-// GenerateInstallSteps generates GitHub Actions steps that install the LSP server
-// binary dependencies for all configured LSP servers.
-//
-// For npm-based servers the generated install command respects the workflow's
-// runtime-manager settings:
-//   - workflowData.Slices.Runtimes.RunInstallScripts (runtimes.node.run-install-scripts) controls
-//     whether NPM_CONFIG_IGNORE_SCRIPTS is injected (default: scripts disabled).
-//   - resolveRuntimeCooldown (runtimes.node.cooldown) controls whether
-//     NPM_CONFIG_MIN_RELEASE_AGE is injected (default: cooldown enabled).
-//
-// Pass nil for workflowData to get secure defaults (scripts disabled, cooldown on).
-func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return m.generateInstallSteps(workflowData, false, workflowData.EffectiveTools().LSP.Pins)
+// Zero values keep install scripts disabled and npm cooldown enabled.
+type lspInstallOptions struct {
+	pins                                                  LSPInstallPins
+	isolated, windows, runInstallScripts, disableCooldown bool
 }
 
-func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated bool, pins LSPInstallPins) []GitHubActionStep {
+func pinnedLSPInstall(name, command string, timeout int) actions.RunStep {
+	var step actions.RunStep
+	step.Name, step.Run, step.TimeoutMinutes = name, command, timeout
+	step.Shell = "bash --noprofile --norc -eo pipefail {0}"
+	step.SetEnv("BASH_ENV", actions.Literal(""))
+	return step
+}
+
+func (m *LSPManager) generateInstallSteps(opts lspInstallOptions) []actions.RunStep {
 	if !m.HasServers() {
 		return nil
 	}
 
-	// Determine npm install policy from runtime-manager settings.
-	// Defaults match the runtime manager's secure defaults:
-	//   - NPM_CONFIG_IGNORE_SCRIPTS ON (supply-chain protection)
-	//   - cooldown ON (NPM_CONFIG_MIN_RELEASE_AGE)
-	runInstallScripts := false
-	cooldownEnabled := true
-	if workflowData != nil {
-		runInstallScripts = workflowData.Runtimes.RunInstallScripts
-		cooldownEnabled = resolveRuntimeCooldown(workflowData, "node")
-	}
+	pins, isolated := opts.pins, opts.isolated
+	runInstallScripts, cooldownEnabled := opts.runInstallScripts, !opts.disableCooldown
 
-	var steps []GitHubActionStep
+	var steps []actions.RunStep
 	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
 		spec, ok := lspInstallSpecs[language]
 		builtIn, hasBuiltIn := lsp.BuiltIn(language)
@@ -96,12 +88,15 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 			effectiveVersion = strings.TrimPrefix(config.Version, "v")
 		}
 
-		var step GitHubActionStep
+		var step actions.RunStep
 		switch {
 		case language == "typescript":
 			step = appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(pins.TypeScript), runInstallScripts, cooldownEnabled)
-			if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) {
-				step = renderWindowsTypeScriptLSPInstallStep(step)
+			if opts.windows {
+				// Only the trusted installer may forward registry credentials to WSL.
+				names := append(slices.Sorted(maps.Keys(step.Env)), "NPM_CONFIG_REGISTRY", "NPM_CONFIG_USERCONFIG", "NODE_AUTH_TOKEN")
+				step.Shell = "pwsh"
+				step.Run = strings.Join(windowsWSLRunWrapper(step.Run, names), "\n") + "\n"
 			}
 		case language == "java":
 			if config.Command != javaLSPCommand {
@@ -123,7 +118,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	return steps
 }
 
-func generateNpmLSPInstallStep(spec lspInstallSpec, effectiveVersion string, runInstallScripts, cooldownEnabled, isolated bool) GitHubActionStep {
+func generateNpmLSPInstallStep(spec lspInstallSpec, effectiveVersion string, runInstallScripts, cooldownEnabled, isolated bool) actions.RunStep {
 	args := []string{"npm", "install", "-g"}
 	if isolated {
 		args = append(args, `--prefix "`+lspAnalysisDir+`"`)
@@ -145,32 +140,26 @@ func generateNpmLSPInstallStep(spec lspInstallSpec, effectiveVersion string, run
 			args = append(args, pkg)
 		}
 	}
-	step := GitHubActionStep{
-		"      - name: " + spec.StepName,
-		"        run: " + strings.Join(args, " "),
-	}
+	var step actions.RunStep
+	step.Name, step.Run = spec.StepName, strings.Join(args, " ")
 	if isolated {
-		step = isolatedLSPInstallStep(spec.StepName, strings.Join(args, " "))
+		step = isolatedLSPInstallStep(step.Name, step.Run)
 	}
 	return appendNpmLSPInstallPolicy(step, runInstallScripts, cooldownEnabled)
 }
 
-func appendNpmLSPInstallPolicy(step GitHubActionStep, runInstallScripts, cooldownEnabled bool) GitHubActionStep {
-	if !runInstallScripts || cooldownEnabled {
-		step = append(step, "        env:")
-	}
+func appendNpmLSPInstallPolicy(step actions.RunStep, runInstallScripts, cooldownEnabled bool) actions.RunStep {
 	if !runInstallScripts {
-		step = append(step, "          NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+		step.SetEnv("NPM_CONFIG_IGNORE_SCRIPTS", actions.Literal("true"))
 	}
 	if cooldownEnabled {
-		step = append(step,
-			fmt.Sprintf("          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", npmDefaultCooldownDays),
-		)
+		step.SetEnv("NPM_CONFIG_MIN_RELEASE_AGE", actions.Literal(strconv.Itoa(npmDefaultCooldownDays)))
 	}
-	return append(step, "        timeout-minutes: 10")
+	step.TimeoutMinutes = 10
+	return step
 }
 
-func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiveVersion string, isolated bool) GitHubActionStep {
+func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiveVersion string, isolated bool) actions.RunStep {
 	ver := spec.DefaultVersion
 	if effectiveVersion != "" {
 		ver = effectiveVersion
@@ -186,15 +175,13 @@ func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiv
 	default:
 		installCmd = "rustup component add rust-analyzer"
 	}
+	var step actions.RunStep
+	step.Name, step.Run = spec.StepName, installCmd
 	if isolated {
-		return append(isolatedLSPInstallStep(spec.StepName, `GOBIN="`+lspAnalysisDir+`/bin" GOENV=off GOWORK=off GOTOOLCHAIN=local `+installCmd),
-			"        timeout-minutes: 10")
+		step = isolatedLSPInstallStep(spec.StepName, `GOBIN="`+lspAnalysisDir+`/bin" GOENV=off GOWORK=off GOTOOLCHAIN=local `+installCmd)
 	}
-	return GitHubActionStep{
-		"      - name: " + spec.StepName,
-		"        run: " + installCmd,
-		"        timeout-minutes: 10",
-	}
+	step.TimeoutMinutes = 10
+	return step
 }
 
 // RuntimeRequirements returns the set of runtime requirements for all configured LSP

@@ -20,7 +20,7 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 	}
 	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
-	inputs, err := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
+	inputs, err := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
 	require.NoError(t, err)
 	require.Nil(t, inputs)
 	output := yaml.String()

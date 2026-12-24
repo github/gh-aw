@@ -442,8 +442,13 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())
 	agentSteps(installSteps).writeTo(yaml)
 
-	lsp := buildLSPAgentSteps(data)
-	lsp.afterEngineInstall.writeTo(yaml)
+	for i, step := range buildLSPAgentSteps(data.EffectiveTools().LSP, lspInstallOptions{
+		windows:           isWindowsWSLRunner(data.RunsOn),
+		runInstallScripts: data.Runtimes.RunInstallScripts,
+		disableCooldown:   !resolveRuntimeCooldown(data, "node"),
+	}) {
+		result.insert(yaml, fmt.Sprintf("lsp-install-%d", i), step)
+	}
 	c.buildPluginAgentSteps(appTokens, data, engine, pins).afterEngineInstall.writeTo(yaml)
 	// A custom engine command skips the engine's own Node.js setup.
 	buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
@@ -524,7 +529,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		nvx.beforeMCPSetup.writeTo(yaml)
 	}
 
-	inputs, err := c.generateMCPSetup(in, yaml, engine, data, agentJobNeeds)
+	inputs, err := c.generateMCPSetup(result, in, yaml, engine, data, agentJobNeeds)
 	if err != nil {
 		return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
 	}
@@ -539,7 +544,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	return &preparedAgent{
 		data: data, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
 		inlineRouting: &routing,
-		afterAgent:    nvx.afterAgent, afterGatewayStop: lsp.afterGatewayStop,
+		afterAgent:    nvx.afterAgent,
 	}, nil
 }
 
@@ -668,7 +673,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// This ensures the gateway process is properly cleaned up
 	// The MCP gateway is always enabled, even when agent sandbox is disabled
 	c.generateStopMCPGateway(yaml, data)
-	agent.afterGatewayStop.writeTo(yaml)
+	if data.EffectiveTools().LSP.MCPEnabled() {
+		result.insert(yaml, "lsp-cleanup", removeLSPSnapshotStep())
+	}
 	if usesArcDindSafeOutputsExchange(data) {
 		writeArcDindSafeOutputsHandoff(yaml)
 	}
