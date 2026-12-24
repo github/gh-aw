@@ -64,6 +64,7 @@ type StepOptions struct {
 	Comment                  string
 	Before                   map[string]string // Field or entry, e.g. "uses" or "with.script".
 	envOrder                 []string
+	blockEnv                 map[string]bool
 	ID                       StepID
 	Name                     string
 	If                       Expression
@@ -91,6 +92,17 @@ type ActionStep struct {
 
 func (s *StepOptions) SetEnv(key string, value Expression) {
 	setEntry(&s.Env, &s.envOrder, key, value)
+	delete(s.blockEnv, key)
+}
+
+// SetBlockEnv keeps multiline configuration readable without changing the
+// default double-quoted representation of environment values.
+func (s *StepOptions) SetBlockEnv(key, value string) {
+	s.SetEnv(key, Literal(value))
+	if s.blockEnv == nil {
+		s.blockEnv = make(map[string]bool)
+	}
+	s.blockEnv[key] = true
 }
 
 func (s *ActionStep) SetWith(key string, value Expression) {

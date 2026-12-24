@@ -69,7 +69,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			}
 			child.Kind = yaml.MappingNode
 			for _, name := range orderedKeys(entries, order) {
-				entry, err := stepScalar(entries[name], key == "env")
+				entry, err := stepScalar(entries[name], key == "env" && !opts.blockEnv[name])
 				if err != nil {
 					return "", err
 				}
