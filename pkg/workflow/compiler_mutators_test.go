@@ -273,7 +273,7 @@ Body
 	pluginData := &WorkflowData{
 		Plugins: testPlugins("octo-org/canceled-plugin@v1"),
 	}
-	_, err = c.engineBinding.resolveFrontmatterPluginRefs(c.requestContext(c.ctx), c.actionResolver, pluginData.Plugins, ResolveEngineID(pluginData))
+	_, err = c.resolveFrontmatterPluginRefs(c.requestContext(c.ctx), c.actionResolver, pluginData.Plugins, ResolveEngineID(pluginData))
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
