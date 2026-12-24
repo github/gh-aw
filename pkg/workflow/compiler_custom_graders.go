@@ -21,7 +21,7 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 	if isWorkQueueParticipant(data) {
 		return nil, errors.New("custom graders require a published conclusion session and are not supported for work-queue participant workflows")
 	}
-	env, err := graderEnvironmentForJob(&data.Graders, true)
+	env, err := customGraderEnvironment(&data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize custom graders: %w", err)
 	}

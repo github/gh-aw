@@ -196,7 +196,7 @@ func TestInlinedImports_RuntimeImportExpressionsInDefinitions(t *testing.T) {
 			require.NoError(t, err)
 			compiler.markdownPath = workflowPath
 			assert.NotContains(t, compiler.standaloneSteps().collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data), imported)
-			assert.Contains(t, compiler.standaloneSteps().collectRuntimeImportMarkdownForPromptExpressions(compiler.markdownPath, data), imported)
+			assert.Contains(t, promptExpressionImports(&compiler.standaloneSteps().settings.workflowReads, compiler.markdownPath, data.Prompt), imported)
 			require.NoError(t, compiler.CompileWorkflow(workflowPath))
 			lockContent, err := os.ReadFile(filepath.Join(workflowDir, "workflow.lock.yml"))
 			require.NoError(t, err)

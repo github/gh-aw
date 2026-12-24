@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -81,6 +82,12 @@ func renderStepSection(name string, steps stepList) (string, error) {
 func (result *agentResult) writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
 	if data.SandboxedInstallSection == name {
 		result.insert(out, "sandboxed-run-install", sandboxedRunAWFInstallStep(data))
+	}
+	if name == "pre-agent-steps" || name == "post-steps" {
+		if len(steps) > 0 {
+			result.insertList(out, name, jobsteps.AuthoredSection(steps))
+		}
+		return nil
 	}
 	text, err := renderStepSection(name, steps)
 	if err != nil {

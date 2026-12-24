@@ -68,6 +68,15 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 }
 
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
+	if _, authored := step.(actions.RawStep); authored {
+		section, err := marshalYAMLWithOptions(map[string]any{"steps": stepList{fields}})
+		if err != nil {
+			return "", fmt.Errorf("writing authored step: %w", err)
+		}
+		var out strings.Builder
+		writeStepsSection(&out, unquoteUsesWithComments(string(section)))
+		return strings.TrimSuffix(out.String(), "\n"), nil
+	}
 	if action, ok := step.(actions.ActionStep); ok {
 		const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
 		for _, prefix := range unverifiedCreatorActionPrefixes {
@@ -80,11 +89,31 @@ func renderGeneratedStep(step actions.Step, fields map[string]any) (string, erro
 			}
 		}
 	}
-	return actions.RenderStep(step, fields)
+	text, err := actions.RenderStep(step, fields)
+	if err != nil {
+		return "", err
+	}
+	env, _ := fields["env"].(map[string]any)
+	if _, prompt := env["GH_AW_PROMPT_CONFIG"]; prompt {
+		intended := map[string]string{}
+		for key, value := range env {
+			if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
+				content, ok := value.(string)
+				if !ok {
+					return "", fmt.Errorf("prompt content %s must be a string", key)
+				}
+				intended[key] = content
+			}
+		}
+		if err := validatePromptContentRoundTrip([]byte(text), 1, intended); err != nil {
+			return "", err
+		}
+	}
+	return text, nil
 }
 
 func authoredStep(fields map[string]any) jobsteps.List {
-	return jobsteps.Authored(actions.AuthoredStep(fields), func(_ actions.Step, fields map[string]any) (string, error) {
+	return jobsteps.AuthoredWithRenderer(actions.AuthoredStep(fields), func(_ actions.Step, fields map[string]any) (string, error) {
 		return ConvertStepToYAML(fields)
 	})
 }

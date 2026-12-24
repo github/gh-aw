@@ -6,19 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestUsageArtifactUploadIncludesDurableSessionMetadata(t *testing.T) {
-	steps := strings.Join(buildUsageArtifactUploadStep("", false, func(action string) string { return action }), "")
-	require.Equal(t, 2, strings.Count(steps, "            /tmp/gh-aw/usage/agent/durable-session.jsonl\n"),
-		"both the initial upload and retry must preserve raw durable metadata")
-}
-
-func TestUsageArtifactUploadIncludesExperimentResultsOnlyForBroker(t *testing.T) {
+func TestUsageArtifactRetryPreservesEvidence(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		broker bool
@@ -27,12 +22,20 @@ func TestUsageArtifactUploadIncludesExperimentResultsOnlyForBroker(t *testing.T)
 		{name: "broker", broker: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			steps := strings.Join(buildUsageArtifactUploadStep("", test.broker, func(action string) string { return action }), "")
-			if test.broker {
-				require.Equal(t, 2, strings.Count(steps, "            /tmp/gh-aw/usage/activity/experiment-results.json\n"))
-			} else {
-				require.NotContains(t, steps, "/tmp/gh-aw/usage/activity/experiment-results.json")
-			}
+			steps := parseGeneratedSteps(t, renderedSharedSteps(buildUsageArtifactUploadStepsForRun("test-", test.broker, func(action string) string { return action })))
+			require.Len(t, steps, 3)
+			initial, ok := steps[0]["with"].(map[string]any)
+			require.True(t, ok)
+			require.Equal(t, "test-usage", initial["name"])
+			require.NotContains(t, initial, "overwrite")
+			paths, ok := initial["path"].(string)
+			require.True(t, ok)
+			require.Contains(t, strings.Fields(paths), "/tmp/gh-aw/usage/agent/durable-session.jsonl")
+			require.Equal(t, test.broker, slices.Contains(strings.Fields(paths), "/tmp/gh-aw/usage/activity/experiment-results.json"))
+			require.Equal(t, "always() && steps.upload-usage-artifact.outcome == 'failure'", steps[1]["if"])
+			require.Equal(t, steps[1]["if"], steps[2]["if"])
+			initial["overwrite"] = true
+			require.Equal(t, initial, steps[2]["with"])
 		})
 	}
 }
