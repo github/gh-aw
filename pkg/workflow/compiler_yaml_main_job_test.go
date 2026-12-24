@@ -14,7 +14,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -562,13 +561,6 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 }
 
 // TestGenerateMainJobSteps tests the main job steps generation orchestration
-func assembledAgentSteps(t *testing.T, text string, result *agentResult) string {
-	t.Helper()
-	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{text}, &jobsteps.Legacy{Slots: result.stepSlots(0)})}
-	require.NoError(t, result.fillSteps(&job.steps))
-	return strings.Join(job.stepFragments(), "")
-}
-
 func TestGenerateMainJobSteps(t *testing.T) {
 	tests := []struct {
 		name           string

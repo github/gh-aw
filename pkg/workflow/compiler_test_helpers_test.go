@@ -452,6 +452,13 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
 }
 
+func assembledAgentSteps(t *testing.T, text string, result *agentResult) string {
+	t.Helper()
+	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{text}, &jobsteps.Legacy{Slots: result.stepSlots(0)})}
+	require.NoError(t, result.fillSteps(&job.steps))
+	return strings.Join(job.stepFragments(), "")
+}
+
 func (c *compilation) testMCPSetup(t *testing.T, in jobInputs, out *strings.Builder, engine CodingAgentEngine, data *WorkflowData, needs []string) (map[string]string, error) {
 	t.Helper()
 	result := &agentResult{}
