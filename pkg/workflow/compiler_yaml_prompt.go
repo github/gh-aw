@@ -92,7 +92,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		return nil, err
 	}
 	var builtinSections []PromptSection
-	if systemPromptMode(data) == "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) == "" {
 		builtinSections = c.collectBoundPromptSections(in.engineCatalog, data)
 	}
 	compilerYamlPromptLog.Printf("Collected %d built-in prompt sections", len(builtinSections))
@@ -141,7 +141,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		output.actions = append(output.actions, *step)
 	}
 	if len(allExpressionMappings) > 0 {
-		ref := getCachedActionPinWithPins("actions/github-script", data, c.pinServicesFor(in.engineBinding))
+		ref := getCachedActionPinWithPins("actions/github-script", &data.Document, c.pinServicesFor(in.engineBinding))
 		output.actions = append(output.actions, placeholderStep(ref, allExpressionMappings))
 	}
 	validate := promptBashStep("Validate prompt placeholders", "validate_prompt_placeholders.sh")

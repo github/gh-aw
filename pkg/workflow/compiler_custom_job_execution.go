@@ -193,7 +193,7 @@ func isolateCustomJobRunSteps(steps []actions.Step, container bool) {
 	}
 }
 
-func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data engineInput, cache *actioncache.ActionCache) (map[string]any, bool, error) {
+func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *EngineRun, cache *actioncache.ActionCache) (map[string]any, bool, error) {
 	if setupSteps, ok := configMap["setup-steps"].([]any); ok {
 		for i, raw := range setupSteps {
 			step, isMap := raw.(map[string]any)

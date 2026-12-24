@@ -52,7 +52,14 @@ func (c *compilation) resolveActionReference(localActionPath string, data *Workf
 	if pins := c.compileState.pins; pins != nil {
 		defer func() { pins.recordGeneratedActionRef(reference) }()
 	}
-	hasActionTag, frontmatterActionTag := getFrontmatterActionTag(data)
+	var frontmatterActionTag string
+	if data != nil {
+		frontmatterActionTag = getActionTagFromFeatures(data.WorkflowPolicy.Features)
+	}
+	hasActionTag := frontmatterActionTag != ""
+	if hasActionTag {
+		actionRefLog.Printf("action-tag feature detected: %s - using action mode behavior", frontmatterActionTag)
+	}
 
 	// For ./actions/setup, check for compiler-level actionTag override first
 	if localActionPath == "./actions/setup" {
@@ -95,16 +102,12 @@ func (p *pinEvidence) recordGeneratedActionRef(reference string) {
 	p.generatedActionRefs[ref] = struct{}{}
 }
 
-func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
-	if tag := getActionTagFromFeatures(data); tag != "" {
-		actionRefLog.Printf("action-tag feature detected: %s - using action mode behavior", tag)
-		return true, tag
-	}
-	return false, ""
-}
-
 func (c *compilation) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {
-	remoteRef := c.settings.convertToRemoteActionRef(localActionPath, getActionTagFromFeatures(data))
+	var featureTag string
+	if data != nil {
+		featureTag = getActionTagFromFeatures(data.WorkflowPolicy.Features)
+	}
+	remoteRef := c.settings.convertToRemoteActionRef(localActionPath, featureTag)
 	if remoteRef == "" {
 		actionRefLog.Printf("WARNING: Could not resolve remote reference for %s", localActionPath)
 		return ""
@@ -190,8 +193,8 @@ func (c *compilation) convertToExternalActionsRef(localPath string, data *Workfl
 
 	// Determine tag: use compiler actionTag or version
 	tag := c.settings.actionTag
-	if tag == "" {
-		tag = getActionTagFromFeatures(data)
+	if tag == "" && data != nil {
+		tag = getActionTagFromFeatures(data.WorkflowPolicy.Features)
 	}
 	if tag == "" {
 		tag = c.settings.version

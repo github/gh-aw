@@ -28,7 +28,7 @@ func validateCopilotSDKPin(data *WorkflowData) error {
 	if !data.Engine.CopilotSDKPin.Valid() {
 		return errors.New("engine.copilot-sdk requires an exact stable version and a lowercase 64-character sha256")
 	}
-	if ResolveEngineID(data) != "copilot" || selectDefaultCopilotSDKInstallSpec(data.Engine).npm == nil {
+	if runEngineID(workflowEngineSettings(data)) != "copilot" || selectDefaultCopilotSDKInstallSpec(data.Engine).npm == nil {
 		return errors.New("engine.copilot-sdk version and sha256 are supported only for npm-backed Copilot SDK drivers")
 	}
 	if data.Checkout.Disabled {

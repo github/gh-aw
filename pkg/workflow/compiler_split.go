@@ -54,7 +54,7 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "repository-only imports"
 	case data.AgentFile != "" || data.Document.AgentImportSpec != "":
 		return "external agent files"
-	case isWorkQueueEnabled(data):
+	case data.EffectiveTools().WorkQueue.Enabled():
 		return "tools.work-queue"
 	case data.Network.AllowedInput:
 		return "network.allowed-input"

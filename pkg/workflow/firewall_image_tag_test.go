@@ -17,7 +17,7 @@ func TestDefaultRuntimeImagePins(t *testing.T) {
 	}
 	for _, image := range images {
 		t.Run(image, func(t *testing.T) {
-			if digest := lookupContainerDigest(image, nil); !awfPinnedImagePattern.MatchString(image + "@" + digest) {
+			if digest := lookupContainerDigest(image); !awfPinnedImagePattern.MatchString(image + "@" + digest) {
 				t.Fatalf("default runtime image %s lacks an immutable digest pin", image)
 			}
 		})

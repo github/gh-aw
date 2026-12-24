@@ -119,7 +119,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) (a
 		Env:   env,
 		Step:  "controls",
 	}
-	if isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.IsWorker() {
 		step.Options = "{ requireAssignment: true }"
 	}
 	return step.Action(), nil

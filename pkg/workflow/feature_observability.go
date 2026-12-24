@@ -299,7 +299,7 @@ func observabilityNetwork(network NetworkPermissions, resolved observability.Res
 
 func resolveOTLPConfig(data *WorkflowData) (model.WorkflowEnv, NetworkPermissions) {
 	resolved := data.Observability
-	defaults := otlpEnvDefaults(data.WorkflowID, data.DisplayName, ResolveEngineID(data), resolved)
+	defaults := otlpEnvDefaults(data.WorkflowID, data.DisplayName, engineConfigID(data.Engine), resolved)
 	if len(defaults) == 0 {
 		return data.Env, data.Network
 	}

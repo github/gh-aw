@@ -1,5 +1,5 @@
 # gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"b21d7659c93d634ea74dada320a0aa3cc5aa8ab88cd8ac4f2b00be786eaa471e","body_hash":"4d94f307d6aac50d66aad5c1818d820ec0935cb40cb20252522b6b5b41d7fabd","strict":true,"agent_id":"codex","agent_model":"copilot/gpt-6-luna","engine_versions":{"codex":"0.178.0"},"agent_image_runner":"windows-latest"}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.30.2","digest":"sha256:0891f0cd50bd24b82581f5035870fe6c8b3762ed29a43de4640491c263bd4b9b","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.30.2@sha256:0891f0cd50bd24b82581f5035870fe6c8b3762ed29a43de4640491c263bd4b9b"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.30.2","digest":"sha256:0e288afc7d6b8cf429bf5a880d5dda9c49d4b75350e4726874ec6942637e7ad9","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.30.2@sha256:0e288afc7d6b8cf429bf5a880d5dda9c49d4b75350e4726874ec6942637e7ad9"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.30.2","digest":"sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.6.0","digest":"sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.4.1","digest":"sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6","pinned_image":"ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"}],"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"],"tools_source":"toolsets-snapshot"},{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.30.3","digest":"sha256:959c36ff5e1fc18d34b09561347cec55eb060c165023e93514735e30c2e2f9f4","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.30.3@sha256:959c36ff5e1fc18d34b09561347cec55eb060c165023e93514735e30c2e2f9f4"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.30.3","digest":"sha256:93c56e52dcba0c3c5f8bbbf8a2d9ed05d6ee2ac6d51ef6cc94bd63dac8fa00f7","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.30.3@sha256:93c56e52dcba0c3c5f8bbbf8a2d9ed05d6ee2ac6d51ef6cc94bd63dac8fa00f7"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.30.3","digest":"sha256:cede217e77296fc97403472c2cb8a9096d506cd58cd656a9be811248289e6599","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.30.3@sha256:cede217e77296fc97403472c2cb8a9096d506cd58cd656a9be811248289e6599"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.6.1","digest":"sha256:148086295489201e68acc86fcf79a0fa5d4f8eb67a5c6c5115878bb8fe70ca40","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.6.1@sha256:148086295489201e68acc86fcf79a0fa5d4f8eb67a5c6c5115878bb8fe70ca40"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.4.1","digest":"sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6","pinned_image":"ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"}],"mcp_servers":[{"name":"github","tools":["get_commit","get_file_contents","get_latest_release","get_me","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"],"tools_source":"toolsets-snapshot"},{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
 # This file was automatically generated by gh-aw. DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -40,10 +40,10 @@
 #   - actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 #
 # Container images used:
-#   - ghcr.io/github/gh-aw-firewall/agent:0.30.2@sha256:0891f0cd50bd24b82581f5035870fe6c8b3762ed29a43de4640491c263bd4b9b
-#   - ghcr.io/github/gh-aw-firewall/api-proxy:0.30.2@sha256:0e288afc7d6b8cf429bf5a880d5dda9c49d4b75350e4726874ec6942637e7ad9
-#   - ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f
-#   - ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630
+#   - ghcr.io/github/gh-aw-firewall/agent:0.30.3@sha256:959c36ff5e1fc18d34b09561347cec55eb060c165023e93514735e30c2e2f9f4
+#   - ghcr.io/github/gh-aw-firewall/api-proxy:0.30.3@sha256:93c56e52dcba0c3c5f8bbbf8a2d9ed05d6ee2ac6d51ef6cc94bd63dac8fa00f7
+#   - ghcr.io/github/gh-aw-firewall/squid:0.30.3@sha256:cede217e77296fc97403472c2cb8a9096d506cd58cd656a9be811248289e6599
+#   - ghcr.io/github/gh-aw-mcpg:v0.6.1@sha256:148086295489201e68acc86fcf79a0fa5d4f8eb67a5c6c5115878bb8fe70ca40
 #   - ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f
 #   - ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6
 
@@ -178,7 +178,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:
@@ -242,7 +242,7 @@ jobs:
           GH_AW_INFO_STAGED: "false"
           GH_AW_INFO_ALLOWED_DOMAINS: "[]"
           GH_AW_INFO_FIREWALL_ENABLED: "true"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_AWMG_VERSION: ""
           GH_AW_INFO_FIREWALL_TYPE: "squid"
           GH_AW_INFO_AGENT_RUNTIME: ""
@@ -680,7 +680,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:
@@ -961,9 +961,11 @@ jobs:
         with:
           github-token: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/checkout_pr_branch.cjs');
+            const { main } = require(path.join(actionsDir, 'checkout_pr_branch.cjs'));
             await main();
       - name: Setup Node.js
         id: wsl_setup_node
@@ -1035,7 +1037,7 @@ jobs:
           $environmentNames = $allowedEnvironmentVariables | Where-Object { $processEnvironment.Contains($_) }
           $wslEnvironment = (($environmentNames | ForEach-Object { $value = [string]$processEnvironment[$_]; if ($pathVariableSet.Contains($_) -or $value -match '^(?:[A-Za-z]:[\\/]|\\\\)') { "$_/p" } else { $_ } }) -join ':')
           if ($wslEnvironment.Length -gt 32767) { throw 'The Windows job environment exceeds the WSL forwarding limit.' }; $env:WSLENV = $wslEnvironment
-          $compressedScript = [System.Convert]::FromBase64String('SkoszlBQUqkOCvXzcw2KD3H1DajVT8/QTSzXLU4tKS3QT0wuyczPK9bPzCsuSczJiU8sT4tPysxLLKrUK85QUigz0DM20DNS0NUtys8vyUktLgYMAA==')
+          $compressedScript = [System.Convert]::FromBase64String('SkoszlBQUqkOCvXzcw2KD3H1DajVT8/QTSzXLU4tKS3QT0wuyczPK9bPzCsuSczJiU8sT4tPysxLLKrUK85QUigz0DM20DNW0NUtys8vyUktLgYMAA==')
           $compressedStream = [System.IO.MemoryStream]::new($compressedScript)
           $decompressor = [System.IO.Compression.DeflateStream]::new($compressedStream, [System.IO.Compression.CompressionMode]::Decompress)
           $reader = [System.IO.StreamReader]::new($decompressor, [System.Text.Encoding]::UTF8)
@@ -1063,7 +1065,9 @@ jobs:
           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
         with:
           script: |
-            const determineAutomaticLockdown = require('${{ runner.temp }}/gh-aw-setup/actions/determine_automatic_lockdown.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const determineAutomaticLockdown = require(path.join(actionsDir, 'determine_automatic_lockdown.cjs'));
             await determineAutomaticLockdown(github, context, core);
       - name: Restore agent config folders from base branch
         if: steps.checkout-pr.outputs.checked_out == 'true'
@@ -1194,7 +1198,7 @@ jobs:
           $environmentNames = $allowedEnvironmentVariables | Where-Object { $processEnvironment.Contains($_) }
           $wslEnvironment = (($environmentNames | ForEach-Object { $value = [string]$processEnvironment[$_]; if ($pathVariableSet.Contains($_) -or $value -match '^(?:[A-Za-z]:[\\/]|\\\\)') { "$_/p" } else { $_ } }) -join ':')
           if ($wslEnvironment.Length -gt 32767) { throw 'The Windows job environment exceeds the WSL forwarding limit.' }; $env:WSLENV = $wslEnvironment
-          $compressedScript = [System.Convert]::FromBase64String('hM+9blNBEIbhW4kiWh/Pzu7O7LqiSUmEIqij2fmxLRIf4+MkIMS9oyDShEippplPj94hy+7i8sOvm6/X11c3t1+uPn3+vd7uVvK0Wvz8cFyLnvfzYVnb/HS4m8VubdZvfrrd38vWl2nZXV5sd3qa9vN6uz/vHsa/dexP/iR3d2vZ+uG8gSnDhB+XnWClDbSeAtQqDMMyGtaWokKujSGctI3MhG7YpWTzQgVKT4qUh5XRx3vkcb86nuYfP1+zjq1JKBuNplGwj6jSGlg1k66lWxlccwUvjNS4uFIvSJmdxfo77PL9YW+vSBRuXkvWpKaeknNnsMYioylqzwi9pwzNECMQMVAxq4cZmKd4m7zX43bzCBNN8AJVdy9KOpxSq+KMHVJ3YCgM0lB6qth5RNMWA4kBgzvl52+nDG9Dh9n8RUju0Ia0MjKmCMxJpUMdnJ2cTVrUsMQ8VKnkLJUop1DHUQUC/0/5e55bVoufHv20ecSpTOnFYxfnQCVysZKheKVeiUlNR+JCPUZkF6mVNYUOoiI2ei4SPIL+DAA=')
+          $compressedScript = [System.Convert]::FromBase64String('hM9NaxRBEMbxrxKC152tfqnq7j15ydEgQc+hqrpqZjDZWWc2iSJ+d1F8gRjI6Tk9/PgLb9PF5ZtvNx+vr69ubj9cvXv/fT9OO37abXZ+OO1Zz/Ny3PZ9eTreLdxv+6KfbL2d73m0bdimy4tx0nWYl/04n6cH+f32ebUnvrvb82jH8wGGBEN6u00ckQ4NmyZyRwuuofaUBRpSSLmoKaIJEGgghJisJQy5JLQEGi168/waeZp3p3X58vU5mxTJMHYVBk2KXkXEK8ferAN2Mous1DGYk2rL0il11uoM4OUVdvv8MPdnpFq3GIqVEhu5tpIh5RI1qlRu0KgjkHas2gmJm1gNIeYaazPC1l4m7/U0Hh5hoCH8gUKuUCk2zLVFCEaVVSu5emkMztizVxMqjEqKIWAtVaS6FVDO8DJ0XLr9FcygCtcsKQb3mIJyA5SSjKx0ro7eQymiSjklRqIUXC0KMnj0/4Rf87Nlt9n6aOvhMQ75X1ExtuJRiYx7TpANqSEV0q4SSqbm4smYEYsGVyHK3KWlzF7E6ccA')
           $compressedStream = [System.IO.MemoryStream]::new($compressedScript)
           $decompressor = [System.IO.Compression.DeflateStream]::new($compressedStream, [System.IO.Compression.CompressionMode]::Decompress)
           $reader = [System.IO.StreamReader]::new($decompressor, [System.Text.Encoding]::UTF8)
@@ -1295,9 +1299,11 @@ jobs:
           GH_AW_SAFE_OUTPUTS_CONFIG: "{\"create_issue\":{\"labels\":[\"automation\",\"ai-generated\"],\"max\":1,\"max_issue_artifact_size\":1048576,\"max_issue_artifacts\":10,\"title_prefix\":\"[windows] \"},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/create_files.cjs');
+            const { main } = require(path.join(actionsDir, 'create_files.cjs'));
             await main();
       - name: Generate Safe Outputs Tools
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -1433,9 +1439,11 @@ jobs:
             }
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/generate_safe_outputs_tools.cjs');
+            const { main } = require(path.join(actionsDir, 'generate_safe_outputs_tools.cjs'));
             await main();
       - name: Start MCP Gateway
         id: start-mcp-gateway
@@ -1470,7 +1478,7 @@ jobs:
           $environmentNames = $allowedEnvironmentVariables | Where-Object { $processEnvironment.Contains($_) }
           $wslEnvironment = (($environmentNames | ForEach-Object { $value = [string]$processEnvironment[$_]; if ($pathVariableSet.Contains($_) -or $value -match '^(?:[A-Za-z]:[\\/]|\\\\)') { "$_/p" } else { $_ } }) -join ':')
           if ($wslEnvironment.Length -gt 32767) { throw 'The Windows job environment exceeds the WSL forwarding limit.' }; $env:WSLENV = $wslEnvironment
-          $compressedScript = [System.Convert]::FromBase64String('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')
+          $compressedScript = [System.Convert]::FromBase64String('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')
           $compressedStream = [System.IO.MemoryStream]::new($compressedScript)
           $decompressor = [System.IO.Compression.DeflateStream]::new($compressedStream, [System.IO.Compression.CompressionMode]::Decompress)
           $reader = [System.IO.StreamReader]::new($decompressor, [System.Text.Encoding]::UTF8)
@@ -1501,9 +1509,11 @@ jobs:
           MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/mount_mcp_as_cli.cjs');
+            const { main } = require(path.join(actionsDir, 'mount_mcp_as_cli.cjs'));
             await main();
       - name: Record checkouts for threat detection
         id: capture_checkout_state
@@ -1516,7 +1526,9 @@ jobs:
           GH_AW_CHECKOUT_STATE_COUNT: "1"
         with:
           script: |
-            const { capture } = require('${{ runner.temp }}/gh-aw-setup/actions/checkout_state.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { capture } = require(path.join(actionsDir, 'checkout_state.cjs'));
             core.setOutput('state', capture());
       - name: Clean credentials
         shell: pwsh
@@ -1596,9 +1608,11 @@ jobs:
         with:
           github-token: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { fetchAndLogRateLimit } = require('${{ runner.temp }}/gh-aw-setup/actions/github_rate_limit_logger.cjs');
+            const { fetchAndLogRateLimit } = require(path.join(actionsDir, 'github_rate_limit_logger.cjs'));
             await fetchAndLogRateLimit(github, 'agent_start', true);
       - name: Install trusted system prompt skills
         id: install-system-prompt-skills
@@ -1686,7 +1700,7 @@ jobs:
           $environmentNames = $allowedEnvironmentVariables | Where-Object { $processEnvironment.Contains($_) }
           $wslEnvironment = (($environmentNames | ForEach-Object { $value = [string]$processEnvironment[$_]; if ($pathVariableSet.Contains($_) -or $value -match '^(?:[A-Za-z]:[\\/]|\\\\)') { "$_/p" } else { $_ } }) -join ':')
           if ($wslEnvironment.Length -gt 32767) { throw 'The Windows job environment exceeds the WSL forwarding limit.' }; $env:WSLENV = $wslEnvironment
-          $compressedScript = [System.Convert]::FromBase64String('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')
+          $compressedScript = [System.Convert]::FromBase64String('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')
           $compressedStream = [System.IO.MemoryStream]::new($compressedScript)
           $decompressor = [System.IO.Compression.DeflateStream]::new($compressedStream, [System.IO.Compression.CompressionMode]::Decompress)
           $reader = [System.IO.StreamReader]::new($decompressor, [System.Text.Encoding]::UTF8)
@@ -1752,9 +1766,11 @@ jobs:
         with:
           github-token: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { fetchAndLogRateLimit } = require('${{ runner.temp }}/gh-aw-setup/actions/github_rate_limit_logger.cjs');
+            const { fetchAndLogRateLimit } = require(path.join(actionsDir, 'github_rate_limit_logger.cjs'));
             await fetchAndLogRateLimit(github, 'agent_end', true);
       - name: Detect agent errors
         id: detect-agent-errors
@@ -1767,9 +1783,11 @@ jobs:
           GH_AW_ENGINE_INTERNAL_LOGS_DIR: ${{ runner.temp }}/gh-aw/mcp-config/logs
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/detect_agent_errors.cjs');
+            const { main } = require(path.join(actionsDir, 'detect_agent_errors.cjs'));
             await main();
       - name: Configure Git credentials after agent execution
         env:
@@ -1862,9 +1880,11 @@ jobs:
           SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/redact_secrets.cjs');
+            const { main } = require(path.join(actionsDir, 'redact_secrets.cjs'));
             await main();
       - name: Validate recovery envelopes for staging uploads
         id: validate_recovery_envelopes
@@ -1878,7 +1898,9 @@ jobs:
           GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[]"
         with:
           script: |
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/validate_recovery_envelopes.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { main } = require(path.join(actionsDir, 'validate_recovery_envelopes.cjs'));
             main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
       - name: Append agent step summary
         if: always() && steps.redact_secrets.outcome == 'success'
@@ -1965,9 +1987,11 @@ jobs:
           GH_AW_COMMANDS: "[\"windows\"]"
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/collect_ndjson_output.cjs');
+            const { main } = require(path.join(actionsDir, 'collect_ndjson_output.cjs'));
             await main();
       - name: Parse agent logs for step summary
         if: always()
@@ -1977,9 +2001,11 @@ jobs:
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/parse_codex_log.cjs');
+            const { main } = require(path.join(actionsDir, 'parse_codex_log.cjs'));
             await main();
       - name: Parse MCP Gateway logs for step summary
         id: parse-mcp-gateway
@@ -1987,9 +2013,11 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/parse_mcp_gateway_log.cjs');
+            const { main } = require(path.join(actionsDir, 'parse_mcp_gateway_log.cjs'));
             await main();
       - name: Print firewall logs
         if: always()
@@ -2037,9 +2065,11 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/parse_token_usage.cjs');
+            const { main } = require(path.join(actionsDir, 'parse_token_usage.cjs'));
             await main();
       - name: Print AWF reflect summary
         id: awf_reflect_summary
@@ -2048,18 +2078,22 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/awf_reflect_summary.cjs');
+            const { main } = require(path.join(actionsDir, 'awf_reflect_summary.cjs'));
             await main();
       - name: Generate observability summary
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw-setup/actions/setup_globals.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/generate_observability_summary.cjs');
+            const { main } = require(path.join(actionsDir, 'generate_observability_summary.cjs'));
             await main(core);
       - name: Write agent output placeholder if missing
         if: always()
@@ -2150,7 +2184,9 @@ jobs:
           GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt\",\"${{ runner.temp }}/gh-aw/agent_execution.json\",\"${{ runner.temp }}/gh-aw/agent_execution_exit_code.txt\",\"${{ runner.temp }}/gh-aw/agent-session.jsonl\",\"${{ runner.temp }}/gh-aw/agent-errors.jsonl\",\"${{ runner.temp }}/gh-aw/aw-prompts/user.txt\",\"${{ runner.temp }}/gh-aw/aw-prompts/system.txt\",\"${{ runner.temp }}/gh-aw/skill_inventory.json\",\"${{ runner.temp }}/gh-aw/mcp-config/logs/\",\"${{ runner.temp }}/gh-aw/redacted-urls.log\",\"${{ runner.temp }}/gh-aw/mcp-logs/\",\"${{ runner.temp }}/gh-aw/agent_usage.json\",\"${{ runner.temp }}/gh-aw/agent/model-resolution.json\",\"${{ runner.temp }}/gh-aw/agent-stdio.log\",\"${{ runner.temp }}/gh-aw/agent/harness_retry.json\",\"${{ runner.temp }}/gh-aw/pre-agent-audit.txt\",\"${{ runner.temp }}/gh-aw/github_rate_limits.jsonl\",\"${{ runner.temp }}/gh-aw/otel.jsonl\",\"${{ runner.temp }}/gh-aw/otlp-export-errors.jsonl\",\"${{ runner.temp }}/gh-aw/safeoutputs.jsonl\",\"${{ runner.temp }}/gh-aw/agent_output.json\",\"${{ runner.temp }}/gh-aw\",\"${{ runner.temp }}/gh-aw\",\"${{ runner.temp }}/gh-aw/awf-config.json\",\"${{ runner.temp }}/gh-aw/awf-resolved-config.json\",\"${{ runner.temp }}/gh-aw/sandbox/firewall/logs/\",\"${{ runner.temp }}/gh-aw/sandbox/firewall/audit/\"]"
         with:
           script: |
-            const { main } = require('${{ runner.temp }}/gh-aw-setup/actions/validate_recovery_envelopes.cjs');
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');
+            const { main } = require(path.join(actionsDir, 'validate_recovery_envelopes.cjs'));
             main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
       # Small dedicated copy of the agent output so safe-output processing
       # survives a failed or timed-out upload of the larger agent artifact
@@ -2279,7 +2315,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:
@@ -2758,7 +2794,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:
@@ -2862,7 +2898,7 @@ jobs:
           rm -rf /tmp/gh-aw/sandbox/firewall/audit
           rm -rf /tmp/gh-aw/sandbox/firewall-audit-logs
       - name: Download container images
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.30.2@sha256:0891f0cd50bd24b82581f5035870fe6c8b3762ed29a43de4640491c263bd4b9b ghcr.io/github/gh-aw-firewall/api-proxy:0.30.2@sha256:0e288afc7d6b8cf429bf5a880d5dda9c49d4b75350e4726874ec6942637e7ad9 ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.30.3@sha256:959c36ff5e1fc18d34b09561347cec55eb060c165023e93514735e30c2e2f9f4 ghcr.io/github/gh-aw-firewall/api-proxy:0.30.3@sha256:93c56e52dcba0c3c5f8bbbf8a2d9ed05d6ee2ac6d51ef6cc94bd63dac8fa00f7 ghcr.io/github/gh-aw-firewall/squid:0.30.3@sha256:cede217e77296fc97403472c2cb8a9096d506cd58cd656a9be811248289e6599
       - name: Check if detection needed
         id: detection_guard
         if: always() && steps.setup.outcome == 'success'
@@ -2892,7 +2928,7 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
       - name: Install AWF binary
         id: detection_awf_install
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.2 --rootless
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.3 --rootless
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -3001,7 +3037,7 @@ jobs:
             echo "No component admission allowance; retaining existing budget policy (value withheld)."
           fi
           unset GH_AW_ADMISSION_RESULT GH_AW_ADMISSION_MAX_AI_CREDITS
-          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.30.2/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"172.30.0.1\",\"api.github.com\",\"github.com\",\"host.docker.internal\"]},\"filesystem\":{\"allowWrite\":[\"${RUNNER_TEMP}/gh-aw/threat-detection-candidate\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"hostedWeb\":{\"codex\":{\"enabled\":false}},\"maxRuns\":500,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"maxCacheMisses\":5,\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"medium\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.30.2,squid=sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f,agent=sha256:0891f0cd50bd24b82581f5035870fe6c8b3762ed29a43de4640491c263bd4b9b,agent-act=sha256:157b853195f79882acb5146a057a47355355a7ac11df64aed044bc32bcf2983c,api-proxy=sha256:0e288afc7d6b8cf429bf5a880d5dda9c49d4b75350e4726874ec6942637e7ad9,cli-proxy=sha256:25192f7dc764dbefd38d8821207b00914296fae9cc753f61dae48b0e40050825\",\"agentTimeout\":10},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.30.3/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"172.30.0.1\",\"api.github.com\",\"github.com\",\"host.docker.internal\"]},\"filesystem\":{\"allowWrite\":[\"${RUNNER_TEMP}/gh-aw/threat-detection-candidate\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"hostedWeb\":{\"codex\":{\"enabled\":false}},\"maxRuns\":500,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"maxCacheMisses\":5,\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"medium\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.30.3,squid=sha256:cede217e77296fc97403472c2cb8a9096d506cd58cd656a9be811248289e6599,agent=sha256:959c36ff5e1fc18d34b09561347cec55eb060c165023e93514735e30c2e2f9f4,agent-act=sha256:279c15bc26d8535915f4ace83ccc4c7b000c4d619d9e99641facc64d2dd14b33,api-proxy=sha256:93c56e52dcba0c3c5f8bbbf8a2d9ed05d6ee2ac6d51ef6cc94bd63dac8fa00f7,cli-proxy=sha256:fdb30c4b6df98035f84465372d4da63e0830781b5ba53fbad79b5e82971e5917\",\"agentTimeout\":10},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
           cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json
           export GH_AW_MODELS_JSON_PATH="/tmp/gh-aw/models.json"
           GH_AW_DOCKER_HOST=""
@@ -3172,7 +3208,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:
@@ -3347,7 +3383,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:
@@ -3411,7 +3447,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:
@@ -3540,7 +3576,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Windows Runner Integration Test"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/windows.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "0.178.0"
-          GH_AW_INFO_AWF_VERSION: "v0.30.2"
+          GH_AW_INFO_AWF_VERSION: "v0.30.3"
           GH_AW_INFO_ENGINE_ID: "codex"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
         with:

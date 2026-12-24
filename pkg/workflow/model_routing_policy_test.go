@@ -139,7 +139,7 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyMatrix(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", tc.allowed, tc.blocked, tc.candidates)
-			require.True(t, apiProxySupportsRoutingCandidateModels(data))
+			require.True(t, apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil))
 			proxy := buildRoutedAPIProxyConfig(t, tc.engine, data)
 			require.Equal(t, anySlice(tc.wantAllowed), proxy["allowedModels"], "allowedModels")
 			require.Equal(t, anySlice(tc.wantDisallowed), proxy["disallowedModels"], "disallowedModels")
@@ -198,7 +198,7 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.ErrorContains(t, err, want)
 			require.ErrorContains(t, err, "the "+tc.engine+" engine uses its model family")
-			require.ErrorContains(t, validateModelRouting(data, tc.engine), want)
+			require.ErrorContains(t, validateModelRoutingWithCache(workflowEngineSettings(data), tc.engine, nil), want)
 		})
 	}
 	for _, tc := range []struct {
@@ -216,13 +216,13 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", tc.allowed, tc.blocked, nil)
 			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
-			require.NoError(t, validateModelRouting(data, tc.engine))
+			require.NoError(t, validateModelRoutingWithCache(workflowEngineSettings(data), tc.engine, nil))
 		})
 	}
 	t.Run("default family claude family partly blocked", func(t *testing.T) {
 		data := routedPolicyWorkflowData("claude", "", nil, []string{"claude-opus-*"}, nil)
 		proxy := buildRoutedAPIProxyConfig(t, "claude", data)
-		require.NoError(t, validateModelRouting(data, "claude"))
+		require.NoError(t, validateModelRoutingWithCache(workflowEngineSettings(data), "claude", nil))
 		require.Equal(t, []any{"claude-opus-*"}, proxy["disallowedModels"])
 		require.Equal(t, []any{"github-copilot/claude-*"}, proxy["routing"].(map[string]any)["candidateModels"])
 		require.False(t, awfTestPolicyPermits(proxy, "copilot", "github-copilot/claude-opus-4"))
@@ -239,7 +239,7 @@ func TestBuildAWFConfigJSON_ModelRoutingBeforeCandidateModels(t *testing.T) {
 	t.Run("allow list is the candidates narrowed by policy", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "v0.28.31", []string{"gpt-5.6-sol", "gpt-5.4-mini"}, []string{"gpt-5.4-mini"},
 			[]string{"gpt-5.6-sol", "gpt-5.4-mini", "gpt-5.6-luna"})
-		require.False(t, apiProxySupportsRoutingCandidateModels(data))
+		require.False(t, apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil))
 		proxy := buildRoutedAPIProxyConfig(t, "copilot", data)
 		require.Equal(t, []any{"github-copilot/gpt-5.6-sol"}, proxy["allowedModels"])
 		require.Equal(t, []any{"gpt-5.4-mini"}, proxy["disallowedModels"])
@@ -256,7 +256,7 @@ func TestBuildAWFConfigJSON_ModelRoutingBeforeCandidateModels(t *testing.T) {
 func TestWarnRoutedModelPolicy(t *testing.T) {
 	warn := func(data *WorkflowData) (string, int) {
 		compiler := &Compiler{}
-		stderr := testutil.CaptureStderr(t, func() { compiler.warnRoutedSubAgentModels(data) })
+		stderr := testutil.CaptureStderr(t, func() { warnRoutedSubAgentModels(compiler.report.Warning, compiler.actionCache, data) })
 		return stderr, compiler.BatchReport().WarningCount
 	}
 
@@ -323,7 +323,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				data := routedPolicyWorkflowData(tc.engine, "", nil, nil, nil)
 				data.Engine.LLMProvider = tc.provider
-				require.True(t, apiProxySupportsRoutingEndpoints(data))
+				require.True(t, apiProxySupportsRoutingEndpointsWithCache(workflowEngineSettings(data), nil))
 				routing := buildRoutedAPIProxyConfig(t, tc.engine, data)["routing"].(map[string]any)
 				require.Equal(t, anySlice(tc.want), routing["endpoints"])
 			})
@@ -371,7 +371,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 		for _, engine := range []string{"copilot", "claude", "codex", "pi"} {
 			t.Run(engine, func(t *testing.T) {
 				data := routedPolicyWorkflowData(engine, "v0.29.20", nil, nil, nil)
-				require.False(t, apiProxySupportsRoutingEndpoints(data))
+				require.False(t, apiProxySupportsRoutingEndpointsWithCache(workflowEngineSettings(data), nil))
 				routing := buildRoutedAPIProxyConfig(t, engine, data)["routing"].(map[string]any)
 				require.NotContains(t, routing, "endpoints")
 			})
@@ -394,7 +394,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				data := routedPolicyWorkflowData("codex", tc.firewallVersion, nil, nil, []string{"gpt-5.6-luna"})
 				setRoutingCandidateModelsProxyImage(data, tc.imageTag)
-				require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpoints(data))
+				require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpointsWithCache(workflowEngineSettings(data), nil))
 				routing := buildRoutedAPIProxyConfig(t, "codex", data)["routing"].(map[string]any)
 				if tc.wantEndpoints {
 					require.Equal(t, []any{"/responses"}, routing["endpoints"])
@@ -418,7 +418,7 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 	} {
 		t.Run(tc.engine, func(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", nil, nil, nil)
-			require.True(t, apiProxySupportsRoutingEfforts(data))
+			require.True(t, apiProxySupportsRoutingEffortsWithCache(workflowEngineSettings(data), nil))
 			routing := buildRoutedAPIProxyConfig(t, tc.engine, data)["routing"].(map[string]any)
 			require.Equal(t, anySlice(tc.want), routing["supportedEfforts"])
 			require.NotContains(t, routing, "allowNoEffort", "drivers permit effort-free models by default")
@@ -439,7 +439,7 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := routedPolicyWorkflowData("claude", tc.version, nil, nil, []string{"claude-sonnet-5"})
 			setRoutingCandidateModelsProxyImage(data, tc.imageTag)
-			require.Equal(t, tc.want, apiProxySupportsRoutingEfforts(data))
+			require.Equal(t, tc.want, apiProxySupportsRoutingEffortsWithCache(workflowEngineSettings(data), nil))
 			routing := buildRoutedAPIProxyConfig(t, "claude", data)["routing"].(map[string]any)
 			if tc.want {
 				require.Equal(t, anySlice([]string{"low", "medium", "high", "xhigh", "max"}), routing["supportedEfforts"])
@@ -468,7 +468,7 @@ func TestBuildAWFConfigJSON_ModelRoutingSupportedEfforts(t *testing.T) {
 	})
 
 	require.Nil(t, modelRoutingEngineSupportedEffortsForWorkflow("custom", nil))
-	require.False(t, apiProxySupportsRoutingEfforts(nil))
+	require.False(t, apiProxySupportsRoutingEffortsWithCache(nil, nil))
 }
 
 // TestBundledModelRoutingEnginesMatchSetupAction verifies that the setup action ships an
@@ -551,7 +551,7 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 		if declarative == "aider" || declarative == "crush" || declarative == "deepseek-harness" || declarative == "opencode" {
 			want = "requires an explicit router model"
 		}
-		require.ErrorContains(t, validateModelRouting(routed, declarative), want, "tier selector alone must not enable task routing")
+		require.ErrorContains(t, validateModelRoutingWithCache(workflowEngineSettings(routed), declarative, nil), want, "tier selector alone must not enable task routing")
 		defaults := &WorkflowData{
 			Engine:  &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
 			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
@@ -601,10 +601,11 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 		{name: "routed latest firewall with 0.29.22 proxy", data: routedLatestFirewall},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.wantFallback, apiProxySupportsRoutingFallback(tc.data), "fallback")
-			require.Equal(t, tc.wantSelector, apiProxySupportsModelSelector(tc.data), "selector")
-			require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpoints(tc.data), "endpoints")
-			require.Equal(t, tc.wantEfforts, apiProxySupportsRoutingEfforts(tc.data), "efforts")
+			run := workflowEngineSettings(tc.data)
+			require.Equal(t, tc.wantFallback, apiProxySupportsRoutingFallback(run), "fallback")
+			require.Equal(t, tc.wantSelector, apiProxySupportsModelSelector(run), "selector")
+			require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpointsWithCache(run, nil), "endpoints")
+			require.Equal(t, tc.wantEfforts, apiProxySupportsRoutingEffortsWithCache(run, nil), "efforts")
 		})
 	}
 }

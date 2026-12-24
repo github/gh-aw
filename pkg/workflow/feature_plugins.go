@@ -90,7 +90,6 @@ func (engines engineBinding) resolveFrontmatterPluginRefs(ctx context.Context, l
 	return plugins.Config{References: refs}, nil
 }
 
-func isPluginsEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isPluginsEnabled(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Plugins().Enabled()
 }

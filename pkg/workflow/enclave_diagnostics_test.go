@@ -96,7 +96,7 @@ func TestEnclaveDiagnosticsWrapperHelperReleaseBoundary(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 180)
 			data.Sandbox.Agent.Version = tc.version
 			data.Network.Firewall.Version = tc.version
-			steps := generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data))
+			steps := generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)), NewMainEngineRun(data))
 			step := awfInstallationText(steps)
 			assert.Equal(t, tc.helper, strings.Contains(step, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, step, "--rootless")
@@ -174,7 +174,7 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 		assert.NotContains(t, rewritten, "retention-days: 1\n")
 	}
 	data.Sandbox.Agent.EnclaveDebugPublic = nil
-	assert.False(t, enclaveDiagnosticsEnabled(data))
+	assert.False(t, enclaveDiagnosticsEnabled(data.Sandbox.Agent))
 }
 
 func TestEnclaveDiagnosticsBootstrapDoesNotPassNodeCodeToRoot(t *testing.T) {

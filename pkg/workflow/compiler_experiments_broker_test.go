@@ -154,7 +154,7 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 				assert.NotContains(t, generated, "GH_AW_EXPERIMENTS_BROKER_URL")
 				assert.NotContains(t, extractJobSection(generated, "conclusion"), "/tmp/gh-aw/usage/activity/experiment-results.json")
 				if tc.storage == "broker" {
-					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Triggers.RunGating.Admission, tc.dryRun, usesTokenBrokerSafeOutputs(data))
+					assert.NotContains(t, activation.Permissions, "id-token", "admission=%v dryRun=%v safeOutputBroker=%v", data.Triggers.RunGating.Admission, tc.dryRun, usesTokenBrokerSafeOutputs(data.SafeOutputs))
 				}
 			}
 			if tc.storage == "broker" {

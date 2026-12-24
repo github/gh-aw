@@ -53,7 +53,7 @@ func TestPiDurablePlanUsesNativeSessionsWithoutExtraDependencies(t *testing.T) {
 			Network:    NetworkPermissions{Firewall: &FirewallConfig{Enabled: false}},
 			Sandbox:    cfg,
 		}
-		require.False(t, isFirewallDisabledBySandboxAgent(data))
+		require.False(t, data.Sandbox.AgentDisabled())
 		require.False(t, workflowFirewallEnabled(data))
 		plan, err := NewPiEngine().GetDurableExecutionPlan(data, "")
 		require.NoError(t, err)

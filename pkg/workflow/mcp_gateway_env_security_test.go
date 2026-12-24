@@ -39,7 +39,7 @@ func TestMCPGatewayCustomEnvValuesStayOutOfRunScript(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{Env: gatewayEnv},
 		port:          8080,
 		domain:        "localhost",
@@ -140,7 +140,7 @@ func TestMCPGatewayCustomEnvCommandContract(t *testing.T) {
 
 	command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 		engine:                NewCopilotEngine(),
-		run:                   engineSettings(workflowData),
+		run:                   workflowEngineSettings(workflowData),
 		gatewayConfig:         gatewayConfig,
 		customGatewayEnvNames: sanitizedGatewayEnvNames(gatewayConfig.Env),
 	})
@@ -192,7 +192,7 @@ func TestMCPGatewayDockerCommandUsesPinnedImage(t *testing.T) {
 				gatewayConfig: config,
 			})
 			image := tt.image + ":" + tt.version
-			expected := resolveContainerImageWithPins(image, data, pins)
+			expected := resolveContainerImageWithPins(image, pins.settings(data), pins)
 			assert.Contains(t, command, " "+expected)
 			if tt.expected != "" {
 				assert.Equal(t, tt.expected, expected)
@@ -272,7 +272,7 @@ func TestMCPGatewayConfiguredAgentIDPassedViaStepEnv(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{AgentID: configuredAgentID},
 		port:          8080,
 		domain:        "localhost",

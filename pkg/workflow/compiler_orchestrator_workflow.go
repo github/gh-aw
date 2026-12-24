@@ -442,6 +442,7 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 
 // validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.
 func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data *WorkflowData) error {
+	run := workflowEngineSettings(data)
 	if err := c.validateWorkflowModelAliasMap(ctx.cleanPath, ctx.engineSetup); err != nil {
 		return err
 	}
@@ -450,15 +451,15 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data 
 	c.warnCopilotIntegrationModelAvailability(data, ctx.cleanPath)
 	c.warnClaudeCopilotSettingsOverride(data, ctx.cleanPath)
 	c.warnUnknownConfiguredModels(data, ctx.cleanPath)
-	c.warnRoutedSubAgentModels(data)
-	if err := validateModelRoutingWithCache(data, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
+	warnRoutedSubAgentModels(c.report.Warning, c.actionCache, data)
+	if err := validateModelRoutingWithCache(run, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return formatEngineSetupError(ctx, err)
 	}
 	// Diagnose unsupported providers before checking their inferred API targets.
-	if err := validateDeclarativeModelRoutingTarget(data, ctx.envValues); err != nil {
+	if err := validateDeclarativeModelRoutingTarget(run, ctx.envValues); err != nil {
 		return formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	if err := validateSubagentRoutingEnv(data, ctx.envValues); err != nil {
+	if err := validateSubagentRoutingEnv(run, ctx.envValues); err != nil {
 		return formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, data, ctx.engineSetup.engines); err != nil {
@@ -502,13 +503,13 @@ func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData
 		func() error { return validatePlaywrightMode(workflowData.Tools) },
 		func() error { return validateLSPSupport(workflowData) },
 		func() error { return validateEngineHarnessScript(workflowData.Engine) },
-		func() error { return validateEngineFallbackModelsWithPins(workflowData, pins) },
+		func() error { return validateEngineFallbackModelsWithPins(pins.settings(workflowData), pins) },
 		func() error { return validateEngineDriver(workflowData.Engine) },
 		func() error { return validateEngineMCPSessionTimeout(workflowData.Engine) },
 		func() error { return validateEngineMCPToolTimeout(workflowData.Engine) },
-		func() error { return validateCopilotSDKEngineArgs(workflowData) },
+		func() error { return validateCopilotSDKEngineArgs(workflowEngineSettings(workflowData)) },
 		func() error { return validateCopilotSDKPin(workflowData) },
-		func() error { return validateCopilotSDKModelCatalog(workflowData) },
+		func() error { return validateCopilotSDKModelCatalog(workflowData.Engine) },
 		func() error { return validatePiSubagents(workflowData) },
 	}
 	for _, check := range checks {
@@ -544,7 +545,7 @@ func (c *resolver) validateWorkflowToolConfigurations(ctx *workflowBuildContext,
 	}
 	emitGitHubLockdownGuardPolicyWarning(c, data.Tools, ctx.cleanPath)
 	emitMinIntegrityNoneBashWarning(c, data.Tools, ctx.cleanPath)
-	if err := validateIntegrityReactions(data.Tools, data.DisplayName, data, data.Sandbox.MCP); err != nil {
+	if err := validateIntegrityReactions(data.Tools, data.DisplayName, data.WorkflowPolicy.Features, data.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	return nil
@@ -592,7 +593,7 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext, sourc
 	if err := validateRouterModelValuePlacement(candidate); err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := validateModelRoutingRuntimeCompatibility(candidate); err != nil {
+	if err := validateModelRoutingRuntimeCompatibility(workflowEngineSettings(candidate)); err != nil {
 		return nil, formatEngineSetupError(ctx, err)
 	}
 	if err := c.validateConnectorAzureBoundary(candidate); err != nil {
@@ -605,7 +606,7 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext, sourc
 	if err := c.validateConnectorInferenceConsumers(data); err != nil {
 		return nil, formatEngineSetupError(ctx, err)
 	}
-	if err := validateSubagentModelRouting(data, ctx.engineSetup.agenticEngine.GetID()); err != nil {
+	if err := validateSubagentModelRouting(workflowEngineSettings(data), ctx.engineSetup.agenticEngine.GetID()); err != nil {
 		return nil, formatEngineSetupError(ctx, err)
 	}
 	return data, nil

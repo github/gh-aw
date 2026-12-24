@@ -52,7 +52,6 @@ func claudeDetectionSettings(workflowData *EngineRun) string {
 }
 
 // claudeUsesCopilotInference reports whether Claude Code runs on GitHub Copilot inference.
-func claudeUsesCopilotInference(input engineInput) bool {
-	workflowData := engineSettings(input)
+func claudeUsesCopilotInference(workflowData *EngineRun) bool {
 	return NewClaudeEngine().ResolveLLMProvider(workflowData) == LLMProviderGitHub
 }

@@ -120,7 +120,7 @@ func (h headerInputs) generateLockMetadataHeader(yaml *strings.Builder, data *Wo
 			agentInfo.AgentModel = data.Model
 		}
 		if agentInfo.AgentID == "copilot" {
-			agentInfo.EngineBaseURLCustomized = isCopilotCustomConfig(data)
+			agentInfo.EngineBaseURLCustomized = isCopilotCustomConfig(workflowEngineSettings(data))
 		}
 		// Detection agent info: only if threat detection has its own engine config
 		if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.EngineConfig != nil {
@@ -154,7 +154,7 @@ func generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory
 	manifest := lockmanifest.New(inventory.secrets, inventory.actions, inventory.resolutionFailures, inventory.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
 	manifest.DynamicSecretReferences = lockmanifest.NormalizeDynamicSecretReferences(inventory.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data.Connectors)
-	if isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.IsWorker() {
 		manifest.WorkQueue = &lockmanifest.WorkQueue{Worker: true}
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions

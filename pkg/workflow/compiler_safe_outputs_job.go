@@ -31,7 +31,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 
 	permissions, threatDetectionEnabled := safeOutputsJobPermissions(data)
 	if workQueueProjectsIssues(data, c.settings.trialMode) && workQueueRequiresAssignment(data) &&
-		!usesTokenBrokerSafeOutputs(data) &&
+		!usesTokenBrokerSafeOutputs(data.SafeOutputs) &&
 		(data.SafeOutputs.GitHubApp == nil || data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey()) {
 		// Without a mandatory App token, the projector can fall back to GITHUB_TOKEN.
 		permissions.Set(PermissionIssues, PermissionWrite)
@@ -183,7 +183,7 @@ func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArt
 	// Add artifact download steps after setup.
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
 	steps := buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		steps = append(steps, c.buildWorkQueueSafeOutputDownloadSteps(data, agentArtifactPrefix)...)
 	}
 
@@ -266,7 +266,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	}
 	safeOutputStepNames := opts.safeOutputStepNames
 	permissions := opts.permissions
-	if usesTokenBrokerTasks(data) || usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs) || usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	threatDetectionEnabled := opts.threatDetectionEnabled
@@ -295,7 +295,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
 	job.Environment = resolveSafeOutputsEnvironment(data)
 	job.Permissions = permissions
-	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data)
+	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data.SafeOutputs)
 	job.Concurrency = concurrency
 	job.Env = jobEnv
 	job.Outputs = outputs

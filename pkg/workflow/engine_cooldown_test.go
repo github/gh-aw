@@ -66,7 +66,7 @@ func TestEngineCooldownParsingAndValidation(t *testing.T) {
 		if config != nil {
 			assert.Nil(t, config.Cooldown)
 		}
-		assert.Equal(t, 3, resolveEngineCooldownDays(&WorkflowData{Engine: config}))
+		assert.Equal(t, 3, resolveEngineCooldownDays(workflowEngineSettings(&WorkflowData{Engine: config})))
 	}
 }
 

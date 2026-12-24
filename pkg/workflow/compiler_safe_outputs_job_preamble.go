@@ -13,7 +13,7 @@ import (
 // checkout and safe-output handler steps. It also mutates outputs to track minting failures.
 func (c *compilation) buildPreambleTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, outputs map[string]string) []actions.Step {
 	var preambleTokenSteps []actions.Step
-	if usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		preambleTokenSteps = append(preambleTokenSteps, c.jobRefs().buildGitHubBrokerTokenStep("safe-outputs-app-token")...)
 	}
 	if data.SafeOutputs.GitHubApp != nil {
@@ -73,11 +73,12 @@ func (c *compilation) buildPreambleTokenSteps(appTokens *appTokenOrigins, data *
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
 func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, job *Job, agentArtifactPrefix string) {
+	run := workflowEngineSettings(data)
 	hasMasks := false
 	isStaged := c.settings.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
 	if !isStaged || hasMergeDecisions {
-		claimArtifacts := isWorkQueueWorker(data)
+		claimArtifacts := data.EffectiveTools().WorkQueue.IsWorker()
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
 			sources := job.stepsForInspection()
@@ -88,10 +89,10 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		job.steps.Append(generatedSteps(buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)))
 	}
 	var cleanup []actions.Step
-	if usesTokenBrokerSafeOutputs(data) {
-		cleanup = c.jobRefs().buildBrokerInvalidationStep(data)
+	if usesTokenBrokerSafeOutputs(data.SafeOutputs) {
+		cleanup = c.jobRefs().buildBrokerInvalidationStep(run)
 	} else {
-		cleanup = c.jobRefs().buildTokenBrokerInvalidationStep(data)
+		cleanup = c.jobRefs().buildTokenBrokerInvalidationStep(run)
 	}
 	job.steps.Append(generatedSteps(cleanup))
 	if c.settings.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {

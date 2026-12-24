@@ -43,18 +43,16 @@ func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionP
 	return result, nil
 }
 
-func durableWorkflowID(input engineInput) string {
-	data := engineSettings(input)
-	id := data.WorkflowID()
+func durableWorkflowID(id, name string) string {
 	if id == "" {
-		id = data.Name()
+		id = name
 	}
 	return strings.ReplaceAll(stringutil.SanitizeForFilename(id), ".", "-")
 }
 
 func durableCheckpointName(data *EngineRun) string {
 	// Preserve the checkpoint path contract used by imported native engines.
-	return "pi-durable-" + durableWorkflowID(data) + ".json"
+	return "pi-durable-" + durableWorkflowID(data.WorkflowID(), data.Name()) + ".json"
 }
 
 func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins actionPinServices) error {
@@ -76,7 +74,7 @@ func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins acti
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
+	engine, err := engines.getAgenticEngine(engineConfigID(data.Engine))
 	if err != nil {
 		return err
 	}
@@ -85,7 +83,7 @@ func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins acti
 		return err
 	}
 	if _, builtin := engine.(actionPinDurableEngine); builtin {
-		return validateSessionDurable(engine.GetID(), data)
+		return validateSessionDurable(engine.GetID(), workflowEngineSettings(data))
 	}
 	// Registered engines own their validation through the public plan hook.
 	_, err = validatedDurablePlan(engine, data, pins)
@@ -125,8 +123,7 @@ func validateDurableFiles(files []string) error {
 	return nil
 }
 
-func durableExecutionEnv(input engineInput) (map[string]string, error) {
-	data := engineSettings(input)
+func durableExecutionEnv(data *EngineRun) (map[string]string, error) {
 	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}

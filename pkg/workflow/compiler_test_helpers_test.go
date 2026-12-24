@@ -56,9 +56,9 @@ func (c *compilation) testInterpolationStep(engines engineBinding, out *strings.
 	}
 }
 
-func generatePlaceholderSubstitutionStep(out *strings.Builder, mappings []*ExpressionMapping, _ string, data *WorkflowData) {
+func generatePlaceholderSubstitutionStep(out *strings.Builder, mappings []*ExpressionMapping, _ string, document *WorkflowDocument) {
 	if len(mappings) != 0 {
-		writePromptTestStep(out, placeholderStep(getCachedActionPinWithPins("actions/github-script", data, actionPinServices{}), mappings))
+		writePromptTestStep(out, placeholderStep(getCachedActionPin("actions/github-script", document), mappings))
 	}
 }
 
@@ -538,7 +538,7 @@ func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker,
 		return
 	}
 	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data))))
+	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
 }
 
 func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {

@@ -204,7 +204,7 @@ func TestMCPScriptsMCPWithGuardPoliciesJSON(t *testing.T) {
 	}
 
 	var output strings.Builder
-	renderMCPScriptsMCPConfigWithOptions(&output, nil, true, false, nil, guardPolicies)
+	renderMCPScriptsMCPConfigWithOptions(&output, nil, true, false, false, guardPolicies)
 
 	result := output.String()
 	assert.Contains(t, result, "\"guard-policies\"", "mcp-scripts should have guard-policies in JSON")

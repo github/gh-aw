@@ -387,6 +387,10 @@ func rewriteWindowsActionEnvironmentLine(line string, environmentIndent *int) st
 }
 
 func rewriteWindowsSetupActionPath(step string) string {
+	// The shared require rewrite recognizes only the original setup directory.
+	if strings.Contains(step, "require('${{ runner.temp }}/gh-aw/actions/") {
+		step = rewriteRunnerTempInExecutableBodies(step)
+	}
 	step = strings.ReplaceAll(step, "gh-aw/actions", "gh-aw-setup/actions")
 	return strings.ReplaceAll(step, "'gh-aw', 'actions'", "'gh-aw-setup', 'actions'")
 }

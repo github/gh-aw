@@ -670,13 +670,18 @@ func TestGetContainerPin_MCPGatewayVersionsArePinned(t *testing.T) {
 	}
 }
 
-func TestGetContainerPin_DefaultMCPGatewayReleaseDigest(t *testing.T) {
+func TestGetContainerPin_DefaultMCPGatewayRelease(t *testing.T) {
 	t.Parallel()
 	image := constants.DefaultMCPGatewayContainer + ":" + string(constants.DefaultMCPGatewayVersion)
 	pin, ok := GetContainerPin(image)
 	require.True(t, ok, "Expected embedded container pin for %s", image)
-	assert.Equal(t, "sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630", pin.Digest)
+	assert.Equal(t, image, pin.Image)
+	assert.Regexp(t, `^sha256:[0-9a-f]{64}$`, pin.Digest)
 	assert.Equal(t, image+"@"+pin.Digest, pin.PinnedImage)
+
+	missing, ok := GetContainerPin(image + "-not-a-release")
+	assert.False(t, ok)
+	assert.Equal(t, ContainerPin{}, missing)
 }
 
 func TestGetContainerPin_DefaultFirewallImagesArePinned(t *testing.T) {

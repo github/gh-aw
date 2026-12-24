@@ -161,8 +161,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		engineConfigBuilder.WriteByte('\n')
 		engineConfigBuilder.WriteString(envValue)
 	}
-	if ResolveEngineID(data) == detectionEngineID {
-		if agentConfig := getAgentConfig(data); agentConfig != nil {
+	if engineConfigID(data.Engine) == detectionEngineID {
+		if agentConfig := data.Sandbox.Agent; agentConfig != nil {
 			for _, targetName := range sliceutil.SortedKeys(agentConfig.Targets) {
 				target := agentConfig.Targets[targetName]
 				if target == nil {
@@ -250,7 +250,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	//   ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are not set in the runner environment and the
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
 	detectionAuthData := detector.setup
-	if engineEnabled && data.SafeOutputs.ThreatDetection.Model == "" && isModelRoutingDynamic(data) {
+	if engineEnabled && data.SafeOutputs.ThreatDetection.Model == "" && isModelRoutingDynamic(workflowEngineSettings(data)) {
 		detectionAuthData = detectionAuthData.WithModel(inheritedDetectionModel(data, detectionEngineID))
 	}
 
@@ -300,7 +300,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,
-		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
+		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data.Jobs),
 	}
 
 	if err := custom.fill(&job.steps); err != nil {

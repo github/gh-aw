@@ -68,7 +68,7 @@ func (services *compilerServices) buildJobLevelSafeOutputEnvVars(root string, re
 }
 
 func addJobLevelWorkQueueEnvVars(envVars map[string]string, data *WorkflowData) {
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		envVars["GH_AW_WORK_QUEUE_ENABLED"] = `"true"`
 		envVars["GH_AW_WORK_QUEUE_ROLE"] = fmt.Sprintf("%q", workQueueRuntimeRole(data))
 		envVars["GH_AW_WORK_QUEUE_SNAPSHOT"] = fmt.Sprintf("%q", constants.WorkQueueSnapshotPath)

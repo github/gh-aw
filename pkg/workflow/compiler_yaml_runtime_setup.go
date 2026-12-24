@@ -55,7 +55,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// Start DIFC proxy for pre-agent gh CLI calls (only when guard policies are configured
 	// and pre-agent steps with GH_TOKEN are present). The proxy routes gh CLI calls through
 	// integrity filtering before the agent runs. Must start before custom steps.
-	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), data, effectiveCustomSteps))
+	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), effectiveCustomSteps))
 
 	// Download the activation artifact and prepare comment-memory files BEFORE user steps
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
@@ -81,7 +81,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	tools := data.EffectiveTools()
 	if tools.Memory.Comment != nil {
 		result.addGenerated(yaml, agentCommentMemorySteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin,
-			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data) != ""))
+			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data.WorkflowPolicy.Features) != ""))
 	}
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
@@ -161,12 +161,13 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	}
 
 	// Generate runtime setup steps (after filtering out user-customized ones)
-	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, data, c.pinServicesFor(engines), "")
+	pins := c.pinServicesFor(engines)
+	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, pins.pinContext(&data.Document), pins, "")
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	layout := customStepLayout{
-		runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
-		guarded: hasDIFCGuardsConfigured(data), proxy: hasDIFCProxyNeeded(data, customSteps),
+		runtimeSteps: runtimeSetupSteps, arc: data.Runner.IsArcDind(),
+		guarded: hasDIFCGuardsConfigured(data.EffectiveTools().GitHub), proxy: hasDIFCProxyNeeded(data.EffectiveTools().GitHub, customSteps),
 	}
 	if customStepsContainCheckout {
 		layout.postLast = restoreAmbientFoldersStep(data.AmbientFolders.Folders)

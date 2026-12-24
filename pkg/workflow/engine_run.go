@@ -11,23 +11,16 @@ import (
 type EngineRun = agentrun.EngineRun
 type detectorSettings = agentrun.DetectionOptions
 
-// Shared policy checks run during workflow validation as well as rendering.
-// Renderers take only the concrete run, never the source workflow.
-type engineInput interface {
+// Only legacy extension entry points accept both call forms. Compiler helpers
+// take the selected run directly, including when it is the detector.
+type extensionSettings interface {
 	EngineVisibleTools() map[string]any
 }
 
-func engineSettings(input engineInput) *EngineRun {
-	return actionPinServices{}.settings(input)
-}
-
-func (p actionPinServices) settings(input engineInput) *EngineRun {
+func extensionRun(input extensionSettings) *EngineRun {
 	switch data := input.(type) {
 	case *WorkflowData:
-		if data == nil {
-			return nil
-		}
-		return agentrun.MainSettings(data, p.mainOptions(data))
+		return workflowEngineSettings(data)
 	case *EngineRun:
 		return data
 	case nil:
@@ -64,14 +57,21 @@ func (p actionPinServices) runHost() agentrun.Host {
 }
 
 func workflowEngineSettings(data *WorkflowData) *EngineRun {
-	return engineSettings(data)
+	return actionPinServices{}.settings(data)
+}
+
+func (p actionPinServices) settings(data *WorkflowData) *EngineRun {
+	if data == nil {
+		return nil
+	}
+	return agentrun.MainSettings(data, p.mainOptions(data))
 }
 
 func (p actionPinServices) mainOptions(data *WorkflowData) agentrun.MainOptions {
 	return agentrun.MainOptions{
 		Host:               p.runHost(),
 		SafeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
-		BrokerTasks:        usesTokenBrokerTasks(data), BrokerSafeOutputs: usesTokenBrokerSafeOutputs(data),
+		BrokerTasks:        usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs), BrokerSafeOutputs: usesTokenBrokerSafeOutputs(data.SafeOutputs),
 		WorkflowCallNetworkAllowed: data.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		SkipTimeoutHeadroom:        data.WorkflowPolicy.SamplesEnabled(), AdaptiveRouting: adaptiveRoutingActive(data),
 		ActionPinMappings: p.actions, ActionPinPrefixes: p.prefixes,
@@ -89,7 +89,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInpu
 		return nil
 	}
 	opts := pins.mainOptions(data)
-	opts.AgentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
+	opts.AgentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data.Jobs, string(constants.AgentJobName))
 	opts.AllowedDomains = pins.allowedDomains
 	useSamples := effectiveSamplesFlag(data, pins.useSamples)
 	opts.SkipTimeoutHeadroom = useSamples
@@ -121,8 +121,9 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 	configureBundledDetector(data, &opts)
 	c.resolveDetectorVersion(data, opts.EngineConfig)
 	setup := agentrun.DetectionSettings(data, opts)
-	// Gemini's detector-only execution allowlist includes both installation bindings.
-	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
+	// Preserve the main engine's authored allowlist when present. Only a
+	// detector-only environment needs both generated installation bindings.
+	if id == "gemini" && hasDetectorEnv && (data.Engine == nil || len(data.Engine.Env) == 0) {
 		opts.EngineConfig = new(*opts.EngineConfig)
 		opts.EngineConfig.Env = maps.Clone(opts.EngineConfig.Env)
 		opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(setup)
@@ -131,7 +132,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 		opts.BashCommand = "threat_detection_result"
 	}
 	opts.Model = resolveThreatDetectionModel(data, id, engine)
-	originalID := ResolveEngineID(data)
+	originalID := engineConfigID(data.Engine)
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
 		if override := so.ThreatDetection.EngineConfig; override != nil && override.ID != "" {
 			originalID = override.ID
@@ -147,7 +148,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 	if !opts.HostPublishesDetectorCandidate {
 		cfg = cfg.WithAgentMounts(threatDetectionRWMount)
 	}
-	if !isArcDindTopology(data) {
+	if !data.Runner.IsArcDind() {
 		cfg = cfg.WithAgentMounts(constants.ThreatDetectionInputDir + ":" + constants.ThreatDetectionInputDir + ":ro")
 	}
 	opts.Agent = cfg.Agent
@@ -155,8 +156,9 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 }
 
 func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices) detectorSettings {
+	run := workflowEngineSettings(data)
 	if id == "" {
-		id = ResolveEngineID(data)
+		id = engineConfigID(data.Engine)
 	}
 	if id == "" {
 		id = "claude"
@@ -164,14 +166,14 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	agent := &AgentSandboxConfig{
 		Type:            SandboxTypeAWF,
 		ChecksumsSHA256: getAWFChecksumsSHA256(data),
-		Images:          maps.Clone(getSandboxAgentImagesWithCache(data, pins.effectiveCache())),
+		Images:          maps.Clone(getSandboxAgentImagesWithCache(run, pins.effectiveCache())),
 		CACert:          resolveThreatDetectionCACert(data, id),
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	opts := detectorSettings{
 		Host: pins.runHost(), EngineConfig: &EngineConfig{ID: id},
-		TimeoutMinutes: resolveDetectionJobTimeoutValue(data),
-		Agent:          agent, Firewall: getFirewallConfig(data),
+		TimeoutMinutes: resolveDetectionJobTimeoutValue(data.Jobs),
+		Agent:          agent, Firewall: effectiveFirewallConfig(data.Sandbox, data.Network),
 	}
 	// Detection always uses the built-in runtime, even for a matching imported ID.
 	opts.Host.ResolveRuntime = (*EngineRegistry)(nil).runRuntime
@@ -181,7 +183,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	if sameThreatDetectionEngine(data, id) {
 		agent.Targets = cloneAgentAPITargets(data)
 		opts.Aliases = modelpolicy.MergeAliases(nil, data.ModelPolicy.Aliases, nil)
-		if usesConnectorInference(data) {
+		if usesConnectorInference(run) {
 			agent.ModelFallback = new("false")
 		}
 	} else {

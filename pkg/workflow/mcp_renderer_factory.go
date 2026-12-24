@@ -79,7 +79,6 @@ func noOpCacheMemoryRenderer(_ *strings.Builder, _ bool, _ *WorkflowData) {}
 type renderStandardJSONMCPConfigOptions struct {
 	tools                map[string]any
 	mcpTools             []string
-	workflowData         *WorkflowData
 	configPath           string
 	includeCopilotFields bool
 	inlineArgs           bool
@@ -99,12 +98,11 @@ func renderDefaultJSONMCPConfig(
 	configPath string,
 	inputs mcpRenderInputs,
 ) error {
-	return renderStandardJSONMCPConfig(sb, renderStandardJSONMCPConfigOptions{
-		tools:        tools,
-		mcpTools:     mcpTools,
-		workflowData: workflowData,
-		configPath:   configPath,
-		inputs:       inputs,
+	return renderStandardJSONMCPConfig(sb, workflowData, renderStandardJSONMCPConfigOptions{
+		tools:      tools,
+		mcpTools:   mcpTools,
+		configPath: configPath,
+		inputs:     inputs,
 		renderCustom: func(builder *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
 			return renderCustomMCPConfigWrapperWithContext(builder, toolName, toolConfig, isLast, workflowData, inputs.pins)
 		},
@@ -116,11 +114,11 @@ func renderDefaultJSONMCPConfig(
 // buildMCPRendererFactory → buildMCPGatewayConfig → buildStandardJSONMCPRenderers → RenderJSONMCPConfig.
 func renderStandardJSONMCPConfig(
 	yaml *strings.Builder,
+	workflowData *WorkflowData,
 	opts renderStandardJSONMCPConfigOptions,
 ) error {
 	tools := opts.tools
 	mcpTools := opts.mcpTools
-	workflowData := opts.workflowData
 	configPath := opts.configPath
 	includeCopilotFields := opts.includeCopilotFields
 	inlineArgs := opts.inlineArgs
@@ -206,7 +204,7 @@ func buildStandardJSONMCPRenderers(
 			createRenderer(isLast).RenderMCPScriptsMCP(yaml, mcpScripts, workflowData)
 		},
 		RenderEnclave: func(yaml *strings.Builder, workflowData *WorkflowData, isLast bool) {
-			writeEnclaveMCPJSON(yaml, workflowData, isLast)
+			writeEnclaveMCPJSON(yaml, workflowData.Enclaves, isLast)
 		},
 		RenderCustomMCPConfig: renderCustom,
 	}

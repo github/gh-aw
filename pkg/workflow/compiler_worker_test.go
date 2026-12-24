@@ -255,7 +255,7 @@ Save the report to /tmp/report.txt.
 		pins := c.pinServices()
 		pins.prefixes = map[string]string{"example/": "mirror/"}
 		warnIfOutdatedActionVersion("example/action", "v1", "v2", pins)
-		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(data))
+		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(&data.Document))
 		return c.CompileWorkflow(path)
 	}
 	serial := setup()
@@ -361,7 +361,7 @@ func TestCompilerWorkerPostLintReport(t *testing.T) {
 				// The caller can reuse the nested settings before either file is accepted.
 				data.Engine.ID = "changed"
 				if path == "implicit.md" {
-					require.True(t, isModelRoutingImplicit(data))
+					require.True(t, isModelRoutingImplicit(workflowEngineSettings(data)))
 					data.Engine.ModelRouting.Implicit = false
 				} else {
 					require.NotNil(t, data.ModelPolicy.AutoRouting)
@@ -863,7 +863,7 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 	first, second := parent.CloneForWorker(), parent.CloneForWorker()
 	before := testutil.CaptureStderr(t, func() {
 		render(parent.CloneForWorker()) // discarded
-		resolveContainerImageWithPins(github, data, first.pinServices())
+		resolveContainerImageWithPins(github, first.pinServices().settings(data), first.pinServices())
 		render(first)
 		render(second)
 	})

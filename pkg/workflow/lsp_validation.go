@@ -78,7 +78,7 @@ func validateLSPSupport(workflowData *WorkflowData) error {
 		}
 	}
 
-	engineID := ResolveEngineID(workflowData)
+	engineID := runEngineID(workflowEngineSettings(workflowData))
 	if engineID == "" {
 		engineID = "copilot"
 	}

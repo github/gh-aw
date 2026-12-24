@@ -15,7 +15,7 @@ func validatePiSubagents(data *WorkflowData) error {
 	if data == nil || data.Engine == nil || data.Engine.ID != "pi" {
 		return nil
 	}
-	provider := piConfiguredProvider(data)
+	provider := piConfiguredProvider(workflowEngineSettings(data))
 	seen := make(map[string]struct{})
 	for _, agent := range data.SubAgents {
 		parsed, err := parser.ExtractFrontmatterFromContent(agent.Content)

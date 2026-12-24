@@ -971,7 +971,7 @@ Prompt.
 		compiler := NewCompiler()
 		data, err := compiler.ParseWorkflowFile(mainPath)
 		require.NoError(t, err)
-		setup := gatewaySetupServers(data)
+		setup := gatewaySetupServers(workflowEngineSettings(data))
 		require.Contains(t, setup.names, "drive-memory")
 		require.Equal(t, "https://docs.example.com/mcp", setup.tools["drive-memory"].(map[string]any)["url"])
 	})

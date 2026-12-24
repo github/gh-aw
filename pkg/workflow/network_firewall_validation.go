@@ -70,7 +70,7 @@ func (c engineBinding) validateHostedWebPolicy(workflowData *WorkflowData) error
 	if capabilityProvider == nil && policy == nil {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if !awfSupportsHostedWeb(firewallConfig) {
 		awfTag := getAWFImageTag(firewallConfig)
 		networkFirewallValidationLog.Printf("Rejecting network.hosted-web: AWF tag %q predates %s", awfTag, constants.AWFHostedWebMinVersion)

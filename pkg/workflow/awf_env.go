@@ -17,8 +17,7 @@ import (
 // This keeps the organization/repository variable override behavior while allowing AWF run:
 // scripts to read GH_AW_MAX_AI_CREDITS from step env instead of embedding ${{ vars.* }}
 // directly in run blocks.
-func applyDefaultMaxAICreditsEnvToMap(env map[string]string, input engineInput) {
-	workflowData := engineSettings(input)
+func applyDefaultMaxAICreditsEnvToMap(env map[string]string, workflowData *EngineRun) {
 	if env == nil {
 		return
 	}
@@ -93,7 +92,7 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 // (e.g. GH_DEBUG: "1" in mcp-scripts) are never excluded.
 //
 // Parameters:
-//   - workflowData: the workflow being compiled
+//   - data: the workflow or engine run supplied by an existing extension
 //   - coreSecretVarNames: engine-specific fixed secret env var names (e.g. ["COPILOT_GITHUB_TOKEN"])
 //
 // The function augments coreSecretVarNames with:
@@ -104,8 +103,12 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 //   - engine.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - agent.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - names listed in the frontmatter excluded-env field (unconditionally)
-func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
-	workflowData := engineSettings(input)
+func ComputeAWFExcludeEnvVarNames(data extensionSettings, coreSecretVarNames []string) []string {
+	return ComputeAWFExcludeEnvVarNamesForRun(extensionRun(data), coreSecretVarNames)
+}
+
+// ComputeAWFExcludeEnvVarNamesForRun uses the selected agent or detector's settings.
+func ComputeAWFExcludeEnvVarNamesForRun(workflowData *EngineRun, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
 	seen := make(map[string]struct {
 	})
 	var names []string
@@ -127,7 +130,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 	}
 
 	// MCP gateway agent ID is always a secret when MCP servers are present.
-	if HasMCPServers(workflowData) || enclavesEnabled(workflowData) {
+	if hasRunMCPServers(workflowData) || enclavesEnabled(workflowData) {
 		addUnique("MCP_GATEWAY_AGENT_ID")
 	}
 	if enclavesEnabled(workflowData) {
@@ -184,7 +187,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 
 	// GH_TOKEN when GitHub mode is gh-proxy: the token is passed in the AWF step env for the
 	// host difc-proxy but must be excluded from the agent container.
-	if isGitHubCLIModeEnabled(workflowData) {
+	if isGitHubCLIModeEnabled(workflowData.EffectiveTools()) {
 		addUnique("GH_TOKEN")
 	}
 
@@ -211,7 +214,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST")
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST_BUNDLE")
 	}
-	if enclaveGitHubIssuesEnabled(workflowData) {
+	if workflowData.Enclaves().GitHubIssuesEnabled() {
 		addUnique(enclaveGitHubMCPAgentIDEnv)
 	}
 	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {
@@ -250,7 +253,7 @@ func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *EngineRun) {
 // template that is resolved at runtime by the GitHub Actions runner.
 func addCliProxyGHTokenToEnv(env map[string]string, workflowData *EngineRun) {
 	firewallConfig := getFirewallConfig(workflowData)
-	if isGitHubCLIModeEnabled(workflowData) &&
+	if isGitHubCLIModeEnabled(workflowData.EffectiveTools()) &&
 		runFirewallEnabled(workflowData) &&
 		awfSupportsCliProxy(firewallConfig) &&
 		awfSupportsExcludeEnv(firewallConfig) {

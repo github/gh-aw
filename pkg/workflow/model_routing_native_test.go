@@ -135,12 +135,12 @@ func TestModelRoutingNativeAllowedModelsAndAliases(t *testing.T) {
 	})
 
 	t.Run("exact native id wins over alias of the same name", func(t *testing.T) {
-		groups, err := resolveModelRoutingCandidateGroups(&WorkflowData{
+		groups, err := resolveModelRoutingCandidateGroups(workflowEngineSettings(&WorkflowData{
 			Engine: &EngineConfig{
 				ID:           "codex",
 				ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "economy", AllowedModels: []string{"openai/gpt-5.4"}},
 			},
-		}, "codex")
+		}), "codex")
 		require.NoError(t, err)
 		require.Equal(t, []string{"openai/gpt-5.4"}, groups[0].Patterns, "gpt-5.4 is both an alias and an OpenAI model id; the exact id wins")
 	})
@@ -190,7 +190,7 @@ func TestModelRoutingNativeLegacyAllowlistKeepsProviderPrefix(t *testing.T) {
 					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.0"}},
 				}
 				legacy.setup(data)
-				require.False(t, apiProxySupportsRoutingCandidateModels(data))
+				require.False(t, apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil))
 				configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: engine.name, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 				require.NoError(t, err)
 				var config map[string]any
@@ -245,7 +245,7 @@ func TestModelRoutingRejectsUnsupportedProviderTargets(t *testing.T) {
 			},
 			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.0"}},
 		}
-		err := validateModelRouting(data, "codex")
+		err := validateModelRoutingWithCache(workflowEngineSettings(data), "codex", nil)
 		require.ErrorContains(t, err, "Azure OpenAI")
 		require.ErrorContains(t, err, "engine.auth")
 	})

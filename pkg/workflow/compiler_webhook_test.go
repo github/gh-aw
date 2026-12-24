@@ -83,7 +83,7 @@ func TestCompileWebhookTriggers(t *testing.T) {
 	assert.Contains(t, activation, "GH_AW_WEBHOOK_SUBSCRIPTIONS:")
 	assert.NotContains(t, activation, "GH_AW_WEBHOOK_ACTOR")
 	assert.NotContains(t, output, "trusted_actors")
-	assert.Contains(t, activation, "uses: "+getCachedActionPin("actions/github-script", data))
+	assert.Contains(t, activation, "uses: "+getCachedActionPin("actions/github-script", &data.Document))
 	assert.Contains(t, activation, "          script: |")
 	assert.Contains(t, activation, "validate_webhook.cjs")
 	assert.NotContains(t, activation, "run: node")

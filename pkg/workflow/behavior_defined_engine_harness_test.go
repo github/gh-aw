@@ -395,6 +395,7 @@ func TestBehaviorDefinedEngineProtectedSessionCaptureValidation(t *testing.T) {
 }
 
 func TestProtectedSessionCaptureRequiresNativeAWF(t *testing.T) {
+	require.NoError(t, validateNativeSessionCapture(nil))
 	for _, test := range []struct {
 		name    string
 		version string
@@ -418,7 +419,7 @@ func TestProtectedSessionCaptureRequiresNativeAWF(t *testing.T) {
 			data := &WorkflowData{
 				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: test.version, Runtime: test.runtime, Args: test.args}},
 			}
-			err := validateNativeSessionCapture(data)
+			err := validateNativeSessionCapture(workflowEngineSettings(data))
 			if test.wantErr == "" {
 				require.NoError(t, err)
 			} else {

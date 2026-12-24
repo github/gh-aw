@@ -176,7 +176,7 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 		activePins = pins[0]
 	}
 	// Use actions/github-script instead of shell script
-	yaml.WriteString("        uses: " + getCachedActionPinWithPins("actions/github-script", data, activePins) + "\n")
+	yaml.WriteString("        uses: " + getCachedActionPinWithPins("actions/github-script", &data.Document, activePins) + "\n")
 
 	// Add env section with GH_TOKEN for gh CLI
 	// Use safe-outputs github-token if available, otherwise default token

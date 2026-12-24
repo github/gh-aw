@@ -62,7 +62,7 @@ func (ctx *activationJobBuildContext) reserve(name string) {
 }
 
 func resolveActivationEngineID(workflowData *WorkflowData) string {
-	engineID := strings.TrimSpace(ResolveEngineID(workflowData))
+	engineID := strings.TrimSpace(runEngineID(workflowEngineSettings(workflowData)))
 	if engineID == "" {
 		return string(constants.DefaultEngine)
 	}
@@ -95,7 +95,7 @@ func (c *compilation) newActivationJobBuildContext(
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(data, ctx)
 
-	engine, err := in.getAgenticEngine(ResolveEngineID(data))
+	engine, err := in.getAgenticEngine(runEngineID(workflowEngineSettings(data)))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agentic engine: %w", err)
 	}
@@ -218,12 +218,13 @@ func addActivationExperimentOutputs(cfg experiments.Config, ctx *activationJobBu
 }
 
 func (c *compilation) addActivationEngineOutputs(data *WorkflowData, ctx *activationJobBuildContext, engine CodingAgentEngine) {
+	run := workflowEngineSettings(data)
 	ctx.engine = engine
 	compilerActivationJobLog.Print("Generating aw_info step in activation job")
-	if isModelRoutingRuntimeGuarded(data) {
+	if isModelRoutingRuntimeGuarded(run) {
 		ctx.addGenerated(generateModelRoutingDecisionStep(data.Engine, data.Experiments.Variants()))
 		ctx.outputs[modelRoutingDecisionOutput] = "${{ steps." + modelRoutingDecisionStepID + ".outputs." + modelRoutingDecisionOutput + " }}"
-		if isModelRoutingDynamic(data) {
+		if isModelRoutingDynamic(run) {
 			ctx.outputs[modelRoutingModeOutput] = "${{ " + modelRoutingModeInActivation + " }}"
 			ctx.outputs[modelSelectorOutput] = "${{ " + modelSelectorInActivation + " }}"
 		}
