@@ -75,14 +75,14 @@ func validateSafeOutputsURLs(config *SafeOutputsConfig) error {
 
 // validateSafeOutputsAllowedDomains validates the allowed-domains configuration in safe-outputs.
 // Supports ecosystem identifiers (e.g., "python", "node", "default-safe-outputs") like network.allowed.
-func (c *compilation) validateSafeOutputsAllowedDomains(config *SafeOutputsConfig) error {
+func validateSafeOutputsAllowedDomains(failFast bool, config *SafeOutputsConfig) error {
 	if config == nil || len(config.AllowedDomains) == 0 {
 		return nil
 	}
 
 	safeOutputsDomainsValidationLog.Printf("Validating %d allowed domains", len(config.AllowedDomains))
 
-	collector := NewErrorCollector(c.settings.failFast)
+	collector := NewErrorCollector(failFast)
 
 	for i, domain := range config.AllowedDomains {
 		// Skip ecosystem identifiers - they don't need domain pattern validation

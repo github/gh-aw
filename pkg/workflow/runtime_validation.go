@@ -46,6 +46,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
@@ -62,7 +63,7 @@ var runtimeValidationLog = logger.New("workflow:runtime_validation")
 //     many lines but are parsed by GitHub Actions as a single string value.  When such a
 //     block contains at least one ${{ }} expression AND its total length exceeds 21,000
 //     characters, GitHub Actions rejects the workflow with "Exceeded max expression length".
-func (c *compilation) validateExpressionSizes(yamlContent string) error {
+func validateExpressionSizes(yamlContent string) error {
 	lines := strings.Split(strings.ReplaceAll(yamlContent, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF and retain source line numbers.
 	runtimeValidationLog.Printf("Validating expression sizes: yaml_lines=%d, max_size=%d", len(lines), MaxExpressionSize)
 	maxSize := MaxExpressionSize
@@ -189,8 +190,8 @@ func validateBlockScalarExpressionSizes(lines []string, maxSize int) error {
 // validateContainerImages validates that container images specified in MCP configs exist and are accessible
 //
 //nolint:largefunc // Preserve the existing daemon-availability and validation flow.
-func (c *compilation) validateContainerImages(workflowData *WorkflowData) error {
-	tools := workflowData.Tools.MCPConnectionTools()
+func validateContainerImages(report *diagnostics.Reporter, settings buildSettings, config *ToolsConfig) error {
+	tools := config.MCPConnectionTools()
 	if len(tools) == 0 {
 		runtimeValidationLog.Print("No tools configured, skipping container validation")
 		return nil
@@ -229,7 +230,7 @@ func (c *compilation) validateContainerImages(workflowData *WorkflowData) error 
 				}
 
 				// Validate the container image exists using docker
-				if err := validateDockerImageWithMode(containerImage, c.settings.verbose, c.settings.requireDocker, c.settings.readOnly); err != nil {
+				if err := validateDockerImageWithMode(containerImage, settings.verbose, settings.requireDocker, settings.readOnly); err != nil {
 					errors = append(errors, fmt.Sprintf("tool '%s': %v", toolName, err))
 				}
 			}
@@ -241,8 +242,8 @@ func (c *compilation) validateContainerImages(workflowData *WorkflowData) error 
 	// visible warning here where we can also increment the warning count.
 	// For requireDocker=true, the per-image errors are already returned below
 	// and surfaced as a warning by the caller — no extra warning is needed.
-	if daemonWasAvailable && !isDockerDaemonRunning() && !c.settings.requireDocker {
-		c.settings.emitCountedWarning(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
+	if daemonWasAvailable && !isDockerDaemonRunning() && !settings.requireDocker {
+		report.Warning(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
 	}
 
 	if len(errors) > 0 {
@@ -270,7 +271,7 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 	runtimeValidationLog.Printf("Validating runtime packages: found %d runtime requirements", len(requirements))
 
 	var errors []string
-	if err := c.validateMCPScriptDependencies(workflowData); err != nil {
+	if err := validateMCPScriptDependencies(workflowData.MCPScripts); err != nil {
 		errors = append(errors, err.Error())
 	}
 
@@ -279,7 +280,7 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 		case "node":
 			// Validate npx packages used in the workflow
 			runtimeValidationLog.Print("Validating npx packages")
-			if err := c.validateNpxPackages(workflowData); err != nil {
+			if err := validateNpxPackages(c.settings.sink(), c.settings.verbose, extractNpxPackages(workflowData)); err != nil {
 				if isErrNpmNotAvailable(err) {
 					// npm is not installed on this system — treat as a warning, not an error.
 					// The workflow may still compile and run successfully in environments
@@ -294,14 +295,14 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 		case "python":
 			// Validate pip packages used in the workflow
 			runtimeValidationLog.Print("Validating pip packages")
-			if err := c.validatePipPackages(workflowData); err != nil {
+			if err := validatePipPackages(c.settings.sink(), c.settings.verbose, extractPipPackages(workflowData)); err != nil {
 				runtimeValidationLog.Printf("Pip package validation failed: %v", err)
 				errors = append(errors, err.Error())
 			}
 		case "uv":
 			// Validate uv packages used in the workflow
 			runtimeValidationLog.Print("Validating uv packages")
-			if err := c.validateUvPackages(workflowData); err != nil {
+			if err := validateUvPackages(c.settings.sink(), c.settings.verbose, extractUvPackages(workflowData)); err != nil {
 				runtimeValidationLog.Printf("Uv package validation failed: %v", err)
 				errors = append(errors, err.Error())
 			}

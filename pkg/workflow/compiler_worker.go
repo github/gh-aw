@@ -59,7 +59,7 @@ func (c *Compiler) CloneForWorker() *Compiler {
 type deferredWorkflowOutput struct {
 	lockFile, yaml, markdownPath string
 	beforeLint                   []func(*Compiler) error
-	finishLint                   func(*Compiler) error
+	finishLint                   func(*diagnostics.Reporter) error
 	postLint                     *postLintReport
 	actionUsage                  actioncache.ActionPinUsage
 	reads                        workflowReadRecorder
@@ -189,7 +189,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		}
 	}
 	if out.finishLint != nil {
-		if err := out.finishLint(c); err != nil {
+		if err := out.finishLint(&c.report); err != nil {
 			return false, err
 		}
 	}

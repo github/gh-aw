@@ -31,6 +31,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
@@ -38,12 +39,12 @@ var playwrightBrowserInstallPattern = regexp.MustCompile(`(?im)(?:^|&&|\|\||;)[ 
 
 // validatePlaywrightMode validates that Playwright mode is static and rejects
 // the removed built-in MCP integration.
-func (c *resolver) validatePlaywrightMode(workflowData *WorkflowData) error {
-	if workflowData == nil {
+func validatePlaywrightMode(tools *ToolsConfig) error {
+
+	if tools == nil {
 		return nil
 	}
-
-	config := workflowData.EffectiveTools().Playwright
+	config := tools.Playwright
 	if config == nil {
 		return nil
 	}
@@ -91,7 +92,7 @@ func playwrightValidationError(err error) error {
 	return err
 }
 
-func (c *compilation) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) error {
+func emitPlaywrightBrowserInstallWarning(report *diagnostics.Reporter, workflowData *WorkflowData, markdownPath string) error {
 	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) {
 		return nil
 	}
@@ -102,7 +103,7 @@ func (c *compilation) emitPlaywrightBrowserInstallWarning(workflowData *Workflow
 	for _, step := range steps {
 		run, _ := step.Fields["run"].(string)
 		if playwrightBrowserInstallPattern.MatchString(run) {
-			c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+			report.Warning(formatCompilerMessage(markdownPath, "warning",
 				"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
 			break
 		}

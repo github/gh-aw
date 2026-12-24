@@ -30,7 +30,7 @@ func TestCompilerLintResolvedMCPShellScripts(t *testing.T) {
 			"local":    {Run: `QUERY_COMMAND="pr"`},
 		}},
 	}
-	input := NewCompiler().standaloneSteps().compilerLintInput(data, nil, "test.md")
+	input := NewCompiler().compilerLintInput(data, nil, "test.md")
 	runner, err := workflowlint.Default().Select("unquoted-command-assignment")
 	require.NoError(t, err)
 	diagnostics, err := runner.Run(t.Context(), input)

@@ -175,7 +175,7 @@ func TestTokenBrokerGitHubExperimentalWarning(t *testing.T) {
 			data, _, _ := compileGitHubBrokerTest(t, tc.fields)
 			compiler := NewCompiler()
 			var output strings.Builder
-			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &output)
+			emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, data, &output)
 
 			if tc.enabled {
 				assert.Contains(t, output.String(), warning)
@@ -361,7 +361,7 @@ func TestTokenBrokerImportedSafeOutputsEnablesSlice(t *testing.T) {
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), tokenBrokerURLEnv)
 
 	var warningOut strings.Builder
-	compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &warningOut)
+	emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, data, &warningOut)
 	assert.Contains(t, warningOut.String(), "Using experimental feature: token-broker")
 }
 

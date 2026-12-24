@@ -66,14 +66,14 @@ func TestActionsASTPendingTokenValidation(t *testing.T) {
 	jm := NewJobManager()
 	job := &Job{Name: "build", Actions: &actions.Job{Steps: []actions.Step{consumer}}}
 	require.NoError(t, jm.AddJob(job))
-	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data), "has no step")
+	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data.SafeOutputs), "has no step")
 	job.Actions.Steps = []actions.Step{consumer, mint}
-	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data), "after the first step")
+	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data.SafeOutputs), "after the first step")
 	job.Actions.Steps = []actions.Step{mint, consumer}
-	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data))
+	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data.SafeOutputs))
 	consumer.SetEnv("TOKEN", actions.OutputRef{Job: "other", Step: "mint", Name: "token"})
 	job.Actions.Steps = []actions.Step{consumer}
-	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data))
+	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data.SafeOutputs))
 }
 
 func TestActionsASTCoincidentSlotsAndEarlyEnv(t *testing.T) {

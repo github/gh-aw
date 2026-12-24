@@ -61,7 +61,7 @@ esac`)
 		run := c.testBuild(t, data, tc.file)
 		assert.Equal(t, tc.individual, run.repositoryOwnerIsIndividualUser())
 		assert.Equal(t, tc.visibility, run.computeRepositoryVisibility())
-		assert.False(t, run.shouldSkipLocalDispatchWorkflowValidation(tc.file.repositorySlug))
+		assert.False(t, shouldSkipLocalDispatchWorkflowValidation(run.settings.currentInputs().repositorySlug, tc.file.repositorySlug))
 
 	}
 	assert.Equal(t, "team/two", c.GetRepositorySlug())

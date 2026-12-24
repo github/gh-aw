@@ -215,7 +215,7 @@ func TestEnclavesCloudHypervisorExperimentalWarning(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var output bytes.Buffer
-			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(tc.data, &output)
+			emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, tc.data, &output)
 			if tc.want {
 				assert.Contains(t, output.String(), warning)
 				assert.Equal(t, 1, compiler.BatchReport().WarningCount)

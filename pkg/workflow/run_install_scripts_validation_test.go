@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
 
 func TestGenerateNpmInstallSteps_IgnoreScriptsByDefault(t *testing.T) {
@@ -109,7 +110,7 @@ func TestValidateRunInstallScripts_Warning(t *testing.T) {
 	c.ResetWarningCount()
 
 	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
-	err := c.validateRunInstallScripts(workflowData)
+	err := validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
 
 	require.NoError(t, err, "Should not return error in non-strict mode")
 	assert.Equal(t, 1, c.BatchReport().WarningCount, "Should increment warning count")
@@ -119,7 +120,7 @@ func TestValidateRunInstallScripts_StrictModeError(t *testing.T) {
 	c := &Compiler{resolver: resolver{operation: operation{buildSettings: buildSettings{strictMode: true}}}}
 
 	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
-	err := c.validateRunInstallScripts(workflowData)
+	err := validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
 
 	require.Error(t, err, "Should return error in strict mode")
 	require.ErrorContains(t, err, "strict mode", "Error should mention strict mode")
@@ -131,7 +132,7 @@ func TestValidateRunInstallScripts_NotSet(t *testing.T) {
 	c.ResetWarningCount()
 
 	workflowData := &WorkflowData{}
-	err := c.validateRunInstallScripts(workflowData)
+	err := validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
 
 	require.NoError(t, err, "Should not return error when run-install-scripts is not set")
 	assert.Equal(t, 0, c.BatchReport().WarningCount, "Should not increment warning count")

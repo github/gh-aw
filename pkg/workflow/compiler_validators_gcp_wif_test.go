@@ -25,11 +25,6 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 		errContains string
 	}{
 		{
-			name:     "nil workflow data",
-			workflow: nil,
-			wantErr:  false,
-		},
-		{
 			name:     "nil engine config",
 			workflow: &WorkflowData{Engine: nil},
 			wantErr:  false,
@@ -107,7 +102,7 @@ func TestValidateGCPWIFEngineAuth(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := validateGCPWIFEngineAuth(tt.workflow)
+			err := validateGCPWIFEngineAuth(tt.workflow.Engine)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.errContains)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/contentscan"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -41,9 +42,16 @@ type promptToolRequirement struct {
 	fullCommand string // SDK multiword rules may grant the full command, but not a pipeline segment.
 }
 
+type promptToolCheck struct {
+	report      *diagnostics.Reporter
+	reads       *workflowReadRecorder
+	runtimePath string
+	useSamples  bool
+}
+
 // validatePromptTools is advisory: prompt text must never broaden security permissions.
 // Only explicit imperatives and shell fences introduced as tasks are inspected.
-func (c *compilation) validatePromptTools(engines engineBinding, data *WorkflowData, markdownPath string) {
+func (check promptToolCheck) validatePromptTools(engines engineBinding, data *WorkflowData, markdownPath string) {
 	if data == nil {
 		return
 	}
@@ -51,7 +59,7 @@ func (c *compilation) validatePromptTools(engines engineBinding, data *WorkflowD
 	for _, entry := range data.Prompt.PromptImports {
 		contents = append(contents, entry.Markdown)
 	}
-	contents = append(contents, collectRuntimePrompt(&c.settings.workflowReads, c.settings.markdownPath, data.Prompt))
+	contents = append(contents, collectRuntimePrompt(check.reads, check.runtimePath, data.Prompt))
 	var capabilities EngineCapabilities
 	if engine, err := engines.getAgenticEngine(ResolveEngineID(data)); err == nil {
 		capabilities = engine.GetCapabilities()
@@ -62,12 +70,12 @@ func (c *compilation) validatePromptTools(engines engineBinding, data *WorkflowD
 			key := requirement
 			key.nativeMCP = false
 			key.fullCommand = ""
-			if seen[key] || promptToolAvailable(data, requirement, capabilities, c.settings.effectiveUseSamples(data)) {
+			if seen[key] || promptToolAvailable(data, requirement, capabilities, check.useSamples) {
 				continue
 			}
 			seen[key] = true
 			message := promptToolWarning(data, requirement)
-			c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
+			check.report.Warning(formatCompilerMessage(markdownPath, "warning", message))
 		}
 	}
 }

@@ -433,7 +433,7 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData, ro
 		return err
 	}
 
-	if err := jobs.validateSafeOutputStepTokenReferences(data); err != nil {
+	if err := jobs.validateSafeOutputStepTokenReferences(data.SafeOutputs); err != nil {
 		return err
 	}
 
