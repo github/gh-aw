@@ -12,7 +12,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -40,84 +39,35 @@ func isAuthoredAutoModelValue(model string) (string, bool) {
 	return modelpolicy.IsAuthoredAutoModelValue(model)
 }
 
-// applyAutoModelRouting normalizes a statically authored main-agent `model: auto`
-// or `model: copilot/auto` to `model: router` using the same two-stage
-// eligibility and validation contract as implicit default routing.
-func (c *resolver) applyAutoModelRouting(ctx *workflowBuildContext) {
-	if ctx == nil || ctx.workflowData == nil || ctx.engineSetup == nil {
-		return
-	}
-	data := ctx.workflowData
-	authored, ok := isAuthoredAutoModelValue(data.Model)
-	if !ok {
-		return
-	}
-	if data.ModelPolicy.HasCustomAlias("auto") {
-		modelRoutingAutoLog.Printf("Preserving custom models.auto alias in %s", filepath.Base(ctx.cleanPath))
-		return
-	}
-	fromImport := !ctx.engineSetup.mainEngine.AuthoredAutoModelLocally
-	canPinLocalProvider := ctx.engineSetup.mainEngine.CanPinGitHubProviderLocally
+func (c *resolver) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) modelChoice {
+	choice := authoredChoice(data)
 	if data.Engine == nil {
-		outcome := modelpolicy.KeepAutoRoutingOutcome(authored, "", fromImport, "no engine configuration")
-		data.ModelPolicy.AutoRouting = outcome
-		return
+		choice.auto = keepAutoModelOutcome(authored, "", fromImport, "no engine configuration")
+		return choice
 	}
-	if data.Engine.ModelRouting != nil {
-		outcome := &AutoModelRoutingOutcome{
-			AuthoredModel:            authored,
-			EngineID:                 data.Engine.ID,
-			FromImport:               fromImport,
-			AlreadyConfiguredRouting: true,
-		}
-		data.ModelPolicy.AutoRouting = outcome
-		modelRoutingAutoLog.Printf("Model %q is overridden by existing model-routing config in %s", authored, filepath.Base(ctx.cleanPath))
-		return
+	id := data.Engine.ID
+	if choice.routing != nil {
+		choice.auto = &AutoModelRoutingOutcome{AuthoredModel: authored, EngineID: id, FromImport: fromImport, AlreadyConfiguredRouting: true}
+		return choice
 	}
-	outcome := c.resolveAutoModelRouting(data, authored, fromImport, canPinLocalProvider, filepath.Base(ctx.cleanPath))
-	data.ModelPolicy.AutoRouting = outcome
-}
-
-func (c *resolver) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
-	addedGitHubProvider := false
-
-	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		config := candidate.Engine
-		// On engines whose default provider is not GitHub Copilot (claude, codex),
-		// `copilot/auto` without an explicit `engine.model-provider` selects GitHub
-		// Copilot inference. Preserve that provider for routing, without overriding
-		// an explicit non-GitHub provider.
-		if authored == "copilot/auto" && config.LLMProvider == "" && modelRoutingProvider(config.ID, candidate) != LLMProviderGitHub {
-			config.LLMProvider = LLMProviderGitHub
-			addedGitHubProvider = true
-		}
-
-		// Stage 1: structural eligibility and AWF fallback version check while
-		// EngineConfig.ModelRouting is still nil.
-		if reason := autoModelRoutingStage1Ineligibility(candidate, authored); reason != "" {
-			modelRoutingAutoLog.Printf("Model %q kept existing auto behavior in %s: %s", authored, workflowFile, reason)
-			return reason
-		}
-
-		// Stage 2: tentatively enable routing as `model: router` and validate.
-		candidate.Model = ""
-		config.ModelRouting = &CopilotModelRoutingConfig{
-			Goal:      routerModelGoal,
-			Mode:      defaultModelRoutingMode,
-			Requested: "router",
-		}
-		reason := modelRoutingValidationFailure(c, candidate, conciseValidationReason)
-		if reason != "" {
-			modelRoutingAutoLog.Printf("Model %q kept existing auto behavior in %s: %s", authored, workflowFile, reason)
-		}
-		return reason
-	}); reason != "" {
-		return keepAutoModelOutcome(authored, data.Engine.ID, fromImport, reason)
+	trial := choice
+	// copilot/auto selects GitHub inference unless a provider was explicitly set.
+	if authored == "copilot/auto" && choice.provider == "" && modelRoutingProvider(id, data) != LLMProviderGitHub {
+		trial.provider = LLMProviderGitHub
 	}
-
-	modelRoutingAutoLog.Printf("Normalized model %q to model: router in %s for engine %s (addedGitHubProvider=%v, fromImport=%v)",
-		authored, workflowFile, data.Engine.ID, addedGitHubProvider, fromImport)
-	return modelpolicy.RoutedAutoRoutingOutcome(authored, data.Engine.ID, fromImport, addedGitHubProvider, canPinLocalProvider)
+	reason := autoModelRoutingStage1Ineligibility(assembleWorkflow(*data, trial, nil), authored)
+	if reason == "" {
+		trial.model = ""
+		trial.routing = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, Requested: "router"}
+		reason = modelRoutingValidationFailure(c, assembleWorkflow(*data, trial, nil), conciseValidationReason)
+	}
+	if reason != "" {
+		modelRoutingAutoLog.Printf("Model %q kept existing auto behavior in %s: %s", authored, workflowFile, reason)
+		choice.auto = keepAutoModelOutcome(authored, id, fromImport, reason)
+		return choice
+	}
+	trial.auto = modelpolicy.RoutedAutoRoutingOutcome(authored, id, fromImport, trial.provider != choice.provider, canPinLocalProvider)
+	return trial
 }
 
 func keepAutoModelOutcome(authored, engineID string, fromImport bool, reason string) *AutoModelRoutingOutcome {

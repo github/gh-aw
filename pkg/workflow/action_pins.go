@@ -554,7 +554,7 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 func (c *resolver) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
 	pins.recordResolutionFailure = func(f pinFailure) {
-		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, f.ResolutionFailure)
+		c.sourceFailures = append(c.sourceFailures, f.ResolutionFailure)
 	}
 	return applyActionPinsToTypedStepsWithPins(steps, data, pins)
 }

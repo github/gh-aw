@@ -209,26 +209,26 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		compiler := NewCompiler(WithVersion("dev"))
 		compiler.actionCache = cache
 		compiler.actionResolver = actioncache.NewActionResolver(cache)
-		err := compiler.standaloneSteps().resolveFrontmatterPluginRefs(data)
+		result, err := compiler.standaloneSteps().resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
 
 		require.NoError(t, err)
-		assert.Equal(t, []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA}, data.Plugins.Strings())
+		assert.Equal(t, []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA}, result.Strings())
 	})
 
 	t.Run("keeps an exact SHA without a resolver", func(t *testing.T) {
 		data := &WorkflowData{Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA)}
-		err := NewCompiler(WithVersion("dev")).standaloneSteps().resolveFrontmatterPluginRefs(data)
+		result, err := NewCompiler(WithVersion("dev")).standaloneSteps().resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
 
 		require.NoError(t, err)
-		assert.Equal(t, "octo-org/agent-plugin@"+testPluginSHA, data.Plugins.References[0].Plugin)
+		assert.Equal(t, "octo-org/agent-plugin@"+testPluginSHA, result.References[0].Plugin)
 	})
 
 	t.Run("fails when a ref cannot be pinned", func(t *testing.T) {
 		data := &WorkflowData{Plugins: testPlugins("octo-org/agent-plugin@main")}
-		err := NewCompiler(WithVersion("dev")).standaloneSteps().resolveFrontmatterPluginRefs(data)
+		result, err := NewCompiler(WithVersion("dev")).standaloneSteps().resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
 
 		require.ErrorContains(t, err, "no GitHub reference resolver is available")
-		assert.Equal(t, "octo-org/agent-plugin@main", data.Plugins.References[0].Plugin)
+		assert.Equal(t, "octo-org/agent-plugin@main", result.References[0].Plugin)
 	})
 
 	t.Run("a later resolution failure does not publish partial pins", func(t *testing.T) {
@@ -243,9 +243,9 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		compiler.actionCache = cache
 		compiler.actionResolver = resolver
 
-		err := compiler.standaloneSteps().resolveFrontmatterPluginRefs(data)
+		result, err := compiler.standaloneSteps().resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
 		require.ErrorContains(t, err, "failed to resolve")
-		assert.Equal(t, "octo-org/first@main", data.Plugins.References[0].Plugin)
+		assert.Equal(t, "octo-org/first@main", result.References[0].Plugin)
 	})
 }
 

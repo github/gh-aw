@@ -279,6 +279,7 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 	}
 
 	engineSetup := &engineSetupResult{
+		agenticEngine: NewCopilotEngine(),
 		engineSetting: "copilot",
 		engineConfig:  &EngineConfig{ID: "copilot"},
 	}
@@ -288,7 +289,8 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 		AgentImportSpec: ".github/agents/my-agent.md",
 	}
 
-	wd, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, importsResult, PromptConfig{InlinedImports: true})
+	engineSetup.importsResult = importsResult
+	wd, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{InlinedImports: true}})
 	require.NoError(t, err)
 
 	assert.True(t, wd.Prompt.InlinedImports)
