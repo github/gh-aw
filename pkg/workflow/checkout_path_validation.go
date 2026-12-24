@@ -9,18 +9,14 @@ import (
 
 var checkoutPathValidationLog = logger.New("workflow:checkout_path_validation")
 
-// deriveAndWarnCrossRepoCheckoutPaths emits warnings for cross-repository
-// checkout entries that have no explicit path: field, and auto-derives a path from
-// the repository name.
+// deriveCrossRepoCheckoutPaths returns warnings for delivery after permission
+// checks. A rejected checkout must not also suggest an automatic path.
 //
 // When a checkout entry targets a different repository (repository: != "") without
 // an explicit path:, the compiler auto-derives one using the repository-name portion
 // of the "owner/repo" slug (e.g. "githubnext/gh-aw-side-repo" → "gh-aw-side-repo").
 // This mirrors what actions/checkout itself recommends when checking out multiple
 // repositories simultaneously.
-//
-// A warning is emitted for each affected entry so that workflow authors can add
-// the explicit path: field and opt out of the auto-derivation.
 //
 // Dynamic repository expressions (those containing "${{") are skipped: the compiler
 // cannot determine the selected repositories at compile time. These entries
@@ -29,7 +25,8 @@ var checkoutPathValidationLog = logger.New("workflow:checkout_path_validation")
 // NOTE: This pass intentionally mutates the provided CheckoutConfig entries before
 // YAML generation. It also intentionally remains warning-only, even in strict mode,
 // to preserve backward compatibility with existing workflows.
-func (c *compilation) deriveAndWarnCrossRepoCheckoutPaths(checkoutConfigs []*CheckoutConfig, markdownPath string) {
+func deriveCrossRepoCheckoutPaths(checkoutConfigs []*CheckoutConfig, markdownPath string) []string {
+	var warnings []string
 	for _, cfg := range checkoutConfigs {
 		if cfg == nil || cfg.Repository == "" || cfg.Path != "" || cfg.PathExplicit {
 			continue
@@ -70,6 +67,7 @@ func (c *compilation) deriveAndWarnCrossRepoCheckoutPaths(checkoutConfigs []*Che
 			"    - repository: " + cfg.Repository,
 			"      path: " + repoName,
 		}, "\n")
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+		warnings = append(warnings, formatCompilerMessage(markdownPath, "warning", msg))
 	}
+	return warnings
 }

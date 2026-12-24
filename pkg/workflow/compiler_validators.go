@@ -200,13 +200,12 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 		}
 	}
 
-	value, _ := features["action-mode"].(string)
-	if value == "" {
+	mode := actionModeOverride(features)
+	if mode == "" {
 		return "", nil
 	}
-	mode := ActionMode(value)
 	if !mode.IsValid() {
-		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", value), nil)
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", mode), nil)
 	}
 	workflowLog.Printf("Overriding action mode from feature flag: %s", mode)
 	return mode, nil
@@ -313,13 +312,6 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath); err != nil {
 		return err
 	}
-	c.resolveFrontmatterSkillRefs(workflowData, markdownPath)
-	if err := engines.validateResolvedPlugins(workflowData); err != nil {
-		return err
-	}
-	if err := c.resolveFrontmatterPluginRefs(workflowData); err != nil {
-		return err
-	}
 	if err := c.validateThreatDetectionSandboxRequirement(runtimeData, markdownPath); err != nil {
 		return err
 	}
@@ -404,8 +396,9 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 	if err := c.validateBYOKProviderHostAllowlist(engines, c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
-	workflowLog.Printf("Validating cross-repo checkout paths")
-	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.Checkout.Entries, markdownPath)
+	for _, warning := range c.compileState.checkoutPathWarnings {
+		c.settings.emitCountedWarning(warning)
+	}
 	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")

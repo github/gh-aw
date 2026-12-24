@@ -144,6 +144,7 @@ type compileState struct {
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates
 	cache                   *buildCache
 	pullRequestTargetWarned bool
+	checkoutPathWarnings    []string
 }
 
 type pinFailure struct {
