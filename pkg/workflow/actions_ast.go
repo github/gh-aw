@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -208,11 +207,7 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		}
 		job.Env[key] = rendered
 	}
-	render := renderJobStep
-	if job.Name == string(constants.AgentJobName) {
-		render = renderGeneratedStep
-	}
-	return job.steps.Lower(job.Name, typed.Steps, resolved, render)
+	return job.steps.Lower(job.Name, typed.Steps, resolved, renderGeneratedStep)
 }
 
 func renderActionsScalar(value actions.Expression, id actions.JobID, resolved *actions.Workflow) (string, error) {

@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // validateRestrictedBuiltinSetupSteps rejects jobs.<name>.setup-steps for the
@@ -96,7 +95,7 @@ func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, co
 		for _, w := range warnings {
 			compilerJobsLog.Printf("sanitized run: expression in job '%s' step: %s", jobName, w)
 		}
-		pinnedSteps.Append(jobsteps.Authored(sanitizedMap))
+		pinnedSteps.Append(jobsteps.AuthoredJobStep(sanitizedMap))
 	}
 
 	return pinnedSteps, nil

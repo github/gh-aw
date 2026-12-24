@@ -207,7 +207,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 			}
 			switch obj.FullName() {
 			case workflow + ".ConvertStepToYAML", workflow + ".convertStepToYAML":
-				if owner != "compiler_yaml_step_conversion.go:renderJobStep" {
+				if owner != "compiler_yaml_step_conversion.go:renderGeneratedStep" {
 					report(x.Pos(), "map-to-step", x.Name)
 				}
 			case "(*" + workflow + ".compilation).renderStepFromMap":
@@ -215,7 +215,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					report(x.Pos(), "renderStepFromMap", x.Name)
 				}
 			case workflow + "/actions.AuthoredStep":
-				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" && owner != "jobsteps/actions.go:Authored" {
+				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" && owner != "jobsteps/actions.go:authored" {
 					report(x.Pos(), "AuthoredStep", x.Name)
 				}
 			case workflow + "/jobsteps.LegacyText":

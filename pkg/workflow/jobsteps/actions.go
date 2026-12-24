@@ -55,7 +55,17 @@ func (job *List) HasTypedSteps() bool {
 
 // Authored keeps author and external engine mappings intact, including parallel steps.
 func Authored(fields map[string]any) List {
-	return List{steps: []step{{typed: actions.AuthoredStep(fields), fields: fields}}}
+	return authored(fields, false)
+}
+
+func AuthoredJobStep(fields map[string]any) List {
+	return authored(fields, true)
+}
+
+func authored(fields map[string]any, jobFields bool) List {
+	input := actions.AuthoredStep(fields)
+	input.JobFields = jobFields
+	return List{steps: []step{{typed: input, fields: fields}}}
 }
 
 func AuthoredSection(mappings []map[string]any) List {
