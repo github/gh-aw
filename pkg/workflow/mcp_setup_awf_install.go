@@ -29,10 +29,11 @@ func resolveAgenticWorkflowsCLIVersion(actionTag, featureTag, version string) st
 	return cliVersion
 }
 
-func getActionTagFromFeatures(workflowData *WorkflowData) string {
-	if workflowData == nil {
+func getActionTagFromFeatures(input engineInput) string {
+	run := engineSettings(input)
+	if run == nil {
 		return ""
 	}
-	tag, _ := workflowData.WorkflowPolicy.Features["action-tag"].(string)
+	tag, _ := run.Features()["action-tag"].(string)
 	return tag
 }

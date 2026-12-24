@@ -191,8 +191,10 @@ func installAuditPipelineFakeGH(t *testing.T, baselineStarted string) {
 	script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
   *actions/runs/123/artifacts*) echo '[]' ;;
+  *actions/runs/123/attempts/1/jobs*) echo '{"total_count":0,"jobs":[]}' ;;
+  *"--method GET"*actions/runs/123*) echo '{"id":123,"run_attempt":1,"workflow_id":7,"path":".github/workflows/test.lock.yml","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"full_name":"owner/repo"}}' ;;
   *actions/runs/123*)
-    echo '{"databaseId":123,"workflowName":"example","workflowPath":".github/workflows/test.lock.yml","status":"completed","conclusion":"success"}' ;;
+    echo '{"databaseId":123,"attempt":1,"workflowName":"example","workflowPath":".github/workflows/test.lock.yml","status":"completed","conclusion":"success"}' ;;
   *actions/workflows/*/runs*) %s ;;
   "run download "*) echo 'no valid artifacts found' >&2; exit 1 ;;
   "run view "*) echo '{"jobs":[]}' ;;
@@ -254,7 +256,7 @@ func TestAuditBaselineDeadlineDoesNotSaveRunSummary(t *testing.T) {
 
 	stdout, _ := captureOutput(t, func() error {
 		skipped, err := AuditWorkflowRun(ctx, 123, AuditOptions{
-			Hostname: "github.com", OutputDir: outputDir, JSONOutput: true,
+			Owner: "owner", Repo: "repo", Hostname: "github.com", OutputDir: outputDir, JSONOutput: true,
 		})
 		assert.False(t, skipped)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
@@ -264,7 +266,7 @@ func TestAuditBaselineDeadlineDoesNotSaveRunSummary(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(stdout), &envelope))
 	assert.Equal(t, "report", envelope["stage"], "analysis must finish before the baseline times out")
 	assert.Equal(t, false, envelope["complete"])
-	runDir := filepath.Join(outputDir, "run-123")
+	runDir := filepath.Join(outputDir, "run-123", "attempt-1")
 	assert.NoFileExists(t, filepath.Join(runDir, "audit.json"))
 	assert.NoFileExists(t, filepath.Join(runDir, "run_summary.json"))
 }
@@ -274,7 +276,7 @@ func TestAuditInventoryDeadlineReturnsIncompleteReport(t *testing.T) {
 		t.Skip("shell script fake gh is not supported on Windows")
 	}
 	outputDir := t.TempDir()
-	runDir := filepath.Join(outputDir, "run-123")
+	runDir := filepath.Join(outputDir, "run-123", "attempt-1")
 	require.NoError(t, os.MkdirAll(runDir, 0o700))
 	ref := "owner/repo/.github/workflows/test.lock.yml@refs/heads/main"
 	sha := "1234567890123456789012345678901234567890"
@@ -288,7 +290,7 @@ func TestAuditInventoryDeadlineReturnsIncompleteReport(t *testing.T) {
 case "$*" in
   *contents/*) : > %q; exec sleep 60 ;;
   *actions/runs/123/artifacts*) echo '[]' ;;
-  *actions/runs/123*) echo '{"databaseId":123,"workflowName":"example","workflowPath":".github/workflows/test.lock.yml","status":"completed","conclusion":"success"}' ;;
+  *actions/runs/123*) echo '{"databaseId":123,"attempt":1,"workflowName":"example","workflowPath":".github/workflows/test.lock.yml","status":"completed","conclusion":"success"}' ;;
   *actions/workflows/*/runs*) echo '[]' ;;
   "run download "*) echo 'no valid artifacts found' >&2; exit 1 ;;
   "run view "*) echo '{"jobs":[]}' ;;
@@ -324,7 +326,7 @@ esac
 	}()
 	defer func() { cancel(context.Canceled); <-done }()
 	stdout, _ := captureOutput(t, func() error {
-		_, err := AuditWorkflowRun(ctx, 123, AuditOptions{Hostname: "github.com", OutputDir: outputDir, JSONOutput: true})
+		_, err := AuditWorkflowRun(ctx, 123, AuditOptions{Owner: "owner", Repo: "repo", Hostname: "github.com", OutputDir: outputDir, JSONOutput: true})
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		return nil
 	})
@@ -346,11 +348,11 @@ func TestAuditRenderFailureDoesNotSaveRunSummary(t *testing.T) {
 	os.Stdout = closedOutput
 	defer func() { os.Stdout = stdout }()
 
-	opts := AuditOptions{Hostname: "github.com", OutputDir: outputDir, JSONOutput: true}
+	opts := AuditOptions{Owner: "owner", Repo: "repo", Hostname: "github.com", OutputDir: outputDir, JSONOutput: true}
 	skipped, err := AuditWorkflowRun(context.Background(), 123, opts)
 	assert.False(t, skipped)
 	require.ErrorContains(t, err, "failed to render JSON output")
-	runDir := filepath.Join(outputDir, "run-123")
+	runDir := filepath.Join(outputDir, "run-123", "attempt-1")
 	assert.NoFileExists(t, filepath.Join(runDir, "run_summary.json"))
 
 	os.Stdout = stdout

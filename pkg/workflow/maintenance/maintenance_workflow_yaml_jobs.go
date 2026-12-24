@@ -2,8 +2,7 @@ package maintenance
 
 import (
 	"context"
-	"fmt"
-	"strconv"
+
 	"strings"
 	"sync"
 
@@ -12,12 +11,11 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/repoconfig"
+
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/goccy/go-yaml/token"
 )
 
-type jobEntry struct{ key, value string }
+type jobEntry = workflowyaml.JobEntry
 
 type maintenanceJob struct {
 	id, name, needs, condition, runner string
@@ -37,68 +35,13 @@ func (j maintenanceJob) write(b *strings.Builder) error {
 	if !strings.HasPrefix(j.id, "close-expired-") {
 		b.WriteByte('\n')
 	}
-	fmt.Fprintf(b, "  %s:\n", j.id)
-	field := func(key, value string) {
-		fmt.Fprintf(b, "    %s: %s\n", key, value)
-	}
-	entries := func(key string, values []jobEntry) {
-		fmt.Fprintf(b, "    %s:\n", key)
-		for _, entry := range values {
-			fmt.Fprintf(b, "      %s: %s\n", entry.key, entry.value)
-		}
-	}
-	field("name", j.name)
-	if j.needs != "" {
-		field("needs", j.needs)
-	}
-	field("if", "${{ "+j.condition+" }}")
-	field("runs-on", j.runner)
-	if j.timeout != 0 {
-		field("timeout-minutes", strconv.Itoa(j.timeout))
-	}
-	if j.concurrency != "" {
-		entries("concurrency", []jobEntry{{"group", j.concurrency}, {"cancel-in-progress", "true"}})
-	}
-	if j.reason != "" {
-		fmt.Fprintf(b, "    # %s\n", j.reason)
-	}
-	entries("permissions", j.permissions)
-	if len(j.outputs) > 0 {
-		entries("outputs", j.outputs)
-	}
-	entries("steps", nil)
-	for i, group := range j.groups {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		for _, step := range group {
-			fields, err := actions.LowerStep(step, actions.JobID(j.id), &actions.Workflow{})
-			if err != nil {
-				return fmt.Errorf("%s: %w", j.id, err)
-			}
-			text, err := actions.RenderStep(step, fields)
-			if err != nil {
-				return fmt.Errorf("%s: %w", j.id, err)
-			}
-			b.WriteString(text)
-		}
-	}
-	return nil
+	return j.companion().Write(b)
 }
 
-func maintenanceScalar(value string) string {
-	_, numberErr := strconv.ParseFloat(value, 64)
-	if numberErr == nil || token.IsNeedQuoted(value) || strings.ContainsAny(value, "\r\n\t\u0085\u2028\u2029") || strings.HasPrefix(value, "? ") || value == "?" {
-		return strconv.Quote(value)
+func (j maintenanceJob) companion() workflowyaml.CompanionJob {
+	return workflowyaml.CompanionJob{
+		ID: j.id, Name: j.name, Needs: j.needs, Condition: j.condition, Runner: j.runner, Timeout: j.timeout, Concurrency: j.concurrency, Reason: j.reason, Permissions: j.permissions, Outputs: j.outputs, Groups: j.groups,
 	}
-	return value
-}
-
-func maintenanceRunner(labels repoconfig.RunsOnValue, fallback string) string {
-	if len(labels) > 1 {
-		return workflowyaml.FormatRunsOn(labels, fallback)
-	}
-	return maintenanceScalar(workflowyaml.FormatRunsOn(labels, fallback))
 }
 
 type maintenanceSteps struct {
@@ -170,7 +113,7 @@ func maintenanceJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptio
 			return installCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver)
 		}),
 	}
-	runner := maintenanceRunner(opts.configuredRunsOn, opts.runsOnValue)
+	runner := workflowyaml.CompanionRunner(opts.configuredRunsOn, opts.runsOnValue)
 	disabled := opts.maintenanceConfig.IsJobDisabled
 	var jobs []maintenanceJob
 	scheduled := conditions.RenderCondition(buildNotForkAndScheduleOnly())
@@ -205,7 +148,7 @@ func maintenanceJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptio
 		j.add(s.script("Cleanup outdated cache-memory entries", "cleanup_cache_memory", ""))
 		jobs = append(jobs, j)
 	}
-	jobs = append(jobs, s.operationJobs(runner, maintenanceRunner(opts.configuredRunsOn, "ubuntu-latest"), len(opts.compactionLedgers) > 0, disabled)...)
+	jobs = append(jobs, s.operationJobs(runner, workflowyaml.CompanionRunner(opts.configuredRunsOn, "ubuntu-latest"), len(opts.compactionLedgers) > 0, disabled)...)
 	if !opts.disableLabelTrigger {
 		jobs = append(jobs, s.labelJobs(runner, disabled)...)
 	}

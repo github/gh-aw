@@ -23,6 +23,9 @@ type Runtime struct {
 	ExtraWithFields       map[string]string // Additional 'with' fields for the action
 	ManifestFiles         []string          // Package manifest file names for this runtime (matched by filename, no path)
 	UnverifiedCreator     bool              // True if the action creator is not GitHub-verified; triggers zizmor suppression
+	diagnosticTool        RuntimeDiagnosticTool
+	diagnosticExecutable  string
+	diagnosticRules       []runtimeDiagnosticRule
 }
 
 // RuntimeRequirement represents a detected runtime requirement
@@ -58,14 +61,17 @@ var knownRuntimes = []*Runtime{
 		ManifestFiles:  []string{"deno.json", "deno.jsonc", "deno.lock"},
 	},
 	{
-		ID:             "dotnet",
-		Name:           ".NET",
-		ActionRepo:     "actions/setup-dotnet",
-		ActionVersion:  "v4",
-		VersionField:   "dotnet-version",
-		DefaultVersion: string(constants.DefaultDotNetVersion),
-		Commands:       []string{"dotnet"},
-		ManifestFiles:  []string{"global.json", "NuGet.Config", "Directory.Packages.props"},
+		ID:                   "dotnet",
+		Name:                 ".NET",
+		ActionRepo:           "actions/setup-dotnet",
+		ActionVersion:        "v4",
+		VersionField:         "dotnet-version",
+		DefaultVersion:       string(constants.DefaultDotNetVersion),
+		Commands:             []string{"dotnet"},
+		ManifestFiles:        []string{"global.json", "NuGet.Config", "Directory.Packages.props"},
+		diagnosticTool:       RuntimeDiagnosticToolNuGet,
+		diagnosticExecutable: "dotnet",
+		diagnosticRules:      nugetDiagnosticRules,
 	},
 	{
 		ID:             "elixir",
@@ -139,7 +145,10 @@ var knownRuntimes = []*Runtime{
 		ExtraWithFields: map[string]string{
 			"package-manager-cache": "false", // Disable caching by default to prevent cache poisoning in release workflows
 		},
-		ManifestFiles: []string{"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "npm-shrinkwrap.json"},
+		ManifestFiles:        []string{"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "npm-shrinkwrap.json"},
+		diagnosticTool:       RuntimeDiagnosticToolNPM,
+		diagnosticExecutable: "npm",
+		diagnosticRules:      npmDiagnosticRules,
 	},
 	{
 		ID:             "python",
@@ -172,8 +181,11 @@ var knownRuntimes = []*Runtime{
 		ExtraWithFields: map[string]string{
 			"enable-cache": "false",
 		},
-		ManifestFiles:     []string{"pyproject.toml", "uv.lock"},
-		UnverifiedCreator: true, // astral-sh org is not GitHub-verified on the Marketplace
+		ManifestFiles:        []string{"pyproject.toml", "uv.lock"},
+		UnverifiedCreator:    true, // astral-sh org is not GitHub-verified on the Marketplace
+		diagnosticTool:       RuntimeDiagnosticToolUV,
+		diagnosticExecutable: "uv",
+		diagnosticRules:      uvDiagnosticRules,
 	},
 }
 

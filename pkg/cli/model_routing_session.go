@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/github/gh-aw/pkg/uas"
 )
 
 type sessionWorkflowInfo struct {
@@ -158,11 +160,8 @@ type ModelEndpointMismatch struct {
 // isTrustedWorkflowInfo reports whether a workflow metadata event comes from a
 // runner-written aw_info.json rather than from agent-writable files.
 func (event sessionModelRoutingEvent) isTrustedWorkflowInfo() bool {
-	return event.Provenance.Component == "workflow" &&
-		(event.Provenance.Path == "aw_info.json" ||
-			(event.Provenance.Path == "runtime/aw_info.json" && event.Provenance.Phase == "agent") ||
-			event.Provenance.Path == "activation/aw_info.json" ||
-			event.Provenance.Path == "usage/aw_info.json")
+	p := event.Provenance
+	return uas.WorkflowInfoSource(p.Component, p.Phase, p.Path)
 }
 
 func readSessionModelEndpointMismatches(runDir string) []ModelEndpointMismatch {

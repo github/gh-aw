@@ -455,7 +455,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		installSteps = append(installSteps, plan.installation...)
 	}
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())
-	c.emitRuntimeSetupSteps(result, yaml, installSteps, false)
+	emitRuntimeSetupSteps(result, yaml, installSteps, false)
 	if plan != nil {
 		agentSteps(plan.InstallationSteps).writeTo(yaml)
 	}
@@ -470,7 +470,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if installer, ok := engine.(PluginInstallationProvider); ok {
 		result.addGenerated(yaml, c.jobRefs().generatePluginAuthTokenSteps(appTokens, data.Plugins))
 		if builtin, ok := engine.(actionPinPluginEngine); ok {
-			c.emitRuntimeSetupSteps(result, yaml, builtin.getPluginInstallationSteps(pins.settings(data), pins), false)
+			emitRuntimeSetupSteps(result, yaml, builtin.getPluginInstallationSteps(pins.settings(data), pins), false)
 		} else {
 			agentSteps(installer.GetPluginInstallationSteps(callback)).writeTo(yaml)
 		}
@@ -497,11 +497,13 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 
 	// Add step to parse blocked-users and approval-labels guard variables into JSON arrays
-	c.generateParseGuardVarsStep(yaml, data)
+	result.addGenerated(yaml, parseGuardVarsSteps(data.EffectiveTools().GitHub))
 
 	// Stop DIFC proxy before starting the MCP gateway. The proxy must be stopped first
 	// to avoid double-filtering: the gateway uses the same guard policy for the agent phase.
-	c.generateStopDIFCProxyStep(yaml, data, customSteps)
+	if hasDIFCProxyNeeded(data, customSteps) {
+		result.insert(yaml, "stop-difc-proxy", stopProxyStep("DIFC"))
+	}
 
 	// Stop-time safety checks are now handled by a dedicated job (stop_time_check)
 	// No longer generated in the main job steps
@@ -554,13 +556,13 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 
 	if codex, ok := engine.(*CodexEngine); ok {
-		c.emitRuntimeSetupSteps(result, yaml, codex.postConfigPluginInstallation(pins.settings(data)), false)
+		emitRuntimeSetupSteps(result, yaml, codex.postConfigPluginInstallation(pins.settings(data)), false)
 	} else if installer, ok := engine.(PostConfigPluginInstallationProvider); ok {
 		agentSteps(installer.GetPostConfigPluginInstallationSteps(callback)).writeTo(yaml)
 	}
 
 	// Mount MCP servers as CLI tools (runs after gateway is started)
-	c.generateMCPCLIMountStep(yaml, data)
+	generateMCPCLIMountStep(yaml, data, c.getActionPin)
 
 	return &preparedAgent{
 		data: data, installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
@@ -633,7 +635,10 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar
 	// connects to via host.docker.internal:18443.
-	c.generateStartCliProxyStep(yaml, data)
+	cliProxy := isCliProxyNeeded(data)
+	if cliProxy {
+		result.insert(yaml, "start-cli-proxy", startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data)))
+	}
 
 	rateLimits := c.buildAgentRateLimitSteps(data)
 	yaml.WriteString(rateLimits.before)
@@ -672,7 +677,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 
 	// Stop CLI proxy after AWF execution (always runs to ensure cleanup)
-	c.generateStopCliProxyStep(yaml, data)
+	if cliProxy {
+		result.insert(yaml, "stop-cli-proxy", stopProxyStep("CLI"))
+	}
 
 	// Detect agent errors on the host runner immediately after the AWF container exits.
 	// GITHUB_OUTPUT is not accessible inside the AWF sandbox, so this step must run here
@@ -767,6 +774,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if data.SafeOutputs != nil {
 		// Merge redacted ledger audit entries before the safe-output file is copied and ingested.
 		result.addGenerated(yaml, ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin))
+		result.addGenerated(yaml, outputCopySteps(isWorkQueueEnabled(data)))
 		if err := c.generateOutputCollectionStep(yaml, data, protectedSessionCapture); err != nil {
 			return nil, "", err
 		}
