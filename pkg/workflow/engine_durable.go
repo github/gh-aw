@@ -31,12 +31,20 @@ type preparedDurablePlan struct {
 	capture      []actions.Step
 }
 
+func (plan *preparedDurablePlan) setExecution(launch engineExecution, main *mainLaunch) {
+	if main == nil {
+		plan.ExecutionSteps = launch.steps(nil)
+		return
+	}
+	plan.setup = launch.prepared(main)
+}
+
 func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionPlan, error) {
 	if err != nil {
 		return nil, err
 	}
 	result := &DurableExecutionPlan{Files: plan.Files, InstallationSteps: plan.installation.actions()}
-	result.ExecutionSteps = append(plan.setup.actions(), plan.ExecutionSteps...)
+	result.ExecutionSteps = plan.ExecutionSteps
 	for _, step := range plan.capture {
 		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
 	}
