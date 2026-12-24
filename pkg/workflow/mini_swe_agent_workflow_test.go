@@ -146,9 +146,9 @@ func TestMiniSweAgentSampleExecution(t *testing.T) {
 			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
-			assert.Contains(t, execution, "GH_AW_MINI_MODEL: \""+test.model+"\"")
-			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: \""+test.provider+"\"")
-			assert.Contains(t, execution, `AWF_REFLECT_ENABLED: "1"`)
+			assert.Contains(t, execution, "GH_AW_MINI_MODEL: "+test.model)
+			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: "+test.provider)
+			assert.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
 			assert.Contains(t, execution, "mini-swe-agent_harness.cjs")
 		})
 	}

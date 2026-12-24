@@ -72,7 +72,6 @@ type StepOptions struct {
 	Env                      map[string]Expression
 	ContinueOnError          Expression
 	TimeoutMinutes           int
-	TimeoutMinutesSet        bool // An explicit zero is different from an omitted step timeout.
 	TimeoutMinutesExpression Expression
 	Outputs                  []OutputDecl
 }

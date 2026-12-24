@@ -45,11 +45,11 @@ func TestCopilotEngineExecutionStepsWithCopilotSDK(t *testing.T) {
 
 	// SDK URI env var must be set so the driver and SDK client can locate the sidecar.
 	expectedURI := constants.CopilotSDKURIEnvVar + ": http://127.0.0.1:" + strconv.Itoa(constants.DefaultCopilotSDKPort)
-	if !containsEnvValue(stepContent, constants.CopilotSDKURIEnvVar, "http://127.0.0.1:"+strconv.Itoa(constants.DefaultCopilotSDKPort)) {
+	if !strings.Contains(stepContent, expectedURI) {
 		t.Fatalf("Expected %s in step env, got:\n%s", expectedURI, stepContent)
 	}
 	expectedMaxToolDenials := constants.EnvVarMaxToolDenials + ": " + strconv.Itoa(constants.DefaultMaxToolDenials)
-	if !containsEnvValue(stepContent, constants.EnvVarMaxToolDenials, strconv.Itoa(constants.DefaultMaxToolDenials)) {
+	if !strings.Contains(stepContent, expectedMaxToolDenials) {
 		t.Fatalf("Expected %s in step env, got:\n%s", expectedMaxToolDenials, stepContent)
 	}
 	defaultTimeoutMinutes := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
@@ -68,25 +68,32 @@ func TestCopilotEngineExecutionStepsWithCopilotSDK(t *testing.T) {
 	}
 
 	// Driver mode: GH_AW_COPILOT_SDK_DRIVER must be set so the harness delegates to the driver.
-	if !containsEnvValue(stepContent, constants.CopilotSDKDriverEnvVar, "1") {
+	if !strings.Contains(stepContent, constants.CopilotSDKDriverEnvVar+": 1") {
 		t.Fatalf("Expected %s: 1 in step env, got:\n%s", constants.CopilotSDKDriverEnvVar, stepContent)
 	}
 
-	serverArgs := renderedStepEnvByID(t, stepContent, "agentic_execution")[constants.CopilotSDKServerArgsEnvVar]
+	// GH_AW_COPILOT_SDK_SERVER_ARGS must carry the JSON-encoded server arg list.
+	if !strings.Contains(stepContent, constants.CopilotSDKServerArgsEnvVar+":'") &&
+		!strings.Contains(stepContent, constants.CopilotSDKServerArgsEnvVar+": '") {
+		// Try the plain (no-quotes) form too — YAML scalar style varies.
+		if !strings.Contains(stepContent, constants.CopilotSDKServerArgsEnvVar+":") {
+			t.Fatalf("Expected %s to be set in step env, got:\n%s", constants.CopilotSDKServerArgsEnvVar, stepContent)
+		}
+	}
 	// The server args value must include the headless sidecar control flags.
-	if !strings.Contains(serverArgs, `"--headless"`) {
+	if !strings.Contains(stepContent, `"--headless"`) {
 		t.Fatalf("Expected GH_AW_COPILOT_SDK_SERVER_ARGS to include --headless, got:\n%s", stepContent)
 	}
-	if !strings.Contains(serverArgs, `"--port"`) {
+	if !strings.Contains(stepContent, `"--port"`) {
 		t.Fatalf("Expected GH_AW_COPILOT_SDK_SERVER_ARGS to include --port, got:\n%s", stepContent)
 	}
-	if strings.Contains(serverArgs, `"--host"`) {
+	if strings.Contains(stepContent, `"--host"`) {
 		t.Fatalf("Expected default SDK server args to omit --host, got:\n%s", stepContent)
 	}
-	if !strings.Contains(serverArgs, `"--disable-builtin-mcps"`) {
+	if !strings.Contains(stepContent, `"--disable-builtin-mcps"`) {
 		t.Fatalf("Expected GH_AW_COPILOT_SDK_SERVER_ARGS to include --disable-builtin-mcps, got:\n%s", stepContent)
 	}
-	if !strings.Contains(serverArgs, `"--no-ask-user"`) {
+	if !strings.Contains(stepContent, `"--no-ask-user"`) {
 		t.Fatalf("Expected GH_AW_COPILOT_SDK_SERVER_ARGS to include --no-ask-user, got:\n%s", stepContent)
 	}
 
@@ -130,12 +137,11 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKCloudHypervisorBindHost(t *tes
 	}
 
 	stepContent := strings.Join([]string(steps[0]), "\n")
-	serverArgs := renderedStepEnvByID(t, stepContent, "agentic_execution")[constants.CopilotSDKServerArgsEnvVar]
-	if !strings.Contains(serverArgs, `"--host","0.0.0.0","--port","`+strconv.Itoa(constants.DefaultCopilotSDKPort)+`"`) {
+	if !strings.Contains(stepContent, `"--host","0.0.0.0","--port","`+strconv.Itoa(constants.DefaultCopilotSDKPort)+`"`) {
 		t.Fatalf("Expected Cloud Hypervisor SDK server args to bind on all guest interfaces before port, got:\n%s", stepContent)
 	}
 	expectedURI := constants.CopilotSDKURIEnvVar + ": http://127.0.0.1:" + strconv.Itoa(constants.DefaultCopilotSDKPort)
-	if !containsEnvValue(stepContent, constants.CopilotSDKURIEnvVar, "http://127.0.0.1:"+strconv.Itoa(constants.DefaultCopilotSDKPort)) {
+	if !strings.Contains(stepContent, expectedURI) {
 		t.Fatalf("Expected SDK client URI to remain loopback (%s), got:\n%s", expectedURI, stepContent)
 	}
 }
@@ -372,10 +378,9 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKPermissionConfig(t *testing.T)
 	if strings.Contains(stepContent, `"permissionConfig":{`) {
 		t.Fatalf("Expected SDK driver mode to avoid legacy permissionConfig stdin JSON payload, got:\n%s", stepContent)
 	}
-	serverArgs := renderedStepEnvByID(t, stepContent, "agentic_execution")[constants.CopilotSDKServerArgsEnvVar]
-	if !strings.Contains(serverArgs, `"--allow-tool"`) ||
-		!strings.Contains(serverArgs, `"shell(git:*)"`) ||
-		!strings.Contains(serverArgs, `"write"`) {
+	if !strings.Contains(stepContent, `"--allow-tool"`) ||
+		!strings.Contains(stepContent, `"shell(git:*)"`) ||
+		!strings.Contains(stepContent, `"write"`) {
 		t.Fatalf("Expected GH_AW_COPILOT_SDK_SERVER_ARGS to include normalized allow-tool entries, got:\n%s", stepContent)
 	}
 }

@@ -143,7 +143,7 @@ func TestGenerateEngineOutputCleanupExpression(t *testing.T) {
 	require.True(t, ok)
 	output := stepsToString(installation{engineScriptStep(cleanup)}.actions())
 	require.Contains(t, output, "GH_AW_LAUNCH_VALUE_0: ${{ github.run_id }}")
-	require.Contains(t, output, `rm -fr reports/"${GH_AW_LAUNCH_VALUE_0}".json`)
+	require.Contains(t, output, `rm -fr "reports/${GH_AW_LAUNCH_VALUE_0}.json"`)
 }
 
 func TestGenerateEngineOutputCleanup_NoOutputFiles(t *testing.T) {

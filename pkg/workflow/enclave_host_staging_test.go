@@ -146,7 +146,7 @@ func TestEnclaveGatewayKeyInUniversalCLI(t *testing.T) {
 		})
 		require.Len(t, steps, 1)
 		execution := strings.Join(steps[0], "\n")
-		assert.True(t, containsEnvValue(execution, "CACHE_KEY", "cache-v1"))
+		assert.Contains(t, execution, "CACHE_KEY: cache-v1")
 		assert.NotContains(t, execution, "--exclude-env CACHE_KEY")
 		if enabled {
 			assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)

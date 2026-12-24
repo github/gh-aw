@@ -302,7 +302,7 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 					if phase == "agent" {
 						require.Contains(t, execution, "shell_harness.cjs")
 						require.Contains(t, execution, "GH_AW_SKIP_IF_DECISION:")
-						require.Contains(t, execution, `AWF_REFLECT_ENABLED: "1"`)
+						require.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
 						require.Contains(t, execution, "awf --config")
 						installation := engine.GetInstallationSteps(run)
 						require.Contains(t, strings.Join(installation[0], "\n"), "Setup Node.js")

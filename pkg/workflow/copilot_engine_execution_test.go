@@ -58,7 +58,7 @@ func TestCopilotEngineExecutionSteps(t *testing.T) {
 		t.Errorf("Expected COPILOT_GITHUB_TOKEN environment variable in step content:\n%s", stepContent)
 	}
 
-	if !strings.Contains(stepContent, constants.CopilotCLIIntegrationIDEnvVar+`: "`+constants.CopilotCLIIntegrationIDValue+`"`) {
+	if !strings.Contains(stepContent, constants.CopilotCLIIntegrationIDEnvVar+": "+constants.CopilotCLIIntegrationIDValue) {
 		t.Errorf("Expected %s environment variable in step content:\n%s", constants.CopilotCLIIntegrationIDEnvVar, stepContent)
 	}
 
@@ -370,7 +370,7 @@ func TestCopilotEngineExecutionStepsAlwaysInjectsIntegrationIDAfterEnvMerges(t *
 	}
 
 	stepContent := strings.Join([]string(steps[0]), "\n")
-	expected := constants.CopilotCLIIntegrationIDEnvVar + `: "` + constants.CopilotCLIIntegrationIDValue + `"`
+	expected := constants.CopilotCLIIntegrationIDEnvVar + ": " + constants.CopilotCLIIntegrationIDValue
 	if !strings.Contains(stepContent, expected) {
 		t.Fatalf("Expected integration ID env to be forced to %q, got:\n%s", expected, stepContent)
 	}

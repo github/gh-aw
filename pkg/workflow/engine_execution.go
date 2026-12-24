@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,31 +10,34 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/shelltext"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
 // are independent steps, even when their scripts mention agentic_execution.
 type engineExecution struct {
 	setup   installation
-	header  actions.StepOptions
+	header  []string
 	command string
 	env     map[string]string
+	values  *launchValues
+	wrapper *actions.RunStep
 }
 
-func executionHeader(data *EngineRun, name, toolComment string) actions.StepOptions {
-	header := actions.StepOptions{Name: name, ID: "agentic_execution"}
+// Expression-bearing scripts still use the public text format. Only the
+// engine launch has an execution ID and timeout, not its setup commands.
+func executionHeader(data *EngineRun, name, toolComment string) []string {
+	header := []string{"      - name: " + name}
+	if data == nil {
+		return header
+	}
+	header = append(header, "        id: agentic_execution")
 	if toolComment != "" {
-		header.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
+		for line := range strings.SplitSeq(strings.TrimSuffix(toolComment, "\n"), "\n") {
+			header = append(header, strings.TrimSuffix(line, "\r"))
+		}
 	}
-	timeout := resolveExecutionStepTimeoutValue(data)
-	if minutes, err := strconv.Atoi(timeout); err == nil {
-		header.TimeoutMinutes = minutes
-		header.TimeoutMinutesSet = true
-	} else {
-		header.TimeoutMinutesExpression = actions.Literal(timeout)
-	}
-	return header
+	return append(header, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(data))
 }
 
 type launchBinding struct {
@@ -64,87 +68,128 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
-	return e.prepared(main).actions()
+	setup, deferred := e.prepared(main)
+	return append(setup.actions(), deferred...)
 }
 
-func (e engineExecution) prepared(main *mainLaunch) installation {
-	if e.header.ID == "" {
-		return e.setup
+func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActionStep) {
+	if len(e.header) == 0 {
+		return e.setup, nil
 	}
-	step := actions.RunStep{StepOptions: e.header}
+	var first []launchBinding
 	if main != nil {
 		lines := strings.Split(e.command, "\n")
 		lines = slices.Insert(lines, executionStartIndex(lines), componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath)...)
 		e.command = strings.Join(lines, "\n")
-		for _, binding := range main.bindings {
-			setEngineStepEnv(&step, binding.key, binding.value)
-		}
-	}
-	for _, key := range sliceutil.SortedKeys(e.env) {
-		if _, exists := step.Env[key]; !exists {
-			setEngineStepEnv(&step, key, e.env[key])
-		}
-	}
-	if command, ok := step.Env["GH_AW_COPILOT_COMMAND"].(actions.Literal); ok {
-		step.SetEnv("GH_AW_COPILOT_COMMAND", actions.Literal(resolveLaunchEnv(string(command), step.Env)))
-	}
-	step.Run = bindLaunchExpressions(&step, e.command) + "\n"
-	return append(e.setup, installStep{typed: step})
-}
-
-// Keep values available to the host shell but out of the environment inherited
-// by AWF and the agent, even on direct launches without a firewall.
-func bindLaunchExpressions(step *actions.RunStep, command string) string {
-	if !strings.Contains(command, "${{") {
-		return command
-	}
-	var names []string
-	index := 0
-	bind := func(value string) string {
-		key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
-		for step.Env[key] != nil {
-			index++
-			key = "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
-		}
-		index++
-		step.SetEnv(key, actions.Literal(resolveLaunchEnv(value, step.Env)))
-		names = append(names, key)
-		return "${" + key + "}"
-	}
-	command = replaceLaunchExpressions(command, bind)
-	if len(names) == 0 {
-		return command
-	}
-	return "export -n " + strings.Join(names, " ") + "\n" + command
-}
-
-// Step env expressions cannot see sibling entries. Reuse the original value
-// for direct references, leaving inherited env references for Actions.
-func resolveLaunchEnv(value string, env map[string]actions.Expression) string {
-	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
-		expr, ok := actionslanguageservice.WrappedExpression(full)
-		if !ok {
-			return full
-		}
-		path, ok := actionslanguageservice.Reference(expr)
-		if ok && len(path) == 2 && path[0] == "env" {
-			if literal, ok := env[path[1]].(actions.Literal); ok {
-				return string(literal)
+		first = main.bindings
+		if len(first) > 0 {
+			e.env = maps.Clone(e.env)
+			for _, binding := range first {
+				delete(e.env, binding.key)
 			}
 		}
-		return full
-	})
+	}
+	e.command = e.values.finish(e.command, e.env)
+	if e.wrapper != nil {
+		step := *e.wrapper
+		for _, binding := range first {
+			setEngineStepEnv(&step, binding.key, binding.value)
+		}
+		for _, key := range sliceutil.SortedKeys(e.env) {
+			if step.Env[key] == nil {
+				setEngineStepEnv(&step, key, e.env[key])
+			}
+		}
+		step.Run = e.command + "\n"
+		return e.setup, []GitHubActionStep{workflowyaml.EngineStep(step)}
+	}
+	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.command, e.env, first)}
 }
 
-// Keep values out of the child shell's program text, including when a shell
-// harness is itself launched by AWF. Bash takes $0 before positional arguments.
-func childShellArguments(command string) (string, string) {
-	if !strings.Contains(command, "${{") {
-		return command, ""
+// Bind only compiler-owned values. An env reference can read a sibling at
+// shell runtime, but a compound expression needs the original Actions context.
+func launchEnvReference(full string) (name string, compound bool) {
+	expr, ok := actionslanguageservice.WrappedExpression(full)
+	if !ok {
+		return "", false
 	}
+	if path, ok := actionslanguageservice.Reference(expr); ok && len(path) == 2 && path[0] == "env" && conditions.SecretIdentifier(path[1]) {
+		return path[1], false
+	}
+	for _, path := range actionslanguageservice.References(expr) {
+		if len(path) > 0 && path[0] == "env" {
+			return "", true
+		}
+	}
+	return "", false
+}
+
+type launchValues []launchBinding
+
+func (v *launchValues) bind(full string) string {
+	if name, compound := launchEnvReference(full); name != "" {
+		return "${" + name + "}"
+	} else if compound || v == nil {
+		return full
+	}
+	key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(len(*v))
+	*v = append(*v, launchBinding{key, full})
+	return "${" + key + "}"
+}
+
+func (v *launchValues) argument(value string) string {
+	if v == nil || !conditions.ContainsExpression(value) {
+		return shellEscapeArg(value)
+	}
+	value, names := v.interpolate(value)
+	return shellEscapeArgWithVarsPreserved(value, names...)
+}
+
+func (v *launchValues) interpolate(value string) (string, []string) {
+	var names []string
+	value = conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
+		ref := v.bind(full)
+		if ref != full {
+			names = append(names, ref[2:len(ref)-1])
+		}
+		return ref
+	})
+	return value, names
+}
+
+// Some engines supply a CLI fragment rather than argv. Only replace complete
+// plain or simply quoted arguments. Never interpret a script or heredoc.
+func simpleLaunchArgs(command string, bind func(string) string) string {
+	if !strings.Contains(command, "${{") || strings.Contains(command, "<<") {
+		return command
+	}
+	var out strings.Builder
+	last := 0
+	for _, match := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(command, -1) {
+		start, end := match[0], match[1]
+		full := command[start:end]
+		if start > 0 && end < len(command) && (command[start-1] == '"' || command[start-1] == '\'') && command[start-1] == command[end] {
+			start--
+			end++
+		}
+		if start > 0 && !strings.ContainsRune(" \t\n=", rune(command[start-1])) || end < len(command) && !strings.ContainsRune(" \t\n", rune(command[end])) {
+			continue
+		}
+		if _, compound := launchEnvReference(full); compound {
+			continue
+		}
+		out.WriteString(command[last:start])
+		out.WriteString(`"` + bind(full) + `"`)
+		last = end
+	}
+	out.WriteString(command[last:])
+	return out.String()
+}
+
+func childShellArguments(command string) (string, string) {
 	var args []string
-	command = replaceLaunchExpressions(command, func(value string) string {
-		args = append(args, shellEscapeArg(value))
+	command = simpleLaunchArgs(command, func(full string) string {
+		args = append(args, `"`+full+`"`)
 		return "${" + strconv.Itoa(len(args)) + "}"
 	})
 	if len(args) == 0 {
@@ -153,27 +198,17 @@ func childShellArguments(command string) (string, string) {
 	return command, " bash " + strings.Join(args, " ")
 }
 
-func replaceLaunchExpressions(command string, bind func(string) string) string {
-	command = shelltext.BindLiteralHeredocs(command, bind)
-	quotes := shelltext.ExpressionQuotes(command)
-	var out strings.Builder
-	last := 0
-	for _, match := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(command, -1) {
-		start, end := match[0], match[1]
-		out.WriteString(command[last:start])
-		ref := bind(command[start:end])
-		switch quotes[start] {
-		case '"':
-			out.WriteString(ref)
-		case '\'':
-			out.WriteString(`'"` + ref + `"'`)
-		default:
-			out.WriteString(`"` + ref + `"`)
-		}
-		last = end
+func (v *launchValues) finish(command string, env map[string]string) string {
+	if v == nil || len(*v) == 0 {
+		return command
 	}
-	out.WriteString(command[last:])
-	return out.String()
+	var names []string
+	for _, binding := range *v {
+		env[binding.key] = binding.value
+		names = append(names, binding.key)
+	}
+	// The host shell expands these values; do not export them to the agent.
+	return "export -n " + strings.Join(names, " ") + "\n" + command
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

@@ -151,6 +151,7 @@ type actionReferences struct {
 }
 
 type actionPinServices struct {
+	launch           *launchValues
 	installedVersion string
 	diagnosticSink
 	actionReferences

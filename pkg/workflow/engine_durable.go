@@ -89,7 +89,7 @@ func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins act
 	if err != nil {
 		return nil, err
 	}
-	if plan == nil || plan.DurableExecutionPlan == nil || (len(plan.setup) == 0 && len(plan.ExecutionSteps) == 0) {
+	if plan == nil || plan.DurableExecutionPlan == nil || len(plan.ExecutionSteps) == 0 {
 		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
 	if err := validateDurableFiles(plan.Files); err != nil {

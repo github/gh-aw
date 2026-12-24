@@ -1462,7 +1462,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 					if tt.customURL != "" {
 						wantBaseURL = tt.customURL
 					}
-					assert.Contains(t, stepContent, "GEMINI_API_BASE_URL: \""+wantBaseURL+"\"")
+					assert.Contains(t, stepContent, "GEMINI_API_BASE_URL: "+wantBaseURL)
 				})
 			}
 		})

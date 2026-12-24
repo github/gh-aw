@@ -93,9 +93,9 @@ func TestOpenCodeSampleProviderExecution(t *testing.T) {
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "opencode_harness.cjs")
-			assert.Contains(t, execution, "OPENCODE_MODEL: \""+test.model+"\"")
-			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: \""+test.provider+"\"")
-			assert.Contains(t, execution, `AWF_REFLECT_ENABLED: "1"`)
+			assert.Contains(t, execution, "OPENCODE_MODEL: "+test.model)
+			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: "+test.provider)
+			assert.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
 			assert.Contains(t, execution, "GH_AW_MAX_TURNS:")
 			assert.Contains(t, execution, "--format json")
 			assert.Contains(t, execution, "--standalone")
@@ -123,9 +123,8 @@ func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")
-	env := renderedStepEnvByID(t, execStep, "agentic_execution")
-	assert.Equal(t, "false", env["GH_AW_MODEL_CATALOG"])
-	assert.JSONEq(t, `{"auto":["copilot/claude-haiku-5.5"]}`, env["GH_AW_MODEL_ALIASES"])
+	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
+	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
 
 	compiler := newJobBuilderCompiler()
 	artifacts := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths

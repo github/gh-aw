@@ -62,7 +62,7 @@ func TestCopilotEngineGitIdentityEnvSandbox(t *testing.T) {
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
-			if !strings.Contains(stepContent, key+`: "github-actions`) {
+			if !strings.Contains(stepContent, key+": github-actions") {
 				t.Errorf("expected %s in sandbox execution step, but not found:\n%s", key, stepContent)
 			}
 		}
@@ -90,7 +90,7 @@ func TestClaudeEngineGitIdentityEnvSandbox(t *testing.T) {
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
-			if !strings.Contains(stepContent, key+`: "github-actions`) {
+			if !strings.Contains(stepContent, key+": github-actions") {
 				t.Errorf("expected %s in sandbox execution step, but not found:\n%s", key, stepContent)
 			}
 		}
@@ -118,7 +118,7 @@ func TestCodexEngineGitIdentityEnvSandbox(t *testing.T) {
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
-			if !strings.Contains(stepContent, key+`: "github-actions`) {
+			if !strings.Contains(stepContent, key+": github-actions") {
 				t.Errorf("expected %s in sandbox execution step, but not found:\n%s", key, stepContent)
 			}
 		}
@@ -146,7 +146,7 @@ func TestGeminiEngineGitIdentityEnvSandbox(t *testing.T) {
 		stepContent := joinSteps(steps)
 
 		for _, key := range gitIdentityKeys {
-			if !strings.Contains(stepContent, key+`: "github-actions`) {
+			if !strings.Contains(stepContent, key+": github-actions") {
 				t.Errorf("expected %s in sandbox execution step, but not found:\n%s", key, stepContent)
 			}
 		}

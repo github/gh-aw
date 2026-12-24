@@ -280,12 +280,17 @@ chmod +x "$COPILOT_DST"
 }
 
 func installCommandStep(name, command string, env map[string]string) installStep {
+	// Preserve custom command expressions until they can move out of scripts.
+	if strings.Contains(command, "${{") {
+		header := executionHeader(nil, strconv.Quote(name), "")
+		return installStep{lines: FormatStepWithCommandAndEnv(header, command, env)}
+	}
 	step := actions.RunStep{Run: strings.TrimRight(command, "\n") + "\n"}
 	step.Name = name
 	for _, key := range sliceutil.SortedKeys(env) {
 		setEngineStepEnv(&step, key, env[key])
 	}
-	return engineScriptStep(step)
+	return installStep{typed: step}
 }
 
 func appendAWFInstallationSteps(steps installation, workflowData *EngineRun, includeCompose bool) installation {

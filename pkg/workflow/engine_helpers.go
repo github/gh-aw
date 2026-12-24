@@ -21,6 +21,7 @@
 //   - BuildDefaultSecretValidationStep() - Build secret validation step for an engine
 //
 // Configuration:
+//   - FormatStepWithCommandAndEnv() - Format a step with command and environment variables
 //   - FilterEnvForSecrets() - Filter environment variables to only include allowed secrets
 //
 // These functions encapsulate shared logic that would otherwise be duplicated across
@@ -42,6 +43,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var engineHelpersLog = logger.New("workflow:engine_helpers")
@@ -390,6 +392,51 @@ func collectCommonMCPSecrets(workflowData *EngineRun) []string {
 }
 
 // RenderCustomMCPToolConfigHandler is a function type that engines must provide to render their specific MCP config
+// FormatStepWithCommandAndEnv formats a GitHub Actions step with command and environment variables.
+// This shared function extracts the common pattern used by Copilot and Codex engines.
+//
+// Parameters:
+//   - stepLines: Existing step lines to append to (e.g., name, id, comments, timeout)
+//   - command: The command to execute (may contain multiple lines)
+//   - env: Map of environment variables to include in the step
+//
+// Returns:
+//   - []string: Complete step lines including run command and env section
+func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[string]string) []string {
+	return formatExecutionStep(stepLines, command, env, nil)
+}
+
+func formatExecutionStep(stepLines []string, command string, env map[string]string, first []launchBinding) []string {
+	engineHelpersLog.Printf("Formatting step with command and %d environment variables", len(env))
+	// Add the run section
+	stepLines = append(stepLines, "        run: |")
+
+	// Split command into lines and indent them properly
+	commandLines := strings.SplitSeq(command, "\n")
+	for line := range commandLines {
+		// Don't add indentation to empty lines
+		if line == "" {
+			stepLines = append(stepLines, "")
+		} else {
+			stepLines = append(stepLines, "          "+line)
+		}
+	}
+
+	// Add environment variables
+	if len(env) > 0 || len(first) > 0 {
+		stepLines = append(stepLines, "        env:")
+		for _, binding := range first {
+			stepLines = append(stepLines, binding.line())
+		}
+		for _, key := range sliceutil.SortedKeys(env) {
+			value := env[key]
+			stepLines = appendEnvVarLine(stepLines, key, value)
+		}
+	}
+
+	return stepLines
+}
+
 func filteredExecutionEnv(data *EngineRun, env map[string]string, allowedSecrets []string) map[string]string {
 	filtered := FilterEnvForSecrets(env, allowedSecrets)
 	// Compiler-owned gateway and proxy expressions are added only after filtering.
@@ -423,6 +470,34 @@ func wrapAgentExecutionCommand(command string) string {
 		return pipefailSetup + buildAgentExecutionExitCodeTrap() + commandWithoutPipefail
 	}
 	return buildAgentExecutionExitCodeTrap() + command
+}
+
+// appendEnvVarLine appends a YAML env var entry to lines.
+// If the value contains embedded newlines (e.g. from a multi-line YAML block scalar
+// like >- with extra-indented continuation lines), it is emitted as a YAML literal
+// block scalar (|) with proper indentation. At most one trailing newline (produced
+// by block scalars) is trimmed before processing; multiple intentional trailing
+// newlines are preserved.
+func appendEnvVarLine(lines []string, key, value string) []string {
+	// Trim at most one trailing newline added by YAML | or > block scalars.
+	// Using TrimSuffix (not TrimRight) to avoid stripping multiple trailing
+	// newlines that may be intentional in the value.
+	value = strings.TrimSuffix(value, "\n")
+
+	if !strings.Contains(value, "\n") {
+		if key == "COPILOT_PROVIDER_WIRE_MODEL" {
+			return append(lines, fmt.Sprintf("          %s: %s", key, strconv.Quote(value)))
+		}
+		// Single-line: emit inline with YAML-safe quoting
+		return append(lines, fmt.Sprintf("          %s: %s", key, yamlStringValue(value)))
+	}
+
+	// Multi-line: emit as a literal block scalar so embedded newlines are preserved
+	lines = append(lines, fmt.Sprintf("          %s: |", key))
+	for line := range strings.SplitSeq(value, "\n") {
+		lines = append(lines, "            "+line)
+	}
+	return lines
 }
 
 // yamlStringValue returns a YAML-safe representation of a string value.

@@ -251,9 +251,9 @@ func TestAiderSampleProviderExecution(t *testing.T) {
 			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
-			assert.Contains(t, execution, "AIDER_MODEL: \""+test.model+"\"")
-			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: \""+test.provider+"\"")
-			assert.Contains(t, execution, `AWF_REFLECT_ENABLED: "1"`)
+			assert.Contains(t, execution, "AIDER_MODEL: "+test.model)
+			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: "+test.provider)
+			assert.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
 			assert.Contains(t, execution, "aider_harness.cjs")
 			assert.NotContains(t, execution, "--openai-api-base")
 		})
@@ -341,9 +341,8 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 	}
 	aiderSteps := aiderEngine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	aiderExec := strings.Join(aiderSteps[len(aiderSteps)-1], "\n")
-	env := renderedStepEnvByID(t, aiderExec, "agentic_execution")
-	assert.Equal(t, "false", env["GH_AW_MODEL_CATALOG"])
-	assert.JSONEq(t, `{"auto":["copilot/claude-haiku-5.5"]}`, env["GH_AW_MODEL_ALIASES"])
+	assert.Contains(t, aiderExec, "GH_AW_MODEL_CATALOG: false")
+	assert.Contains(t, aiderExec, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
 
 	// Non-opted-in declarative engines remain unchanged.
 	otherData := &WorkflowData{

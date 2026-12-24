@@ -165,7 +165,7 @@ func TestAgyStepSummaryIsolation(t *testing.T) {
 			steps := NewAgyEngine().GetExecutionSteps(NewMainEngineRun(data), "agent-stdio.log")
 			require.Len(t, steps, 1)
 			content := strings.Join(steps[0], "\n")
-			assert.Equal(t, AgentStepSummaryPath, renderedStepEnvByID(t, content, "agentic_execution")["GITHUB_STEP_SUMMARY"])
+			assert.Contains(t, content, "GITHUB_STEP_SUMMARY: "+AgentStepSummaryPath)
 			assert.Contains(t, content, "touch "+AgentStepSummaryPath)
 			assert.Less(t, strings.Index(content, "touch "+AgentStepSummaryPath), strings.Index(content, "agy_harness.cjs"))
 		})
@@ -225,10 +225,9 @@ func TestAgyNativeRuntimeDefaults(t *testing.T) {
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "agy_harness.cjs agy")
 	assert.Contains(t, content, "awf --config")
-	env := renderedStepEnvByID(t, content, "agentic_execution")
-	assert.Equal(t, "1", env["AWF_REFLECT_ENABLED"])
-	assert.Equal(t, "1.3.6", env["GH_AW_ENGINE_VERSION"])
-	assert.Equal(t, "gemini-3.8-flash-medium", env["GH_AW_AGY_MODEL"])
+	assert.Contains(t, content, "AWF_REFLECT_ENABLED: 1")
+	assert.Contains(t, content, "GH_AW_ENGINE_VERSION: 1.3.6")
+	assert.Contains(t, content, "GH_AW_AGY_MODEL: gemini-3.8-flash-medium")
 	assert.Contains(t, content, "--exclude-env GEMINI_API_KEY")
 	assert.Equal(t, "parse_agy_log", engine.GetLogParserScriptId())
 	assert.Nil(t, engine.GetMCPConfigAdapterWriteStep())
@@ -268,9 +267,8 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "agy_harness.cjs /opt/trusted/agy")
 	assert.Contains(t, content, "engine-cli/bin:$PATH")
-	env := renderedStepEnvByID(t, content, "agentic_execution")
-	assert.Equal(t, "gemini-3.8-pro-high", env["GH_AW_AGY_MODEL"])
-	assert.Equal(t, "agy", env["CONFORMANCE_MARKER"])
+	assert.Contains(t, content, "GH_AW_AGY_MODEL: gemini-3.8-pro-high")
+	assert.Contains(t, content, "CONFORMANCE_MARKER: agy")
 
 	data.Network.Firewall.Enabled = false
 	data.Sandbox.Agent.Disabled = true
@@ -281,7 +279,7 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 	assert.NotContains(t, content, "AWF_REFLECT_ENABLED")
 	assert.Contains(t, content, "GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}")
 	assert.Contains(t, content, "agy_harness.cjs /opt/trusted/agy")
-	assert.Equal(t, "gemini-3.8-pro-high", renderedStepEnvByID(t, content, "agentic_execution")["GH_AW_AGY_MODEL"])
+	assert.Contains(t, content, "GH_AW_AGY_MODEL: gemini-3.8-pro-high")
 }
 
 type agyConformanceJob struct {

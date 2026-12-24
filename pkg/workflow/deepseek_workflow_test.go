@@ -152,10 +152,10 @@ func TestDeepSeekSampleProviderExecution(t *testing.T) {
 			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
-			assert.Contains(t, execution, "DSH_MODEL: \""+test.model+"\"")
-			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: \""+test.provider+"\"")
-			assert.Contains(t, execution, `AWF_REFLECT_ENABLED: "1"`)
-			assert.Contains(t, execution, `DSH_TELEMETRY_DISABLED: "1"`)
+			assert.Contains(t, execution, "DSH_MODEL: "+test.model)
+			assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: "+test.provider)
+			assert.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
+			assert.Contains(t, execution, "DSH_TELEMETRY_DISABLED: 1")
 			assert.Contains(t, execution, "deepseek-harness_harness.cjs")
 			installation := strings.Join(flattenSteps(engine.GetInstallationSteps(NewMainEngineRun(data))), "\n")
 			assert.Contains(t, installation, "@deepseek-ai/dsh@0.2.0-rc.2")
@@ -897,8 +897,8 @@ func TestDeepSeekHarnessTierSelectorCompilerWiring(t *testing.T) {
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")
-	assert.Contains(t, execStep, `GH_AW_MODEL_CATALOG: "false"`)
-	assert.JSONEq(t, `{"auto":["copilot/claude-haiku-5.5"]}`, renderedStepEnvByID(t, execStep, "agentic_execution")["GH_AW_MODEL_ALIASES"])
+	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
+	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
 
 	compiler := newJobBuilderCompiler()
 	artifacts := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths

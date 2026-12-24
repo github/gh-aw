@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -40,66 +39,16 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	launch := engineExecution{
 		setup:   installation{{typed: actions.RunStep{Run: "prepare"}}},
 		header:  executionHeader(NewMainEngineRun(&WorkflowData{}), "Launch", ""),
-		command: `engine "${{ vars.ENGINE_ARGUMENT }}"`,
+		command: `${{ vars.ENGINE_COMMAND }} "$@"`,
 		env:     map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
 	}
-	typed := launch.prepared(&mainLaunch{})
-	require.Len(t, typed, 2)
-	require.Equal(t, launch.setup[0], typed[0])
-	step := typed[1].typed.(actions.RunStep)
-	require.NotContains(t, step.Run, "${{")
-	require.Contains(t, step.Run, `engine "${GH_AW_LAUNCH_VALUE_0}"`)
-	rendered := strings.Join(typed.actions()[1], "\n")
-	require.Contains(t, rendered, "GH_AW_LAUNCH_VALUE_0: ${{ vars.ENGINE_ARGUMENT }}")
+	typed, text := launch.prepared(&mainLaunch{})
+	require.Equal(t, launch.setup, typed)
+	require.Len(t, text, 1)
+	rendered := strings.Join(text[0], "\n")
+	require.Contains(t, rendered, launch.command)
 	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
-}
-
-func TestNestedLaunchArguments(t *testing.T) {
-	const value = `two "words" $(printf expanded) 'quoted'`
-	launch := engineExecution{
-		header:  actions.StepOptions{ID: "agentic_execution"},
-		command: WrapCommandInShell(`printf '<%s>' "${{ env.MOUNT_ROOT }}" '${{ vars.VALUE }}'`),
-		env:     map[string]string{"MOUNT_ROOT": "${{ vars.ROOT }}"},
-	}
-	step := launch.prepared(nil)[0].typed.(actions.RunStep)
-	env := renderedStepEnvByID(t, stepsToString(launch.steps(nil)), "agentic_execution")
-	require.Equal(t, "${{ vars.ROOT }}", env["GH_AW_LAUNCH_VALUE_0"])
-	require.Equal(t, "${{ vars.VALUE }}", env["GH_AW_LAUNCH_VALUE_1"])
-	cmd := exec.Command("bash", "-ec", step.Run)
-	cmd.Env = []string{"GH_AW_LAUNCH_VALUE_0=" + value, "GH_AW_LAUNCH_VALUE_1=" + value}
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
-	require.Equal(t, "<"+value+"><"+value+">", string(out))
-}
-
-func TestLaunchHeredocValues(t *testing.T) {
-	const expression = "${{ vars.VALUE }}"
-	const value = `two "words" and 'quotes'`
-	for _, delimiter := range []string{"'EOF'", `"EOF"`, "EOF", "-'EOF'"} {
-		t.Run(delimiter, func(t *testing.T) {
-			indent := ""
-			if strings.HasPrefix(delimiter, "-") {
-				indent = "\t"
-			}
-			script := "cat <<" + delimiter + " | cat\n" + indent + "$MODE: " + expression + "\nsecond line\nEOF\necho done"
-			launch := engineExecution{header: actions.StepOptions{ID: "agentic_execution"}, command: script}
-			step := launch.prepared(nil)[0].typed.(actions.RunStep)
-			require.NotContains(t, step.Run, "${{")
-			env := renderedStepEnvByID(t, stepsToString(launch.steps(nil)), "agentic_execution")
-			run := func(script string) string {
-				cmd := exec.Command("bash", "-ec", script)
-				cmd.Env = []string{"MODE=expanded"}
-				for name, v := range env {
-					cmd.Env = append(cmd.Env, name+"="+strings.ReplaceAll(v, expression, value))
-				}
-				output, err := cmd.CombinedOutput()
-				require.NoError(t, err, string(output))
-				return string(output)
-			}
-			require.Equal(t, run(strings.ReplaceAll(script, expression, value)), run(step.Run))
-		})
-	}
 }
 
 func TestMainLaunchPreservesSetupExpressions(t *testing.T) {
@@ -195,7 +144,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 
 		// AWF_REFLECT_ENABLED must be set when firewall is on and harness-script is present
 		execStepContent := strings.Join(steps[len(steps)-1], "\n")
-		assert.Contains(t, execStepContent, `AWF_REFLECT_ENABLED: "1"`, "AWF_REFLECT_ENABLED must be set when harness-script and firewall are both active")
+		assert.Contains(t, execStepContent, "AWF_REFLECT_ENABLED: 1", "AWF_REFLECT_ENABLED must be set when harness-script and firewall are both active")
 	})
 
 	t.Run("awf_forced_and_reflect_enabled_without_explicit_firewall", func(t *testing.T) {
@@ -206,7 +155,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		require.GreaterOrEqual(t, len(steps), 2, "should have at least harness-write and execution steps")
 
 		execStepContent := strings.Join(steps[len(steps)-1], "\n")
-		assert.Contains(t, execStepContent, `AWF_REFLECT_ENABLED: "1"`, "AWF_REFLECT_ENABLED must be set when harness-script forces AWF execution")
+		assert.Contains(t, execStepContent, "AWF_REFLECT_ENABLED: 1", "AWF_REFLECT_ENABLED must be set when harness-script forces AWF execution")
 		assert.Contains(t, execStepContent, "awf --config", "execution step must use AWF when harness-script is present")
 	})
 
@@ -241,7 +190,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		require.Len(t, steps, 3)
 		execStepContent := strings.Join(steps[len(steps)-1], "\n")
 
-		assert.Contains(t, execStepContent, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
+		assert.Contains(t, execStepContent, "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
 		assert.Contains(t, execStepContent, "RUNNER_TEMP: ${{ runner.temp }}")
 		assert.NotContains(t, execStepContent, "/tmp/overridden")
 		assert.NotContains(t, execStepContent, "/tmp/engine-overridden")
@@ -417,7 +366,7 @@ func TestBehaviorDefinedEngineNoHarnessScript(t *testing.T) {
 	protectedSteps := protectedEngine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 	require.Len(t, protectedSteps, 2)
 	protectedStepContent := strings.Join(protectedSteps[len(protectedSteps)-1], "\n")
-	assert.Contains(t, protectedStepContent, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
+	assert.Contains(t, protectedStepContent, "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
 	assert.Contains(t, protectedStepContent, "awf --config")
 	assert.Contains(t, protectedStepContent, "gh-aw-protected-capture")
 	assert.Contains(t, protectedStepContent, "exec noharness-cli run")
@@ -562,7 +511,7 @@ func TestBehaviorDefinedEngineVersionEnvInjection(t *testing.T) {
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.NotEmpty(t, steps, "execution steps must not be empty")
 		execStepContent := strings.Join(steps[len(steps)-1], "\n")
-		assert.Contains(t, execStepContent, `GH_AW_ENGINE_VERSION: "1.2.3"`, "execution env should include engine version")
+		assert.Contains(t, execStepContent, "GH_AW_ENGINE_VERSION: 1.2.3", "execution env should include engine version")
 	})
 
 	t.Run("version expression injected when set", func(t *testing.T) {

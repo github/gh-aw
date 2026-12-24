@@ -16,6 +16,7 @@ func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *EngineRun, logFi
 }
 
 func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = new(launchValues)
 	behavior := e.behavior()
 	if behavior == nil || behavior.Execution == nil {
 		return engineExecution{}
@@ -31,10 +32,14 @@ func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFil
 	if isSkipIfDecisionEnabled(workflowData) {
 		engineCommand = buildShellHarnessCommand(e.GetID(), engineCommand)
 	}
+	if !firewallEnabled {
+		engineCommand = simpleLaunchArgs(engineCommand, pins.launch.bind)
+	}
 	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend, pins)
 	env := e.buildBehaviorDefinedExecutionEnv(exec, workflowData, firewallEnabled, backend)
 	launch := e.buildBehaviorDefinedExecutionStep(exec, workflowData, command, env, backend)
 	launch.setup = e.buildBehaviorDefinedSetupSteps()
+	launch.values = pins.launch
 	return launch
 }
 
@@ -305,12 +310,6 @@ func (e *BehaviorDefinedEngine) buildConfigFileStep() actions.Step {
 		return nil
 	}
 	config := behavior.ConfigFile
-	step := actions.RunStep{StepOptions: actions.StepOptions{Name: config.StepName}}
-	content := config.Content
-	if strings.Contains(content, "${{") {
-		step.SetEnv("GH_AW_ENGINE_CONFIG", actions.Literal(content))
-		content = `'"$GH_AW_ENGINE_CONFIG"'`
-	}
 	shellcheckDirective := ""
 	if strings.Contains(config.Content, "$") {
 		shellcheckDirective = "# shellcheck disable=SC2016\n"
@@ -325,16 +324,8 @@ if [ -f "$CONFIG" ]; then
 else
   echo "$BASE_CONFIG" > "$CONFIG"
 fi
-chmod 600 "$CONFIG"`, config.Path, config.Path, shellcheckDirective, content)
+chmod 600 "$CONFIG"`, config.Path, config.Path, shellcheckDirective, config.Content)
 	if config.MergeStrategy != behaviorConfigMergeJSON {
-		if step.Env != nil {
-			step.Run = fmt.Sprintf(`umask 077
-mkdir -p "$(dirname "$GITHUB_WORKSPACE/%[1]s")"
-printf '%%s\n' "$GH_AW_ENGINE_CONFIG" > "$GITHUB_WORKSPACE/%[1]s"
-chmod 600 "$GITHUB_WORKSPACE/%[1]s"
-`, config.Path)
-			return step
-		}
 		//nolint:generatedyamlheredoc // Legacy behavior config rendering remains to be migrated to the JavaScript renderer.
 		command = fmt.Sprintf(`umask 077
 mkdir -p "$(dirname "$GITHUB_WORKSPACE/%s")"
@@ -344,6 +335,5 @@ EOF
 chmod 600 "$GITHUB_WORKSPACE/%s"`, config.Path, config.Path, config.Content, config.Path)
 	}
 
-	step.Run = command + "\n"
-	return step
+	return actions.RunStep{StepOptions: actions.StepOptions{Name: config.StepName}, Run: command + "\n"}
 }

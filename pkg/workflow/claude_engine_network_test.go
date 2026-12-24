@@ -74,7 +74,7 @@ func TestClaudeEngineNetworkPermissions(t *testing.T) {
 		}
 
 		// Verify model is passed via ANTHROPIC_MODEL env var (not as --model flag)
-		if !containsEnvValue(stepYAML, "ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022") {
+		if !strings.Contains(stepYAML, "ANTHROPIC_MODEL: claude-3-5-sonnet-20241022") {
 			t.Error("Expected ANTHROPIC_MODEL env var for model 'claude-3-5-sonnet-20241022' in step YAML")
 		}
 	})
@@ -124,7 +124,7 @@ func TestClaudeEngineNetworkPermissions(t *testing.T) {
 		}
 
 		// Verify model is passed via ANTHROPIC_MODEL env var (not as --model flag)
-		if !containsEnvValue(stepYAML, "ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022") {
+		if !strings.Contains(stepYAML, "ANTHROPIC_MODEL: claude-3-5-sonnet-20241022") {
 			t.Error("Expected ANTHROPIC_MODEL env var for model 'claude-3-5-sonnet-20241022' in step YAML")
 		}
 	})

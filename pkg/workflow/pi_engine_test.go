@@ -250,7 +250,7 @@ func TestPiEngine_GetExecutionSteps_AutoModels(t *testing.T) {
 			if expectedModel == "" {
 				expectedModel = "copilot/auto"
 			}
-			assert.Contains(t, stepText, "GH_AW_PI_MODEL: \""+expectedModel+"\"")
+			assert.Contains(t, stepText, "GH_AW_PI_MODEL: "+expectedModel)
 			assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 			assert.Contains(t, stepText, "GH_AW_LLM_PROVIDER=github")
 			assert.Contains(t, stepText, "GH_AW_PI_GATEWAY_FALLBACK_PORT=10002")
@@ -272,7 +272,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
 		assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
-		assert.Contains(t, stepText, `GH_AW_PI_MODEL: "openai/auto"`)
+		assert.Contains(t, stepText, "GH_AW_PI_MODEL: openai/auto")
 		assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 		assert.Contains(t, stepText, "GH_AW_LLM_PROVIDER=openai")
 		assert.NotContains(t, stepText, "--model aw-gateway/auto")
@@ -288,7 +288,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 		steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
-		assert.Contains(t, stepText, `GH_AW_PI_MODEL: "copilot/gpt-5.4"`)
+		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
 		assert.NotContains(t, stepText, "openai/auto")
 	})
 
@@ -302,7 +302,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 		steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
-		assert.Contains(t, stepText, `GH_AW_PI_MODEL: "copilot/gpt-5.4"`)
+		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
 		assert.NotContains(t, stepText, "openai/auto")
 	})
 
@@ -329,7 +329,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			Engine:      &EngineConfig{ID: "pi", ModelCatalogDisabled: true},
 			Tools:       NewTools(map[string]any{}),
 		}
-		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(NewMainEngineRun(catalogFalse), "/tmp/gh-aw/agent-stdio.log")[0], "\n"), `GH_AW_PI_MODEL: "copilot/gpt-4o"`)
+		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(NewMainEngineRun(catalogFalse), "/tmp/gh-aw/agent-stdio.log")[0], "\n"), "GH_AW_PI_MODEL: copilot/gpt-4o")
 
 		// Built-in RPC driver also receives the resolved model file when models[""] is deferred.
 		rpcDefault := &WorkflowData{
@@ -377,7 +377,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithAnthropicProvider(t *testing.T) {
 	require.Len(t, steps, 1)
 	stepText := strings.Join(steps[0], "\n")
 	assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
-	assert.Contains(t, stepText, `GH_AW_PI_MODEL: "anthropic/auto"`)
+	assert.Contains(t, stepText, "GH_AW_PI_MODEL: anthropic/auto")
 	assert.Contains(t, stepText, "GH_AW_LLM_PROVIDER=anthropic")
 }
 
@@ -391,8 +391,8 @@ func TestPiEngine_GetExecutionSteps_DefaultWithoutGateway(t *testing.T) {
 	require.Len(t, steps, 1)
 	stepText := strings.Join(steps[0], "\n")
 	assert.Contains(t, stepText, `--model "${GH_AW_PI_NATIVE_PROVIDER}/${GH_AW_PI_MODEL#*/}"`)
-	assert.Contains(t, stepText, `GH_AW_PI_NATIVE_PROVIDER: "github-copilot"`)
-	assert.Contains(t, stepText, `GH_AW_PI_MODEL: "copilot/gpt-5.4"`)
+	assert.Contains(t, stepText, "GH_AW_PI_NATIVE_PROVIDER: github-copilot")
+	assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
 	assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 	resolvedStepText := strings.ReplaceAll(stepText, "${GH_AW_PI_NATIVE_PROVIDER}", "github-copilot")
 	resolvedStepText = strings.ReplaceAll(resolvedStepText, "${GH_AW_PI_MODEL#*/}", "gpt-5.4")
@@ -642,7 +642,7 @@ func TestPiEngine_GetExecutionSteps_Basic(t *testing.T) {
 	assert.Contains(t, stepText, "builtin:mcp", "Step loads native MCP")
 	assert.Contains(t, stepText, "--no-approve", "Untrusted project resources must not load implicitly")
 	assert.Contains(t, stepText, "shell_harness.cjs", "Step should run Pi through the shared shell harness")
-	assert.Contains(t, stepText, `GH_AW_TIMEOUT_MINUTES: "20"`, "Step should expose the timeout to the shared harness")
+	assert.Contains(t, stepText, "GH_AW_TIMEOUT_MINUTES: 20", "Step should expose the timeout to the shared harness")
 }
 
 func TestPiEngine_GetExecutionSteps_WithModel(t *testing.T) {
@@ -811,7 +811,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCopilotProvider(t *testing.T) {
 	assert.Contains(t, stepText, "shell_harness.cjs", "Firewall mode should run Pi through the shared shell harness")
 	assert.Contains(t, stepText, "GH_AW_NODE_BIN=$(command -v node 2>/dev/null || true)", "Firewall mode should capture node path before AWF chroot execution")
 	assert.Contains(t, stepText, "export GH_AW_NODE_BIN", "Firewall mode should export GH_AW_NODE_BIN for AWF container")
-	assert.Contains(t, stepText, `PI_CODING_AGENT_DIR: "/tmp/gh-aw/pi-agent-dir"`, "PI_CODING_AGENT_DIR should point to the models.json directory")
+	assert.Contains(t, stepText, "PI_CODING_AGENT_DIR: /tmp/gh-aw/pi-agent-dir", "PI_CODING_AGENT_DIR should point to the models.json directory")
 	assert.Contains(t, stepText, "models.json", "Firewall mode should write a models.json gateway config")
 	assert.Contains(t, stepText, "aw-gateway", "Firewall mode should register the aw-gateway provider in models.json")
 	assert.Contains(t, stepText, "claude-sonnet-4-20250514", "Step should include the model ID in models.json")
@@ -821,7 +821,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCopilotProvider(t *testing.T) {
 	// live api-proxy port via AWF's /reflect endpoint and falls back to the compile-time
 	// gatewayPort otherwise. Verify the setup command exports the expected inputs.
 	assert.Contains(t, stepText, "pi_models_json.cjs", "Firewall mode should invoke pi_models_json.cjs to generate models.json at runtime")
-	assert.Contains(t, stepText, `GH_AW_PI_MODEL: "copilot/claude-sonnet-4-20250514"`, "Should expose the configured model for pi_models_json.cjs")
+	assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/claude-sonnet-4-20250514", "Should expose the configured model for pi_models_json.cjs")
 	assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 	assert.Contains(t, stepText, "GH_AW_PI_GATEWAY_SECRET_ENV=COPILOT_GITHUB_TOKEN", "Should export the gateway secret env var name for pi_models_json.cjs")
 	assert.Contains(t, stepText, fmt.Sprintf("GH_AW_PI_GATEWAY_FALLBACK_PORT=%d", constants.CopilotLLMGatewayPort), "Should export the compile-time fallback port")
@@ -882,7 +882,7 @@ func TestPiEngine_GetExecutionSteps_FirewallAnthropicProvider(t *testing.T) {
 	// Anthropic provider routes through the Claude LLM gateway port as a fallback; the live
 	// port is resolved at runtime via /reflect by pi_models_json.cjs.
 	assert.Contains(t, stepText, "pi_models_json.cjs", "Firewall mode should invoke pi_models_json.cjs to generate models.json at runtime")
-	assert.Contains(t, stepText, `GH_AW_PI_MODEL: "anthropic/claude-opus-4-20251101"`, "Should expose the configured model for pi_models_json.cjs")
+	assert.Contains(t, stepText, "GH_AW_PI_MODEL: anthropic/claude-opus-4-20251101", "Should expose the configured model for pi_models_json.cjs")
 	assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 	assert.Contains(t, stepText, "GH_AW_PI_GATEWAY_SECRET_ENV=ANTHROPIC_API_KEY", "Should export the gateway secret env var name for pi_models_json.cjs")
 	assert.Contains(t, stepText, fmt.Sprintf("GH_AW_PI_GATEWAY_FALLBACK_PORT=%d", constants.ClaudeLLMGatewayPort), "Should export the compile-time fallback port")
@@ -917,7 +917,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCodexProvider(t *testing.T) {
 	// Codex/OpenAI provider routes through the Codex LLM gateway port as a fallback; the live
 	// port is resolved at runtime via /reflect by pi_models_json.cjs.
 	assert.Contains(t, stepText, "pi_models_json.cjs", "Firewall mode should invoke pi_models_json.cjs to generate models.json at runtime")
-	assert.Contains(t, stepText, `GH_AW_PI_MODEL: "codex/gpt-4.1"`, "Should expose the configured model for pi_models_json.cjs")
+	assert.Contains(t, stepText, "GH_AW_PI_MODEL: codex/gpt-4.1", "Should expose the configured model for pi_models_json.cjs")
 	assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 	assert.Contains(t, stepText, "GH_AW_PI_GATEWAY_SECRET_ENV=CODEX_API_KEY", "Should export the gateway secret env var name for pi_models_json.cjs")
 	assert.Contains(t, stepText, fmt.Sprintf("GH_AW_PI_GATEWAY_FALLBACK_PORT=%d", constants.CodexLLMGatewayPort), "Should export the compile-time fallback port")
@@ -962,7 +962,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCopilotProvider_CopilotRequestsWrite
 	// (set to ${{ github.token }} in copilot-requests: write mode); pi_models_json.cjs
 	// resolves the live port via /reflect at runtime and falls back to this compile-time port.
 	assert.Contains(t, stepText, "pi_models_json.cjs", "Firewall mode should invoke pi_models_json.cjs to generate models.json at runtime")
-	assert.Contains(t, stepText, `GH_AW_PI_MODEL: "copilot/gpt-5.4"`, "Should expose the configured model for pi_models_json.cjs")
+	assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4", "Should expose the configured model for pi_models_json.cjs")
 	assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 	assert.Contains(t, stepText, "GH_AW_PI_GATEWAY_SECRET_ENV=COPILOT_GITHUB_TOKEN", "Should export the gateway secret env var name for pi_models_json.cjs")
 	assert.Contains(t, stepText, fmt.Sprintf("GH_AW_PI_GATEWAY_FALLBACK_PORT=%d", constants.CopilotLLMGatewayPort), "Should export the compile-time fallback port")
@@ -1044,7 +1044,7 @@ func TestPiEngine_GetExecutionSteps_AliasModelResolvedAtRuntime(t *testing.T) {
 				assert.NotContains(t, stepText, "--model aw-gateway/"+modelID)
 			} else {
 				assert.Contains(t, stepText, `--model "aw-gateway/${GH_AW_PI_MODEL#*/}"`)
-				assert.Contains(t, stepText, "GH_AW_PI_MODEL: \""+tt.model+"\"")
+				assert.Contains(t, stepText, "GH_AW_PI_MODEL: "+tt.model)
 				assert.NotContains(t, stepText, "GH_AW_PI_MODEL_ID:")
 				assert.Contains(t, strings.ReplaceAll(stepText, "${GH_AW_PI_MODEL#*/}", modelID),
 					fmt.Sprintf(`--model "aw-gateway/%s"`, modelID))

@@ -291,10 +291,12 @@ func (e *PiEngine) extensionInstallationSteps(data *EngineRun) installation {
 	}
 	steps := make(installation, 0, len(data.EngineConfig().Extensions))
 	for _, source := range data.EngineConfig().Extensions {
-		cmd := fmt.Sprintf("%s install %s", command, shellEscapeArg(source))
-		steps = append(steps, installCommandStep("Install Pi extension "+source, cmd, map[string]string{
+		var values launchValues
+		cmd := fmt.Sprintf("%s install %s", simpleLaunchArgs(command, values.bind), values.argument(source))
+		env := map[string]string{
 			"PI_CODING_AGENT_DIR": constants.TmpPiAgentDir, "PI_OFFLINE": "1",
-		}))
+		}
+		steps = append(steps, installCommandStep("Install Pi extension "+source, values.finish(cmd, env), env))
 	}
 	return steps
 }
@@ -342,8 +344,10 @@ func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []
 }
 
 func (e *PiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = new(launchValues)
 	run, command, env := e.preparePiExecution(workflowData, logFile, pins)
 	return engineExecution{
+		values:  pins.launch,
 		header:  executionHeader(run, "Execute Pi CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     env,
@@ -684,7 +688,7 @@ func (e *PiEngine) buildPiExecutionCommand(workflowData *EngineRun, logFile, piC
 printf '%%s' "$(date +%%s%%3N)" > %s
 touch %s
 (umask 177 && touch %s)
-%s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, buildShellHarnessCommand("pi", piCommand), logFile)
+%s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, simpleLaunchArgs(buildShellHarnessCommand("pi", piCommand), pins.launch.bind), logFile)
 }
 
 func (e *PiEngine) piAllowedDomains(workflowData *EngineRun, modelConfigured bool, pins actionPinServices) string {

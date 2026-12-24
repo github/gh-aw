@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var universalLLMConsumerLog = logger.New("workflow:universal_llm_consumer_engine")
@@ -284,6 +283,10 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 
 	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
+	var values launchValues
+	if !firewallEnabled {
+		engineCommand = simpleLaunchArgs(engineCommand, values.bind)
+	}
 	var command string
 	if firewallEnabled {
 		model := ""
@@ -316,6 +319,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, profile.coreSecretNames)
 		}
 		command = BuildAWFCommand(AWFCommandConfig{
+			actionPins:         actionPinServices{launch: &values},
 			ExcludeEnvVarNames: excludeEnv,
 			EngineName:         cfg.DefaultCommandName,
 			EngineCommand:      engineCommandWithPath,
@@ -377,12 +381,14 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		maps.Copy(env, agentConfig.Env)
 	}
 
+	stepLines := []string{
+		"      - name: " + cfg.StepName,
+		"        id: agentic_execution",
+	}
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
 	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	launch := engineExecution{
-		header:  actions.StepOptions{Name: cfg.StepName, ID: "agentic_execution"},
-		command: wrapAgentExecutionCommand(command),
-		env:     filteredEnv,
-	}
-	return append(steps, launch.steps(nil)...)
+	stepLines = FormatStepWithCommandAndEnv(stepLines, values.finish(wrapAgentExecutionCommand(command), filteredEnv), filteredEnv)
+
+	steps = append(steps, GitHubActionStep(stepLines))
+	return steps
 }

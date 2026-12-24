@@ -143,7 +143,7 @@ func TestImportedVerificationExpressions(t *testing.T) {
 			engine, err := NewBehaviorDefinedEngine(def)
 			require.NoError(t, err)
 			run := NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: def.ID}})
-			require.Contains(t, stepsToString(engine.GetInstallationSteps(run)), `echo "${GH_AW_LAUNCH_VALUE_0}"`)
+			require.Contains(t, stepsToString(engine.GetInstallationSteps(run)), install.VerifyCommand)
 			steps := engine.detectorPrerequisites(run, actionPinServices{}, detectionStepCondition)
 			var decoded []struct {
 				If  string            `yaml:"if"`
@@ -153,8 +153,7 @@ func TestImportedVerificationExpressions(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(stepsToString(steps.actions())), &decoded))
 			verify := decoded[len(decoded)-1]
 			require.Equal(t, detectionStepCondition, verify.If)
-			require.NotContains(t, verify.Run, "${{")
-			require.Equal(t, "${{ github.ref }}", verify.Env["GH_AW_LAUNCH_VALUE_0"])
+			require.Equal(t, install.VerifyCommand, strings.TrimSpace(verify.Run))
 			if manager == "pip" {
 				require.NotEmpty(t, verify.Env["GH_AW_PYTHON_PACKAGES"])
 			}
@@ -181,7 +180,7 @@ func TestPipInstallationRendering(t *testing.T) {
 	assert.Empty(t, engine.GetSecretValidationStep(data))
 
 	execution := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "py"}), "/tmp/log")[0], "\n")
-	assert.Equal(t, "/tmp/gh-aw/agent/py-agent-python/site-packages", renderedStepEnvByID(t, execution, "agentic_execution")["GH_AW_PYTHON_PACKAGES"])
+	assert.Contains(t, execution, "GH_AW_PYTHON_PACKAGES: /tmp/gh-aw/agent/py-agent-python/site-packages")
 	assert.NotContains(t, execution, "PYTHONPATH")
 }
 

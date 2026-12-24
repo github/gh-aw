@@ -236,6 +236,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 }
 
 func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
+	pins.launch = new(launchValues)
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	// Write .gemini/settings.json with context.includeDirectories and tools.core.
@@ -318,10 +319,11 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 printf '%%s' "$(date +%%s%%3N)" > %s
 touch %s
 (umask 177 && touch %s)
-%s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, buildShellHarnessCommand("gemini", geminiCommand), logFile)
+%s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, simpleLaunchArgs(buildShellHarnessCommand("gemini", geminiCommand), pins.launch.bind), logFile)
 	}
 
 	return engineExecution{
+		values:  pins.launch,
 		setup:   installation{{typed: settingsStep}},
 		header:  executionHeader(workflowData, "Execute Gemini CLI", ""),
 		command: wrapAgentExecutionCommand(command),

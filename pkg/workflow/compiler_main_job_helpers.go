@@ -351,7 +351,6 @@ func (c *compilation) buildMainJobEnv(data *WorkflowData) map[string]string { //
 		// GH_AW_SAFE_OUTPUTS_TOOLS_PATH are set via a run step (see generateSetRuntimePathsStep)
 		// because the runner context is not available in job-level env: blocks.
 
-		// Job env values are already YAML scalars; step env values are rendered separately.
 		// Add asset-related environment variables
 		// These must always be set (even to empty) because awmg v0.0.12+ validates ${VAR} references
 		if data.SafeOutputs.UploadAssets != nil {

@@ -110,8 +110,16 @@ func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup ga
 		// Unlike the config heredoc, both the mount roots and Docker command
 		// expand these references in the host shell.
 		for key, expression := range bindings {
-			stepEnvVars[key] = expression
-			value = strings.ReplaceAll(value, `\${`+key+`}`, `${`+key+`}`)
+			name, compound := launchEnvReference(expression)
+			switch {
+			case compound:
+				value = strings.ReplaceAll(value, `\${`+key+`}`, expression)
+			case name != "":
+				value = strings.ReplaceAll(value, `\${`+key+`}`, `${`+name+`}`)
+			default:
+				stepEnvVars[key] = expression
+				value = strings.ReplaceAll(value, `\${`+key+`}`, `${`+key+`}`)
+			}
 		}
 		return value
 	}

@@ -249,7 +249,8 @@ func (e *CodexEngine) postConfigPluginInstallation(workflowData *EngineRun) inst
 	if workflowData == nil {
 		return nil
 	}
-	commandName := e.codexCommandName(workflowData)
+	var values launchValues
+	commandName := simpleLaunchArgs(e.codexCommandName(workflowData), values.bind)
 	var steps installation
 	for index, ref := range workflowData.Plugins().References {
 		parsed := parseSkillRefSpec(ref.Plugin)
@@ -272,7 +273,8 @@ func (e *CodexEngine) postConfigPluginInstallation(workflowData *EngineRun) inst
 			fmt.Sprintf(`%s plugin add "$PLUGIN_NAME@%s"`, commandName, marketplaceName),
 			pluginInstallationRecordCommand(parsed, repository, pluginCheckoutSubpath(parsed, index)),
 		}, "\n")
-		steps = append(steps, installCommandStep("Install agent plugin "+parsed.repoPath, installCommand, map[string]string{"CODEX_HOME": codexHome(workflowData)}))
+		env := map[string]string{"CODEX_HOME": codexHome(workflowData)}
+		steps = append(steps, installCommandStep("Install agent plugin "+parsed.repoPath, values.finish(installCommand, env), env))
 	}
 	return steps
 }
@@ -312,6 +314,7 @@ func (e *CodexEngine) GetExecutionSteps(workflowData *EngineRun, logFile string)
 }
 
 func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = new(launchValues)
 	modelConfigured := workflowData.Model() != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
@@ -323,6 +326,7 @@ func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, 
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
 	return engineExecution{
+		values:  pins.launch,
 		header:  executionHeader(workflowData, "Execute Codex CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
@@ -439,6 +443,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 			actionPins:         pins,
 		})
 	}
+	codexCommand = simpleLaunchArgs(codexCommand, pins.launch.bind)
 	if harnessScriptName != "" {
 		return fmt.Sprintf(`set -o pipefail
 printf '%%s' "$(date +%%s%%3N)" > %s
