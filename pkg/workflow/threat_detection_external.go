@@ -21,26 +21,18 @@ import (
 	yamlparser "github.com/goccy/go-yaml"
 )
 
-func (c *compilation) buildPrepareDetectionEngineConfigForExternalDetectorStep(data *WorkflowData, engineID string) []string {
-	codexEngine, ok := builtinEngine(engineID).(*CodexEngine)
-	if !ok {
-		if threatLog.Enabled() {
-			threatLog.Printf("Skipping Codex config preparation: detection engine is %q", engineID)
-		}
-		return nil
-	}
+func (codexEngine *CodexEngine) detectorConfigurationStep(detectionData *EngineRun, candidateMode bool) actions.RunStep {
 	threatLog.Print("Preparing Codex config for external threat-detect")
 
 	const emptyMCPServersJSON = `{"mcpServers":{}}`
 	shellCodexConfigPath := constants.ShellMcpConfigDir + "/config.toml"
-	arcDind := isArcDindTopology(data)
+	arcDind := isArcDindTopology(detectionData)
 	codexHomeDir := externalDetectorCodexManagedHome(arcDind)
 	codexHomeConfigPath := path.Join(codexHomeDir, "config.toml")
 	codexLogsDir := constants.TmpMcpConfigLogsDir
 	if arcDind {
 		codexLogsDir = path.Join(codexHomeDir, "logs")
 	}
-	detectionData := bundledDetectorSetupWithPins(data, engineID, c.detectorSetupPins())
 	// Reuse the agent job's provider endpoint resolution so detection never pins
 	// Codex at a non-OpenAI api-proxy ingress (e.g. the Anthropic port 10001,
 	// which rejects Codex requests with 403 "Credentials for Anthropic ... are
@@ -50,24 +42,31 @@ func (c *compilation) buildPrepareDetectionEngineConfigForExternalDetectorStep(d
 	codexWSSBase := codexProxyWebsocketBaseURL(codexAPIBase)
 	modelCatalogPath := ""
 	if codexEngine.ResolveLLMProvider(detectionData) == LLMProviderGitHub {
-		modelCatalogPath = externalDetectorCodexRuntimeHome(arcDind, useCodexDetectorAWFSandbox(data, engineID)) + "/models.json"
+		modelCatalogPath = externalDetectorCodexRuntimeHome(arcDind, candidateMode) + "/models.json"
 	}
 	codexConfig := buildExternalDetectorCodexConfig(codexAPIBase, codexWSSBase, isCodexAzureOIDC(detectionData) || isCodexOpenAIWIF(detectionData), modelCatalogPath)
-	codexConfigDelimiter := GenerateHeredocDelimiterFromContent("CODEX_DETECTION_CONFIG", codexConfig)
-
-	return []string{
-		"      - name: Prepare Codex config for threat-detect\n",
-		fmt.Sprintf("        if: %s\n", detectionStepCondition),
-		"        run: |\n",
-		fmt.Sprintf("          mkdir -p %q %q %q\n", constants.ShellMcpConfigDir, codexHomeDir, codexLogsDir),
-		fmt.Sprintf("          printf '%%s\\n' %q > %q\n", emptyMCPServersJSON, constants.ShellMcpServersJsonPath),
-		"          # Point Codex at the AWF OpenAI proxy and disable websocket startup.\n",
-		fmt.Sprintf("          cat > %q << %s\n", shellCodexConfigPath, codexConfigDelimiter), //nolint:generatedyamlheredoc // Legacy detector config rendering remains to be migrated.
-		codexConfig,
-		fmt.Sprintf("          %s\n", codexConfigDelimiter),
-		fmt.Sprintf("          cp %q %q\n", shellCodexConfigPath, codexHomeConfigPath),
-		fmt.Sprintf("          chmod 600 %q %q\n", shellCodexConfigPath, codexHomeConfigPath),
+	// The delimiter was hashed over the indented TOML. Preserve that input for stable locks.
+	var indented strings.Builder
+	for line := range strings.Lines(codexConfig) {
+		if line != "\n" {
+			indented.WriteString("          ")
+		}
+		indented.WriteString(line)
 	}
+	delimiter := GenerateHeredocDelimiterFromContent("CODEX_DETECTION_CONFIG", indented.String())
+	step := actions.RunStep{Run: strings.Join([]string{
+		fmt.Sprintf("mkdir -p %q %q %q", constants.ShellMcpConfigDir, codexHomeDir, codexLogsDir),
+		fmt.Sprintf("printf '%%s\\n' %q > %q", emptyMCPServersJSON, constants.ShellMcpServersJsonPath),
+		"# Point Codex at the AWF OpenAI proxy and disable websocket startup.",
+		fmt.Sprintf("cat > %q << %s", shellCodexConfigPath, delimiter), //nolint:generatedyamlheredoc // Preserve expansion of the managed detector home in this compiler-owned TOML.
+		codexConfig + delimiter,
+		fmt.Sprintf("cp %q %q", shellCodexConfigPath, codexHomeConfigPath),
+		fmt.Sprintf("chmod 600 %q %q", shellCodexConfigPath, codexHomeConfigPath),
+		"",
+	}, "\n")}
+	step.Name = "Prepare Codex config for threat-detect"
+	step.If = actions.Context(detectionStepCondition)
+	return step
 }
 
 func externalDetectorCodexManagedHome(arcDind bool) string {
@@ -111,37 +110,37 @@ func buildExternalDetectorCodexConfig(apiBase, wssBase string, keyless bool, mod
 	// keys to the most recent table, so emitting them after a table header would
 	// bind them to that table instead of the document root.
 	lines := []string{
-		"          model_provider = \"" + codexOpenAIProxyProviderID + "\"",
+		"model_provider = \"" + codexOpenAIProxyProviderID + "\"",
 	}
 	if modelCatalogPath != "" {
 		lines = append(lines,
-			"          model_catalog_json = \""+modelCatalogPath+"\"",
+			"model_catalog_json = \""+modelCatalogPath+"\"",
 			"",
-			"          [features]",
-			"          code_mode = false",
-			"          code_mode_only = false",
-			"          plugins = false",
-			"          shell_tool = true",
+			"[features]",
+			"code_mode = false",
+			"code_mode_only = false",
+			"plugins = false",
+			"shell_tool = true",
 		)
 	}
 	lines = append(lines,
 		"",
-		"          [history]",
-		"          persistence = \"none\"",
+		"[history]",
+		"persistence = \"none\"",
 		"",
-		"          [model_providers."+codexOpenAIProxyProviderID+"]",
-		"          name = \""+codexOpenAIProxyProviderName+"\"",
-		"          base_url = \""+apiBase+"\"",
-		"          api_base = \""+apiBase+"\"",
-		"          wss_base = \""+wssBase+"\"",
+		"[model_providers."+codexOpenAIProxyProviderID+"]",
+		"name = \""+codexOpenAIProxyProviderName+"\"",
+		"base_url = \""+apiBase+"\"",
+		"api_base = \""+apiBase+"\"",
+		"wss_base = \""+wssBase+"\"",
 	)
 	if !keyless {
-		lines = append(lines, "          env_key = \"CODEX_API_KEY\"")
+		lines = append(lines, "env_key = \"CODEX_API_KEY\"")
 	}
 	lines = append(lines,
-		"          wire_api = \"responses\"",
-		"          requires_openai_auth = false",
-		"          supports_websockets = false",
+		"wire_api = \"responses\"",
+		"requires_openai_auth = false",
+		"supports_websockets = false",
 		"",
 	)
 	return strings.Join(lines, "\n")

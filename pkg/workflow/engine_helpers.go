@@ -286,7 +286,11 @@ func secretValidationStep(config EngineSecretValidationConfig, envOverrides map[
 		if !ok {
 			expr = fmt.Sprintf("${{ secrets.%s }}", secretName)
 		}
-		step.SetEnv(secretName, actions.Literal(strings.TrimSuffix(expr, "\n")))
+		expr = strings.TrimSuffix(expr, "\n")
+		if strings.Contains(expr, "\n") {
+			expr += "\n"
+		}
+		step.SetEnv(secretName, actions.Literal(expr))
 	}
 	return step
 }
@@ -302,6 +306,17 @@ type EngineSecretValidationConfig struct {
 
 type secretValidationEngine interface {
 	secretValidationConfig(*EngineRun) EngineSecretValidationConfig
+}
+
+// Registered adapters can embed a built-in while overriding GetSecretValidationStep.
+func typedSecretValidation(engine CodingAgentEngine) (secretValidationEngine, bool) {
+	switch engine.(type) {
+	case *AgyEngine, *BehaviorDefinedEngine, *ClaudeEngine, *CodexEngine, *CopilotEngine, *GeminiEngine, *PiEngine:
+		validator, ok := engine.(secretValidationEngine)
+		return validator, ok
+	default:
+		return nil, false
+	}
 }
 
 func (config EngineSecretValidationConfig) required(engine *EngineConfig, environment string) bool {

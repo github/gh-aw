@@ -998,7 +998,9 @@ Analyze outputs.
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				compiler := newJobBuilderCompiler()
-				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data, compiler.engines.getThreatDetectionEngineID(tc.data)), "")
+				id := compiler.engines.getThreatDetectionEngineID(tc.data)
+				run := bundledDetectorSetupWithPins(tc.data, id, compiler.detectorSetupPins())
+				prepare := NewCodexEngine().detectorConfigurationStep(run, useCodexDetectorAWFSandbox(tc.data, id)).Run
 				execStep := strings.Join(compiler.buildExternalDetectorExecutionStep(tc.data), "")
 				for _, forbidden := range []string{"--direct-tools", "models.json", "model_catalog_json", "[features]", "code_mode"} {
 					require.NotContains(t, prepare, forbidden)
@@ -1113,16 +1115,8 @@ func TestExternalDetectorCodexConfigModelProviderAtRoot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			config := buildExternalDetectorCodexConfig("http://172.30.0.30:10000", "ws://172.30.0.30:10000", false, tc.modelCatalogPath)
 
-			// Strip any leading whitespace from each line so the config reads as plain
-			// TOML regardless of the exact indentation used in the source template.
-			var trimmedLines []string
-			for line := range strings.SplitSeq(config, "\n") {
-				trimmedLines = append(trimmedLines, strings.TrimLeft(line, " \t"))
-			}
-			rawTOML := strings.Join(trimmedLines, "\n")
-
 			var parsed map[string]any
-			require.NoError(t, toml.Unmarshal([]byte(rawTOML), &parsed))
+			require.NoError(t, toml.Unmarshal([]byte(config), &parsed))
 			require.Equal(t, codexOpenAIProxyProviderID, parsed["model_provider"])
 			history, ok := parsed["history"].(map[string]any)
 			require.True(t, ok, "expected [history] table")

@@ -94,6 +94,21 @@ func TestActivationStepsAddSecretValidationStep(t *testing.T) {
 	assert.Equal(t, "${{ steps.validate-secret.outputs.verification_result }}", ctx.outputs["secret_verification_result"])
 }
 
+type externalSecretValidator struct{ *CopilotEngine }
+
+func (externalSecretValidator) GetSecretValidationStep(*WorkflowData) GitHubActionStep {
+	return GitHubActionStep{"      - name: Validate external credential", "        id: validate-secret", "        run: true"}
+}
+
+func TestActivationUsesExternalSecretValidationOverride(t *testing.T) {
+	ctx := newActivationStepsTestContext(&WorkflowData{Environment: "production"})
+	ctx.engine = externalSecretValidator{NewCopilotEngine()}
+	require.True(t, EngineHasValidateSecretStep(ctx.engine, ctx.data))
+	ctx.addActivationSecretValidationStep()
+	assert.Contains(t, strings.Join(ctx.steps, ""), "Validate external credential")
+	assert.Empty(t, ctx.stepSlots)
+}
+
 func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 	engine, err := compiler.engines.getAgenticEngine("copilot")

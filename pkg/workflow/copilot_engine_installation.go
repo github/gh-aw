@@ -471,117 +471,97 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 // only to the authenticated, version-matched upstream helper.
 const dockerEnclaveHelperInstallerSHA = "cff7d304f9a3fa7240dda32a101aef1bf2dad828759f8d1ecddea22ea2798cb7"
 
-func generateDockerEnclaveStorageHelperInstallStep(version string, agentConfig *AgentSandboxConfig) GitHubActionStep {
+func generateDockerEnclaveStorageHelperInstallStep(version string, agentConfig *AgentSandboxConfig) actions.Step {
 	if agentConfig != nil && agentConfig.Command != "" {
-		return GitHubActionStep{}
+		return nil
 	}
 	if version == "" {
 		version = string(constants.DefaultFirewallVersion)
 	}
 	version = "v" + strings.TrimPrefix(version, "v")
 	if !versionAtLeast(version, string(constants.DefaultFirewallVersion), string(constants.AWFDockerEnclaveSetupMinVersion)) {
-		return GitHubActionStep{}
+		return nil
 	}
-	step := GitHubActionStep{
-		"      - name: Install authenticated Docker enclave storage helper",
-		"        shell: bash",
-		"        env:",
-		"          AWF_HELPER_VERSION: " + version,
-	}
+	step := actions.RunStep{Shell: "bash"}
+	step.Name = "Install authenticated Docker enclave storage helper"
+	step.SetEnv("AWF_HELPER_VERSION", actions.Literal(version))
 	if agentConfig != nil && agentConfig.ChecksumsSHA256 != "" {
-		step = append(step, "          AWF_HELPER_CHECKSUMS_SHA256: "+agentConfig.ChecksumsSHA256)
+		step.SetEnv("AWF_HELPER_CHECKSUMS_SHA256", actions.Literal(agentConfig.ChecksumsSHA256))
 	}
-	step = append(step, "        run: |")
-	step = append(step, dockerEnclaveStorageHelperSetupLines()...)
-	step = append(step, dockerEnclaveStorageHelperReleaseLines()...)
-	step = append(step, dockerEnclaveStorageHelperInstallLines()...)
-	step = append(step, dockerEnclaveStorageHelperProbeLines()...)
+	step.Run = dockerEnclaveStorageHelperSetup + dockerEnclaveStorageHelperRelease + dockerEnclaveStorageHelperInstall + dockerEnclaveStorageHelperProbe
 	return step
 }
 
-func dockerEnclaveStorageHelperSetupLines() []string {
-	return []string{
-		`          set -euo pipefail`,
-		`          test "$(/usr/bin/id -u)" -ne 0`,
-		`          test -x /usr/bin/python3`,
-		`          test -x /usr/bin/sudo`,
-		`          test -x /usr/sbin/visudo`,
-		`          source "${RUNNER_TEMP}/gh-aw/actions/release_integrity.sh"`,
-		`          checksums_sha256=$(release_artifact_sha256 github/gh-aw-firewall "$AWF_HELPER_VERSION" checksums.txt "${AWF_HELPER_CHECKSUMS_SHA256:-}")`,
-		`          install_dir="${RUNNER_TEMP}/awf-helper-install-$$-${RANDOM}"`,
-		`          mkdir -m 700 "$install_dir"`,
-		`          installer_dir=""`,
-		`          cleanup() {`,
-		`            rm -f "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py"`,
-		`            rmdir "$install_dir"`,
-		`            if [[ -n "$installer_dir" ]]; then /usr/bin/sudo -n /usr/bin/rm -rf -- "$installer_dir"; fi`,
-		`          }`,
-		`          trap cleanup EXIT`,
-	}
+const dockerEnclaveStorageHelperSetup = `set -euo pipefail
+test "$(/usr/bin/id -u)" -ne 0
+test -x /usr/bin/python3
+test -x /usr/bin/sudo
+test -x /usr/sbin/visudo
+source "${RUNNER_TEMP}/gh-aw/actions/release_integrity.sh"
+checksums_sha256=$(release_artifact_sha256 github/gh-aw-firewall "$AWF_HELPER_VERSION" checksums.txt "${AWF_HELPER_CHECKSUMS_SHA256:-}")
+install_dir="${RUNNER_TEMP}/awf-helper-install-$$-${RANDOM}"
+mkdir -m 700 "$install_dir"
+installer_dir=""
+cleanup() {
+  rm -f "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py"
+  rmdir "$install_dir"
+  if [[ -n "$installer_dir" ]]; then /usr/bin/sudo -n /usr/bin/rm -rf -- "$installer_dir"; fi
 }
+trap cleanup EXIT
+`
 
-func dockerEnclaveStorageHelperReleaseLines() []string {
-	return []string{
-		`          curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \`,
-		`            "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/checksums.txt" \`,
-		`            -o "$install_dir/checksums.txt"`,
-		`          verify_release_digest "$install_dir/checksums.txt" "$checksums_sha256"`,
-		`          helper_sha256=$(awk '$2 == "enclave-storage-helper.py" { count++; digest = $1 } END { if (count != 1 || digest !~ /^[0-9a-f]{64}$/) exit 1; print digest }' "$install_dir/checksums.txt")`,
-		`          curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \`,
-		`            "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/enclave-storage-helper.py" \`,
-		`            -o "$install_dir/enclave-storage-helper.py"`,
-		`          verify_release_digest "$install_dir/enclave-storage-helper.py" "$helper_sha256"`,
-	}
-}
+const dockerEnclaveStorageHelperRelease = `curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \
+  "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/checksums.txt" \
+  -o "$install_dir/checksums.txt"
+verify_release_digest "$install_dir/checksums.txt" "$checksums_sha256"
+helper_sha256=$(awk '$2 == "enclave-storage-helper.py" { count++; digest = $1 } END { if (count != 1 || digest !~ /^[0-9a-f]{64}$/) exit 1; print digest }' "$install_dir/checksums.txt")
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \
+  "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/enclave-storage-helper.py" \
+  -o "$install_dir/enclave-storage-helper.py"
+verify_release_digest "$install_dir/enclave-storage-helper.py" "$helper_sha256"
+`
 
-func dockerEnclaveStorageHelperInstallLines() []string {
-	return []string{
-		`          installer_dir=$(/usr/bin/sudo -n /usr/bin/mktemp -d /var/lib/awf-helper-install.XXXXXX)`,
-		`          [[ "$installer_dir" == /var/lib/awf-helper-install.* ]]`,
-		`          installer_path="$installer_dir/install_awf_enclave_helper.py"`,
-		`          /usr/bin/sudo -n /usr/bin/install -o root -g root -m 0500 -- "${RUNNER_TEMP}/gh-aw/actions/install_awf_enclave_helper.py" "$installer_path"`,
-		`          installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum "$installer_path")`,
-		`          [[ "${installer_sha256%% *}" == "` + dockerEnclaveHelperInstallerSHA + `" ]]`,
-		`          runner_uid=$(/usr/bin/id -u)`,
-		`          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- /usr/bin/python3 -I "$installer_path" "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py" "$checksums_sha256" "$helper_sha256" "${AWF_HELPER_VERSION#v}" "$runner_uid"`,
-	}
-}
+const dockerEnclaveStorageHelperInstall = `installer_dir=$(/usr/bin/sudo -n /usr/bin/mktemp -d /var/lib/awf-helper-install.XXXXXX)
+[[ "$installer_dir" == /var/lib/awf-helper-install.* ]]
+installer_path="$installer_dir/install_awf_enclave_helper.py"
+/usr/bin/sudo -n /usr/bin/install -o root -g root -m 0500 -- "${RUNNER_TEMP}/gh-aw/actions/install_awf_enclave_helper.py" "$installer_path"
+installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum "$installer_path")
+[[ "${installer_sha256%% *}" == "` + dockerEnclaveHelperInstallerSHA + `" ]]
+runner_uid=$(/usr/bin/id -u)
+/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- /usr/bin/python3 -I "$installer_path" "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py" "$checksums_sha256" "$helper_sha256" "${AWF_HELPER_VERSION#v}" "$runner_uid"
+`
 
-func dockerEnclaveStorageHelperProbeLines() []string {
-	return []string{
-		`          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- \`,
-		`            /usr/bin/python3 -I /var/lib/awf/enclave-storage-helper.py probe "${AWF_HELPER_VERSION#v}" \`,
-		`            | /usr/bin/python3 -I -c 'import json, os, sys; p = json.load(sys.stdin); assert p == {"version": sys.argv[1], "uid": os.getuid(), "maxBytes": 4 * 1024**3, "stateRoot": "/var/lib/awf/enclave-storage/" + str(os.getuid()) + "/host-state"}, p' "${AWF_HELPER_VERSION#v}"`,
-	}
-}
+const dockerEnclaveStorageHelperProbe = `/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- \
+  /usr/bin/python3 -I /var/lib/awf/enclave-storage-helper.py probe "${AWF_HELPER_VERSION#v}" \
+  | /usr/bin/python3 -I -c 'import json, os, sys; p = json.load(sys.stdin); assert p == {"version": sys.argv[1], "uid": os.getuid(), "maxBytes": 4 * 1024**3, "stateRoot": "/var/lib/awf/enclave-storage/" + str(os.getuid()) + "/host-state"}, p' "${AWF_HELPER_VERSION#v}"
+`
 
 // generateDockerComposeInstallStep creates a step that installs the Docker Compose
 // CLI plugin. ARC/DinD runners may not have Docker Compose pre-installed, but AWF
 // requires it to orchestrate the squid-proxy, agent, and api-proxy containers.
-func generateDockerComposeInstallStep() GitHubActionStep {
-	return GitHubActionStep([]string{
-		"      - name: Install Docker Compose plugin",
-		"        shell: bash",
-		"        run: |",
-		`          set -euo pipefail`,
-		`          export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"`,
-		`          mkdir -p "$DOCKER_CONFIG/cli-plugins"`,
-		`          arch="$(uname -m)"`,
-		`          case "$arch" in x86_64|amd64) arch="x86_64"; digest="9040bd35b2cc0783ce6c5de491de7e52e24d4137dbfc5de8a524f718fc23556c" ;; aarch64|arm64) arch="aarch64"; digest="d1148609319706a57b755ff0f61d604a63a8cf57adb24c17535baa766ff14b4f" ;; *) echo "Unsupported architecture for docker compose plugin: $arch" >&2; exit 1 ;; esac`,
-		`          download="$(mktemp)"`,
-		`          trap 'rm -f "$download"' EXIT`,
-		`          curl --proto '=https' --proto-redir '=https' -fsSL "https://github.com/docker/compose/releases/download/v2.36.2/docker-compose-linux-$arch" -o "$download"`,
-		`          if command -v sha256sum >/dev/null 2>&1; then`,
-		`            actual="$(sha256sum "$download")"`,
-		`          elif command -v shasum >/dev/null 2>&1; then`,
-		`            actual="$(shasum -a 256 "$download")"`,
-		`          else`,
-		`            echo "ERROR: No sha256sum or shasum found" >&2; exit 1`,
-		`          fi`,
-		`          if [[ "${actual%% *}" != "$digest" ]]; then`,
-		`            echo "ERROR: Trusted SHA256 verification failed for Docker Compose; refusing installation" >&2; exit 1`,
-		`          fi`,
-		`          install -m 0755 "$download" "$DOCKER_CONFIG/cli-plugins/docker-compose"`,
-		`          docker compose version`,
-	})
+func generateDockerComposeInstallStep() actions.RunStep {
+	step := actions.RunStep{Shell: "bash"}
+	step.Name = "Install Docker Compose plugin"
+	step.Run = `set -euo pipefail
+export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
+mkdir -p "$DOCKER_CONFIG/cli-plugins"
+arch="$(uname -m)"
+case "$arch" in x86_64|amd64) arch="x86_64"; digest="9040bd35b2cc0783ce6c5de491de7e52e24d4137dbfc5de8a524f718fc23556c" ;; aarch64|arm64) arch="aarch64"; digest="d1148609319706a57b755ff0f61d604a63a8cf57adb24c17535baa766ff14b4f" ;; *) echo "Unsupported architecture for docker compose plugin: $arch" >&2; exit 1 ;; esac
+download="$(mktemp)"
+trap 'rm -f "$download"' EXIT
+curl --proto '=https' --proto-redir '=https' -fsSL "https://github.com/docker/compose/releases/download/v2.36.2/docker-compose-linux-$arch" -o "$download"
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "$download")"
+elif command -v shasum >/dev/null 2>&1; then
+  actual="$(shasum -a 256 "$download")"
+else
+  echo "ERROR: No sha256sum or shasum found" >&2; exit 1
+fi
+if [[ "${actual%% *}" != "$digest" ]]; then
+  echo "ERROR: Trusted SHA256 verification failed for Docker Compose; refusing installation" >&2; exit 1
+fi
+install -m 0755 "$download" "$DOCKER_CONFIG/cli-plugins/docker-compose"
+docker compose version
+`
+	return step
 }

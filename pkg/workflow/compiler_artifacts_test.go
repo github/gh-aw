@@ -30,7 +30,7 @@ func TestMCPScriptsPostAgentPlacement(t *testing.T) {
 	assert.Equal(t, logs+1, slices.Index(outputs.artifactPaths, constants.TmpMcpScriptsLogsDir))
 
 	var summary strings.Builder
-	compiler.generateSummarySteps(&summary, data, engine, outputs.summaryStep)
+	compiler.generateSummarySteps(&summary, &agentResult{data: data}, engine, outputs.summaryStep)
 	scripts := strings.Index(summary.String(), "Parse MCP Scripts logs")
 	require.GreaterOrEqual(t, scripts, 0)
 	assert.Less(t, scripts, strings.Index(summary.String(), "Parse MCP Gateway logs"))

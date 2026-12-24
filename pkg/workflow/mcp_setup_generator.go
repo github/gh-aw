@@ -162,7 +162,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
 		return nil, fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
-	if err := c.compileState.agentTokenFields.generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, inputs, pins); err != nil {
+	if err := c.compileState.agentTokenFields.generateMCPGatewaySetupWithPins(result, yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, inputs, pins); err != nil {
 		return nil, err
 	}
 	return inputs, nil

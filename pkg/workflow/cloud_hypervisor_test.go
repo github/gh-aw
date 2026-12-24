@@ -564,8 +564,8 @@ func TestCloudHypervisorFirewallLogsUsePrivilegedMode(t *testing.T) {
 		}},
 	}
 
-	step := generateFirewallLogParsingStep("cloud-hypervisor", workflowData)
-	assert.NotContains(t, strings.Join(step, "\n"), "--rootless")
+	step := generateFirewallLogParsingStep(workflowData.Sandbox.Agent, false, false)
+	assert.NotContains(t, step.Run, "--rootless")
 }
 
 func TestCloudHypervisorAWFConfigJSON(t *testing.T) {

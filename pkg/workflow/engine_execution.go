@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -36,7 +35,10 @@ func executionHeader(timeout, name, toolComment string) []string {
 			header = append(header, strings.TrimSuffix(line, "\r"))
 		}
 	}
-	return append(header, "        timeout-minutes: "+timeout)
+	if timeout != "" {
+		header = append(header, "        timeout-minutes: "+timeout)
+	}
+	return header
 }
 
 type launchBinding struct {
@@ -76,7 +78,7 @@ func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
 }
 
 func (e engineExecution) prepared(main *mainLaunch) ([]actions.Step, []GitHubActionStep) {
-	if e.header.name == "" {
+	if e.header.name == "" && e.command == "" {
 		return e.setup, nil
 	}
 	var first []launchBinding
@@ -103,10 +105,12 @@ func (e engineExecution) prepared(main *mainLaunch) ([]actions.Step, []GitHubAct
 	if h.comment != "" {
 		step.Before = map[string]string{"timeout-minutes": strings.ReplaceAll(strings.TrimSpace(h.comment), "\n        ", "\n")}
 	}
-	if conditions.IsExpression(h.timeout) {
-		step.TimeoutMinutesExpression = actions.Context(conditions.StripExpressionWrapper(h.timeout))
-	} else {
-		step.TimeoutMinutes, _ = strconv.Atoi(h.timeout)
+	if h.timeout != "" {
+		if minutes, err := strconv.Atoi(h.timeout); err == nil && minutes > 0 {
+			step.TimeoutMinutes = minutes
+		} else {
+			step.TimeoutMinutesExpression = actions.Literal(h.timeout)
+		}
 	}
 	for _, binding := range first {
 		step.SetEnv(binding.key, actions.Literal(binding.value))

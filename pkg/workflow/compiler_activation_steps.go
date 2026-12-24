@@ -17,7 +17,7 @@ import (
 func (ctx *activationJobBuildContext) addActivationSecretValidationStep() {
 	var stepIDs []string
 	run := workflowEngineSettings(ctx.data)
-	if engine, ok := ctx.engine.(secretValidationEngine); ok {
+	if engine, ok := typedSecretValidation(ctx.engine); ok {
 		config := engine.secretValidationConfig(run)
 		if config.required(ctx.data.Engine, ctx.data.Environment) {
 			ctx.addGenerated(secretValidationStep(config, getEngineEnvOverrides(run), "validate-secret"))

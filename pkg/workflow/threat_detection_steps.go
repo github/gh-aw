@@ -80,7 +80,11 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		steps = append(steps, lines...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
-		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, engineID)...)
+		if codex, ok := builtinEngine(engineID).(*CodexEngine); ok {
+			run := bundledDetectorSetupWithPins(data, engineID, c.detectorSetupPins())
+			config := codex.detectorConfigurationStep(run, useCodexDetectorAWFSandbox(data, engineID))
+			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), config))
+		}
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
 		request := jobsteps.Slot{Before: len(precedingSteps) + len(steps)}
