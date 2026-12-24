@@ -105,6 +105,8 @@ func NewMain(data *model.Workflow, opts MainOptions) *EngineRun {
 	}
 	r.engineConfig = snapshot(r.engineConfig)
 	r.engineDefinition = snapshot(r.engineDefinition)
+	r.runsOn = snapshot(r.runsOn)
+	r.container = snapshot(r.container)
 	r.tools = snapshot(r.tools)
 	r.subAgents = snapshot(r.subAgents)
 	r.actionPinSourceVersions = maps.Clone(r.actionPinSourceVersions)
@@ -291,8 +293,8 @@ func (r *EngineRun) CopilotRequestsWrite() bool                { return r.copilo
 func (r *EngineRun) WorkflowCallNetworkAllowed() bool          { return r.main.WorkflowCallNetworkAllowed }
 func (r *EngineRun) TimeoutMinutes() string                    { return r.timeoutMinutes }
 func (r *EngineRun) AgentJobCapMinutes() int                   { return r.main.AgentJobCapMinutes }
-func (r *EngineRun) RunsOn() any                               { return r.runsOn }
-func (r *EngineRun) Container() any                            { return r.container }
+func (r *EngineRun) RunsOn() any                               { return snapshot(r.runsOn) }
+func (r *EngineRun) Container() any                            { return snapshot(r.container) }
 func (r *EngineRun) ServicePortExpressions() string            { return r.servicePortExpressions }
 func (r *EngineRun) ValidateAWFConfig() bool                   { return r.main.ValidateAWFConfig }
 func (r *EngineRun) ActionPinMappings() map[string]string {

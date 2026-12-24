@@ -155,6 +155,14 @@ func TestParsePortSpec(t *testing.T) {
 	}
 }
 
+func TestServicePortExpressionsTypedLists(t *testing.T) {
+	for _, ports := range []any{[]string{"15432:5432"}, []int{5432}} {
+		got, warnings := servicePortExpressions(map[string]any{"db": map[string]any{"ports": ports}})
+		require.Empty(t, warnings)
+		require.Equal(t, "${{ job.services['db'].ports['5432'] }}", got)
+	}
+}
+
 func TestExtractServicePortExpressions(t *testing.T) {
 	tests := []struct {
 		name             string
