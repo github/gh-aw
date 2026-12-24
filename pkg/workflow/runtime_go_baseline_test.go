@@ -75,7 +75,7 @@ func TestOwnedWorkflowGoVersionPins(t *testing.T) {
 
 func TestNewWorkflowDependencyModuleUsesGoBaseline(t *testing.T) {
 	t.Parallel()
-	lines, err := NewCompiler().loadOrInitGoModLines(filepath.Join(t.TempDir(), "go.mod"))
+	lines, err := loadOrInitGoModLines(false, filepath.Join(t.TempDir(), "go.mod"))
 	require.NoError(t, err)
 	require.Contains(t, lines, "go "+string(constants.DefaultGoVersion))
 }

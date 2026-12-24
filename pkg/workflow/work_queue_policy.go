@@ -40,9 +40,6 @@ func hasWorkQueueDispatchTargets(outputs *SafeOutputsConfig) bool {
 }
 
 func hasWorkQueueScheduleTrigger(names []string) bool {
-	if data == nil {
-		return false
-	}
 	return slices.Contains(names, "schedule")
 }
 
