@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"maps"
 	"net/url"
 	"strings"
@@ -203,7 +204,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(appTokens *appTokenOrigins,
 }
 
 // isOTLPEnabled returns true when OTLP has been configured in the workflow (including
-// imported frontmatter). It checks whether injectOTLPConfig has already written the
+// imported frontmatter). It checks whether resolveOTLPConfig has already written the
 // OTEL_EXPORTER_OTLP_ENDPOINT env var into workflowData.Env, which is the authoritative
 // result of OTLP detection after all frontmatter (main + imports) has been processed.
 func isOTLPEnabled(data *WorkflowData) bool {
@@ -326,25 +327,24 @@ func validateOTLPMetricsURLs(data *WorkflowData) error {
 	return resolvedObservability(data).ValidateMetricsURLs()
 }
 
-func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved observability.Resolved) {
+func observabilityNetwork(network NetworkPermissions, resolved observability.Resolved) NetworkPermissions {
 	domains := resolved.AllowedDomains()
 	if len(domains) == 0 {
-		return
+		return network
 	}
-	appendNetworkAllowedDomains(workflowData, domains...)
 	for _, domain := range domains {
 		otlpLog.Printf("Added OTLP domain to network allowlist: %s", domain)
 	}
+	return network.WithAddedAllowedDomains(domains...)
 }
 
-func (c *resolver) injectOTLPConfig(workflowData *WorkflowData) {
-	resolved := resolvedObservability(workflowData)
-	defaults := otlpEnvDefaults(workflowData, resolved)
+func resolveOTLPConfig(data *WorkflowData) (model.WorkflowEnv, NetworkPermissions) {
+	resolved := resolvedObservability(data)
+	defaults := otlpEnvDefaults(data, resolved)
 	if len(defaults) == 0 {
-		return
+		return data.Env, data.Network
 	}
-	appendObservabilityAllowedDomains(workflowData, resolved)
-	workflowData.Env = withWorkflowEnvDefaults(workflowData.Env, defaults)
+	return withWorkflowEnvDefaults(data.Env, defaults), observabilityNetwork(data.Network, resolved)
 }
 
 func otlpEnvDefaults(data *WorkflowData, resolved observability.Resolved) []workflowEnvDefault {

@@ -29,9 +29,9 @@ func resolveTestDefaults(t *testing.T, data *WorkflowData) {
 		workflowData: data,
 		frontmatter:  &parser.FrontmatterResult{},
 		engineSetup:  &engineSetupResult{importsResult: &parser.ImportsResult{}},
-	}, false)
+	}, &triggerResult{summary: data.Triggers}, data.SafeOutputs)
 	require.NoError(t, err)
-	applyResolutionResults(data, &resolutionResults{defaults: d})
+	*data = *assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: &resolvedAgentSteps{}, triggers: &triggerResult{summary: data.Triggers, condition: data.If}, defaults: d, env: data.Env, network: data.Network})
 }
 
 func TestEffectiveGitHubTools(t *testing.T) {

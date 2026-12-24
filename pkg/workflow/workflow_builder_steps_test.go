@@ -29,8 +29,9 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	}
 	_, err = c.mergeAgentSection(stepBuildContext(frontmatter, source, nil), "pre-steps")
 	require.NoError(t, err)
-	require.Len(t, source.Document.UnresolvedActions, 1)
-	assert.Equal(t, "unknown-org/source-action", source.Document.UnresolvedActions[0].Repo)
+	require.Empty(t, source.Document.UnresolvedActions)
+	require.Len(t, c.sourceFailures, 1)
+	assert.Equal(t, "unknown-org/source-action", c.sourceFailures[0].Repo)
 	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
 }
 
@@ -229,7 +230,7 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 	ctx := stepBuildContext(nil, data, imports)
 	result, err := c.resolveAgentSteps(ctx)
 	require.NoError(t, err)
-	applyResolutionResults(data, &resolutionResults{agentSteps: result})
+	data = assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: result, triggers: &triggerResult{summary: data.Triggers}, defaults: &resolvedDefaults{tools: data.Tools, outputs: data.SafeOutputs}})
 	other := stepBuildContext(nil, &WorkflowData{}, imports)
 	again, err := c.resolveAgentSteps(other)
 	require.NoError(t, err)
@@ -335,7 +336,7 @@ post-steps:
 	ctx := stepBuildContext(frontmatter, data, importsResult)
 	result, err := compiler.resolveAgentSteps(ctx)
 	require.NoError(t, err)
-	applyResolutionResults(data, &resolutionResults{agentSteps: result})
+	data = assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: result, triggers: &triggerResult{summary: data.Triggers}, defaults: &resolvedDefaults{tools: data.Tools, outputs: data.SafeOutputs}})
 
 	stepNames := func(steps stepList) []string {
 		names := make([]string, 0, len(steps))
@@ -387,7 +388,7 @@ steps:
 	data := &WorkflowData{}
 	result, err := NewCompiler().resolveAgentSteps(stepBuildContext(frontmatter, data, importsResult))
 	require.NoError(t, err)
-	applyResolutionResults(data, &resolutionResults{agentSteps: result})
+	data = assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: result, triggers: &triggerResult{summary: data.Triggers}, defaults: &resolvedDefaults{tools: data.Tools, outputs: data.SafeOutputs}})
 
 	require.Len(t, data.Steps, 1)
 	assert.Equal(t, "Gated step", data.Steps[0]["name"])

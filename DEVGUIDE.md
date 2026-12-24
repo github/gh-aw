@@ -1035,7 +1035,11 @@ For a source-only setting, follow `DailyAICredits` in [resolveSettingsFeatures](
 Decode the main value and ordered imports with `resolveImportedSectionValue` (or
 `resolveImportedSection` if merging can fail). Return the typed value in `settingsFeatures`,
 pass it directly to dependent checks, and copy it into the workflow only in
-[applyResolutionResults](pkg/workflow/compiler_orchestrator_workflow.go).
+[assembleWorkflow](pkg/workflow/compiler_orchestrator_workflow.go).
+Keep source settings read-only. Resolve steps, triggers and safe outputs independently,
+then compute defaults from their results. [chooseModel](pkg/workflow/model_routing_default.go)
+tests private candidates and returns only the selected model, provider, routing and
+automatic routing notice. Never update the author's engine to test a candidate.
 
 Put defaults that depend on several sections in [applyDefaults](pkg/workflow/tools.go),
 after imports, safe outputs and triggers are resolved. Return them in `resolvedDefaults`.

@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/actionpins"
 	"maps"
 	"strings"
 
@@ -156,10 +157,6 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err != nil {
 		return err
 	}
-	initial, err := c.buildInitialWorkflowData(ctx.frontmatter, r.tools, r.engine, r.engine.importsResult, r.prompt)
-	if err != nil {
-		return c.formatToolsProcessingError(ctx.cleanPath, err)
-	}
 	fm, imports := ctx.frontmatter.Frontmatter, r.engine.importsResult
 	r.jobs, err = resolveJobSettings(&c.report, fm, imports)
 	if err != nil {
@@ -174,7 +171,7 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}
-	r.checkout, err = resolveCheckout(&c.report, fm, initial.Triggers.PullRequestTargetOnly(), imports)
+	r.checkout, err = resolveCheckout(&c.report, fm, triggers.Summarize(fm).PullRequestTargetOnly(), imports)
 	if err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
 	}
@@ -183,7 +180,7 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err != nil {
 		return formatMemoryError(ctx, err)
 	}
-	r.sandbox = initial.Sandbox.WithAllowWritePaths(memoryWritePaths(r.memory.Cache, r.memory.Repo)...)
+	r.sandbox = r.engine.sandboxSlice.WithDefaults(r.engine.engineConfig.ID).WithAllowWritePaths(memoryWritePaths(r.memory.Cache, r.memory.Repo)...)
 	r.sandbox.DockerImagePullPolicy = r.pullPolicy
 	r.decision, err = resolveSkipIfDecision(fm, isFirewallEnabled(r.sandbox, r.engine.networkSlice), r.engine.agenticEngine)
 	if err != nil {
@@ -191,8 +188,11 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 	}
 	ctx.engineSetup = r.engine
 	ctx.toolsResult = r.tools
-	ctx.workflowData = applyResolutionResults(initial, r)
-	if err := validateCopilotWebToolsSupport(r.engine.agenticEngine, r.engine.engineConfig, r.engine.model, initial.EffectiveTools()); err != nil {
+	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, r)
+	if err != nil {
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
+	if err := validateCopilotWebToolsSupport(r.engine.agenticEngine, r.engine.engineConfig, r.engine.model, ctx.workflowData.EffectiveTools()); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	if ctx.workflowData.WebFetchFallback && ctx.workflowData.EffectiveTools().WebFetch != nil && !isFirewallEnabled(ctx.workflowData.Sandbox, r.engine.networkSlice) {
@@ -324,16 +324,12 @@ func formatMemoryError(ctx *workflowBuildContext, err error) error {
 }
 
 type resolutionResults struct {
-	defaults    *resolvedDefaults
-	safeOutputs *safeOutputResult
-	agentSteps  *resolvedAgentSteps
 	jobs        jobSettings
 	env         model.WorkflowEnv
 	checkout    checkout.Resolved
 	memory      memory.Config
 	sandbox     sandbox.Config
 	decision    skipifdecision.Config
-	triggers    *triggerResult
 	policy      workflowpolicy.Resolved
 	metadata    WorkflowMetadata
 	pullPolicy  sandbox.DockerImagePullPolicy
@@ -349,8 +345,31 @@ type resolutionResults struct {
 	prompt      PromptConfig
 }
 
-func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowData {
-	if d := r.defaults; d != nil {
+type resolvedSections struct {
+	steps    *resolvedAgentSteps
+	triggers *triggerResult
+	defaults *resolvedDefaults
+	failures []actionpins.ResolutionFailure
+	env      model.WorkflowEnv
+	network  NetworkPermissions
+}
+
+// A routing trial starts from the same resolved inputs as the final workflow.
+// Only the engine fields affected by selection need a private copy.
+func assembleWorkflow(data WorkflowData, choice modelChoice, sections *resolvedSections) *WorkflowData {
+	if sections != nil {
+		s, t, d := sections.steps, sections.triggers, sections.defaults
+		data.Jobs = s.jobs
+		data.Steps = s.steps
+		data.PreSteps = s.preSteps
+		data.PreAgentSteps = s.preAgentSteps
+		data.PostSteps = s.postSteps
+		data.EnginePrerequisites = s.prerequisites
+		data.SandboxedInstallSection = s.sandbox.firstSandboxedSection()
+		data.SandboxedAgentStepCount = s.sandbox.count
+		data.Triggers = t.summary
+		data.If = t.condition
+		data.Connectors.WebhookSubscriptions = t.subscriptions
 		data.ConcurrencyJobDiscriminator = d.discriminator
 		data.RunName = d.runName
 		data.TimeoutMinutes = d.timeout
@@ -362,66 +381,18 @@ func applyResolutionResults(data *WorkflowData, r *resolutionResults) *WorkflowD
 		data.Triggers.ActivationCredentials = d.activation
 		data.TokenBroker = d.broker
 		// Bot isolation depends on the effective safe-output credentials.
-		data.Concurrency = GenerateConcurrencyConfig(data, d.commandGenerated)
-		return data
+		data.Concurrency = GenerateConcurrencyConfig(&data, d.commandGenerated)
+		data.Document.UnresolvedActions = sections.failures
+		data.Env, data.Network = sections.env, sections.network
 	}
-	if result := r.safeOutputs; result != nil {
-		data.SafeOutputs = result.config
-		return data
+	data.Model = choice.model
+	data.ModelPolicy.AutoRouting = choice.auto
+	if data.Engine != nil {
+		engine := *data.Engine
+		engine.LLMProvider, engine.ModelRouting = choice.provider, choice.routing
+		data.Engine = &engine
 	}
-	if s := r.agentSteps; s != nil {
-		data.Jobs = s.jobs
-		data.Steps = s.steps
-		data.PreSteps = s.preSteps
-		data.PreAgentSteps = s.preAgentSteps
-		data.PostSteps = s.postSteps
-		data.EnginePrerequisites = s.prerequisites
-		data.SandboxedInstallSection = s.sandbox.firstSandboxedSection()
-		data.SandboxedAgentStepCount = s.sandbox.count
-		return data
-	}
-	if t := r.triggers; t != nil {
-		data.Triggers = t.summary
-		data.If = t.condition
-		data.Connectors.WebhookSubscriptions = t.subscriptions
-		return data
-	}
-	data.WorkflowPolicy = r.policy
-	data.Metadata = r.metadata
-	data.Sandbox.DockerImagePullPolicy = r.pullPolicy
-	data.GitHubApp = r.app
-	data.Skills = r.skills
-	// External engines expect the original pre-connector capability inputs.
-	data.WebFetchFallback = r.engine.agenticEngine.UsesWebFetchFallback(workflowEngineSettings(data))
-	data.Permissions = r.jobs.Permissions
-	data.RunsOn = r.jobs.RunsOn
-	data.AgentImageRunner = r.jobs.AgentImageRunner
-	data.RunsOnSlim = r.jobs.RunsOnSlim
-	data.Environment = r.jobs.Environment
-	data.Container = r.jobs.Container
-	data.Cache = r.jobs.Cache
-	data.Services = r.jobs.Services
-	data.ServicePortExpressions = r.jobs.ServicePortExpressions
-	data.Env = r.env
-	data.Checkout = r.checkout
-	data.Tools.Memory = r.memory
-	data.Sandbox = r.sandbox
-	data.SkipIfDecision = r.decision
-	data.Connectors = r.connectors
-	data.WorkflowID = r.id
-	data.EngineDefinitions = r.definitions
-	data.Document.Source = model.NewSourceDocument(r.document)
-	data.Observability = r.features.Observability
-	data.ExcludedEnv = r.features.ExcludedEnv
-	data.AmbientFolders = r.features.AmbientFolders
-	data.SecretMasking = r.features.SecretMasking
-	data.DailyAICredits = r.features.DailyAICredits
-	data.Evals = r.features.Evals
-	data.MCPScripts = r.features.MCPScripts
-	data.Experiments = r.features.Experiments
-	data.Graders = r.features.Graders
-	data.Plugins = r.features.Plugins
-	return data
+	return &data
 }
 
 func (c *resolver) formatEngineSetupError(ctx *workflowBuildContext, err error) error {
@@ -585,51 +556,57 @@ func (c *resolver) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 	return nil
 }
 
-// populateWorkflowBuildContext merges imported configuration and finalizes workflow data.
+// Resolve each section against the source settings, not a progressively modified workflow.
 func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error {
-	c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData)
+	source := ctx.workflowData
 	activation, err := c.resolveActivationSettings(ctx)
 	if err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	// Credential fallbacks and token resolution need the imported activation settings.
-	applyResolutionResults(ctx.workflowData, &resolutionResults{triggers: activation})
-	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {
-		return err
+	if err := validateOTLPWorkloadIdentity(source); err != nil {
+		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
+	if err := validateOTLPMetricsURLs(source); err != nil {
+		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+	}
+	env, network := resolveOTLPConfig(source)
 	steps, err := c.resolveAgentSteps(ctx)
 	if err != nil {
 		return err
 	}
-	applyResolutionResults(ctx.workflowData, &resolutionResults{agentSteps: steps})
-	if err := c.extractAdditionalConfigurations(ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
-		return err
-	}
-	resolved, err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath)
+	outputs, err := c.resolveSafeOutputs(source, ctx.markdownDir, ctx.toolsResult.rawMainMarkdown, ctx.engineSetup.importsResult, ctx.toolsResult.safeOutputs)
 	if err != nil {
 		return err
 	}
-	applyResolutionResults(ctx.workflowData, &resolutionResults{triggers: resolved})
-	defaults, err := applyDefaults(ctx, resolved.commandGenerated)
+	if err := source.Skills.ValidateConditions(source.Experiments.Variants()); err != nil {
+		return err
+	}
+	if err := validateExperimentMetricReferences(source.Experiments.Experiments, source.Evals, &source.Graders); err != nil {
+		return fmt.Errorf("invalid experiments configuration: %w", err)
+	}
+	resolved, err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, source, ctx.cleanPath, activation)
 	if err != nil {
 		return err
 	}
-	applyResolutionResults(ctx.workflowData, &resolutionResults{defaults: defaults})
-	if err := validateRouterModelValuePlacement(ctx.workflowData); err != nil {
+	defaults, err := applyDefaults(ctx, resolved, outputs.config)
+	if err != nil {
+		return err
+	}
+	sections := &resolvedSections{steps: steps, triggers: resolved, defaults: defaults, failures: c.sourceFailures, env: env, network: network}
+	choice := authoredChoice(source)
+	choice.model = RewriteExperimentsReferenceForDownstreamJobs(choice.model, source.Experiments.Variants())
+	candidate := *ctx
+	candidate.workflowData = assembleWorkflow(*source, choice, sections)
+	if err := validateRouterModelValuePlacement(candidate.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := validateModelRoutingRuntimeCompatibility(ctx.workflowData); err != nil {
+	if err := validateModelRoutingRuntimeCompatibility(candidate.workflowData); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	if err := c.validateConnectorAzureBoundary(ctx.workflowData); err != nil {
+	if err := c.validateConnectorAzureBoundary(candidate.workflowData); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	// Shared by every parse entry point so file, string, document, and Wasm
-	// compilation resolve the implicit model-routing default identically.
-	c.applyDefaultModelRouting(ctx)
-	c.applyAutoModelRouting(ctx)
-	c.applySizeAliasRouting(ctx.workflowData)
-	c.applyDynamicModelRouting(ctx)
+	ctx.workflowData = assembleWorkflow(*candidate.workflowData, c.chooseModel(&candidate), nil)
 	if err := c.validateAdaptiveRouting(ctx); err != nil {
 		return err
 	}
@@ -662,17 +639,6 @@ func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {
 	return ok && strings.TrimSpace(groupString) != ""
 }
 
-func (c *resolver) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext) error {
-	if err := validateOTLPWorkloadIdentity(ctx.workflowData); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	if err := validateOTLPMetricsURLs(ctx.workflowData); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	c.injectOTLPConfig(ctx.workflowData)
-	return nil
-}
-
 func mergeWorkflowEnv(frontmatter map[string]any, importsResult *parser.ImportsResult) (model.WorkflowEnv, map[string]any, error) {
 	topEnv := ExtractMapField(frontmatter, "env")
 	var frontmatters []parser.ImportedFrontmatter
@@ -698,42 +664,6 @@ func mergeWorkflowEnv(frontmatter map[string]any, importsResult *parser.ImportsR
 		envSources[key] = "(main workflow)"
 	}
 	return model.WorkflowEnv{Sources: envSources, YAML: renderTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")}, mergedEnvMap, nil
-}
-
-// extractAdditionalConfigurations resolves safe outputs and dependent settings.
-func (c *resolver) extractAdditionalConfigurations(
-	markdownDir string,
-	workflowData *WorkflowData,
-	importsResult *parser.ImportsResult,
-	markdown string,
-	safeOutputs *SafeOutputsConfig,
-) error {
-	orchestratorWorkflowLog.Print("Extracting additional configurations")
-
-	result, err := c.resolveSafeOutputs(workflowData, markdownDir, markdown, importsResult, safeOutputs)
-	if err != nil {
-		return err
-	}
-	applyResolutionResults(workflowData, &resolutionResults{safeOutputs: result})
-
-	// Rewrite ${{ experiments.<name> }} references that ended up in engine.model (e.g.
-	// `engine: { model: ${{ experiments.model }} }`) so the compiled workflow reads the
-	// variant from the activation job's output instead of the non-existent `experiments`
-	// context. Most consumers (agent job model env vars, GH_AW_ENGINE_MODEL, etc.) run in
-	// jobs downstream of activation, so they resolve via `needs.activation.outputs.<name>`.
-	// The one exception (the activation job's own info step) rewrites this again locally.
-	// RewriteExperimentsReferenceForDownstreamJobs is a no-op when there are no experiments
-	// or workflowData.Model is empty, so no extra guard is needed here.
-	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Experiments.Variants())
-
-	if err := workflowData.Skills.ValidateConditions(workflowData.Experiments.Variants()); err != nil {
-		return err
-	}
-	if err := validateExperimentMetricReferences(workflowData.Experiments.Experiments, workflowData.Evals, &workflowData.Graders); err != nil {
-		return fmt.Errorf("invalid experiments configuration: %w", err)
-	}
-
-	return nil
 }
 
 type safeOutputResult struct {
@@ -844,8 +774,8 @@ func ensureOnMap(frontmatter map[string]any) map[string]any {
 	return nil
 }
 
-func (c *resolver) processOnSectionAndFilters(frontmatter map[string]any, data *WorkflowData, path string) (*triggerResult, error) {
-	t := data.Triggers
+func (c *resolver) processOnSectionAndFilters(frontmatter map[string]any, data *WorkflowData, path string, activation *triggerResult) (*triggerResult, error) {
+	t := activation.summary
 	var err error
 	t.IssueStatusFilter, err = extractIssueStatusFilter(frontmatter)
 	if err != nil {
@@ -866,7 +796,7 @@ func (c *resolver) processOnSectionAndFilters(frontmatter map[string]any, data *
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.resolveTriggerDefaults(t, data.If)
+	result, err := c.resolveTriggerDefaults(t, activation.condition)
 	if err != nil {
 		return nil, err
 	}
