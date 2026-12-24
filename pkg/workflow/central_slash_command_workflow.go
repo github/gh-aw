@@ -10,6 +10,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -53,19 +58,19 @@ type helpCommandEntry struct {
 // GenerateCentralSlashCommandWorkflowOptions configures centralized slash-command
 // trigger workflow generation.
 type GenerateCentralSlashCommandWorkflowOptions struct {
-	WorkflowDataList []*WorkflowData
-	WorkflowDir      string
-	RepoConfig       *RepoConfig
-	Resolver         SHAResolver
-	PinWarnings      map[string]bool
-	NoLogo           bool
+	Inputs      []CommandWorkflowInput
+	WorkflowDir string
+	RepoConfig  *RepoConfig
+	Resolver    SHAResolver
+	PinWarnings map[string]bool
+	NoLogo      bool
 }
 
 // GenerateCentralSlashCommandWorkflow generates a single centralized slash-command trigger
 // workflow for workflows that opt into on.slash_command.strategy: centralized.
 // When no centralized slash-command workflows are found, any existing generated file is deleted.
 func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentralSlashCommandWorkflowOptions) error {
-	workflowDataList := opts.WorkflowDataList
+	workflowDataList := opts.Inputs
 	workflowDir := opts.WorkflowDir
 	repoConfig := opts.RepoConfig
 	centralSlashCommandWorkflowLog.Printf("Generating centralized slash-command workflow from %d workflow(s)", len(workflowDataList))
@@ -132,17 +137,28 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 	return nil
 }
 
-func centralRoutingCommandNames(wd *WorkflowData) []string {
-	if wd == nil {
-		return nil
-	}
-	if wd.Triggers.Commands.Slash.Enabled() {
-		return wd.Triggers.Commands.Slash.Names
-	}
-	return nil
+type CommandWorkflowInput struct {
+	WorkflowID, Description, Emoji, Runner string
+	Commands                               commands.Config
+	Feedback                               activationfeedback.Config
 }
 
-func collectCentralCommandRoutes(workflowDataList []*WorkflowData) (map[string][]slashCommandRoute, map[string][]slashCommandRoute, map[string]map[string]struct{}) {
+func CommandWorkflowInputs(list []*WorkflowData) []CommandWorkflowInput {
+	inputs := make([]CommandWorkflowInput, 0, len(list))
+	for _, wd := range list {
+		if wd == nil || !wd.Triggers.Commands.HasAny() {
+			continue
+		}
+		runner := wd.RunsOnSlim
+		if wd.SafeOutputs != nil && strings.TrimSpace(wd.SafeOutputs.RunsOn) != "" {
+			runner = wd.SafeOutputs.RunsOn
+		}
+		inputs = append(inputs, CommandWorkflowInput{WorkflowID: wd.WorkflowID, Description: wd.Description, Emoji: wd.Emoji, Runner: formatRunsOnSnippetForInlineValue(runner), Commands: wd.Triggers.Commands, Feedback: wd.Triggers.ActivationFeedback})
+	}
+	return inputs
+}
+
+func collectCentralCommandRoutes(workflowDataList []CommandWorkflowInput) (map[string][]slashCommandRoute, map[string][]slashCommandRoute, map[string]map[string]struct{}) {
 	slashRoutesByCommand, mergedEvents := collectCentralSlashCommandRoutes(workflowDataList)
 	labelRoutesByCommand := collectCentralLabelCommandRoutes(workflowDataList, mergedEvents)
 	return slashRoutesByCommand, labelRoutesByCommand, mergedEvents
@@ -164,17 +180,17 @@ func removeIfExists(path string) error {
 	return nil
 }
 
-func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[string][]slashCommandRoute, map[string]map[string]struct{}) {
+func collectCentralSlashCommandRoutes(workflowDataList []CommandWorkflowInput) (map[string][]slashCommandRoute, map[string]map[string]struct{}) {
 	routesByCommand := make(map[string][]slashCommandRoute)
 	mergedEvents := make(map[string]map[string]struct{})
 
 	for _, wd := range workflowDataList {
-		commandNames := centralRoutingCommandNames(wd)
-		if wd == nil || !wd.Triggers.Commands.Slash.Centralized || len(commandNames) == 0 {
+		commandNames := wd.Commands.Slash.Names
+		if !wd.Commands.Slash.Centralized || !wd.Commands.Slash.Enabled() {
 			continue
 		}
 
-		filteredEvents := FilterCommentEvents(wd.Triggers.Commands.Slash.Events)
+		filteredEvents := FilterCommentEvents(wd.Commands.Slash.Events)
 		if len(filteredEvents) == 0 {
 			continue
 		}
@@ -234,21 +250,21 @@ func compareSlashCommandRoutes(left, right slashCommandRoute) int {
 	}
 }
 
-func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEvents map[string]map[string]struct{}) map[string][]slashCommandRoute {
+func collectCentralLabelCommandRoutes(workflowDataList []CommandWorkflowInput, mergedEvents map[string]map[string]struct{}) map[string][]slashCommandRoute {
 	routesByLabel := make(map[string][]slashCommandRoute)
 
 	for _, wd := range workflowDataList {
-		if wd == nil || !wd.Triggers.Commands.Label.Enabled() {
+		if !wd.Commands.Label.Enabled() {
 			continue
 		}
 		// Label-command routes participate in centralized dispatch when either:
 		//   1) label_command.strategy is decentralized, or
 		//   2) slash_command.strategy is centralized (label checks compile against aw_context).
-		if !wd.Triggers.Commands.Label.Decentralized && !wd.Triggers.Commands.Slash.Centralized {
+		if !wd.Commands.Label.Decentralized && !wd.Commands.Slash.Centralized {
 			continue
 		}
 
-		filteredEvents := FilterLabelCommandEvents(wd.Triggers.Commands.Label.Events)
+		filteredEvents := FilterLabelCommandEvents(wd.Commands.Label.Events)
 		routeEvents := sliceutil.Deduplicate(filteredEvents)
 		slices.Sort(routeEvents)
 		if len(routeEvents) == 0 {
@@ -262,7 +278,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 			mergedEvents[eventName]["labeled"] = struct{}{}
 		}
 
-		for _, labelName := range wd.Triggers.Commands.Label.Names {
+		for _, labelName := range wd.Commands.Label.Names {
 			routesByLabel[labelName] = append(routesByLabel[labelName], buildCentralizedRoutes(wd, routeEvents)...)
 		}
 	}
@@ -274,10 +290,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 	return routesByLabel
 }
 
-func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string) []slashCommandRoute {
-	if wd == nil {
-		return nil
-	}
+func buildCentralizedRoutes(wd CommandWorkflowInput, routeEvents []string) []slashCommandRoute {
 	type routeGroup struct {
 		reaction      string
 		emoji         string
@@ -286,7 +299,7 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string) []slashComma
 	eventGroups := map[routeGroup][]string{}
 	groupOrder := make([]routeGroup, 0, len(routeEvents))
 	for _, eventName := range routeEvents {
-		reaction, statusComment := resolveCentralizedEventFeedback(wd, eventName)
+		reaction, statusComment := resolveCentralizedEventFeedback(wd.Feedback, eventName)
 		groupKey := routeGroup{
 			reaction:      reaction,
 			emoji:         wd.Emoji,
@@ -357,47 +370,32 @@ on:
 permissions: {}
 
 jobs:
-  route:
-    runs-on: ` + runsOn + `
-    timeout-minutes: 15
 `)
-	writeCentralSlashRoutePermissions(&b, mergedEvents)
-	b.WriteString(`
-    steps:
-      - name: Checkout repository
-        uses: ` + checkoutRef + `
-        with:
-          persist-credentials: false
-
-      - name: Setup Scripts
-        uses: ` + setupActionRef + `
-        with:
-          destination: ` + SetupActionDestination + `
-
-      - name: Route slash command
-        uses: ` + githubScriptRef + `
-        # runner-guard:ignore RGS-016 -- routing tables below contain emoji variation selectors (U+FE0F) and zero-width joiners (U+200D) used to render standard emoji sequences, not steganographic payloads.
-        env:
-          GH_AW_SLASH_ROUTING: '` + escapeYAMLSingleQuoted(string(slashRoutesJSON)) + `'
-          GH_AW_LABEL_ROUTING: '` + escapeYAMLSingleQuoted(string(labelRoutesJSON)) + `'
-          GH_AW_HELP_COMMANDS: '` + escapeYAMLSingleQuoted(string(helpCommandsJSON)) + `'
-          GH_AW_HELP_COMMAND_ENABLED: '` + strconv.FormatBool(helpCommandEnabled) + `'
-          GH_AW_SLASH_COMMAND_DOCS_URL: 'https://github.github.com/gh-aw/reference/command-triggers/'
-        with:
-          script: |
-            const { setupGlobals } = require('` + SetupActionDestination + `/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('` + SetupActionDestination + `/route_slash_command.cjs');
-            await main();
-`)
+	route := actions.ActionStep{Uses: githubScriptRef}
+	route.Name = "Route slash command"
+	route.Before = map[string]string{"env": "# runner-guard:ignore RGS-016 -- routing tables below contain emoji variation selectors (U+FE0F) and zero-width joiners (U+200D) used to render standard emoji sequences, not steganographic payloads."}
+	route.SetEnv("GH_AW_SLASH_ROUTING", actions.Literal(string(slashRoutesJSON)))
+	route.SetEnv("GH_AW_LABEL_ROUTING", actions.Literal(string(labelRoutesJSON)))
+	route.SetEnv("GH_AW_HELP_COMMANDS", actions.Literal(string(helpCommandsJSON)))
+	route.SetEnv("GH_AW_HELP_COMMAND_ENABLED", actions.Literal(strconv.FormatBool(helpCommandEnabled)))
+	route.SetEnv("GH_AW_SLASH_COMMAND_DOCS_URL", actions.Literal("https://github.github.com/gh-aw/reference/command-triggers/"))
+	body := workflowyaml.GitHubScriptSetupBody(false) + "const { main } = require('" + SetupActionDestination + "/route_slash_command.cjs');\nawait main();\n"
+	route.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(body)))
+	j := workflowyaml.CompanionJob{ID: "route", Runner: runsOn, Timeout: 15, Permissions: centralSlashRoutePermissions(mergedEvents), SpaceBeforeSteps: true}
+	j.Add(workflowyaml.CheckoutWithRef(checkoutRef))
+	j.Add(workflowyaml.SetupScriptsStep(setupActionRef))
+	j.Add(route)
+	if err := j.Write(&b); err != nil {
+		return "", err
+	}
 	finalYAML, err := finalizeRunnerTempSafety(b.String())
 	if err != nil {
 		return "", err
 	}
-	return formatWorkflow(finalYAML, "")
+	return workflowyaml.DocumentPermissionComments(finalYAML, "")
 }
 
-func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntry {
+func buildHelpCommandEntries(workflowDataList []CommandWorkflowInput) []helpCommandEntry {
 	type aggregate struct {
 		Description   string
 		DescriptionBy string
@@ -410,12 +408,12 @@ func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntr
 	byLabel := make(map[string]aggregate)
 
 	for _, wd := range workflowDataList {
-		if wd == nil || !wd.Triggers.Commands.HasAny() {
+		if !wd.Commands.HasAny() {
 			continue
 		}
 		description := strings.TrimSpace(wd.Description)
 
-		for _, commandName := range wd.Triggers.Commands.Slash.Names {
+		for _, commandName := range wd.Commands.Slash.Names {
 			trimmed := strings.TrimSpace(commandName)
 			if trimmed == "" {
 				continue
@@ -447,7 +445,7 @@ func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntr
 			if existing.SourceFile == "" {
 				existing.SourceFile = wd.WorkflowID
 			}
-			if wd.Triggers.Commands.Slash.Centralized {
+			if wd.Commands.Slash.Centralized {
 				existing.Centralized = true
 			} else {
 				// Slash commands are either centralized or decentralized in current workflow metadata:
@@ -457,7 +455,7 @@ func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntr
 			byCommand[trimmed] = existing
 		}
 
-		for _, labelName := range wd.Triggers.Commands.Label.Names {
+		for _, labelName := range wd.Commands.Label.Names {
 			trimmed := strings.TrimSpace(labelName)
 			if trimmed == "" {
 				continue
@@ -535,7 +533,7 @@ func writeCentralRouteTypeSummary(b *strings.Builder, routesByTrigger map[string
 		for _, route := range routes {
 			b.WriteString("#     ")
 			b.WriteString(prefix)
-			b.WriteString(trigger)
+			b.WriteString(strings.NewReplacer("\n", " ", "\r", " ").Replace(trigger))
 			b.WriteString(" -> ")
 			b.WriteString(route.Workflow)
 			b.WriteString(" [")
@@ -550,20 +548,18 @@ func writeCentralRouteTypeSummary(b *strings.Builder, routesByTrigger map[string
 	}
 }
 
-func writeCentralSlashRoutePermissions(b *strings.Builder, mergedEvents map[string]map[string]struct{}) {
-	b.WriteString(`    permissions:
-      actions: write
-      contents: read
-`)
+func centralSlashRoutePermissions(mergedEvents map[string]map[string]struct{}) []workflowyaml.JobEntry {
+	perms := []workflowyaml.JobEntry{{"actions", "write"}, {"contents", "read"}}
 	if mergedEvents["issues"] != nil || mergedEvents["issue_comment"] != nil || mergedEvents["pull_request"] != nil {
-		b.WriteString("      issues: write\n")
+		perms = append(perms, workflowyaml.JobEntry{"issues", "write"})
 	}
 	if needsPullRequestsPermission(mergedEvents) {
-		b.WriteString("      pull-requests: write\n")
+		perms = append(perms, workflowyaml.JobEntry{"pull-requests", "write"})
 	}
 	if mergedEvents["discussion"] != nil || mergedEvents["discussion_comment"] != nil {
-		b.WriteString("      discussions: write\n")
+		perms = append(perms, workflowyaml.JobEntry{"discussions", "write"})
 	}
+	return perms
 }
 
 func needsPullRequestsPermission(mergedEvents map[string]map[string]struct{}) bool {
@@ -614,23 +610,18 @@ func buildCommandsHeaderMetadata(slashRoutesByCommand map[string][]slashCommandR
 	}
 }
 
-func resolveCentralSlashRunsOn(workflowDataList []*WorkflowData) string {
+func resolveCentralSlashRunsOn(workflowDataList []CommandWorkflowInput) string {
 	counts := map[string]int{}
 	for _, wd := range workflowDataList {
-		if wd == nil {
-			continue
-		}
-		cmds := wd.Triggers.Commands
+		cmds := wd.Commands
 		participates := (cmds.Slash.Centralized && cmds.Slash.Enabled()) || (cmds.Label.Decentralized && cmds.Label.Enabled())
 		if !participates {
 			continue
 		}
 
-		resolved := constants.DefaultActivationJobRunnerImage
-		if wd.SafeOutputs != nil && strings.TrimSpace(wd.SafeOutputs.RunsOn) != "" {
-			resolved = formatRunsOnSnippetForInlineValue(wd.SafeOutputs.RunsOn)
-		} else if strings.TrimSpace(wd.RunsOnSlim) != "" {
-			resolved = formatRunsOnSnippetForInlineValue(wd.RunsOnSlim)
+		resolved := wd.Runner
+		if resolved == "" {
+			resolved = constants.DefaultActivationJobRunnerImage
 		}
 		counts[resolved]++
 	}

@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
@@ -136,8 +139,8 @@ func GenerateAutoUpdateWorkflow(build workflowyaml.Build, opts GenerateAutoUpdat
 		cronSchedule,
 		setupActionRef,
 		githubScriptPin,
-		actionrefs.CachedPin("actions/checkout", opts.Resolver),
-		generateInstallCLISteps(ctx, actionMode, opts.Version, opts.ActionTag, opts.Resolver),
+		workflowyaml.RepositoryCheckoutStep(opts.Resolver),
+		installCLISteps(ctx, actionMode, opts.Version, opts.ActionTag, opts.Resolver),
 		getCLICmdPrefix(actionMode),
 		opts.CustomCron != "",
 		opts.UpgradeOptions,
@@ -187,8 +190,8 @@ func buildAutoUpdateSeed(repoSlug string, actionMode actionrefs.ActionMode) stri
 }
 
 // buildAutoUpdateWorkflowYAML generates the YAML content for agentic-auto-upgrade.yml.
-func buildAutoUpdateWorkflowYAML( //nolint:largefunc // The renderer preserves the generated workflow field order.
-	cronSchedule, setupActionRef, githubScriptPin, checkoutPin, installCLISteps, cliCmdPrefix string,
+func buildAutoUpdateWorkflowYAML(
+	cronSchedule, setupActionRef, githubScriptPin string, checkout actions.ActionStep, install []actions.Step, cliCmdPrefix string,
 	isCustomCron bool,
 	upgradeOptions []string,
 	logo bool,
@@ -222,20 +225,35 @@ The weekly schedule is deterministically scattered based on the repository slug.
 	}
 
 	header := build.Header("", "pkg/workflow/auto_update_workflow.go", customInstructions, logo)
-	upgradeOptionsEnv := ""
+	notify := actions.ActionStep{Uses: githubScriptPin}
+	notify.Name = "Run upgrade notification"
+	notify.SetEnv("GH_TOKEN", actions.Literal(maintenanceToken))
+	notify.SetEnv("GH_AW_OPERATION", actions.Literal("upgrade"))
+	notify.SetEnv("GH_AW_CMD_PREFIX", actions.Literal(cliCmdPrefix))
 	if len(upgradeOptions) > 0 {
 		encodedOptions, err := json.Marshal(upgradeOptions)
 		if err != nil {
 			return "", fmt.Errorf("failed to encode auto-upgrade options: %w", err)
 		}
-		upgradeOptionsEnv = "\n          GH_AW_UPGRADE_OPTIONS: '" + strings.ReplaceAll(string(encodedOptions), "'", "''") + "'"
+		notify.SetEnv("GH_AW_UPGRADE_OPTIONS", actions.Literal(string(encodedOptions)))
 	}
-
-	yaml := header + `name: Agentic Auto-Upgrade
+	notify.SetWith("github-token", actions.Literal(maintenanceToken))
+	body := workflowyaml.GitHubScriptSetupBody(false) + "const { mainNotifyIssue } = require('" + constants.GhAwRootDir + "/actions/run_operation_update_upgrade.cjs');\nawait mainNotifyIssue();\n"
+	notify.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(body)))
+	j := workflowyaml.CompanionJob{ID: "auto-upgrade", Runner: "ubuntu-latest"}
+	j.Add(checkout)
+	for _, step := range install {
+		j.Add(step)
+	}
+	j.Add(workflowyaml.SetupScriptsStep(setupActionRef))
+	j.Add(notify)
+	var b strings.Builder
+	b.WriteString(header)
+	b.WriteString(`name: Agentic Auto-Upgrade
 
 on:
   schedule:
-    - cron: "` + cronSchedule + `"  # ` + scheduleComment + `
+    - cron: ` + strconv.Quote(cronSchedule) + `  # ` + scheduleComment + `
   workflow_dispatch:
 
 permissions:
@@ -243,36 +261,13 @@ permissions:
   issues: write
 
 jobs:
-  auto-upgrade:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: ` + checkoutPin + `
-        with:
-          persist-credentials: false
-
-` + installCLISteps + `      - name: Setup Scripts
-        uses: ` + setupActionRef + `
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-
-      - name: Run upgrade notification
-        uses: ` + githubScriptPin + `
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_OPERATION: upgrade
-          GH_AW_CMD_PREFIX: ` + cliCmdPrefix + upgradeOptionsEnv + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { mainNotifyIssue } = require('${{ runner.temp }}/gh-aw/actions/run_operation_update_upgrade.cjs');
-            await mainNotifyIssue();
-`
-	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml)
+`)
+	if err := j.Write(&b); err != nil {
+		return "", err
+	}
+	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(b.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return workflowyaml.FormatWorkflow(finalYAML, "")
+	return workflowyaml.DocumentPermissionComments(finalYAML, "")
 }
