@@ -109,14 +109,6 @@ func (job *List) Lower(name string, trailing []actions.Step, resolved *actions.W
 		if s.legacy != nil || s.render != nil {
 			continue
 		}
-		if _, authored := s.typed.(actions.RawStep); authored {
-			s.fields, job.err = actions.LowerStep(s.typed, actions.JobID(name), resolved)
-			if job.err != nil {
-				return job.err
-			}
-			s.render = render
-			continue
-		}
 		if err := s.lower(name, resolved, render); err != nil {
 			return err
 		}
@@ -127,6 +119,9 @@ func (job *List) Lower(name string, trailing []actions.Step, resolved *actions.W
 func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, render Renderer) error {
 	var lowered List
 	for _, input := range slot.Steps {
+		if _, raw := input.(actions.RawStep); raw {
+			return fmt.Errorf("job %q cannot use an authored mapping as a generated step", name)
+		}
 		s := step{typed: input}
 		if err := s.lower(name, resolved, render); err != nil {
 			return err
@@ -137,9 +132,6 @@ func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, r
 }
 
 func (s *step) lower(name string, resolved *actions.Workflow, render Renderer) error {
-	if _, raw := s.typed.(actions.RawStep); raw {
-		return fmt.Errorf("job %q cannot use an authored mapping as a generated step", name)
-	}
 	fields, err := actions.LowerStep(s.typed, actions.JobID(name), resolved)
 	if err != nil {
 		return err

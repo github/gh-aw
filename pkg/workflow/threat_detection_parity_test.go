@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
@@ -148,11 +149,15 @@ func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {
 				run := c.newDetectionEngineRun(data, engine, c.pinServices())
 				steps := engine.GetExecutionSteps(run, "detection.log")
 				launch := steps[len(steps)-1]
-				expected := detectionReviewSteps(t, strings.Join(launch, "\n")+"\n")
+				var expected []struct {
+					Env map[string]string `yaml:"env"`
+				}
+				require.NoError(t, yaml.Unmarshal([]byte(strings.Join(launch, "\n")+"\n"), &expected))
 				require.Len(t, expected, 1)
+				require.NotEmpty(t, expected[0].Env)
 				detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
 				env := detectorEnv(t, detector)
-				for key, value := range expected[0]["env"].(map[string]any) {
+				for key, value := range expected[0].Env {
 					require.Equal(t, value, env[key], key)
 				}
 				require.NotContains(t, detector, "main-only")
