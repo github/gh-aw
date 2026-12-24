@@ -357,7 +357,9 @@ func buildSafeJob(entry safeJobEntry, outputs *SafeOutputsConfig, threatDetectio
 	}
 
 	// Add any additional dependencies from the config
-	job.Needs = append(job.Needs, jobConfig.Needs...)
+	for _, need := range jobConfig.Needs {
+		job.Needs = append(job.Needs, stringutil.NormalizeSafeOutputIdentifier(need))
+	}
 
 	const defaultRunsOn = "ubuntu-latest"
 

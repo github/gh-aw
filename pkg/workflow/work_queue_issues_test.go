@@ -60,7 +60,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 		Tools:       &ToolsConfig{WorkQueue: wq},
 		SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 	}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	ctx := &activationJobBuildContext{data: data, outputs: map[string]string{}}
 	compiler.addWorkQueueSnapshotStep(ctx)
 	var activation []struct {

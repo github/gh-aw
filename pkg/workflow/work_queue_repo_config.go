@@ -61,7 +61,7 @@ func (c *compilation) prepareWorkQueuePolicy(data *WorkflowData, markdownPath st
 			c.warnLegacyWorkQueueIssues(data)
 		}
 	}
-	if err := validateWorkQueueConfiguration(data); err != nil {
+	if err := prepareWorkQueueConfiguration(data); err != nil {
 		return bound, err
 	}
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {

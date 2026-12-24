@@ -38,9 +38,21 @@ func isQueueRoutedRequestContinuation(config *SafeOutputsConfig) bool {
 	return route == safeoutputs.RequestContinuationRouteWorkqueue || route == safeoutputs.RequestContinuationRouteIssue
 }
 
-// validateRequestContinuationRoute checks the effective (imported) route against the
-// workflow's role and resolves the dispatch target. Advisory forms are unchanged.
-func (c *compilation) validateRequestContinuationRoute(data *WorkflowData, markdownPath string) error {
+func (c *operation) resolveContinuationTarget(outputs *SafeOutputsConfig, markdownPath string) error {
+	if safeoutputs.RequestContinuationRoute(outputs) != safeoutputs.RequestContinuationRouteDispatch {
+		return nil
+	}
+	config := outputs.RequestContinuation
+	file, awContext, err := resolveRequestContinuationDispatchTarget(&c.workflowReads, config.Workflow, markdownPath, c.getSharedImportCache())
+	if err != nil {
+		return err
+	}
+	config.WorkflowFile = file
+	config.AWContext = awContext
+	return nil
+}
+
+func validateRequestContinuationRoute(data *WorkflowData) error {
 	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.RequestContinuation == nil {
 		return nil
 	}
@@ -62,12 +74,6 @@ func (c *compilation) validateRequestContinuationRoute(data *WorkflowData, markd
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch is not supported for workflow_call workflows; the follow-up must be dispatched by the repository that owns the target")
 		}
-		file, awContext, err := resolveRequestContinuationDispatchTarget(&c.settings.workflowReads, config.Workflow, markdownPath, c.settings.getSharedImportCache())
-		if err != nil {
-			return err
-		}
-		config.WorkflowFile = file
-		config.AWContext = awContext
 	default:
 		return fmt.Errorf("safe-outputs.request-continuation.route: unsupported route %q", config.Route)
 	}

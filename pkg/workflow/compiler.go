@@ -206,12 +206,38 @@ func (c *operation) configureGHESCompatibility() {
 	c.ghesArtifactCompat = c.ghesCompatFromCLI || (err == nil && repoConfig != nil && repoConfig.GHES)
 }
 
+// prepareWorkflow runs on the build's private copy, including for callers that
+// supply or edit a parsed workflow. Repository lookups belong here, not in parsing.
+func (c *compilation) prepareWorkflow(data *WorkflowData, path string) error {
+	queue, err := c.prepareWorkQueuePolicy(data, path)
+	if err != nil {
+		return formatCompilerError(path, "error", err.Error(), err)
+	}
+	c.compileState.features.queue = queue
+	if err := validateRequestContinuationRoute(data); err != nil {
+		return formatCompilerError(path, "error", err.Error(), err)
+	}
+	if err := c.settings.resolveContinuationTarget(data.SafeOutputs, path); err != nil {
+		return formatCompilerError(path, "error", err.Error(), err)
+	}
+	c.deriveAndWarnCrossRepoCheckoutPaths(data.Checkout.Entries, path)
+	mode, err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(data), path)
+	if err != nil {
+		return err
+	}
+	if mode != "" {
+		c.settings.actionMode = mode
+		c.refs.actionMode = mode
+	}
+	c.resolveFrontmatterSkillRefs(data, path)
+	return c.resolveFrontmatterPluginRefs(data)
+}
+
 // validateWorkflowData orchestrates all validation of workflow configuration by
-// delegating to four focused validators. Each validator is independently testable
+// delegating to focused validators. Each validator is independently testable
 // and covers a distinct concern:
 //
 //   - validateExpressions: expression safety and runtime-import file checks
-//   - validateFeatureConfig: feature flags and action-mode override
 //   - validatePermissions: permissions parsing, MCP tool constraints, workflow_run security
 //   - validateToolConfiguration: safe-outputs, GitHub tools, dispatches, and resources
 func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *WorkflowData, markdownPath string) error {
@@ -238,15 +264,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	if err := validateReservedWorkflowInputs(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	queue, err := c.prepareWorkQueuePolicy(workflowData, markdownPath)
-	if err != nil {
-		return formatCompilerError(markdownPath, "error", err.Error(), err)
-	}
-	c.compileState.features.queue = queue
 	if err := c.settings.validateWorkQueueTargets(workflowData, markdownPath); err != nil {
-		return formatCompilerError(markdownPath, "error", err.Error(), err)
-	}
-	if err := c.validateRequestContinuationRoute(workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -268,14 +286,6 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	c.validatePromptTools(engines, workflowData, markdownPath)
 	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
 		return err
-	}
-	mode, err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
-	if err != nil {
-		return err
-	}
-	if mode != "" {
-		c.settings.actionMode = mode
-		c.refs.actionMode = mode
 	}
 
 	if err := c.validateCodexCompatibility(engines, workflowData); err != nil {
@@ -809,7 +819,11 @@ func (c *compilation) renderWorkflow(workflowData *WorkflowData, lockFile string
 	if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &workflowData.Sandbox); err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
+	err := c.prepareWorkflow(workflowData, markdownPath)
+	if err == nil {
+		err = c.validateWorkflowData(engines, workflowData, markdownPath)
+	}
+	if err != nil {
 		if isFormattedCompilerError(err) {
 			return "", nil, nil, err
 		}
@@ -915,7 +929,11 @@ func workflowForCompile(data *WorkflowData) *WorkflowData {
 	// Source hashes and direct-caller runner metadata belong to this attempt.
 	// Parsed workflows already distinguish explicit runners from defaults.
 	working := *data
-	// Checkout validation derives missing paths before later checks can fail.
+	if data.SafeOutputs != nil && data.SafeOutputs.RequestContinuation != nil {
+		working.SafeOutputs = new(*data.SafeOutputs)
+		working.SafeOutputs.RequestContinuation = new(*data.SafeOutputs.RequestContinuation)
+	}
+	// Build preparation derives missing paths before later checks can fail.
 	working.Checkout.Entries = slices.Clone(data.Checkout.Entries)
 	for i, entry := range working.Checkout.Entries {
 		if entry != nil {

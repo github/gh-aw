@@ -64,7 +64,7 @@ func hasWorkQueueScheduleTrigger(data *WorkflowData) bool {
 	return slices.Contains(data.Triggers.Names, "schedule")
 }
 
-func validateWorkQueueConfiguration(data *WorkflowData) error {
+func prepareWorkQueueConfiguration(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
@@ -98,22 +98,24 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	tools := *data.EffectiveTools()
-	tools.WorkQueue = resolved
-	data.Tools = &tools
+	bindWorkflow(data, resolved)
 	if resolved.Backoff != nil {
 		workQueueBackoffLog.Printf("Compiled work queue backoff: size=%d, step=%d, schedules=%v", resolved.Backoff.Size, resolved.Backoff.Step, resolved.Backoff.Schedules)
 	}
-	if !resolved.Enabled() {
+	if !resolved.Enabled() || !resolved.IsParticipant(opts.HasDispatchTargets) {
 		return nil
 	}
-	if resolved.IsWorker() {
+
+	return validateWorkQueueSafeOutputs(data)
+}
+
+func bindWorkflow(data *WorkflowData, queue workqueueslice.Resolved) {
+	tools := *data.EffectiveTools()
+	tools.WorkQueue = queue
+	data.Tools = &tools
+	if queue.IsWorker() {
 		data.RunName = workQueueWorkerRunName
 	}
-	if !resolved.IsParticipant(opts.HasDispatchTargets) {
-		return nil
-	}
-	return validateWorkQueueSafeOutputs(data)
 }
 
 func validateWorkQueueSafeOutputs(data *WorkflowData) error {

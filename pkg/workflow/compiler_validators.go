@@ -313,13 +313,6 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath); err != nil {
 		return err
 	}
-	c.resolveFrontmatterSkillRefs(workflowData, markdownPath)
-	if err := engines.validateResolvedPlugins(workflowData); err != nil {
-		return err
-	}
-	if err := c.resolveFrontmatterPluginRefs(workflowData); err != nil {
-		return err
-	}
 	if err := c.validateThreatDetectionSandboxRequirement(runtimeData, markdownPath); err != nil {
 		return err
 	}
@@ -404,8 +397,6 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 	if err := c.validateBYOKProviderHostAllowlist(engines, c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
-	workflowLog.Printf("Validating cross-repo checkout paths")
-	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.Checkout.Entries, markdownPath)
 	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
