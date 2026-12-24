@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -18,8 +21,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestConclusionReportContributions(t *testing.T) {
@@ -1823,7 +1824,7 @@ func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 		!strings.Contains(allSteps, "uses: actions/github-script@") {
 		t.Errorf("Expected conclusion job to generate usage summaries with actions/github-script.\nGenerated steps:\n%s", allSteps)
 	}
-	if !strings.Contains(allSteps, "require('"+SetupActionDestination+"/generate_usage_artifacts.cjs')") {
+	if !strings.Contains(allSteps, "require(path.join(actionsDir, 'generate_usage_artifacts.cjs'))") {
 		t.Errorf("Expected conclusion job to load usage artifact generation from the setup action directory.\nGenerated steps:\n%s", allSteps)
 	}
 	if !strings.Contains(allSteps, "setupGlobals(core, github, context, exec, io, getOctokit)") {

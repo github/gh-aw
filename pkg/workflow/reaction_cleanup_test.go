@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 )
 
 func TestReactionCleanupConfiguration(t *testing.T) {

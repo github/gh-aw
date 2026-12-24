@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	yamlv3 "go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -16,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	yamlv3 "go.yaml.in/yaml/v3"
 )
 
 func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {

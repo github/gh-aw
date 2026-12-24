@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/github/gh-aw/pkg/stringutil"
 )
 
 func graderEnvironmentPayload(t *testing.T, section, prefix string) []byte {

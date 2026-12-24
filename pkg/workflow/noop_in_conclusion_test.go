@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 )
 
 func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
