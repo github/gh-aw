@@ -3,7 +3,11 @@
 package workflow
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,6 +17,73 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSameEngineDetectorTargetsUseRuntimeEnvironmentBindings(t *testing.T) {
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "copilot"},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
+			"copilot": {
+				ExtraHeaders:    map[string]string{"x-run": "${{ github.run_id }}"},
+				ExtraBodyFields: map[string]string{"run_number": "${{ github.run_number }}"},
+				SessionId:       "${{ github.run_id }}",
+			},
+		}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+
+	steps := detectionReviewSteps(t, strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), ""))
+	for _, step := range steps {
+		if step["id"] != "detection_agentic_execution" {
+			continue
+		}
+		run := step["run"].(string)
+		env := step["env"].(map[string]any)
+		require.NotContains(t, run, "${{")
+		require.Equal(t, "${{ github.run_id }}", env["GH_AW_DETECTION_TARGET_VALUE_0"])
+		require.Equal(t, "${{ github.run_number }}", env["GH_AW_DETECTION_TARGET_VALUE_1"])
+		require.Equal(t, "${{ github.run_id }}", env["GH_AW_DETECTION_TARGET_VALUE_2"])
+		require.Contains(t, run, "apiProxy")
+		require.Contains(t, run, "sessionId")
+		require.Contains(t, run, "unset GH_AW_DETECTION_TARGET_VALUE_0 GH_AW_DETECTION_TARGET_VALUE_1 GH_AW_DETECTION_TARGET_VALUE_2")
+		for i := 0; i < 3; i++ {
+			require.Contains(t, run, fmt.Sprintf("--exclude-env GH_AW_DETECTION_TARGET_VALUE_%d", i))
+		}
+		return
+	}
+	t.Fatal("missing external detector execution step")
+}
+
+func TestDetectionTargetConfigPatchUsesRuntimeValuesAsData(t *testing.T) {
+	bindings := []detectionTargetConfigBinding{{
+		Env:   "GH_AW_DETECTION_TARGET_VALUE_0",
+		Path:  []string{"apiProxy", "targets", "copilot", "sessionId"},
+		Value: "${{ github.run_id }}",
+	}}
+	root := t.TempDir()
+	configDir := filepath.Join(root, "gh-aw")
+	require.NoError(t, os.MkdirAll(configDir, 0o700))
+	configPath := filepath.Join(configDir, "awf-config.json")
+	require.NoError(t, os.WriteFile(configPath, []byte(`{"apiProxy":{"targets":{"copilot":{"sessionId":"__GH_AW_DETECTION_TARGET_VALUE_0__"}}}}`), 0o600))
+
+	value := `quote" dollar$ semi; newline
+next line`
+	cmd := exec.Command("bash", "-e", "-c", buildDetectionTargetConfigPatch(bindings))
+	cmd.Env = append(os.Environ(), "RUNNER_TEMP="+root, "GH_AW_DETECTION_TARGET_VALUE_0="+value)
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	configBytes, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	var config struct {
+		APIProxy struct {
+			Targets map[string]struct {
+				SessionID string `json:"sessionId"`
+			} `json:"targets"`
+		} `json:"apiProxy"`
+	}
+	require.NoError(t, json.Unmarshal(configBytes, &config))
+	require.Equal(t, value, config.APIProxy.Targets["copilot"].SessionID)
+}
 
 func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
 	data := &WorkflowData{

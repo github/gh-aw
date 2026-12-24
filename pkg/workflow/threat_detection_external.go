@@ -178,6 +178,71 @@ func cloneAgentAPITargets(data *WorkflowData) map[string]*AgentAPIProxyTargetCon
 	return cloned
 }
 
+type detectionTargetConfigBinding struct {
+	Env   string   `json:"env"`
+	Path  []string `json:"path"`
+	Value string   `json:"-"`
+}
+
+func prepareDetectionTargetConfig(data *WorkflowData, engineID string) (*WorkflowData, []detectionTargetConfigBinding) {
+	if data == nil || !sameThreatDetectionEngine(data, engineID) || data.Sandbox.Agent == nil {
+		return data, nil
+	}
+
+	cloned := *data
+	cloned.Sandbox = data.Sandbox.Clone()
+	bindings := make([]detectionTargetConfigBinding, 0)
+	addBinding := func(path []string, value string) string {
+		if !strings.Contains(value, "${{") {
+			return value
+		}
+		envName := fmt.Sprintf("GH_AW_DETECTION_TARGET_VALUE_%d", len(bindings))
+		bindings = append(bindings, detectionTargetConfigBinding{
+			Env:   envName,
+			Path:  path,
+			Value: value,
+		})
+		return fmt.Sprintf("__GH_AW_DETECTION_TARGET_VALUE_%d__", len(bindings)-1)
+	}
+
+	targets := cloned.Sandbox.Agent.Targets
+	for _, provider := range sliceutil.SortedKeys(targets) {
+		target := targets[provider]
+		if target == nil {
+			continue
+		}
+		target.AuthHeader = addBinding([]string{"apiProxy", "targets", provider, "authHeader"}, target.AuthHeader)
+		target.AuthScheme = addBinding([]string{"apiProxy", "targets", provider, "authScheme"}, target.AuthScheme)
+		if provider != "copilot" {
+			continue
+		}
+		for _, key := range sliceutil.SortedKeys(target.ExtraHeaders) {
+			target.ExtraHeaders[key] = addBinding([]string{"apiProxy", "targets", provider, "extraHeaders", key}, target.ExtraHeaders[key])
+		}
+		for _, key := range sliceutil.SortedKeys(target.ExtraBodyFields) {
+			target.ExtraBodyFields[key] = addBinding([]string{"apiProxy", "targets", provider, "extraBodyFields", key}, target.ExtraBodyFields[key])
+		}
+		target.SessionId = addBinding([]string{"apiProxy", "targets", provider, "sessionId"}, target.SessionId)
+	}
+	return &cloned, bindings
+}
+
+func buildDetectionTargetConfigPatch(bindings []detectionTargetConfigBinding) string {
+	if len(bindings) == 0 {
+		return ""
+	}
+	encoded, err := json.Marshal(bindings)
+	if err != nil {
+		panic(fmt.Sprintf("BUG: cannot encode detector target config bindings: %v", err))
+	}
+	script := `const fs=require("node:fs");const file=process.argv[1];const bindings=JSON.parse(process.argv[2]);const config=JSON.parse(fs.readFileSync(file,"utf8"));for(const binding of bindings){let target=config;for(const key of binding.path.slice(0,-1)){target=target[key]??(target[key]={});}target[binding.path.at(-1)]=process.env[binding.env]??"";}fs.writeFileSync(file,JSON.stringify(config));`
+	var names []string
+	for _, binding := range bindings {
+		names = append(names, binding.Env)
+	}
+	return "node -e " + shellEscapeArg(script) + fmt.Sprintf(" %q ", awfConfigRuntimePathExpr) + shellEscapeArg(string(encoded)) + " || exit 1\nunset " + strings.Join(names, " ")
+}
+
 func getAWFChecksumsSHA256(data *WorkflowData) string {
 	if agent := getAgentConfig(data); agent != nil {
 		return agent.ChecksumsSHA256
@@ -545,7 +610,8 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	pins := c.pinServicesFor(engines)
-	threatDetectionData := engines.newDetectionEngineRun(data, engine, pins)
+	runtimeData, targetBindings := prepareDetectionTargetConfig(data, engineID)
+	threatDetectionData := engines.newDetectionEngineRun(runtimeData, engine, pins)
 	// The bundled launcher selects its protocol by ID, even if an import
 	// replaced the workflow's runtime adapter under that same ID.
 	builtin := builtinEngine(engineID)
@@ -567,6 +633,10 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		coreSecretVarNames = claudeSecretEnvVarNames(threatDetectionData)
 	}
 	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
+	for _, binding := range targetBindings {
+		excludeEnvVarNames = append(excludeEnvVarNames, binding.Env)
+	}
+	slices.Sort(excludeEnvVarNames)
 
 	// Use only the detector transport baseline. Proxy targets remain configured
 	// separately and do not expand the compiler's network allow-list.
@@ -647,15 +717,16 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		}
 	}
 	awfConfig := AWFCommandConfig{
-		EngineName:         engineID,
-		EngineCommand:      threatDetectCmd,
-		LogFile:            constants.ThreatDetectionLogPath,
-		StreamOutput:       true,
-		Run:                threatDetectionData,
-		ExcludeEnvVarNames: excludeEnvVarNames,
-		AllowedDomains:     allowedDomains,
-		PathSetup:          pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
-		actionPins:         pins,
+		EngineName:          engineID,
+		EngineCommand:       threatDetectCmd,
+		LogFile:             constants.ThreatDetectionLogPath,
+		StreamOutput:        true,
+		Run:                 threatDetectionData,
+		ExcludeEnvVarNames:  excludeEnvVarNames,
+		AllowedDomains:      allowedDomains,
+		PathSetup:           pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
+		ConfigFilePostSetup: buildDetectionTargetConfigPatch(targetBindings),
+		actionPins:          pins,
 	}
 	command := BuildAWFCommand(awfConfig)
 	command = injectComponentExecutionStartedInShellScript(command, "detection", detectionExecutionEvidencePath)
@@ -668,7 +739,9 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		env = provider.executionBindings(threatDetectionData, pins)
 	}
 
+	registeredEnv := false
 	if env == nil {
+		registeredEnv = true
 		env = registeredDetectorEnv(legacyDetectorSteps(engine, threatDetectionData, pins))
 		if len(env) == 0 {
 			threatLog.Printf("Detection engine %q has no execution environment; external detector will run with minimal env", engineID)
@@ -691,8 +764,15 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	} else {
 		step.TimeoutMinutesExpression = actions.Literal(timeout)
 	}
-	for _, key := range sliceutil.SortedKeys(env) {
-		setEngineStepEnv(&step, key, env[key])
+	if registeredEnv {
+		setRegisteredDetectorStepEnv(&step, env)
+	} else {
+		for _, key := range sliceutil.SortedKeys(env) {
+			setEngineStepEnv(&step, key, env[key])
+		}
+	}
+	for _, binding := range targetBindings {
+		step.SetEnv(binding.Env, actions.Literal(binding.Value))
 	}
 	setDetectionContext(&step, data.DisplayName, data.Description, data.SafeOutputs)
 	step.SetEnv("GH_AW_DETECTION_CHECKOUT_PATHS", actions.Literal("${{ steps.detection_checkout_state.outputs.paths || '[]' }}"))
@@ -717,6 +797,12 @@ func legacyDetectorSteps(engine CodingAgentEngine, run *EngineRun, pins actionPi
 	// A Go adapter embedding a built-in inherits its private pin-aware method,
 	// which would bypass the adapter's public override.
 	return engine.GetExecutionSteps(run, constants.ThreatDetectionLogPath)
+}
+
+func setRegisteredDetectorStepEnv(step *actions.RunStep, env map[string]string) {
+	for _, key := range sliceutil.SortedKeys(env) {
+		step.SetEnv(key, actions.Literal(env[key]))
+	}
 }
 
 // Use the typed execution definition, never a setup step or a key in its script.
@@ -806,15 +892,10 @@ func registeredDetectorEnv(steps []GitHubActionStep) map[string]string {
 	for _, lines := range steps {
 		text := strings.TrimRight(strings.Join(lines, "\n"), "\n")
 		var entries []execution
-		if strings.HasPrefix(strings.TrimSpace(text), "-") || strings.HasPrefix(strings.TrimSpace(text), "#") {
-			if err := yamlparser.Unmarshal([]byte(text), &entries); err != nil {
-				threatLog.Printf("Reading registered detector steps: %v", err)
-				continue
-			}
-		} else {
+		if err := yamlparser.Unmarshal([]byte(text), &entries); err != nil {
 			var single execution
-			if err := yamlparser.Unmarshal([]byte(strings.Join(lines, "\n")), &single); err != nil {
-				threatLog.Printf("Reading registered detector step: %v", err)
+			if mapErr := yamlparser.Unmarshal([]byte(text), &single); mapErr != nil {
+				threatLog.Printf("Reading registered detector steps: %v", mapErr)
 				continue
 			}
 			entries = []execution{single}

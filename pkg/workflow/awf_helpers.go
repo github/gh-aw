@@ -92,6 +92,10 @@ type AWFCommandConfig struct {
 	// (e.g., npm PATH setup)
 	PathSetup string
 
+	// ConfigFilePostSetup runs after the config file is written and before it is copied
+	// into AWF's mounted config path.
+	ConfigFilePostSetup string
+
 	// ExcludeEnvVarNames is the list of environment variable names to exclude from
 	// the agent container's visible environment via --exclude-env. These are the env
 	// var keys whose step-env values contain secret references (${{ secrets.* }}).

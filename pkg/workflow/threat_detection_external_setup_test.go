@@ -26,6 +26,41 @@ func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
 	require.Contains(t, renderedSharedStep(run.typed), "if: unchanged")
 }
 
+func TestRegisteredDetectorEnvPreservesCommentedMappingAndScalarNewlines(t *testing.T) {
+	steps := []GitHubActionStep{{
+		"# Registered execution step",
+		"id: agentic_execution",
+		"env:",
+		"  SINGLE_KEEP: |",
+		"    token",
+		"  SINGLE_STRIP: |-",
+		"    token",
+		"  MULTI_KEEP: |",
+		"    line one",
+		"    line two",
+		"  MULTI_STRIP: |-",
+		"    line one",
+		"    line two",
+	}}
+	env := registeredDetectorEnv(steps)
+	want := map[string]string{
+		"SINGLE_KEEP":  "token\n",
+		"SINGLE_STRIP": "token",
+		"MULTI_KEEP":   "line one\nline two\n",
+		"MULTI_STRIP":  "line one\nline two",
+	}
+	require.Equal(t, want, env)
+
+	step := actions.RunStep{Run: "true"}
+	setRegisteredDetectorStepEnv(&step, env)
+	var rendered []struct {
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yamlparser.Unmarshal([]byte(renderedSharedStep(step)), &rendered))
+	require.Len(t, rendered, 1)
+	require.Equal(t, want, rendered[0].Env)
+}
+
 func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
 	node := GenerateNodeJsSetupStep()
 	node[0] = "      - name: Prepare JavaScript"
