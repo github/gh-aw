@@ -183,7 +183,7 @@ const (
 
 // bindWorkflow is the only owner of build-time workflow writes. Init also
 // needs the queue projection, but owns its input and never renders jobs.
-func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bindingScope) (*WorkflowData, error) {
+func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bindingScope) (*WorkflowData, error) { //nolint:largefunc // workflowwrite restricts assignments to this boundary.
 	data := authored
 	if scope == buildBinding || scope == policyBinding {
 		data = new(*authored)

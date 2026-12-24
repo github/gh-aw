@@ -235,10 +235,11 @@ func (c *compilation) buildAgentFailureCoreVars(in outputJobInputs, data *Workfl
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not resolve agentic engine from workflow AI configuration; ensure a supported engine or model is configured: %w", err)
 	}
-	if hasSecretValidationStep(engine, data) {
+	callback := in.engines.callbackWorkflow(engine, data)
+	if hasSecretValidationStep(engine, callback) {
 		envVars.output("GH_AW_SECRET_VERIFICATION_RESULT", "activation", "secret_verification_result")
-		if EngineHasValidateSecretStep(engine, data) {
-			if msg := engine.GetSecretFailureMessage(data); msg != "" {
+		if EngineHasValidateSecretStep(engine, callback) {
+			if msg := engine.GetSecretFailureMessage(callback); msg != "" {
 				envVars.add("GH_AW_ENGINE_SECRET_FAILURE_MESSAGE", msg)
 			}
 		}
@@ -538,7 +539,7 @@ func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJo
 	// require a secret validation step (see addActivationSecretValidationStep); referencing it
 	// unconditionally produces a dangling needs.*.outputs.* expression that fails
 	// actionlint in generated lock files.
-	if engine, err := in.engines.getAgenticEngine(ResolveEngineID(data)); err == nil && hasSecretValidationStep(engine, data) {
+	if engine, err := in.engines.getAgenticEngine(ResolveEngineID(data)); err == nil && hasSecretValidationStep(engine, in.engines.callbackWorkflow(engine, data)) {
 		secretVerificationFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.secret_verification_result", constants.ActivationJobName)), BuildStringLiteral("failed"))
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, secretVerificationFailed)
 	}

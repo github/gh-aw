@@ -91,4 +91,5 @@ func duplicate(w *WorkflowData) {
 
 func assembleWorkflow(w *WorkflowData)       { w.Name = "created" }
 func bindWorkflow(w *WorkflowData)           { w.Name = "bound" }
+func externalEngineWorkflow(w *WorkflowData) { w.Name = "callback" }
 func applyResolutionResults(w *WorkflowData) { w.Name = "resolved" } // want "return a result instead of changing a workflow"
