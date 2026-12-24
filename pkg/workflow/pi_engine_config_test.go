@@ -89,7 +89,7 @@ func TestPiEngineMCPExposureAcrossDrivers(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Driver: driver}}
 			steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
-			assert.Equal(t, `{"mcp":{"exposure":"direct"}}`, renderedStepEnvByID(t, strings.Join(steps[0], "\n"), "agentic_execution")["GH_AW_PI_CONFIG"])
+			assert.JSONEq(t, `{"mcp":{"exposure":"direct"}}`, renderedStepEnvByID(t, strings.Join(steps[0], "\n"), "agentic_execution")["GH_AW_PI_CONFIG"])
 		})
 	}
 }

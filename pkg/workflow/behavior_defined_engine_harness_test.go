@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -52,6 +53,31 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	require.Contains(t, rendered, "GH_AW_LAUNCH_VALUE_0: ${{ vars.ENGINE_ARGUMENT }}")
 	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+}
+
+func TestLaunchHeredocValues(t *testing.T) {
+	const expression = "${{ vars.VALUE }}"
+	const value = `two "words" and 'quotes'`
+	for _, delimiter := range []string{"'EOF'", `"EOF"`, "EOF", "-'EOF'"} {
+		t.Run(delimiter, func(t *testing.T) {
+			script := "cat <<" + delimiter + " | cat\n\t$MODE: " + expression + "\nsecond line\nEOF\necho done"
+			launch := engineExecution{header: actions.StepOptions{ID: "agentic_execution"}, command: script}
+			step := launch.prepared(nil)[0].typed.(actions.RunStep)
+			require.NotContains(t, step.Run, "${{")
+			env := renderedStepEnvByID(t, stepsToString(launch.steps(nil)), "agentic_execution")
+			run := func(script string) string {
+				cmd := exec.Command("bash", "-ec", script)
+				cmd.Env = []string{"MODE=expanded"}
+				for name, v := range env {
+					cmd.Env = append(cmd.Env, name+"="+strings.ReplaceAll(v, expression, value))
+				}
+				output, err := cmd.CombinedOutput()
+				require.NoError(t, err, string(output))
+				return string(output)
+			}
+			require.Equal(t, run(strings.ReplaceAll(script, expression, value)), run(step.Run))
+		})
+	}
 }
 
 func TestMainLaunchPreservesSetupExpressions(t *testing.T) {

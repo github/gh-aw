@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -39,12 +40,28 @@ func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	_, key, ok := strings.Cut(env, "GH_AW_MCP_EXPR_")
 	require.True(t, ok)
 	key, _, _ = strings.Cut(key, ":")
-	for _, workspace := range []string{"/work/repo", "/work/two words", `/work/a "quote"`} {
-		cmd := exec.Command("bash", "-ec", prefix+value+"\n"+`printf '%s' "$MCP_GATEWAY_DOCKER_COMMAND"`)
-		cmd.Env = []string{"GH_AW_MCP_EXPR_" + key + "=" + workspace, "GITHUB_WORKSPACE=/other"}
+	key = "GH_AW_MCP_EXPR_" + key
+	expand := func(script, workspace string) string {
+		cmd := exec.Command("bash", "-ec", prefix+script+"\n"+`printf '%s' "$MCP_GATEWAY_DOCKER_COMMAND"`)
+		cmd.Env = []string{key + "=" + workspace, "GITHUB_WORKSPACE=/other"}
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, string(output))
-		require.Contains(t, string(output), " -v "+workspace+"/cache:/cache:ro ")
+		return string(output)
+	}
+	// Match the launcher's simple quoting rule, including its split at spaces.
+	token := regexp.MustCompile(`(?:[^\s"']+|"[^"]*"|'[^']*')+`)
+	for _, workspace := range []string{"/work/repo", "/work/two words", `/work/a "quote"`} {
+		original := strings.ReplaceAll(value, `'"${`+key+`}"'`, workspace)
+		before, after := expand(original, workspace), expand(value, workspace)
+		require.Equal(t, before, after)
+		require.Contains(t, after, " -v "+workspace+"/cache:/cache:ro ")
+		if workspace == "/work/two words" {
+			for _, command := range []string{before, after} {
+				args := token.FindAllString(command, -1)
+				require.Contains(t, args, "/work/two")
+				require.Contains(t, args, "words/cache:/cache:ro")
+			}
+		}
 	}
 }
 

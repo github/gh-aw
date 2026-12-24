@@ -94,22 +94,27 @@ func bindLaunchExpressions(step *actions.RunStep, command string) string {
 	if !strings.Contains(command, "${{") {
 		return command
 	}
-	quotes := shelltext.ExpressionQuotes(command)
 	var names []string
-	var out strings.Builder
-	index, last := 0, 0
-	for _, match := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(command, -1) {
-		start, end := match[0], match[1]
-		out.WriteString(command[last:start])
+	index := 0
+	bind := func(value string) string {
 		key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
 		for step.Env[key] != nil {
 			index++
 			key = "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
 		}
 		index++
-		step.SetEnv(key, actions.Literal(command[start:end]))
+		step.SetEnv(key, actions.Literal(value))
 		names = append(names, key)
-		ref := "${" + key + "}"
+		return "${" + key + "}"
+	}
+	command = shelltext.BindLiteralHeredocs(command, bind)
+	quotes := shelltext.ExpressionQuotes(command)
+	var out strings.Builder
+	last := 0
+	for _, match := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(command, -1) {
+		start, end := match[0], match[1]
+		out.WriteString(command[last:start])
+		ref := bind(command[start:end])
 		switch quotes[start] {
 		case '"':
 			out.WriteString(ref)

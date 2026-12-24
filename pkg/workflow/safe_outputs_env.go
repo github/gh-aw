@@ -67,7 +67,7 @@ func applySafeOutputEnvToMap(env map[string]string, data *WorkflowData, safeOutp
 		env["GH_AW_TARGET_REPO_SLUG"] = trial.LogicalRepo
 	}
 
-	// Add branch name if upload assets is configured
+	// Unlike the job-level YAML writer, the typed step renderer quotes these values.
 	if data.SafeOutputs.UploadAssets != nil {
 		safeOutputsEnvLog.Printf("Adding upload assets env vars: branch=%s", data.SafeOutputs.UploadAssets.BranchName)
 		env["GH_AW_ASSETS_BRANCH"] = data.SafeOutputs.UploadAssets.BranchName

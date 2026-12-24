@@ -111,6 +111,70 @@ func TransformOutsideQuotedAt(content string, transform func(segment string, off
 	return result.String()
 }
 
+// BindLiteralHeredocs replaces a quoted heredoc with a Bash here-string.
+// Both supply the final newline and leave shell syntax in the body literal.
+func BindLiteralHeredocs(content string, bind func(string) string) string {
+	if !strings.Contains(content, "<<") {
+		return content
+	}
+	file, err := syntax.NewParser().Parse(bytes.NewReader(maskShellActionsExpressions(content)), "")
+	if err != nil {
+		return content
+	}
+	type edit struct {
+		region
+		text string
+	}
+	var edits []edit
+	syntax.Walk(file, func(node syntax.Node) bool {
+		r, ok := node.(*syntax.Redirect)
+		if !ok || r.Hdoc == nil || len(r.Hdoc.Parts) == 0 {
+			return true
+		}
+		quoted, valid := shellHeredocDelimiterQuoted(r.Word, content)
+		if !valid || !quoted {
+			return true
+		}
+		start, end := int(r.Hdoc.Pos().Offset()), int(r.Hdoc.End().Offset())
+		if !quotedHeredocBoundaryMatches(content, start, end, r.Op == syntax.DashHdoc) {
+			return false
+		}
+		closeLine := strings.LastIndex(content[:end], "\n")
+		if closeLine < start {
+			return false
+		}
+		body := content[start:closeLine]
+		if !conditions.ContainsExpression(body) {
+			return false
+		}
+		if r.Op == syntax.DashHdoc {
+			lines := strings.Split(body, "\n")
+			for i, line := range lines {
+				lines[i] = strings.TrimLeft(line, "\t")
+			}
+			body = strings.Join(lines, "\n")
+		}
+		if end < len(content) {
+			end++
+		}
+		edits = append(edits,
+			edit{region{int(r.OpPos.Offset()), int(r.Word.End().Offset())}, `<<< "` + bind(body) + `"`},
+			edit{region{start, end}, ""},
+		)
+		return false
+	})
+	slices.SortFunc(edits, func(a, b edit) int { return a.start - b.start })
+	var out strings.Builder
+	last := 0
+	for _, e := range edits {
+		out.WriteString(content[last:e.start])
+		out.WriteString(e.text)
+		last = e.end
+	}
+	out.WriteString(content[last:])
+	return out.String()
+}
+
 // ExpressionQuotes identifies the surrounding shell quotes for generated
 // arguments. Mask Actions syntax first so quotes in an expression are data.
 func ExpressionQuotes(content string) map[int]byte {
@@ -122,7 +186,15 @@ func ExpressionQuotes(content string) map[int]byte {
 	expressions := conditions.ExpressionPattern.FindAllStringSubmatchIndex(content, -1)
 	syntax.Walk(file, func(node syntax.Node) bool {
 		var quote byte
-		switch node.(type) {
+		switch n := node.(type) {
+		case *syntax.Redirect:
+			if n.Hdoc == nil || len(n.Hdoc.Parts) == 0 {
+				return true
+			}
+			// Expanding heredocs already prevent word splitting. Quotes would
+			// become part of the input rather than delimit an argument.
+			node = n.Hdoc
+			quote = '"'
 		case *syntax.SglQuoted:
 			quote = '\''
 		case *syntax.DblQuoted:
