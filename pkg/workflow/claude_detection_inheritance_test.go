@@ -22,7 +22,7 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	step := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
-	assert.Contains(t, step, "GH_AW_LLM_PROVIDER: anthropic")
+	assert.Contains(t, step, `GH_AW_LLM_PROVIDER: "anthropic"`)
 	assert.NotContains(t, step, "--max-turns 10")
 	external := resolveExternalDetectorEngineConfig(data, "claude", "")
 	assert.Equal(t, config.Auth, external.Auth)

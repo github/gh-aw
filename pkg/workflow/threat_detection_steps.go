@@ -167,7 +167,7 @@ const detectionConclusionCondition = detectionSkippedCondition + " || (" + detec
 
 func buildDetectionSecretRedactionStep(ref string, secretReferences []string, id string) actions.ActionStep {
 	// Include rotated and extensionless firewall logs in directory uploads.
-	step := actions.GitHubScript(ref, `const { setupGlobals } = require('`+SetupActionDestination+`/setup_globals.cjs');
+	step := runnerTempScriptStep(ref, `const { setupGlobals } = require('`+SetupActionDestination+`/setup_globals.cjs');
 setupGlobals(core, github, context, exec, io, getOctokit);
 const { main } = require('`+SetupActionDestination+`/redact_secrets.cjs');
 const { persistDetectionMasks } = require('`+SetupActionDestination+`/detection_mask_state.cjs');
@@ -317,7 +317,7 @@ func detectionContinueOnError(config *ThreatDetectionConfig) actions.Literal {
 }
 
 func buildDetectionConclusionStep(config *ThreatDetectionConfig, ref string) actions.ActionStep {
-	step := actions.GitHubScript(ref, buildResultsParsingScriptRequire()+"\n")
+	step := runnerTempScriptStep(ref, buildResultsParsingScriptRequire()+"\n")
 	step.Name = "Parse and conclude threat detection"
 	step.ID = "detection_conclusion"
 	step.If = actions.Context(detectionConclusionCondition)
@@ -334,7 +334,7 @@ func buildDetectionConclusionStep(config *ThreatDetectionConfig, ref string) act
 }
 
 func buildDetectionTokenUsageSummaryStep(ref string) actions.ActionStep {
-	step := actions.GitHubScript(ref, `const { setupGlobals } = require('`+SetupActionDestination+`/setup_globals.cjs');
+	step := runnerTempScriptStep(ref, `const { setupGlobals } = require('`+SetupActionDestination+`/setup_globals.cjs');
 setupGlobals(core, github, context, exec, io, getOctokit);
 const { main } = require('`+SetupActionDestination+`/parse_token_usage.cjs');
 await main();
