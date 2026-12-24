@@ -94,6 +94,15 @@ func (step installStep) withCondition(gate string) installStep {
 		step.condition = combineInstallCondition(gate, value.If)
 		value.If = actions.Context(step.condition)
 		step.typed = value
+	case nil:
+		return acceptConditionalAction(step.lines, gate)
 	}
 	return step
+}
+
+// Verification commands with expressions still have a text header and no
+// condition of their own. Keep the detector gate until those scripts migrate.
+func acceptConditionalAction(action GitHubActionStep, gate string) installStep {
+	lines := slices.Insert(slices.Clone(action), 1, stepIndent(action)+"if: "+gate)
+	return installStep{lines: lines, condition: gate}
 }

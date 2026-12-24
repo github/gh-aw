@@ -22,23 +22,28 @@ type DurableExecutionPlan struct {
 	Files             []string
 	InstallationSteps []GitHubActionStep
 	ExecutionSteps    []GitHubActionStep
+}
 
+type preparedDurablePlan struct {
+	*DurableExecutionPlan
 	installation installation
 	setup        []actions.Step
 	capture      []actions.Step
 }
 
-func (plan *DurableExecutionPlan) prepareLaunch(launch engineExecution, main *mainLaunch) {
-	if main != nil {
-		plan.setup, plan.ExecutionSteps = launch.prepared(main)
-		return
+func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionPlan, error) {
+	if err != nil {
+		return nil, err
 	}
-	// Only the public engine API requires complete line-oriented steps.
-	plan.InstallationSteps = plan.installation.actions()
-	plan.ExecutionSteps = launch.steps(nil)
+	result := &DurableExecutionPlan{Files: plan.Files, InstallationSteps: plan.installation.actions()}
+	for _, step := range plan.setup {
+		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
+	}
+	result.ExecutionSteps = append(result.ExecutionSteps, plan.ExecutionSteps...)
 	for _, step := range plan.capture {
-		plan.ExecutionSteps = append(plan.ExecutionSteps, workflowyaml.EngineStep(step))
+		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
 	}
+	return result, nil
 }
 
 func durableWorkflowID(input engineInput) string {
@@ -82,12 +87,12 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	return err
 }
 
-func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*DurableExecutionPlan, error) {
+func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*preparedDurablePlan, error) {
 	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 	if err != nil {
 		return nil, err
 	}
-	if plan == nil || len(plan.ExecutionSteps)+len(plan.setup) == 0 {
+	if plan == nil || plan.DurableExecutionPlan == nil || len(plan.ExecutionSteps) == 0 {
 		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
 	if err := validateDurableFiles(plan.Files); err != nil {

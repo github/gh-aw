@@ -433,7 +433,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		agentSteps{guard}.writeTo(yaml)
 	}
 	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
-	var plan *DurableExecutionPlan
+	var plan *preparedDurablePlan
 	if data.Engine != nil && data.Engine.Durable != nil {
 		// The durable plan historically precedes MCP setup, so its cached execution
 		// steps do not inherit safe-output input variables. Preserve those lock bytes.
@@ -719,14 +719,16 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for redaction")
+	var staged *DurableExecutionPlan
 	if plan := agent.durablePlan; plan != nil {
+		staged = plan.DurableExecutionPlan
 		result.insert(yaml, "durable-stage", plan.stageStep(c.getActionPin("actions/github-script"), data.Engine.ID))
 	}
 	redactionSources := yaml.String()
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		redactionSources += data.Env.YAML
 	}
-	fields := c.writeTrackedSecretRedactionStep(order, yaml, result.secrets(redactionSources), data, agent.durablePlan)
+	fields := c.writeTrackedSecretRedactionStep(order, yaml, result.secrets(redactionSources), data, staged)
 	c.compileState.agentTokenFields = append(c.compileState.agentTokenFields, fields...)
 	c.generateStructuralSnapshotUpload(order, yaml, data)
 	if plan := agent.durablePlan; plan != nil {

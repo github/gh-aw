@@ -549,7 +549,7 @@ type actionPinPluginEngine interface {
 }
 
 type actionPinDurableEngine interface {
-	getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error)
+	getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error)
 }
 
 func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) installation {
@@ -566,11 +566,15 @@ func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tool
 	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
 }
 
-func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
+func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*preparedDurablePlan, error) {
 	if p, ok := engine.(actionPinDurableEngine); ok {
 		return p.getDurableExecutionPlan(newMainEngineRun(data, pins, nil), logFile, pins, newMainLaunch(data))
 	}
-	return engine.GetDurableExecutionPlan(data, logFile)
+	plan, err := engine.GetDurableExecutionPlan(data, logFile)
+	if err != nil {
+		return nil, err
+	}
+	return &preparedDurablePlan{DurableExecutionPlan: plan}, nil
 }
 
 // EngineRegistry manages available agentic engines

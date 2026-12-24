@@ -293,11 +293,24 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 		))
 	}
 	if install.VerifyCommand != "" {
-		step := actions.RunStep{Run: install.VerifyCommand}
-		step.Name = install.VerifyStepName
-		npmSteps = append(npmSteps, installStep{typed: step})
+		npmSteps = append(npmSteps, verificationStep(install.VerifyStepName, install.VerifyCommand, ""))
 	}
 	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
+}
+
+func verificationStep(name, command, site string) installStep {
+	if strings.Contains(command, "${{") {
+		var env map[string]string
+		if site != "" {
+			env = map[string]string{"GH_AW_PYTHON_PACKAGES": site}
+		}
+		return installCommandStep(name, command, env)
+	}
+	step := actions.RunStep{StepOptions: actions.StepOptions{Name: name}, Run: command}
+	if site != "" {
+		step.SetEnv("GH_AW_PYTHON_PACKAGES", actions.Literal(site))
+	}
+	return installStep{typed: step}
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins and makes them available to

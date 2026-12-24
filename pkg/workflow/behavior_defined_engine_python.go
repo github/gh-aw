@@ -229,10 +229,7 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 		if verifyName == "" {
 			verifyName = "Verify " + e.definition.DisplayName + " installation"
 		}
-		verify := actions.RunStep{Run: install.VerifyCommand}
-		verify.Name = verifyName
-		verify.SetEnv("GH_AW_PYTHON_PACKAGES", actions.Literal(site))
-		steps = append(steps, installStep{typed: verify})
+		steps = append(steps, verificationStep(verifyName, install.VerifyCommand, site))
 	}
 	return steps
 }

@@ -41,7 +41,7 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 type preparedAgent struct {
 	data             *WorkflowData
 	engine           CodingAgentEngine
-	durablePlan      *DurableExecutionPlan
+	durablePlan      *preparedDurablePlan
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
 	afterAgent       agentSteps

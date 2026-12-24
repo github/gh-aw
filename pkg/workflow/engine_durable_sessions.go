@@ -35,7 +35,7 @@ func sessionDurableFiles(engine string) []string {
 	return files
 }
 
-func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
 	config := data.EngineConfig()
 	if config == nil || config.Durable == nil {
 		return nil, fmt.Errorf("engine %q durable execution requires engine.durable", engine.GetID())
@@ -53,11 +53,11 @@ func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, lo
 			return nil, errors.New("copilot durable execution cannot override COPILOT_HOME because it collects the native session directory")
 		}
 	}
-	plan := &DurableExecutionPlan{Files: sessionDurableFiles(engine.GetID())}
+	plan := &preparedDurablePlan{DurableExecutionPlan: &DurableExecutionPlan{Files: sessionDurableFiles(engine.GetID())}}
 	if engine.GetID() == "copilot" {
 		plan.capture = []actions.Step{durableSessionStep(config.ID, "capture-copilot")}
 	}
-	plan.prepareLaunch(engine.prepareExecution(data, logFile, pins), main)
+	plan.setup, plan.ExecutionSteps = engine.prepareExecution(data, logFile, pins).prepared(main)
 	return plan, nil
 }
 
@@ -98,50 +98,50 @@ func durableSessionStep(engine, operation string) actions.RunStep {
 }
 
 func (e *ClaudeEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
+	return publicDurablePlan(e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil))
 }
 
-func (e *ClaudeEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func (e *ClaudeEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
 	return sessionDurableExecutionPlan(e, data, logFile, pins, main)
 }
 
 func (e *CodexEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
+	return publicDurablePlan(e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil))
 }
 
-func (e *CodexEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func (e *CodexEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
 	return sessionDurableExecutionPlan(e, data, logFile, pins, main)
 }
 
 func (e *CopilotEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
+	return publicDurablePlan(e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil))
 }
 
-func (e *CopilotEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func (e *CopilotEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
 	return sessionDurableExecutionPlan(e, data, logFile, pins, main)
 }
 
 func (e *GeminiEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
+	return publicDurablePlan(e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil))
 }
 
-func (e *GeminiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func (e *GeminiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
 	return sessionDurableExecutionPlan(e, data, logFile, pins, main)
 }
 
 func (e *AgyEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
+	return publicDurablePlan(e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil))
 }
 
-func (e *AgyEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func (e *AgyEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
 	return sessionDurableExecutionPlan(e, data, logFile, pins, main)
 }
 
 func (e *PiEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
+	return publicDurablePlan(e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil))
 }
 
-func (e *PiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func (e *PiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
 	if piSessionSettings(data).Enabled {
 		return nil, errors.New("pi durable execution owns session selection; remove engine.config.session")
 	}

@@ -130,6 +130,37 @@ func TestPipInstallationExcludeDependenciesRequireSupportedUV(t *testing.T) {
 	}
 }
 
+func TestImportedVerificationExpressions(t *testing.T) {
+	for _, manager := range []string{"npm", "pip"} {
+		t.Run(manager, func(t *testing.T) {
+			def := pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`)
+			install := def.Behaviors.Installation
+			if manager == "npm" {
+				install.PackageManager, install.PackageName, install.Requirements = "npm", "test-agent", nil
+			}
+			install.VerifyStepName = "Check version"
+			install.VerifyCommand = "echo ${{ github.ref }}"
+			engine, err := NewBehaviorDefinedEngine(def)
+			require.NoError(t, err)
+			run := NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: def.ID}})
+			require.Contains(t, stepsToString(engine.GetInstallationSteps(run)), install.VerifyCommand)
+			steps := engine.detectorPrerequisites(run, actionPinServices{}, detectionStepCondition)
+			var decoded []struct {
+				If  string            `yaml:"if"`
+				Run string            `yaml:"run"`
+				Env map[string]string `yaml:"env"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(stepsToString(steps.actions())), &decoded))
+			verify := decoded[len(decoded)-1]
+			require.Equal(t, detectionStepCondition, verify.If)
+			require.Equal(t, install.VerifyCommand, strings.TrimSpace(verify.Run))
+			if manager == "pip" {
+				require.NotEmpty(t, verify.Env["GH_AW_PYTHON_PACKAGES"])
+			}
+		})
+	}
+}
+
 func TestPipInstallationRendering(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`))
 	require.NoError(t, err)
