@@ -603,7 +603,7 @@ test-pageindex-workflow:
 	tmp_dir=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp_dir"' EXIT; \
 	uv venv --python 3.12 "$$tmp_dir/venv"; \
-	uv pip sync --require-hashes --only-binary=:all: --python "$$tmp_dir/venv/bin/python" .github/workflows/requirements-pageindex.txt; \
+	UV_HTTP_TIMEOUT=60 UV_HTTP_RETRIES=3 uv pip sync --require-hashes --only-binary=:all: --python "$$tmp_dir/venv/bin/python" .github/workflows/requirements-pageindex.txt; \
 	uv pip check --python "$$tmp_dir/venv/bin/python"; \
 	"$$tmp_dir/venv/bin/python" scripts/test_pageindex_workflow.py
 
