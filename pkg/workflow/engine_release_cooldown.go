@@ -72,7 +72,7 @@ func (c *operation) validateEngineReleaseCooldowns(engines engineBinding, data *
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		id := engines.getThreatDetectionEngineID(data)
 		var def *EngineDefinition
-		if ResolveEngineID(data) == id {
+		if engineConfigID(data.Engine) == id {
 			def = data.SelectedEngine()
 		}
 		if err := c.validateReleaseCooldown(engines, bundledDetectorConfig(data, id, engines.installedVersion), def, markdownPath); err != nil {

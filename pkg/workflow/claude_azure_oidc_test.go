@@ -43,7 +43,7 @@ func TestClaudeAzureOIDCAuthentication(t *testing.T) {
 			tt.change(data)
 			err := validateAzureWIFEngineAuth(data.Engine)
 			if err == nil {
-				err = validateClaudeAzureOIDC(data, "engine")
+				err = validateClaudeAzureOIDC(workflowEngineSettings(data), "engine")
 			}
 			if tt.wantError != "" {
 				require.ErrorContains(t, err, tt.wantError)
@@ -66,8 +66,8 @@ func TestClaudeAzureOIDCFallback(t *testing.T) {
 	data := claudeAzureWorkflow()
 	data.Model = "claude-sonnet-4-6"
 	data.Engine.FallbackModels = []string{"anthropic/claude-opus-4-6", "openai/gpt-5.4"}
-	require.True(t, anthropicUsesOIDC(data))
-	assert.Equal(t, []string{"CODEX_API_KEY", "OPENAI_API_KEY"}, fallbackProviderSecretNames(data))
+	require.True(t, anthropicUsesOIDC(workflowEngineSettings(data)))
+	assert.Equal(t, []string{"CODEX_API_KEY", "OPENAI_API_KEY"}, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env := map[string]string{}
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.NotContains(t, env, "ANTHROPIC_API_KEY")
@@ -194,7 +194,7 @@ func TestClaudeAzureOIDCValidation(t *testing.T) {
 			if tt.change != nil {
 				tt.change(data)
 			}
-			err := validateClaudeAzureOIDC(data, "engine")
+			err := validateClaudeAzureOIDC(workflowEngineSettings(data), "engine")
 			if tt.wantError != "" {
 				require.ErrorContains(t, err, tt.wantError)
 			} else {

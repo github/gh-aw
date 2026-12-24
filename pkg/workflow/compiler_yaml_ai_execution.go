@@ -259,20 +259,21 @@ func appendAgentSummary(masked string, arc bool) actions.RunStep {
 // The step also writes aggregated token totals to gh-aw/agent_usage.json
 // so they are bundled in the agent artifact for third-party tools.
 func (c *compilation) generateTokenUsageSummary(yaml *strings.Builder, data *WorkflowData) {
+	run := workflowEngineSettings(data)
 	compilerYamlLog.Print("Generating token usage summary step")
 
 	yaml.WriteString("      - name: Parse token usage for step summary\n")
 	yaml.WriteString("        if: always()\n")
 	fmt.Fprintf(yaml, "        id: %s\n", constants.ParseTokenUsageStepID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        continue-on-error: true\n")
-	if data.Runner.IsArcDind() || isModelRoutingEnabled(data) {
+	if data.Runner.IsArcDind() || isModelRoutingEnabled(run) {
 		yaml.WriteString("        env:\n")
 	}
 	if data.Runner.IsArcDind() {
 		yaml.WriteString("          GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw\n")
 	}
-	if isModelRoutingEnabled(data) {
-		if isModelRoutingRuntimeGuarded(data) {
+	if isModelRoutingEnabled(run) {
+		if isModelRoutingRuntimeGuarded(run) {
 			yaml.WriteString("          GH_AW_MODEL_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
 		} else {
 			yaml.WriteString("          GH_AW_MODEL_ROUTING_ENABLED: \"true\"\n")
@@ -374,7 +375,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	generatePRReadyForReviewCheckout(yaml, data, c.setupSource(data).ref != "", c.pinServices())
 
 	// Add Node.js setup if the engine requires it and it's not already set up in custom steps
-	engine, err := in.getAgenticEngine(ResolveEngineID(data))
+	engine, err := in.getAgenticEngine(engineConfigID(data.Engine))
 	if err != nil {
 		return nil, fmt.Errorf("agentic engine could not be resolved from the 'engine' field, expected a supported engine id such as 'copilot' or 'claude': %w", err)
 	}
@@ -397,7 +398,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if guard := generateMicroVMRunnerGuard(installRun); guard != nil {
 		result.insert(yaml, "microvm-guard", guard)
 	}
-	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
+	routing := bindInlineRouting(workflowEngineSettings(data), engine.GetID(), pins.effectiveCache())
 	var plan *preparedDurablePlan
 	if data.Engine != nil && data.Engine.Durable != nil {
 		// The durable plan historically precedes MCP setup, so its cached execution
@@ -488,12 +489,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) {
-		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, ResolveEngineID(data), routing))
+		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, engineConfigID(data.Engine), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) || data.Skills.Enabled() {
-		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(ResolveEngineID(data)))
+		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(engineConfigID(data.Engine)))
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.
@@ -539,6 +540,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
 func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+	run := workflowEngineSettings(data)
 	engine := agent.engine
 	// Collect artifact paths for unified upload at the end
 	var artifactPaths []string
@@ -582,8 +584,8 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 		result.insertList(yaml, fmt.Sprintf("engine-config-%d", i), jobsteps.Authored(step))
 	}
 
-	if isModelRoutingEnabled(data) {
-		result.insert(yaml, "routing-conversation", generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(data)))
+	if isModelRoutingEnabled(run) {
+		result.insert(yaml, "routing-conversation", generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(run)))
 	}
 	if c.adaptiveRoutingActive(data) {
 		step := routingInput(data).prepare(c.getCachedActionPin("actions/github-script"), data.Engine.ModelRouting.Mode,

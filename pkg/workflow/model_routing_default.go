@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
@@ -61,8 +62,7 @@ const modelRoutingActiveDownstream = "needs.activation.outputs." + modelRoutingD
 
 // isModelRoutingImplicit reports whether routing comes from the compiler default
 // rather than an authored or imported engine.model-routing block.
-func isModelRoutingImplicit(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingImplicit(data *EngineRun) bool {
 	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Implicit
 }
 
@@ -76,8 +76,7 @@ func modelRoutingRuntimeVariables(engineID string) (agentVar, defaultVar string,
 // isModelRoutingRuntimeGuarded reports whether the activation job decides at run
 // time whether routing applies: from the engine's model variables for the
 // implicit default, or from the main agent's model expression for dynamic routing.
-func isModelRoutingRuntimeGuarded(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingRuntimeGuarded(data *EngineRun) bool {
 	if !isModelRoutingImplicit(data) && !isModelRoutingDynamic(data) {
 		return false
 	}
@@ -87,15 +86,14 @@ func isModelRoutingRuntimeGuarded(input engineInput) bool {
 
 // isModelRoutingUnconditional reports whether routing applies to every run, so
 // compile-time emissions can omit the non-routed model settings.
-func isModelRoutingUnconditional(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingUnconditional(data *EngineRun) bool {
 	return isModelRoutingEnabled(data) && !isModelRoutingRuntimeGuarded(data)
 }
 
 // withoutModelRouting returns a shallow copy of data whose engine config has no
 // routing, describing the non-routed execution path of a runtime-guarded workflow.
 func withoutModelRouting(data *WorkflowData) *WorkflowData {
-	if !isModelRoutingEnabled(data) {
+	if !isModelRoutingEnabled(workflowEngineSettings(data)) {
 		return data
 	}
 	choice := authoredChoice(data)
@@ -215,7 +213,7 @@ func (c *resolver) chooseModel(ctx *workflowBuildContext, data *WorkflowData) mo
 		main := ctx.engineSetup.mainEngine
 		return c.resolveAutoModelRouting(data, authored, !main.AuthoredAutoModelLocally, main.CanPinGitHubProviderLocally, filepath.Base(ctx.cleanPath))
 	}
-	run := engineSettings(data)
+	run := workflowEngineSettings(data)
 	if mode := routableSizeAlias(run, data.Model); mode != "" && !isModelRoutingEnabled(run) {
 		if _, err := subagentRoutingWorkflowEligibility(run, data.Engine.ID, nil); err == nil {
 			trial := choice
@@ -236,15 +234,15 @@ func (c *resolver) chooseModel(ctx *workflowBuildContext, data *WorkflowData) mo
 // received the implicit routing default. It runs once per compiled workflow from
 // the compilation path, so parse-only callers (such as dry-run baselines) stay
 // silent. Batch compilation counts workflows for one aggregated notice instead.
-func (c *operation) reportDefaultModelRouting(engineID, markdownPath string) {
-	if c.batchMode {
-		c.report.DefaultRoutingCount++
+func reportDefaultModelRouting(report *diagnostics.Reporter, batchMode, quiet bool, engineID, markdownPath string) {
+	if batchMode {
+		report.DefaultRoutingCount++
 		return
 	}
-	if c.quiet {
+	if quiet {
 		return
 	}
-	c.report.Notice(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
+	report.Notice(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for
@@ -273,7 +271,7 @@ func defaultModelRoutingIneligibility(data *WorkflowData) string {
 	if len(data.ModelPolicy.Aliases[""]) > 0 {
 		return "a default model alias is configured"
 	}
-	if !apiProxySupportsRoutingFallback(data) {
+	if !apiProxySupportsRoutingFallback(workflowEngineSettings(data)) {
 		return fmt.Sprintf("AWF version does not support router fallback (requires %s or newer)", constants.AWFModelRoutingFallbackMinVersion)
 	}
 	return modelRoutingRuntimeIneligibility(data)
@@ -282,6 +280,7 @@ func defaultModelRoutingIneligibility(data *WorkflowData) string {
 // modelRoutingRuntimeIneligibility returns why routing decided at run time cannot
 // be applied safely regardless of the configured model, or "" when it can.
 func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
+	run := workflowEngineSettings(data)
 	config := data.Engine
 	switch {
 	case config == nil:
@@ -303,7 +302,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 	if !workflowFirewallEnabled(data) {
 		return "AWF firewall is disabled"
 	}
-	if modelRoutingProvider(engineID, data) != LLMProviderGitHub || modelRoutingEngineCredentialProvider(engineID, data) != LLMProviderGitHub {
+	if modelRoutingProvider(engineID, run) != LLMProviderGitHub || modelRoutingEngineCredentialProvider(engineID, run) != LLMProviderGitHub {
 		return "inference provider is not GitHub Copilot"
 	}
 	if len(config.FallbackModels) > 0 {
@@ -334,7 +333,7 @@ func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
 	if data.TokenBroker.HasCopilotCapability() || data.Enclaves.Enabled() {
 		return "custom inference credentials or enclaves"
 	}
-	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
+	if conflict := modelRoutingRuntimeCompatibility(workflowEngineSettings(data)); conflict != nil {
 		return conflict.Reason
 	}
 	if isLegacySecurityRuntime(data.Sandbox.Agent) {
@@ -418,12 +417,13 @@ func argsMayChooseModel(args []string) bool {
 // ineligible. formatErr formats the first validation error, defaulting to
 // error.Error when nil.
 func modelRoutingValidationFailure(c *resolver, data *WorkflowData, formatErr func(error) string) string {
-	engineID := data.Engine.ID
+	run := workflowEngineSettings(data)
+	pins := c.pinServices()
 	validators := []func() error{
-		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },
+		func() error { return validateModelRoutingWithCache(run, data.Engine.ID, c.actionCache) },
 		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },
-		func() error { return c.validatePiEngineConfig(data) },
-		func() error { return c.validateEngineFallbackModels(data) },
+		func() error { return validatePiEngineConfig(run) },
+		func() error { return validateEngineFallbackModelsWithPins(pins.settings(data), pins) },
 	}
 	for _, validate := range validators {
 		if err := validate(); err != nil {

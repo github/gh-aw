@@ -158,7 +158,7 @@ func warnBuiltinJobEnvReferences(warn func(string), depends []string, engineEnvC
 // buildMainJobCoreOutputs returns the fixed output declarations that every main agent job exposes.
 func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 	usageStepID := constants.ParseMCPGatewayStepID
-	if workflowFirewallEnabled(data) || ResolveEngineID(data) == string(constants.CopilotEngine) {
+	if workflowFirewallEnabled(data) || runEngineID(workflowEngineSettings(data)) == string(constants.CopilotEngine) {
 		usageStepID = constants.ParseTokenUsageStepID
 	}
 	outputs := map[string]string{
@@ -182,7 +182,7 @@ func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 		// setup-parent-span-id propagates the global setup parent span ID across jobs.
 		"setup-parent-span-id": "${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}",
 	}
-	if isModelRoutingEnabled(data) {
+	if isModelRoutingEnabled(workflowEngineSettings(data)) {
 		outputs["model"] = fmt.Sprintf("${{ steps.%s.outputs.model || needs.%s.outputs.model }}", constants.ParseTokenUsageStepID, constants.ActivationJobName)
 		outputs["model_effort"] = fmt.Sprintf("${{ steps.%s.outputs.model_effort }}", constants.ParseTokenUsageStepID)
 		outputs["model_routing_status"] = fmt.Sprintf("${{ steps.%s.outputs.model_routing_status }}", constants.ParseTokenUsageStepID)
@@ -200,7 +200,7 @@ func (c engineBinding) addMainJobEngineErrorOutputs(outputs map[string]string, d
 	// These outputs are written by the host-runner detect-agent-errors step (via the
 	// engine's GetErrorDetectionScriptId script) rather than from inside the AWF container,
 	// because GITHUB_OUTPUT is not accessible inside the sandbox.
-	engine, engineErr := c.getAgenticEngine(ResolveEngineID(data))
+	engine, engineErr := c.getAgenticEngine(runEngineID(workflowEngineSettings(data)))
 	if engineErr != nil {
 		return
 	}

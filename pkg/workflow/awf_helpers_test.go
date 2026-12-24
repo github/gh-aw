@@ -124,7 +124,7 @@ func TestExtractAPITargetHost(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := extractAPITargetHost(tt.workflowData, tt.envVar)
+			result := extractAPITargetHost(workflowEngineSettings(tt.workflowData), tt.envVar)
 			assert.Equal(t, tt.expected, result, "Extracted hostname should match expected value")
 		})
 	}
@@ -712,7 +712,7 @@ func TestIsCopilotBYOKMode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, isCopilotBYOKMode(tt.workflowData, tt.sandboxEnabled))
+			assert.Equal(t, tt.expected, isCopilotBYOKMode(workflowEngineSettings(tt.workflowData), tt.sandboxEnabled))
 		})
 	}
 }
@@ -803,7 +803,7 @@ func TestIsCopilotCustomConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, isCopilotCustomConfig(tt.workflowData))
+			assert.Equal(t, tt.expected, isCopilotCustomConfig(workflowEngineSettings(tt.workflowData)))
 		})
 	}
 }
@@ -947,7 +947,7 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 			assert.Equal(t, tt.wantHosts, GetCopilotAllowlistTargets(data))
 			stepContent := strings.Join(NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(data), "test.log")[0], "\n")
 			if tt.baseURL == "" {
-				assert.False(t, isCopilotBYOKMode(data, true))
+				assert.False(t, isCopilotBYOKMode(workflowEngineSettings(data), true))
 				assert.Contains(t, stepContent, "COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}")
 				assert.Contains(t, stepContent, "--exclude-env COPILOT_GITHUB_TOKEN")
 			} else {

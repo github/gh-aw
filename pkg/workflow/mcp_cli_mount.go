@@ -91,7 +91,7 @@ func mcpCLIServerNames(data *EngineRun, standalone bool) []string { //nolint:lar
 	if data.EngineDefinition() != nil && data.EngineDefinition().Behaviors != nil {
 		capabilities = data.EngineDefinition().Behaviors.Capabilities.ToRuntimeCapabilities()
 	} else if standalone {
-		if engine, err := GetGlobalEngineRegistry().GetEngine(ResolveEngineID(data)); err == nil {
+		if engine, err := GetGlobalEngineRegistry().GetEngine(runEngineID(data)); err == nil {
 			capabilities = engine.GetCapabilities()
 		}
 	} else if engine := data.ResolvedRuntime(); engine != nil {
@@ -268,7 +268,7 @@ func generateMCPCLIMountStep(yaml *strings.Builder, data *EngineRun, pin func(st
 	yaml.WriteString("        env:\n")
 	mountServersJSON, _ := json.Marshal(servers) //nolint:jsonmarshalignoredeerror // Marshaling a string slice cannot fail.
 	fmt.Fprintf(yaml, "          GH_AW_MCP_CLI_MOUNT_SERVERS: %s\n", quoteYAMLEnvValue(string(mountServersJSON)))
-	if !enclavesEnabled(engineSettings(data)) {
+	if !enclavesEnabled(data) {
 		yaml.WriteString("          MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}\n")
 	}
 	yaml.WriteString("          MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}\n")
@@ -289,9 +289,9 @@ func generateMCPCLIMountStep(yaml *strings.Builder, data *EngineRun, pin func(st
 //
 // Returns an empty string if no MCP CLIs are configured, so callers can safely
 // chain it with && without introducing empty commands.
-func GetMCPCLIPathSetup(input engineInput) string {
+func GetMCPCLIPathSetup(input extensionSettings) string {
 	data, _ := input.(*WorkflowData)
-	return mcpCLIPathSetup(engineSettings(input), data != nil && data.EngineDefinitions.ByID == nil)
+	return mcpCLIPathSetup(extensionRun(input), data != nil && data.EngineDefinitions.ByID == nil)
 }
 
 func mcpCLIPathSetup(run *EngineRun, standalone bool) string {

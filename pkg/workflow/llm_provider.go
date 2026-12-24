@@ -47,8 +47,7 @@ func normalizeLLMProvider(provider string) LLMProvider {
 	return LLMProvider(normalized)
 }
 
-func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LLMProvider {
-	workflowData := engineSettings(input)
+func resolveEngineLLMProvider(workflowData *EngineRun, defaultProvider LLMProvider) LLMProvider {
 	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().LLMProvider == "" {
 		provider := normalizeLLMProvider(string(defaultProvider))
 		llmProviderLog.Printf("Resolved LLM provider from default: %s", provider)
@@ -59,8 +58,7 @@ func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LL
 	return provider
 }
 
-func resolveEngineLLMProviderFromModel(input engineInput, defaultProvider LLMProvider) LLMProvider {
-	workflowData := engineSettings(input)
+func resolveEngineLLMProviderFromModel(workflowData *EngineRun, defaultProvider LLMProvider) LLMProvider {
 	if workflowData == nil {
 		return normalizeLLMProvider(string(defaultProvider))
 	}
@@ -113,8 +111,7 @@ func llmProviderSecretNames(provider LLMProvider) []string {
 	}
 }
 
-func llmProviderSecretExpression(provider LLMProvider, input engineInput) string {
-	workflowData := engineSettings(input)
+func llmProviderSecretExpression(provider LLMProvider, workflowData *EngineRun) string {
 	switch provider {
 	case LLMProviderGitHub:
 		if hasCopilotRequestsWritePermission(workflowData) {

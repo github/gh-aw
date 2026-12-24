@@ -42,7 +42,7 @@ func TestPiEngineConfigValidation(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := NewCompiler().validatePiEngineConfig(&WorkflowData{Engine: &EngineConfig{ID: "pi", Config: test.config}})
+			err := validatePiEngineConfig(workflowEngineSettings(&WorkflowData{Engine: &EngineConfig{ID: "pi", Config: test.config}}))
 			if test.wantError {
 				require.Error(t, err)
 			} else {
@@ -99,7 +99,7 @@ func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 	google := &WorkflowData{Model: "google/gemini-2.5-pro", Engine: &EngineConfig{ID: "pi"}}
 	assert.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(google)), "GEMINI_API_KEY")
 	assert.Equal(t, "google", engine.ResolveLLMProvider(NewMainEngineRun(google)).String())
-	assert.Equal(t, "google", piConfiguredProvider(google))
+	assert.Equal(t, "google", piConfiguredProvider(workflowEngineSettings(google)))
 	domains, err := GetDefaultDomainsForEngine(constants.PiEngine, google.Model)
 	require.NoError(t, err)
 	assert.Contains(t, domains, "generativelanguage.googleapis.com")
@@ -152,9 +152,9 @@ func TestPiEngineRejectsUnroutableProvider(t *testing.T) {
 		Engine:  &EngineConfig{ID: "pi"},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	require.ErrorContains(t, NewCompiler().validatePiEngineConfig(data), "credential-isolated AWF route")
+	require.ErrorContains(t, validatePiEngineConfig(workflowEngineSettings(data)), "credential-isolated AWF route")
 	data.Engine.LLMProvider = LLMProviderOpenAI
-	require.NoError(t, NewCompiler().validatePiEngineConfig(data))
+	require.NoError(t, validatePiEngineConfig(workflowEngineSettings(data)))
 }
 
 func TestPiEngineToolPolicyAndRPC(t *testing.T) {

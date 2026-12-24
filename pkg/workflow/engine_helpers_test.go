@@ -82,7 +82,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 		}
 
 		applyEngineHarnessRetryEnv(env, NewMainEngineRun(workflowData))
-		applyEngineAndAgentEnv(env, workflowData, nil)
+		applyEngineAndAgentEnv(env, workflowEngineSettings(workflowData), nil)
 
 		assert.Equal(t, "90000", env["GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS"])
 	})

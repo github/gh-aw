@@ -119,7 +119,7 @@ func TestCodexEngineFeaturesParse(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.name == "enabled", codexDaybreakBlueEnabled(data))
+			assert.Equal(t, tt.name == "enabled", codexDaybreakBlueEnabled(workflowEngineSettings(data)))
 		})
 	}
 }
@@ -630,7 +630,7 @@ func TestCodexEngineOpenAIProxyProviderBaseURL(t *testing.T) {
 		expected := "http://" + net.JoinHostPort(constants.AWFAPIProxyContainerIP, strconv.Itoa(constants.CodexLLMGatewayPort))
 		workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}}
 
-		if actual := engine.getOpenAIProxyProviderBaseURL(workflowData); actual != expected {
+		if actual := engine.getOpenAIProxyProviderBaseURL(workflowEngineSettings(workflowData)); actual != expected {
 			t.Errorf("Expected OpenAI proxy provider base URL %q, got %q", expected, actual)
 		}
 	})
@@ -639,7 +639,7 @@ func TestCodexEngineOpenAIProxyProviderBaseURL(t *testing.T) {
 		expected := "http://" + net.JoinHostPort(constants.AWFAPIProxyContainerIP, strconv.Itoa(constants.CopilotLLMGatewayPort))
 		workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}, Model: "copilot/mai-code-1.1-flash"}
 
-		if actual := engine.getOpenAIProxyProviderBaseURL(workflowData); actual != expected {
+		if actual := engine.getOpenAIProxyProviderBaseURL(workflowEngineSettings(workflowData)); actual != expected {
 			t.Errorf("Expected Copilot proxy provider base URL %q, got %q", expected, actual)
 		}
 	})

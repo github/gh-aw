@@ -179,7 +179,7 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 func TestAdaptiveRoutingRunTimeLevelHasItsOwnScope(t *testing.T) {
 	compiled := compileAdaptiveRouting(t, adaptiveRoutingSource("\n  workflow_dispatch:\n    inputs:\n      level:\n        type: string", "model: ${{ inputs.level }}\nmodel-routing:\n  adaptive: true\n"), "", nil)
 	require.NoError(t, compiled.err)
-	require.True(t, isModelRoutingDynamic(compiled.data))
+	require.True(t, isModelRoutingDynamic(workflowEngineSettings(compiled.data)))
 	env := stepEnv(t, lockJobs(t, compiled.lock)[pushRoutingHistoryJobName], "push_routing_history")
 	assert.Equal(t, "${{ needs.activation.outputs.model-routing-mode }}", env["GH_AW_ROUTING_LEVEL"])
 }
@@ -224,7 +224,7 @@ func TestAdaptiveRoutingFromAnImport(t *testing.T) {
 		".github/workflows/shared/on.md":  "---\nmodel-routing:\n  adaptive: true\n---\nRecord this run.\n",
 	})
 	require.NoError(t, compiled.err)
-	assert.True(t, isModelRoutingEnabled(compiled.data))
+	assert.True(t, isModelRoutingEnabled(workflowEngineSettings(compiled.data)))
 	assert.NotContains(t, lockJobs(t, compiled.lock), pushRoutingHistoryJobName, "the first import opts out despite the later opt-ins")
 }
 
@@ -252,7 +252,7 @@ func TestAdaptiveRoutingComposesWithShortlist(t *testing.T) {
 func TestAdaptiveRoutingFalsePreservesImplicitRouting(t *testing.T) {
 	got := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", "model-routing:\n  adaptive: false\n"), `{"model_routing":{"adaptive":true}}`, nil)
 	require.NoError(t, got.err)
-	require.True(t, isModelRoutingEnabled(got.data))
+	require.True(t, isModelRoutingEnabled(workflowEngineSettings(got.data)))
 	require.NotContains(t, lockJobs(t, got.lock), pushRoutingHistoryJobName)
 }
 
@@ -414,7 +414,7 @@ func TestAdaptiveRoutingRequiresCompatibleAWFAndAPIProxy(t *testing.T) {
 			assert.NotContains(t, defaulted.lock, prepareRoutingHistoryStepID)
 			assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
 			assert.Contains(t, defaulted.lock, tc.pin)
-			assert.Equal(t, tc.routedImage, apiProxySupportsRoutingEndpoints(defaulted.data))
+			assert.Equal(t, tc.routedImage, apiProxySupportsRoutingEndpointsWithCache(workflowEngineSettings(defaulted.data), nil))
 		})
 	}
 }

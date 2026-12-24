@@ -6,8 +6,8 @@ func isMCPServerConfig(value any) bool { return model.IsMCPServerConfig(value) }
 
 // HasMCPServers reports whether engines need the MCP config path. This includes
 // cache-only bootstrap and GitHub CLI mode, unlike the gateway backend list.
-func HasMCPServers(input engineInput) bool {
-	return hasRunMCPServers(engineSettings(input))
+func HasMCPServers(input extensionSettings) bool {
+	return hasRunMCPServers(extensionRun(input))
 }
 
 func hasRunMCPServers(workflowData *EngineRun) bool {

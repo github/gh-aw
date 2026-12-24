@@ -172,10 +172,10 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	if err := validateCodexCopilotAwfVersion(workflowData); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateTokenBrokerRequestPermissions(workflowData, workflowPermissions); err != nil {
+	if err := validateTokenBrokerRequestPermissions(workflowData.TokenBroker.CopilotRequest, workflowPermissions); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateTokenBrokerInference(workflowData); err != nil {
+	if err := validateTokenBrokerInference(workflowEngineSettings(workflowData)); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateTokenBrokerGitHubConfig(workflowData); err != nil {
@@ -283,13 +283,14 @@ func shouldEmitCopilotRequestsEnableTip(engine *EngineConfig, workflowPermission
 // resolves to the GitHub/Copilot provider falls back to the COPILOT_GITHUB_TOKEN
 // secret because permissions.copilot-requests: write is not granted.
 func shouldWarnClaudeCopilotRequestsPermission(workflowData *WorkflowData, workflowPermissions *Permissions) bool {
+	run := workflowEngineSettings(workflowData)
 	if workflowData == nil || workflowPermissions == nil {
 		return false
 	}
-	if ResolveEngineID(workflowData) != "claude" || tokenBrokerRequestEnabled(workflowData) {
+	if runEngineID(run) != "claude" || tokenBrokerRequestEnabled(run) {
 		return false
 	}
-	if NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
+	if NewClaudeEngine().ResolveLLMProvider(run) != LLMProviderGitHub {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {

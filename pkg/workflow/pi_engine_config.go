@@ -20,8 +20,7 @@ type piSessionConfig struct {
 	Export  bool   `json:"export"`
 }
 
-func piSessionSettings(input engineInput) piSessionConfig {
-	data := engineSettings(input)
+func piSessionSettings(data *EngineRun) piSessionConfig {
 	var parsed struct {
 		Session piSessionConfig `json:"session"`
 	}
@@ -55,24 +54,24 @@ func piToolPolicyJSON(data *EngineRun) string {
 	return string(encoded)
 }
 
-func (c *resolver) validatePiEngineConfig(data *WorkflowData) error {
-	if data == nil || data.Engine == nil || data.Engine.ID != string(constants.PiEngine) {
+func validatePiEngineConfig(run *EngineRun) error {
+	if runEngineID(run) != string(constants.PiEngine) {
 		return nil
 	}
-	config := data.Engine
-	if isModelRoutingEnabled(data) && config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" {
+	config := run.EngineConfig()
+	if isModelRoutingEnabled(run) && config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" {
 		return errors.New("engine.model-routing requires the built-in Pi CLI, SDK, or RPC driver")
 	}
 	if config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" &&
-		(data.EffectiveTools().BashDisabled || data.EffectiveTools().Bash.Restricted() || data.Tools.IsDisabled("edit")) {
+		(run.EffectiveTools().BashDisabled || run.EffectiveTools().Bash.Restricted() || run.Tools().IsDisabled("edit")) {
 		return errors.New("engine 'pi' tool restrictions require the built-in CLI, SDK, or RPC driver; custom drivers must implement their own tool policy")
 	}
 	if config.Driver == "pi_agent_core_driver.cjs" && len(config.Args) > 0 {
 		return errors.New("engine 'pi' SDK mode does not consume CLI arguments; use engine.config.settings or the CLI/RPC execution mode")
 	}
-	provider := piConfiguredProvider(data)
+	provider := piConfiguredProvider(run)
 	if !slices.Contains([]string{"github-copilot", "anthropic", "openai", "google"}, provider) &&
-		workflowFirewallEnabled(data) && config.LLMProvider == "" {
+		runFirewallEnabled(run) && config.LLMProvider == "" {
 		return fmt.Errorf("engine 'pi' provider %q has no credential-isolated AWF route; configure engine.model-provider and a compatible custom API target, or explicitly disable the agent sandbox for native provider authentication", provider)
 	}
 	if config.Version != "" && config.Version != "latest" && !conditions.IsExpression(config.Version) &&

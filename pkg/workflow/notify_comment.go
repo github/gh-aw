@@ -60,9 +60,9 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	}
 	notifyCommentLog.Printf("Job built successfully: dependencies_count=%d", len(needs))
 	conclusionPerms := computeConclusionJobPermissions(data)
-	if usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-		job.steps.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(data)))
+		job.steps.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(workflowEngineSettings(data))))
 	}
 	job.Name = "conclusion"
 	job.If = RenderCondition(in.buildConclusionJobCondition(data, mainJobName, safeOutputJobNames))

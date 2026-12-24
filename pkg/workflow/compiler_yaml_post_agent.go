@@ -40,6 +40,7 @@ type postAgentOutputs struct {
 // engine-declared output paths, log directories, observability files, safe-outputs files,
 // patch/bundle paths, and firewall audit paths.
 func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingAgentEngine, logFileFull string, initialPaths []string) postAgentOutputs { //nolint:largefunc // Existing artifact policy remains explicit and ordered.
+	run := workflowEngineSettings(data)
 	paths := initialPaths
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
@@ -76,14 +77,14 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	if workflowFirewallEnabled(data) || engine.GetID() == string(constants.CopilotEngine) {
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.TokenUsageFilename.String())
 	}
-	if isModelRoutingEnabled(data) {
+	if isModelRoutingEnabled(run) {
 		// The post-run parser patches this runner-side copy with the AWF selection.
 		// Keep it in the agent artifact; activation's separate "info" artifact remains
 		// the compile-time snapshot for compatibility with existing downloads.
 		paths = append(paths, constants.TmpGhAwDirSlash+"agent/aw_info.json")
 		paths = append(paths, constants.TmpGhAwDirSlash+"agent/awf-routing-outcome.json")
 	}
-	if isModelRoutingEnabled(data) || engine.GetID() == string(constants.CopilotEngine) {
+	if isModelRoutingEnabled(run) || engine.GetID() == string(constants.CopilotEngine) {
 		paths = append(paths, constants.TmpGhAwDirSlash+"runtime/aw_info.json")
 	}
 	if engine.GetID() == string(constants.CopilotEngine) {

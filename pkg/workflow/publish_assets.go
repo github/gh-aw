@@ -159,7 +159,7 @@ func prepareAssetCredentials(refs jobActionRefs, data *WorkflowData, trial trial
 	if assets.GitHubApp != nil {
 		app = assets.GitHubApp
 		token = "${{ steps.safe-outputs-app-token.outputs.token }}"
-		if app.ShouldIgnoreMissingKey() && !usesTokenBrokerSafeOutputs(data) {
+		if app.ShouldIgnoreMissingKey() && !usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 			token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
 		}
 	} else if token != "" {
@@ -172,7 +172,7 @@ func prepareAssetCredentials(refs jobActionRefs, data *WorkflowData, trial trial
 		}
 		parts.token = refs.mint(&parts.origins, "upload_assets", app, perms, opts)
 	}
-	brokered := usesTokenBrokerSafeOutputs(data) && token == ""
+	brokered := usesTokenBrokerSafeOutputs(data.SafeOutputs) && token == ""
 	if brokered {
 		perms.Set(PermissionIdToken, PermissionWrite)
 		perms.Set(PermissionContents, PermissionRead)

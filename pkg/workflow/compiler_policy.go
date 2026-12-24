@@ -262,7 +262,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		}
 		request := c.settings.requestContext(c.settings.ctx)
 		data.Skills = resolveFrontmatterSkillRefs(request, c.settings.actionResolver, &c.settings.report, data.Skills, path)
-		data.Plugins, err = c.engines.resolveFrontmatterPluginRefs(request, c.settings.actionResolver, data.Plugins, ResolveEngineID(data))
+		data.Plugins, err = c.engines.resolveFrontmatterPluginRefs(request, c.settings.actionResolver, data.Plugins, engineConfigID(data.Engine))
 		if err != nil {
 			return nil, err
 		}

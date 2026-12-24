@@ -25,14 +25,15 @@ var azureInferenceHostSuffixes = []string{".azure.com", ".azure-api.net", ".azur
 // resolveBYOKGenAIEndpoint passes the configured endpoint to runtime telemetry,
 // where only its hostname is retained, including for expression-valued URLs.
 func resolveBYOKGenAIEndpoint(workflowData *WorkflowData) string {
+	run := workflowEngineSettings(workflowData)
 	if resolveBYOKGenAIProviderName(workflowData) == "" {
 		return ""
 	}
-	env := getEngineEnvOverrides(workflowData)
+	env := getEngineEnvOverrides(run)
 	if endpoint := env[constants.CopilotProviderBaseURL]; strings.TrimSpace(endpoint) != "" {
 		return endpoint
 	}
-	switch resolveEngineLLMProvider(workflowData, LLMProviderGitHub) {
+	switch resolveEngineLLMProvider(run, LLMProviderGitHub) {
 	case LLMProviderOpenAI:
 		return env["OPENAI_BASE_URL"]
 	case LLMProviderAnthropic:
@@ -49,20 +50,21 @@ func resolveBYOKGenAIEndpoint(workflowData *WorkflowData) string {
 // BYOK inference. It returns "" when the run is not Copilot BYOK, so telemetry
 // keeps the engine-derived provider for GitHub-hosted inference.
 func resolveBYOKGenAIProviderName(workflowData *WorkflowData) string {
-	if ResolveEngineID(workflowData) != "copilot" || !isCopilotBYOKMode(workflowData, workflowFirewallEnabled(workflowData)) {
+	run := workflowEngineSettings(workflowData)
+	if runEngineID(run) != "copilot" || !isCopilotBYOKMode(run, workflowFirewallEnabled(workflowData)) {
 		return ""
 	}
 	authProvider := resolveEngineAuthProvider(workflowData)
-	if !engineEnvHasNonEmptyValue(workflowData, constants.CopilotProviderBaseURL) {
+	if !engineEnvHasNonEmptyValue(run, constants.CopilotProviderBaseURL) {
 		// Provider override routed through the AWF gateway (engine.provider).
-		provider := genAIProviderForName(string(resolveEngineLLMProvider(workflowData, LLMProviderGitHub)))
+		provider := genAIProviderForName(string(resolveEngineLLMProvider(run, LLMProviderGitHub)))
 		if authProvider == "azure" {
 			provider = genAIProviderAzureOpenAI
 		}
 		genAIProviderLog.Printf("Resolved BYOK GenAI provider from engine provider override: %s (auth=%q)", provider, authProvider)
 		return provider
 	}
-	providerType := literalLower(getEngineEnvOverrides(workflowData)["COPILOT_PROVIDER_TYPE"])
+	providerType := literalLower(getEngineEnvOverrides(run)["COPILOT_PROVIDER_TYPE"])
 	// The auth provider only selects how gh-aw authenticates to the endpoint
 	// (e.g. GCP OIDC to an OpenAI-compatible gateway), so only Azure auth changes
 	// the endpoint type; every other auth provider keeps the openai default.
@@ -70,7 +72,7 @@ func resolveBYOKGenAIProviderName(workflowData *WorkflowData) string {
 	switch {
 	case providerType == "anthropic":
 		provider = genAIProviderAnthropic
-	case providerType == "azure" || authProvider == "azure" || isAzureInferenceHost(extractLiteralEngineEnvHost(workflowData, constants.CopilotProviderBaseURL)):
+	case providerType == "azure" || authProvider == "azure" || isAzureInferenceHost(extractLiteralEngineEnvHost(run, constants.CopilotProviderBaseURL)):
 		provider = genAIProviderAzureOpenAI
 	}
 	genAIProviderLog.Printf("Resolved BYOK GenAI provider: %s (type=%q, auth=%q)", provider, providerType, authProvider)
@@ -81,7 +83,7 @@ func resolveBYOKGenAIProviderName(workflowData *WorkflowData) string {
 // AWF_AUTH_PROVIDER entry in engine.env wins over engine.auth.provider.
 // Expression values cannot be inspected and resolve to "".
 func resolveEngineAuthProvider(workflowData *WorkflowData) string {
-	if value, ok := getEngineEnvOverrides(workflowData)["AWF_AUTH_PROVIDER"]; ok {
+	if value, ok := getEngineEnvOverrides(workflowEngineSettings(workflowData))["AWF_AUTH_PROVIDER"]; ok {
 		return literalLower(value)
 	}
 	if workflowData.Engine != nil && workflowData.Engine.Auth != nil {

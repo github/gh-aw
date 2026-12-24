@@ -143,15 +143,15 @@ func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine)
 
 // emitContextWindowSupportWarning warns when the resolved engine configuration,
 // including imported engine settings, sets context-window for an unsupported engine.
-func emitContextWindowSupportWarning(report *diagnostics.Reporter, engines engineBinding, workflowData *WorkflowData) {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.ContextWindow == 0 {
+func emitContextWindowSupportWarning(report *diagnostics.Reporter, engines engineBinding, config *EngineConfig) {
+	if config == nil || config.ContextWindow == 0 {
 		return
 	}
-	engine, err := engines.getAgenticEngine(ResolveEngineID(workflowData))
+	engine, err := engines.getAgenticEngine(config.ID)
 	if err != nil {
 		return
 	}
-	validateContextWindowSupport(report, workflowData.Engine, engine)
+	validateContextWindowSupport(report, config, engine)
 }
 
 // validateContextWindowSupport warns when context-window is used with an engine that cannot consume it.

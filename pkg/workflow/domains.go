@@ -723,7 +723,7 @@ func (c *compilation) computeAllowedDomainsForSanitization(data *WorkflowData) (
 		return "", err
 	}
 	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.MCPConnectionTools())...)
-	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
+	return mergeAPITargetDomains(base, geminiAPITarget(workflowEngineSettings(data), engineID)), nil
 }
 
 // The agent policy is stable across jobs in one build. Standalone queries
@@ -760,13 +760,13 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 			return nil, nil, err
 		}
 	}
-	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
+	engine, err := engines.getAgenticEngine(engineConfigID(data.Engine))
 	if err != nil {
 		return nil, nil, err
 	}
 	if data.Engine != nil && data.Engine.Durable != nil {
 		if behaviorEngine, ok := engine.(*BehaviorDefinedEngine); ok {
-			engine, _, err = behaviorEngine.durableExecutionEngine(engineSettings(data))
+			engine, _, err = behaviorEngine.durableExecutionEngine(workflowEngineSettings(data))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -824,6 +824,7 @@ func (c *compilation) lookupAgentDomains(data *WorkflowData) (string, error) {
 }
 
 func computeAgentFirewallDomainBase(data *WorkflowData) (string, error) {
+	run := workflowEngineSettings(data)
 	engineID, err := validateDomainEngineModel(data)
 	if err != nil {
 		return "", err
@@ -836,13 +837,13 @@ func computeAgentFirewallDomainBase(data *WorkflowData) (string, error) {
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.
-	for _, copilotTarget := range GetCopilotAllowlistTargets(data) {
+	for _, copilotTarget := range copilotAllowlistTargets(run) {
 		base = mergeAPITargetDomains(base, copilotTarget)
 	}
 
 	// Preserve explicit custom-target egress, but never infer agent access from
 	// the default Gemini proxy upstream.
-	if geminiAPITarget := explicitGeminiAPITargetHost(data, engineID); geminiAPITarget != "" {
+	if geminiAPITarget := explicitGeminiAPITargetHost(run, engineID); geminiAPITarget != "" {
 		base = mergeAPITargetDomains(base, geminiAPITarget)
 	}
 
@@ -878,8 +879,7 @@ func rejectRawAWFDomainOverrides(data *WorkflowData) error {
 	return nil
 }
 
-func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
-	data := engineSettings(input)
+func explicitGeminiAPITargetHost(data *EngineRun, engineID string) string {
 	if data == nil || data.EngineConfig() == nil || data.EngineConfig().Env == nil {
 		return ""
 	}

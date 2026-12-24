@@ -321,7 +321,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	geminiTarget := extractAPIProxyTargetHost(config.Run, "GEMINI_API_BASE_URL", firewallConfig)
 	if geminiTarget == "" {
-		geminiTarget = GetGeminiAPITarget(config.Run, config.EngineName)
+		geminiTarget = geminiAPITarget(config.Run, config.EngineName)
 	}
 	if geminiTarget != "" {
 		awfConfigLog.Printf("API proxy: custom gemini target=%s", geminiTarget)

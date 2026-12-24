@@ -146,7 +146,7 @@ func validateNVXCompatibility(workflowData *EngineRun, agentConfig *AgentSandbox
 		strings.EqualFold(getAWFImageTag(getFirewallConfig(workflowData)), "latest") {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), fmt.Sprintf("NVX requires a versioned AWF release %s or newer", constants.AWFNVXMinVersion), "Set firewall.version or sandbox.agent.version to a concrete AWF release that supports NVX.")
 	}
-	if ResolveEngineID(workflowData) == "claude" {
+	if runEngineID(workflowData) == "claude" {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX does not support TTY or interactive agent execution", "Select a non-interactive engine or a different sandbox runtime.")
 	}
 	if agentConfig.Command != "" || len(agentConfig.Args) > 0 || len(agentConfig.Env) > 0 {

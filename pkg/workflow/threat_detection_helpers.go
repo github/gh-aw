@@ -141,7 +141,7 @@ func threatDetectionAllowedDomains(engineID string) string {
 //
 // Detector overrides win. Provider setup may add bindings, so never alias either input.
 func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectionEnv map[string]string) map[string]string {
-	mainEnv := getEngineEnvOverrides(data)
+	mainEnv := getEngineEnvOverrides(workflowEngineSettings(data))
 	if len(mainEnv) == 0 || !sameThreatDetectionEngine(data, engineID) {
 		return maps.Clone(detectionEnv)
 	}
@@ -150,8 +150,7 @@ func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectio
 	return merged
 }
 
-func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvider, bool) {
-	data := engineSettings(input)
+func resolveWorkflowEngineProvider(data *EngineRun, engineID string) (LLMProvider, bool) {
 	if data == nil {
 		return "", false
 	}
@@ -209,7 +208,7 @@ func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
 		d.Model = data.SafeOutputs.ThreatDetection.Model
-	} else if !isModelRoutingDynamic(data) {
+	} else if !isModelRoutingDynamic(workflowEngineSettings(data)) {
 		d.Model = inheritedDetectionModel(data, engineID)
 	}
 	if d.EngineConfig.Env == nil {
@@ -381,7 +380,7 @@ func resolveThreatDetectionModel(data *WorkflowData, engineID string, engine Cod
 	if model == "" {
 		return defaultModel()
 	}
-	if !explicit && isModelRoutingDynamic(data) {
+	if !explicit && isModelRoutingDynamic(workflowEngineSettings(data)) {
 		return guardDynamicRoutingDetectionModel(model, defaultModel())
 	}
 	return model
@@ -394,9 +393,9 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	if data == nil {
 		return ""
 	}
-	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
+	engineID := normalizeThreatDetectionEngineID(data, engineConfigID(data.Engine))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
-	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
+	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(workflowEngineSettings(data)) {
 		return data.Engine.ModelRouting.SizeAlias
 	}
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.

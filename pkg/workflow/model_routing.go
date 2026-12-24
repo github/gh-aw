@@ -44,8 +44,7 @@ func decodeModelRoutingJSONDocument(raw string, value any) error {
 	return nil
 }
 
-func isModelRoutingEnabled(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingEnabled(data *EngineRun) bool {
 	return data != nil && data.EngineConfig() != nil && data.EngineConfig().ModelRouting != nil
 }
 
@@ -96,7 +95,7 @@ func (routing inlineRouting) subAgentModelPolicyWarnings(data *WorkflowData, all
 func subAgentModelAllowedByPolicy(request string, data *WorkflowData, allowed, blocked []string) bool {
 	namespace := copilotRoutingNamespace
 	if data != nil && data.Engine != nil {
-		namespace = modelRoutingNamespace(data, data.Engine.ID)
+		namespace = modelRoutingNamespace(workflowEngineSettings(data), data.Engine.ID)
 	}
 	for _, pattern := range expandSubagentModelPatterns(request, data, namespace) {
 		if len(allowed) > 0 && strings.ContainsAny(pattern, "*[") {
@@ -169,9 +168,9 @@ func walkModelPatterns(request string, aliases map[string][]string, defaultProvi
 	expand(request, "", false, make(map[string]bool))
 }
 
-func (c *resolver) warnRoutedSubAgentModels(data *WorkflowData) {
-	for _, warning := range modelRoutingCompileWarningsWithCache(data, c.actionCache) {
-		c.report.Warning(console.FormatWarningMessageStderr(warning))
+func warnRoutedSubAgentModels(warn func(string), cache *actioncache.ActionCache, data *WorkflowData) {
+	for _, warning := range modelRoutingCompileWarningsWithCache(data, cache) {
+		warn(console.FormatWarningMessageStderr(warning))
 	}
 }
 
@@ -179,16 +178,17 @@ func (c *resolver) warnRoutedSubAgentModels(data *WorkflowData) {
 // main agent: fixed model overrides, allowed-models excluded by policy, and
 // sub-agent model compatibility.
 func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache.ActionCache) []string {
-	if !isModelRoutingEnabled(data) {
+	run := workflowEngineSettings(data)
+	if !isModelRoutingEnabled(run) {
 		return nil
 	}
 	var warnings []string
-	if warning := modelRoutingOverrideWarning(data); warning != "" {
+	if warning := modelRoutingOverrideWarning(run); warning != "" {
 		warnings = append(warnings, warning)
 	}
 	allowed, blocked := resolveModelPolicyForAWFConfig(data.ModelPolicy)
-	if groups, err := resolveModelRoutingCandidateGroups(data, data.Engine.ID); err == nil && len(groups) > 0 {
-		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(data, cache))
+	if groups, err := resolveModelRoutingCandidateGroups(run, data.Engine.ID); err == nil && len(groups) > 0 {
+		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(run, cache))
 		if err == nil && len(excluded) > 0 {
 			warnings = append(warnings, "engine.model-routing.allowed-models entries excluded by models.allowed or models.blocked will not be selected: "+strings.Join(excluded, ", "))
 		}
@@ -197,8 +197,8 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 		return warnings
 	}
 	modelRoutingLog.Printf("Collecting sub-agent model routing warnings: sub_agents=%d, warnings_so_far=%d", len(data.SubAgentModels), len(warnings))
-	namespace := modelRoutingNamespace(data, data.Engine.ID)
-	routing := bindInlineRouting(engineSettings(data), "", cache)
+	namespace := modelRoutingNamespace(run, data.Engine.ID)
+	routing := bindInlineRouting(run, "", cache)
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
 			continue
@@ -218,36 +218,35 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 		return append(warnings, fmt.Sprintf("sub-agent models are limited to engine.model-routing.allowed-models with AWF %s; use AWF %s or newer to apply models.allowed and models.blocked instead",
 			getAWFImageTag(firewall), constants.AWFRoutingCandidateModelsMinVersion))
 	}
-	if !apiProxySupportsRoutingCandidateModelsWithCache(data, cache) {
+	if !apiProxySupportsRoutingCandidateModelsWithCache(run, cache) {
 		warnings = append(warnings, "sub-agent model routing requires an AWF apiProxy image with routing.candidateModels support (v0.28.33+); the configured image is older or its version is unknown. Pin a compatible image in sandbox.agent.images.")
 	}
 	return append(warnings, routing.subAgentModelPolicyWarnings(data, allowed, blocked)...)
 }
 
-func modelRoutingOverrideWarning(data *WorkflowData) string {
-	if !isModelRoutingEnabled(data) {
+func modelRoutingOverrideWarning(run *EngineRun) string {
+	if !isModelRoutingEnabled(run) {
 		return ""
 	}
+	config := run.EngineConfig()
 	var warnings []string
 	// A dynamic model expression is the routing selector, not a fixed model.
-	if data.Model != "" && !isModelRoutingDynamic(data) {
+	if run.Model() != "" && !isModelRoutingDynamic(run) {
 		warnings = append(warnings, "model")
 	}
-	if data.Engine != nil {
-		for key := range data.Engine.Env {
-			if engineconfig.IsModelRoutingOverrideEnvKey(key) {
-				warnings = append(warnings, "engine.env."+key)
-			}
+	for key := range config.Env {
+		if engineconfig.IsModelRoutingOverrideEnvKey(key) {
+			warnings = append(warnings, "engine.env."+key)
 		}
-		if builtinEnginePolicies[data.Engine.ID].routing.modelConfig && data.Engine.Config != "" {
-			var config struct {
-				Settings struct {
-					DefaultThinkingLevel string `json:"defaultThinkingLevel"`
-				} `json:"settings"`
-			}
-			if decodeModelRoutingJSONDocument(data.Engine.Config, &config) == nil && config.Settings.DefaultThinkingLevel != "" {
-				warnings = append(warnings, "engine.config.settings.defaultThinkingLevel")
-			}
+	}
+	if builtinEnginePolicies[config.ID].routing.modelConfig && config.Config != "" {
+		var overrides struct {
+			Settings struct {
+				DefaultThinkingLevel string `json:"defaultThinkingLevel"`
+			} `json:"settings"`
+		}
+		if decodeModelRoutingJSONDocument(config.Config, &overrides) == nil && overrides.Settings.DefaultThinkingLevel != "" {
+			warnings = append(warnings, "engine.config.settings.defaultThinkingLevel")
 		}
 	}
 	if len(warnings) == 0 {
@@ -351,8 +350,7 @@ func modelPolicyRuleCoversFamily(rule, prefix, namespace string) bool {
 // modelRoutingNativeProvider returns the AWF routing provider (anthropic or openai)
 // when engine.model-routing runs on the engine's native provider, or "" when it runs
 // on GitHub Copilot (or is not supported).
-func modelRoutingNativeProvider(engineName string, input engineInput) string {
-	data := engineSettings(input)
+func modelRoutingNativeProvider(engineName string, data *EngineRun) string {
 	engineName = strings.ToLower(engineName)
 	native := builtinEnginePolicies[engineName].routing.nativeProvider()
 	if native == "" || modelRoutingProvider(engineName, data) != native {
@@ -363,16 +361,14 @@ func modelRoutingNativeProvider(engineName string, input engineInput) string {
 
 // modelRoutingNamespace returns the provider namespace of the router's candidates:
 // the native provider for native routing, otherwise github-copilot.
-func modelRoutingNamespace(input engineInput, engineName string) string {
-	data := engineSettings(input)
+func modelRoutingNamespace(data *EngineRun, engineName string) string {
 	if provider := modelRoutingNativeProvider(engineName, data); provider != "" {
 		return provider
 	}
 	return copilotRoutingNamespace
 }
 
-func modelRoutingProvider(engineName string, input engineInput) LLMProvider {
-	data := engineSettings(input)
+func modelRoutingProvider(engineName string, data *EngineRun) LLMProvider {
 	engineName = strings.ToLower(engineName)
 	if provider := builtinEnginePolicies[engineName].routing.defaultProvider; provider != "" {
 		return resolveEngineLLMProvider(data, provider)
@@ -383,12 +379,7 @@ func modelRoutingProvider(engineName string, input engineInput) LLMProvider {
 	return LLMProviderGitHub
 }
 
-func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
-	return apiProxySupportsRoutingCandidateModelsWithCache(data, nil)
-}
-
-func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
-	data := engineSettings(input)
+func apiProxySupportsRoutingCandidateModelsWithCache(data *EngineRun, cache *actioncache.ActionCache) bool {
 	if !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -428,12 +419,7 @@ func matchesModelPolicy(model, qualifiedModel string, rules []string) bool {
 	return false
 }
 
-func validateModelRouting(workflowData *WorkflowData, engineName string) error {
-	return validateModelRoutingWithCache(workflowData, engineName, nil)
-}
-
-func validateModelRoutingWithCache(input engineInput, engineName string, cache *actioncache.ActionCache) error {
-	workflowData := engineSettings(input)
+func validateModelRoutingWithCache(workflowData *EngineRun, engineName string, cache *actioncache.ActionCache) error {
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}

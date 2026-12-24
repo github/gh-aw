@@ -77,8 +77,7 @@ func (e *PiEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 //
 // "github-copilot/" is accepted as an alias for "copilot/" since that is the
 // provider name used by Pi CLI's built-in model registry.
-func resolvePiBackend(input engineInput) UniversalLLMBackend {
-	workflowData := engineSettings(input)
+func resolvePiBackend(workflowData *EngineRun) UniversalLLMBackend {
 	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return UniversalLLMBackendCopilot
 	}
@@ -146,8 +145,7 @@ func piReflectProviderName(backend UniversalLLMBackend) string {
 	}
 }
 
-func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend UniversalLLMBackend, input engineInput) string {
-	workflowData := engineSettings(input)
+func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend UniversalLLMBackend, workflowData *EngineRun) string {
 	if backend == UniversalLLMBackendCodex && isPiAzureOIDC(workflowData) {
 		return "AWF_AZURE_OIDC"
 	}

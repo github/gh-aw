@@ -133,7 +133,7 @@ func (c *compilation) buildActivationBasePermissions(data *WorkflowData, ctx *ac
 	}
 	// Preserve existing activation permissions outside broker mode. Broker previews
 	// use only the local picker and must not receive broker OIDC credentials.
-	if data.Experiments.EffectiveStorage() != experiments.StorageBroker || usesExperimentsBroker(data.Experiments) || c.compileState.features.admission || usesTokenBrokerSafeOutputs(data) {
+	if data.Experiments.EffectiveStorage() != experiments.StorageBroker || usesExperimentsBroker(data.Experiments) || c.compileState.features.admission || usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		permsMap[PermissionIdToken] = PermissionWrite
 	}
 	if workQueueRequiresAssignment(data) {

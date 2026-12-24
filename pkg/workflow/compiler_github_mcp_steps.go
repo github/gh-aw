@@ -200,7 +200,8 @@ func quoteYAMLEnvValue(s string) string {
 // actions/create-github-app-token calls ::add-mask:: on the produced token, and the
 // GitHub Actions runner silently drops masked values when used as job outputs (runner v2.308+).
 func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
-	if usesTokenBrokerGitHubTool(data) {
+	run := workflowEngineSettings(data)
+	if usesTokenBrokerGitHubTool(run) {
 		return c.jobRefs().buildGitHubBrokerTokenStep("github-mcp-app-token")
 	}
 	if data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
@@ -209,7 +210,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 	}
 
 	app := data.Tools.GitHub.GitHubApp
-	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(workflowEngineSettings(data)) && app.ShouldIgnoreMissingKey() {
+	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(run) && app.ShouldIgnoreMissingKey() {
 		appCopy := *app
 		appCopy.IgnoreIfMissing = false
 		app = &appCopy

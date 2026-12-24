@@ -242,7 +242,7 @@ func buildUploadCodeCoverageToken(refs jobActionRefs, data *WorkflowData, permis
 }
 
 func usesTokenBrokerCodeCoverage(data *WorkflowData) bool {
-	if !usesTokenBrokerSafeOutputs(data) || data.SafeOutputs.UploadCodeCoverage == nil {
+	if !usesTokenBrokerSafeOutputs(data.SafeOutputs) || data.SafeOutputs.UploadCodeCoverage == nil {
 		return false
 	}
 	cfg := data.SafeOutputs.UploadCodeCoverage

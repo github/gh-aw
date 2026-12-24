@@ -409,7 +409,8 @@ func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
 	config := (AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, compiler.pinServices(), nil)}).WithCompilerActionPins(compiler)
 
 	stderr := captureStderrOutput(t, func() {
-		require.NoError(t, compiler.validateEngineFallbackModels(data))
+		pins := compiler.pinServices()
+		require.NoError(t, validateEngineFallbackModelsWithPins(pins.settings(data), pins))
 		_, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 	})
@@ -444,7 +445,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		data, err := compiler.ParseWorkflowFile(wfPath)
 		require.NoError(t, err)
-		require.True(t, isModelRoutingEnabled(data))
+		require.True(t, isModelRoutingEnabled(workflowEngineSettings(data)))
 
 		compiler = NewCompiler()
 		compiler.gitRoot = tmpDir
@@ -479,8 +480,8 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		data, err := compiler.ParseWorkflowFile(wfPath)
 		require.NoError(t, err)
-		require.False(t, isModelRoutingEnabled(data))
-		require.True(t, hasAWFRouterSidecarWithCache(data, compiler.GetSharedActionCache()),
+		require.False(t, isModelRoutingEnabled(workflowEngineSettings(data)))
+		require.True(t, hasAWFRouterSidecarWithCache(workflowEngineSettings(data), compiler.GetSharedActionCache()),
 			"sub-agent-only auto routing should activate the router sidecar using cache-only pins")
 
 		yamlOut, err := compiler.CompileToYAML(data, wfPath)

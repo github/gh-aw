@@ -253,7 +253,8 @@ func validateSandboxAgentImages(workflowData *WorkflowData) error {
 }
 
 func validateSandboxAgentImagesWithCache(workflowData *WorkflowData, cache *actioncache.ActionCache) error {
-	return validateSandboxAgentImagesForSidecarWithCache(workflowEngineSettings(workflowData), hasAWFRouterSidecarWithCache(workflowData, cache), cache)
+	run := workflowEngineSettings(workflowData)
+	return validateSandboxAgentImagesForSidecarWithCache(run, hasAWFRouterSidecarWithCache(run, cache), cache)
 }
 
 func validateSandboxAgentImagesForSidecarWithCache(workflowData *EngineRun, routerSidecar bool, cache *actioncache.ActionCache) error {

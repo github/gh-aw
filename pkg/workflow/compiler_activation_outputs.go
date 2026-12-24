@@ -47,7 +47,7 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(data *WorkflowData
 		ctx.addGenerated(ctx.reactionStep(data, c.getCachedActionPin("actions/github-script")))
 	}
 	addActivationSecretValidationStep(data, ctx)
-	ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
+	ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(workflowEngineSettings(data))))
 	if needsActivationHostRepoCheckout(data) {
 		ctx.addGenerated(activationCrossRepoGuidanceStep())
 	}
@@ -245,7 +245,7 @@ func (c *compilation) addWorkQueueSnapshotStep(data *WorkflowData, ctx *activati
 	}
 
 	compilerActivationJobLog.Print("Adding activation-time work queue snapshot")
-	broker := usesTokenBrokerSafeOutputs(data)
+	broker := usesTokenBrokerSafeOutputs(data.SafeOutputs)
 	if broker {
 		ctx.addGenerated(c.jobRefs().buildGitHubBrokerTokenStep("work-queue-activation-broker-token")...)
 	}
@@ -266,7 +266,7 @@ func (c *compilation) addWorkQueueSnapshotStep(data *WorkflowData, ctx *activati
 	}
 	ctx.addGenerated(step.Action())
 	if broker {
-		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(data)...)
+		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(workflowEngineSettings(data))...)
 	}
 	if workQueueRequiresAssignment(data) {
 		ctx.outputs[workQueueAssignmentSettledOutput] = "${{ steps.work_queue_snapshot.outputs." + workQueueAssignmentSettledOutput + " }}"

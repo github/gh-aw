@@ -146,7 +146,7 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 	t.Run("uses default copilot token secret", func(t *testing.T) {
 		ctx, data := newActivationStepsTestContext(&WorkflowData{})
 
-		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
+		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(workflowEngineSettings(data))))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check for OAuth tokens")
@@ -166,7 +166,7 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 			},
 		})
 
-		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
+		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(workflowEngineSettings(data))))
 
 		assert.Contains(t, activationTestSteps(ctx), constants.CopilotGitHubToken+": ${{ secrets.CUSTOM_COPILOT_TOKEN }}")
 	})
@@ -176,7 +176,7 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		})
 
-		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(data)))
+		ctx.addGenerated(activationOAuthTokenCheckStep(data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(workflowEngineSettings(data))))
 
 		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check for OAuth tokens")

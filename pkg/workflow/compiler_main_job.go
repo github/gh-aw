@@ -22,6 +22,7 @@ func isBuiltinJobName(jobName string) bool {
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
 func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
+	run := workflowEngineSettings(data)
 	var appTokens appTokenOrigins
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
@@ -67,10 +68,10 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		return nil, nil, err
 	}
 	layout := standardPermissions
-	if usesTokenBrokerGitHubTool(data) {
+	if usesTokenBrokerGitHubTool(run) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 		layout = wideAgentPermissions
-		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildBrokerInvalidationStep(data)})
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildBrokerInvalidationStep(run)})
 	}
 
 	if c.settings.GetActionMode().IsScript() {

@@ -361,7 +361,7 @@ func TestCompilerWorkerPostLintReport(t *testing.T) {
 				// The caller can reuse the nested settings before either file is accepted.
 				data.Engine.ID = "changed"
 				if path == "implicit.md" {
-					require.True(t, isModelRoutingImplicit(data))
+					require.True(t, isModelRoutingImplicit(workflowEngineSettings(data)))
 					data.Engine.ModelRouting.Implicit = false
 				} else {
 					require.NotNil(t, data.ModelPolicy.AutoRouting)

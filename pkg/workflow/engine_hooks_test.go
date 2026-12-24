@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow"
 )
 
 func TestExternalLSPInstallSteps(t *testing.T) {
@@ -23,6 +24,18 @@ func TestExternalLSPInstallSteps(t *testing.T) {
 }
 
 type customEngine struct{ *workflow.CopilotEngine }
+
+func TestExternalEngineModelHelpers(t *testing.T) {
+	data := &workflow.WorkflowData{Engine: &workflow.EngineConfig{ID: "gemini", Env: map[string]string{"GEMINI_API_BASE_URL": "https://agent.example"}}}
+	run := workflow.NewMainEngineRun(data)
+	data.Engine.ID = "copilot"
+	data.Engine.Env["GEMINI_API_BASE_URL"] = "https://other.example"
+
+	require.Equal(t, "copilot", workflow.ResolveEngineID(data))
+	require.Equal(t, "gemini", workflow.ResolveEngineID(run))
+	require.Equal(t, "agent.example", workflow.GetGeminiAPITarget(run, "gemini"))
+	require.Equal(t, "other.example", workflow.GetGeminiAPITarget(data, "gemini"))
+}
 
 func TestExternalEngineMCPHelpers(t *testing.T) {
 	data := &workflow.WorkflowData{SafeOutputs: &workflow.SafeOutputsConfig{NoOp: &workflow.NoOpConfig{}}}

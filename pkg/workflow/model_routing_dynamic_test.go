@@ -246,7 +246,7 @@ func TestDynamicModelRoutingEligibility(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, header+tt.frontmatter+"---\nReport.\n")
 			require.NoError(t, compiled.err)
-			require.Equal(t, tt.wantDynamic, isModelRoutingDynamic(compiled.data))
+			require.Equal(t, tt.wantDynamic, isModelRoutingDynamic(workflowEngineSettings(compiled.data)))
 			require.Equal(t, tt.wantDynamic, strings.Contains(compiled.lock, "GH_AW_MODEL_SELECTOR:"))
 			require.Equal(t, tt.wantDynamic, strings.Contains(compiled.lock, awfRuntimeDynamicRoutingObjective) ||
 				strings.Contains(compiled.lock, strings.ReplaceAll(awfRuntimeDynamicRoutingObjective, `"`, `\"`)))
@@ -294,7 +294,7 @@ func TestDynamicModelRoutingGuardsEngineModelEnv(t *testing.T) {
 		t.Run(tt.engine, func(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, "---\non:\n  workflow_dispatch:\n    inputs:\n      level:\n        type: string\npermissions:\n  contents: read\nengine:\n  id: "+tt.engine+"\n  model-provider: github\nmodel: ${{ inputs.level }}\n---\nReport.\n")
 			require.NoError(t, compiled.err)
-			require.True(t, isModelRoutingDynamic(compiled.data))
+			require.True(t, isModelRoutingDynamic(workflowEngineSettings(compiled.data)))
 			agent := extractJobSection(compiled.lock, "agent")
 			require.Contains(t, agent, tt.modelEnv+": ${{ needs.activation.outputs.model-routing != 'true' && (needs.activation.outputs.model-selector) || '' }}")
 			require.Contains(t, agent, modelRoutingModeEnvVar+": ${{ "+modelRoutingModeDownstream+" }}")
@@ -319,7 +319,7 @@ experiments:
 Report.
 `)
 	require.NoError(t, compiled.err)
-	require.True(t, isModelRoutingDynamic(compiled.data))
+	require.True(t, isModelRoutingDynamic(workflowEngineSettings(compiled.data)))
 	var lock dynamicRoutingLock
 	require.NoError(t, yaml.Unmarshal([]byte(compiled.lock), &lock))
 	outputs := lock.Jobs["activation"].Outputs
@@ -357,7 +357,7 @@ safe-outputs:
 Report.
 `)
 	require.NoError(t, compiled.err)
-	require.True(t, isModelRoutingDynamic(compiled.data))
+	require.True(t, isModelRoutingDynamic(workflowEngineSettings(compiled.data)))
 	require.NotContains(t, compiled.stderr, "needs-consistency")
 	require.Contains(t, extractJobSection(compiled.lock, "activation"), `GH_AW_MODEL_SELECTOR: ${{ needs.pre_activation.outputs.level }}`)
 	for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion"} {

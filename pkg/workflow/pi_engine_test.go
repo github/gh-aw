@@ -466,8 +466,8 @@ func TestPiEngineAzureOIDCUsesKeylessOpenAIGateway(t *testing.T) {
 	assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "CODEX_API_KEY")
 	assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "OPENAI_API_KEY")
 
-	profile := piProviderProfile(data)
-	env := engine.buildPiExecutionEnv(NewMainEngineRun(data), profile, resolvePiBackend(data), true, true, true)
+	profile := piProviderProfile(workflowEngineSettings(data))
+	env := engine.buildPiExecutionEnv(NewMainEngineRun(data), profile, resolvePiBackend(workflowEngineSettings(data)), true, true, true)
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	assert.Equal(t, "azure", env["GH_AW_PI_AZURE_OIDC_AUTH"])
