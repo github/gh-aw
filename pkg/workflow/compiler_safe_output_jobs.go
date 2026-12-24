@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )

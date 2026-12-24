@@ -7,8 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 func TestCompileWorkflowCrossWorkflowReads(t *testing.T) {

@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -26,7 +28,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-	"github.com/stretchr/testify/require"
 )
 
 const hostContractEngine = `---
