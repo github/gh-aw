@@ -142,7 +142,7 @@ find ./.github/aw/logs -type f | sort
 `
 
 const activityIssueScript = activityReportReadScript + `const repoSlug = context.repo.owner + '/' + context.repo.repo;
-` + activityReportBodyScript + `            const createdIssue = await github.rest.issues.create({
+` + activityReportBodyScript + `const createdIssue = await github.rest.issues.create({
   owner: context.repo.owner,
   repo: context.repo.repo,
   title: '[aw] agentic status report',
