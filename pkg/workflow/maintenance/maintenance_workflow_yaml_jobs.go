@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
@@ -104,7 +105,7 @@ type maintenanceSteps struct {
 	resolver actionpins.SHAResolver
 	mode     actionrefs.ActionMode
 	setup    actions.ActionStep
-	cli      []actions.Step
+	cli      func() []actions.Step
 	ghes     bool
 }
 
@@ -148,7 +149,7 @@ func (s maintenanceSteps) setupCLI(j *maintenanceJob) {
 	j.add(workflowyaml.RepositoryCheckoutStep(s.resolver))
 	j.add(s.setup)
 	j.add(s.admin(""))
-	for _, step := range s.cli {
+	for _, step := range s.cli() {
 		j.add(step)
 	}
 }
@@ -165,7 +166,9 @@ func maintenanceJobs(ctx context.Context, opts buildMaintenanceWorkflowYAMLOptio
 	s := maintenanceSteps{
 		resolver: opts.resolver, mode: opts.actionMode, ghes: opts.ghes,
 		setup: workflowyaml.SetupScriptsStep(setupRef),
-		cli:   installCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver),
+		cli: sync.OnceValue(func() []actions.Step {
+			return installCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver)
+		}),
 	}
 	runner := maintenanceRunner(opts.configuredRunsOn, opts.runsOnValue)
 	disabled := opts.maintenanceConfig.IsJobDisabled
@@ -232,6 +235,40 @@ func (s maintenanceSteps) replay(name, module string) actions.ActionStep {
 	return step
 }
 
+func (s maintenanceSteps) runOperation(runner string, hasLedgers bool) maintenanceJob {
+	excluded := []string{"safe_outputs", "create_labels", "activity_report", "close_agentic_workflows_issues", "clean_cache_memories", "update_pull_request_branches", "validate", "forecast"}
+	if hasLedgers {
+		excluded = append(excluded, maintenanceCompactLedgerOperation)
+	}
+	j := maintenanceJob{id: "run_operation", name: "Run maintenance operation", runner: runner,
+		condition:   conditions.RenderCondition(buildRunOperationCondition(excluded...)),
+		reason:      "Updates, upgrades, and workflow enable/disable operations need repository write access.",
+		permissions: []jobEntry{{"actions", "write"}, {"contents", "write"}, {"pull-requests", "write"}},
+		outputs:     []jobEntry{{"operation", "${{ steps.record.outputs.operation }}"}}}
+	s.setupCLI(&j)
+	step := s.script("Run operation", "run_operation_update_upgrade", maintenanceToken)
+	step.SetEnv("GH_TOKEN", actions.Literal(maintenanceToken))
+	step.SetEnv("GH_AW_OPERATION", actions.Literal("${{ inputs.operation }}"))
+	step.SetEnv("GH_AW_CMD_PREFIX", actions.Literal(getCLICmdPrefix(s.mode)))
+	j.add(step)
+	j.add(recordOutput("operation"))
+	return j
+}
+
+func (s maintenanceSteps) replayJob(runner string) maintenanceJob {
+	j := maintenanceJob{id: "apply_safe_outputs", name: "Apply safe outputs", runner: runner, condition: conditions.RenderCondition(buildDispatchOperationCondition("safe_outputs")),
+		reason: "Replay can create or update any supported safe-output resource.", permissions: replayPermissions,
+		outputs: []jobEntry{{"run_url", "${{ steps.record.outputs.run_url }}"}}}
+	j.add(workflowyaml.ActionsFolderCheckoutStep(s.resolver))
+	j.add(s.setup)
+	j.add(s.admin(""))
+	step := s.replay("Apply Safe Outputs", "apply_safe_outputs_replay")
+	step.SetEnv("GH_AW_RUN_URL", actions.Literal("${{ inputs.run_url }}"))
+	j.add(step)
+	j.add(recordOutput("run_url"))
+	return j
+}
+
 func (s maintenanceSteps) operationJobs(runner, validationRunner string, hasLedgers bool, disabled func(string) bool) []maintenanceJob {
 	var jobs []maintenanceJob
 	prefix := actions.Literal(getCLICmdPrefix(s.mode))
@@ -239,23 +276,7 @@ func (s maintenanceSteps) operationJobs(runner, validationRunner string, hasLedg
 		return conditions.RenderCondition(buildDispatchOperationCondition(operation))
 	}
 	if !disabled("run_operation") {
-		excluded := []string{"safe_outputs", "create_labels", "activity_report", "close_agentic_workflows_issues", "clean_cache_memories", "update_pull_request_branches", "validate", "forecast"}
-		if hasLedgers {
-			excluded = append(excluded, maintenanceCompactLedgerOperation)
-		}
-		j := maintenanceJob{id: "run_operation", name: "Run maintenance operation", runner: runner,
-			condition:   conditions.RenderCondition(buildRunOperationCondition(excluded...)),
-			reason:      "Updates, upgrades, and workflow enable/disable operations need repository write access.",
-			permissions: []jobEntry{{"actions", "write"}, {"contents", "write"}, {"pull-requests", "write"}},
-			outputs:     []jobEntry{{"operation", "${{ steps.record.outputs.operation }}"}}}
-		s.setupCLI(&j)
-		step := s.script("Run operation", "run_operation_update_upgrade", maintenanceToken)
-		step.SetEnv("GH_TOKEN", actions.Literal(maintenanceToken))
-		step.SetEnv("GH_AW_OPERATION", actions.Literal("${{ inputs.operation }}"))
-		step.SetEnv("GH_AW_CMD_PREFIX", prefix)
-		j.add(step)
-		j.add(recordOutput("operation"))
-		jobs = append(jobs, j)
+		jobs = append(jobs, s.runOperation(runner, hasLedgers))
 	}
 	if !disabled("update_pull_request_branches") {
 		j := maintenanceJob{id: "update_pull_request_branches", name: "Update pull request branches", runner: runner,
@@ -269,17 +290,7 @@ func (s maintenanceSteps) operationJobs(runner, validationRunner string, hasLedg
 		jobs = append(jobs, j)
 	}
 	if !disabled("apply_safe_outputs") {
-		j := maintenanceJob{id: "apply_safe_outputs", name: "Apply safe outputs", runner: runner, condition: dispatch("safe_outputs"),
-			reason: "Replay can create or update any supported safe-output resource.", permissions: replayPermissions,
-			outputs: []jobEntry{{"run_url", "${{ steps.record.outputs.run_url }}"}}}
-		j.add(workflowyaml.ActionsFolderCheckoutStep(s.resolver))
-		j.add(s.setup)
-		j.add(s.admin(""))
-		step := s.replay("Apply Safe Outputs", "apply_safe_outputs_replay")
-		step.SetEnv("GH_AW_RUN_URL", actions.Literal("${{ inputs.run_url }}"))
-		j.add(step)
-		j.add(recordOutput("run_url"))
-		jobs = append(jobs, j)
+		jobs = append(jobs, s.replayJob(runner))
 	}
 	if !disabled("create_labels") {
 		j := maintenanceJob{id: "create_labels", name: "Create labels", runner: runner, condition: dispatch("create_labels"),
@@ -353,7 +364,7 @@ func (s maintenanceSteps) compileJob(runner, token string) maintenanceJob {
 	checkout := workflowyaml.RepositoryCheckoutStep(s.resolver)
 	checkout.Uses = s.pin("actions/checkout")
 	j.add(checkout)
-	for _, step := range s.cli {
+	for _, step := range s.cli() {
 		j.add(step)
 	}
 	prefix := getCLICmdPrefix(s.mode)

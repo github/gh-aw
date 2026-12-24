@@ -115,12 +115,13 @@ Agentic maintenance docs:
 			scheduleBasis = "for steering issue cleanup"
 		}
 	}
-	return opts.build.Header("", "pkg/workflow/maintenance_workflow.go", customInstructions, !opts.noLogo) + `name: Agentic Maintenance
+	header := opts.build.Header("", "pkg/workflow/maintenance_workflow.go", customInstructions, !opts.noLogo)
+	return header + fmt.Sprintf(`name: Agentic Maintenance
 
 on:
   schedule:
-    - cron: ` + strconv.Quote(opts.cronSchedule) + `  # ` + strings.Join(strings.Fields(opts.scheduleDesc), " ") + ` (` + scheduleBasis + `)
-`
+    - cron: %q  # %s (%s)
+`, opts.cronSchedule, strings.Join(strings.Fields(opts.scheduleDesc), " "), scheduleBasis)
 }
 
 func buildMaintenanceWorkflowTriggerYAML(
