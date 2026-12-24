@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestApplyPullRequestStackFilter_DefaultMaxStack(t *testing.T) {
@@ -189,9 +189,11 @@ func TestApplyPullRequestStackFilter_ExistingPreStepsAppended(t *testing.T) {
 	assert.NotContains(t, testSection(t, "steps", workflowData.PreSteps), "Stack position gate")
 	assert.Contains(t, workflowyaml.SharedSteps(stackGateStep(workflowData.Triggers.PullRequestMaxStack)), "Stack position gate (max-stack: 2)")
 	var generated strings.Builder
-	require.NoError(t, new(agentResult).writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
-	// Both steps should be present
-	idx1 := strings.Index(generated.String(), "existing-step")
-	idx2 := strings.Index(generated.String(), "Stack position gate")
+	var result agentResult
+	require.NoError(t, result.writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
+	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{generated.String()}, stepSlots: result.generatedSlots(0)}), "")
+	idx1 := strings.Index(rendered, "existing-step")
+	idx2 := strings.Index(rendered, "Stack position gate")
+	require.NotEqual(t, -1, idx1)
 	assert.Greater(t, idx2, idx1, "stack gate step should appear after existing pre-steps")
 }
