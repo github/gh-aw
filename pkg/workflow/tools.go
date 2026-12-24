@@ -114,7 +114,7 @@ func (c *resolver) resolveTriggerDefaults(t TriggerSummary, condition string) (*
 	if generated {
 		var part string
 		var err error
-		t, part, err = c.commandTriggers(t)
+		t, part, err = commandTriggers(t)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +146,7 @@ func (c *resolver) resolveTriggerDefaults(t TriggerSummary, condition string) (*
 	return &triggerResult{summary: t, condition: condition, commandGenerated: generated}, nil
 }
 
-func (c *resolver) commandTriggers(t TriggerSummary) (TriggerSummary, string, error) {
+func commandTriggers(t TriggerSummary) (TriggerSummary, string, error) {
 	var events map[string]any
 	kind := "command"
 	if t.Commands.Slash.Enabled() {
