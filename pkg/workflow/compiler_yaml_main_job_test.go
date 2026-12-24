@@ -199,7 +199,9 @@ func TestGenerateRepositoryImportCheckouts(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			compiler.standaloneSteps().generateRepositoryImportCheckouts(&yaml, tt.repositoryImports)
+			for _, spec := range tt.repositoryImports {
+				yaml.WriteString(renderedSharedSteps(importCheckout(compiler.getActionPin, spec, "repository", ".github/aw/imports")))
+			}
 			result := yaml.String()
 
 			for _, expected := range tt.expectInOutput {
@@ -215,15 +217,14 @@ func TestGenerateRepositoryImportCheckouts(t *testing.T) {
 
 func TestGenerateImportCheckoutAndMergeStepsRejectsWindowsRunner(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	var yaml strings.Builder
 	data := &WorkflowData{
 		RunsOn:   "runs-on: windows-latest",
 		Document: WorkflowDocument{RepositoryImports: []string{"github/example@main"}},
 	}
 
-	err := compiler.generateImportCheckoutAndMergeSteps(&yaml, data)
+	steps, err := importCheckoutAndMergeSteps(compiler.getActionPin, compiler.getCachedActionPin, data)
 	require.ErrorContains(t, err, "remote .github imports require a Linux runner")
-	assert.Empty(t, yaml.String())
+	assert.Empty(t, steps)
 }
 
 // TestGenerateLegacyAgentImportCheckout tests generation of checkout steps for legacy agent imports
@@ -273,7 +274,7 @@ func TestGenerateLegacyAgentImportCheckout(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			compiler.standaloneSteps().generateLegacyAgentImportCheckout(&yaml, tt.agentImportSpec)
+			yaml.WriteString(renderedSharedSteps(importCheckout(compiler.getActionPin, tt.agentImportSpec, "agent", "/tmp/gh-aw/repo-imports")))
 			result := yaml.String()
 
 			if tt.shouldGenerate {
@@ -292,7 +293,7 @@ func TestGenerateDevModeCLIBuildSteps(t *testing.T) {
 	compiler := NewCompiler()
 	var yaml strings.Builder
 
-	compiler.standaloneSteps().generateDevModeCLIBuildSteps(&yaml)
+	yaml.WriteString(renderedSharedSteps(devModeCLIBuildSteps(compiler.getActionPin)))
 	result := yaml.String()
 
 	// Verify all required build steps are present
@@ -705,7 +706,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			data := tt.setupData()
 			var yaml strings.Builder
 
-			agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+			agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -742,7 +743,7 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode")
 	result := yaml.String()
@@ -775,7 +776,7 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built, yaml.String())
 	assert.Contains(t, result, "- name: Redirect tool cache and install paths for ARC/DinD")
@@ -813,7 +814,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built, yaml.String())
 	// Tool cache redirect is always emitted on ARC/DinD regardless of checkout placement.
@@ -858,7 +859,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built, yaml.String())
 	assert.Contains(t, result, "- name: Setup Node.js")
@@ -900,7 +901,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built, yaml.String())
 	// User-owned setup-node remains in custom steps; no generated Setup Node.js means no ARC relocation step.
@@ -930,7 +931,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built, yaml.String())
 	assert.Contains(t, result, "- name: Setup Node.js")
@@ -952,7 +953,7 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built, yaml.String())
 	redirectIndex := strings.Index(result, "- name: Redirect tool cache and install paths for ARC/DinD")
@@ -988,7 +989,7 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built, yaml.String())
 	setupNodeIndex := strings.Index(result, "- name: Setup Node.js")
@@ -1023,7 +1024,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	}
 
 	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode with gh-aw runtime")
 
 	result := renderAgentSteps(t, built, yaml.String())
@@ -1251,7 +1252,7 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+	agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 
 	// Should not error - step ordering should be valid
 	require.NoError(t, err, "step ordering validation should pass")
@@ -1459,7 +1460,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := assembledAgentSteps(t, yaml.String(), agent)
@@ -1479,7 +1480,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := assembledAgentSteps(t, yaml.String(), agent)
@@ -1494,7 +1495,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		data := makeData(nil)
 
 		var yaml strings.Builder
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := assembledAgentSteps(t, yaml.String(), agent)
@@ -1511,7 +1512,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := assembledAgentSteps(t, yaml.String(), agent)
@@ -1549,7 +1550,7 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	}
 
 	var buf strings.Builder
-	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &buf, data, nil, nil, nil)
+	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &buf, data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
 	result := buf.String()

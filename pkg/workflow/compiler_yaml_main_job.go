@@ -129,13 +129,13 @@ func (result *agentResult) secrets(text string) jobsteps.References {
 	return structured.Secrets(text)
 }
 
-func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]jobsteps.CheckoutStart) (*agentResult, error) {
+func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping) (*agentResult, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections := prepareDetectionCheckoutStepSections(data)
 
 	// Phase 1: Initial setup, checkout, and repository imports
 	result := &agentResult{}
-	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(result, appTokens, yaml, data, stepSections.preSteps, origins)
+	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(result, appTokens, yaml, data, stepSections.preSteps)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 		if err != nil {
 			return nil, err
 		}
-		yaml.WriteString(c.captureCheckoutStateStep(result.checkouts))
+		result.insert(yaml, "checkout-state", captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {

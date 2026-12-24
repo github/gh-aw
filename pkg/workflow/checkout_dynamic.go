@@ -2,17 +2,22 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
-func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, fields string, getActionPin func(string) string) string {
-	var env strings.Builder
-	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_REPOSITORY", entry.Repository)
-	return fmt.Sprintf("      - name: Validate single checkout repository (%d)\n%s        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validateSingleRepository } = require('${{ runner.temp }}/gh-aw/actions/checkout_dynamic.cjs');\n            validateSingleRepository(process.env.GH_AW_CHECKOUT_REPOSITORY);\n",
-		index, fields, getActionPin("actions/github-script"), env.String())
+func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, gate string, pin func(string) string) actions.ActionStep {
+	step := actions.GitHubScript(pin("actions/github-script"), workflowyaml.RunnerTempScript(`const { validateSingleRepository } = require('${{ runner.temp }}/gh-aw/actions/checkout_dynamic.cjs');
+validateSingleRepository(process.env.GH_AW_CHECKOUT_REPOSITORY);
+`))
+	step.Name = fmt.Sprintf("Validate single checkout repository (%d)", index)
+	step.SetEnv("GH_AW_CHECKOUT_REPOSITORY", actions.Literal(entry.Repository))
+	replayGate("").apply(&step.StepOptions, gate)
+	return step
 }
 
 type dynamicCheckoutOptions struct {
@@ -24,24 +29,33 @@ type dynamicCheckoutOptions struct {
 	replay          replayGate
 }
 
-func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, getActionPin func(string) string) []string {
-	env := buildDynamicCheckoutEnvironment(entry, index, opts, getActionPin)
-	fields := opts.replay.fields(opts.prGate)
-	prepare := buildDynamicCheckoutScriptStep("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });", index, env, fields, getActionPin)
-	// Only consume a local action and plan that this job successfully prepared.
-	if opts.detectionState != "" {
-		fields = opts.replay.fields(fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index))
+func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, pin func(string) string) []actions.Step {
+	build := func(name, function, invocation string) actions.ActionStep {
+		step := actions.ActionStep{Uses: fmt.Sprintf("./.gh-aw/checkouts/%d", index)}
+		if function != "" {
+			script := fmt.Sprintf("const { %s } = require('${{ runner.temp }}/gh-aw/actions/checkout_dynamic.cjs');\n%s\n", function, invocation)
+			step = actions.GitHubScript(pin("actions/github-script"), workflowyaml.RunnerTempScript(script))
+		}
+		step.Name = fmt.Sprintf("%s (%d)", name, index)
+		gate := opts.prGate
+		if function == "prepare" {
+			step.ID = actions.StepID(fmt.Sprintf("checkout-validate-%d", index))
+		} else if opts.detectionState != "" {
+			gate = fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)
+		}
+		opts.replay.apply(&step.StepOptions, gate)
+		setDynamicCheckoutEnvironment(&step, entry, index, opts, pin)
+		return step
 	}
-	checkout := fmt.Sprintf("      - name: Checkout runtime repositories (%d)\n%s        uses: ./.gh-aw/checkouts/%d\n        env:\n%s", index, fields, index, env)
-	finishEnv := env
+	prepare := build("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });")
+	checkout := build("Checkout runtime repositories", "", "")
+	finish := build("Finalize runtime checkouts", "finish", fmt.Sprintf("await finish({ cleanCredentials: %t });", !opts.keepCredentials))
 	if opts.verifyRemote {
-		finishEnv += formatYAMLEnv("          ", "GH_AW_DYNAMIC_VERIFY_REMOTE", "true")
+		finish.SetEnv("GH_AW_DYNAMIC_VERIFY_REMOTE", actions.Literal("true"))
 	}
-	finish := buildDynamicCheckoutScriptStep("Finalize runtime checkouts", "finish",
-		fmt.Sprintf("await finish({ cleanCredentials: %t });", !opts.keepCredentials), index, finishEnv, fields, getActionPin)
-	steps := []string{prepare, checkout}
+	steps := []actions.Step{prepare, checkout}
 	if entry.CleanCreds && !opts.keepCredentials {
-		steps = append(steps, generateCheckoutCredentialsCleanupStep())
+		steps = append(steps, checkoutCleanupStep())
 	}
 	return append(steps, finish)
 }
@@ -91,43 +105,33 @@ func dynamicCheckoutToken(entry *resolvedCheckout, index int, keepCredentials bo
 	return token
 }
 
-func buildDynamicCheckoutEnvironment(entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, getActionPin func(string) string) string {
+func setDynamicCheckoutEnvironment(step *actions.ActionStep, entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, getActionPin func(string) string) {
 	depth := 1
 	if entry.FetchDepth != nil {
 		depth = *entry.FetchDepth
 	}
-	var env strings.Builder
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_INDEX", strconv.Itoa(index))
-	if opts.detectionState != "" {
-		writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_STATE", opts.detectionState)
-	}
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_REPOSITORIES", entry.Repository)
-	// Expressions remain data in environment variables, never executable script text.
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_ALLOWED_REPOS", strings.Join(entry.AllowedRepos, "\n"))
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_MAX_REPOS", strconv.Itoa(entry.MaxRepos))
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_ALLOW_PRIVATE_REPOS", strconv.FormatBool(entry.AllowPrivateRepos))
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_PREFIX", entry.Path)
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_REF", entry.Ref)
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_FETCH_DEPTH", strconv.Itoa(depth))
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_SPARSE", strings.Join(entry.SparsePatterns, "\n"))
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_SUBMODULES", entry.Submodules)
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_LFS", strconv.FormatBool(entry.LFS))
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_FETCH_COUNT", strconv.Itoa(len(entry.FetchRefs)))
-	for i, ref := range entry.FetchRefs {
-		writeYAMLEnv(&env, "          ", fmt.Sprintf("GH_AW_DYNAMIC_FETCH_%d", i), ref)
-	}
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_PERSIST", strconv.FormatBool(opts.keepCredentials || entry.CleanCreds))
-	checkoutAction, _, _ := strings.Cut(getActionPin("actions/checkout"), " #")
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_ACTION", checkoutAction)
-	env.WriteString("          GH_AW_DYNAMIC_TOKEN: " + dynamicCheckoutToken(entry, index, opts.keepCredentials, opts.pushToken) + "\n")
-	return env.String()
-}
 
-func buildDynamicCheckoutScriptStep(name, function, invocation string, index int, env, fields string, getActionPin func(string) string) string {
-	stepID := ""
-	if function == "prepare" {
-		stepID = fmt.Sprintf("        id: checkout-validate-%d\n", index)
+	step.SetEnv("GH_AW_DYNAMIC_CHECKOUT_INDEX", actions.Literal(strconv.Itoa(index)))
+	if opts.detectionState != "" {
+		step.SetEnv("GH_AW_DYNAMIC_CHECKOUT_STATE", actions.Literal(opts.detectionState))
 	}
-	return fmt.Sprintf("      - name: %s (%d)\n%s        uses: %s\n        env:\n%s        with:\n          script: |\n            const { %s } = require('${{ runner.temp }}/gh-aw/actions/checkout_dynamic.cjs');\n            %s\n",
-		name, index, fields+stepID, getActionPin("actions/github-script"), env, function, invocation)
+	step.SetEnv("GH_AW_DYNAMIC_REPOSITORIES", actions.Literal(entry.Repository))
+	// Expressions remain data in environment variables, never executable script text.
+	step.SetEnv("GH_AW_DYNAMIC_ALLOWED_REPOS", actions.Literal(strings.Join(entry.AllowedRepos, "\n")))
+	step.SetEnv("GH_AW_DYNAMIC_MAX_REPOS", actions.Literal(strconv.Itoa(entry.MaxRepos)))
+	step.SetEnv("GH_AW_DYNAMIC_ALLOW_PRIVATE_REPOS", actions.Literal(strconv.FormatBool(entry.AllowPrivateRepos)))
+	step.SetEnv("GH_AW_DYNAMIC_PREFIX", actions.Literal(entry.Path))
+	step.SetEnv("GH_AW_DYNAMIC_REF", actions.Literal(entry.Ref))
+	step.SetEnv("GH_AW_DYNAMIC_FETCH_DEPTH", actions.Literal(strconv.Itoa(depth)))
+	step.SetEnv("GH_AW_DYNAMIC_SPARSE", actions.Literal(strings.Join(entry.SparsePatterns, "\n")))
+	step.SetEnv("GH_AW_DYNAMIC_SUBMODULES", actions.Literal(entry.Submodules))
+	step.SetEnv("GH_AW_DYNAMIC_LFS", actions.Literal(strconv.FormatBool(entry.LFS)))
+	step.SetEnv("GH_AW_DYNAMIC_FETCH_COUNT", actions.Literal(strconv.Itoa(len(entry.FetchRefs))))
+	for i, ref := range entry.FetchRefs {
+		step.SetEnv(fmt.Sprintf("GH_AW_DYNAMIC_FETCH_%d", i), actions.Literal(ref))
+	}
+	step.SetEnv("GH_AW_DYNAMIC_PERSIST", actions.Literal(strconv.FormatBool(opts.keepCredentials || entry.CleanCreds)))
+	checkoutAction, _, _ := strings.Cut(getActionPin("actions/checkout"), " #")
+	step.SetEnv("GH_AW_DYNAMIC_CHECKOUT_ACTION", actions.Literal(checkoutAction))
+	step.SetEnv("GH_AW_DYNAMIC_TOKEN", actions.Literal(dynamicCheckoutToken(entry, index, opts.keepCredentials, opts.pushToken)))
 }

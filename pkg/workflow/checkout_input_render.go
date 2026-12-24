@@ -2,64 +2,61 @@ package workflow
 
 import (
 	"fmt"
-	"strconv"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 )
 
-func (cm *CheckoutManager) writeDefaultCheckoutInputs(sb *strings.Builder, override *resolvedCheckout, trialMode bool, trialRepository string) bool {
+func (cm *CheckoutManager) writeDefaultCheckoutInputs(step *actions.ActionStep, override *resolvedCheckout, trialMode bool, trialRepository string) bool {
 	if trialMode {
 		if trialRepository != "" {
-			fmt.Fprintf(sb, "          repository: %s\n", trialRepository)
+			step.SetWith("repository", actions.Literal(trialRepository))
 		}
-		fmt.Fprintf(sb, "          token: %s\n", resolveGitHubToken(""))
+		step.SetWith("token", actions.Literal(resolveGitHubToken("")))
 		return true
 	}
 	if override == nil {
 		return false
 	}
 	if repo := override.RepositoryName(); repo != "" {
-		fmt.Fprintf(sb, "          repository: %s\n", repo)
+		step.SetWith("repository", actions.Literal(repo))
 	}
 	if override.Ref != "" && cm.defaultRefOverride == "" {
-		writeCheckoutRef(sb, override.Ref)
+		step.SetWith("ref", actions.Literal(override.Ref))
 	}
 	if len(override.SparsePatterns) > 0 {
 		// Fetch blobs up front rather than requiring authenticated lazy fetches.
-		sb.WriteString("          filter: 'blob:limit=1073741824'\n")
+		step.SetWith("filter", actions.Literal("blob:limit=1073741824"))
 	}
 	token := resolveCheckoutTokenExpression(override, cm.merged.DefaultIndex, false)
 	if token != "" {
-		fmt.Fprintf(sb, "          token: %s\n", token)
+		step.SetWith("token", actions.Literal(token))
 	}
-	writeCheckoutDepthAndSparse(sb, override, nil)
-	writeCheckoutSubmodulesAndLFS(sb, override)
+	writeCheckoutDepthAndSparse(step, override, nil)
+	writeCheckoutSubmodulesAndLFS(step, override)
 	return token != ""
 }
 
-func writeCheckoutRef(sb *strings.Builder, ref string) {
-	fmt.Fprintf(sb, "          ref: %s\n", strconv.Quote(ref)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-}
-
-func writeCheckoutDepthAndSparse(sb *strings.Builder, entry *resolvedCheckout, sparseConeMode *bool) {
+func writeCheckoutDepthAndSparse(step *actions.ActionStep, entry *resolvedCheckout, sparseConeMode *bool) {
 	if entry.FetchDepth != nil {
-		fmt.Fprintf(sb, "          fetch-depth: %d\n", *entry.FetchDepth)
+		step.SetWith("fetch-depth", actions.Number(*entry.FetchDepth))
 	}
 	if sparseConeMode != nil {
-		fmt.Fprintf(sb, "          sparse-checkout-cone-mode: %t\n", *sparseConeMode)
+		step.SetWith("sparse-checkout-cone-mode", actions.Boolean(*sparseConeMode))
 	}
 	if len(entry.SparsePatterns) > 0 {
-		sb.WriteString("          sparse-checkout: |\n")
+		var sparse strings.Builder
 		for _, pattern := range entry.SparsePatterns {
-			fmt.Fprintf(sb, "            %s\n", strings.TrimSpace(pattern))
+			fmt.Fprintln(&sparse, strings.TrimSpace(pattern))
 		}
+		step.SetWith("sparse-checkout", actions.Literal(sparse.String()))
 	}
 }
 
-func writeCheckoutSubmodulesAndLFS(sb *strings.Builder, entry *resolvedCheckout) {
+func writeCheckoutSubmodulesAndLFS(step *actions.ActionStep, entry *resolvedCheckout) {
 	if entry.Submodules != "" {
-		fmt.Fprintf(sb, "          submodules: %s\n", entry.Submodules)
+		step.SetWith("submodules", actions.Literal(entry.Submodules))
 	}
 	if entry.LFS {
-		sb.WriteString("          lfs: true\n")
+		step.SetWith("lfs", actions.Boolean(true))
 	}
 }

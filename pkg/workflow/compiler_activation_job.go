@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -372,7 +373,7 @@ func (c *compilation) generateResolveHostRepoStep(data *WorkflowData) string {
 // the checkout when the agent job will have a full repository checkout, because the activation job
 // runs before the agent job and needs independent access to workflow files for runtime imports during
 // prompt generation.
-func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
+func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []actions.Step {
 	// Check if action-tag is specified - if so, skip checkout
 	if activationCheckoutDisabledByActionTag(data) {
 		compilerActivationJobLog.Print("Skipping .github checkout in activation: action-tag specified")
@@ -418,11 +419,11 @@ func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *Engine
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
 			condition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
 		}
-		return cm.generateActivationCheckoutStep(cm.GetCrossRepoTargetRepo(), checkoutRef, activationToken, c.getActionPin, fullCheckout, condition, extraPaths...)
+		return cm.activationCheckoutSteps(cm.GetCrossRepoTargetRepo(), checkoutRef, activationToken, c.getActionPin, fullCheckout, condition, extraPaths...)
 	}
 
 	compilerActivationJobLog.Printf("Adding activation checkout: full=%t", fullCheckout)
-	return cm.generateActivationCheckoutStep("", activationCheckoutRef(data, "github.sha"), activationToken, c.getActionPin, fullCheckout, "", extraPaths...)
+	return cm.activationCheckoutSteps("", activationCheckoutRef(data, "github.sha"), activationToken, c.getActionPin, fullCheckout, "", extraPaths...)
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {

@@ -376,7 +376,7 @@ func TestRestoreEngineConfigFoldersForDynamicWorkflows(t *testing.T) {
 				data := &WorkflowData{Engine: &EngineConfig{ID: engine.id}}
 				folders, files := resolveAgentManifestPaths(NewEngineRegistry(), data)
 				var yaml strings.Builder
-				generateRestoreBaseGitHubFoldersStep(&yaml, folders, files, tt.afterPRCheckout)
+				yaml.WriteString(renderedSharedStep(restoreBaseGitHubFoldersStep(folders, files, tt.afterPRCheckout)))
 				_, script, found := strings.Cut(yaml.String(), "        run: ")
 				require.True(t, found)
 				script = strings.TrimPrefix(script, "|\n")
@@ -560,7 +560,7 @@ func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentCo
 		Permissions: tokenperms.NewContentsRead(),
 	}
 
-	compiler.generatePRReadyForReviewCheckout(&yaml, data)
+	yaml.WriteString(renderedSharedStep(prCheckoutStep(data, true, compiler.pinServices())))
 	rendered := yaml.String()
 
 	assert.Contains(t, rendered, "github.event.pull_request")
@@ -574,71 +574,71 @@ func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentCo
 func TestGeneratePRReadyForReviewCheckout_PassesAllowedBots(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	var yaml strings.Builder
-	compiler.generatePRReadyForReviewCheckout(&yaml, &WorkflowData{
+	yaml.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{
 		Permissions: tokenperms.NewContentsRead(),
 		Triggers:    TriggerSummary{TriggerAccess: triggeraccess.Config{Bots: []string{"my-app[bot]", "other-app"}}},
-	})
+	}, true, compiler.pinServices())))
 	assert.Contains(t, yaml.String(), `GH_AW_ALLOWED_BOTS: "my-app[bot],other-app"`)
 }
 
 func TestGeneratePRReadyForReviewCheckout_DirectTargetBinding(t *testing.T) {
 	var yaml strings.Builder
-	writePRReadyForReviewCheckoutAction(&yaml, &WorkflowData{
+	yaml.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{
 		Permissions: tokenperms.NewContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 			Target: "${{ inputs.pull_request_number }}", TargetRepoSlug: "${{ inputs.target_repo }}",
 		}},
 		Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "owner/root"}}},
-	}, true)
-	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET: "${{ inputs.pull_request_number }}"`)
-	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET_REPO: "${{ inputs.target_repo }}"`)
+	}, true, actionPinServices{})))
+	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET: ${{ inputs.pull_request_number }}`)
+	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET_REPO: ${{ inputs.target_repo }}`)
 	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_CHECKOUT_REPO: "owner/root"`)
 }
 
 func TestGeneratePRReadyForReviewCheckout_DoesNotForwardUnrelatedTargetExpressions(t *testing.T) {
 	var yaml strings.Builder
-	writePRReadyForReviewCheckoutAction(&yaml, &WorkflowData{
+	yaml.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: "${{ needs.preflight.outputs.pr_number }}"}},
-	}, true)
+	}, true, actionPinServices{})))
 	assert.NotContains(t, yaml.String(), "GH_AW_DIRECT_PR_TARGET:")
 }
 
 func TestGeneratePRReadyForReviewCheckout_BindsAlternativeDirectTargets(t *testing.T) {
 	for _, target := range []string{"${{inputs['pull_request_number']}}", "${{ github.event.inputs.pull_request_number }}", "${{ github.event.inputs['pull_request_number'] }}", "#123"} {
 		var yaml strings.Builder
-		writePRReadyForReviewCheckoutAction(&yaml, &WorkflowData{
+		yaml.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: target}},
-		}, true)
+		}, true, actionPinServices{})))
 		assert.Contains(t, yaml.String(), "GH_AW_DIRECT_PR_TARGET:")
 	}
 }
 
 func TestGeneratePRReadyForReviewCheckout_BindsBracketRepoInput(t *testing.T) {
 	var yaml strings.Builder
-	writePRReadyForReviewCheckoutAction(&yaml, &WorkflowData{
+	yaml.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 			Target: "${{ inputs.pull_request_number }}", TargetRepoSlug: "${{ inputs['target_repo'] }}",
 		}},
-	}, true)
-	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET_REPO: "${{ inputs['target_repo'] }}"`)
+	}, true, actionPinServices{})))
+	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET_REPO: ${{ inputs['target_repo'] }}`)
 }
 
 func TestGeneratePRReadyForReviewCheckout_BindsTrialRepository(t *testing.T) {
 	var yaml strings.Builder
-	writePRReadyForReviewCheckoutAction(&yaml, &WorkflowData{
+	yaml.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: "${{ inputs.pull_request_number }}"}},
-	}, true, actionPinServices{trial: trialPolicy{Enabled: true, LogicalRepo: "owner/trial"}})
+	}, true, actionPinServices{trial: trialPolicy{Enabled: true, LogicalRepo: "owner/trial"}})))
 	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET_REPO: "owner/trial"`)
 	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_CHECKOUT_REPO: "owner/trial"`)
 }
 
 func TestGeneratePRReadyForReviewCheckout_DoesNotForwardUnrelatedRepoExpressions(t *testing.T) {
 	var yaml strings.Builder
-	writePRReadyForReviewCheckoutAction(&yaml, &WorkflowData{
+	yaml.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 			Target: "${{ inputs.pull_request_number }}", TargetRepoSlug: "${{ needs.preflight.outputs.repo }}",
 		}},
-	}, true)
+	}, true, actionPinServices{})))
 	assert.Contains(t, yaml.String(), `GH_AW_DIRECT_PR_TARGET_REPO: "unresolved"`)
 	assert.NotContains(t, yaml.String(), "needs.preflight")
 }

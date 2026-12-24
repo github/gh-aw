@@ -104,7 +104,7 @@ func TestCheckoutCleanupFailsClosed(t *testing.T) {
 			ContinueOnError bool   `yaml:"continue-on-error"`
 		} `yaml:"steps"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+generateCheckoutCredentialsCleanupStep()), &generated))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+renderedSharedStep(checkoutCleanupStep())), &generated))
 	require.Len(t, generated.Steps, 1)
 	require.False(t, generated.Steps[0].ContinueOnError)
 	for _, helper := range []string{

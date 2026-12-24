@@ -37,7 +37,7 @@ var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs
 func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
-	c.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
+	c.settings.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
 	if len(checkoutMgr.unsignedPushRepositories) > 0 {
 		// The checkouts already retain their own credentials. Do not copy the
 		// destination's write token into the rest of the workspace.
@@ -54,7 +54,7 @@ func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) 
 			rootRepo = fmt.Sprintf("%q", c.settings.trialLogicalRepoSlug)
 		}
 	}
-	job.steps.Append(jobsteps.LegacyText(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo), nil))
+	job.steps.Append(jobsteps.Generated(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo), nil))
 	consolidatedSafeOutputsStepsLog.Printf("Built shared PR checkout steps with condition: %s", condition.Render())
 }
 
@@ -117,10 +117,10 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// the default workflow-repository checkout. The suppressed default checkout entry
 	// itself mints no token (SetSkipDefaultCheckout above).
 	if checkoutMgr.HasAppAuth() {
-		job.steps.Append(generatedSteps(checkoutMgr.generateCheckoutAppTokenStepsForJob(&job.appTokens, c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs")))
+		job.steps.Append(generatedSteps(checkoutMgr.generateCheckoutAppTokenStepsForJob(&job.appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions), "safe_outputs")))
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		job.steps.Append(generatedSteps(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(&job.appTokens, c, c.resolveCheckoutAppTokenPermissions(data))))
+		job.steps.Append(generatedSteps(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(&job.appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions))))
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -128,16 +128,10 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
 	if !data.Checkout.SkipDefault {
-		job.steps.Append(jobsteps.LegacyText(checkoutMgr.GenerateDefaultCheckoutStep(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin), &jobsteps.Legacy{CheckoutFragments: true}))
+		job.steps.Append(checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).list())
 	}
-
-	// Additional (cross-repo / subdirectory) checkouts (identical to the agent job).
-	job.steps.Append(jobsteps.LegacyText(checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin), &jobsteps.Legacy{CheckoutFragments: true}))
-	var fields tokenFields
-	manifest := checkoutMgr.checkoutManifestStep(c.getActionPin, &fields, jobsteps.TokenPosition{})
-	for _, step := range manifest {
-		job.steps.Append(jobsteps.LegacyText([]string{step}, &jobsteps.Legacy{Tokens: fields}))
-	}
+	job.steps.Append(checkoutMgr.additionalCheckoutSteps(c.getActionPin).list())
+	job.steps.Append(checkoutMgr.checkoutManifest(c.getActionPin))
 }
 
 // buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager

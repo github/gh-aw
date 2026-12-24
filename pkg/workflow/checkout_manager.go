@@ -234,8 +234,7 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 // checkout GitHub App tokens. Explicit target checkouts still need repository contents
 // access, even when permissions.contents is set to none to suppress the default
 // workflow-repository checkout, so contents is raised to read for token minting only.
-func (c *compilation) resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
-	perms := data.Permissions
+func resolveCheckoutAppTokenPermissions(perms *Permissions) *Permissions {
 	if level, exists := perms.Get(PermissionContents); exists && level != PermissionNone {
 		return perms
 	}
