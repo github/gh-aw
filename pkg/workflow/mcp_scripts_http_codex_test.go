@@ -12,6 +12,25 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 )
 
+func TestMCPScriptsPreserveAuthoredExpressions(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+engine: codex
+mcp-scripts:
+  repo-name:
+    description: Report ${{ github.repository }}
+    run: |
+      echo '${{ github.repository }}'
+---
+Report repository name.
+`)
+	for _, want := range []string{`"description": "Report ${{ github.repository }}"`, "echo '${{ github.repository }}'"} {
+		if !strings.Contains(lock, want) {
+			t.Errorf("missing authored expression %q in compiled MCP setup", want)
+		}
+	}
+}
+
 // TestCodexMCPScriptsHTTPTransport verifies that Codex engine uses HTTP transport for mcp-scripts
 // (not stdio transport) to be consistent with Copilot and Claude engines
 func TestCodexMCPScriptsHTTPTransport(t *testing.T) {

@@ -610,9 +610,7 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: pushLedgerChangesJobName})
 	var env scriptEnv
 	if mem.Ledger.HasCommentStorage() {
-		if config, ok := c.commentMemoryEarlyConfig(data); ok {
-			setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), config))
-		}
+		setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), commentMemoryEarlyConfigSteps(mem.Comment, data.SafeOutputs, c.getCachedActionPin)...))
 		env = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryLedgerAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryLedgerAppTokenStepID))
 		var staged *TemplatableBool
 		if data.SafeOutputs != nil {

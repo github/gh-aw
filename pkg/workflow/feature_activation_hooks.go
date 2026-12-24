@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-
 	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -103,10 +102,11 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(appTokens *appToken
 		steps = append(steps, repoMemorySteps(tools.Memory.Repo, appTokens, string(constants.PreActivationJobName), c.federatedAppTokenPin)...)
 	}
 	if plan.Comment {
-		if config, ok := c.commentMemoryEarlyConfig(data); ok {
+		if config := commentMemoryEarlyConfigSteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
 			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)...)
-			restore := activationScript(c.getCachedActionPin("actions/github-script"), "Prepare comment memory files", "", "setup_comment_memory_files.cjs", commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID))
-			steps = append(steps, config, restore)
+			prepare := prepareCommentMemoryStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID))
+			steps = append(steps, config...)
+			steps = append(steps, prepare)
 		}
 	}
 	return steps, driveAccess

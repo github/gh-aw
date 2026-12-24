@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -12,13 +14,13 @@ import (
 
 var mcpSetupScriptsLog = logger.New("workflow:mcp_setup_scripts")
 
-func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) error {
-	if !workflowData.MCPScripts.Enabled() {
+func generateMCPScriptsSetup(result *agentResult, yaml *strings.Builder, mcpScripts *MCPScriptsConfig) error {
+	if !mcpScripts.Enabled() {
 		mcpSetupScriptsLog.Print("MCP scripts not enabled, skipping setup generation")
 		return nil
 	}
 
-	mcpScripts := &workflowData.MCPScripts
+	// Tool metadata and bodies can contain authored Actions expressions.
 	mcpSetupScriptsLog.Printf("Generating MCP scripts setup: tools=%d", len(mcpScripts.Tools))
 	yaml.WriteString("      - name: Write MCP Scripts Config\n")
 	yaml.WriteString("        # runner-guard:ignore RGS-018 -- writes first-party mcp-scripts tools.json manifest and mcp-server.cjs shim generated verbatim from the gh-aw compiler template, not an attacker-controlled dropper.\n")
@@ -56,56 +58,55 @@ func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) 
 	mcpSetupScriptsLog.Printf("Writing %d MCP script tool file(s)", len(mcpScriptToolNames))
 	for _, toolName := range mcpScriptToolNames {
 		toolConfig := mcpScripts.Tools[toolName]
-		if err := appendMCPScriptToolFile(yaml, workflowData, toolName, toolConfig); err != nil {
+		if err := appendMCPScriptToolFile(yaml, toolName, toolConfig); err != nil {
 			return err
 		}
 	}
 	yaml.WriteString("          \n")
-	yaml.WriteString("      - name: Generate MCP Scripts Server Config\n")
-	yaml.WriteString("        id: mcp-scripts-config\n")
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          # Generate a secure random API key (360 bits of entropy, 40+ chars)\n")
-	yaml.WriteString("          # Mask immediately to prevent timing vulnerabilities\n")
-	yaml.WriteString("          API_KEY=$(openssl rand -base64 45 | tr -d '/+=')\n")
-	yaml.WriteString("          echo \"::add-mask::${API_KEY}\"\n")
-	yaml.WriteString("          \n")
-	fmt.Fprintf(yaml, "          PORT=%d\n", constants.DefaultMCPServerPort)
-	yaml.WriteString("          \n")
-	yaml.WriteString("          # Set outputs for next steps\n")
-	yaml.WriteString("          {\n")
-	yaml.WriteString("            echo \"mcp_scripts_api_key=${API_KEY}\"\n")
-	yaml.WriteString("            echo \"mcp_scripts_port=${PORT}\"\n")
-	yaml.WriteString("          } >> \"$GITHUB_OUTPUT\"\n")
-	yaml.WriteString("          \n")
-	yaml.WriteString("          echo \"MCP Scripts server will run on port ${PORT}\"\n")
-	yaml.WriteString("          \n")
-	yaml.WriteString("      - name: Start MCP Scripts HTTP Server\n")
-	yaml.WriteString("        id: mcp-scripts-start\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          DEBUG: " + mcpDebugEnv + "\n")
-	yaml.WriteString("          GH_AW_MCP_SCRIPTS_PORT: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_port }}\n")
-	yaml.WriteString("          GH_AW_MCP_SCRIPTS_API_KEY: ${{ steps.mcp-scripts-config.outputs.mcp_scripts_api_key }}\n")
-	mcpScriptsSecrets := collectMCPScriptsSecrets(mcpScripts)
-	if len(mcpScriptsSecrets) > 0 {
-		envVarNames := sliceutil.MapKeys(mcpScriptsSecrets)
-		slices.Sort(envVarNames)
-		for _, envVarName := range envVarNames {
-			secretExpr := mcpScriptsSecrets[envVarName]
-			fmt.Fprintf(yaml, "          %s: %s\n", envVarName, secretExpr)
-		}
-	}
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          # Environment variables are set above to prevent template injection\n")
-	yaml.WriteString("          export DEBUG\n")
-	yaml.WriteString("          export GH_AW_MCP_SCRIPTS_PORT\n")
-	yaml.WriteString("          export GH_AW_MCP_SCRIPTS_API_KEY\n")
-	yaml.WriteString("          \n")
-	yaml.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/start_mcp_scripts_server.sh\"\n")
-	yaml.WriteString("          \n")
+	result.addGenerated(yaml, mcpScriptsServerSteps(mcpScripts))
 	return nil
 }
 
-func appendMCPScriptToolFile(yaml *strings.Builder, workflowData *WorkflowData, toolName string, toolConfig *MCPScriptToolConfig) error {
+func mcpScriptsServerSteps(config *MCPScriptsConfig) []actions.Step {
+	setup := actions.RunStep{Run: fmt.Sprintf(`# Generate a secure random API key (360 bits of entropy, 40+ chars)
+# Mask immediately to prevent timing vulnerabilities
+API_KEY=$(openssl rand -base64 45 | tr -d '/+=')
+echo "::add-mask::${API_KEY}"
+
+PORT=%d
+
+# Set outputs for next steps
+{
+  echo "mcp_scripts_api_key=${API_KEY}"
+  echo "mcp_scripts_port=${PORT}"
+} >> "$GITHUB_OUTPUT"
+
+echo "MCP Scripts server will run on port ${PORT}"
+`, constants.DefaultMCPServerPort)}
+	setup.Name = "Generate MCP Scripts Server Config"
+	setup.BlankLineAfter = true
+	setup.ID = "mcp-scripts-config"
+	start := actions.RunStep{Run: `# Environment variables are set above to prevent template injection
+export DEBUG
+export GH_AW_MCP_SCRIPTS_PORT
+export GH_AW_MCP_SCRIPTS_API_KEY
+
+bash "${RUNNER_TEMP}/gh-aw/actions/start_mcp_scripts_server.sh"
+`}
+	start.Name = "Start MCP Scripts HTTP Server"
+	start.BlankLineAfter = true
+	start.ID = "mcp-scripts-start"
+	start.SetEnv("DEBUG", actions.Literal(mcpDebugEnv))
+	start.SetEnv("GH_AW_MCP_SCRIPTS_PORT", actions.Literal("${{ steps.mcp-scripts-config.outputs.mcp_scripts_port }}"))
+	start.SetEnv("GH_AW_MCP_SCRIPTS_API_KEY", actions.Literal("${{ steps.mcp-scripts-config.outputs.mcp_scripts_api_key }}"))
+	secrets := collectMCPScriptsSecrets(config)
+	for _, key := range sliceutil.SortedKeys(secrets) {
+		start.SetEnv(key, actions.Literal(secrets[key]))
+	}
+	return []actions.Step{setup, start}
+}
+
+func appendMCPScriptToolFile(yaml *strings.Builder, toolName string, toolConfig *MCPScriptToolConfig) error {
 	if toolConfig.Script != "" {
 		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=js)", toolName)
 		toolScript := GenerateMCPScriptJavaScriptToolScript(toolConfig)

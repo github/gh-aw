@@ -32,6 +32,28 @@ func TestAddHandlerManagerConfigEnvVar(t *testing.T) {
 		checkRequireAgentSuccess bool
 	}{
 		{
+			name: "create issue artifact config",
+			safeOutputs: &SafeOutputsConfig{
+				CreateIssueArtifact: &CreateIssueArtifactConfig{
+					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
+				},
+			},
+			checkContains: []string{"GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"},
+			checkJSON:     true,
+			expectedKeys:  []string{"create_issue_artifact"},
+		},
+		{
+			name: "create pull request artifact config",
+			safeOutputs: &SafeOutputsConfig{
+				CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{
+					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
+				},
+			},
+			checkContains: []string{"GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"},
+			checkJSON:     true,
+			expectedKeys:  []string{"create_pull_request_artifact"},
+		},
+		{
 			name: "authorization config",
 			safeOutputs: &SafeOutputsConfig{
 				Authorization: &SafeOutputAuthorization{

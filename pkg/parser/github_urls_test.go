@@ -139,6 +139,39 @@ func TestParseGitHubURL_RunURLs(t *testing.T) {
 	}
 }
 
+func TestParseRunURLAttempt(t *testing.T) {
+	for _, tt := range []struct {
+		url     string
+		attempt int
+		job     int64
+		wantErr bool
+	}{
+		{"https://github.com/o/r/actions/runs/42/attempts/2", 2, 0, false},
+		{"https://github.com/o/r/actions/runs/42/attempts/2/job/7#step:3:1", 2, 7, false},
+		{"https://github.com/o/r/actions/runs/42/job/7", 0, 7, false},
+		{"https://github.com/o/r/actions/runs/42/attempts/0", 0, 0, true},
+		{"https://github.com/o/r/actions/runs/42/attempts/no", 0, 0, true},
+		{"https://github.com/o/r/actions/runs/42/attempts", 0, 0, true},
+		{"https://github.com/o/r/actions/runs/42/job/7/attempts/2", 0, 0, true},
+	} {
+		t.Run(tt.url, func(t *testing.T) {
+			got, err := ParseRunURLExtended(tt.url)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("expected invalid attempt error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Attempt != tt.attempt || got.JobID != tt.job {
+				t.Fatalf("attempt/job = %d/%d, want %d/%d", got.Attempt, got.JobID, tt.attempt, tt.job)
+			}
+		})
+	}
+}
+
 func TestParseGitHubURL_PRURLs(t *testing.T) {
 	tests := []struct {
 		name      string

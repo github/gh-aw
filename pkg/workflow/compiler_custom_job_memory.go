@@ -86,8 +86,8 @@ func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int,
 	}
 
 	if cfg.CommentMemory {
-		if config, ok := c.commentMemoryEarlyConfig(data); ok {
-			*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), config))
+		if config := commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
+			*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), config...))
 			*slots = append(*slots, jobsteps.Slot{Before: start + len(setup.steps) + len(memoryLines), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, jobName, "comment-memory-restore-app-token")})
 			*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), commentMemoryRestoreStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, "comment-memory-restore-app-token"))))
 		}

@@ -61,7 +61,21 @@ func renderConsole(data AuditData, logsPath string) {
 	renderConsoleOperationalSections(data)
 	renderConsolePolicyAndExperiments(data)
 	renderConsoleEvidenceSearch(data.EvidenceSearch)
+	renderConsoleDependencyEvidence(data.DependencyEvidence)
 	renderConsoleLogsPath(logsPath)
+}
+
+func renderConsoleDependencyEvidence(observations *[]AuditDependencyObservation) {
+	if observations == nil {
+		return
+	}
+	fmt.Fprintln(os.Stderr, "  dependency evidence:")
+	for _, observation := range *observations {
+		encoded, err := json.Marshal(observation)
+		if err == nil {
+			fmt.Fprintln(os.Stderr, "    "+string(encoded))
+		}
+	}
 }
 
 func renderConsoleModelEndpointMismatches(mismatches []ModelEndpointMismatch) {
