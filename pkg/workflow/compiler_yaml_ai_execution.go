@@ -591,7 +591,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		yaml.WriteString(stepYAML)
 	}
 
-	generateModelRoutingConversationStep(yaml, data)
+	if isModelRoutingEnabled(data) {
+		result.insert(yaml, "routing-conversation", generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(data)))
+	}
 	result.routingStart = yaml.Len()
 	c.generatePrepareAdaptiveRoutingStep(yaml, data)
 	result.routingEnd = yaml.Len()
@@ -604,8 +606,12 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	rateLimits := c.buildAgentRateLimitSteps(data)
 	yaml.WriteString(rateLimits.before)
 
-	if err := generateEnclaveDiagnosticsPrepare(yaml, data); err != nil {
+	if err := validateEnclaveDiagnostics(data); err != nil {
 		return nil, "", err
+	}
+
+	if enclaveDiagnosticsEnabled(data) {
+		result.insert(yaml, "prepare-diagnostics", generateEnclaveDiagnosticsPrepare())
 	}
 
 	// Add AI execution step using the agentic engine
@@ -667,7 +673,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	c.generateStopMCPGateway(yaml, data)
 	agent.afterGatewayStop.writeTo(yaml)
 	if usesArcDindSafeOutputsExchange(data) {
-		writeArcDindSafeOutputsHandoff(yaml)
+		result.insert(yaml, "arc-handoff", arcDindSafeOutputsHandoff())
 	}
 
 	protectedSessionCapture := protectedSessionCaptureParserID(engine) != ""

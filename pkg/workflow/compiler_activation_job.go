@@ -68,7 +68,8 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	slots := append(ctx.setupSlots, ctx.preStepsSlot, ctx.runInfoSlot)
+	slots := append(ctx.setupSlots, ctx.preStepsSlot)
+	slots = append(slots, ctx.runInfoSlots...)
 	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &slots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err

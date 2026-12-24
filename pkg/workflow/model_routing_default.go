@@ -15,6 +15,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -142,26 +143,26 @@ func modelRoutingRuntimeFlag(data *EngineRun) string {
 // AWF starts, whether the implicit routing default applies. A nonempty phase-specific
 // agent model variable wins over the engine default model variable; either one
 // selects the legacy non-routed execution path.
-func generateModelRoutingDecisionStep(data *WorkflowData) string {
-	if !isModelRoutingRuntimeGuarded(data) {
-		return ""
+func generateModelRoutingDecisionStep(engine *EngineConfig, variants map[string][]string) actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"`}
+	step.Name = "Resolve model routing"
+	step.ID = modelRoutingDecisionStepID
+	routing := engine.ModelRouting
+	if routing.Selector != "" {
+		selector := RewriteActivationOutputsToLocalStepOutputs(routing.Selector, variants)
+		step.SetEnv("GH_AW_MODEL_SELECTOR", actions.Literal(strings.TrimSpace(selector)))
+		step.SetEnv("GH_AW_MODEL_ROUTING_GOAL", actions.Literal(routing.Goal))
+		return step
 	}
-	if isModelRoutingDynamic(data) {
-		return generateDynamicModelRoutingDecisionStep(data)
-	}
-	agentVar, defaultVar, _ := modelRoutingRuntimeVariables(data.Engine.ID)
-	return fmt.Sprintf(`      - name: Resolve model routing
-        id: %s
-        env:
-          GH_AW_MODEL_ROUTING: ${{ vars.%s == '' && vars.%s == '' }}
-          GH_AW_MODEL_AGENT_OVERRIDE: ${{ vars.%s != '' }}
-          GH_AW_DEFAULT_MODEL_OVERRIDE: ${{ vars.%s != '' }}
-          GH_AW_MODEL_AGENT_VARIABLE: %s
-          GH_AW_DEFAULT_MODEL_VARIABLE: %s
-          GH_AW_MODEL_ROUTING_GOAL: %s
-          GH_AW_MODEL_ROUTING_MODE: %s
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"
-`, modelRoutingDecisionStepID, agentVar, defaultVar, agentVar, defaultVar, agentVar, defaultVar, data.Engine.ModelRouting.Goal, data.Engine.ModelRouting.Mode)
+	agentVar, defaultVar, _ := modelRoutingRuntimeVariables(engine.ID)
+	step.SetEnv("GH_AW_MODEL_ROUTING", actions.Literal(fmt.Sprintf("${{ vars.%s == '' && vars.%s == '' }}", agentVar, defaultVar)))
+	step.SetEnv("GH_AW_MODEL_AGENT_OVERRIDE", actions.Literal(fmt.Sprintf("${{ vars.%s != '' }}", agentVar)))
+	step.SetEnv("GH_AW_DEFAULT_MODEL_OVERRIDE", actions.Literal(fmt.Sprintf("${{ vars.%s != '' }}", defaultVar)))
+	step.SetEnv("GH_AW_MODEL_AGENT_VARIABLE", actions.Literal(agentVar))
+	step.SetEnv("GH_AW_DEFAULT_MODEL_VARIABLE", actions.Literal(defaultVar))
+	step.SetEnv("GH_AW_MODEL_ROUTING_GOAL", actions.Literal(routing.Goal))
+	step.SetEnv("GH_AW_MODEL_ROUTING_MODE", actions.Literal(routing.Mode))
+	return step
 }
 
 // declaresModelOrRoutingChoice reports whether the main workflow or its resolved

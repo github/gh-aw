@@ -261,7 +261,10 @@ func (c *compilation) generateOTLPMetricsConclusionStep(yaml *strings.Builder, d
 func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	data := result.data
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
-	generateEnclaveDiagnosticsCollect(yaml, data)
+	if enclaveDiagnosticsEnabled(data) {
+		result.insert(yaml, "collect-diagnostics", generateEnclaveDiagnosticsCollect())
+		result.insert(yaml, "upload-diagnostics", enclaveDiagnosticsUploadStep())
+	}
 
 	// Generate engine output cleanup step so workspace files are removed after collection.
 	// The engine-declared output paths are gathered by collectPostAgentOutputs below.
@@ -342,10 +345,10 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// and creates a nested directory layout that breaks downstream artifact downloads.
 	// See gh-aw#34896 Bug B.
 	if isArcDindTopology(data) {
-		c.generateArcDindArtifactConsolidationStep(yaml, arcDindArtifactCopy{
+		result.insert(yaml, "arc-consolidate", generateArcDindArtifactConsolidationStep(arcDindArtifactCopy{
 			sourcePath: "sandbox/agent/harness_retry.json",
 			targetPath: "agent/harness_retry.json",
-		})
+		}))
 	}
 
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")

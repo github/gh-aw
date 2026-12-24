@@ -164,22 +164,6 @@ func activationResolvesReference(reference string, experiments map[string][]stri
 	return false
 }
 
-// generateDynamicModelRoutingDecisionStep emits the activation step that resolves
-// the main agent's model expression and exports its value, whether routing applies,
-// and the mode. An empty or non-router value keeps the non-routed path, where the
-// engine's model variables still apply as before.
-func generateDynamicModelRoutingDecisionStep(data *WorkflowData) string {
-	// The activation job reads experiment variants from the pick-experiment step.
-	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.Engine.ModelRouting.Selector, data.Experiments.Variants()))
-	return fmt.Sprintf(`      - name: Resolve model routing
-        id: %s
-        env:
-          GH_AW_MODEL_SELECTOR: "%s"
-          GH_AW_MODEL_ROUTING_GOAL: %s
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"
-`, modelRoutingDecisionStepID, selector, data.Engine.ModelRouting.Goal)
-}
-
 // dynamicRoutingAwInfoModelConfig returns the activation-job expression for the
 // aw_info model configuration: the routed configuration for the mode chosen at
 // run time, or the non-routed configuration when routing does not apply.

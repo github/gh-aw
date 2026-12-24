@@ -24,7 +24,7 @@ type activationJobBuildContext struct {
 	lockFilename           string
 	steps                  []string
 	setup                  setupRequirements
-	runInfoSlot            jobsteps.Slot
+	runInfoSlots           []jobsteps.Slot
 	setupSlots             []jobsteps.Slot
 	preStepsSlot           jobsteps.Slot
 	contentSlot            jobsteps.Slot
@@ -214,8 +214,9 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext, engine CodingAgentEngine) {
 	ctx.engine = engine
 	compilerActivationJobLog.Print("Generating aw_info step in activation job")
-	if decisionStep := generateModelRoutingDecisionStep(ctx.data); decisionStep != "" {
-		ctx.steps = append(ctx.steps, decisionStep)
+	if isModelRoutingRuntimeGuarded(ctx.data) {
+		decision := generateModelRoutingDecisionStep(ctx.data.Engine, ctx.data.Experiments.Variants())
+		ctx.runInfoSlots = append(ctx.runInfoSlots, generatedAt(len(ctx.steps), decision))
 		ctx.outputs[modelRoutingDecisionOutput] = "${{ steps." + modelRoutingDecisionStepID + ".outputs." + modelRoutingDecisionOutput + " }}"
 		if isModelRoutingDynamic(ctx.data) {
 			ctx.outputs[modelRoutingModeOutput] = "${{ " + modelRoutingModeInActivation + " }}"
@@ -224,7 +225,7 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 	}
 	var awInfoYAML strings.Builder
 	c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.runInfoSlot = jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps)}
+	ctx.runInfoSlots = append(ctx.runInfoSlots, jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps)})
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"

@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"fmt"
 	"maps"
 	"strings"
@@ -54,7 +55,16 @@ func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowD
 }
 
 func applyArtifactRetention(content string, config *RepoConfig, fixedRetentionSteps ...string) (string, error) {
-	return workflowyaml.ApplyArtifactRetention(content, config, append([]string{enclaveDiagnosticsUploadStep()}, fixedRetentionSteps...)...)
+	step := enclaveDiagnosticsUploadStep()
+	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
+	if err != nil {
+		return "", err
+	}
+	upload, err := actions.RenderStep(step, fields)
+	if err != nil {
+		return "", err
+	}
+	return workflowyaml.ApplyArtifactRetention(content, config, append([]string{upload}, fixedRetentionSteps...)...)
 }
 
 func artifactRetentionDays(config *RepoConfig, fallback string) string {

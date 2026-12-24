@@ -631,19 +631,15 @@ func TestGenerateModelRoutingConversationStep(t *testing.T) {
 		{"arc-dind", runner.TopologyArcDind, constants.AwPromptsUserFile, constants.AwPromptsFile},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var output strings.Builder
-			generateModelRoutingConversationStep(&output, &WorkflowData{
-				Engine: &EngineConfig{ModelRouting: &CopilotModelRoutingConfig{}},
-				Runner: runner.Config{Topology: tc.topology},
-			})
+			output := renderedSharedStep(generateModelRoutingConversationStep(false))
 
-			require.Contains(t, output.String(), "Prepare model-routing conversation")
-			require.Contains(t, output.String(), "GH_AW_ROUTING_PROMPT: "+tc.prompt+"\n")
-			require.Contains(t, output.String(), "GH_AW_ROUTING_PROMPT_FALLBACK: "+tc.fallback+"\n")
-			require.Contains(t, output.String(), modelRoutingConversationFile)
-			require.Contains(t, output.String(), "role:'user',parts:[{text:prompt}]")
-			require.NotContains(t, output.String(), "${{ runner.temp }}")
-			require.NotContains(t, output.String(), "${RUNNER_TEMP}")
+			require.Contains(t, output, "Prepare model-routing conversation")
+			require.Contains(t, output, "GH_AW_ROUTING_PROMPT: "+tc.prompt+"\n")
+			require.Contains(t, output, "GH_AW_ROUTING_PROMPT_FALLBACK: "+tc.fallback+"\n")
+			require.Contains(t, output, modelRoutingConversationFile)
+			require.Contains(t, output, "role:'user',parts:[{text:prompt}]")
+			require.NotContains(t, output, "${{ runner.temp }}")
+			require.NotContains(t, output, "${RUNNER_TEMP}")
 
 			source := `---
 on: workflow_dispatch
@@ -683,17 +679,7 @@ network:
 }
 
 func TestModelRoutingConversationPromptFallback(t *testing.T) {
-	var yaml strings.Builder
-	generateModelRoutingConversationStep(&yaml, &WorkflowData{
-		Engine: &EngineConfig{ModelRouting: &CopilotModelRoutingConfig{}},
-	})
-
-	var steps []struct {
-		Run string
-	}
-
-	require.NoError(t, yamlv3.Unmarshal([]byte(yaml.String()), &steps))
-	require.Len(t, steps, 1)
+	step := generateModelRoutingConversationStep(false)
 
 	task := "  Task with \"quotes\", $variables, and a newline\n"
 	fullPrompt := "System instructions\nFull workflow prompt"
@@ -723,7 +709,7 @@ func TestModelRoutingConversationPromptFallback(t *testing.T) {
 					require.NoError(t, os.WriteFile(file, []byte(*text), 0o600))
 				}
 			}
-			cmd := exec.Command("bash", "-c", steps[0].Run)
+			cmd := exec.Command("bash", "-c", step.Run)
 			cmd.Env = append(os.Environ(),
 				"GH_AW_ROUTING_PROMPT="+taskPath,
 				"GH_AW_ROUTING_PROMPT_FALLBACK="+fallbackPath,
