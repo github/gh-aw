@@ -183,7 +183,9 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	if err != nil || cmd.Path != docker || cmd.Dir != root || !strings.Contains(strings.Join(args, " "), PoutineImage) {
 		t.Fatalf("docker poutine command: %v, %v, %v", cmd, args, err)
 	}
-	if want := []string{docker, "run", "--rm", "-v", root + ":/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}; !slices.Equal(cmd.Args, want) {
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	require.NoError(t, err)
+	if want := []string{docker, "run", "--rm", "-v", resolvedRoot + ":/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}; !slices.Equal(cmd.Args, want) {
 		t.Fatalf("docker poutine argv = %q, want %q", cmd.Args, want)
 	}
 	installTestScanner(t, dir, "poutine", "poutine 1.1.5")
@@ -215,6 +217,47 @@ func TestPoutineRejectsInvalidRootForLocalAndDocker(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPoutineDockerRejectsUnsafeMountTargets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated privileges on Windows")
+	}
+	t.Setenv(localScannerTrustEnv, "false")
+	dir := t.TempDir()
+	rootLink := filepath.Join(dir, "root")
+	require.NoError(t, os.Symlink(string(filepath.Separator), rootLink))
+	file := filepath.Join(dir, "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+
+	for _, root := range []string{rootLink, file, filepath.Join(dir, "missing")} {
+		t.Run(filepath.Base(root), func(t *testing.T) {
+			_, _, err := buildPoutineCommand(root)
+			require.ErrorContains(t, err, "invalid docker mount path")
+		})
+	}
+}
+
+func TestPoutineDockerMountsResolvedDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test executable uses a POSIX shell and symlinks")
+	}
+	t.Setenv(localScannerTrustEnv, "false")
+	dir := t.TempDir()
+	docker := installTestScanner(t, dir, "docker", "docker")
+	t.Setenv("PATH", dir)
+	target := filepath.Join(dir, "repo")
+	require.NoError(t, os.Mkdir(target, 0o700))
+	link := filepath.Join(dir, "repo link")
+	require.NoError(t, os.Symlink(target, link))
+
+	cmd, _, err := buildPoutineCommand(link)
+	require.NoError(t, err)
+	resolvedTarget, err := filepath.EvalSymlinks(target)
+	require.NoError(t, err)
+	require.Equal(t, []string{docker, "run", "--rm", "-v", resolvedTarget + ":/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}, cmd.Args)
+	require.Equal(t, link, cmd.Dir)
+	require.NoError(t, cmd.Run())
 }
 
 func TestPoutineRejectsInvalidRootBeforeLocalScanner(t *testing.T) {
