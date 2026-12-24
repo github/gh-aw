@@ -323,14 +323,17 @@ func compiledLedgerProjectionEnv(t *testing.T, credentials string) map[string]an
 }
 
 func TestCommentMemoryLedgerTokenSource(t *testing.T) {
+	// The resolver also handles token spellings not accepted in authored frontmatter.
+	for _, token := range []string{"${{github.token}}", "${{  github.token  }}", "${{ SECRETS.GITHUB_TOKEN }}"} {
+		require.Equal(t, `"github_actions"`, safeOutputGitHubTokenSourceForToken(token))
+	}
+	require.Equal(t, `"unknown"`, safeOutputGitHubTokenSourceForToken("${{ github.token || secrets.CUSTOM_TOKEN }}"))
 	for _, tc := range []struct {
 		token  string
 		source string
 	}{
-		{token: "${{github.token}}", source: "github_actions"},
-		{token: "${{  github.token  }}", source: "github_actions"},
-		{token: "${{ SECRETS.GITHUB_TOKEN }}", source: "github_actions"},
-		{token: "${{ github.token || secrets.CUSTOM_TOKEN }}", source: "unknown"},
+		{token: "${{ secrets.GITHUB_TOKEN }}", source: "github_actions"},
+		{token: "${{ secrets.GITHUB_TOKEN || secrets.CUSTOM_TOKEN }}", source: "unknown"},
 		{token: "${{ secrets.MEMORY_TOKEN }}", source: "unknown"},
 	} {
 		t.Run(tc.token, func(t *testing.T) {

@@ -679,7 +679,7 @@ func TestDriveMemoryUpdateCheckoutStepIDsAreUnique(t *testing.T) {
 }
 
 func TestDriveMemoryInputsRoundTrip(t *testing.T) {
-	drives := []DriveMemoryEntry{{ID: "notes", DriveName: "a: b #2", DiskSize: "1.10", AllowedExtensions: []string{"a'b"}}}
+	drives := []DriveMemoryEntry{{ID: "notes", DriveName: "a: b #2", DiskSize: "100", AllowedExtensions: []string{"a'b"}}}
 	setup := driveMemorySteps(drives, driveSetup{pin: getActionPin})
 	var save strings.Builder
 	commits := testMemoryUploads(&save, &WorkflowData{}, getActionPin).drive(drives, false)
@@ -690,12 +690,20 @@ func TestDriveMemoryInputsRoundTrip(t *testing.T) {
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(setup)+save.String()), &steps))
 	require.Len(t, steps, 4)
-	assert.Equal(t, "1.10", steps[0].With["disk-size"])
+	assert.Equal(t, "100", steps[0].With["disk-size"])
 	assert.Equal(t, "a'b", steps[2].Env["GH_AW_ALLOWED_EXTENSIONS"])
 	for _, step := range []int{0, 3} {
 		assert.Equal(t, "a: b #2", steps[step].With["drive-name"])
 		assert.Equal(t, driveMemoryMountPathFor("notes"), steps[step].With["path"])
 	}
+
+	setup = driveMemorySteps(drives, driveSetup{pin: getActionPin, detection: true})
+	save.Reset()
+	require.False(t, testMemoryUploads(&save, &WorkflowData{}, getActionPin).drive(drives, true))
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(setup)+save.String()), &steps))
+	require.Len(t, steps, 7)
+	assert.Equal(t, 1, steps[2].With["retention-days"])
+	assert.Equal(t, 1, steps[6].With["retention-days"])
 }
 
 func testDrivePersistence(out *strings.Builder, data *WorkflowData, pin func(string) string) bool {
