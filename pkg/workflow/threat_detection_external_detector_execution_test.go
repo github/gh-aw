@@ -45,7 +45,7 @@ func TestSameEngineDetectorTargetsUseRuntimeEnvironmentBindings(t *testing.T) {
 		require.Contains(t, run, "apiProxy")
 		require.Contains(t, run, "sessionId")
 		require.Contains(t, run, "unset GH_AW_DETECTION_TARGET_VALUE_0 GH_AW_DETECTION_TARGET_VALUE_1 GH_AW_DETECTION_TARGET_VALUE_2")
-		for i := 0; i < 3; i++ {
+		for i := range 3 {
 			require.Contains(t, run, fmt.Sprintf("--exclude-env GH_AW_DETECTION_TARGET_VALUE_%d", i))
 		}
 		return
