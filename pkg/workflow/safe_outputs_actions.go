@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -615,21 +616,27 @@ func appendSafeOutputActionInputs(steps *[]string, outputKey string, inputs map[
 // resolveAllActions fetches action.yml for all configured actions and populates
 // the computed fields (ResolvedRef, Inputs, ActionDescription) in each config.
 // This should be called once during compilation before tool generation and step generation.
-func (c *compilation) resolveAllActions(data *WorkflowData, markdownPath string) error {
+func (c *compilation) resolveAllActions(data *WorkflowData, markdownPath string) (map[string]*SafeOutputActionConfig, error) {
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Actions) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	safeOutputActionsLog.Printf("Resolving %d custom safe output action(s)", len(data.SafeOutputs.Actions))
-	for actionName, config := range data.SafeOutputs.Actions {
-		if config.ResolvedRef != "" {
+	var actions map[string]*SafeOutputActionConfig
+	for actionName, original := range data.SafeOutputs.Actions {
+		if original.ResolvedRef != "" {
 			// Already resolved (e.g., called multiple times)
 			continue
 		}
-		if err := c.fetchAndParseActionYAML(actionName, config, markdownPath, data); err != nil {
-			return err
+		if actions == nil {
+			actions = maps.Clone(data.SafeOutputs.Actions)
+		}
+		config := *original
+		actions[actionName] = &config
+		if err := c.fetchAndParseActionYAML(actionName, &config, markdownPath, data); err != nil {
+			return nil, err
 		}
 		safeOutputActionsLog.Printf("Resolved action %q: ref=%q, inputs=%d", actionName, config.ResolvedRef, len(config.Inputs))
 	}
-	return nil
+	return actions, nil
 }

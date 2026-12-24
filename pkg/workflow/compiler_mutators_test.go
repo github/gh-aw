@@ -273,13 +273,13 @@ Body
 	pluginData := &WorkflowData{
 		Plugins: testPlugins("octo-org/canceled-plugin@v1"),
 	}
-	err = c.standaloneSteps().resolveFrontmatterPluginRefs(pluginData)
+	_, err = c.standaloneSteps().resolveFrontmatterPluginRefs(pluginData.Plugins, ResolveEngineID(pluginData))
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
 	skillData := &WorkflowData{Skills: testSkills("octo-org/canceled-skill@v1")}
 	stderr := withCapturedStderr(t, func() {
-		c.standaloneSteps().resolveFrontmatterSkillRefs(skillData, "canceled.md")
+		c.standaloneSteps().resolveFrontmatterSkillRefs(skillData.Skills, "canceled.md")
 	})
 	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Skills.References[0].Skill)
 	assert.Contains(t, stderr, context.Canceled.Error())

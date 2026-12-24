@@ -1797,7 +1797,7 @@ func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 				}},
 			},
 		}
-		step := strings.Join(buildPushRepoMemoryDownloadSteps(c.standaloneSteps().references().generated, data.EffectiveTools().Memory.Repo.Memories, "", false), "\n")
+		step := renderedSharedSteps(buildPushRepoMemoryDownloadSteps(c.standaloneSteps().references().generated, data.EffectiveTools().Memory.Repo.Memories, "", false))
 		if !strings.Contains(step, "actions/download-artifact@a9bc5e6ef2cb54c177f32aa5726adaa15e7e2d59 # v3.1.0") {
 			t.Fatalf("expected GHES download-artifact pin in repo-memory step, got:\n%s", step)
 		}

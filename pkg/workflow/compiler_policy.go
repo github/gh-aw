@@ -2,6 +2,8 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -20,9 +22,32 @@ func actionModeOverride(features map[string]any) ActionMode {
 	return ActionMode(value)
 }
 
+type pinnedReferences struct {
+	skills  skills.Config
+	plugins plugins.Config
+}
+
+type workflowBindings struct {
+	queue   *workqueueslice.Resolved
+	refs    *pinnedReferences
+	actions map[string]*SafeOutputActionConfig
+}
+
 // Bind into the supplied workflow. Compilation passes a private copy; init
 // keeps the prepared workflow for maintenance generation.
-func bindWorkflow(data *WorkflowData, queue workqueueslice.Resolved) {
+func bindWorkflow(data *WorkflowData, bindings workflowBindings) {
+	if refs := bindings.refs; refs != nil {
+		data.Skills, data.Plugins = refs.skills, refs.plugins
+	}
+	if bindings.actions != nil {
+		outputs := *data.SafeOutputs
+		outputs.Actions = bindings.actions
+		data.SafeOutputs = &outputs
+	}
+	if bindings.queue == nil {
+		return
+	}
+	queue := *bindings.queue
 	tools := *data.EffectiveTools()
 	tools.WorkQueue = queue
 	data.Tools = &tools
