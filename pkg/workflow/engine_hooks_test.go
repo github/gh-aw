@@ -12,7 +12,7 @@ import (
 
 func TestExternalLSPInstallSteps(t *testing.T) {
 	manager := workflow.NewLSPManager(map[string]workflow.LSPServerConfig{"yaml": {}})
-	var steps []workflow.GitHubActionStep = manager.GenerateInstallSteps(nil)
+	steps := manager.GenerateInstallSteps(nil)
 	require.Len(t, steps, 1)
 	install := strings.Join(steps[0], "\n")
 	require.Contains(t, install, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`)
