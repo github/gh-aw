@@ -151,8 +151,11 @@ func (c *compilation) addActivationCheckoutAndBaseRestoreStep(ctx *activationJob
 	// Symlink targets may be anywhere in the trusted repository, including outside
 	// sparse checkout paths. Fetch them during checkout, before credentials are removed.
 	checkoutSteps := c.generateCheckoutGitHubFolderForActivation(ctx.inputs.engineRegistry, data, saveBase)
+	if len(checkoutSteps) == 0 {
+		return
+	}
 	ctx.addGenerated(checkoutSteps...)
-	if len(checkoutSteps) > 0 && saveBase {
+	if saveBase {
 		compilerActivationJobLog.Print("Adding step to save agent config folders for base branch restoration")
 		folders, files := resolveAgentManifestPaths(ctx.inputs.engineRegistry, data)
 		ctx.addGenerated(generateSaveBaseGitHubFoldersStep(

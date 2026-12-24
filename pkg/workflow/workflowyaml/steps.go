@@ -79,7 +79,6 @@ func ScatterSeed(identifier, repoSlug string, actionMode actionrefs.ActionMode) 
 	}
 	return identifier
 }
-
 func NotForkCondition() conditions.ConditionNode {
 	return &conditions.NotNode{
 		Child: conditions.BuildPropertyAccess("github.event.repository.fork"),

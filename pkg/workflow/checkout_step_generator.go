@@ -491,7 +491,7 @@ func (cm *CheckoutManager) defaultCheckoutSteps(trialMode bool, trialLogicalRepo
 	return steps
 }
 
-// generateCheckoutStepLines generates YAML step lines for a single non-default checkout.
+// generateCheckoutStepLines builds the ordered steps for a single non-default checkout.
 // The index parameter identifies the checkout's position in the ordered list, used to
 // reference the correct app token minting step when app authentication is configured.
 // When keepCredentialsForPush is true (safe_outputs job), credentials are retained

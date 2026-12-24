@@ -4,18 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
-// generateInitialAndCheckoutSteps emits the OTLP mask step, pre-steps, all checkout steps
-// (default workspace checkout, dev-mode CLI build, additional checkouts), repository import
-// checkouts, legacy agent import checkout, and the merge-.github-folder step.
-// It returns the CheckoutManager (needed later for token invalidation and dev-mode restore)
-// and a flag indicating whether the default workspace checkout was emitted.
 // generateOTLPTelemetrySteps emits the OTLP masking and validation steps that must run
 // before any other work in the agent job.
 //
