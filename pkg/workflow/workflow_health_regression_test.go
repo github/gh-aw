@@ -34,7 +34,7 @@ func TestGeminiShellLiteralEngineEnvironment(t *testing.T) {
 	var parsed []struct {
 		Env map[string]string `yaml:"env"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(step, "\n")), &parsed))
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedStep(step)), &parsed))
 	require.Len(t, parsed, 1)
 	var config struct {
 		Security struct {

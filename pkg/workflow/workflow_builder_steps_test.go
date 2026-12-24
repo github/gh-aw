@@ -27,9 +27,11 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	frontmatter := map[string]any{
 		"pre-steps": []any{map[string]any{"uses": "unknown-org/source-action@v1"}},
 	}
-	require.NoError(t, c.processAndMergePreSteps(stepBuildContext(frontmatter, source, nil)))
-	require.Len(t, source.Document.UnresolvedActions, 1)
-	assert.Equal(t, "unknown-org/source-action", source.Document.UnresolvedActions[0].Repo)
+	_, err = c.mergeAgentSection(stepBuildContext(frontmatter, source, nil), "pre-steps")
+	require.NoError(t, err)
+	require.Empty(t, source.Document.UnresolvedActions)
+	require.Len(t, c.sourceFailures, 1)
+	assert.Equal(t, "unknown-org/source-action", c.sourceFailures[0].Repo)
 	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
 }
 
@@ -38,9 +40,10 @@ func TestProcessAndMergeMainTerminalLiteral(t *testing.T) {
 	input := map[string]any{"run": script}
 	data := &WorkflowData{}
 	ctx := stepBuildContext(map[string]any{"steps": []any{input, input}}, data, &parser.ImportsResult{})
-	require.NoError(t, NewCompiler().processAndMergeSteps(ctx))
-	require.Equal(t, script, data.Steps[0]["run"])
-	require.Equal(t, "# setup\nnode --version", data.Steps[1]["run"])
+	steps, err := NewCompiler().mergeAgentSection(ctx, "steps")
+	require.NoError(t, err)
+	require.Equal(t, script, steps[0]["run"])
+	require.Equal(t, "# setup\nnode --version", steps[1]["run"])
 	require.Equal(t, script, input["run"])
 }
 
@@ -52,11 +55,13 @@ func TestProcessAndMergeAgentSectionSource(t *testing.T) {
 	data := &WorkflowData{}
 	ctx := stepBuildContext(nil, data, imports)
 	c := NewCompiler()
-	require.NoError(t, c.processAndMergeSteps(ctx))
-	require.NotNil(t, data.Steps)
-	require.Empty(t, data.Steps)
-	require.Len(t, data.AgentStepSections(), 1)
-	err := c.processAndMergePostSteps(ctx)
+	steps, err := c.mergeAgentSection(ctx, "steps")
+	require.NoError(t, err)
+	require.NotNil(t, steps)
+	require.Empty(t, steps)
+	result, err := c.resolveAgentSteps(ctx)
+	require.Nil(t, result)
+	require.Nil(t, data.Steps)
 	require.ErrorContains(t, err, "broken.md")
 	require.ErrorContains(t, err, "post-steps")
 	require.Nil(t, data.PostSteps)
@@ -66,7 +71,7 @@ func TestProcessAndMergeAgentSectionSource(t *testing.T) {
 func TestProcessAndMergePreStepSections(t *testing.T) {
 	for _, section := range []string{"pre-steps", "pre-agent-steps"} {
 		t.Run(section, func(t *testing.T) {
-			process := func(frontmatter map[string]any, data *WorkflowData, imported any) error {
+			process := func(frontmatter map[string]any, data *WorkflowData, imported any) (stepList, error) {
 				compiler := NewCompiler()
 				importedFM := map[string]any{
 					"pre-steps":       []any{map[string]any{"run": "echo wrong import"}},
@@ -83,16 +88,7 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 					},
 				}
 				ctx := stepBuildContext(frontmatter, data, imports)
-				if section == "pre-steps" {
-					return compiler.processAndMergePreSteps(ctx)
-				}
-				return compiler.processAndMergePreAgentSteps(ctx)
-			}
-			output := func(data *WorkflowData) stepList {
-				if section == "pre-steps" {
-					return data.PreSteps
-				}
-				return data.PreAgentSteps
+				return compiler.mergeAgentSection(ctx, section)
 			}
 			t.Run("merge and pin both sources", func(t *testing.T) {
 				data := &WorkflowData{}
@@ -111,8 +107,9 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 						map[string]any{"id": "script", "run": "echo first\necho second\n", "shell": "bash"},
 					},
 				}
-				require.NoError(t, process(frontmatter, data, []any{map[string]any{"id": "imported", "uses": action}}))
-				result := testSection(t, section, output(data))
+				merged, err := process(frontmatter, data, []any{map[string]any{"id": "imported", "uses": action}})
+				require.NoError(t, err)
+				result := testSection(t, section, merged)
 				pin, err := getActionPinWithData("actions/checkout", latest.Version, data)
 				require.NoError(t, err)
 				require.Regexp(t, `^actions/checkout@[0-9a-f]{40} # `, pin)
@@ -155,16 +152,17 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 					if tc.main != nil {
 						frontmatter[section] = tc.main
 					}
-					require.NoError(t, process(frontmatter, data, tc.imported))
+					merged, err := process(frontmatter, data, tc.imported)
+					require.NoError(t, err)
 					if tc.want == "" {
 						if tc.main == nil {
-							assert.Nil(t, output(data))
+							assert.Nil(t, merged)
 						} else {
-							assert.NotNil(t, output(data))
-							assert.Empty(t, output(data))
+							assert.NotNil(t, merged)
+							assert.Empty(t, merged)
 						}
 					} else {
-						assert.Equal(t, fmt.Sprintf("%s:\n- run: %s\n", section, tc.want), testSection(t, section, output(data)))
+						assert.Equal(t, fmt.Sprintf("%s:\n- run: %s\n", section, tc.want), testSection(t, section, merged))
 					}
 				})
 			}
@@ -195,20 +193,14 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					data := &WorkflowData{}
-					sentinel := stepList{{"run": "unchanged"}}
-					if section == "pre-steps" {
-						data.PreSteps = sentinel
-					} else {
-						data.PreAgentSteps = sentinel
-					}
-					err := process(map[string]any{section: tc.main}, data, tc.imported)
+					merged, err := process(map[string]any{section: tc.main}, data, tc.imported)
 					require.Error(t, err)
 					if tc.exact {
 						require.EqualError(t, err, tc.wantErr)
 					} else {
 						require.ErrorContains(t, err, tc.wantErr)
 					}
-					assert.Equal(t, sentinel, output(data))
+					assert.Nil(t, merged)
 					if tc.imported != nil {
 						require.ErrorContains(t, err, "shared.md")
 					}
@@ -236,15 +228,18 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 	}
 	c := NewCompiler()
 	ctx := stepBuildContext(nil, data, imports)
-	require.NoError(t, c.processAndMergeSteps(ctx))
-	require.True(t, ctx.sandboxedSteps.sections["steps"])
+	result, err := c.resolveAgentSteps(ctx)
+	require.NoError(t, err)
+	data = assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: result, triggers: &triggerResult{summary: data.Triggers}, defaults: &resolvedDefaults{tools: data.Tools, outputs: data.SafeOutputs}})
 	other := stepBuildContext(nil, &WorkflowData{}, imports)
-	require.NoError(t, c.processAndMergeSteps(other))
-	require.Equal(t, data.Steps, other.workflowData.Steps)
+	again, err := c.resolveAgentSteps(other)
+	require.NoError(t, err)
+	require.Equal(t, data.Steps, again.steps)
 	require.Len(t, data.Steps, 1)
 	assert.Equal(t, sandboxedRunStepShell(), data.Steps[0]["shell"])
 	assert.NotContains(t, data.Steps[0], "network")
-	assert.Equal(t, "steps", ctx.sandboxedSteps.firstSandboxedSection())
+	assert.Equal(t, "steps", data.SandboxedInstallSection)
+	assert.Equal(t, 1, data.SandboxedAgentStepCount)
 }
 
 func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
@@ -263,7 +258,7 @@ func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
 			},
 		},
 	}
-	err := NewCompiler().processAndMergePreAgentSteps(stepBuildContext(nil, data, imports))
+	_, err := NewCompiler().resolveAgentSteps(stepBuildContext(nil, data, imports))
 	require.ErrorContains(t, err, "engine detector prerequisites pre-agent-steps")
 	require.ErrorContains(t, err, "would run without AWF")
 }
@@ -339,10 +334,9 @@ post-steps:
 	compiler := NewCompiler()
 	data := &WorkflowData{}
 	ctx := stepBuildContext(frontmatter, data, importsResult)
-	require.NoError(t, compiler.processAndMergePreSteps(ctx))
-	require.NoError(t, compiler.processAndMergeSteps(ctx))
-	require.NoError(t, compiler.processAndMergePreAgentSteps(ctx))
-	require.NoError(t, compiler.processAndMergePostSteps(ctx))
+	result, err := compiler.resolveAgentSteps(ctx)
+	require.NoError(t, err)
+	data = assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: result, triggers: &triggerResult{summary: data.Triggers}, defaults: &resolvedDefaults{tools: data.Tools, outputs: data.SafeOutputs}})
 
 	stepNames := func(steps stepList) []string {
 		names := make([]string, 0, len(steps))
@@ -392,7 +386,9 @@ steps:
 	require.NoError(t, err)
 
 	data := &WorkflowData{}
-	require.NoError(t, NewCompiler().processAndMergeSteps(stepBuildContext(frontmatter, data, importsResult)))
+	result, err := NewCompiler().resolveAgentSteps(stepBuildContext(frontmatter, data, importsResult))
+	require.NoError(t, err)
+	data = assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: result, triggers: &triggerResult{summary: data.Triggers}, defaults: &resolvedDefaults{tools: data.Tools, outputs: data.SafeOutputs}})
 
 	require.Len(t, data.Steps, 1)
 	assert.Equal(t, "Gated step", data.Steps[0]["name"])

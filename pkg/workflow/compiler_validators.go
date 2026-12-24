@@ -42,16 +42,15 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	// to provide a specific, actionable error/warning message.
 	// In strict mode this returns an error that stops further validation.
 	// In non-strict mode it emits a warning and continues.
-	expressionData := *workflowData
-	expressionData.Prompt.MarkdownContent += "\n" + workflowData.Prompt.PromptMarkdown
-	if err := c.validateSecretsSerializationExpressions(&expressionData); err != nil {
+	markdown := workflowData.Prompt.MarkdownContent + "\n" + workflowData.Prompt.PromptMarkdown
+	if err := c.validateSecretsSerializationExpressions(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
 	// Validate expression safety - check that all GitHub Actions expressions are in the allowed list.
 	// In non-strict mode, ${{ toJSON(secrets) }} occurrences were already warned about above;
 	// neutralize them so the allowlist does not re-surface them as errors.
-	markdownForAllowlist := removeXMLComments(expressionData.Prompt.MarkdownContent)
+	markdownForAllowlist := removeXMLComments(markdown)
 	if !c.settings.workflowStrict(workflowData) {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
@@ -200,13 +199,12 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 		}
 	}
 
-	value, _ := features["action-mode"].(string)
-	if value == "" {
+	mode := actionModeOverride(features)
+	if mode == "" {
 		return "", nil
 	}
-	mode := ActionMode(value)
 	if !mode.IsValid() {
-		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", value), nil)
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", mode), nil)
 	}
 	workflowLog.Printf("Overriding action mode from feature flag: %s", mode)
 	return mode, nil
@@ -261,20 +259,19 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 		err := errors.New("safe-output authorization requires id-token: write; remove safe-outputs.id-token: none")
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	runtimeData := c.applyCompileTimeSamplesPolicy(workflowData)
-	if err := engines.validateBundledDetectionEngine(runtimeData); err != nil {
+	if err := engines.validateBundledDetectionEngine(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateEngineCooldown(workflowData.Engine); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	c.warnLegacyBehaviorInstallationCooldown(engines.selectedDefinition(workflowData), markdownPath)
-	if runtimeData.SafeOutputs != nil && runtimeData.SafeOutputs.ThreatDetection != nil {
-		if err := validateEngineCooldown(runtimeData.SafeOutputs.ThreatDetection.EngineConfig); err != nil {
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+		if err := validateEngineCooldown(workflowData.SafeOutputs.ThreatDetection.EngineConfig); err != nil {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection: "+err.Error(), err)
 		}
 	}
-	if cfg := runtimeData.SafeOutputs; cfg != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
+	if cfg := workflowData.SafeOutputs; cfg != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
 		if cfg.CreateIssueArtifact != nil {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
 		}
@@ -284,10 +281,10 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 		}
 	}
 	workflowLog.Printf("Validating release checksum pins")
-	if err := engines.validateReleaseIntegrityPins(runtimeData); err != nil {
+	if err := engines.validateReleaseIntegrityPins(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.settings.validateEngineReleaseCooldowns(engines, runtimeData, markdownPath); err != nil {
+	if err := c.settings.validateEngineReleaseCooldowns(engines, workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateExperimentalSubagentModels(workflowData); err != nil {
@@ -313,14 +310,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath); err != nil {
 		return err
 	}
-	c.resolveFrontmatterSkillRefs(workflowData, markdownPath)
-	if err := engines.validateResolvedPlugins(workflowData); err != nil {
-		return err
-	}
-	if err := c.resolveFrontmatterPluginRefs(workflowData); err != nil {
-		return err
-	}
-	if err := c.validateThreatDetectionSandboxRequirement(runtimeData, markdownPath); err != nil {
+	if err := c.validateThreatDetectionSandboxRequirement(workflowData, markdownPath); err != nil {
 		return err
 	}
 	if err := c.validateGitHubToolsAndPermissions(workflowData, markdownPath, workflowPermissions); err != nil {
@@ -384,7 +374,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
 		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData) }},
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
-		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, c.applyCompileTimeSamplesPolicy(workflowData)) }},
+		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, workflowData) }},
 		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
 		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},
 		{logMessage: "Validating default AI credits pricing values", validateFn: func() error { return validateDefaultAiCreditsPricing(workflowData) }},
@@ -401,12 +391,13 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", err.Error()))
 	}
 	workflowLog.Printf("Validating BYOK provider host firewall coverage")
-	if err := c.validateBYOKProviderHostAllowlist(engines, c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
+	if err := c.validateBYOKProviderHostAllowlist(engines, workflowData, markdownPath); err != nil {
 		return err
 	}
-	workflowLog.Printf("Validating cross-repo checkout paths")
-	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.Checkout.Entries, markdownPath)
-	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
+	for _, warning := range c.compileState.checkoutPathWarnings {
+		c.settings.emitCountedWarning(warning)
+	}
+	c.settings.warnCheckoutRefWithSteps(workflowData, markdownPath, c.shouldAddCheckoutStep(workflowData))
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
 	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Checkout.Entries)
@@ -526,7 +517,7 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 				"See: https://gh.io/gh-aw/reference/concurrency for details."))
 	}
 	c.emitSandboxRuntimeWarnings(workflowData, markdownPath)
-	c.warnClaudeCopilotDetectionSettingsOverride(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
+	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
 	c.emitContextWindowSupportWarning(engines, workflowData)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {
@@ -807,11 +798,17 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateDatabricksOIDC(workflowData); err != nil {
 		return err
 	}
+	if err := validateClaudeAzureOIDC(workflowData, "engine"); err != nil {
+		return err
+	}
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := engines.getThreatDetectionEngineID(workflowData)
 		detectionData := c.detectorAuthRun(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
+			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
+		}
+		if err := validateClaudeAzureOIDC(detectionData, "safe-outputs.threat-detection.engine"); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -1094,6 +1091,113 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 		return fmt.Errorf("engine.auth with provider=azure requires the following fields: %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
+	data := engineSettings(input)
+	if data == nil || data.EngineConfig() == nil {
+		return nil
+	}
+	config := data.EngineConfig()
+	auth := config.Auth
+	if config.ID != "claude" || auth == nil || auth.Type != "github-oidc" || auth.Provider != "azure" {
+		return nil
+	}
+	if !runFirewallEnabled(data) {
+		return nil
+	}
+	if NewClaudeEngine().ResolveLLMProvider(data) != LLMProviderAnthropic {
+		if !slices.Contains(fallbackModelProviders(input), LLMProviderAnthropic) {
+			return nil
+		}
+	}
+
+	var missing []string
+	if auth.AzureTenantID == "" {
+		missing = append(missing, "azure-tenant-id")
+	}
+	if auth.AzureClientID == "" {
+		missing = append(missing, "azure-client-id")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s.auth with provider=azure requires the following fields: %s", engineConfigPath, strings.Join(missing, ", "))
+	}
+	expectedAuthEnv := []struct {
+		key   string
+		value string
+	}{
+		{"AWF_AUTH_TYPE", auth.Type},
+		{"AWF_AUTH_PROVIDER", auth.Provider},
+		{"AWF_AUTH_AZURE_TENANT_ID", auth.AzureTenantID},
+		{"AWF_AUTH_AZURE_CLIENT_ID", auth.AzureClientID},
+	}
+	for _, entry := range expectedAuthEnv {
+		if value, ok := config.Env[entry.key]; ok && value != entry.value {
+			return fmt.Errorf("%s.env.%s must match %s.auth", engineConfigPath, entry.key, engineConfigPath)
+		}
+	}
+
+	if agent := getAgentConfig(data); agent != nil {
+		for _, key := range []string{
+			"AWF_AUTH_TYPE", "AWF_AUTH_PROVIDER", "AWF_AUTH_AZURE_TENANT_ID",
+			"AWF_AUTH_AZURE_CLIENT_ID", "AWF_AUTH_AZURE_SCOPE", "AWF_AUTH_AZURE_CLOUD",
+			"ANTHROPIC_BASE_URL", "OPENAI_BASE_URL",
+		} {
+			if _, ok := agent.Env[key]; ok {
+				return fmt.Errorf("sandbox.agent.env.%s cannot override Claude Azure OIDC configuration; use engine.env", key)
+			}
+		}
+	}
+
+	if err := validateClaudeAzureOIDCTargets(engineConfigPath, config.Env["ANTHROPIC_BASE_URL"], config.Env["OPENAI_BASE_URL"]); err != nil {
+		return err
+	}
+	for _, arg := range customAWFArgs(data) {
+		name, _, _ := strings.Cut(arg, "=")
+		switch name {
+		case "--config", "--anthropic-api-target", "--anthropic-api-base-path", "--openai-api-target":
+			return fmt.Errorf("%s cannot be used with Claude Azure OIDC; configure API targets through engine.env", name)
+		}
+	}
+
+	return validateAWFFeatureVersion(input, engineConfigPath+".auth", "Claude Azure OIDC", string(constants.AWFClaudeAzureOIDCMinVersion))
+}
+
+func validateClaudeAzureOIDCTargets(engineConfigPath, anthropicBaseURL, openaiBaseURL string) error {
+	anthropicBaseURLPath := engineConfigPath + ".env.ANTHROPIC_BASE_URL"
+	openaiBaseURLPath := engineConfigPath + ".env.OPENAI_BASE_URL"
+	anthropicTarget, err := validateLiteralHTTPSAPITarget(anthropicBaseURLPath, anthropicBaseURL)
+	if err != nil {
+		return err
+	}
+	if strings.EqualFold(strings.TrimSuffix(anthropicTarget.Hostname(), "."), "api.anthropic.com") {
+		return fmt.Errorf("%s must point to an Entra-protected gateway, not api.anthropic.com", anthropicBaseURLPath)
+	}
+	if openaiBaseURL == "" {
+		return nil
+	}
+	openaiTarget, err := validateLiteralHTTPSAPITarget(openaiBaseURLPath, openaiBaseURL)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(anthropicTarget.Hostname(), openaiTarget.Hostname()) || httpsPort(anthropicTarget) != httpsPort(openaiTarget) {
+		return fmt.Errorf("%s must use the same HTTPS origin as %s for Claude Azure OIDC", openaiBaseURLPath, anthropicBaseURLPath)
+	}
+	return nil
+}
+
+func validateLiteralHTTPSAPITarget(field, value string) (*url.URL, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, fmt.Errorf("%s is required and must be a literal HTTPS gateway URL for Claude Azure OIDC", field)
+	}
+	if strings.Contains(value, "${{") || strings.ContainsAny(value, "`\\\r\n") {
+		return nil, fmt.Errorf("%s must be a literal HTTPS URL; expressions are not supported for Claude Azure OIDC", field)
+	}
+	target, err := parseDatabricksHTTPSURL(value)
+	if err != nil || target.RawQuery != "" || target.ForceQuery || target.Fragment != "" || strings.Contains(value, "#") {
+		return nil, fmt.Errorf("%s must be a literal HTTPS URL without credentials, query, or fragment", field)
+	}
+	return target, nil
 }
 
 // emitSamplesCoverageWarnings warns when samples replay is active but one or

@@ -35,7 +35,7 @@ func backoffWorkerData(cfg workqueueslice.Config, sources ...scheduleSource) *Wo
 
 func TestWorkQueueBackoffCompilesScheduleLadder(t *testing.T) {
 	data := backoffWorkerData(workqueueslice.Config{BackoffSize: 2, HasBackoffSize: true, BackoffStep: 1, HasBackoffStep: true}, scheduleSource{FuzzyCron: "FUZZY:DAILY * * *", Seed: "s"})
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	require.NotNil(t, data.EffectiveTools().WorkQueue.Backoff)
 	assert.Equal(t, 2, data.EffectiveTools().WorkQueue.Backoff.Size)
 	assert.Equal(t, 1, data.EffectiveTools().WorkQueue.Backoff.Step)
@@ -55,7 +55,7 @@ func TestWorkQueueBackoffOmitsUnsetStep(t *testing.T) {
 		},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	require.NotNil(t, data.EffectiveTools().WorkQueue.Backoff)
 	assert.Zero(t, data.EffectiveTools().WorkQueue.Backoff.Step)
 	assert.NotContains(t, data.EffectiveTools().WorkQueue.Backoff.Env, "step")
@@ -86,7 +86,7 @@ func TestWorkQueueBackoffErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.EqualError(t, validateWorkQueueConfiguration(tt.data), tt.want)
+			require.EqualError(t, prepareWorkQueueConfiguration(tt.data), tt.want)
 			assert.Nil(t, tt.data.EffectiveTools().WorkQueue.Backoff)
 		})
 	}

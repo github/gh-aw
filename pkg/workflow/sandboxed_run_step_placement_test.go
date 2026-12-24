@@ -192,18 +192,16 @@ func TestUnsupportedSandboxedRunStepsSecretMaskingSlice(t *testing.T) {
 				step = map[string]any{"parallel": []any{step}}
 			}
 			t.Run(fmt.Sprintf("main/%s/nested=%t", field, nested), func(t *testing.T) {
-				err := NewCompiler().resolveSecretMasking(
+				_, err := resolveSecretMasking(
 					map[string]any{"secret-masking": map[string]any{"steps": []any{step}}},
-					&WorkflowData{},
 					nil,
 				)
 				require.ErrorContains(t, err, "secret-masking.steps[0]")
 				require.ErrorContains(t, err, "would run without AWF")
 			})
 			t.Run(fmt.Sprintf("import/%s/nested=%t", field, nested), func(t *testing.T) {
-				err := NewCompiler().resolveSecretMasking(
+				_, err := resolveSecretMasking(
 					nil,
-					&WorkflowData{},
 					&parser.ImportsResult{
 						Frontmatters: []parser.ImportedFrontmatter{
 							{
@@ -218,11 +216,11 @@ func TestUnsupportedSandboxedRunStepsSecretMaskingSlice(t *testing.T) {
 			})
 		}
 	}
-	require.NoError(t, NewCompiler().resolveSecretMasking(
+	_, err := resolveSecretMasking(
 		map[string]any{"secret-masking": map[string]any{"steps": []any{map[string]any{"run": "echo hi"}}}},
-		&WorkflowData{},
 		nil,
-	))
+	)
+	require.NoError(t, err)
 }
 
 func TestUnsupportedSandboxedRunStepsCompileWithoutSchema(t *testing.T) {

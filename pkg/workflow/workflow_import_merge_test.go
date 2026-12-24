@@ -569,7 +569,6 @@ func TestMergeJobsFromImports_MultipleImportsPreserveOrder(t *testing.T) {
 func TestProcessAndMergeServices_CrossFormatAndDuplicateHandling(t *testing.T) {
 	t.Run("merges non-conflicting Markdown and YAML services with main precedence", func(t *testing.T) {
 		compiler := NewCompiler()
-		workflowData := &WorkflowData{}
 		frontmatter := map[string]any{
 			"services": map[string]any{
 				"main_only": map[string]any{"image": "nginx:1.27"},
@@ -600,19 +599,18 @@ func TestProcessAndMergeServices_CrossFormatAndDuplicateHandling(t *testing.T) {
 			},
 		}
 
-		compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
-		require.Contains(t, workflowData.Services, "postgres:16")
-		require.Contains(t, workflowData.Services, "opensearch:2")
-		require.Contains(t, workflowData.Services, "redis:7")
-		require.NotContains(t, workflowData.Services, "redis:5")
-		require.Contains(t, workflowData.Services, "nginx:1.27")
+		services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
+		require.Contains(t, services, "postgres:16")
+		require.Contains(t, services, "opensearch:2")
+		require.Contains(t, services, "redis:7")
+		require.NotContains(t, services, "redis:5")
+		require.Contains(t, services, "nginx:1.27")
 		// Main frontmatter services map must not be mutated.
 		require.Len(t, frontmatter["services"].(map[string]any), 2)
 	})
 
 	t.Run("duplicate service ID across Markdown imports preserves legacy conflict handling", func(t *testing.T) {
 		compiler := NewCompiler()
-		workflowData := &WorkflowData{}
 		frontmatter := map[string]any{
 			"services": map[string]any{
 				"main_svc": map[string]any{"image": "nginx:1.27"},
@@ -642,16 +640,15 @@ func TestProcessAndMergeServices_CrossFormatAndDuplicateHandling(t *testing.T) {
 			},
 		}
 
-		compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
-		require.Contains(t, workflowData.Services, "nginx:1.27")
-		require.NotContains(t, workflowData.Services, "postgres:14")
-		require.NotContains(t, workflowData.Services, "postgres:16")
-		require.NotContains(t, workflowData.Services, "redis:6")
+		services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
+		require.Contains(t, services, "nginx:1.27")
+		require.NotContains(t, services, "postgres:14")
+		require.NotContains(t, services, "postgres:16")
+		require.NotContains(t, services, "redis:6")
 	})
 
 	t.Run("duplicate service ID across Markdown and YAML imports preserves legacy conflict handling", func(t *testing.T) {
 		compiler := NewCompiler()
-		workflowData := &WorkflowData{}
 		importsResult := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
 				{
@@ -675,8 +672,8 @@ func TestProcessAndMergeServices_CrossFormatAndDuplicateHandling(t *testing.T) {
 			},
 		}
 
-		compiler.processAndMergeServices(map[string]any{}, workflowData, importsResult)
-		require.Empty(t, workflowData.Services)
+		services, _ := processAndMergeServices(&compiler.report, map[string]any{}, importsResult)
+		require.Empty(t, services)
 	})
 }
 

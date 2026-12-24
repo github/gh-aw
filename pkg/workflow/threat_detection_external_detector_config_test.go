@@ -166,7 +166,7 @@ func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
 	engineID := compiler.engines.getThreatDetectionEngineID(data)
 	require.Equal(t, "codex", engineID)
 	require.NoError(t, compiler.engines.validateBundledDetectionEngine(data))
-	config := resolveExternalDetectorEngineConfig(data, engineID)
+	config := resolveExternalDetectorEngineConfig(data, engineID, "")
 	require.Equal(t, "codex", config.ID)
 	require.Equal(t, "0.105.0", config.Version)
 	require.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), "codex")
@@ -545,6 +545,22 @@ func TestBuildExternalDetectorWorkflowDataMaxAICreditsNotInheritedFromMainAgent(
 }
 
 func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *testing.T) {
+	t.Run("installed version precedes the imported default but not a detector pin", func(t *testing.T) {
+		data := &WorkflowData{
+			Engine:      &EngineConfig{ID: "opencode"},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		data.EngineDefinitions.ByID = map[string]*EngineDefinition{"opencode": {ID: "opencode", Version: "1.0.0"}}
+		engines := engineBinding{installedVersion: "2.0.0"}
+		pins := actionPinServices{installedVersion: engines.installedVersion}
+		run := engines.externalDetectorSetupData(data, "opencode", pins)
+		require.Equal(t, "2.0.0", run.EngineConfig().Version)
+		data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "opencode", Version: "3.0.0"}
+		run = engines.externalDetectorSetupData(data, "opencode", pins)
+		require.Equal(t, "3.0.0", run.EngineConfig().Version)
+		require.Empty(t, data.Engine.Version)
+	})
+
 	// Regression test: when no safe-outputs.threat-detection.engine override is configured,
 	// the external detector path must still install the same pinned engine version as the
 	// main agent job (e.g. a version declared as the default on a behavior-defined engine's
@@ -567,7 +583,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "opencode")
+		got := resolveExternalDetectorEngineConfig(data, "opencode", "")
 		if got.Version != "1.2.14" {
 			t.Errorf("expected Version to be inherited as 1.2.14, got %q", got.Version)
 		}
@@ -607,7 +623,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "codex")
+		got := resolveExternalDetectorEngineConfig(data, "codex", "")
 		if got.Version != "2.0.0" {
 			t.Errorf("expected explicit override Version 2.0.0 to win, got %q", got.Version)
 		}
@@ -631,7 +647,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "copilot")
+		got := resolveExternalDetectorEngineConfig(data, "copilot", "")
 		if got.ID != "copilot" {
 			t.Errorf("expected resolved ID copilot, got %q", got.ID)
 		}
@@ -660,7 +676,7 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 			},
 		}
 
-		got := resolveExternalDetectorEngineConfig(data, "copilot")
+		got := resolveExternalDetectorEngineConfig(data, "copilot", "")
 		if got.ID != "copilot" {
 			t.Errorf("expected ID copilot, got %q", got.ID)
 		}

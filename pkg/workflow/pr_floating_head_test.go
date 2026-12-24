@@ -46,6 +46,10 @@ func TestPRCheckoutFloatingHeadEnvironment(t *testing.T) {
 				assert.Equal(t, tc.enabled, strings.Contains(output.String(), `GH_AW_PULL_REQUEST_FLOATING_HEAD: "true"`))
 				assert.LessOrEqual(t, strings.Count(output.String(), "GH_AW_PULL_REQUEST_FLOATING_HEAD"), 1)
 			}
+			data := &WorkflowData{Checkout: checkout.Resolved{Entries: tc.configs}}
+			env := NewCompiler().standaloneSteps().buildJobLevelSafeOutputEnvVars(data, "test-workflow")
+			_, exists := env["GH_AW_PULL_REQUEST_FLOATING_HEAD"]
+			assert.Equal(t, tc.enabled, exists)
 		})
 	}
 }

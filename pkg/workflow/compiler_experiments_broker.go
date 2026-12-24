@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -85,14 +86,9 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 		needs = append(needs, string(constants.GradersJobName))
 	}
 	// runner.temp is available in step contexts, not the job environment.
-	stepEnv := []string{
-		"          HOME: ${{ runner.temp }}\n",
-		"          TMPDIR: ${{ runner.temp }}\n",
-		"          TMP: ${{ runner.temp }}\n",
-		"          TEMP: ${{ runner.temp }}\n",
-	}
-	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", stepEnv)
-	setup.steps = buildReportExperimentsSteps(c.references().generated, data, setup.steps, stepEnv)
+	keys := []string{"HOME", "TMPDIR", "TMP", "TEMP"}
+	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", keys)
+	setup = buildReportExperimentsSteps(c.references().generated, data, setup, keys)
 	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, env))
 }
 
@@ -107,34 +103,41 @@ func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string,
 		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
-		steps:                     jobsteps.LegacyText(setup.steps, nil),
+		steps:                     jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:                     setup.requirements,
 		experimentsBrokerReporter: true,
 	}
 }
 
-func buildReportExperimentsSteps(refs actionrefs.References, data *WorkflowData, steps, env []string) []string {
-	steps = append(steps, initializeBrokerExperimentStateStep(env),
+func buildReportExperimentsSteps(refs actionrefs.References, data *WorkflowData, setup setupResult, keys []string) setupResult {
+	var env []string
+	var downloadEnv actions.StepOptions
+	for _, key := range keys {
+		env = append(env, "          "+key+": ${{ runner.temp }}\n")
+		downloadEnv.SetEnv(key, actions.Literal("${{ runner.temp }}"))
+	}
+	steps := append(setup.steps, initializeBrokerExperimentStateStep(env),
 		"      - name: Initialize experiment usage files\n",
 	)
 	steps = appendStepEnv(steps, env)
 	steps = append(steps,
 		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
 	)
-	steps = append(steps, buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
+	downloads := buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
 		ArtifactName:    experimentArtifactDownloadName(data),
 		DownloadPath:    experimentsCacheDir,
 		StepName:        "Download experiment assignments",
 		ContinueOnError: new(false),
-	}, refs.StrictPin, env)...)
-	steps = append(steps, buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
+	}, refs.StrictPin, downloadEnv)
+	downloads = append(downloads, buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
 		ArtifactName:    artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download experiment usage results",
 		ContinueOnError: new(false),
-	}, refs.StrictPin, env)...)
-	steps = append(steps, buildReportExperimentsScriptStep(refs, data, env)...)
-	return steps
+	}, refs.StrictPin, downloadEnv)...)
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), downloads...))
+	setup.steps = append(steps, buildReportExperimentsScriptStep(refs, data, env)...)
+	return setup
 }
 
 func buildReportExperimentsScriptStep(refs actionrefs.References, data *WorkflowData, env []string) []string {

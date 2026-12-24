@@ -378,7 +378,7 @@ func TestCheckoutActionsFolderDevModeHasRepository(t *testing.T) {
 // git commands (e.g. fatal: --local can only be used inside a git repository).
 func TestRestoreActionsSetupStepHasCleanFalse(t *testing.T) {
 	compiler := NewCompiler(WithVersion("v1.0.0"))
-	step := compiler.standaloneSteps().generateRestoreActionsSetupStep()
+	step := renderedSharedStep(compiler.standaloneSteps().generateRestoreActionsSetupStep())
 	if !strings.Contains(step, "clean: false") {
 		t.Error("Restore actions folder step should include 'clean: false' to avoid workspace cleanup removing .git")
 	}

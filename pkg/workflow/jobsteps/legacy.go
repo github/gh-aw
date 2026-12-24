@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
 )
@@ -25,6 +26,7 @@ type legacyStep struct {
 	fields         []field
 	diagnosticName string
 	fragmentCount  int
+	leadingLines   int
 	node           ast.Node
 }
 
@@ -57,7 +59,8 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	if meta == nil {
 		meta = &Legacy{}
 	}
-	list := List{slots: slices.Clone(meta.Slots)}
+	var list List
+	slots := slices.Clone(meta.Slots)
 	source := strings.Join(fragments, "")
 	doc, err := parser.ParseBytes([]byte(source), 0)
 	if err != nil {
@@ -83,23 +86,36 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		starts[i] = lines[entry.GetToken().Position.Line-1]
 	}
 	starts[len(nodes)] = len(source)
+	// Keep checkout and diagnostic positions on the dash even when an
+	// insertion moves leading comments with the following step.
+	begins := starts
+	if len(slots) != 0 {
+		begins = slices.Clone(starts)
+	}
 	offsets := make([]int, len(fragments)+1)
 	for i, fragment := range fragments {
 		offsets[i+1] = offsets[i] + len(fragment)
 	}
-	for i := range list.slots {
-		slot := &list.slots[i]
+	for i := range slots {
+		slot := &slots[i]
 		if slot.Before < 0 || slot.Before > len(fragments) {
 			slot.err = fmt.Errorf("invalid fragment %d", slot.Before)
 			continue
 		}
-		at := offsets[slot.Before]
+		if slot.Offset < 0 || slot.Offset > offsets[min(slot.Before+1, len(fragments))]-offsets[slot.Before] {
+			slot.err = fmt.Errorf("invalid fragment offset %d", slot.Offset)
+			continue
+		}
+		at := offsets[slot.Before] + slot.Offset
+		slot.internal = slot.Offset > 0 && at < offsets[slot.Before+1]
 		position, ok := slices.BinarySearch(starts, at)
 		switch {
 		case at == 0:
 			position = 0
 		case source[at-1] != '\n':
 			slot.err = errors.New("not at a line boundary")
+		case !ok && position < len(nodes) && leadingComments(source[at:starts[position]], sequence.Entries[position].GetToken().Position.Column):
+			begins[position] = min(begins[position], at)
 		case !ok:
 			slot.err = errors.New("not between complete steps")
 		}
@@ -114,11 +130,12 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	}
 	list.steps = make([]step, 0, len(nodes))
 	for i, node := range nodes {
-		begin := starts[i]
+		begin := begins[i]
 		if i == 0 {
 			begin = 0
 		}
-		legacy := parseFields(source, lines, node, begin, starts[i+1], tokens)
+		legacy := parseFields(source, lines, node, begin, begins[i+1], tokens)
+		legacy.leadingLines = LineBreaks(source[begin:starts[i]])
 		fields := legacy.indexFields()
 		list.steps = append(list.steps, step{legacy: legacy, fields: fields})
 	}
@@ -164,7 +181,20 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	for _, token := range tokens {
 		return List{err: fmt.Errorf("expected default token field %q in fragment %d at offset %d", token.Fallback, token.Fragment, token.Offset)}
 	}
+	list.Reserve(slots...)
 	return list
+}
+
+func leadingComments(text string, column int) bool {
+	for line := range strings.Lines(text) {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if at := strings.IndexByte(line, '#'); at < 0 || at >= column || strings.TrimSpace(line[:at]) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 func unanchor(node ast.Node) ast.Node {
@@ -275,16 +305,33 @@ func parseFields(source string, lines []int, node ast.Node, begin, end int, toke
 	return s
 }
 
-type EnvEntry struct{ Key, Value, Before string }
+type EnvEntry struct{ Key, Value, Before, LegacyValue, StepID string }
 
 func (job *List) FillEnv(slotName string, entry EnvEntry, missingStep, missingEnv error) error {
 	at := job.Position(slotName)
+	if entry.StepID != "" {
+		for i, s := range job.steps {
+			if s.legacy == nil && s.fields["id"] == entry.StepID {
+				at = i
+				break
+			}
+		}
+	}
 	if at < 0 || at >= job.Len() {
 		return missingStep
 	}
 	s := &job.steps[at]
 	if s.legacy == nil {
-		return missingEnv
+		env, _ := s.fields["env"].(map[string]any)
+		updated, err := actions.InsertStepEnv(s.typed, env, entry.Key, entry.Value, entry.Before)
+		if err != nil {
+			return fmt.Errorf("%w: %w", missingEnv, err)
+		}
+		s.typed = updated
+		return nil
+	}
+	if entry.LegacyValue != "" {
+		entry.Value = entry.LegacyValue
 	}
 	for i, f := range s.legacy.fields {
 		if f.env && (entry.Before == "" || entry.Before == f.key) {

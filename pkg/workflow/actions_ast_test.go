@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,117 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestActionsASTMixedAgentReaders(t *testing.T) {
+	const first = "      - name: Setup\n        run: echo setup\n"
+	const last = "      - name: Deploy\n        run: echo done\n"
+	const middle = "      - name: Deploy\n        id: deploy\n        uses: actions/checkout@v4\n        env:\n          KEY: ${{ secrets.DEPLOY_KEY }}\n        with:\n          token: ${{ secrets[inputs.key] }}\n"
+	input := actions.ActionStep{StepOptions: actions.StepOptions{ID: "deploy", Name: "Deploy"}, Uses: "actions/checkout@v4"}
+	input.SetEnv("KEY", actions.Secret("DEPLOY_KEY"))
+	input.SetWith("token", actions.Context("secrets[inputs.key]"))
+	result := agentResult{insertions: []agentInsertion{{name: "checkout", offset: len(first), steps: jobsteps.Generated(input, &jobsteps.GeneratedOptions{Checkout: true})}}}
+	legacy := jobsteps.LegacyText([]string{first, middle, last}, &jobsteps.Legacy{Checkouts: []jobsteps.CheckoutStart{{Fragment: 1}}})
+	require.Equal(t, legacy.Secrets(), result.secrets(first+last))
+	var capture strings.Builder
+	generateProtectedSessionCaptureEnv(&capture, &WorkflowData{}, &result)
+	require.Contains(t, capture.String(), "SECRET_DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}")
+	mixed := jobsteps.LegacyText([]string{first, last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	require.NoError(t, result.fillSteps(&mixed))
+	for _, list := range []jobsteps.List{legacy, mixed} {
+		require.Equal(t, legacy.Secrets(), list.Secrets())
+		require.ElementsMatch(t, legacy.InterpolationReferences(), list.InterpolationReferences())
+		name, a, b := list.DuplicateName()
+		require.Equal(t, "Deploy", name)
+		require.Equal(t, 1, a)
+		require.Equal(t, 2, b)
+		jm := NewJobManager()
+		require.NoError(t, jm.AddJob(&Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", steps: list}))
+		require.NoError(t, jm.resolveActions())
+		job, _ := jm.GetJob("agent")
+		var out strings.Builder
+		origins := make([]int, job.steps.Len())
+		require.NoError(t, job.steps.WriteWithOrigins(&out, origins))
+		require.Equal(t, []int{0, 3, 0}, origins)
+		require.Contains(t, out.String(), "id: deploy")
+	}
+}
+
+func TestActionsASTAgentInsertionPreservesFragmentDiagnostics(t *testing.T) {
+	const first = "      - name: Setup\n        run: echo setup\n"
+	const last = "      - name: Deploy\n        run: echo done\n"
+	input := actions.RunStep{StepOptions: actions.StepOptions{Name: "Deploy"}, Run: "echo middle"}
+	result := agentResult{insertions: []agentInsertion{{name: "middle", offset: len(first), steps: jobsteps.Generated(input, nil)}}}
+	list := jobsteps.LegacyText([]string{first + last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	require.NoError(t, result.fillSteps(&list))
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+}
+
+func TestActionsASTPendingTokenValidation(t *testing.T) {
+	const token = "${{ steps.mint.outputs.token }}"
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: token}}
+	mint := actions.ActionStep{StepOptions: actions.StepOptions{ID: "mint"}, Uses: "octo-sts/action@v1"}
+	consumer := actions.RunStep{Run: "echo ok"}
+	consumer.SetEnv("TOKEN", actions.OutputRef{Job: "build", Step: "mint", Name: "token"})
+	jm := NewJobManager()
+	job := &Job{Name: "build", Actions: &actions.Job{Steps: []actions.Step{consumer}}}
+	require.NoError(t, jm.AddJob(job))
+	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data), "has no step")
+	job.Actions.Steps = []actions.Step{consumer, mint}
+	require.ErrorContains(t, jm.validateSafeOutputStepTokenReferences(data), "after the first step")
+	job.Actions.Steps = []actions.Step{mint, consumer}
+	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data))
+	consumer.SetEnv("TOKEN", actions.OutputRef{Job: "other", Step: "mint", Name: "token"})
+	job.Actions.Steps = []actions.Step{consumer}
+	require.NoError(t, jm.validateSafeOutputStepTokenReferences(data))
+}
+
+func TestActionsASTCoincidentSlotsAndEarlyEnv(t *testing.T) {
+	input := actions.RunStep{StepOptions: actions.StepOptions{ID: "prepare"}, Run: "echo second"}
+	input.SetEnv("EXISTING", actions.Literal("existing"))
+	var list jobsteps.List
+	list.Reserve(jobsteps.Slot{Name: "first"}, jobsteps.Slot{Steps: []actions.Step{input}})
+	require.NoError(t, list.Fill("build", "first", jobsteps.Generated(actions.RunStep{Run: "echo first"}, nil)))
+	require.NoError(t, list.FillEnv("prepare", jobsteps.EnvEntry{StepID: "prepare", Key: "TIME", Value: "12"}, assert.AnError, assert.AnError))
+	require.NoError(t, list.Lower("build", nil, &actions.Workflow{}, renderGeneratedStep))
+	parts := (&Job{steps: list}).stepFragments()
+	require.Contains(t, parts[0], "echo first")
+	require.Contains(t, parts[1], `TIME: "12"`)
+	require.NotContains(t, input.Env, "TIME")
+}
+
+func TestActionsASTMixedTokenReaders(t *testing.T) {
+	const fallback = "${{ secrets.GITHUB_TOKEN }}"
+	const mint = "      - id: create-token\n        uses: actions/create-github-app-token@v3\n"
+	const consumer = "      - id: prepare\n        run: echo ok\n        env:\n          TOKEN: " + fallback + "\n          OTHER: " + fallback + "\n"
+	token := jobsteps.TokenField{Fallback: fallback, Minted: combineTokenExpressions(mintedToken, fallback)}
+	token.Offset = strings.Index(consumer, fallback)
+	legacy := jobsteps.LegacyText([]string{consumer}, &jobsteps.Legacy{Tokens: []jobsteps.TokenField{token}, Slots: []jobsteps.Slot{{Name: "prepare"}}})
+	input := actions.RunStep{StepOptions: actions.StepOptions{ID: "prepare"}, Run: "echo ok"}
+	input.SetEnv("TOKEN", actions.Literal(fallback))
+	input.SetEnv("OTHER", actions.Literal(fallback))
+	typed := jobsteps.Generated(input, &jobsteps.GeneratedOptions{Tokens: map[string]jobsteps.TokenField{"TOKEN": token}})
+	for _, structured := range []bool{false, true} {
+		var list jobsteps.List
+		if structured {
+			list.Reserve(jobsteps.Slot{Name: "mint", Steps: []actions.Step{actions.ActionStep{StepOptions: actions.StepOptions{ID: "create-token"}, Uses: "actions/create-github-app-token@v3"}}})
+			list.Append(typed)
+		} else {
+			list.Append(jobsteps.LegacyText([]string{mint}, nil))
+			list.Append(legacy)
+		}
+		jm := NewJobManager()
+		require.NoError(t, jm.AddJob(&Job{Name: "build", RunsOn: "runs-on: ubuntu-latest", steps: list}))
+		require.NoError(t, jm.resolveActions())
+		require.NoError(t, jm.wireCreateTokenJobs(nil))
+		job, _ := jm.GetJob("build")
+		require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
+		require.Equal(t, []jobsteps.TokenUse{{ID: "create-token", Declared: true, DeclaredBeforeUse: true}}, slices.Collect(job.steps.TokenUses([]string{"create-token"})))
+		entry := jobsteps.EnvEntry{StepID: "prepare", Key: "TIME", Value: "12", LegacyValue: `"12"`, Before: "OTHER"}
+		require.NoError(t, job.steps.FillEnv("prepare", entry, assert.AnError, assert.AnError))
+		require.Contains(t, strings.Join(job.stepFragments(), ""), "TOKEN: "+token.Minted+"\n          TIME: \"12\"\n          OTHER: "+fallback)
+	}
+}
 
 func TestActionsASTGeneratedStepFormat(t *testing.T) {
 	// Fragments from ab-testing-advisor, api-consumption-report and purelock.

@@ -112,7 +112,7 @@ func TestLSPMCPCompilation(t *testing.T) {
 			assert.Less(t, strings.Index(agent, "Install TypeScript LSP dependencies"), strings.Index(agent, "Snapshot source for LSP MCP"))
 			assert.Less(t, strings.Index(agent, "Snapshot source for LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
 			assert.Greater(t, strings.Index(agent, "Remove LSP MCP source snapshot"), strings.Index(agent, "Stop MCP Gateway"))
-			assert.Contains(t, agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+			assert.Contains(t, agent, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`)
 		})
 	}
 }
@@ -234,7 +234,7 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 				assert.Contains(t, policy.ProtectedPathPrefixes, "instructions/aider/")
 			}
 			if tc.cli {
-				assert.Contains(t, agent, `GH_AW_MCP_CLI_MOUNT_SERVERS: '["lsp","safeoutputs"]'`)
+				assert.Contains(t, agent, `GH_AW_MCP_CLI_MOUNT_SERVERS: "[\"lsp\",\"safeoutputs\"]"`)
 				assert.Contains(t, agent, `export GH_AW_MCP_CLI_SERVERS='["lsp","safeoutputs"]'`)
 				assert.Contains(t, agent, `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`)
 				prompt := buildMCPCLIPromptSection(compiled.data)
@@ -307,7 +307,7 @@ func TestLSPMCPPythonBackend(t *testing.T) {
 				"/lsp-mcp/python:/pyright:ro", "_WORKSPACE}:/workspace:ro", "/snapshot.json:ro",
 				"Install Python LSP MCP dependencies", "npm pack --ignore-scripts --silent pyright@1.1.399",
 				pythonLSPMCPArchiveSHA512, "sha512sum -c -", "--offline --omit=optional --ignore-scripts",
-				"NPM_CONFIG_IGNORE_SCRIPTS: 'true'", "Setup Node.js",
+				`NPM_CONFIG_IGNORE_SCRIPTS: "true"`, "Setup Node.js",
 				`"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`,
 				`"--pids-limit=64"`, `"--memory=512m"`, `"--memory-swap=512m"`, "size=32m",
 			} {
@@ -399,7 +399,7 @@ func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
 		lock, err := compileLSPMCPFixture(t, source)
 		require.NoError(t, err)
 		agent := extractJobSection(lock, "agent")
-		assert.Contains(t, agent, `"mcp":true`)
+		assert.Contains(t, agent, `\"mcp\":true`)
 		assert.Contains(t, agent, "lsp(list_symbols)")
 		assert.Contains(t, agent, "lsp(get_symbol)")
 		assert.Contains(t, agent, "lsp(find_symbol)")
@@ -426,7 +426,7 @@ func TestLSPMCPCLIProxyMountSelection(t *testing.T) {
 				lock, err := compileLSPMCPFixture(t, source)
 				require.NoError(t, err)
 				agent := extractJobSection(lock, "agent")
-				assert.Contains(t, agent, "GH_AW_MCP_CLI_MOUNT_SERVERS: '"+tc.mounted+"'")
+				assert.Contains(t, agent, "GH_AW_MCP_CLI_MOUNT_SERVERS: "+strconv.Quote(tc.mounted))
 				assert.Contains(t, agent, `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`)
 				if tc.mcp == "true" {
 					assert.Contains(t, agent, `"lsp": {`)
@@ -548,7 +548,7 @@ func TestLSPMCPMarkdownAndYAMLBackends(t *testing.T) {
 		"/lsp-mcp/markdown:/lsp-mcp/markdown:ro", "/lsp-mcp/yaml:/lsp-mcp/yaml:ro",
 		`"--memory=1024m"`, `"--pids-limit=128"`, "size=64m",
 		"Install Markdown LSP for LSP MCP", `marksman/releases/download/2026-12-06/$asset`, "asset=marksman-linux-x64; digest=" + digest,
-		"Install YAML LSP for LSP MCP", "install_yaml_lsp.sh", "NPM_CONFIG_IGNORE_SCRIPTS: 'true'",
+		"Install YAML LSP for LSP MCP", "install_yaml_lsp.sh", `NPM_CONFIG_IGNORE_SCRIPTS: "true"`,
 		`\".md\"`, `\".markdown\"`, `\".yaml\"`, `\".yml\"`,
 	} {
 		assert.Contains(t, agent, value)

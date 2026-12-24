@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -15,7 +16,7 @@ func workQueueProjectorPermissions() *Permissions {
 	return permissions
 }
 
-func (c *compilation) workQueueProjectorTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, job string) []string {
+func (c *compilation) workQueueProjectorTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, job string) []actions.Step {
 	if data.SafeOutputs == nil || data.SafeOutputs.GitHubApp == nil {
 		return nil
 	}
@@ -29,13 +30,8 @@ func (c *compilation) workQueueProjectorTokenSteps(appTokens *appTokenOrigins, d
 	if job == "conclusion" {
 		opts.conditions = []string{RenderCondition(BuildFunctionCall("always"))}
 	}
-	steps := c.buildAppTokenMintForJob(appTokens, job, &app, workQueueProjectorPermissions(), opts)
-	steps = append(steps,
-		"      - name: Warn if Work queue projector token failed\n",
-		"        if: always() && steps.work-queue-projector-token.outcome == 'failure'\n",
-		"        run: echo '::warning::Work queue projector token mint failed; Issue projection will be skipped.'\n",
-	)
-	return steps
+	steps := c.jobRefs().mint(appTokens, job, &app, workQueueProjectorPermissions(), opts)
+	return append(steps, actions.RunStep{StepOptions: installHeader("Warn if Work queue projector token failed", "always() && steps.work-queue-projector-token.outcome == 'failure'"), Run: "echo '::warning::Work queue projector token mint failed; Issue projection will be skipped.'"})
 }
 
 // workQueueProjectorToken is the credential a job's queue step projects Issues with.

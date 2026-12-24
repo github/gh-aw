@@ -13,8 +13,16 @@ import (
 
 func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 	opts := buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest"}
-	labelJob, err := buildMaintenanceLabelApplySafeOutputsJob(opts, "./actions/setup")
-	require.NoError(t, err)
+	labelJob := renderMaintenanceJob(t, opts, "label_apply_safe_outputs")
+	var side strings.Builder
+	for _, job := range sideRepoJobs(sideRepoMaintenanceRenderContext{
+		repoSlug: "owner/target", token: maintenanceToken, runsOnValue: "ubuntu-latest",
+		setupActionRef: "./actions/setup", version: "v1.0.0",
+	}) {
+		if job.ID == "apply_safe_outputs" {
+			require.NoError(t, job.Write(&side))
+		}
+	}
 	for _, tc := range []struct {
 		name       string
 		jobKey     string
@@ -27,7 +35,7 @@ func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 			jobKey:     "apply_safe_outputs",
 			stepName:   "Apply Safe Outputs",
 			workflowID: "agentics-maintenance",
-			content:    buildMaintenanceApplySafeOutputsJob(opts, "./actions/setup"),
+			content:    renderMaintenanceJob(t, opts, "apply_safe_outputs"),
 		},
 		{
 			name:       "maintenance label",
@@ -41,10 +49,7 @@ func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 			jobKey:     "apply_safe_outputs",
 			stepName:   "Apply Safe Outputs",
 			workflowID: "agentics-maintenance-owner-target",
-			content: "  apply_safe_outputs:\n    steps:\n" + buildApplySafeOutputsStep(sideRepoMaintenanceRenderContext{
-				repoSlug: "owner/target",
-				token:    "${{ secrets.GITHUB_TOKEN }}",
-			}),
+			content:    side.String(),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

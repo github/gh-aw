@@ -27,8 +27,6 @@ window.CracktroDeck.slide({
     ];
     // budding levels 0-7: MSAGL nested clusters (factory > repository > body), in units of one body
     // prettier-ignore
-    const RF_CLU = [-0.533,-0.749,1.067,1.352];
-    // prettier-ignore
     const RF_FAC = [
       { c: [[0,0]], e: {} },
       { c: [[0,0],[-1.2,0]], e: {"0>1":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]} },

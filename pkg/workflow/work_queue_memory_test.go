@@ -34,14 +34,14 @@ func memoryWorker(raw any) *WorkflowData {
 
 func TestWorkQueueMemoryLowering(t *testing.T) {
 	data := memoryWorker(workQueueMemoryFixture())
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	script := data.SafeOutputs.Scripts["persist_work_queue_memory"]
 	require.NotNil(t, script)
 	require.Equal(t, 1, script.Max)
 	require.Equal(t, "object", script.Inputs["memory"].Type)
 	require.True(t, script.Inputs["memory"].Required)
 	require.Equal(t, "git_tree", data.SafeOutputs.ClaimAdapters["persist_work_queue_memory"].EffectType)
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	tool := generateCustomScriptToolDefinition("persist_work_queue_memory", script)
 	schema := tool["inputSchema"].(map[string]any)
 	require.Equal(t, script.MemorySchema, schema["properties"].(map[string]any)["memory"])
@@ -55,8 +55,8 @@ func TestWorkQueueMemoryWithoutBase(t *testing.T) {
 	raw := workQueueMemoryFixture()
 	delete(raw, "base-revision")
 	data := memoryWorker(raw)
-	require.NoError(t, validateWorkQueueConfiguration(data))
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	adapter := data.SafeOutputs.ClaimAdapters["persist_work_queue_memory"]
 	encoded, err := json.Marshal(adapter)
 	require.NoError(t, err)
@@ -108,7 +108,7 @@ func TestWorkQueueMemoryValidation(t *testing.T) {
 	worker.Tools.WorkQueue.Config.Worker = false
 	require.ErrorContains(t, configureWorkQueueMemory(worker), "worker")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"custom": {Script: "return item;"}}}}
-	require.NoError(t, validateWorkQueueConfiguration(ordinary))
+	require.NoError(t, prepareWorkQueueConfiguration(ordinary))
 	require.Nil(t, ordinary.SafeOutputs.ClaimAdapters)
 	require.Len(t, ordinary.SafeOutputs.Scripts, 1)
 }

@@ -10,7 +10,7 @@ const { ENUMS, PATTERNS } = require("./work_queue_runtime_schema.cjs");
 const { plainError, queueError, sortedKeys, utf8Length, decodeStrict, canonicalValue, hashBytes } = require("./work_queue_codec.cjs");
 const { DECIMAL_PATTERN, has, plainObject, safeInteger, scalarText, memberInt, memberString, isSpace } = require("./work_queue_validate.cjs");
 const { expectedGitHubHost, trustedGitHubAPIURL } = require("./work_queue_host.cjs");
-const { rest, graphql } = require("./work_queue_runtime.cjs");
+const { rest, graphql, httpStatus } = require("./work_queue_runtime.cjs");
 const { localGit } = require("./work_queue_git_store.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 
@@ -573,12 +573,48 @@ function apiRequestPath(env, requestURL) {
   return target.startsWith(base) ? target.slice(base.length) : target;
 }
 
-/** Gates, records and performs one REST call, returning its data object (null for a body that is not an object). @param {ClaimExecution} x @param {RestEffectCall} call @returns {Promise<JSONObject | null>} */
-async function restWrite(x, call) {
+/**
+ * Wait for a newly created Git object or ref to propagate. For tree writes,
+ * only a definitive rejection naming the content-verified blob is retryable.
+ * @template T
+ * @param {(attempt: number) => Promise<T>} request
+ * @param {string} [blobSHA] Omitted for readback GETs.
+ * @param {(status: number, retry: number, delay: number) => void} [onRetry]
+ * @returns {Promise<T>}
+ */
+async function withGitVisibility(request, blobSHA, onRetry) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request(attempt);
+    } catch (error) {
+      const message = /** @type {any} */ error?.data?.message;
+      // GitHub's observed 422 wording is deliberately matched exactly; unknown rejections fail closed.
+      const retryable = blobSHA === undefined ? httpStatus(error) === 404 : httpStatus(error) === 422 && message === `tree.sha ${blobSHA} is not a valid blob`;
+      if (!retryable || attempt >= 4) throw error;
+      const delay = 500 * 2 ** attempt;
+      onRetry?.(blobSHA === undefined ? 404 : 422, attempt + 1, delay);
+      await new Promise(resolve =>
+        setTimeout(function gitVisibilityRetry() {
+          resolve(undefined);
+        }, delay)
+      );
+    }
+  }
+}
+
+/** @param {ClaimExecution} x */
+const gitVisibilityLogger = x => (/** @type {number} */ status, /** @type {number} */ retry, /** @type {number} */ delay) => x.runtime.core.info(`Claim Git visibility retry: status ${status}, retry ${retry}, delay ${delay}ms`);
+
+/** Gates, records and performs one REST call, returning its data object (null for a body that is not an object). @param {ClaimExecution} x @param {RestEffectCall} call @param {string} [verifiedBlob] @returns {Promise<JSONObject | null>} */
+async function restWrite(x, call, verifiedBlob) {
   const gate = await gateREST(x, call);
   const record = gate.record;
   const attempt = record ? x.record({ repository: record.repository, number: record.number, kind: record.kind, expected: record.expected, outcome: "unknown" }) : null;
-  const response = await rest(x.client, call.method, apiRequestPath(x.runtime.env, call.url), { body: call.body ?? undefined });
+  const send = async (retry = 0) => {
+    if (retry) await gateREST(x, call);
+    return rest(x.client, call.method, apiRequestPath(x.runtime.env, call.url), { body: call.body ?? undefined });
+  };
+  const response = verifiedBlob && record?.kind === "git_tree" ? await withGitVisibility(send, verifiedBlob, gitVisibilityLogger(x)) : await send();
   const data = plainObject(response) ? response : null;
   if (attempt && record) {
     const fields = data ?? {};
@@ -596,9 +632,9 @@ async function restWrite(x, call) {
 
 /**
  * Builds and performs an Octokit endpoint call: template is the route with {placeholders}, parameters the method arguments (URL fields and body).
- * @param {ClaimExecution} x @param {string[]} names @param {string} method @param {string} template @param {JSONObject} parameters @returns {Promise<JSONObject | null>}
+ * @param {ClaimExecution} x @param {string[]} names @param {string} method @param {string} template @param {JSONObject} parameters @param {string} [verifiedBlob] @returns {Promise<JSONObject | null>}
  */
-async function restCall(x, names, method, template, parameters) {
+async function restCall(x, names, method, template, parameters, verifiedBlob) {
   const used = new Set();
   /** @type {Error | undefined} */
   let failure;
@@ -621,7 +657,7 @@ async function restCall(x, names, method, template, parameters) {
   /** @type {RestEffectCall} */
   const call = { names, method, route: names[0] === "request" ? `${method} ${template}` : template, url: envAPIBase(x.runtime.env) + path, params };
   if (method !== "GET" && Object.keys(body).length > 0) call.body = body;
-  return restWrite(x, call);
+  return restWrite(x, call, verifiedBlob);
 }
 
 // ---------------------------------------------------------------------------
@@ -1175,6 +1211,8 @@ module.exports = {
   gateREST,
   restWrite,
   restCall,
+  withGitVisibility,
+  gitVisibilityLogger,
   mutationArguments,
   isGraphMutation,
   graphEffectIdentity,

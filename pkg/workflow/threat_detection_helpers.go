@@ -2,7 +2,6 @@
 package workflow
 
 import (
-	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -40,27 +39,21 @@ func appendDeferredPromptProducers(needs []string, mappings []*ExpressionMapping
 // stepEnvIndent is the indentation prefix used for env var lines in rendered step YAML.
 const stepEnvIndent = "        "
 
-func detectionConclusion(enabled, report bool, workflowEnv []string) conclusionReport {
+func detectionConclusion(enabled, report bool, workflowEnv scriptEnv) conclusionReport {
 	if !enabled {
-		return conclusionReport{commentEnv: []string{
-			"          GH_AW_DETECTION_ACCEPTED: \"false\"\n",
-			"          GH_AW_DETECTION_CONCLUSION: \"\"\n",
+		return conclusionReport{commentEnv: scriptEnv{
+			{"GH_AW_DETECTION_ACCEPTED", "false"},
+			{"GH_AW_DETECTION_CONCLUSION", ""},
 		}}
 	}
-	var envVars []string
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_CONCLUSION: ${{ needs.%s.outputs.detection_conclusion }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_REASON: ${{ needs.%s.outputs.detection_reason }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_THREAT_KINDS: ${{ needs.%s.outputs.detection_threat_kinds }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODELS: ${{ needs.%s.outputs.detection_models || '[]' }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.%s.outputs.detection_model_names_unavailable || 'false' }}\n", constants.DetectionJobName))
-	envVars = append(envVars, fmt.Sprintf("          GH_AW_RUN_DETECTION: ${{ needs.%s.outputs.run_detection }}\n", constants.DetectionJobName))
+	envVars := detectionOutputEnv(true)
 	// Acceptance can also be true for skipped scans; publication still requires an explicit clean conclusion.
-	comment := []string{fmt.Sprintf("          GH_AW_DETECTION_ACCEPTED: ${{ %s }}\n", RenderCondition(buildDetectionAcceptedCondition()))}
+	comment := scriptEnv{{"GH_AW_DETECTION_ACCEPTED", "${{ " + RenderCondition(buildDetectionAcceptedCondition()) + " }}"}}
 	comment = append(comment, envVars...)
-	comment = append(comment, fmt.Sprintf("          GH_AW_THREAT_DETECTION_AIC: ${{ needs.%s.outputs.aic }}\n", constants.DetectionJobName))
+	comment.output("GH_AW_THREAT_DETECTION_AIC", "detection", "aic")
 	result := conclusionReport{commentEnv: comment}
 	if report {
-		logEnv := append(slices.Clone(workflowEnv), "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
+		logEnv := append(slices.Clone(workflowEnv), scriptVar{"GH_AW_RUN_URL", workflowRunURL})
 		result.step = &GitHubScriptStepConfig{
 			StepName:      "Log detection run",
 			StepID:        "detection_runs",
@@ -69,6 +62,19 @@ func detectionConclusion(enabled, report bool, workflowEnv []string) conclusionR
 		}
 	}
 	return result
+}
+
+func detectionOutputEnv(includeThreatKinds bool) scriptEnv {
+	var env scriptEnv
+	env.output("GH_AW_DETECTION_CONCLUSION", "detection", "detection_conclusion")
+	env.output("GH_AW_DETECTION_REASON", "detection", "detection_reason")
+	if includeThreatKinds {
+		env.output("GH_AW_DETECTION_THREAT_KINDS", "detection", "detection_threat_kinds")
+	}
+	env.output("GH_AW_DETECTION_MODELS", "detection", "detection_models || '[]'")
+	env.output("GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE", "detection", "detection_model_names_unavailable || 'false'")
+	env.output("GH_AW_RUN_DETECTION", "detection", "run_detection")
+	return env
 }
 
 // IsDetectionJobEnabled reports whether a detection job should be created for
@@ -163,6 +169,7 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 // cache. Mapping notices still belong to the worker.
 func (c *compilation) detectorSetupPins() actionPinServices {
 	pins := c.settings.pinWarningServices()
+	pins.installedVersion = c.engines.installedVersion
 	pins.ctx = c.settings.requestContext()
 	pins.containers = c.settings.repositoryPins.containers
 	return pins
@@ -185,8 +192,8 @@ func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinS
 	return opts
 }
 
-func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
-	config := resolveExternalDetectorEngineConfig(data, id)
+func bundledDetectorConfig(data *WorkflowData, id, installedVersion string) *EngineConfig {
+	config := resolveExternalDetectorEngineConfig(data, id, installedVersion)
 	// Bundled detection installs the standard CLI even when the main agent runs a custom command.
 	if builtinEnginePolicies[config.ID].detection.standardCLI && config.Command != "" {
 		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", config.ID)
@@ -269,20 +276,21 @@ func applyDetectorProxyLimit(data *WorkflowData, limits *budgets.Config, engineI
 //     detection job as in the main agent job, instead of silently falling back to the
 //     package's "latest" version.
 //  3. Otherwise, a minimal config containing only the resolved engine ID.
-func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *EngineConfig {
+func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID, installedVersion string) *EngineConfig {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
+	main := engineBinding{installedVersion: installedVersion}.installedConfig(data.Engine)
 	hasThreatDetectionEngineOverride := data.SafeOutputs != nil &&
 		data.SafeOutputs.ThreatDetection != nil &&
 		data.SafeOutputs.ThreatDetection.EngineConfig != nil
 	if hasThreatDetectionEngineOverride {
 		config := cloneThreatDetectionEngineConfig(data, engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
 		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
-			inheritDetectionEngineRuntime(config, data.Engine, data.SafeOutputs.ThreatDetection.EngineFields)
+			inheritDetectionEngineRuntime(config, main, data.SafeOutputs.ThreatDetection.EngineFields)
 		}
 		return config
 	}
 	if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
-		config := cloneThreatDetectionEngineConfig(data, engineID, data.Engine)
+		config := cloneThreatDetectionEngineConfig(data, engineID, main)
 		resetDetectionEngineTaskSettings(config)
 		return config
 	}
@@ -376,7 +384,7 @@ func resolveThreatDetectionModel(data *WorkflowData, engineID string, engine Cod
 	}
 	defaultModel := func() string {
 		if engine != nil {
-			return defaultDetectionModel(engine, data != nil && resolveExternalDetectorEngineConfig(data, engineID).ModelCatalogDisabled)
+			return defaultDetectionModel(engine, data != nil && resolveExternalDetectorEngineConfig(data, engineID, "").ModelCatalogDisabled)
 		}
 		if defaultModel := compilerenv.ResolveDefaultDetectionModel(""); defaultModel != "" {
 			return defaultModel

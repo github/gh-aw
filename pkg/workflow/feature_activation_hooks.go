@@ -2,34 +2,33 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func (c *resolver) resolveActivationHooks(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
-) error {
+) (activationhooks.Config, error) {
 	cfg, err := decodeSection(frontmatter, "on", activationhooks.Decode)
 	if err != nil {
-		return err
+		return activationhooks.Config{}, err
 	}
 	if err := validateNoSandboxedRunStepMaps("on.steps", cfg.Steps); err != nil {
-		return err
+		return activationhooks.Config{}, err
 	}
 	if len(cfg.Steps) > 0 {
 		pinnedSteps, err := c.pinActivationHookSteps(cfg.Steps, workflowData)
 		if err != nil {
-			return err
+			return activationhooks.Config{}, err
 		}
 		cfg = cfg.WithSteps(pinnedSteps)
 	}
-	workflowData.Triggers.ActivationHooks = cfg
-	return nil
+	return cfg, nil
 }
 
 func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
@@ -83,73 +82,37 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *compilation) buildActivationHooksMemoryRestoreSteps(appTokens *appTokenOrigins, data *WorkflowData, steps []string) ([]string, PermissionLevel) {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.Slot, appTokens *appTokenOrigins, data *WorkflowData, steps []string) ([]string, PermissionLevel) {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
-		var cacheMemorySteps strings.Builder
-		c.generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
-		if cacheMemorySteps.Len() > 0 {
-			steps = append(steps, cacheMemorySteps.String())
-		}
+		tools := data.EffectiveTools()
+		cache := memory.Config{Cache: tools.Memory.Cache}.DryRun().Cache
+		*slots = append(*slots, generatedAt(len(steps), cacheMemorySteps(cache, tools.GitHub, c.getActionPin, true, false)...))
 	}
 
 	var driveAccess PermissionLevel
 	if plan.Drive {
-		var driveMemorySteps strings.Builder
-		c.generatePreActivationDriveMemoryRestoreSteps(&driveMemorySteps, data)
-		if driveMemorySteps.Len() > 0 {
+		drives := driveRestoreSteps(data.EffectiveTools(), c.getActionPin)
+		if len(drives) > 0 {
 			driveAccess = PermissionRead
-			steps = append(steps, driveMemorySteps.String())
+			*slots = append(*slots, generatedAt(len(steps), drives...))
 		}
 	}
 
 	if plan.Repo {
-		var repoMemorySteps strings.Builder
-		c.generateRepoMemorySteps(appTokens, &repoMemorySteps, data, string(constants.PreActivationJobName))
-		if repoMemorySteps.Len() > 0 {
-			steps = append(steps, repoMemorySteps.String())
-		}
+		*slots = append(*slots, generatedAt(len(steps), repoMemorySteps(data.EffectiveTools().Memory.Repo, appTokens, string(constants.PreActivationJobName), c.federatedAppTokenPin)...))
 	}
 
 	if plan.Comment {
-		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
-			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)...)
-			steps = append(steps, strings.Join(configLines, ""))
-			var commentMemorySteps strings.Builder
-			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
-			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			commentMemorySteps.WriteString("        with:\n")
-			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			commentMemorySteps.WriteString("          script: |\n")
-			commentMemorySteps.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-			commentMemorySteps.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-			commentMemorySteps.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/setup_comment_memory_files.cjs');\n")
-			commentMemorySteps.WriteString("            await main();\n")
-			steps = append(steps, commentMemorySteps.String())
+		if config := commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
+			*slots = append(*slots, jobsteps.Slot{Before: len(steps), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)})
+			prepare := prepareCommentMemoryStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID))
+			*slots = append(*slots, generatedAt(len(steps), append(config, prepare)...))
 		}
 	}
 
 	return steps, driveAccess
-}
-
-func (c *compilation) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
-		return
-	}
-	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
-}
-
-func (c *compilation) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
-		return
-	}
-
-	tools := *data.Tools
-	tools.Memory = memory.Config{Cache: tools.Memory.Cache}.DryRun()
-	preActivationData := &WorkflowData{Tools: &tools, SafeOutputs: data.SafeOutputs}
-
-	c.generateCacheMemorySteps(builder, preActivationData)
 }
 
 func (c *compilation) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {

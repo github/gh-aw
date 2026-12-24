@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.23.1"
+version: "2.24.0"
 status: Draft
-publication_date: "2026-12-22"
+publication_date: "2026-12-23"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.23.1<br>
+**Version**: 2.24.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-22<br>
+**Publication Date**: 2026-12-23<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.23.1 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.24.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -1348,6 +1348,8 @@ accepting each snake_case source spelling and its camelCase equivalent:
 | `rankedChoices` | `ranked_choices` | Route choices in AWF order. Each entry has a one-based `rank` equal to its array position, `model`, and `effort` as supplied, including an explicit `null`. `id` appears only when supplied. Omitted when the source record supplies `null` (such as on a fallback selection). |
 | `eligibleChoices` | `eligible_choices` | Count of choices remaining after inventory and policy filtering. |
 | `catalogueOverlap` | `catalogue_overlap` | Count of routing-table choices present in the live catalogue. |
+| `modelListAttempts` | `model_list_attempts` | How many times AWF asked the routing provider for its model list, on selection records and on failure records written before a selection. Absent on older AWF releases. Values other than a positive integer are dropped. |
+| `modelListResult` | `model_list_result` | What the run ended up with, on the same records: `loaded`, `empty` (the provider offered no models), `error`, or `auth_rejected`. Readers MUST accept other identifiers. Absent on older AWF releases. Non-identifier values are dropped. |
 | `selectedEndpoint` | `selected_endpoint` | Selected endpoint, including on request records. The existing `endpoint` field is unchanged. |
 | `requestedEndpoint` | `requested_endpoint` | Endpoint requested by the harness. |
 | `upstreamEndpoint` | `upstream_endpoint` | Endpoint sent upstream; never substituted from the requested endpoint. |
@@ -3311,6 +3313,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.24.0 - Draft (2026-12-23)
+
+- **Added**: Optional `modelListAttempts` and `modelListResult` on `firewall.model_routing` (`T-UAS-070`), recording how many times AWF asked for the provider's model list and what the run ended up with.
+- **Retained**: Serialization-format version 1 and all existing requirements.
 
 ### Version 2.23.1 - Draft (2026-12-22)
 

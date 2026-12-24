@@ -128,9 +128,10 @@ function resolveTemporaryArtifactId(message) {
  */
 function matchesAnyPattern(relPath, patterns, options) {
   if (patterns.length === 0) return false;
+  const globPath = relPath.split(path.sep).join("/");
   return patterns.some(pattern => {
     const regex = globPatternToRegex(pattern, options);
-    return regex.test(relPath);
+    return regex.test(globPath);
   });
 }
 
@@ -553,17 +554,16 @@ function resolveFiles(request, allowedPaths, defaultInclude, defaultExclude) {
             : " The staging directory is empty — did you forget to copy files to " + stagingDirectory() + "?";
         return { files: [], error: `path does not exist in staging directory: ${reqPath}.${hint}` };
       }
-      reqPath = copyResult.relPath;
     }
 
-    const stat = lstatGuard(path.resolve(stagingDirectory(), reqPath));
+    const stat = lstatGuard(resolved);
     if (stat === null) {
       return { files: [], error: `symlinks are not allowed: ${reqPath}` };
     }
     if (stat.isDirectory()) {
-      candidateRelPaths = listFilesRecursive(path.resolve(stagingDirectory(), reqPath), stagingDirectory());
+      candidateRelPaths = listFilesRecursive(resolved, stagingDirectory());
     } else {
-      candidateRelPaths = [reqPath];
+      candidateRelPaths = [path.relative(stagingDirectory(), resolved)];
     }
   } else {
     // Filter-based selection: start from all files in the staging directory.

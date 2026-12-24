@@ -11,8 +11,10 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var requestContinuationLog = logger.New("workflow:request_continuation")
@@ -23,10 +25,12 @@ func continuationConclusion(config *RequestContinuationConfig) conclusionReport 
 	if config == nil {
 		return conclusionReport{}
 	}
+	var env scriptEnv
+	env.optional("GH_AW_REQUEST_CONTINUATION_MAX", config.Max)
 	return conclusionReport{step: &GitHubScriptStepConfig{
 		StepName:      "Record continuation request",
 		StepID:        "request_continuation",
-		CustomEnvVars: buildTemplatableIntEnvVar("GH_AW_REQUEST_CONTINUATION_MAX", config.Max),
+		CustomEnvVars: env,
 		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/record_request_continuation.cjs'); await main();",
 		ScriptFile:    "record_request_continuation.cjs",
 	}}
@@ -38,9 +42,21 @@ func isQueueRoutedRequestContinuation(config *SafeOutputsConfig) bool {
 	return route == safeoutputs.RequestContinuationRouteWorkqueue || route == safeoutputs.RequestContinuationRouteIssue
 }
 
-// validateRequestContinuationRoute checks the effective (imported) route against the
-// workflow's role and resolves the dispatch target. Advisory forms are unchanged.
-func (c *compilation) validateRequestContinuationRoute(data *WorkflowData, markdownPath string) error {
+func (c *operation) resolveContinuationTarget(outputs *SafeOutputsConfig, markdownPath string) error {
+	if safeoutputs.RequestContinuationRoute(outputs) != safeoutputs.RequestContinuationRouteDispatch {
+		return nil
+	}
+	config := outputs.RequestContinuation
+	file, awContext, err := resolveRequestContinuationDispatchTarget(&c.workflowReads, config.Workflow, markdownPath, c.getSharedImportCache())
+	if err != nil {
+		return err
+	}
+	config.WorkflowFile = file
+	config.AWContext = awContext
+	return nil
+}
+
+func validateRequestContinuationRoute(data *WorkflowData) error {
 	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.RequestContinuation == nil {
 		return nil
 	}
@@ -62,12 +78,6 @@ func (c *compilation) validateRequestContinuationRoute(data *WorkflowData, markd
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch is not supported for workflow_call workflows; the follow-up must be dispatched by the repository that owns the target")
 		}
-		file, awContext, err := resolveRequestContinuationDispatchTarget(&c.settings.workflowReads, config.Workflow, markdownPath, c.settings.getSharedImportCache())
-		if err != nil {
-			return err
-		}
-		config.WorkflowFile = file
-		config.AWContext = awContext
 	default:
 		return fmt.Errorf("safe-outputs.request-continuation.route: unsupported route %q", config.Route)
 	}
@@ -284,43 +294,36 @@ func continuationEvidenceExpression() string {
 // generateContinuationEvidenceStep hashes the final agent_output.json bytes right before
 // the agent output uploads, under the same redaction, envelope and protected-session
 // guards, so a later publisher can only route the attempt that produced the request.
-func (c *compilation) generateContinuationEvidenceStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) {
-	if data.SafeOutputs == nil || !safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
-		return
-	}
+func generateContinuationEvidenceStep(pin, redaction string, arc, protectedSessionCapture bool) actions.ActionStep {
 	outputPath := constants.TmpGhAwDirSlash + constants.AgentOutputFilename.String()
-	if isArcDindTopology(data) {
+	if arc {
 		if rewritten := rewriteTmpGhAwPathsForArcDind([]string{outputPath}); len(rewritten) > 0 {
 			outputPath = rewritten[0]
 		}
 	}
-	condition := "always() && " + secretRedactionSuccessCondition(data) + " && steps.validate_final_recovery_envelopes.outcome == 'success'"
+	condition := "always() && " + redaction + " && steps.validate_final_recovery_envelopes.outcome == 'success'"
 	if protectedSessionCapture {
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
-	yaml.WriteString("      - name: Bind continuation evidence\n")
-	yaml.WriteString("        id: " + continuationEvidenceStepID + "\n")
-	yaml.WriteString("        if: " + condition + "\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_CONTINUATION_AGENT_OUTPUT: " + outputPath + "\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/bind_continuation_evidence.cjs');\n")
-	yaml.WriteString("            await main({ core });\n")
+	step := actions.GitHubScript(pin, workflowyaml.RunnerTempScript("const { main } = require('"+SetupActionDestination+"/bind_continuation_evidence.cjs');\nawait main({ core });\n"))
+	step.Name, step.ID = "Bind continuation evidence", continuationEvidenceStepID
+	step.If = actions.Context(condition)
+	step.SetEnv("GH_AW_CONTINUATION_AGENT_OUTPUT", actions.Literal(outputPath))
+	return step
 }
 
 // workQueueContinuationFinishEnv passes the manager's accepted-request receipts, the
 // bound evidence and the compiled route policy to the worker finalizer.
-func (c *compilation) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
-	config := data.SafeOutputs.RequestContinuation
-	env := []string{
-		"          GH_AW_WORK_QUEUE_CONTINUATIONS: ${{ steps.process_safe_outputs.outputs.work_queue_continuations }}\n",
-		"          GH_AW_CONTINUATION_EVIDENCE: " + continuationEvidenceExpression() + "\n",
-		"          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n",
-		"          GH_AW_CONTINUATION_ROUTE: " + fmt.Sprintf("%q", config.Route) + "\n",
-		"          GH_AW_CONTINUATION_MAX_DEPTH: " + fmt.Sprintf("%q", strconv.Itoa(safeoutputs.RequestContinuationMaxDepth(config))) + "\n",
+func workQueueContinuationFinishEnv(config *RequestContinuationConfig, handlerConfig string) []workQueueEnv {
+	env := []workQueueEnv{
+		{Key: "GH_AW_WORK_QUEUE_CONTINUATIONS", Value: "${{ steps.process_safe_outputs.outputs.work_queue_continuations }}"},
+		{Key: "GH_AW_CONTINUATION_EVIDENCE", Value: continuationEvidenceExpression()},
+		{Key: "GH_AW_AGENT_OUTPUT", Value: "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}"},
+		{Key: "GH_AW_CONTINUATION_ROUTE", Value: config.Route},
+		{Key: "GH_AW_CONTINUATION_MAX_DEPTH", Value: strconv.Itoa(safeoutputs.RequestContinuationMaxDepth(config))},
 	}
-	c.addBoundHandlerManagerConfigEnvVar(engines, &env, data)
+	if handlerConfig != "" {
+		env = append(env, workQueueEnv{Key: "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", Value: handlerConfig})
+	}
 	return env
 }

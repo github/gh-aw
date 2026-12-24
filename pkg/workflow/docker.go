@@ -2,14 +2,15 @@ package workflow
 
 import (
 	"slices"
+	"strconv"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
@@ -340,13 +341,6 @@ func mergeDockerImagePins(existing, newPins []lockmanifest.Container) []lockmani
 }
 
 // dockerImagePullPolicy returns the configured Docker image pull policy.
-func dockerImagePullPolicy(data *WorkflowData) string {
-	if data == nil {
-		return ""
-	}
-	return string(data.Sandbox.DockerImagePullPolicy)
-}
-
 func authoritativeMicroVMProbeImage(input engineInput, pins actionPinServices) string {
 	if !isCloudHypervisorRuntime(input) && !isNVXRuntime(input) {
 		return ""
@@ -359,31 +353,24 @@ func authoritativeMicroVMProbeImage(input engineInput, pins actionPinServices) s
 }
 
 // generateDownloadDockerImagesStep generates the step to download Docker images
-func generateDownloadDockerImagesStep(yaml *strings.Builder, dockerImages []string, pullPolicy string, probeImage ...string) {
-	if len(dockerImages) == 0 {
-		return
+func generateDownloadDockerImagesStep(images []string, policy, probe string) actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh"`}
+	step.Name = "Download container images"
+	if policy == "always" || policy == "never" {
+		step.SetEnv("GH_AW_DOCKER_IMAGE_PULL_POLICY", actions.Literal(policy))
 	}
-
-	yaml.WriteString("      - name: Download container images\n")
-	busyboxProbe := ""
-	if len(probeImage) > 0 {
-		busyboxProbe = probeImage[0]
+	if probe != "" {
+		step.SetEnv("GH_AW_BUSYBOX_PROBE_IMAGE", actions.Literal(probe))
 	}
-	if pullPolicy == "always" || pullPolicy == "never" || busyboxProbe != "" {
-		yaml.WriteString("        env:\n")
-		if pullPolicy == "always" || pullPolicy == "never" {
-			yaml.WriteString("          GH_AW_DOCKER_IMAGE_PULL_POLICY: ")
-			yaml.WriteString(pullPolicy)
-			yaml.WriteString("\n")
+	for i, image := range images {
+		if strings.Contains(image, "${{") {
+			key := "GH_AW_DOCKER_IMAGE_" + strconv.Itoa(i)
+			step.SetEnv(key, actions.Literal(image))
+			image = `"$` + key + `"`
+		} else {
+			image = shellEscapeArg(image)
 		}
-		if busyboxProbe != "" {
-			writeYAMLEnv(yaml, "          ", "GH_AW_BUSYBOX_PROBE_IMAGE", busyboxProbe)
-		}
+		step.Run += " " + image
 	}
-	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh\"")
-	for _, image := range dockerImages {
-		yaml.WriteString(" ")
-		yaml.WriteString(image)
-	}
-	yaml.WriteString("\n")
+	return step
 }

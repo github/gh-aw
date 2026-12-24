@@ -118,9 +118,9 @@ test("the exact scanner command is permitted without granting arbitrary Node exe
 
 test("the generated workflow authorizes the scanner through the real SDK permission handler", () => {
   const lock = fs.readFileSync(path.join(__dirname, "../workflows/daily-spec-coverage-kiro.lock.yml"), "utf8");
-  const match = lock.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: '(.*)'$/m);
+  const match = lock.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: (".+")$/m);
   assert.ok(match, "compiled workflow must configure SDK permissions");
-  const config = JSON.parse(match[1].replace(/''/g, "'"));
+  const config = JSON.parse(JSON.parse(match[1]));
   const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
   assert.equal(handler({ kind: "shell", fullCommandText: "node .github/scripts/audit_spec_coverage.cjs" }).kind, "approve-once");
   assert.equal(handler({ kind: "shell", fullCommandText: 'node .github/scripts/audit_spec_coverage.cjs; echo "EXIT=$?"' }).kind, "reject");

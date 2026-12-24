@@ -2,11 +2,11 @@ package workflow
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -78,18 +78,18 @@ type appTokenMintOptions struct {
 	optionalOwner, optionalMint bool
 }
 
-func (c *compilation) buildGitHubAppTokenMintStepForRepository(appTokens *appTokenOrigins, jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string) []string {
-	return c.buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, permissions, fallbackRepoExpr, ownerSourceRepository, "Generate GitHub App token", "safe-outputs-app-token")
+func (refs jobActionRefs) buildGitHubAppTokenMintStepForRepository(appTokens *appTokenOrigins, jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string) []actions.Step {
+	return refs.buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, permissions, fallbackRepoExpr, ownerSourceRepository, "Generate GitHub App token", "safe-outputs-app-token")
 }
 
-func (c *compilation) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, stepConditions ...string) []string {
-	return c.renderAppTokenMint(app, permissions, appTokenMintOptions{
+func (refs jobActionRefs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, stepConditions ...string) []actions.Step {
+	return refs.renderAppTokenMint(app, permissions, appTokenMintOptions{
 		name: stepName, id: stepID, fallbackRepoExpr: fallbackRepoExpr, ownerSourceRepository: ownerSourceRepository, conditions: stepConditions,
 	})
 }
 
-func (c *compilation) renderAppTokenMint(app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
-	return apptoken.Render(app, permissions, opts.mintOptions(), c.federatedAppTokenPin)
+func (refs jobActionRefs) renderAppTokenMint(app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []actions.Step {
+	return apptoken.Build(app, permissions, opts.mintOptions(), refs.federatedPin)
 }
 
 // federatedAppTokenPin stays fixed for a build. wireCreateTokenJobs recognizes these
@@ -101,39 +101,27 @@ func (c *compilation) federatedAppTokenPin() string {
 	return c.refs.federatedMint
 }
 
-func (c *compilation) appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
-	return apptoken.AppendInputs(steps, app, owner, fallbackRepoExpr, c.federatedAppTokenPin)
-}
-
-// buildActivationAppTokenMintStep generates the step to mint a GitHub App installation access token
-// for use in the pre-activation (reaction) and activation (status comment) jobs.
-func (c *compilation) buildActivationAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions) []string {
-	safeOutputsAppLog.Printf("Building activation GitHub App token mint step: owner=%s", app.Owner)
-	var steps []string
-
-	steps = append(steps, "      - name: Generate GitHub App token for activation\n")
-	steps = append(steps, "        id: activation-app-token\n")
+func (refs jobActionRefs) activationMint(app *GitHubAppConfig, name, id, condition string) actions.ActionStep {
+	step := apptoken.Inputs(app, app.Owner, "", refs.federatedPin)
+	step.Name = name
+	step.ID = actions.StepID(id)
 	if app.ShouldIgnoreMissingKey() {
 		guard := buildIgnoreIfMissingCondition(app)
-		steps = appendStepEnvAssignments(steps, guard.EnvAssignments)
-		if guard.Condition != "" {
-			steps = append(steps, fmt.Sprintf("        if: %s\n", guard.Condition))
-		}
+		apptoken.SetEnv(&step, guard.EnvAssignments)
+		condition = combineGitHubIfExpressions(condition, guard.Condition)
 	}
-	steps = c.appendAppTokenInputs(steps, app, app.Owner, "")
+	if condition != "" {
+		step.If = actions.Context(conditions.StripExpressionWrapper(condition))
+	}
+	return step
+}
 
-	// Add permission-* fields automatically computed from job permissions
+func (refs jobActionRefs) buildActivationAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions) actions.ActionStep {
+	step := refs.activationMint(app, "Generate GitHub App token for activation", "activation-app-token", "")
 	if permissions != nil {
-		permissionFields := convertPermissionsToAppTokenFields(permissions)
-
-		keys := sliceutil.SortedKeys(permissionFields)
-
-		for _, key := range keys {
-			steps = append(steps, fmt.Sprintf("          %s: %s\n", key, permissionFields[key]))
-		}
+		apptoken.SetPermissions(&step, convertPermissionsToAppTokenFields(permissions))
 	}
-
-	return steps
+	return step
 }
 
 func (opts appTokenMintOptions) mintOptions() apptoken.Options {
@@ -164,15 +152,12 @@ type ignoreIfMissingGuard = apptoken.MissingGuard
 func buildIgnoreIfMissingCondition(app *GitHubAppConfig) ignoreIfMissingGuard {
 	return apptoken.MissingCondition(app)
 }
-func appendStepEnvAssignments(steps []string, assignments []stepEnvAssignment) []string {
-	return apptoken.AppendEnv(steps, assignments)
-}
 func extractWrappedGitHubExpression(value string) (string, bool) {
 	return apptoken.ExtractExpression(value)
 }
 func combineGitHubIfExpressions(expressions ...string) string {
 	return apptoken.CombineExpressions(expressions...)
 }
-func buildGitHubAppScopeResolutionSteps(opts appTokenMintOptions, includeRepository, stripWikiSuffix bool) (string, []string) {
+func buildGitHubAppScopeResolutionSteps(opts appTokenMintOptions, includeRepository, stripWikiSuffix bool) (string, []actions.Step) {
 	return apptoken.ScopeResolutionSteps(opts.mintOptions(), includeRepository, stripWikiSuffix)
 }

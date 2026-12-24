@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
@@ -13,15 +15,15 @@ import (
 // audit metadata and request admission. These are possible models, not proof that
 // the selected variant was honored.
 func expandSubagentModelPatterns(request string, data *WorkflowData, provider string) []string {
-	return expandSubagentModelPatternsWith(request, data, provider, func(model string) string { return model })
+	return expandSubagentModelPatternsWith(request, data.ModelPolicy.Aliases, data.Experiments, provider, func(model string) string { return model })
 }
 
 // expandSubagentModelPatternsWith expands like expandSubagentModelPatterns after applying
 // normalize to the literal request or to each experiment candidate.
-func expandSubagentModelPatternsWith(request string, data *WorkflowData, provider string, normalize func(string) string) []string {
+func expandSubagentModelPatternsWith(request string, aliases map[string][]string, exps experiments.Config, provider string, normalize func(string) string) []string {
 	model, _, _ := strings.Cut(request, "?")
 	if !conditions.IsExpression(model) {
-		return expandModelPatterns(normalize(request), data.ModelPolicy.Aliases, provider)
+		return expandModelPatterns(normalize(request), aliases, provider)
 	}
 	expression, _ := actionslanguageservice.WrappedExpression(model)
 	path, _ := actionslanguageservice.Reference(expression)
@@ -29,12 +31,12 @@ func expandSubagentModelPatternsWith(request string, data *WorkflowData, provide
 	for _, prefix := range [][]string{experimentReferencePrefix, activationOutputReferencePrefix, {"steps", "pick-experiment", "outputs"}} {
 		if len(path) == len(prefix)+1 && conditions.ReferenceHasPrefix(path, prefix) {
 			name := path[len(prefix)]
-			exp := data.Experiments.Experiments[name]
+			exp := exps.Experiments[name]
 			if exp == nil {
 				continue
 			}
 			for _, candidate := range exp.Variants {
-				for _, pattern := range expandModelPatterns(normalize(candidate), data.ModelPolicy.Aliases, provider) {
+				for _, pattern := range expandModelPatterns(normalize(candidate), aliases, provider) {
 					if !slices.Contains(patterns, pattern) {
 						patterns = append(patterns, pattern)
 					}

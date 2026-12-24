@@ -420,7 +420,7 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 		c := newJobBuilderCompiler()
 		job := &Job{Name: "agent"}
 		require.NoError(t, c.jobManager.AddJob(job))
-		c.ensureConnectorOIDCJobPermissions(c.jobManager, data, c.bindConnectorRoutes(data))
+		c.ensureConnectorOIDCJobPermissions(c.jobManager, c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs), usesConnectorInferenceOIDC(data), artifactPrefixExprForDownstreamJob(data))
 		return job.Permissions.RenderToYAML()
 	}
 	require.Contains(t, agentPermission(t, data), "id-token: write")
@@ -450,7 +450,9 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 		copyData := *data
 		copyData.Engine = &engine
 		copyData.Connectors.Resolved = map[string]*WorkflowConnector{inference.Selection.Connector: {Inference: &inference}}
-		require.NoError(t, validateResolvedConnectorInference(&copyData, nil))
+		provenance, resolveErr := resolveConnectorInferenceAuth(copyData.Connectors.Resolved, &engine, copyData.Model, nil)
+		require.NoError(t, resolveErr)
+		copyData.Connectors.InferenceAuth = provenance
 		require.False(t, usesConnectorInferenceOIDC(&copyData))
 		require.ErrorContains(t, validateOIDCPermissions(&copyData, nil), "requires permissions.id-token: write")
 	})

@@ -4,12 +4,47 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
+	"slices"
+	"strconv"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"go.yaml.in/yaml/v3"
 )
+
+// InsertStepEnv preserves the producer's order without changing its input maps.
+func InsertStepEnv(step Step, env map[string]any, key, value, before string) (Step, error) {
+	opts, err := options(step)
+	if err != nil {
+		return nil, err
+	}
+	order := orderedKeys(env, opts.envOrder)
+	at := 0
+	if before != "" {
+		at = slices.Index(order, before)
+	}
+	if _, exists := env[key]; exists || at < 0 || len(order) == 0 || opts.Env == nil {
+		return nil, fmt.Errorf("cannot insert step environment entry %q before %q", key, before)
+	}
+	opts.envOrder = slices.Insert(order, at, key)
+	opts.Env = maps.Clone(opts.Env)
+	opts.Env[key] = Literal(value)
+	switch s := step.(type) {
+	case RunStep:
+		s.StepOptions = opts
+		step = s
+	case ActionStep:
+		s.StepOptions = opts
+		step = s
+	default:
+		return nil, errInvalidStep
+	}
+	env[key] = value
+	return step, nil
+}
 
 // RenderStep writes a lowered compiler step. Keep the semantic maps intact for
 // reference checks and token binding; order and comments belong only to emission.
@@ -36,7 +71,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			}
 			child.Kind = yaml.MappingNode
 			for _, name := range orderedKeys(entries, order) {
-				entry, err := stepScalar(entries[name], key == "env")
+				entry, err := stepScalar(entries[name], key == "env" && !opts.blockEnv[name], false)
 				if err != nil {
 					return "", err
 				}
@@ -45,6 +80,10 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 		default:
 			var comment string
 			switch key {
+			case "continue-on-error":
+				if literal, ok := opts.ContinueOnError.(Boolean); ok {
+					value = bool(literal)
+				}
 			case "uses":
 				value, comment, _ = strings.Cut(action.Uses, " # ")
 			case "if":
@@ -59,7 +98,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			if strings.ContainsAny(comment, "\r\n") {
 				return "", fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, false)
+			child, err = stepScalar(value, key == "working-directory", key == "run")
 			if err != nil {
 				return "", err
 			}
@@ -73,7 +112,38 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 	if err := encoder.Encode([]*yaml.Node{node}); err != nil {
 		return "", fmt.Errorf("encoding generated step: %w", err)
 	}
-	return indentStep(out.String()), nil
+	text := out.String()
+	// yaml.v3 escapes supplementary Unicode and uses YAML-specific control
+	// escapes. Match the formatter without touching comments or block scripts.
+	if strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+			return "", fmt.Errorf("reading generated step quotes: %w", err)
+		}
+		lines := strings.Split(text, "\n")
+		quoteStepValues(lines, &doc)
+		text = strings.Join(lines, "\n")
+	}
+	if run.BlankLineAfter {
+		text += "\n"
+	}
+	return indentStep(text), nil
+}
+
+func quoteStepValues(lines []string, node *yaml.Node) {
+	for i, child := range node.Content {
+		if node.Kind == yaml.MappingNode && i%2 == 0 {
+			continue
+		}
+		if child.Style&yaml.DoubleQuotedStyle == 0 {
+			quoteStepValues(lines, child)
+			continue
+		}
+		line := lines[child.Line-1]
+		start := len(string([]rune(line)[:child.Column-1]))
+		end := strings.LastIndexByte(strings.TrimSuffix(line, child.LineComment), '"')
+		lines[child.Line-1] = line[:start] + strconv.Quote(child.Value) + line[end+1:]
+	}
 }
 
 func indentStep(text string) string {
@@ -104,13 +174,26 @@ func addStepField(parent *yaml.Node, key string, value *yaml.Node, comment strin
 	parent.Content = append(parent.Content, name, value)
 }
 
-func stepScalar(value any, env bool) (*yaml.Node, error) {
+func stepScalar(value any, env, run bool) (*yaml.Node, error) {
+	// Number inputs lower to float64, which YAML can emit as 3.2e+07 instead of 32000000.
+	if n, ok := value.(float64); ok && n >= math.MinInt64 && n < 1<<63 && math.Trunc(n) == n {
+		value = int64(n)
+	}
 	var node yaml.Node
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
-	if text, ok := value.(string); ok && !strings.Contains(text, "\n") {
-		if env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
+	// Keep plain shell commands plain, including URLs with fragments.
+	if run && node.Style == 0 {
+		return &node, nil
+	}
+	if text, ok := value.(string); ok && (!strings.Contains(text, "\n") || env && !strings.HasPrefix(text, "\n")) {
+		// An internal "- " (such as the shell's -- separator) cannot start a YAML sequence.
+		check := text
+		if run && !strings.HasPrefix(text, "- ") {
+			check = strings.ReplaceAll(text, "- ", "x ")
+		}
+		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(check) {
 			node.Style = yaml.DoubleQuotedStyle
 		}
 	}

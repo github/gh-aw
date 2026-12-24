@@ -25,6 +25,7 @@ const {
   selectForEvent,
   selectLanguages,
   shellCommand,
+  stateDir,
   testNamePattern,
 } = require("./lsp-integration.cjs");
 
@@ -305,6 +306,33 @@ for (const [language, mode, enabled] of [
 test("shellCommand mirrors GitHub Actions shell templates", () => {
   assert.deepEqual(shellCommand("bash", "/s.sh"), { command: "bash", args: ["--noprofile", "--norc", "-eo", "pipefail", "/s.sh"] });
   assert.deepEqual(shellCommand("bash -e {0}", "/s.sh"), { command: "bash", args: ["-e", "/s.sh"] });
+});
+
+test("LSP steps reuse private state and reject shared directories and links", t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-state-"));
+  const previous = process.env.GH_AW_LSP_INTEGRATION_STATE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GH_AW_LSP_INTEGRATION_STATE;
+    else process.env.GH_AW_LSP_INTEGRATION_STATE = previous;
+    fs.rmSync(parent, { recursive: true, force: true });
+  });
+  const base = path.join(parent, "state");
+  process.env.GH_AW_LSP_INTEGRATION_STATE = base;
+  fs.writeFileSync(path.join(stateDir("fixtures"), "cached"), "ok");
+  assert.equal(fs.statSync(base).mode & 0o077, 0);
+  fs.symlinkSync(parent, path.join(parent, "alias"));
+  process.env.GH_AW_LSP_INTEGRATION_STATE = path.join(parent, "alias", "state");
+  assert.equal(fs.readFileSync(path.join(stateDir("fixtures"), "cached"), "utf8"), "ok");
+  fs.symlinkSync(parent, path.join(base, "work"));
+  assert.throws(() => stateDir("work"), /private directory/);
+  fs.chmodSync(base, 0o755);
+  assert.throws(() => stateDir("fixtures"), /private directory/);
+  fs.symlinkSync(parent, `${base}.link`);
+  process.env.GH_AW_LSP_INTEGRATION_STATE = `${base}.link/`;
+  assert.throws(() => stateDir(), /private directory/);
+  fs.chmodSync(parent, 0o777);
+  process.env.GH_AW_LSP_INTEGRATION_STATE = path.join(parent, "new");
+  assert.throws(() => stateDir(), /Unsafe LSP integration state parent/);
 });
 
 test("readCommandFile parses plain and heredoc GITHUB_ENV entries", () => {

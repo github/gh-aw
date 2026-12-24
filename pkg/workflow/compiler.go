@@ -186,15 +186,18 @@ func (p pinEvidence) allActionResolutionFailures(data *WorkflowData) []lockmanif
 func (c *compilation) buildCompileResult(data *WorkflowData) *CompileResult {
 	failures := c.compileState.pins.allActionResolutionFailures(data)
 	slices.SortFunc(failures, lockmanifest.CompareResolutionFailures)
-	return &CompileResult{
+	result := &CompileResult{
 		WorkQueue:                c.compileState.features.queue,
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.settings.emittedVersion(),
 		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.cache.runtimeRequirements),
-		FrontmatterHash:          data.Document.FrontmatterHash,
-		BodyHash:                 data.Document.BodyHash,
 	}
+	if hashes := c.compileState.hashes; hashes != nil {
+		result.FrontmatterHash = hashes.frontmatter
+		result.BodyHash = hashes.body
+	}
+	return result
 }
 
 func (c *operation) configureGHESCompatibility() {
@@ -206,12 +209,28 @@ func (c *operation) configureGHESCompatibility() {
 	c.ghesArtifactCompat = c.ghesCompatFromCLI || (err == nil && repoConfig != nil && repoConfig.GHES)
 }
 
+// prepareWorkflow runs on the build's private copy, including for callers that
+// supply or edit a parsed workflow. Repository lookups belong here, not in parsing.
+func (c *compilation) prepareWorkflow(data *WorkflowData, path string) error {
+	if err := validateRequestContinuationRoute(data); err != nil {
+		return formatCompilerError(path, "error", err.Error(), err)
+	}
+	if err := c.settings.resolveContinuationTarget(data.SafeOutputs, path); err != nil {
+		return formatCompilerError(path, "error", err.Error(), err)
+	}
+	c.compileState.checkoutPathWarnings = deriveCrossRepoCheckoutPaths(data.Checkout.Entries, path)
+	if mode := actionModeOverride(data.WorkflowPolicy.Features); mode != "" {
+		c.settings.actionMode = mode
+		c.refs.actionMode = mode
+	}
+	return nil
+}
+
 // validateWorkflowData orchestrates all validation of workflow configuration by
-// delegating to four focused validators. Each validator is independently testable
+// delegating to focused validators. Each validator is independently testable
 // and covers a distinct concern:
 //
 //   - validateExpressions: expression safety and runtime-import file checks
-//   - validateFeatureConfig: feature flags and action-mode override
 //   - validatePermissions: permissions parsing, MCP tool constraints, workflow_run security
 //   - validateToolConfiguration: safe-outputs, GitHub tools, dispatches, and resources
 func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *WorkflowData, markdownPath string) error {
@@ -238,15 +257,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	if err := validateReservedWorkflowInputs(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	queue, err := c.prepareWorkQueuePolicy(workflowData, markdownPath)
-	if err != nil {
-		return formatCompilerError(markdownPath, "error", err.Error(), err)
-	}
-	c.compileState.features.queue = queue
 	if err := c.settings.validateWorkQueueTargets(workflowData, markdownPath); err != nil {
-		return formatCompilerError(markdownPath, "error", err.Error(), err)
-	}
-	if err := c.validateRequestContinuationRoute(workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -269,13 +280,8 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
 		return err
 	}
-	mode, err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
-	if err != nil {
+	if _, err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {
 		return err
-	}
-	if mode != "" {
-		c.settings.actionMode = mode
-		c.refs.actionMode = mode
 	}
 
 	if err := c.validateCodexCompatibility(engines, workflowData); err != nil {
@@ -319,6 +325,9 @@ func (c *compilation) generateAndValidateYAML(workflowData *WorkflowData, in job
 
 	doc, err := c.prepareWorkflowYAML(workflowData, in)
 	if err != nil {
+		if isFormattedCompilerError(err) {
+			return "", nil, nil, err
+		}
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 	content, secrets, actions, err := doc.finalize(markdownPath)
@@ -717,7 +726,6 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 		workflowLog.Printf("Compilation completed in %v", time.Since(startTime))
 	}()
 
-	workflowData = workflowForCompile(workflowData)
 	build, err := c.beginCompilation(workflowData, file)
 	if err != nil {
 		return nil, err
@@ -805,25 +813,10 @@ func (c *compilation) readBaseline(lockFile string, cached *lockmanifest.Manifes
 
 func (c *compilation) renderWorkflow(workflowData *WorkflowData, lockFile string, output workflowOutput) (string, []string, []string, error) {
 	markdownPath := c.settings.markdownPath
-	engines := c.engines
-	if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &workflowData.Sandbox); err != nil {
-		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
-	}
-	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
-		if isFormattedCompilerError(err) {
-			return "", nil, nil, err
-		}
-		return "", nil, nil, formatCompilerError(markdownPath, "error", "workflow validation: "+err.Error(), err)
-	}
-	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.DisplayName, len(workflowData.Tools.GetToolNames()))
-	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
-		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
-	}
-
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for
 	// safe update enforcement.
-	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, jobInputs{engineBinding: engines, markdownPath: markdownPath}, lockFile, output)
+	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, jobInputs{engineBinding: c.engines, markdownPath: markdownPath}, lockFile, output)
 	if err != nil && !isFormattedCompilerError(err) {
 		err = formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
 	}
@@ -909,22 +902,4 @@ func (r postLintReport) publish(c *operation) {
 	if resolver := c.actionResolver; resolver != nil {
 		markCompilerGeneratedActionsAsUsed(resolver)
 	}
-}
-
-func workflowForCompile(data *WorkflowData) *WorkflowData {
-	// Source hashes and direct-caller runner metadata belong to this attempt.
-	// Parsed workflows already distinguish explicit runners from defaults.
-	working := *data
-	// Checkout validation derives missing paths before later checks can fail.
-	working.Checkout.Entries = slices.Clone(data.Checkout.Entries)
-	for i, entry := range working.Checkout.Entries {
-		if entry != nil {
-			local := *entry
-			working.Checkout.Entries[i] = &local
-		}
-	}
-	if working.Document.Source == nil {
-		working.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(working.RunsOn))
-	}
-	return &working
 }

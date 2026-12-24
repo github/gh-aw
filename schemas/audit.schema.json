@@ -7726,11 +7726,704 @@
             "run2_token_usage"
           ],
           "additionalProperties": false
+        },
+        "dtw": {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            },
+            "algorithm": {
+              "type": "string",
+              "enum": [
+                "uas-dtw"
+              ]
+            },
+            "profile": {
+              "type": "string",
+              "enum": [
+                "behavior",
+                "efficiency",
+                "execution",
+                "full",
+                "model",
+                "network",
+                "security"
+              ]
+            },
+            "profileVersion": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "strategy": {
+              "type": "string",
+              "enum": [
+                "independent",
+                "shared"
+              ]
+            },
+            "window": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "left": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string"
+                },
+                "attempt": {
+                  "type": "string"
+                },
+                "events": {
+                  "type": "integer"
+                },
+                "retries": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "denials": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "securityEvents": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "securityStatus": {
+                  "type": "string",
+                  "enum": [
+                    "available",
+                    "observed-empty",
+                    "missing",
+                    "partial",
+                    "redacted",
+                    "unsupported",
+                    "incompatible",
+                    "budget-exceeded"
+                  ]
+                },
+                "networkStatus": {
+                  "type": "string",
+                  "enum": [
+                    "available",
+                    "observed-empty",
+                    "missing",
+                    "partial",
+                    "redacted",
+                    "unsupported",
+                    "incompatible",
+                    "budget-exceeded"
+                  ]
+                },
+                "totals": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "events",
+                "securityStatus",
+                "networkStatus"
+              ],
+              "additionalProperties": false
+            },
+            "right": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string"
+                },
+                "attempt": {
+                  "type": "string"
+                },
+                "events": {
+                  "type": "integer"
+                },
+                "retries": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "denials": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "securityEvents": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "securityStatus": {
+                  "type": "string",
+                  "enum": [
+                    "available",
+                    "observed-empty",
+                    "missing",
+                    "partial",
+                    "redacted",
+                    "unsupported",
+                    "incompatible",
+                    "budget-exceeded"
+                  ]
+                },
+                "networkStatus": {
+                  "type": "string",
+                  "enum": [
+                    "available",
+                    "observed-empty",
+                    "missing",
+                    "partial",
+                    "redacted",
+                    "unsupported",
+                    "incompatible",
+                    "budget-exceeded"
+                  ]
+                },
+                "totals": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "events",
+                "securityStatus",
+                "networkStatus"
+              ],
+              "additionalProperties": false
+            },
+            "channels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "observed-empty",
+                      "missing",
+                      "partial",
+                      "redacted",
+                      "unsupported",
+                      "incompatible",
+                      "budget-exceeded"
+                    ]
+                  },
+                  "leftStatus": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "observed-empty",
+                      "missing",
+                      "partial",
+                      "redacted",
+                      "unsupported",
+                      "incompatible",
+                      "budget-exceeded"
+                    ]
+                  },
+                  "rightStatus": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "observed-empty",
+                      "missing",
+                      "partial",
+                      "redacted",
+                      "unsupported",
+                      "incompatible",
+                      "budget-exceeded"
+                    ]
+                  },
+                  "leftLength": {
+                    "type": "integer"
+                  },
+                  "rightLength": {
+                    "type": "integer"
+                  },
+                  "leftRepeats": {
+                    "type": "integer"
+                  },
+                  "rightRepeats": {
+                    "type": "integer"
+                  },
+                  "leftUnknownOperations": {
+                    "type": "integer"
+                  },
+                  "rightUnknownOperations": {
+                    "type": "integer"
+                  },
+                  "leftModelTransitions": {
+                    "type": "integer"
+                  },
+                  "rightModelTransitions": {
+                    "type": "integer"
+                  },
+                  "normalization": {
+                    "type": "string",
+                    "enum": [
+                      "sum-lengths-v1",
+                      "shared-mean-v1",
+                      "ordered-equality-v1"
+                    ]
+                  },
+                  "distance": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "rawCost": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "pathLength": {
+                    "type": "integer"
+                  },
+                  "cells": {
+                    "type": "integer"
+                  },
+                  "regions": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "start": {
+                          "type": "object",
+                          "properties": {
+                            "left": {
+                              "type": "integer"
+                            },
+                            "right": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "left",
+                            "right"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "end": {
+                          "type": "object",
+                          "properties": {
+                            "left": {
+                              "type": "integer"
+                            },
+                            "right": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "left",
+                            "right"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "left": {
+                          "type": "string"
+                        },
+                        "right": {
+                          "type": "string"
+                        },
+                        "reconverged": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end",
+                        "left",
+                        "right",
+                        "reconverged"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "path": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "left": {
+                          "type": "integer"
+                        },
+                        "right": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "left",
+                        "right"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "unattributedLeft": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "unattributedRight": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "status",
+                  "leftStatus",
+                  "rightStatus",
+                  "leftLength",
+                  "rightLength"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "branches": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "leftEvent": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "rightEvent": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "channels": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "enum": [
+                            1,
+                            2
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "observed-empty",
+                            "missing",
+                            "partial",
+                            "redacted",
+                            "unsupported",
+                            "incompatible",
+                            "budget-exceeded"
+                          ]
+                        },
+                        "leftStatus": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "observed-empty",
+                            "missing",
+                            "partial",
+                            "redacted",
+                            "unsupported",
+                            "incompatible",
+                            "budget-exceeded"
+                          ]
+                        },
+                        "rightStatus": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "observed-empty",
+                            "missing",
+                            "partial",
+                            "redacted",
+                            "unsupported",
+                            "incompatible",
+                            "budget-exceeded"
+                          ]
+                        },
+                        "leftLength": {
+                          "type": "integer"
+                        },
+                        "rightLength": {
+                          "type": "integer"
+                        },
+                        "leftRepeats": {
+                          "type": "integer"
+                        },
+                        "rightRepeats": {
+                          "type": "integer"
+                        },
+                        "leftUnknownOperations": {
+                          "type": "integer"
+                        },
+                        "rightUnknownOperations": {
+                          "type": "integer"
+                        },
+                        "leftModelTransitions": {
+                          "type": "integer"
+                        },
+                        "rightModelTransitions": {
+                          "type": "integer"
+                        },
+                        "normalization": {
+                          "type": "string",
+                          "enum": [
+                            "sum-lengths-v1",
+                            "shared-mean-v1",
+                            "ordered-equality-v1"
+                          ]
+                        },
+                        "distance": {
+                          "type": [
+                            "null",
+                            "number"
+                          ]
+                        },
+                        "rawCost": {
+                          "type": [
+                            "null",
+                            "number"
+                          ]
+                        },
+                        "pathLength": {
+                          "type": "integer"
+                        },
+                        "cells": {
+                          "type": "integer"
+                        },
+                        "regions": {
+                          "type": [
+                            "null",
+                            "array"
+                          ],
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "start": {
+                                "type": "object",
+                                "properties": {
+                                  "left": {
+                                    "type": "integer"
+                                  },
+                                  "right": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "left",
+                                  "right"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "end": {
+                                "type": "object",
+                                "properties": {
+                                  "left": {
+                                    "type": "integer"
+                                  },
+                                  "right": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "left",
+                                  "right"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "left": {
+                                "type": "string"
+                              },
+                              "right": {
+                                "type": "string"
+                              },
+                              "reconverged": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "start",
+                              "end",
+                              "left",
+                              "right",
+                              "reconverged"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "path": {
+                          "type": [
+                            "null",
+                            "array"
+                          ],
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "left": {
+                                "type": "integer"
+                              },
+                              "right": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "left",
+                              "right"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "unattributedLeft": {
+                          "type": [
+                            "null",
+                            "array"
+                          ],
+                          "items": {
+                            "type": "integer"
+                          }
+                        },
+                        "unattributedRight": {
+                          "type": [
+                            "null",
+                            "array"
+                          ],
+                          "items": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "status",
+                        "leftStatus",
+                        "rightStatus",
+                        "leftLength",
+                        "rightLength"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "configuration": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "changes": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "side": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "side",
+                  "event"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalDenials": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
+            "cells": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "algorithm",
+            "profile",
+            "profileVersion",
+            "strategy",
+            "left",
+            "right",
+            "channels",
+            "cells"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "run1_id",
-        "run2_id"
+        "run2_id",
+        "dtw"
       ],
       "additionalProperties": false
     },
@@ -8702,11 +9395,704 @@
               "run2_token_usage"
             ],
             "additionalProperties": false
+          },
+          "dtw": {
+            "type": "object",
+            "properties": {
+              "schemaVersion": {
+                "type": "integer",
+                "enum": [
+                  1
+                ]
+              },
+              "algorithm": {
+                "type": "string",
+                "enum": [
+                  "uas-dtw"
+                ]
+              },
+              "profile": {
+                "type": "string",
+                "enum": [
+                  "behavior",
+                  "efficiency",
+                  "execution",
+                  "full",
+                  "model",
+                  "network",
+                  "security"
+                ]
+              },
+              "profileVersion": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2
+                ]
+              },
+              "strategy": {
+                "type": "string",
+                "enum": [
+                  "independent",
+                  "shared"
+                ]
+              },
+              "window": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "left": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "attempt": {
+                    "type": "string"
+                  },
+                  "events": {
+                    "type": "integer"
+                  },
+                  "retries": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "denials": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "securityEvents": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "securityStatus": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "observed-empty",
+                      "missing",
+                      "partial",
+                      "redacted",
+                      "unsupported",
+                      "incompatible",
+                      "budget-exceeded"
+                    ]
+                  },
+                  "networkStatus": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "observed-empty",
+                      "missing",
+                      "partial",
+                      "redacted",
+                      "unsupported",
+                      "incompatible",
+                      "budget-exceeded"
+                    ]
+                  },
+                  "totals": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "required": [
+                  "events",
+                  "securityStatus",
+                  "networkStatus"
+                ],
+                "additionalProperties": false
+              },
+              "right": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "attempt": {
+                    "type": "string"
+                  },
+                  "events": {
+                    "type": "integer"
+                  },
+                  "retries": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "denials": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "securityEvents": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "securityStatus": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "observed-empty",
+                      "missing",
+                      "partial",
+                      "redacted",
+                      "unsupported",
+                      "incompatible",
+                      "budget-exceeded"
+                    ]
+                  },
+                  "networkStatus": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "observed-empty",
+                      "missing",
+                      "partial",
+                      "redacted",
+                      "unsupported",
+                      "incompatible",
+                      "budget-exceeded"
+                    ]
+                  },
+                  "totals": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "required": [
+                  "events",
+                  "securityStatus",
+                  "networkStatus"
+                ],
+                "additionalProperties": false
+              },
+              "channels": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "enum": [
+                        1,
+                        2
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "available",
+                        "observed-empty",
+                        "missing",
+                        "partial",
+                        "redacted",
+                        "unsupported",
+                        "incompatible",
+                        "budget-exceeded"
+                      ]
+                    },
+                    "leftStatus": {
+                      "type": "string",
+                      "enum": [
+                        "available",
+                        "observed-empty",
+                        "missing",
+                        "partial",
+                        "redacted",
+                        "unsupported",
+                        "incompatible",
+                        "budget-exceeded"
+                      ]
+                    },
+                    "rightStatus": {
+                      "type": "string",
+                      "enum": [
+                        "available",
+                        "observed-empty",
+                        "missing",
+                        "partial",
+                        "redacted",
+                        "unsupported",
+                        "incompatible",
+                        "budget-exceeded"
+                      ]
+                    },
+                    "leftLength": {
+                      "type": "integer"
+                    },
+                    "rightLength": {
+                      "type": "integer"
+                    },
+                    "leftRepeats": {
+                      "type": "integer"
+                    },
+                    "rightRepeats": {
+                      "type": "integer"
+                    },
+                    "leftUnknownOperations": {
+                      "type": "integer"
+                    },
+                    "rightUnknownOperations": {
+                      "type": "integer"
+                    },
+                    "leftModelTransitions": {
+                      "type": "integer"
+                    },
+                    "rightModelTransitions": {
+                      "type": "integer"
+                    },
+                    "normalization": {
+                      "type": "string",
+                      "enum": [
+                        "sum-lengths-v1",
+                        "shared-mean-v1",
+                        "ordered-equality-v1"
+                      ]
+                    },
+                    "distance": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "rawCost": {
+                      "type": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "pathLength": {
+                      "type": "integer"
+                    },
+                    "cells": {
+                      "type": "integer"
+                    },
+                    "regions": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start": {
+                            "type": "object",
+                            "properties": {
+                              "left": {
+                                "type": "integer"
+                              },
+                              "right": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "left",
+                              "right"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "end": {
+                            "type": "object",
+                            "properties": {
+                              "left": {
+                                "type": "integer"
+                              },
+                              "right": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "left",
+                              "right"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "left": {
+                            "type": "string"
+                          },
+                          "right": {
+                            "type": "string"
+                          },
+                          "reconverged": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "start",
+                          "end",
+                          "left",
+                          "right",
+                          "reconverged"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "path": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "left": {
+                            "type": "integer"
+                          },
+                          "right": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "left",
+                          "right"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unattributedLeft": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "unattributedRight": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "status",
+                    "leftStatus",
+                    "rightStatus",
+                    "leftLength",
+                    "rightLength"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "branches": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "leftEvent": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ]
+                    },
+                    "rightEvent": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ]
+                    },
+                    "channels": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "enum": [
+                              1,
+                              2
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "available",
+                              "observed-empty",
+                              "missing",
+                              "partial",
+                              "redacted",
+                              "unsupported",
+                              "incompatible",
+                              "budget-exceeded"
+                            ]
+                          },
+                          "leftStatus": {
+                            "type": "string",
+                            "enum": [
+                              "available",
+                              "observed-empty",
+                              "missing",
+                              "partial",
+                              "redacted",
+                              "unsupported",
+                              "incompatible",
+                              "budget-exceeded"
+                            ]
+                          },
+                          "rightStatus": {
+                            "type": "string",
+                            "enum": [
+                              "available",
+                              "observed-empty",
+                              "missing",
+                              "partial",
+                              "redacted",
+                              "unsupported",
+                              "incompatible",
+                              "budget-exceeded"
+                            ]
+                          },
+                          "leftLength": {
+                            "type": "integer"
+                          },
+                          "rightLength": {
+                            "type": "integer"
+                          },
+                          "leftRepeats": {
+                            "type": "integer"
+                          },
+                          "rightRepeats": {
+                            "type": "integer"
+                          },
+                          "leftUnknownOperations": {
+                            "type": "integer"
+                          },
+                          "rightUnknownOperations": {
+                            "type": "integer"
+                          },
+                          "leftModelTransitions": {
+                            "type": "integer"
+                          },
+                          "rightModelTransitions": {
+                            "type": "integer"
+                          },
+                          "normalization": {
+                            "type": "string",
+                            "enum": [
+                              "sum-lengths-v1",
+                              "shared-mean-v1",
+                              "ordered-equality-v1"
+                            ]
+                          },
+                          "distance": {
+                            "type": [
+                              "null",
+                              "number"
+                            ]
+                          },
+                          "rawCost": {
+                            "type": [
+                              "null",
+                              "number"
+                            ]
+                          },
+                          "pathLength": {
+                            "type": "integer"
+                          },
+                          "cells": {
+                            "type": "integer"
+                          },
+                          "regions": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "start": {
+                                  "type": "object",
+                                  "properties": {
+                                    "left": {
+                                      "type": "integer"
+                                    },
+                                    "right": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "left",
+                                    "right"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "end": {
+                                  "type": "object",
+                                  "properties": {
+                                    "left": {
+                                      "type": "integer"
+                                    },
+                                    "right": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "left",
+                                    "right"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "left": {
+                                  "type": "string"
+                                },
+                                "right": {
+                                  "type": "string"
+                                },
+                                "reconverged": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "start",
+                                "end",
+                                "left",
+                                "right",
+                                "reconverged"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "path": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "left": {
+                                  "type": "integer"
+                                },
+                                "right": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "left",
+                                "right"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "unattributedLeft": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "integer"
+                            }
+                          },
+                          "unattributedRight": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "status",
+                          "leftStatus",
+                          "rightStatus",
+                          "leftLength",
+                          "rightLength"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "configuration": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "changes": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "side": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "side",
+                    "event"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "additionalDenials": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "cells": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schemaVersion",
+              "algorithm",
+              "profile",
+              "profileVersion",
+              "strategy",
+              "left",
+              "right",
+              "channels",
+              "cells"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "run1_id",
-          "run2_id"
+          "run2_id",
+          "dtw"
         ],
         "additionalProperties": false
       }

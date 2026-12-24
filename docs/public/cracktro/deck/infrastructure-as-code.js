@@ -86,7 +86,7 @@ window.CracktroDeck.slide({
     g = [g, [svgElement("rect", { class: "card iac-lock", x: String(RX), y: "0", width: String(RW), height: "100", rx: "14" }), svgElement("text", { class: "k", x: String(RX + 24), y: "38" }, "triage.lock.yml · the compiler writes")]];
     g = [g, svgElement("text", { class: "k x", "data-s": String(LAST), x: String(RX + RW - 24), y: "38", "text-anchor": "end", style: "fill:" + String(B) + ";--hc:" + String(B) }, "6 plain Actions jobs")];
     let jx = RX + 24;
-    const pills = JOBS.map((j, i) => {
+    JOBS.forEach((j, i) => {
       const w = j.length * 9 + 26;
       if (i) g = [g, svgElement("text", { class: "iac-ch", x: String(jx - 9), y: "79", "text-anchor": "middle" }, "›")];
       g = [
@@ -99,7 +99,6 @@ window.CracktroDeck.slide({
         ),
       ];
       jx += w + 18;
-      return j;
     });
     ROWS.forEach(([lock, title, detail], k) => {
       const y = ry(k),

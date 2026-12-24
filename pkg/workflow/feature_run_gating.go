@@ -19,22 +19,20 @@ var runGatingLog = logger.New("workflow:run_gating")
 
 func (c *resolver) resolveRunGating(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	markdownPath string,
-) error {
+) (rungating.Resolved, error) {
 	runGatingLog.Printf("Resolving run-gating configuration for workflow: %s", markdownPath)
 	cfg, err := decodeSection(frontmatter, "on", rungating.Decode)
 	if err != nil {
-		return err
+		return rungating.Resolved{}, err
 	}
 
-	workflowData.Triggers.RunGating = cfg
 	// Keep parse-only validation and verbose diagnostics at their original
 	// boundary. Rebind at compilation, since the host or lock may have changed.
 	if cfg.HasStopTime() {
 		_, info, err := c.bindRunGating(cfg, markdownPath)
 		if err != nil {
-			return err
+			return rungating.Resolved{}, err
 		}
 		if info != "" {
 			runGatingLog.Print(info)
@@ -43,7 +41,7 @@ func (c *resolver) resolveRunGating(
 			}
 		}
 	}
-	return nil
+	return cfg, nil
 }
 
 func (c *operation) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
@@ -119,7 +117,7 @@ func (c *compilation) buildConclusionAdmissionStep(data *WorkflowData) []string 
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
 		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
-		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
+		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.settings.executingWorkflowContext(data.Triggers.YAML)),
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
 		"          GH_AW_USAGE_ARTIFACT_ID: ${{ steps.upload-usage-artifact.outputs.artifact-id }}\n",
@@ -172,7 +170,7 @@ func (c *compilation) addActivationAdmissionStep(ctx *activationJobBuildContext)
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
 		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
-		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
+		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.settings.executingWorkflowContext(data.Triggers.YAML)),
 		"          GITHUB_ACTOR: ${{ github.actor }}\n",
 		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
 		"        with:\n",

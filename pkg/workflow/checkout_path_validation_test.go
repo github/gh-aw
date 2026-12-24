@@ -14,6 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func (c *compilation) deriveAndWarnCrossRepoCheckoutPaths(configs []*CheckoutConfig, path string) {
+	for _, warning := range deriveCrossRepoCheckoutPaths(configs, path) {
+		c.settings.emitCountedWarning(warning)
+	}
+}
+
 // TestDeriveAndWarnCrossRepoCheckoutPaths verifies that cross-repo checkout entries
 // without an explicit path: get a warning and an auto-derived path.
 func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
@@ -135,8 +141,9 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 		}
 
 		markdownPath := "test.md"
-		err := c.standaloneSteps().validateWorkflowData(c.engineBinding, workflowData, markdownPath)
-		require.NoError(t, err, "missing path should be a warning, not an error")
+		build := c.standaloneSteps()
+		require.NoError(t, build.prepareWorkflow(workflowData, markdownPath))
+		require.NoError(t, build.validateWorkflowData(c.engineBinding, workflowData, markdownPath))
 		assert.Equal(t, 1, c.BatchReport().WarningCount, "expected one warning for missing path")
 		// Confirm auto-derivation happened
 		assert.Equal(t, "side-repo", workflowData.Checkout.Entries[0].Path)
@@ -151,8 +158,9 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 		}
 
 		markdownPath := "test.md"
-		err := c.standaloneSteps().validateWorkflowData(c.engineBinding, workflowData, markdownPath)
-		require.NoError(t, err)
+		build := c.standaloneSteps()
+		require.NoError(t, build.prepareWorkflow(workflowData, markdownPath))
+		require.NoError(t, build.validateWorkflowData(c.engineBinding, workflowData, markdownPath))
 		assert.Equal(t, 0, c.BatchReport().WarningCount)
 	})
 }

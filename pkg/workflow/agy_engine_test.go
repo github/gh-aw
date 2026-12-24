@@ -525,7 +525,7 @@ func TestAgyConformanceEntryPointsShareConfiguration(t *testing.T) {
 func TestAgySmokeSlashCommandIsCentrallyRouted(t *testing.T) {
 	router, err := os.ReadFile("../../.github/workflows/agentic_commands.yml")
 	require.NoError(t, err)
-	assert.Contains(t, string(router), `"smoke-agy":[{"workflow":"smoke-agy","events":["issue_comment","issues","pull_request","pull_request_comment"]}]`)
+	assert.Contains(t, routeEnv(t, string(router))["GH_AW_SLASH_ROUTING"], `"smoke-agy":[{"workflow":"smoke-agy","events":["issue_comment","issues","pull_request","pull_request_comment"]}]`)
 	lock, err := os.ReadFile("../../.github/workflows/smoke-agy.lock.yml")
 	require.NoError(t, err)
 	assert.Contains(t, string(lock), `GH_AW_COMMANDS: "[\"smoke-agy\"]"`)
@@ -534,7 +534,7 @@ func TestAgySmokeSlashCommandIsCentrallyRouted(t *testing.T) {
 func TestAgySmokeLabelCommandIsCentrallyRouted(t *testing.T) {
 	router, err := os.ReadFile("../../.github/workflows/agentic_commands.yml")
 	require.NoError(t, err)
-	assert.Contains(t, string(router), `"smoke":[{"workflow":"smoke-agy","events":["pull_request"]}`)
+	assert.Contains(t, routeEnv(t, string(router))["GH_AW_LABEL_ROUTING"], `"smoke":[{"workflow":"smoke-agy","events":["pull_request"]}`)
 	lock, err := os.ReadFile("../../.github/workflows/smoke-agy.lock.yml")
 	require.NoError(t, err)
 	assert.Contains(t, string(lock), `fromJSON(github.event.inputs.aw_context || '{}').trigger_label == 'smoke'`)

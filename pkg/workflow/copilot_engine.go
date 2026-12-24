@@ -16,6 +16,8 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var copilotLog = logger.New("workflow:copilot_engine")
@@ -132,13 +134,16 @@ func (e *CopilotEngine) GetSupportedEnvVarKeys() []string {
 
 // GetPluginInstallationSteps installs pinned Agent Plugins through the Copilot CLI.
 func (e *CopilotEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
 }
 
-func (e *CopilotEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *CopilotEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
+	if workflowData == nil {
+		return nil
+	}
 	commandName := "copilot"
-	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
-		commandName = workflowData.Engine.Command
+	if config := workflowData.EngineConfig(); config != nil && config.Command != "" {
+		commandName = config.Command
 	}
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{
 		Command:     commandName,
@@ -200,27 +205,28 @@ func (e *CopilotEngine) GetLogFileForParsing() string {
 // GetFirewallLogsCollectionStep returns steps for collecting firewall logs and copying session state files
 func (e *CopilotEngine) GetFirewallLogsCollectionStep(workflowData *WorkflowData) []GitHubActionStep {
 	var steps []GitHubActionStep
-
-	// Add step to copy Copilot session state files to logs folder
-	// This ensures session files are in /tmp/gh-aw/ where secret redaction can scan them
-	sessionCopyStep := generateCopilotSessionFileCopyStep()
-	steps = append(steps, sessionCopyStep)
-	if workflowData.Engine != nil && workflowData.Engine.Durable != nil {
-		steps = append(steps, durableSessionStep(workflowData, "trim-copilot"))
+	for _, step := range copilotSessionSteps(workflowData.Engine) {
+		steps = append(steps, workflowyaml.EngineStep(step))
 	}
+	return steps
+}
 
+func copilotSessionSteps(engine *EngineConfig) []actions.Step {
+	steps := []actions.Step{generateCopilotSessionFileCopyStep()}
+	if engine != nil && engine.Durable != nil {
+		steps = append(steps, durableSessionStep(engine.ID, "trim-copilot"))
+	}
 	return steps
 }
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *CopilotEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(workflowData, copilotLog)
+	return defaultGetSquidLogsSteps(engineSettings(workflowData), copilotLog)
 }
 
-// GetCleanupStep returns the post-execution cleanup step (currently empty)
-func (e *CopilotEngine) GetCleanupStep(workflowData *WorkflowData) GitHubActionStep {
-	// Return empty step - cleanup steps have been removed
-	return GitHubActionStep([]string{})
+// GetCleanupStep remains for compatibility. Copilot has no post-execution cleanup.
+func (e *CopilotEngine) GetCleanupStep(_ *WorkflowData) GitHubActionStep {
+	return []string{}
 }
 
 // computeCopilotToolArguments is implemented in copilot_engine_tools.go

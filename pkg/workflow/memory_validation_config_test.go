@@ -75,7 +75,7 @@ Validate persistent memory with schemas.
 	lockYAML := string(compiled)
 
 	assert.Contains(t, lockYAML, "MEMORY_JSON_SCHEMAS_B64:")
-	assert.Contains(t, lockYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")
+	assert.Contains(t, lockYAML, `MEMORY_JSON_SCHEMAS_REQUIRED: "true"`)
 	assert.Contains(t, lockYAML, "Validate repo-memory domain content")
 	assert.Contains(t, lockYAML, "Validate cache-memory file types")
 	validationIndex := strings.Index(lockYAML, "- name: Validate cache-memory file types")
@@ -86,7 +86,7 @@ Validate persistent memory with schemas.
 	assert.Contains(t, lockYAML, "Validate drive-memory file types")
 	assert.Contains(t, lockYAML, "push_repo_memory:")
 	assert.NotContains(t, lockYAML, "VALIDATION_SCRIPT_B64:")
-	require.GreaterOrEqual(t, strings.Count(lockYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'"), 4)
+	require.GreaterOrEqual(t, strings.Count(lockYAML, `MEMORY_JSON_SCHEMAS_REQUIRED: "true"`), 4)
 }
 
 func TestMemorySchemaContractFixtures(t *testing.T) {

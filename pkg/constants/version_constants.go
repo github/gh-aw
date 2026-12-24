@@ -105,6 +105,9 @@ const AWFCodexDaybreakBlueUnsupportedThroughVersion Version = "v0.29.29"
 // AWFDatabricksOIDCMinVersion is the first AWF release supporting Databricks OIDC and static auth schemes.
 const AWFDatabricksOIDCMinVersion Version = "v0.29.21"
 
+// AWFClaudeAzureOIDCMinVersion is the first AWF release supporting Claude Azure OIDC routing.
+const AWFClaudeAzureOIDCMinVersion Version = "v0.29.26"
+
 // AWFDockerEnclaveSetupMinVersion includes the sealed Copilot native runtime and
 // the maintained public Docker enclave diagnostic collector.
 const AWFDockerEnclaveSetupMinVersion Version = "v0.29.5"

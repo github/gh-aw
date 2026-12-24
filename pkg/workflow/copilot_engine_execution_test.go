@@ -457,7 +457,7 @@ func TestCopilotEngineExecutionStepsWithCustomAddDirArgs(t *testing.T) {
 // TestGenerateCopilotSessionFileCopyStep verifies the generated step copies session state files.
 func TestGenerateCopilotSessionFileCopyStep(t *testing.T) {
 	step := generateCopilotSessionFileCopyStep()
-	content := strings.Join([]string(step), "\n")
+	content := renderedSharedStep(step)
 
 	if !strings.Contains(content, "Copy Copilot session state files to logs") {
 		t.Error("Step should have a descriptive name")

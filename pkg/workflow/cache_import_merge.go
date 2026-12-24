@@ -6,7 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 )
 
-func (c *resolver) mergeImportedCaches(frontmatter map[string]any, workflowData *WorkflowData, frontmatters []parser.ImportedFrontmatter) error {
+func mergeImportedCaches(frontmatter map[string]any, frontmatters []parser.ImportedFrontmatter) (string, error) {
 	var caches []any
 	hasImportedCache := false
 	for _, imported := range frontmatters {
@@ -21,23 +21,23 @@ func (c *resolver) mergeImportedCaches(frontmatter map[string]any, workflowData 
 		var err error
 		caches, err = appendCacheConfig(caches, rawCache)
 		if err != nil {
-			return fmt.Errorf("invalid imported cache configuration: %w", err)
+			return "", fmt.Errorf("invalid imported cache configuration: %w", err)
 		}
 	}
 	if !hasImportedCache {
-		return nil
+		return renderTopLevelYAMLSection(frontmatter, "cache"), nil
 	}
 	if mainCache, exists := frontmatter["cache"]; exists {
 		var err error
 		caches, err = appendCacheConfig(caches, mainCache)
 		if err != nil {
-			return fmt.Errorf("invalid main cache configuration: %w", err)
+			return "", fmt.Errorf("invalid main cache configuration: %w", err)
 		}
 	}
 	if len(caches) > 0 {
-		workflowData.Cache = c.extractTopLevelYAMLSection(map[string]any{"cache": caches}, "cache")
+		return renderTopLevelYAMLSection(map[string]any{"cache": caches}, "cache"), nil
 	}
-	return nil
+	return renderTopLevelYAMLSection(frontmatter, "cache"), nil
 }
 
 func appendCacheConfig(caches []any, config any) ([]any, error) {

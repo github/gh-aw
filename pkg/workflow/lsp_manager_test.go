@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
@@ -104,16 +103,16 @@ func TestLSPManagerGenerateInstallSteps(t *testing.T) {
 	})
 
 	// Default: scripts disabled + cooldown enabled + pinned versions
-	steps := manager.GenerateInstallSteps(nil)
+	steps := manager.generateInstallSteps(lspInstallOptions{})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "Install TypeScript LSP dependencies")
 	assert.Regexp(t, `bash "[^"]+/install_typescript_lsp\.sh" [a-f0-9]{64} [a-f0-9]{64}`, content)
 	assert.NotContains(t, content, `"lockfileVersion"`)
 	assert.NotContains(t, content, "npm install")
 	assert.NotContains(t, content, "NPM_CONFIG_REGISTRY")
 	assert.NotContains(t, content, "--ignore-scripts")
-	assert.Contains(t, content, fmt.Sprintf("        env:\n          NPM_CONFIG_IGNORE_SCRIPTS: 'true'\n          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", npmDefaultCooldownDays))
+	assert.Contains(t, content, fmt.Sprintf("        env:\n          NPM_CONFIG_IGNORE_SCRIPTS: \"true\"\n          NPM_CONFIG_MIN_RELEASE_AGE: \"%d\"", npmDefaultCooldownDays))
 }
 
 func TestLSPManagerGenerateInstallSteps_RunInstallScripts(t *testing.T) {
@@ -129,13 +128,13 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScripts(t *testing.T) {
 	workflowData := &WorkflowData{
 		Runtimes: runtimes.Resolved{RunInstallScripts: true},
 	}
-	steps := manager.GenerateInstallSteps(workflowData)
+	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData, "node")})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "/install_typescript_lsp.sh")
 	assert.NotContains(t, content, "--ignore-scripts")
 	assert.NotContains(t, content, "NPM_CONFIG_IGNORE_SCRIPTS")
-	assert.Contains(t, content, fmt.Sprintf("        env:\n          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", npmDefaultCooldownDays))
+	assert.Contains(t, content, fmt.Sprintf("        env:\n          NPM_CONFIG_MIN_RELEASE_AGE: \"%d\"", npmDefaultCooldownDays))
 }
 
 func TestLSPManagerGenerateInstallSteps_CooldownDisabled(t *testing.T) {
@@ -152,10 +151,10 @@ func TestLSPManagerGenerateInstallSteps_CooldownDisabled(t *testing.T) {
 	workflowData := &WorkflowData{
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
-	steps := manager.GenerateInstallSteps(workflowData)
+	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData, "node")})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "        env:\n          NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+	content := renderedSharedStep(steps[0])
+	assert.Contains(t, content, "        env:\n          NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
 	assert.NotContains(t, content, "--ignore-scripts")
 	assert.NotContains(t, content, "NPM_CONFIG_MIN_RELEASE_AGE")
 }
@@ -171,9 +170,9 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScriptsAndCooldownDisabled(t *
 	workflowData := &WorkflowData{
 		Runtimes: runtimes.Resolved{RunInstallScripts: true, Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}},
 	}
-	steps := manager.GenerateInstallSteps(workflowData)
+	steps := manager.generateInstallSteps(lspInstallOptions{runInstallScripts: workflowData.Runtimes.RunInstallScripts, disableCooldown: !resolveRuntimeCooldown(workflowData, "node")})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "/install_typescript_lsp.sh")
 	assert.NotContains(t, content, "--ignore-scripts")
 	assert.NotContains(t, content, "NPM_CONFIG_IGNORE_SCRIPTS")
@@ -189,9 +188,9 @@ func TestLSPManagerGenerateInstallSteps_DefaultVersionPinning(t *testing.T) {
 			FileExtensions: map[string]string{".yaml": "yaml"},
 		},
 	})
-	steps := manager.GenerateInstallSteps(nil)
+	steps := manager.generateInstallSteps(lspInstallOptions{})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "yaml-language-server@1.15.0")
 }
 
@@ -204,9 +203,9 @@ func TestLSPManagerGenerateInstallSteps_VersionOverride(t *testing.T) {
 			FileExtensions: map[string]string{".yaml": "yaml"},
 		},
 	})
-	steps := manager.GenerateInstallSteps(nil)
+	steps := manager.generateInstallSteps(lspInstallOptions{})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "yaml-language-server@1.16.0")
 }
 
@@ -215,9 +214,9 @@ func TestLSPManagerGenerateInstallSteps_GoDefaultVersion(t *testing.T) {
 	manager := NewLSPManager(map[string]LSPServerConfig{
 		"go": {Command: "gopls", FileExtensions: map[string]string{".go": "go"}},
 	})
-	steps := manager.GenerateInstallSteps(nil)
+	steps := manager.generateInstallSteps(lspInstallOptions{})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "go install golang.org/x/tools/gopls@v"+goplsVersion)
 }
 
@@ -226,9 +225,9 @@ func TestLSPManagerGenerateInstallSteps_GoVersionOverride(t *testing.T) {
 	manager := NewLSPManager(map[string]LSPServerConfig{
 		"go": {Command: "gopls", Version: "0.17.0", FileExtensions: map[string]string{".go": "go"}},
 	})
-	steps := manager.GenerateInstallSteps(nil)
+	steps := manager.generateInstallSteps(lspInstallOptions{})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "go install golang.org/x/tools/gopls@v0.17.0")
 }
 
@@ -237,9 +236,9 @@ func TestLSPManagerGenerateInstallSteps_GoVersionOverride_VPrefix(t *testing.T) 
 	manager := NewLSPManager(map[string]LSPServerConfig{
 		"go": {Command: "gopls", Version: "v0.17.0", FileExtensions: map[string]string{".go": "go"}},
 	})
-	steps := manager.GenerateInstallSteps(nil)
+	steps := manager.generateInstallSteps(lspInstallOptions{})
 	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
+	content := renderedSharedStep(steps[0])
 	assert.Contains(t, content, "go install golang.org/x/tools/gopls@v0.17.0")
 	assert.NotContains(t, content, "@vv")
 }

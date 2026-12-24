@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { loadCracktroMetadata } from "../../.github/scripts/prepare_cracktro.mjs";
 
 const {

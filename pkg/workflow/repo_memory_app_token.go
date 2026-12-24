@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -62,13 +63,13 @@ func repoMemoryAppToken(memory RepoMemoryEntry, level PermissionLevel) string {
 	return fmt.Sprintf("${{ steps.%s.outputs.token }}", repoMemoryAppTokenStepID(memory, level))
 }
 
-func (c *compilation) buildRepoMemoryAppTokenMintStep(appTokens *appTokenOrigins, memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []string {
+func (c *compilation) buildRepoMemoryAppTokenMintStep(appTokens *appTokenOrigins, memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []actions.Step {
 	steps, tokens := repoMemoryMint(memory, level, jobName, c.federatedAppTokenPin, conditions...)
 	appTokens.merge(tokens)
 	return steps
 }
 
-func repoMemoryMint(memory RepoMemoryEntry, level PermissionLevel, jobName string, federatedPin func() string, conditions ...string) ([]string, appTokenOrigins) {
+func repoMemoryMint(memory RepoMemoryEntry, level PermissionLevel, jobName string, federatedPin func() string, conditions ...string) ([]actions.Step, appTokenOrigins) {
 	app := *repoMemoryGitHubApp(memory, level)
 	// Repo-memory never inherits additional app permissions.
 	app.Permissions = nil
@@ -81,14 +82,14 @@ func repoMemoryMint(memory RepoMemoryEntry, level PermissionLevel, jobName strin
 	if level == PermissionWrite {
 		conditions = append([]string{"always()"}, conditions...)
 	}
-	var steps []string
+	var steps []actions.Step
 	repository := "${{ github.event.repository.name }}"
 	if memory.TargetRepo != "" {
 		_, repository, _ = strings.Cut(memory.TargetRepo, "/")
 	}
 	if strings.Contains(memory.TargetRepo, "${{") {
 		targetStepID := repoMemoryAppTargetStepID(memory, level)
-		steps = append(steps, buildRepoMemoryAppTargetStep(memory, level, conditions)...)
+		steps = append(steps, buildRepoMemoryAppTargetStep(memory, level, conditions))
 		repository = fmt.Sprintf("${{ steps.%s.outputs.repository }}", targetStepID)
 		app.Owner = fmt.Sprintf("${{ steps.%s.outputs.owner }}", targetStepID)
 		app.Repositories = nil
@@ -101,10 +102,10 @@ func repoMemoryMint(memory RepoMemoryEntry, level PermissionLevel, jobName strin
 	}
 	var tokens appTokenOrigins
 	tokens.record(jobName, &app, opts.id)
-	return append(steps, apptoken.Render(&app, permissions, opts.mintOptions(), federatedPin)...), tokens
+	return append(steps, apptoken.Build(&app, permissions, opts.mintOptions(), federatedPin)...), tokens
 }
 
-func buildRepoMemoryAppTargetStep(memory RepoMemoryEntry, level PermissionLevel, conditions []string) []string {
+func buildRepoMemoryAppTargetStep(memory RepoMemoryEntry, level PermissionLevel, conditions []string) actions.RunStep {
 	allowedRepos := []string{"${{ github.repository }}"}
 	app := repoMemoryGitHubApp(memory, level)
 	owner := app.Owner
@@ -114,25 +115,16 @@ func buildRepoMemoryAppTargetStep(memory RepoMemoryEntry, level PermissionLevel,
 	for _, repo := range app.Repositories {
 		allowedRepos = append(allowedRepos, fmt.Sprintf("%s/%s", owner, repo))
 	}
-	steps := []string{
-		"      - name: Resolve repo-memory GitHub App target\n",
-		fmt.Sprintf("        id: %s\n", repoMemoryAppTargetStepID(memory, level)),
-	}
-	if len(conditions) > 0 {
-		steps = append(steps, fmt.Sprintf("        if: %s\n", combineGitHubIfExpressions(conditions...)))
-	}
-	return append(steps,
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_TARGET_REPOSITORY: %s\n", memory.TargetRepo),
-		fmt.Sprintf("          GH_AW_ALLOWED_REPOSITORIES: %q\n", strings.Join(allowedRepos, " ")),
-		"        shell: bash\n",
-		"        run: |\n",
-		"          set -euo pipefail\n",
-		"          [[ \"$GH_AW_TARGET_REPOSITORY\" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || { echo 'Invalid repo-memory target-repo; expected owner/repo' >&2; exit 1; }\n",
-		"          case \" ${GH_AW_ALLOWED_REPOSITORIES,,} \" in\n",
-		"            *\" ${GH_AW_TARGET_REPOSITORY,,} \"*) ;;\n",
-		"            *) echo 'Repo-memory target-repo is not authorized by github-app.repositories' >&2; exit 1 ;;\n",
-		"          esac\n",
-		"          printf 'owner=%s\\nrepository=%s\\n' \"${GH_AW_TARGET_REPOSITORY%%/*}\" \"${GH_AW_TARGET_REPOSITORY#*/}\" >> \"$GITHUB_OUTPUT\"\n",
-	)
+	step := actions.RunStep{StepOptions: installHeader("Resolve repo-memory GitHub App target", combineGitHubIfExpressions(conditions...)), Shell: "bash", Run: `set -euo pipefail
+[[ "$GH_AW_TARGET_REPOSITORY" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || { echo 'Invalid repo-memory target-repo; expected owner/repo' >&2; exit 1; }
+case " ${GH_AW_ALLOWED_REPOSITORIES,,} " in
+  *" ${GH_AW_TARGET_REPOSITORY,,} "*) ;;
+  *) echo 'Repo-memory target-repo is not authorized by github-app.repositories' >&2; exit 1 ;;
+esac
+printf 'owner=%s\nrepository=%s\n' "${GH_AW_TARGET_REPOSITORY%%/*}" "${GH_AW_TARGET_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+`}
+	step.ID = actions.StepID(repoMemoryAppTargetStepID(memory, level))
+	step.SetEnv("GH_AW_TARGET_REPOSITORY", actions.Literal(memory.TargetRepo))
+	step.SetEnv("GH_AW_ALLOWED_REPOSITORIES", actions.Literal(strings.Join(allowedRepos, " ")))
+	return step
 }

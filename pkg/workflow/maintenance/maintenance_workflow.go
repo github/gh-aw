@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
@@ -25,51 +26,21 @@ import (
 
 var maintenanceLog = logger.New("workflow:maintenance_workflow")
 
-// generateInstallCLISteps generates YAML steps to install or build the gh-aw CLI.
-// In dev mode: builds from source using Setup Go + Build gh-aw (./gh-aw binary available)
-// In release mode: installs the released CLI via the setup-cli action (gh aw available)
-// In action mode: installs the released CLI via the gh-aw-actions/setup-cli action (gh aw available)
-// When resolver is non-nil, attempts to resolve the setup-cli action to a SHA-pinned reference.
-func generateInstallCLISteps(ctx context.Context, actionMode actionrefs.ActionMode, version string, actionTag string, resolver actionpins.SHAResolver) string {
-	if actionMode == actionrefs.ActionModeDev {
-		return `      - name: Setup Go
-        uses: ` + actionrefs.CachedPin("actions/setup-go", resolver) + `
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Build gh-aw
-        run: make build
-
-`
+func installCLISteps(ctx context.Context, mode actionrefs.ActionMode, version, tag string, resolver actionpins.SHAResolver) []actions.Step {
+	if mode == actionrefs.ActionModeDev {
+		setup := actions.ActionStep{Uses: actionrefs.CachedPin("actions/setup-go", resolver)}
+		setup.Name = "Setup Go"
+		setup.SetWith("go-version-file", actions.Literal("go.mod"))
+		setup.SetWith("cache", actions.Boolean(true))
+		return []actions.Step{setup, actions.RunStep{StepOptions: actions.StepOptions{Name: "Build gh-aw"}, Run: "make build"}}
 	}
-
-	cliTag := actionTag
-	if cliTag == "" {
-		cliTag = version
+	if tag == "" {
+		tag = version
 	}
-
-	// Action mode: use setup-cli action from external gh-aw-actions repository
-	if actionMode == actionrefs.ActionModeAction {
-		actionRepo := actionrefs.GitHubActionsOrgRepo + "/setup-cli"
-		ref := resolveActionRef(ctx, actionRepo, cliTag, resolver)
-		return `      - name: Install gh-aw
-        uses: ` + ref + `
-        with:
-          version: ` + cliTag + `
-
-`
-	}
-
-	// Release mode: use setup-cli action from external gh-aw-actions repository
-	actionRepo := actionrefs.GitHubActionsOrgRepo + "/setup-cli"
-	ref := resolveActionRef(ctx, actionRepo, cliTag, resolver)
-	return `      - name: Install gh-aw
-        uses: ` + ref + `
-        with:
-          version: ` + cliTag + `
-
-`
+	install := actions.ActionStep{Uses: resolveActionRef(ctx, actionrefs.GitHubActionsOrgRepo+"/setup-cli", tag, resolver)}
+	install.Name = "Install gh-aw"
+	install.SetWith("version", actions.Literal(tag))
+	return []actions.Step{install}
 }
 
 // resolveActionRef attempts to resolve an action repo@tag to a SHA-pinned reference
@@ -220,7 +191,7 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 			enableCompileCreatePullRequest = strings.TrimSpace(compileGitHubTokenSecret) != ""
 		}
 	}
-	runsOnValue := workflowyaml.FormatRunsOn(configuredRunsOn, defaultRunsOn)
+	runsOnValue := workflowyaml.CompanionRunner(configuredRunsOn, defaultRunsOn)
 
 	// Scan workflows for expires fields and track the minimum expires value
 	hasExpires, minExpires, triggerReason := ScanWorkflowsForExpires(workflowDataList, repoConfig)

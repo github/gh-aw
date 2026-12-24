@@ -232,7 +232,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		assert.NotContains(t, stepsStr, "if: ${{ secrets.")
 		assert.Contains(t, stepsStr, "GH_AW_IGNORE_IF_MISSING_APP_ID: ${{ secrets.GH_AW_APP_ID }}")
 		assert.Contains(t, stepsStr, "GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY: ${{ secrets.GH_AW_APP_PRIVATE_KEY }}")
-		assert.Contains(t, stepsStr, "if: ${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}")
+		assert.Contains(t, stepsStr, "if: env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != ''")
 		assert.Contains(t, stepsStr, "github-token: ${{ steps.activation-app-token.outputs.token || secrets.GITHUB_TOKEN }}")
 	})
 
@@ -383,7 +383,6 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 }
 
 func TestActivationGitHubTokenExtraction(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("extracts_github_token_from_on_section", func(t *testing.T) {
 		frontmatter := map[string]any{
@@ -394,7 +393,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		assert.Equal(t, "${{ secrets.MY_TOKEN }}", data.Triggers.ActivationCredentials.GitHubToken, "Should extract github-token from on section")
 	})
 
@@ -406,7 +407,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		assert.Empty(t, data.Triggers.ActivationCredentials.GitHubToken, "Should return empty string when github-token not set")
 	})
 
@@ -422,7 +425,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		app := data.Triggers.ActivationCredentials.GitHubApp
 		require.NotNil(t, app, "Should extract github-app from on section")
 		assert.Equal(t, "${{ vars.APP_ID }}", app.AppID, "App ID should match")
@@ -437,7 +442,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 		}
 
 		data := &WorkflowData{}
-		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(frontmatter, nil)
+		require.NoError(t, err)
 		assert.Nil(t, data.Triggers.ActivationCredentials.GitHubApp, "Should return nil when github-app not set")
 	})
 }

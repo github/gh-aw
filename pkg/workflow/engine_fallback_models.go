@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -121,8 +122,7 @@ func fallbackProviderSecretNames(input engineInput) []string {
 	data := engineSettings(input)
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
-			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
+		if fallbackUsesOIDC(data, provider) {
 			continue
 		}
 		names = append(names, llmProviderSecretNames(provider)...)
@@ -132,8 +132,7 @@ func fallbackProviderSecretNames(input engineInput) []string {
 
 func applyFallbackProviderEnv(env map[string]string, data *EngineRun) {
 	for _, provider := range fallbackModelProviders(data) {
-		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
-			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
+		if fallbackUsesOIDC(data, provider) {
 			continue
 		}
 		for _, name := range llmProviderSecretNames(provider) {
@@ -145,15 +144,17 @@ func applyFallbackProviderEnv(env map[string]string, data *EngineRun) {
 	}
 }
 
-func usesOIDCForOpenAI(data *EngineRun) bool {
+func fallbackUsesOIDC(data *EngineRun, provider LLMProvider) bool {
 	if data == nil || data.EngineConfig() == nil {
 		return false
 	}
 	switch data.EngineConfig().ID {
+	case "claude":
+		return provider == LLMProviderAnthropic && anthropicUsesOIDC(data)
 	case "codex":
-		return isCodexAzureOIDC(data) || isCodexOpenAIWIF(data)
+		return provider == LLMProviderOpenAI && (isCodexAzureOIDC(data) || isCodexOpenAIWIF(data))
 	case "pi":
-		return isPiAzureOIDC(data)
+		return provider == LLMProviderOpenAI && isPiAzureOIDC(data)
 	default:
 		return false
 	}
@@ -163,27 +164,23 @@ func fallbackProviderValidationStepID(provider LLMProvider) string {
 	return "validate-fallback-" + string(provider)
 }
 
-type fallbackValidationStep struct {
-	id    string
-	lines GitHubActionStep
-}
-
-func buildFallbackProviderValidationSteps(data *WorkflowData) []fallbackValidationStep {
+func buildFallbackProviderValidationSteps(data *EngineRun, environment string) []actions.RunStep {
 	providers := fallbackModelProviders(data)
-	if len(providers) < 2 || data.Engine.Command != "" || strings.TrimSpace(data.Environment) != "" {
+	if len(providers) < 2 || data.EngineConfig().Command != "" || strings.TrimSpace(environment) != "" {
 		return nil
 	}
-	var steps []fallbackValidationStep
+	var steps []actions.RunStep
+	overrides := getEngineEnvOverrides(data)
 	for _, provider := range providers[1:] {
 		if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(data) ||
-			provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) {
+			provider == LLMProviderAnthropic && fallbackUsesOIDC(data, provider) {
 			continue
 		}
-		id := fallbackProviderValidationStepID(provider)
-		lines := GenerateMultiSecretValidationStepWithID(
-			llmProviderSecretNames(provider), "fallback "+string(provider), llmProviderDocsURL(provider),
-			getEngineEnvOverrides(data), id)
-		steps = append(steps, fallbackValidationStep{id: id, lines: lines})
+		steps = append(steps, secretValidationStep(EngineSecretValidationConfig{
+			SecretNames: llmProviderSecretNames(provider),
+			EngineName:  "fallback " + string(provider),
+			DocsURL:     llmProviderDocsURL(provider),
+		}, overrides, fallbackProviderValidationStepID(provider)))
 	}
 	return steps
 }

@@ -89,40 +89,37 @@ permissions: {}
 
 jobs:
 `)
-	writeWorkQueueIssueEventsJob(&b, actionMode, setupActionRef, githubScript, policy, resolver)
-	finalized, err := finalizeRunnerTempSafety(b.String())
-	if err != nil {
-		return "", fmt.Errorf("failed to finalize work queue event workflow: %w", err)
-	}
-	return formatWorkflow(finalized, "")
-}
-
-func writeWorkQueueIssueEventsJob(b *strings.Builder, actionMode ActionMode, setupActionRef, githubScript, policy string, resolver SHAResolver) {
 	// Comments from bots (the projector's own included) never steer Work, so they skip the job.
-	b.WriteString(`  issue_events:
-    if: ${{ github.event.issue.pull_request == null && !(github.event.repository.fork) && github.event.comment.user.type != 'Bot' }}
-    name: Handle work queue Issue events
-    runs-on: ubuntu-slim
-    permissions:
-      actions: read
-      contents: write
-      issues: write
-    steps:
-`)
-	workflowyaml.WriteConditionalActionsCheckoutStep(b, actionMode, resolver)
-	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
-	env := []string{
-		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
-		"          GH_AW_WORKFLOW_ID: \"agentic-workqueue\"\n",
+	j := workflowyaml.CompanionJob{
+		ID: "issue_events", Name: "Handle work queue Issue events", Runner: "ubuntu-slim",
+		Condition:      "github.event.issue.pull_request == null && !(github.event.repository.fork) && github.event.comment.user.type != 'Bot'",
+		ConditionFirst: true,
+		Permissions:    []workflowyaml.JobEntry{{"actions", "read"}, {"contents", "write"}, {"issues", "write"}},
+	}
+	if actionMode == ActionModeDev || actionMode == ActionModeScript {
+		j.Add(workflowyaml.ActionsFolderCheckoutStep(resolver))
+	}
+	j.Add(workflowyaml.SetupScriptsStep(setupActionRef))
+	env := []workQueueEnv{
+		{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
+		{Key: "GH_AW_WORKFLOW_ID", Value: "agentic-workqueue"},
 	}
 	if policy != "" {
-		env = append(env, workQueuePolicyJSONEnvironment(policy)...)
+		env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(policy)...)
 	}
-	b.WriteString(strings.Join(workQueueStep{
+	j.Add(workQueueStep{
 		Name:  "Process work queue Issue event",
 		Uses:  githubScript,
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "issue-event",
-	}.lines(), ""))
+	}.Action())
+	if err := j.Write(&b); err != nil {
+		return "", err
+	}
+	finalized, err := finalizeRunnerTempSafety(b.String())
+	if err != nil {
+		return "", fmt.Errorf("failed to finalize work queue event workflow: %w", err)
+	}
+	return workflowyaml.DocumentPermissionComments(finalized, "")
 }

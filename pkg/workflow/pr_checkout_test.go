@@ -26,8 +26,13 @@ func TestCompilePRFloatingHead(t *testing.T) {
 			require.NoError(t, NewCompiler().CompileWorkflow(file))
 			compiled, err := os.ReadFile(strings.TrimSuffix(file, ".md") + ".lock.yml")
 			require.NoError(t, err)
-			require.Contains(t, string(compiled), `GH_AW_PULL_REQUEST_FLOATING_HEAD: "true"`)
-			require.Equal(t, 1, strings.Count(string(compiled), "GH_AW_PULL_REQUEST_FLOATING_HEAD"))
+			const key = "GH_AW_PULL_REQUEST_FLOATING_HEAD"
+			workflow := string(compiled)
+			for _, job := range []string{"agent", "safe_outputs"} {
+				section := extractJobSection(workflow, job)
+				require.Equal(t, 1, strings.Count(section, key+`: "true"`), "job %s", job)
+			}
+			require.Equal(t, 2, strings.Count(workflow, key), "unexpected floating-head setting elsewhere")
 		})
 	}
 }

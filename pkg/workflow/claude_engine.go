@@ -77,8 +77,7 @@ func (e *ClaudeEngine) GetAPMTarget() string {
 }
 
 // GetRequiredSecretNames returns the list of secrets required by the Claude engine.
-// When Anthropic WIF (github-oidc + provider=anthropic) is configured, no static API key
-// is needed and only common MCP secrets are returned.
+// Keyless inference still requires any MCP and fallback provider secrets.
 func (e *ClaudeEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	provider := e.ResolveLLMProvider(workflowData)
 	if claudeSkipsStaticSecret(provider, workflowData) {
@@ -96,22 +95,26 @@ func (e *ClaudeEngine) GetSupportedEnvVarKeys() []string {
 }
 
 // GetSecretValidationStep returns the secret validation step for the Claude engine.
-// Returns an empty step if custom command is specified or if Anthropic WIF is configured.
+// Returns an empty step for custom commands or keyless inference.
 func (e *ClaudeEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
-	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
+	return BuildEngineSecretValidationStep(workflowData, e.secretValidationConfig(workflowEngineSettings(workflowData)))
+}
+
+func (e *ClaudeEngine) secretValidationConfig(run *EngineRun) EngineSecretValidationConfig {
+	provider := e.ResolveLLMProvider(run)
+	if claudeSkipsStaticSecret(provider, run) {
+		return EngineSecretValidationConfig{}
+	}
+	return EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "Claude Code",
 		DocsURL:     llmProviderDocsURL(provider),
-		Skip: func(workflowData *WorkflowData) bool {
-			return claudeSkipsStaticSecret(provider, workflowData)
-		},
-	})
+	}
 }
 
 func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
 	workflowData := engineSettings(input)
-	return provider == LLMProviderAnthropic && (isAnthropicWIF(workflowData) || isDatabricksOIDC(workflowData)) ||
+	return provider == LLMProviderAnthropic && anthropicUsesOIDC(workflowData) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
@@ -157,19 +160,19 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 	// Claude Code requires post-install scripts (native binaries) so --ignore-scripts must
 	// NOT be passed. This is intentionally different from other engine installs.
 	cooldownDays := resolveEngineCooldownDays(workflowData)
-	npmSteps := GenerateNpmInstallSteps(
+	npmSteps := npmInstallation(
 		claudeNpmPackageName,
 		version,
 		"Install Claude Code CLI",
-		"claude",
 		NPMInstallOptions{
+			IsGlobal:          true,
 			IncludeNodeSetup:  true,
 			RunInstallScripts: true,
 			CooldownDays:      &cooldownDays,
 		},
 	)
 	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
-		npmSteps = append(npmSteps, GenerateMicroVMNpmCLIInstallStep(
+		npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 			claudeNpmPackageName,
 			version,
 			"Install Claude Code CLI in microVM path",
@@ -179,17 +182,17 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 			cooldownDays,
 		))
 	}
-	return buildNpmEngineInstallStepsWithAWF(npmInstallation(npmSteps, true), workflowData, false, pins)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins for the Claude engine.
 // Claude Code loads plugin directories through the --plugin-dir flag added by
 // appendClaudePluginArgs, so no CLI installation command is required.
 func (e *ClaudeEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
 }
 
-func (e *ClaudeEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *ClaudeEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{}, pins)
 }
 
@@ -248,6 +251,9 @@ func (e *ClaudeEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	if isDatabricksOIDC(workflowData) {
 		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
+	}
+	if isAzureOIDCWithAWF(workflowData) {
+		allowedSecrets = append(allowedSecrets, "AWF_AUTH_AZURE_TENANT_ID", "AWF_AUTH_AZURE_CLIENT_ID")
 	}
 	return filteredExecutionEnv(workflowData, env, allowedSecrets)
 }
@@ -656,7 +662,7 @@ func (e *ClaudeEngine) GetHarnessScriptName() string {
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *ClaudeEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(workflowData, claudeLog)
+	return defaultGetSquidLogsSteps(engineSettings(workflowData), claudeLog)
 }
 
 func isEditToolExplicitlyDisabled(tools map[string]any) bool {

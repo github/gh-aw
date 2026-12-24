@@ -81,7 +81,7 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(""), data, "agent", conclusionFailureInputs{})
 	require.NoError(t, err)
-	assert.NotContains(t, strings.Join(steps, ""), "GH_AW_TMP_DIR:")
+	assert.NotContains(t, renderedSharedStep(steps), "GH_AW_TMP_DIR:")
 }
 
 func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {

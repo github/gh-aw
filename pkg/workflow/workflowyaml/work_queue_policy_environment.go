@@ -2,21 +2,22 @@ package workflowyaml
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
 const WorkQueuePolicyChunkBytes = 12 * 1024
 
-func WorkQueuePolicyJSONEnvironment(encoded string) []string {
+func WorkQueuePolicyJSONEnvironment(encoded string) []WorkQueueEnv {
 	if len(encoded) <= WorkQueuePolicyChunkBytes {
-		return []string{"          GH_AW_WORK_QUEUE_POLICY: " + fmt.Sprintf("%q", encoded) + "\n"}
+		return []WorkQueueEnv{{"GH_AW_WORK_QUEUE_POLICY", encoded}}
 	}
 	chunks := SplitWorkQueuePolicyJSON(encoded)
-	lines := []string{fmt.Sprintf("          GH_AW_WORK_QUEUE_POLICY_PARTS: \"%d\"\n", len(chunks))}
+	env := []WorkQueueEnv{{"GH_AW_WORK_QUEUE_POLICY_PARTS", strconv.Itoa(len(chunks))}}
 	for index, chunk := range chunks {
-		lines = append(lines, fmt.Sprintf("          GH_AW_WORK_QUEUE_POLICY_%d: %q\n", index, chunk))
+		env = append(env, WorkQueueEnv{fmt.Sprintf("GH_AW_WORK_QUEUE_POLICY_%d", index), chunk})
 	}
-	return lines
+	return env
 }
 
 // Split only at JSON delimiters so Actions expressions and UTF-8 stay intact.

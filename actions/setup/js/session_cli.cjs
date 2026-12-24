@@ -50,7 +50,7 @@ function sessionCLI(args, input) {
     if (!events.some(event => event.provenance?.component === "agent" || event.type === "agent.execution")) throw new UnrecognizedSessionError();
     return serializeSessionArtifact(events, maskedValues, { checkpoint: true });
   }
-  if (mode === "markdown" || mode === "normalize") {
+  if (mode === "markdown" || mode === "normalize" || mode === "normalize-indexed") {
     const bytes = readSessionInput(inputPath);
     const integrity = inspectSessionCheckpoint(bytes);
     if (integrity.status === "invalid") throw new Error(`Invalid unified session: ${integrity.reason}`);
@@ -65,9 +65,25 @@ function sessionCLI(args, input) {
       events.push(entry.value);
     }
     validateSessionFileHeader(events);
-    if (mode === "normalize") {
+    if (mode === "normalize" || mode === "normalize-indexed") {
       const activity = integrity.status === "valid" ? events.filter(event => !isCollectorSessionCheckpoint(event)) : events;
+      // A Pi dispatch can emit several events with the same native provenance.
+      // Carry the published array position through the adapter's deep copies.
+      if (mode === "normalize-indexed") {
+        for (const [index, event] of activity.entries()) {
+          event.provenance = { ...event.provenance, publishedIndex: index };
+        }
+      }
       const normalized = normalizeEngineSessionEvents(activity, engine ?? "custom", event => ({ ...normalizeUnifiedSessionEvent(event), provenance: event.provenance }));
+      if (mode === "normalize-indexed") {
+        const indices = normalized.map(event => {
+          const index = event.provenance?.publishedIndex;
+          if (!Number.isSafeInteger(index) || index < 0 || index >= activity.length) throw new Error("Missing published session index");
+          delete event.provenance.publishedIndex;
+          return index;
+        });
+        return JSON.stringify({ indices, eventCount: events.length, content: serializeSessionArtifact(normalized) });
+      }
       if (normalized === activity && content === bytes) return bytes.toString("utf8");
       return serializeSessionArtifact(normalized, [], { checkpoint: true });
     }

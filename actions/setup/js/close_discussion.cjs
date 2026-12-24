@@ -26,7 +26,7 @@ const { resolveTargetRepoConfig, resolveAndValidateRepo } = require("./repo_help
  * @param {string} owner - Repository owner
  * @param {string} repo - Repository name
  * @param {number} discussionNumber - Discussion number
- * @returns {Promise<{id: string, title: string, closed: boolean, category: {name: string}, labels: {nodes: Array<{name: string}>}, url: string}>} Discussion details
+ * @returns {Promise<{id: string, title: string, closed: boolean, category: {id: string, name: string, slug: string}, labels: {nodes: Array<{name: string}>}, url: string}>} Discussion details
  */
 async function getDiscussionDetails(github, owner, repo, discussionNumber) {
   // Fetch all labels with pagination
@@ -47,7 +47,9 @@ async function getDiscussionDetails(github, owner, repo, discussionNumber) {
             title
             closed
             category {
+              id
               name
+              slug
             }
             url
             labels(first: 100, after: $cursor) {
@@ -169,6 +171,7 @@ async function closeDiscussion(github, discussionId, reason) {
 async function main(config = {}) {
   // Extract configuration
   const requiredLabels = config.required_labels || [];
+  const requiredCategory = config.required_category;
   const requiredTitlePrefix = config.required_title_prefix || "";
   const maxCount = config.max || 10;
   const githubClient = await createAuthenticatedGitHubClient(config);
@@ -207,7 +210,7 @@ async function main(config = {}) {
    * @param {Object} resolvedTemporaryIds - Map of temporary IDs to {repo, number}
    * @returns {Promise<Object>} Result with success/error status
    */
-  return async function handleCloseDiscussion(item, resolvedTemporaryIds) {
+  async function processDiscussion(item, resolvedTemporaryIds, preview) {
     // Check if we've hit the max limit
     if (processedCount >= maxCount) {
       core.warning(`Skipping close_discussion: max count of ${maxCount} reached`);
@@ -241,6 +244,16 @@ async function main(config = {}) {
       // Fetch discussion details
       const discussion = await getDiscussionDetails(githubClient, discussionOwner, discussionRepo, discussionNumber);
 
+      if (requiredCategory) {
+        const category = discussion.category;
+        const expected = requiredCategory.toLowerCase();
+        if (category?.id !== requiredCategory && category?.name?.toLowerCase() !== expected && category?.slug?.toLowerCase() !== expected) {
+          const error = `Discussion #${discussionNumber} is not in required category "${requiredCategory}"`;
+          core.warning(error);
+          return { success: false, error };
+        }
+      }
+
       // Validate required labels if configured
       if (requiredLabels.length > 0) {
         const discussionLabels = discussion.labels.nodes.map(l => l.name);
@@ -270,7 +283,7 @@ async function main(config = {}) {
       }
 
       // If in staged mode, preview the close without executing it
-      if (isStaged) {
+      if (preview) {
         logStagedPreviewInfo(`Would close discussion #${discussionNumber}`);
         return {
           success: true,
@@ -331,7 +344,10 @@ async function main(config = {}) {
         error: errorMessage,
       };
     }
-  };
+  }
+  const handleCloseDiscussion = (item, resolvedTemporaryIds) => processDiscussion(item, resolvedTemporaryIds, isStaged);
+  handleCloseDiscussion.validatePreview = (item, resolvedTemporaryIds) => processDiscussion(item, resolvedTemporaryIds, true);
+  return handleCloseDiscussion;
 }
 
 module.exports = { main };

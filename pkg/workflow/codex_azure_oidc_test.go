@@ -146,7 +146,7 @@ func TestCodexAzureOIDCFallbackKeepsKeylessProvider(t *testing.T) {
 	assert.Contains(t, env, "ANTHROPIC_API_KEY")
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
-	assert.Len(t, buildFallbackProviderValidationSteps(data), 1)
+	assert.Len(t, buildFallbackProviderValidationSteps(workflowEngineSettings(data), data.Environment), 1)
 }
 
 func TestValidateAzureWIFEngineAuth(t *testing.T) {

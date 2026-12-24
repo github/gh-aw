@@ -38,7 +38,7 @@ func TestBootstrapReleasePinsMatchCompilerDefaults(t *testing.T) {
 
 func TestDockerComposeBootstrapIntegrity(t *testing.T) {
 	t.Parallel()
-	step := strings.Join(generateDockerComposeInstallStep(), "\n")
+	step := renderedSharedStep(generateDockerComposeInstallStep())
 	for _, expected := range []string{
 		"        shell: bash\n        run: |",
 		`--proto '=https' --proto-redir '=https'`,
@@ -59,10 +59,28 @@ func TestDockerComposeBootstrapIntegrity(t *testing.T) {
 }
 
 // TestAWFInstallationStepDefaultVersion verifies that AWF installation uses the default version when not specified
+func TestAWFInstallationExpressionVersion(t *testing.T) {
+	const version = "${{ inputs.awf_version }}"
+	data := &WorkflowData{
+		Engine:  &EngineConfig{ID: "copilot"},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: version}},
+	}
+	main := generateAWFInstallationStepForWorkflow(version, NewMainEngineRun(data))
+	detector := NewCompiler().standaloneSteps().buildInstallAWFForExternalDetectorStep(data)
+	for _, steps := range []installation{main, detector} {
+		if !strings.Contains(stepsToString(steps.actions()), version) {
+			t.Fatal("expected the AWF version expression in the installer")
+		}
+	}
+	if !strings.Contains(stepsToString(detector.actions()), "id: "+detectionAWFInstallStepID) {
+		t.Fatal("missing detector installation outcome ID")
+	}
+}
+
 func TestAWFInstallationStepDefaultVersion(t *testing.T) {
 	t.Run("uses default version when no version specified", func(t *testing.T) {
 		step := generateAWFInstallationStep("", nil)
-		stepStr := strings.Join(step, "\n")
+		stepStr := renderedSharedStep(step)
 
 		expectedVersion := string(constants.DefaultFirewallVersion)
 
@@ -90,7 +108,7 @@ func TestAWFInstallationStepDefaultVersion(t *testing.T) {
 	t.Run("uses specified version when provided", func(t *testing.T) {
 		customVersion := "v0.2.0"
 		step := generateAWFInstallationStep(customVersion, nil)
-		stepStr := strings.Join(step, "\n")
+		stepStr := renderedSharedStep(step)
 
 		// Verify custom version is passed to the script
 		if !strings.Contains(stepStr, customVersion) {

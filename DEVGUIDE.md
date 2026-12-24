@@ -1016,7 +1016,7 @@ Understanding the architectural patterns used in this codebase will help you mak
 #### 1. Where compiler behavior belongs
 
 Use these rules for new code in `pkg/workflow`. The migration is in progress:
-some jobs still store text and some checks still fill in defaults. Don't copy
+some jobs still store text. Don't copy
 those patterns or assume the compiler enforces these boundaries yet.
 
 | Rule | Before | After |
@@ -1025,6 +1025,35 @@ those patterns or assume the compiler enforces these boundaries yet.
 | Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
 | Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
+
+For repository-dependent values and inputs a caller may edit after parsing, use
+[prepareWorkflow](pkg/workflow/compiler.go) on the build's private copy. For example,
+resolve worker policy and set the worker run name there. Keep `validateWorkflowData`
+and its checks read-only: repeating a check must not change the workflow.
+
+For a source-only setting, follow `DailyAICredits` in [resolveSettingsFeatures](pkg/workflow/feature_slices.go).
+Decode the main value and ordered imports with `resolveImportedSectionValue` (or
+`resolveImportedSection` if merging can fail). Return the typed value in `settingsFeatures`,
+pass it directly to dependent checks, and copy it into the workflow only in
+[assembleWorkflow](pkg/workflow/compiler_orchestrator_workflow.go).
+Keep source settings read-only. Resolve steps, triggers and safe outputs independently,
+then compute defaults from their results. [chooseModel](pkg/workflow/model_routing_default.go)
+tests private candidates and returns only the selected model, provider, routing and
+automatic routing notice. Never update the author's engine to test a candidate.
+
+Put defaults that depend on several sections in [applyDefaults](pkg/workflow/tools.go),
+after imports, safe outputs and triggers are resolved. Return them in `resolvedDefaults`.
+For example, apply the shared GitHub App to declared tools before adding the implicit
+read-only GitHub tool. Use `commandGenerated` for concurrency, not the final trigger YAML.
+
+For an `on:` option, return its typed value from the feature decoder and
+resolve it in [resolveActivationSettings](pkg/workflow/feature_slices.go)
+if imports or credential defaults need it. For example, a filter that depends
+on command events should instead return a condition after command lowering in
+[processOnSectionAndFilters](pkg/workflow/compiler_orchestrator_workflow.go).
+Use `combineTriggerConditions` in evaluation order rather than editing the
+workflow's `if`. Test the combined condition and check that `make recompile`
+preserves comments and leaves existing lock files unchanged.
 
 Use the pinned action reference when building a GitHub script step. `SetEnv`
 and `SetWith` keep insertion order. Pass comment text without the `#`:
@@ -1148,6 +1177,21 @@ Review authentication tolerates failure of both owner resolution and issuance.
 Queue projection uses a fixed owner and tolerates issuance failure only.
 The conclusion job's `always()` and missing-key checks gate issuance, not
 owner resolution. Keep the warning conditional on a failed mint, not a skip.
+
+Reuse [App token builders](pkg/workflow/apptoken/mint.go) through `jobRefs().mint`
+so the job records the credential origin. Use the [broker steps](pkg/workflow/token_broker.go)
+for brokered credentials, the [telemetry steps](pkg/workflow/feature_observability.go)
+for identity exchange and masking, and [runtime installers](pkg/workflow/runtime_step_generator.go)
+for language setup and environment capture. [Node setup](pkg/workflow/nodejs.go)
+keeps the version and package-manager cache policy together.
+
+Append a generated step between text contributions with
+`job.steps.Append(jobsteps.Generated(step, nil))`. Use `GeneratedOptions` to
+mark a compiler-owned checkout or the specific default-token environment
+entries, never infer ownership from an action name or matching value.
+In the agent buffer, append an `agentInsertion` to `result.insertions` at
+`yaml.Len()` between complete steps before redaction. The same list supplies
+secret references and fills that position without rendering intermediate YAML.
 
 When steps arrive late, reserve a named `jobsteps.Slot` between complete steps
 in the builder. Use `job.steps.Fill` to check that the target is unique

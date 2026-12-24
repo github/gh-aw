@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -198,9 +199,9 @@ func quoteYAMLEnvValue(s string) string {
 // Minting happens inside the agent job (not the activation job) because
 // actions/create-github-app-token calls ::add-mask:: on the produced token, and the
 // GitHub Actions runner silently drops masked values when used as job outputs (runner v2.308+).
-func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []string {
+func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
 	if usesTokenBrokerGitHubTool(data) {
-		return c.buildGitHubBrokerTokenStep(data, "github-mcp-app-token")
+		return c.jobRefs().buildGitHubBrokerTokenStep("github-mcp-app-token")
 	}
 	if data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
 		githubConfigLog.Print("Skipping GitHub MCP app token minting: no github-app configuration on GitHub tool")
@@ -239,7 +240,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 	}
 
 	// Generate the token minting step using the existing helper from safe_outputs_app.go
-	rawSteps := c.buildGitHubAppTokenMintStepForJob(appTokens,
+	rawSteps := c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 		"agent",
 		app,
 		permissions,
@@ -270,11 +271,10 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 // parseGuardVarsStepExtraValues resolves the compile-time values of the integrity filter
 // lists. Static frontmatter lists are joined as comma-separated values, while user-provided
 // GitHub Actions expressions are passed verbatim so GitHub Actions evaluates them.
-func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, trustedUsers string, approvalLabels string) {
-	if data.Tools == nil || data.Tools.GitHub == nil {
+func parseGuardVarsStepExtraValues(gh *GitHubToolConfig) (blockedUsers string, trustedUsers string, approvalLabels string) {
+	if gh == nil {
 		return "", "", ""
 	}
-	gh := data.Tools.GitHub
 	switch {
 	case len(gh.BlockedUsers) > 0:
 		blockedUsers = strings.Join(gh.BlockedUsers, ",")
@@ -296,43 +296,22 @@ func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, tru
 	return blockedUsers, trustedUsers, approvalLabels
 }
 
-func (c *compilation) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
-	githubToolMap := data.EffectiveTools().GitHub.ToMap()
-	if githubToolMap == nil {
-		githubConfigLog.Print("Skipping parse-guard-vars step: GitHub tool not enabled")
-		return
+func parseGuardVarsSteps(gh *GitHubToolConfig) []actions.Step {
+	if len(getGitHubGuardPolicies(gh.ToMap())) == 0 {
+		return nil
 	}
-
-	// Only generate the step when guard policies are configured.
-	if len(getGitHubGuardPolicies(githubToolMap)) == 0 {
-		githubConfigLog.Print("Skipping parse-guard-vars step: no explicit guard policies configured")
-		return
+	blocked, trusted, labels := parseGuardVarsStepExtraValues(gh)
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/parse_guard_list.sh"`}
+	step.Name = "Parse integrity filter lists"
+	step.ID = "parse-guard-vars"
+	add := func(key, extra, variable string) {
+		if extra != "" {
+			step.SetEnv(key+"_EXTRA", actions.Literal(extra))
+		}
+		step.SetEnv(key+"_VAR", actions.Literal("${{ vars."+variable+" || '' }}"))
 	}
-
-	githubConfigLog.Print("Generating parse-guard-vars step for blocked-users, trusted-users and approval-labels")
-
-	// Determine the compile-time static values (or user expression) for each field.
-	// These come from the parsed tools config so we don't lose data from the raw map.
-	blockedUsersExtra, trustedUsersExtra, approvalLabelsExtra := parseGuardVarsStepExtraValues(data)
-
-	yaml.WriteString("      - name: Parse integrity filter lists\n")
-	yaml.WriteString("        id: parse-guard-vars\n")
-	yaml.WriteString("        env:\n")
-
-	if blockedUsersExtra != "" {
-		fmt.Fprintf(yaml, "          GH_AW_BLOCKED_USERS_EXTRA: %s\n", blockedUsersExtra)
-	}
-	fmt.Fprintf(yaml, "          GH_AW_BLOCKED_USERS_VAR: ${{ vars.%s || '' }}\n", constants.EnvVarGitHubBlockedUsers)
-
-	if trustedUsersExtra != "" {
-		fmt.Fprintf(yaml, "          GH_AW_TRUSTED_USERS_EXTRA: %s\n", trustedUsersExtra)
-	}
-	fmt.Fprintf(yaml, "          GH_AW_TRUSTED_USERS_VAR: ${{ vars.%s || '' }}\n", constants.EnvVarGitHubTrustedUsers)
-
-	if approvalLabelsExtra != "" {
-		fmt.Fprintf(yaml, "          GH_AW_APPROVAL_LABELS_EXTRA: %s\n", approvalLabelsExtra)
-	}
-	fmt.Fprintf(yaml, "          GH_AW_APPROVAL_LABELS_VAR: ${{ vars.%s || '' }}\n", constants.EnvVarGitHubApprovalLabels)
-
-	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/parse_guard_list.sh\"\n")
+	add("GH_AW_BLOCKED_USERS", blocked, string(constants.EnvVarGitHubBlockedUsers))
+	add("GH_AW_TRUSTED_USERS", trusted, string(constants.EnvVarGitHubTrustedUsers))
+	add("GH_AW_APPROVAL_LABELS", labels, string(constants.EnvVarGitHubApprovalLabels))
+	return []actions.Step{step}
 }

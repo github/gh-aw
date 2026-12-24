@@ -21,18 +21,60 @@ type step struct {
 	typed    actions.Step
 	render   Renderer
 	checkout bool
+	tokens   map[string]TokenField
+	internal bool
 }
 
 type Slot struct {
-	Name   string
-	Before int
-	Steps  []actions.Step
-	err    error
+	Name     string
+	Before   int
+	Offset   int // Within a legacy fragment, at a complete step boundary.
+	Steps    []actions.Step
+	internal bool
+	err      error
 }
 
-func (job *List) Len() int              { return len(job.steps) }
-func (job *List) Err() error            { return job.err }
-func (job *List) Reserve(slots ...Slot) { job.slots = append(job.slots, slots...) }
+func (job *List) Len() int   { return len(job.steps) }
+func (job *List) Err() error { return job.err }
+
+// AsFragment keeps duplicate-name diagnostics on the first step of a producer
+// block, including when that block starts at offset zero in the agent job.
+func (job List) AsFragment() List {
+	if len(job.steps) > 1 {
+		job.steps = slices.Clone(job.steps)
+		for i := 1; i < len(job.steps); i++ {
+			job.steps[i].internal = true
+		}
+	}
+	return job
+}
+
+func (job *List) Reserve(slots ...Slot) {
+	start := len(job.slots)
+	job.slots = append(job.slots, slots...)
+	for i := start; i < len(job.slots); i++ {
+		slot := &job.slots[i]
+		if len(slot.Steps) == 0 || slot.err != nil {
+			continue
+		}
+		var steps List
+		for _, input := range slot.Steps {
+			steps.Append(Generated(input, nil))
+		}
+		if steps.err != nil {
+			slot.err = fmt.Errorf("step slot %q: %w", slot.Name, steps.err)
+			continue
+		}
+		for j := range steps.steps {
+			steps.steps[j].internal = slot.internal
+		}
+		if err := job.insert("", slot.Before, steps, i); err != nil {
+			slot.err = err
+			continue
+		}
+		slot.Steps = nil
+	}
+}
 
 func (job *List) Append(other List) {
 	if job.err != nil {
@@ -41,7 +83,7 @@ func (job *List) Append(other List) {
 	job.err = other.err
 	for _, slot := range other.slots {
 		slot.Before += job.Len()
-		job.Reserve(slot)
+		job.slots = append(job.slots, slot)
 	}
 	job.steps = append(job.steps, other.steps...)
 }
@@ -60,6 +102,9 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 		if s.legacy != nil {
 			text = s.legacy.yaml()
 		} else {
+			if s.render == nil {
+				return fmt.Errorf("step %d has not been lowered for rendering", i)
+			}
 			var err error
 			text, err = s.render(s.typed, s.fields)
 			if err != nil {
@@ -69,6 +114,9 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 		if origins != nil {
 			if s.checkout {
 				origins[i] = line
+				if s.legacy != nil {
+					origins[i] += s.legacy.leadingLines
+				}
 			}
 			line += LineBreaks(text)
 		}
@@ -89,7 +137,11 @@ func (job *List) Position(name string) int {
 }
 
 func (job *List) Fill(name, slotName string, steps List) error {
+	if job.err != nil {
+		return job.err
+	}
 	at := -1
+	internal := false
 	for _, slot := range job.slots {
 		if slot.Name != slotName {
 			continue
@@ -101,14 +153,27 @@ func (job *List) Fill(name, slotName string, steps List) error {
 			return fmt.Errorf("job %q has duplicate step slot %q", name, slotName)
 		}
 		at = slot.Before
+		internal = slot.internal
 	}
 	if at < 0 {
 		return fmt.Errorf("job %q is missing step slot %q", name, slotName)
 	}
-	return job.Insert(name, at, steps)
+	if err := job.Insert(name, at, steps); err != nil {
+		return err
+	}
+	if internal {
+		for i := at; i < at+steps.Len(); i++ {
+			job.steps[i].internal = true
+		}
+	}
+	return nil
 }
 
 func (job *List) Insert(name string, at int, steps List) error {
+	return job.insert(name, at, steps, 0)
+}
+
+func (job *List) insert(name string, at int, steps List, firstCoincident int) error {
 	if steps.err != nil {
 		return fmt.Errorf("cannot wire create-token in job %q: %w", name, steps.err)
 	}
@@ -120,7 +185,7 @@ func (job *List) Insert(name string, at int, steps List) error {
 	}
 	job.steps = slices.Insert(job.steps, at, steps.steps...)
 	for i := range job.slots {
-		if job.slots[i].Before >= at {
+		if job.slots[i].Before > at || (job.slots[i].Before == at && i >= firstCoincident) {
 			job.slots[i].Before += steps.Len()
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/uasdtw"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +20,9 @@ import (
 
 func TestJSONSchemaCommand(t *testing.T) {
 	t.Parallel()
+
+	emptyDTW, err := uasdtw.Compare(t.Context(), nil, nil, "full", uasdtw.Options{})
+	require.NoError(t, err)
 
 	tests := []struct {
 		name        string
@@ -98,8 +102,8 @@ func TestJSONSchemaCommand(t *testing.T) {
 					}},
 				},
 				auditJobEvidencePayload{},
-				AuditDiff{},
-				[]AuditDiff{{}},
+				AuditDiff{Run1ID: 1, Run2ID: 2, DTW: &emptyDTW},
+				[]AuditDiff{{Run1ID: 1, Run2ID: 2, DTW: &emptyDTW}},
 				GroupedAuditReport{
 					RunsAnalyzed: 1,
 					Entries: []GroupedAuditEntry{{
@@ -351,7 +355,7 @@ func TestJSONSchemaRemovedEpisodeOutcomes(t *testing.T) {
 func TestGeneratedOutputSchemasAreCurrent(t *testing.T) {
 	t.Parallel()
 
-	for _, schemaName := range []string{"audit", "logs", "logs-jsonl"} {
+	for _, schemaName := range []string{"audit", "uas-dtw", "logs", "logs-jsonl"} {
 		t.Run(schemaName, func(t *testing.T) {
 			t.Parallel()
 

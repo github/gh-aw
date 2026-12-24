@@ -10,11 +10,13 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var safeJobsLog = logger.New("workflow:safe_jobs")
@@ -357,7 +359,9 @@ func buildSafeJob(entry safeJobEntry, outputs *SafeOutputsConfig, threatDetectio
 	}
 
 	// Add any additional dependencies from the config
-	job.Needs = append(job.Needs, jobConfig.Needs...)
+	for _, need := range jobConfig.Needs {
+		job.Needs = append(job.Needs, stringutil.NormalizeSafeOutputIdentifier(need))
+	}
 
 	const defaultRunsOn = "ubuntu-latest"
 
@@ -449,13 +453,14 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		SetupEnvStep:     false, // We'll handle env vars separately to add job-specific ones
 		StepName:         "Download agent output artifact",
 	}, c.getActionPin)
-	steps = append(steps, downloadSteps...)
 	var slots []jobsteps.Slot
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 	if authorizationRequired {
 		setup := c.buildSafeOutputsSetupSteps(engines, data)
-		slots = preStepsAt(len(steps) + len(setup.steps))
-		steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
+		slots = setup.slotsAt(len(steps))
+		steps = append(steps, setup.steps...)
+		slots = append(slots, preStepsAt(len(steps))...)
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: safeOutputsMasks(data)})
 		prepared.setup = setup.requirements
 	}
 	authorStepOffset := len(steps)
@@ -468,6 +473,7 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		}
 		condition = gate
 	}
+	var mint []actions.Step
 	if mintApp {
 		if !authorizationRequired {
 			slots = preStepsAt(len(steps))
@@ -478,9 +484,9 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		if prepared.permissions == nil && jobConfig.RawPermissions == nil && data.Permissions != nil {
 			prepared.permissions = data.Permissions.Clone()
 		}
-		steps = append(steps, c.jobRefs().mint(&prepared.origins, normalizedJobName, jobConfig.GitHubApp, prepared.permissions, appTokenMintOptions{
+		mint = c.jobRefs().mint(&prepared.origins, normalizedJobName, jobConfig.GitHubApp, prepared.permissions, appTokenMintOptions{
 			name: "Generate GitHub App token for safe job", id: "safe-job-app-token", conditions: []string{condition},
-		})...)
+		})
 	}
 
 	// the download artifacts always creates a folder, then unpacks in that folder
@@ -560,20 +566,32 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 	}
 
 	if authorizationRequired {
-		implementation := map[string]any{"configuration": jobConfig, "steps": steps[authorStepOffset:]}
+		// The authorization digest includes the effective mint permissions as newline-terminated fragments.
+		var implementationSteps []string
+		for line := range strings.SplitAfterSeq(workflowyaml.SharedSteps(mint...), "\n") {
+			if line != "" {
+				implementationSteps = append(implementationSteps, line)
+			}
+		}
+		implementation := map[string]any{"configuration": jobConfig, "steps": append(implementationSteps, steps[authorStepOffset:]...)}
 		gate, err := c.buildAuthorizationGateStep(data, normalizedJobName, "job", implementation, jobConfig.Staged,
 			authorizationGateOptions{OutputPath: SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String()})
 		if err != nil {
 			return safeJobSteps{}, err
 		}
 		steps = slices.Insert(steps, authorStepOffset, gate...)
+		authorStepOffset += len(gate)
 		steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)...)
+	}
+	if mintApp {
+		slots = append(slots, jobsteps.Slot{Before: authorStepOffset, Steps: mint})
 	}
 	if slots == nil {
 		slots = preStepsAt(len(steps))
 	}
 
-	prepared.steps, prepared.stepSlots = steps, slots
+	prepared.steps = steps
+	prepared.stepSlots = append([]jobsteps.Slot{generatedAt(0, downloadSteps...)}, slots...)
 	return prepared, nil
 }
 

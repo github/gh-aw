@@ -159,31 +159,31 @@ func (c *resolver) expandConnectorSafeOutputs(frontmatter map[string]any, alias 
 	return nil
 }
 
-func (c *resolver) attachConnectorInputSchemas(data *WorkflowData) error {
-	for alias, config := range data.Connectors.Resolved {
+func (c *resolver) attachConnectorInputSchemas(outputs *SafeOutputsConfig, connectors map[string]*WorkflowConnector) error {
+	for alias, config := range connectors {
 		if config.SafeOutputs == nil {
 			continue
 		}
 		for _, operation := range config.SafeOutputs.SafeOutputNames() {
 			name := connectorSafeOutputName(alias, operation)
-			if data.SafeOutputs == nil || data.SafeOutputs.Scripts[name] == nil {
+			if outputs == nil || outputs.Scripts[name] == nil {
 				return fmt.Errorf("connector effect %q was lost during safe-output configuration merging", name)
 			}
 			schema, err := config.SafeOutputs.InputSchema("safe-output", operation)
 			if err != nil {
 				return err
 			}
-			data.SafeOutputs.Scripts[name].ConnectorInputSchema = schema
-			data.SafeOutputs.Scripts[name].ConnectorDryRun = c.dryRun
+			outputs.Scripts[name].ConnectorInputSchema = schema
+			outputs.Scripts[name].ConnectorDryRun = c.dryRun
 			options := config.OperationOptions(operation)
-			data.SafeOutputs.Scripts[name].Max = options.Max
-			data.SafeOutputs.Scripts[name].ConnectorOptions = &options
+			outputs.Scripts[name].Max = options.Max
+			outputs.Scripts[name].ConnectorOptions = &options
 			contentConfig := map[string]any{}
-			if data.SafeOutputs.Footer != nil {
-				contentConfig["footer"] = *data.SafeOutputs.Footer
+			if outputs.Footer != nil {
+				contentConfig["footer"] = *outputs.Footer
 			}
-			if data.SafeOutputs.BodyFooter != "" {
-				contentConfig["body_footer"] = data.SafeOutputs.BodyFooter
+			if outputs.BodyFooter != "" {
+				contentConfig["body_footer"] = outputs.BodyFooter
 			}
 			encodedConfig, err := json.Marshal(contentConfig)
 			if err != nil {
@@ -193,30 +193,30 @@ func (c *resolver) attachConnectorInputSchemas(data *WorkflowData) error {
 			// json.Marshal escapes <, >, &, U+2028 and U+2029, so the literal is
 			// safe to embed. Avoid base64 decode chains, which static scanners
 			// (runner-guard RGS-018) flag as obfuscated payload execution.
-			data.SafeOutputs.Scripts[name].Script = "const connectorContentDefaults = " + string(encodedConfig) + ";\n" +
-				data.SafeOutputs.Scripts[name].Script
+			outputs.Scripts[name].Script = "const connectorContentDefaults = " + string(encodedConfig) + ";\n" +
+				outputs.Scripts[name].Script
 		}
 		// Imports may contribute the final global staged value after expansion.
 		// Narrow existing compiler-owned env entries again after that merge.
 		for _, secret := range config.SafeOutputs.Secrets() {
 			name := connectorCredentialEnvPrefix(alias) + secret
-			if _, exists := data.SafeOutputs.Env[name]; !exists {
+			if _, exists := outputs.Env[name]; !exists {
 				continue
 			}
-			live, enabled, err := connectorCredentialLiveCondition(config, secret, data.SafeOutputs.Staged, false)
+			live, enabled, err := connectorCredentialLiveCondition(config, secret, outputs.Staged, false)
 			if err != nil {
 				return err
 			}
 			if !enabled {
-				delete(data.SafeOutputs.Env, name)
+				delete(outputs.Env, name)
 			} else if live != "" {
-				data.SafeOutputs.Env[name] = "${{ " + live + " && (" + conditions.StripExpressionWrapper(connectorSecretExpression(config, secret)) + ") || '' }}"
+				outputs.Env[name] = "${{ " + live + " && (" + conditions.StripExpressionWrapper(connectorSecretExpression(config, secret)) + ") || '' }}"
 			}
 		}
 	}
-	if data.SafeOutputs != nil && data.SafeOutputs.ReportIncomplete != nil && data.SafeOutputs.ReportIncomplete.Implicit {
-		value := safeoutputs.DefaultReportIncompleteCreateIssue(data.SafeOutputs)
-		data.SafeOutputs.ReportIncomplete.CreateIssue = &value
+	if outputs != nil && outputs.ReportIncomplete != nil && outputs.ReportIncomplete.Implicit {
+		value := safeoutputs.DefaultReportIncompleteCreateIssue(outputs)
+		outputs.ReportIncomplete.CreateIssue = &value
 	}
 	return nil
 }
@@ -279,18 +279,10 @@ func connectorSafeOutputScript(planEnvName, operation, prefix string, secrets []
 	return script.String()
 }
 
-func (c *compilation) generateAgentConnectorSteps(yaml *strings.Builder, data *WorkflowData, routes connectorRoutes) error {
-	if err := validateConnectorContextInputs(data); err != nil {
-		return err
-	}
-	yaml.WriteString(strings.Join(c.connectorGitHubAppSteps(data, "agent", routes), ""))
-	return nil
-}
-
 // Preserve validation of legacy context selections without fetching their data.
-func validateConnectorContextInputs(data *WorkflowData) error {
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
+func validateConnectorContextInputs(configs map[string]*WorkflowConnector) error {
+	for _, alias := range sliceutil.SortedKeys(configs) {
+		config := configs[alias]
 		if config.Context == nil {
 			continue
 		}

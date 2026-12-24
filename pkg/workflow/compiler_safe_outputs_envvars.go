@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -21,9 +22,15 @@ func (c *compilation) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdow
 	addObjectPackLimitEnv(envVars)
 	addJobLevelWorkQueueEnvVars(envVars, data)
 	c.addJobLevelWorkflowMetadata(envVars, data, markdownPath)
-	addJobLevelEngineMetadata(envVars, data)
+	addJobLevelEngineMetadata(envVars, data, c.engines.installedVersion)
 	addJobLevelCommandMetadata(envVars, data)
 	c.addJobLevelSafeOutputConfig(envVars, data)
+	for _, entry := range data.Checkout.Entries {
+		if entry != nil && entry.PullRequestFloatingHead {
+			envVars["GH_AW_PULL_REQUEST_FLOATING_HEAD"] = `"true"`
+			break
+		}
+	}
 	if data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 		envVars["GH_AW_REVIEW_AGENT_RESULT"] = fmt.Sprintf("${{ needs.%s.result }}", constants.AgentJobName)
 	}
@@ -109,14 +116,14 @@ func (c *compilation) addJobLevelWorkflowMetadata(envVars map[string]string, dat
 	}
 }
 
-func addJobLevelEngineMetadata(envVars map[string]string, data *WorkflowData) {
+func addJobLevelEngineMetadata(envVars map[string]string, data *WorkflowData, installed string) {
 	// Add engine metadata that's common to all steps
 	if data.Engine != nil {
 		if data.Engine.ID != "" {
 			envVars["GH_AW_ENGINE_ID"] = fmt.Sprintf("%q", data.Engine.ID)
 		}
-		if data.Engine.Version != "" {
-			envVars["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", data.Engine.Version)
+		if version := cmp.Or(installed, data.Engine.Version); version != "" {
+			envVars["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", version)
 		}
 		// Prefer explicit compile-time model; fall back to the runtime model captured by the
 		// activation job so footers always show the actual model used for auditability.

@@ -1,5 +1,5 @@
 // @ts-check
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "module";
 
 const req = createRequire(import.meta.url);
@@ -626,6 +626,129 @@ describe("git_tree adapter", () => {
     const marked = outcome.records.filter((/** @type {any} */ record) => record.claim_ref === `refs/heads/${branch}`);
     expect(marked).toHaveLength(1);
     expect(marked[0].claim_ref_prefix).toBe("memory/claims-test");
+  });
+
+  it.each([
+    ["delayed blob", "trees", 422, 2, 3],
+    ["permanent blob rejection", "trees", 422, Infinity, 5],
+    ["unrelated SHA", "trees", 422, Infinity, 1],
+    ["ambiguous tree write", "trees", 503, Infinity, 1],
+    ["delayed commit read", "commits/", 404, 1, 2],
+    ["delayed tree read", "trees/", 404, 1, 2],
+    ["delayed ref", "ref", 404, 2, 3],
+    ["missing ref", "ref", 404, Infinity, 5],
+    ["denied ref read", "ref", 403, Infinity, 1],
+    ["ambiguous ref write", "refs", 503, Infinity, 1],
+  ])("handles %s during memory publication", async (name, resource, status, failures, attempts) => {
+    const timeout = globalThis.setTimeout;
+    const delays = [];
+    const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) => {
+      if (typeof callback === "function" && callback.name === "gitVisibilityRetry") {
+        delays.push(delay);
+        return timeout(callback, 0, ...args);
+      }
+      return timeout(callback, delay, ...args);
+    });
+    let calls = 0;
+    try {
+      const outcome = await runEffect({
+        kind: "git_tree",
+        adapter: mem(),
+        message: SNAPSHOT,
+        intercept: (rig, request) => {
+          if (resource === "ref") {
+            if (!request.path.startsWith("/repos/owner/repo/git/ref/") || !rig.fake.refs().has(`heads/${branchOf(rig, "memory/claims-test")}`)) return;
+          } else if (resource.endsWith("/")) {
+            if (request.method !== "GET" || !request.path.startsWith(`/repos/owner/repo/git/${resource}`)) return;
+          } else if (request.method !== "POST" || request.path !== `/repos/owner/repo/git/${resource}`) return;
+          if (++calls > failures) return;
+          const sha = name === "unrelated SHA" ? "f".repeat(40) : request.body?.tree?.[0]?.sha;
+          return [status, { message: sha ? `tree.sha ${sha} is not a valid blob` : "Unavailable" }];
+        },
+      });
+      expect(calls).toBe(attempts);
+      expect(delays).toEqual([500, 1000, 2000, 4000].slice(0, attempts - 1));
+      expect(outcome.rig.x.runtime.core.records.info.filter((/** @type {string} */ line) => line.startsWith("Claim Git visibility retry:"))).toEqual(
+        delays.map((/** @type {number} */ delay, /** @type {number} */ index) => `Claim Git visibility retry: status ${status}, retry ${index + 1}, delay ${delay}ms`)
+      );
+      const writes = sent(outcome.requests);
+      expect(writes.filter(write => write.path.endsWith("/blobs"))).toHaveLength(1);
+      expect(writes.filter(write => write.path.endsWith("/refs"))).toHaveLength(resource === "trees" && failures === Infinity ? 0 : 1);
+      if (failures === Infinity) {
+        expectRejected(outcome, { status });
+        expect(outcome.records.some((/** @type {any} */ record) => record.claim_ref)).toBe(false);
+        if (resource === "ref") {
+          expect(outcome.records.filter((/** @type {any} */ record) => record.kind === "git_ref")).toEqual([
+            expect.objectContaining({ outcome: "succeeded", expected: expect.objectContaining({ ref: `refs/heads/${branchOf(outcome.rig, "memory/claims-test")}` }) }),
+          ]);
+        }
+      } else {
+        expect(outcome.error).toBeUndefined();
+        expect(outcome.records.map((/** @type {any} */ record) => record.outcome)).toEqual(["succeeded", "succeeded", "succeeded", "succeeded"]);
+        expect(outcome.records.at(-1).claim_ref).toBe(`refs/heads/${outcome.value.branch}`);
+      }
+    } finally {
+      timer.mockRestore();
+    }
+  });
+
+  it("reauthorizes a rejected tree before retrying", async () => {
+    const timeout = globalThis.setTimeout;
+    const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) => timeout(callback, typeof callback === "function" && callback.name === "gitVisibilityRetry" ? 0 : delay, ...args));
+    try {
+      const outcome = await runEffect({
+        kind: "git_tree",
+        adapter: mem(),
+        message: SNAPSHOT,
+        intercept: (rig, request) => {
+          if (request.method !== "POST" || request.path !== "/repos/owner/repo/git/trees") return;
+          rig.x.runtime.runAttempt = () => 2;
+          return [422, { message: `tree.sha ${request.body.tree[0].sha} is not a valid blob` }];
+        },
+      });
+      expectRejected(outcome, { code: "claim_not_authorized" });
+      expect(sent(outcome.requests).map(request => request.path)).toEqual(["/repos/owner/repo/git/blobs", "/repos/owner/repo/git/trees"]);
+      expect(outcome.records.filter((/** @type {any} */ record) => record.kind === "git_tree")).toEqual([expect.objectContaining({ outcome: "unknown" })]);
+    } finally {
+      timer.mockRestore();
+    }
+  });
+
+  it("fails closed when the observed GitHub blob rejection wording changes", async () => {
+    const outcome = await runEffect({
+      kind: "git_tree",
+      adapter: mem(),
+      message: SNAPSHOT,
+      intercept: (_rig, request) => {
+        if (request.method !== "POST" || request.path !== "/repos/owner/repo/git/trees") return;
+        // Issue #92305 records "tree.sha <redacted> is not a valid blob"; preserve the SHA but change the wording.
+        return [422, { message: `tree.sha ${request.body.tree[0].sha} is not a valid object` }];
+      },
+    });
+    expectRejected(outcome, { status: 422 });
+    expect(sent(outcome.requests).filter(request => request.path.endsWith("/trees"))).toHaveLength(1);
+    expect(outcome.records.filter((/** @type {any} */ record) => record.kind === "git_tree")).toEqual([expect.objectContaining({ outcome: "unknown" })]);
+  });
+
+  it.each(["wrong ref", "wrong type", "wrong sha", "missing object", "missing ref"])("rejects %s in a successful createRef response", async mismatch => {
+    const outcome = await runEffect({
+      kind: "git_tree",
+      adapter: mem(),
+      message: SNAPSHOT,
+      intercept: (_rig, request) => {
+        if (request.method !== "POST" || request.path !== "/repos/owner/repo/git/refs") return;
+        const data = { ref: request.body.ref, object: { type: "commit", sha: request.body.sha } };
+        if (mismatch === "wrong ref") data.ref = "refs/heads/other";
+        if (mismatch === "wrong type") data.object.type = "tree";
+        if (mismatch === "wrong sha") data.object.sha = "f".repeat(40);
+        if (mismatch === "missing object") return [201, { ref: data.ref }];
+        if (mismatch === "missing ref") return [201, { object: data.object }];
+        return [201, data];
+      },
+    });
+    expectRejected(outcome, { error: "Memory snapshot ref differs from the verified root commit" });
+    expect(outcome.requests.filter((/** @type {any} */ request) => request.method === "GET" && request.path.includes("/git/ref/"))).toHaveLength(1);
+    expect(outcome.records.some((/** @type {any} */ record) => record.claim_ref)).toBe(false);
   });
 
   it("recovers a landed memory publication without writing", async () => {

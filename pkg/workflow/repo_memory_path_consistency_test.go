@@ -111,15 +111,15 @@ func TestRepoMemoryPathConsistencyAcrossLayers(t *testing.T) {
 
 			// Test 3: Validate clone steps
 			var cloneStepsBuilder strings.Builder
-			newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &cloneStepsBuilder, data, "agent")
+			newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &cloneStepsBuilder, data, "agent")
 			cloneStepsOutput := cloneStepsBuilder.String()
 
 			assert.Contains(t, cloneStepsOutput,
-				"MEMORY_DIR: "+tt.expectedMemoryDir,
+				`MEMORY_DIR: "`+tt.expectedMemoryDir+`"`,
 				"Clone step should use correct memory directory path")
 
 			assert.Contains(t, cloneStepsOutput,
-				"BRANCH_NAME: "+tt.branchName,
+				`BRANCH_NAME: "`+tt.branchName+`"`,
 				"Clone step should use correct branch name")
 
 			// Test 4: Validate push job artifact download
@@ -139,15 +139,15 @@ func TestRepoMemoryPathConsistencyAcrossLayers(t *testing.T) {
 				"Push job should download to correct memory directory")
 
 			assert.Contains(t, pushJobOutput,
-				"ARTIFACT_DIR: "+tt.expectedMemoryDir,
+				`ARTIFACT_DIR: "`+tt.expectedMemoryDir+`"`,
 				"Push job should pass correct artifact directory to JavaScript")
 
 			assert.Contains(t, pushJobOutput,
-				"MEMORY_ID: "+tt.memoryID,
+				`MEMORY_ID: "`+tt.memoryID+`"`,
 				"Push job should pass correct memory ID to JavaScript")
 
 			assert.Contains(t, pushJobOutput,
-				"BRANCH_NAME: "+tt.branchName,
+				`BRANCH_NAME: "`+tt.branchName+`"`,
 				"Push job should pass correct branch name to JavaScript")
 		})
 	}
@@ -418,16 +418,16 @@ func TestRepoMemoryMultipleMemoriesPathConsistency(t *testing.T) {
 
 	// Test clone steps
 	var cloneBuilder strings.Builder
-	newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &cloneBuilder, data, "agent")
+	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &cloneBuilder, data, "agent")
 	cloneOutput := cloneBuilder.String()
 
 	assert.Contains(t, cloneOutput, "Clone repo-memory branch (session)",
 		"Should have clone step for session")
-	assert.Contains(t, cloneOutput, "MEMORY_DIR: /tmp/gh-aw/repo-memory/session",
+	assert.Contains(t, cloneOutput, `MEMORY_DIR: "/tmp/gh-aw/repo-memory/session"`,
 		"Should use correct session directory")
 	assert.Contains(t, cloneOutput, "Clone repo-memory branch (logs)",
 		"Should have clone step for logs")
-	assert.Contains(t, cloneOutput, "MEMORY_DIR: /tmp/gh-aw/repo-memory/logs",
+	assert.Contains(t, cloneOutput, `MEMORY_DIR: "/tmp/gh-aw/repo-memory/logs"`,
 		"Should use correct logs directory")
 
 	// Test push job
@@ -440,11 +440,11 @@ func TestRepoMemoryMultipleMemoriesPathConsistency(t *testing.T) {
 
 	assert.Contains(t, pushJobOutput, "name: repo-memory-session",
 		"Should download session artifact")
-	assert.Contains(t, pushJobOutput, "ARTIFACT_DIR: /tmp/gh-aw/repo-memory/session",
+	assert.Contains(t, pushJobOutput, `ARTIFACT_DIR: "/tmp/gh-aw/repo-memory/session"`,
 		"Should use correct session artifact directory")
 	assert.Contains(t, pushJobOutput, "name: repo-memory-logs",
 		"Should download logs artifact")
-	assert.Contains(t, pushJobOutput, "ARTIFACT_DIR: /tmp/gh-aw/repo-memory/logs",
+	assert.Contains(t, pushJobOutput, `ARTIFACT_DIR: "/tmp/gh-aw/repo-memory/logs"`,
 		"Should use correct logs artifact directory")
 }
 
@@ -473,7 +473,7 @@ func TestRepoMemoryPathComponentIsolation(t *testing.T) {
 	generateRepoMemoryArtifactUpload(&uploadBuilder, data, getActionPin)
 
 	var cloneBuilder strings.Builder
-	newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &cloneBuilder, data, "agent")
+	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &cloneBuilder, data, "agent")
 
 	compiler := newJobBuilderCompiler()
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)

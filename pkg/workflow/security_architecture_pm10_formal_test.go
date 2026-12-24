@@ -112,25 +112,27 @@ permissions:
 }
 
 func TestFormalPM10d_RequiredRolesDefaultToAdminMaintainerWrite(t *testing.T) {
-	compiler := NewCompiler()
 	data := &WorkflowData{}
-	require.NoError(t, compiler.resolveTriggerAccess(map[string]any{
+	var err error
+	data.Triggers.TriggerAccess, err = resolveTriggerAccess(map[string]any{
 		"on": map[string]any{
 			"pull_request": map[string]any{"types": []any{"opened"}},
 		},
-	}, data, nil))
+	}, nil)
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{"admin", "maintainer", "write"}, data.Triggers.TriggerAccess.Roles)
 }
 
 func TestFormalPM10d_RequiredRolesCustomFieldHonoured(t *testing.T) {
-	compiler := NewCompiler()
 	data := &WorkflowData{}
-	require.NoError(t, compiler.resolveTriggerAccess(map[string]any{
+	var err error
+	data.Triggers.TriggerAccess, err = resolveTriggerAccess(map[string]any{
 		"on": map[string]any{
 			"roles": []any{"triage"},
 		},
-	}, data, nil))
+	}, nil)
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{"triage"}, data.Triggers.TriggerAccess.Roles)
 }

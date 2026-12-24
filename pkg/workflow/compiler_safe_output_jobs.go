@@ -99,7 +99,6 @@ func (c *compilation) buildPrimarySafeOutputJobs(in outputJobInputs, data *Workf
 	var safeOutputJobNames []string
 	var preparedJobs []string
 	if isWorkQueueParticipant(data) {
-		c.resolveAllActions(data, in.markdownPath)
 		var err error
 		preparedJobs, err = c.buildWorkQueuePreparedAdapterJobs(in, data, threatDetectionEnabled)
 		if err != nil {

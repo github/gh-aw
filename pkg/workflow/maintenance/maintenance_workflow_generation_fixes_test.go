@@ -35,6 +35,7 @@ func TestMaintenanceWorkflowJobMetadata(t *testing.T) {
 			Name string `yaml:"name"`
 		} `yaml:"jobs"`
 	}
+
 	require.NoError(t, yamlv3.Unmarshal([]byte(generated), &doc))
 	require.Empty(t, doc.Permissions)
 	require.Equal(t, "${{ github.workflow }}-${{ github.repository }}", doc.Concurrency.Group)
@@ -63,6 +64,35 @@ func TestMaintenanceWorkflowJobMetadata(t *testing.T) {
 	require.Contains(t, steeringCleanup, "actions: read")
 	require.Contains(t, steeringCleanup, "issues: write")
 	require.Contains(t, steeringCleanup, "cleanup_stale_steering_issues.cjs")
+}
+
+func TestMaintenanceWorkflowScalarValues(t *testing.T) {
+	opts := buildMaintenanceWorkflowYAMLOptions{
+		actionMode: actionrefs.ActionModeDev, defaultBranch: "1.10",
+		cronSchedule: `0 1 * * "mon"`, issueLabel: "status: #1",
+		configuredRunsOn:  repoconfig.RunsOnValue{"runner #2"},
+		compactionLedgers: []memory.LedgerConfig{{Name: "reports"}},
+	}
+	content, err := buildMaintenanceWorkflowYAML(t.Context(), opts)
+	require.NoError(t, err)
+	var doc struct {
+		On struct {
+			Schedule []struct{ Cron string }
+			Push     struct{ Branches []any }
+		}
+		Env  map[string]string
+		Jobs map[string]struct {
+			Runner any `yaml:"runs-on"`
+		}
+	}
+	require.NoError(t, yamlv3.Unmarshal([]byte(content), &doc))
+	require.Equal(t, opts.cronSchedule, doc.On.Schedule[0].Cron)
+	require.Equal(t, opts.defaultBranch, doc.On.Push.Branches[0])
+	require.Equal(t, opts.issueLabel, doc.Env["GH_AW_ISSUE_LABEL"])
+	for id, job := range doc.Jobs {
+		require.Equal(t, opts.configuredRunsOn[0], job.Runner, id)
+	}
+	require.Equal(t, 2, strings.Count(content, "GH_AW_LEDGER_COMPACTION_CONFIG: |-\n"))
 }
 
 func TestMaintenanceWorkflowQuotesCompileGitHubToken(t *testing.T) {
@@ -149,7 +179,11 @@ func TestMaintenanceOperationNames(t *testing.T) {
 			dispatchYAML := buildMaintenanceDispatchInputsYAML(tt.hasLedgers, tt.hasCacheMemory)
 			require.Contains(t, dispatchYAML, "options:\n          - '"+strings.Join(dispatchOperations, "'\n          - '")+"'\n")
 
-			workflowCallYAML := buildMaintenanceWorkflowCallYAML("", "", tt.hasLedgers, tt.hasCacheMemory, &repoconfig.MaintenanceConfig{})
+			workflowCallYAML := buildMaintenanceWorkflowCallYAML(maintenanceCall{
+				operations:         strings.Join(maintenanceOperationNames(tt.hasCacheMemory, tt.hasLedgers), ", "),
+				completedOperation: maintenanceCompletedOperationExpression(tt.hasLedgers, tt.hasCacheMemory, &repoconfig.MaintenanceConfig{}),
+				hasLedgers:         tt.hasLedgers,
+			})
 			require.Contains(t, workflowCallYAML, "description: 'Optional maintenance operation to run ("+strings.Join(operations, ", ")+")'")
 		})
 	}
@@ -203,9 +237,7 @@ func TestMaintenanceDisabledOperationIsNotReportedComplete(t *testing.T) {
 }
 
 func TestMaintenanceSecretValidationUsesLatestNodeAction(t *testing.T) {
-	generated := buildMaintenanceSecretValidationJob(buildMaintenanceWorkflowYAMLOptions{
-		runsOnValue: "ubuntu-latest",
-	}, "./actions/setup")
+	generated := renderMaintenanceJob(t, buildMaintenanceWorkflowYAMLOptions{actionMode: actionrefs.ActionModeDev}, "secret-validation")
 
 	require.Contains(t, generated, "uses: "+actionrefs.BundledPin("actions/setup-node"))
 	require.NotContains(t, generated, "39370e3970a6d050c480ffad4ff0ed4d3fdee5af")

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/maintenance"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestAppTokenPermissionsAtCompileTime(t *testing.T) {
@@ -241,7 +242,7 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	host := NewCompiler()
 	compiler := host.standaloneSteps()
 	var appTokens appTokenOrigins
-	compiler.buildGitHubAppTokenMintStepForJob(&appTokens,
+	compiler.jobRefs().buildGitHubAppTokenMintStepForJob(&appTokens,
 		"agent",
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key", Repositories: []string{"*"}},
 		nil, "", "", "Mint token", "generated-token",
@@ -355,24 +356,24 @@ func TestAppTokenPermissionsGeneratedTokenDefaults(t *testing.T) {
 	compiler := NewCompiler()
 	app := &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"}
 
-	steps := strings.Join(compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
+	steps := workflowyaml.SharedSteps(compiler.standaloneSteps().jobRefs().buildGitHubAppTokenMintStepWithMeta(
 		app, nil, "", "", "Mint token", "mint-token",
-	), "")
+	)...)
 	if !strings.Contains(steps, "permission-contents: read") {
 		t.Fatalf("expected nil permission config to default to contents: read, got:\n%s", steps)
 	}
 
 	app.Permissions = map[string]string{"contents": "none"}
-	steps = strings.Join(compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
+	steps = workflowyaml.SharedSteps(compiler.standaloneSteps().jobRefs().buildGitHubAppTokenMintStepWithMeta(
 		app, nil, "", "", "Mint token", "mint-token",
-	), "")
+	)...)
 	if !strings.Contains(steps, "permission-contents: none") {
 		t.Fatalf("expected app permission override to be emitted with nil permissions, got:\n%s", steps)
 	}
 
-	steps = strings.Join(compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
+	steps = workflowyaml.SharedSteps(compiler.standaloneSteps().jobRefs().buildGitHubAppTokenMintStepWithMeta(
 		app, permissions.New(), "", "", "Mint token", "mint-token",
-	), "")
+	)...)
 	if !strings.Contains(steps, "permission-contents: none") {
 		t.Fatalf("expected empty permissions to emit an explicit none scope, got:\n%s", steps)
 	}
@@ -438,11 +439,11 @@ func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 		t.Fatalf("expected OTLP token to explicitly scope repository content access, got:\n%s", otlpSteps)
 	}
 
-	sideRepoSteps := maintenance.SideRepoAppTokenMintStepYAML(
+	sideRepoSteps := workflowyaml.SharedSteps(maintenance.SideRepoAppTokenMintSteps(
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"},
 		"owner/repo",
 		nil,
-	)
+	)...)
 	for _, permission := range []string{
 		"permission-actions: read",
 		"permission-contents: write",

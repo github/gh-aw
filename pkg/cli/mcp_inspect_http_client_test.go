@@ -1,26 +1,27 @@
 package cli
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewMCPInspectHTTPClient(t *testing.T) {
 	t.Parallel()
-	headers := map[string]string{"X-Test": "value"}
-	client := newMCPInspectHTTPClient(headers)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Received", r.Header.Get("X-Test"))
+	}))
+	defer server.Close()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	require.NoError(t, err)
+	client := newMCPInspectHTTPClient(req.URL, map[string]string{"X-Test": "value"})
+	require.Equal(t, MCPServerHTTPTimeout, client.Timeout)
 
-	if client.Timeout != MCPServerHTTPTimeout {
-		t.Errorf("client timeout = %s, want %s", client.Timeout, MCPServerHTTPTimeout)
-	}
-
-	transport, ok := client.Transport.(*headerRoundTripper)
-	if !ok {
-		t.Fatalf("client transport has type %T, want *headerRoundTripper", client.Transport)
-	}
-	if transport.base == nil {
-		t.Fatal("client transport has no base transport")
-	}
-	if got := transport.headers["X-Test"]; got != "value" {
-		t.Errorf("transport header = %q, want %q", got, "value")
-	}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, "value", resp.Header.Get("X-Received"))
+	require.Empty(t, req.Header.Values("X-Test"))
 }

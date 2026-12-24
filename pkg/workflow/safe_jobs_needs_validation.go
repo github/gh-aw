@@ -28,10 +28,6 @@ var safeJobsNeedsValidationLog = logger.New("workflow:safe_jobs_needs_validation
 //   - "unlock"       — unlock job (only when lock-for-agent is enabled)
 //   - other custom safe-job names (normalised to underscore format)
 //
-// Each validated needs: entry is also rewritten to its normalized (underscore) form so
-// that the compiled YAML references the correct job ID regardless of whether the author
-// wrote "safe-outputs" or "safe_outputs".
-//
 // Additionally, cycles between custom safe-jobs are detected and reported as errors.
 func validateSafeJobNeeds(data *WorkflowData) error {
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Jobs) == 0 {
@@ -48,7 +44,7 @@ func validateSafeJobNeeds(data *WorkflowData) error {
 		}
 
 		normalizedJobName := stringutil.NormalizeSafeOutputIdentifier(originalName)
-		for i, need := range jobConfig.Needs {
+		for _, need := range jobConfig.Needs {
 			normalizedNeed := stringutil.NormalizeSafeOutputIdentifier(need)
 			if !setutil.Contains(validIDs, normalizedNeed) {
 				return fmt.Errorf(
@@ -66,9 +62,6 @@ func validateSafeJobNeeds(data *WorkflowData) error {
 					originalName,
 				)
 			}
-			// Rewrite the needs entry to its canonical underscore form so the compiled
-			// YAML references the correct job ID (e.g. "safe-outputs" → "safe_outputs").
-			jobConfig.Needs[i] = normalizedNeed
 		}
 	}
 

@@ -61,31 +61,23 @@ func isModelRoutingDynamic(input engineInput) bool {
 	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Selector != ""
 }
 
-// applyDynamicModelRouting lets an eligible main-agent model expression resolve
-// to a router value at run time. Ineligible workflows keep today's behavior, in
-// which a router value from an expression stops the run before the agent starts.
-func (c *resolver) applyDynamicModelRouting(ctx *workflowBuildContext) {
-	if ctx == nil || ctx.workflowData == nil || !conditions.ContainsExpression(ctx.workflowData.Model) {
-		return
+func (c *resolver) dynamicModelChoice(ctx *workflowBuildContext, choice modelChoice) modelChoice {
+	if !conditions.ContainsExpression(choice.model) {
+		return choice
 	}
 	data := ctx.workflowData
-	if reason := dynamicModelRoutingIneligibility(data); reason != "" {
-		modelRoutingDefaultLog.Printf("Dynamic model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
-		return
+	trial := choice
+	trial.routing = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, Selector: choice.model}
+	reason := dynamicModelRoutingIneligibility(data)
+	if reason == "" {
+		reason = modelRoutingValidationFailure(c, assembleWorkflow(*data, trial, nil), nil)
 	}
-	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, Selector: candidate.Model}
-		if reason := modelRoutingValidationFailure(c, candidate, nil); reason != "" {
-			return reason
-		}
-		// Jobs after activation read the value the activation job resolved.
-		candidate.Model = "${{ " + modelSelectorDownstream + " }}"
-		return ""
-	}); reason != "" {
+	if reason != "" {
 		modelRoutingDefaultLog.Printf("Dynamic model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
-		return
+		return choice
 	}
-	modelRoutingDefaultLog.Printf("Applied dynamic model routing to %s for engine %s", filepath.Base(ctx.cleanPath), data.Engine.ID)
+	trial.model = "${{ " + modelSelectorDownstream + " }}"
+	return trial
 }
 
 // activationModelExpression returns the main agent's model expression as the
@@ -164,22 +156,6 @@ func activationResolvesReference(reference string, experiments map[string][]stri
 	return false
 }
 
-// generateDynamicModelRoutingDecisionStep emits the activation step that resolves
-// the main agent's model expression and exports its value, whether routing applies,
-// and the mode. An empty or non-router value keeps the non-routed path, where the
-// engine's model variables still apply as before.
-func generateDynamicModelRoutingDecisionStep(data *WorkflowData) string {
-	// The activation job reads experiment variants from the pick-experiment step.
-	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.Engine.ModelRouting.Selector, data.Experiments.Variants()))
-	return fmt.Sprintf(`      - name: Resolve model routing
-        id: %s
-        env:
-          GH_AW_MODEL_SELECTOR: "%s"
-          GH_AW_MODEL_ROUTING_GOAL: %s
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"
-`, modelRoutingDecisionStepID, selector, data.Engine.ModelRouting.Goal)
-}
-
 // dynamicRoutingAwInfoModelConfig returns the activation-job expression for the
 // aw_info model configuration: the routed configuration for the mode chosen at
 // run time, or the non-routed configuration when routing does not apply.
@@ -197,14 +173,11 @@ func dynamicRoutingAwInfoModelConfig(data *WorkflowData, cache *actioncache.Acti
 // withDynamicRoutingSelection returns a shallow copy of data whose routing records
 // the router value and mode chosen at run time.
 func withDynamicRoutingSelection(data *WorkflowData, value, mode string) *WorkflowData {
-	copied := *data
-	engineConfig := *data.Engine
-	routing := *data.Engine.ModelRouting
-	routing.Mode = mode
-	routing.Requested = value
-	engineConfig.ModelRouting = &routing
-	copied.Engine = &engineConfig
-	return &copied
+	choice := authoredChoice(data)
+	routing := *choice.routing
+	routing.Mode, routing.Requested = mode, value
+	choice.routing = &routing
+	return assembleWorkflow(*data, choice, nil)
 }
 
 // injectDynamicModelRoutingMode makes the routed AWF config read its mode from

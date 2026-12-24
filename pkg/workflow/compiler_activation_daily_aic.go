@@ -7,7 +7,8 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -26,22 +27,8 @@ const admissionDailyAICFallbackIfExpr = "${{ env.GH_AW_ADMISSION_RESULT != 'admi
 //
 // The step is gated on maxDailyAICreditsConfiguredIfExpr so it is skipped when
 // the guardrail is not active at runtime.
-func (c *compilation) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []string {
-	var steps []string
-	steps = append(steps, "      - name: Generate GitHub App token for daily AIC guardrail\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", dailyAICAppTokenStepID))
-	if app.ShouldIgnoreMissingKey() {
-		guard := buildIgnoreIfMissingCondition(app)
-		steps = appendStepEnvAssignments(steps, guard.EnvAssignments)
-		if condition := combineGitHubIfExpressions(admissionDailyAICFallbackIfExpr, guard.Condition); condition != "" {
-			steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
-		} else {
-			steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
-		}
-	} else {
-		steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
-	}
-	steps = c.appendAppTokenInputs(steps, app, app.Owner, "")
+func (refs jobActionRefs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) actions.ActionStep {
+	step := refs.activationMint(app, "Generate GitHub App token for daily AIC guardrail", dailyAICAppTokenStepID, admissionDailyAICFallbackIfExpr)
 	// Build permission fields: baseline is actions: read (required for guardrail script to read
 	// workflow run data). Merge any user-configured app.Permissions on top so callers can extend
 	// or override the scope without changing the compiler. Sort keys for deterministic output.
@@ -59,10 +46,8 @@ func (c *compilation) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []stri
 		tempPerms := permissions.NewFromMap(map[PermissionScope]PermissionLevel{scope: PermissionLevel(level)})
 		maps.Copy(permissionFields, convertPermissionsToAppTokenFields(tempPerms))
 	}
-	for _, key := range sliceutil.SortedKeys(permissionFields) {
-		steps = append(steps, fmt.Sprintf("          %s: %s\n", key, permissionFields[key]))
-	}
-	return steps
+	apptoken.SetPermissions(&step, permissionFields)
+	return step
 }
 
 // resolveDailyAICToken returns the GitHub token to use for daily AIC guardrail steps.
@@ -81,18 +66,12 @@ func (c *compilation) resolveDailyAICToken(data *WorkflowData) string {
 	return c.resolveActivationToken(data)
 }
 
-func (c *compilation) buildActivationDailyAICGuardrailStep(appTokens *appTokenOrigins, data *WorkflowData) []string {
+func (c *compilation) buildActivationDailyAICGuardrailStep(ctx *activationJobBuildContext, data *WorkflowData) []string {
 	daily := data.DailyAICredits
 	compilerActivationJobLog.Printf("Building daily AIC guardrail step: dedicated_app=%t, cache_enabled=%t", daily.GitHubApp != nil, data.WorkflowID != "")
 	var steps []string
-	// When a dedicated GitHub App is configured for the daily AIC guardrail, mint
-	// its token first so the subsequent steps can reference it.
-	if daily.GitHubApp != nil {
-		compilerActivationJobLog.Print("Prepending dedicated daily-AIC app-token mint step")
-		steps = append(steps, c.buildDailyAICAppTokenMintStep(daily.GitHubApp)...)
-	}
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
-		steps = append(steps, c.buildDailyAICRepoMemoryCloneStep(appTokens, entry)...)
+		steps = append(steps, c.buildDailyAICRepoMemoryCloneStep(ctx, entry)...)
 	}
 	// Only restore observations from a verified workflow-run artifact. Actions
 	// cache restore-key matches do not establish producer provenance or freshness.
@@ -207,7 +186,7 @@ func dailyAICRepoMemoryTargetRepo(memory RepoMemoryEntry) string {
 	return repoMemoryTargetRepo(memory, PermissionRead)
 }
 
-func (c *compilation) buildDailyAICRepoMemoryCloneStep(appTokens *appTokenOrigins, memory RepoMemoryEntry) []string {
+func (c *compilation) buildDailyAICRepoMemoryCloneStep(ctx *activationJobBuildContext, memory RepoMemoryEntry) []string {
 	targetRepo := dailyAICRepoMemoryTargetRepo(memory)
 	memoryLabel := "repo-memory"
 	if memory.Wiki {
@@ -221,7 +200,7 @@ func (c *compilation) buildDailyAICRepoMemoryCloneStep(appTokens *appTokenOrigin
 	var steps []string
 	condition := admissionDailyAICFallbackIfExpr
 	if memory.GitHubAppForRead() != nil {
-		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(appTokens, memory, PermissionRead, string(constants.ActivationJobName), condition)...)
+		ctx.addGenerated(c.buildRepoMemoryAppTokenMintStep(&ctx.appTokens, memory, PermissionRead, string(constants.ActivationJobName), condition)...)
 	}
 	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionRead); targetCondition != "" {
 		condition = combineGitHubIfExpressions(condition, targetCondition)
@@ -284,13 +263,4 @@ func dailyAICQuotaStepCondition(data *WorkflowData, condition conditions.Conditi
 		return guard
 	}
 	return BuildAnd(condition, guard)
-}
-
-// appendDailyAICQuotaStepIf emits the quota gate for an activation step that
-// has no other condition.
-func appendDailyAICQuotaStepIf(steps []string, data *WorkflowData) []string {
-	if condition := dailyAICQuotaStepCondition(data, nil); condition != nil {
-		steps = append(steps, fmt.Sprintf("        if: %s\n", RenderCondition(condition)))
-	}
-	return steps
 }

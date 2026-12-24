@@ -3899,6 +3899,8 @@ describe("sendJobConclusionSpan", () => {
           objective: { goal: "cost" },
           labels: { task_type: "fix", scope: "local", task_complexity: "medium" },
           degraded_classification: true,
+          classifier_model: null,
+          classifier_attempts: 1,
         }),
         JSON.stringify({ _schema: "model-routing/v0.28.49", stage: "request", routed: "deviated", deviations: ["effort"] }),
       ].join("\n")
@@ -3925,6 +3927,16 @@ describe("sendJobConclusionSpan", () => {
     expect(attrs["gh-aw.model_routing.scope"]).toBe("local");
     expect(attrs["gh-aw.model_routing.complexity"]).toBe("medium");
     expect(attrs["gh-aw.model_routing.degraded"]).toBe(true);
+    expect(attrs["gh-aw.model_routing.classifier_attempts"]).toBe(1);
+    expect(attrs).not.toHaveProperty("gh-aw.model_routing.classifier_model");
+    const attemptsBySpan = mockFetch.mock.calls.map(([, { body }]) => {
+      const { name, attributes } = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans[0];
+      return [name, attributes.find(attr => attr.key === "gh-aw.model_routing.classifier_attempts")?.value];
+    });
+    expect(attemptsBySpan).toEqual([
+      ["gh-aw.agent.agent", { intValue: 1 }],
+      ["gh-aw.agent.conclusion", { intValue: 1 }],
+    ]);
     expect(attrs["gh-aw.model_routing.deviated_requests"]).toBe(1);
   });
 
@@ -3977,6 +3989,9 @@ describe("sendJobConclusionSpan", () => {
         .map(JSON.stringify)
         .join("\n")
     );
+    const proxyRoutingPath = path.join(process.env.GH_AW_TMP_DIR, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl");
+    originalMkdirSync(path.dirname(proxyRoutingPath), { recursive: true });
+    nodeFs.writeFileSync(proxyRoutingPath, JSON.stringify({ _schema: "model-routing/v0.30.2", stage: "selection", classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }));
 
     try {
       await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs: 1_700_000_000_000 });
@@ -3996,6 +4011,8 @@ describe("sendJobConclusionSpan", () => {
       "gh-aw.model_routing.complexity": "medium",
       "gh-aw.model_routing.degraded": false,
       "gh-aw.model_routing.classifier_aic": 0.04,
+      "gh-aw.model_routing.classifier_model": "github-copilot/claude-haiku-5.5",
+      "gh-aw.model_routing.classifier_attempts": 2,
       "gh-aw.model_routing.deviated_requests": 1,
     });
     expect(span.attributes.find(attr => attr.key === "gh-aw.model_routing.classifier_aic").value).toEqual({ doubleValue: 0.04 });
@@ -4222,7 +4239,17 @@ describe("sendJobConclusionSpan", () => {
     );
     nodeFs.writeFileSync(
       path.join(proxyDir, "model-routing.jsonl"),
-      JSON.stringify({ _schema: "model-routing/v0.29.21", stage: "selection", selected_provider: "copilot", wire_model: "model-a", selected_effort: "high", selection_source: "fallback", fallback_reason: "no_route" }) + "\n"
+      JSON.stringify({
+        _schema: "model-routing/v0.29.21",
+        stage: "selection",
+        selected_provider: "copilot",
+        wire_model: "model-a",
+        selected_effort: "high",
+        selection_source: "fallback",
+        fallback_reason: "no_route",
+        model_list_attempts: 2,
+        model_list_result: "loaded",
+      }) + "\n"
     );
     nodeFs.writeFileSync(
       path.join(proxyDir, "adaptive-selection.jsonl"),
@@ -4292,6 +4319,10 @@ describe("sendJobConclusionSpan", () => {
     expect(conclusionAttrs["test.custom_label"]).toBe("kept");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.selection_source");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.fallback_reason");
+    const modelListAttrs = attrs => Object.fromEntries(Object.entries(attrs).filter(([key]) => key.startsWith("gh-aw.model_routing.model_list_")));
+    expect(modelListAttrs(conclusionAttrs)).toEqual({ "gh-aw.model_routing.model_list_attempts": 2, "gh-aw.model_routing.model_list_result": "loaded" });
+    expect(modelListAttrs(agentAttrs)).toEqual({});
+    expect(modelListAttrs(toMap(downstreamSpan))).toEqual({});
 
     for (const badLine of ["\u00a0" + JSON.stringify({ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion" } }), "\u00a0", "42", "{}"]) {
       const attrs = await emitConclusionWithSession([{ type: "routing.observation", data: { outcome: "skip", reason: "rate_limited" }, provenance: { component: "collector", phase: "conclusion" } }, badLine]);

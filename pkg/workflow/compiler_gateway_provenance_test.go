@@ -256,7 +256,8 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 			assert.NotContains(t, strings.Join(gate.stepFragments(), ""), "https://example.com/collector")
 			assert.NotContains(t, gate.Permissions.RenderToYAML(), "id-token")
 			if mode.IsScript() {
-				assert.Contains(t, strings.Join(gate.stepFragments(), ""), "if: always()\n        run: |\n          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"")
+				assert.Contains(t, strings.Join(gate.stepFragments(), ""), "if: always()\n        env:")
+				assert.Contains(t, strings.Join(gate.stepFragments(), ""), "run: |\n          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"")
 			} else {
 				assert.NotContains(t, strings.Join(gate.stepFragments(), ""), "Clean Scripts")
 			}

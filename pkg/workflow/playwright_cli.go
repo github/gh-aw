@@ -28,6 +28,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
@@ -68,9 +69,9 @@ type playwrightInstallOptions struct {
 	cooldownEnabled bool
 }
 
-func buildPlaywrightAgentSteps(config *PlaywrightToolConfig, opts playwrightInstallOptions) agentStepSlots { //nolint:largefunc // Keeps Playwright setup steps in generated execution order.
+func buildPlaywrightAgentSteps(config *PlaywrightToolConfig, opts playwrightInstallOptions) []actions.Step {
 	if config == nil {
-		return agentStepSlots{}
+		return nil
 	}
 
 	playwrightCLILog.Print("Generating @playwright/cli install steps (CLI mode)")
@@ -82,24 +83,14 @@ func buildPlaywrightAgentSteps(config *PlaywrightToolConfig, opts playwrightInst
 		playwrightCLILog.Printf("Using playwright CLI version from config: %s", version)
 	}
 
-	steps := GenerateNpmInstallStepsWithScope(
-		"@playwright/cli",
-		version,
-		"Install Playwright CLI",
-		"playwright-cli",
-		NPMInstallOptions{
-			IncludeNodeSetup:  opts.needsNodeSetup,
-			IsGlobal:          true,
-			RunInstallScripts: true,
-			CooldownEnabled:   opts.cooldownEnabled,
-		},
-	)
-	for i := range steps {
-		if len(steps[i]) > 0 && steps[i][0] == "      - name: Install Playwright CLI" {
-			steps[i] = append(steps[i], "        timeout-minutes: 10")
-			break
-		}
+	var steps []actions.Step
+	if opts.needsNodeSetup {
+		steps = append(steps, nodeSetupStep(getCachedActionPinWithPins("actions/setup-node", nil, actionPinServices{}), ""))
 	}
+	cli := npmInstallStep("@playwright/cli", version, "Install Playwright CLI", NPMInstallOptions{
+		IsGlobal: true, RunInstallScripts: true, CooldownEnabled: opts.cooldownEnabled,
+	})
+	cli.TimeoutMinutes = 10
 
 	browsers := []string{"chromium"}
 	if len(config.Browsers) > 0 {
@@ -119,28 +110,22 @@ func buildPlaywrightAgentSteps(config *PlaywrightToolConfig, opts playwrightInst
 
 	// Install the requested browser binaries before the agent starts. Browser downloads
 	// are prohibited during agent execution.
-	steps = append(steps,
-		GitHubActionStep{
-			"      - name: Install Playwright browsers",
-			"        run: bash \"${RUNNER_TEMP}/gh-aw/actions/install_playwright_browsers.sh\" " + strings.Join(browsers, " "),
-			"        env:",
-			"          PLAYWRIGHT_BROWSERS_PATH: " + playwrightBrowsersPath,
-			"        timeout-minutes: 10",
-		},
-	)
+	var browser actions.RunStep
+	browser.Name = "Install Playwright browsers"
+	browser.Run = `bash "${RUNNER_TEMP}/gh-aw/actions/install_playwright_browsers.sh" ` + strings.Join(browsers, " ")
+	browser.SetEnv("PLAYWRIGHT_BROWSERS_PATH", actions.Literal(playwrightBrowsersPath))
+	browser.TimeoutMinutes = 10
 
 	// Install playwright-cli skills so the coding agent can discover available commands.
 	// This step only installs skills; browser binaries are provisioned above.
-	installSkillsStep := GitHubActionStep{
-		"      - name: Install Playwright CLI skills",
-		"        run: playwright-cli install --skills",
-		"        env:",
-		"          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'",
-		"          PLAYWRIGHT_BROWSERS_PATH: " + playwrightBrowsersPath,
-		"        timeout-minutes: 10",
-	}
-	steps = append(steps, installSkillsStep)
+	var skills actions.RunStep
+	skills.Name = "Install Playwright CLI skills"
+	skills.Run = "playwright-cli install --skills"
+	skills.SetEnv("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", actions.Literal("1"))
+	skills.SetEnv("PLAYWRIGHT_BROWSERS_PATH", actions.Literal(playwrightBrowsersPath))
+	skills.TimeoutMinutes = 10
+	steps = append(steps, cli, browser, skills)
 
 	playwrightCLILog.Printf("Generated %d Playwright CLI install steps", len(steps))
-	return agentStepSlots{afterPlugins: steps}
+	return steps
 }

@@ -96,7 +96,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 			stepContent := strings.Join(steps[1], "\n")
 			assert.Contains(t, stepContent, "Install Gemini CLI", "Second step should install Gemini CLI")
 			assert.Contains(t, stepContent, "@google/gemini-cli", "Should install @google/gemini-cli package")
-			assert.Contains(t, stepContent, "NPM_CONFIG_MIN_RELEASE_AGE: '3'", "Gemini installation should set the default release-age cooldown")
+			assert.Contains(t, stepContent, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"", "Gemini installation should set the default release-age cooldown")
 		}
 	})
 
@@ -515,7 +515,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 
 		assert.Contains(t, content, "Write Gemini Config", "Should have correct step name")
 		assert.Contains(t, content, "/tmp/", "Should include /tmp/ in include directories")
@@ -530,7 +530,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 
 		assert.Contains(t, content, "if [ -f", "Should check for existing settings.json")
 		assert.Contains(t, content, "jq", "Should use jq for merging")
@@ -545,7 +545,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 
 		assert.Contains(t, content, "run_shell_command(grep)", "Should include run_shell_command(grep) for bash grep")
 		assert.Contains(t, content, "run_shell_command(git)", "Should include run_shell_command(git) for bash git")
@@ -560,22 +560,19 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 
 		assert.Contains(t, content, "write_file", "Should include write_file for edit tool")
 		assert.Contains(t, content, "replace", "Should include replace for edit tool")
 	})
 
-	t.Run("GH_AW_GEMINI_BASE_CONFIG env var is single-quoted for valid YAML", func(t *testing.T) {
+	t.Run("GH_AW_GEMINI_BASE_CONFIG is a YAML string rather than a mapping", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			DisplayName: "test-workflow",
 			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
-
-		// The JSON value must be single-quoted so YAML doesn't treat it as an object
-		assert.Contains(t, content, "GH_AW_GEMINI_BASE_CONFIG: '", "JSON env var value must be single-quoted for valid YAML")
+		assert.Contains(t, renderedSharedStep(step), `GH_AW_GEMINI_BASE_CONFIG: "`)
 	})
 
 	t.Run("step includes web_fetch in tools.core when web-fetch tool is specified", func(t *testing.T) {
@@ -586,7 +583,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 
 		assert.Contains(t, content, "web_fetch", "Should include web_fetch in tools.core when web-fetch is specified")
 	})
@@ -597,7 +594,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			Tools:       NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 
 		assert.NotContains(t, content, "web_fetch", "Should not include web_fetch in tools.core when web-fetch is not specified")
 	})
@@ -619,7 +616,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			},
 		}
 		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 
 		assert.Contains(t, content, "run_shell_command(echo)", "Should include original restricted bash command")
 		assert.Contains(t, content, "run_shell_command(mymcp:*)", "Should include mounted custom MCP CLI command")

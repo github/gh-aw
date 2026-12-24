@@ -24,7 +24,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("KVM access step", func(t *testing.T) {
 		step := generateCloudHypervisorKVMAccessStep()
 		require.NotEmpty(t, step)
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 		assert.Contains(t, content, "Grant runner access to KVM")
 		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_kvm_access.sh")
@@ -33,7 +33,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("host preflight step", func(t *testing.T) {
 		step := generateCloudHypervisorHostPreflightStep(nil)
 		require.NotEmpty(t, step)
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 		assert.Contains(t, content, "Check host eligibility for cloud-hypervisor")
 		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_host_preflight.sh")
@@ -42,10 +42,10 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("bundle setup step", func(t *testing.T) {
 		step := generateCloudHypervisorBundleSetupStep("v0.28.1")
 		require.NotEmpty(t, step)
-		content := strings.Join(step, "\n")
+		content := renderedSharedStep(step)
 		assert.Contains(t, content, "Download and verify cloud-hypervisor bundle")
 		assert.Contains(t, content, "id: cloud-hypervisor-bundle")
-		assert.Contains(t, content, "GH_AW_AWF_VERSION: v0.28.1")
+		assert.Contains(t, content, "GH_AW_AWF_VERSION: \"v0.28.1\"")
 		assert.Contains(t, content, "cloud_hypervisor_setup_bundle.sh")
 		assert.NotContains(t, content, "if:", "both runner profiles must verify the release bundle")
 	})
@@ -57,7 +57,7 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 			data := &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}}
 			for _, pin := range []string{"v0.29.25", "latest", "v0.29.26-rc.1"} {
 				data.Sandbox.Agent.Version = pin
-				step := strings.Join(generateMicroVMRunnerGuard(data), "\n")
+				step := renderedSharedStep(generateMicroVMRunnerGuard(data))
 				assert.Contains(t, step, "if: runner.environment != 'github-hosted'", pin)
 				assert.Contains(t, step, "v0.29.26 or newer", pin)
 				assert.Contains(t, step, "exit 1", pin)
@@ -74,7 +74,7 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 		err := validateCloudHypervisorEnclaves(enclave)
 		require.ErrorContains(t, err, "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor")
 		require.ErrorContains(t, err, "newer than v0.29.30")
-		guard := strings.Join(generateMicroVMRunnerGuard(enclave), "\n")
+		guard := renderedSharedStep(generateMicroVMRunnerGuard(enclave))
 		assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
 		assert.Contains(t, guard, "exit 1")
 		assert.Contains(t, guard, selfHostedEnclaveRequirement)
@@ -84,7 +84,7 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 	assert.Empty(t, generateMicroVMRunnerGuard(enclave))
 	enclave.Sandbox.Agent.Command = "custom-awf"
 	require.ErrorContains(t, validateCloudHypervisorEnclaves(enclave), "sandbox.agent.command")
-	assert.Contains(t, strings.Join(generateMicroVMRunnerGuard(enclave), "\n"), "exit 1")
+	assert.Contains(t, renderedSharedStep(generateMicroVMRunnerGuard(enclave)), "exit 1")
 }
 
 func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
@@ -94,7 +94,7 @@ func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
 			agent := data.Sandbox.Agent
 			agent.Runtime = runtime
 			agent.ChecksumsSHA256 = strings.Repeat("a", 64)
-			step := strings.Join(generateAWFInstallationStepForWorkflow("v0.30.0", NewMainEngineRun(data)), "\n")
+			step := stepsToString(generateAWFInstallationStepForWorkflow("v0.30.0", NewMainEngineRun(data)).actions())
 			assert.Contains(t, step, `install_awf_binary.sh" v0.30.0 --checksums-sha256 `+agent.ChecksumsSHA256)
 			assert.NotContains(t, step, "--rootless")
 			assert.Equal(t, runtime, agent.Runtime)
@@ -564,8 +564,8 @@ func TestCloudHypervisorFirewallLogsUsePrivilegedMode(t *testing.T) {
 		}},
 	}
 
-	step := generateFirewallLogParsingStep("cloud-hypervisor", workflowData)
-	assert.NotContains(t, strings.Join(step, "\n"), "--rootless")
+	step := generateFirewallLogParsingStep(workflowData.Sandbox.Agent, false, false)
+	assert.NotContains(t, step.Run, "--rootless")
 }
 
 func TestCloudHypervisorAWFConfigJSON(t *testing.T) {

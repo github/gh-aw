@@ -5,7 +5,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestBuildCommandTriggerEventsMap_SlashCommandOnly_NoLabeledEvent is a regression test for the
@@ -23,9 +22,8 @@ func TestBuildCommandTriggerEventsMap_SlashCommandOnly_NoLabeledEvent(t *testing
 			},
 		},
 	}
-	c := NewCompiler()
-	eventsMap, err := c.buildCommandTriggerEventsMap(data)
-	require.NoError(t, err)
+
+	eventsMap := buildCommandTriggerEventsMap(data.Triggers.Commands)
 
 	for eventName, v := range eventsMap {
 		m, ok := v.(map[string]any)
@@ -54,9 +52,8 @@ func TestBuildCommandTriggerEventsMap_WithLabelCommand_IncludesLabeledEvent(t *t
 			},
 		},
 	}
-	c := NewCompiler()
-	eventsMap, err := c.buildCommandTriggerEventsMap(data)
-	require.NoError(t, err)
+
+	eventsMap := buildCommandTriggerEventsMap(data.Triggers.Commands)
 
 	// At least one event entry must carry the "labeled" type.
 	foundLabeled := false

@@ -3,6 +3,7 @@ package workflow
 import (
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -14,19 +15,19 @@ const (
 	commentMemoryLedgerAppTokenStepID     = "comment-memory-ledger-app-token"
 )
 
-func (c *compilation) buildCommentMemoryAppTokenMintStep(appTokens *appTokenOrigins, data *WorkflowData, jobName, stepID string) []string {
+func (c *compilation) buildCommentMemoryAppTokenMintStep(appTokens *appTokenOrigins, data *WorkflowData, jobName, stepID string) []actions.Step {
 	steps, tokens := c.prepareCommentMemoryToken(data, jobName, stepID)
 	appTokens.merge(tokens)
 	return steps
 }
 
-func (c *compilation) prepareCommentMemoryToken(data *WorkflowData, jobName, stepID string) ([]string, appTokenOrigins) {
+func (c *compilation) prepareCommentMemoryToken(data *WorkflowData, jobName, stepID string) ([]actions.Step, appTokenOrigins) {
 	comment := data.EffectiveTools().Memory.Comment
 	if comment == nil || comment.GitHubApp == nil {
 		return nil, nil
 	}
 	fallback, owner := commentMemoryAppTokenRepository(data)
-	steps := c.renderAppTokenMint(comment.GitHubApp, permissions.NewIssuesWrite(), appTokenMintOptions{
+	steps := c.jobRefs().renderAppTokenMint(comment.GitHubApp, permissions.NewIssuesWrite(), appTokenMintOptions{
 		name: "Generate GitHub App token for comment-memory", id: stepID,
 		fallbackRepoExpr: fallback, ownerSourceRepository: owner,
 	})

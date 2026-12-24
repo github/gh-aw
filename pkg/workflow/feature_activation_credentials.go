@@ -12,30 +12,28 @@ import (
 
 var activationCredentialsLog = logger.New("workflow:activation_credentials")
 
-func (c *resolver) resolveActivationCredentials(
+func resolveActivationCredentials(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
-) error {
+) (activationcredentials.Config, error) {
 	mainCfg, err := decodeSection(frontmatter, "on", activationcredentials.Decode)
 	if err != nil {
-		return err
+		return activationcredentials.Config{}, err
 	}
 	importedCfgs, err := decodeImportedOnMappings(importsResult, func(onMap map[string]any) (activationcredentials.Config, error) {
 		return activationcredentials.Decode(onMap)
 	})
 	if err != nil {
-		return err
+		return activationcredentials.Config{}, err
 	}
 	resolved := activationcredentials.Resolve(mainCfg, importedCfgs)
-	workflowData.Triggers.ActivationCredentials = resolved
 	if resolved.GitHubToken != "" {
 		activationCredentialsLog.Print("Resolved activation github-token")
 	}
 	if resolved.GitHubApp != nil {
 		activationCredentialsLog.Print("Resolved activation github-app")
 	}
-	return nil
+	return resolved, nil
 }
 
 // validateOnGitHubAppNeedsExpressions checks that any needs.<job>.outputs.*

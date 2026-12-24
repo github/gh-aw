@@ -4,102 +4,102 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/graders"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 )
 
-// resolveSettingsFeatures resolves settings-only feature slices from the main
-// workflow and ordered imports before environment merging and trigger lowering.
-func (c *resolver) resolveSettingsFeatures(ctx *workflowBuildContext) error {
-	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
+type settingsFeatures struct {
+	Observability  observability.Resolved
+	ExcludedEnv    excludedenv.Config
+	AmbientFolders ambientfolders.Config
+	SecretMasking  secretmasking.Config
+	DailyAICredits dailyaicredits.Resolved
+	Evals          evals.Config
+	MCPScripts     mcpscripts.Config
+	Experiments    experiments.Config
+	Graders        graders.Resolved
+	Plugins        plugins.Config
+}
+
+func resolveSettingsFeatures(fm map[string]any, imports *parser.ImportsResult, engine CodingAgentEngine) (*settingsFeatures, error) {
+	var result settingsFeatures
+	var err error
+	if result.Observability, err = resolveObservability(fm, imports); err != nil {
+		return nil, err
 	}
-	if err := c.resolveTriggerAccess(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
-	if err := c.resolveActivationCredentials(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
-	if err := c.resolveActivationChecks(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
-		return err
-	}
-	if err := c.resolveRunGating(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
-		return err
-	}
-	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
-	excludedEnv, err := resolveImportedSectionValue(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		"excluded-env",
-		excludedenv.Decode,
-		excludedenv.Resolve,
-	)
+	result.ExcludedEnv, err = resolveImportedSectionValue(fm, imports, "excluded-env", excludedenv.Decode, excludedenv.Resolve)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ctx.workflowData.ExcludedEnv = excludedEnv
-	if err := c.resolveAmbientFolders(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
+	if result.AmbientFolders, err = resolveAmbientFolders(fm, imports); err != nil {
+		return nil, err
 	}
-	if err := c.resolveSecretMasking(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
+	if result.SecretMasking, err = resolveSecretMasking(fm, imports); err != nil {
+		return nil, err
 	}
-	dailyAICredits, err := resolveImportedSectionValue(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		dailyaicredits.FieldName,
-		dailyaicredits.Decode,
-		dailyaicredits.Resolve,
-	)
+	result.DailyAICredits, err = resolveImportedSectionValue(fm, imports, dailyaicredits.FieldName, dailyaicredits.Decode, dailyaicredits.Resolve)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ctx.workflowData.DailyAICredits = dailyAICredits
-	if err := c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine); err != nil {
-		return err
-	}
-	evalsCfg, err := decodeSection(ctx.frontmatter.Frontmatter, evals.FieldName, evals.Decode)
+	result.Evals, err = decodeSection(fm, evals.FieldName, evals.Decode)
 	if err != nil {
-		return fmt.Errorf("invalid evals configuration: %w", err)
+		return nil, fmt.Errorf("invalid evals configuration: %w", err)
 	}
-	if err := validateProtectedSessionCaptureEvals(ctx.engineSetup.agenticEngine, evalsCfg); err != nil {
-		return err
+	if err := validateProtectedSessionCaptureEvals(engine, result.Evals); err != nil {
+		return nil, err
 	}
-	ctx.workflowData.Evals = evalsCfg
-	mcpScriptsCfg, err := resolveImportedSectionValue(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		mcpscripts.FieldName,
-		mcpscripts.Decode,
-		mcpscripts.Resolve,
-	)
+	result.MCPScripts, err = resolveImportedSectionValue(fm, imports, mcpscripts.FieldName, mcpscripts.Decode, mcpscripts.Resolve)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ctx.workflowData.MCPScripts = mcpScriptsCfg
-	if err := c.resolveExperiments(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
+	if result.Experiments, err = resolveExperiments(fm, imports); err != nil {
+		return nil, err
 	}
-	gradersCfg, err := resolveImportedSection(
-		ctx.frontmatter.Frontmatter,
-		ctx.engineSetup.importsResult,
-		graders.FieldName,
-		graders.Decode,
-		graders.Resolve,
-	)
+	result.Graders, err = resolveImportedSection(fm, imports, graders.FieldName, graders.Decode, graders.Resolve)
 	if err != nil {
-		return fmt.Errorf("invalid graders configuration: %w", err)
+		return nil, fmt.Errorf("invalid graders configuration: %w", err)
 	}
-	ctx.workflowData.Graders = gradersCfg
-	if err := c.resolvePlugins(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult, ctx.engineSetup.agenticEngine); err != nil {
-		return err
+	if result.Plugins, err = resolvePlugins(fm, imports, engine); err != nil {
+		return nil, err
 	}
-	return nil
+	return &result, nil
+}
+
+func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) (*triggerResult, error) {
+	fm := ctx.frontmatter.Frontmatter
+	imports := ctx.engineSetup.importsResult
+	t := ctx.workflowData.Triggers
+	t.YAML = ctx.schedules.addFriendlyScheduleComments(c.extractTopLevelYAMLSection(fm, "on"))
+	t.ScheduleSources = ctx.schedules.sources
+	condition, conclusion, err := c.extractIfCondition(fm)
+	if err != nil {
+		return nil, err
+	}
+	t.WorkflowRunFilter = conclusion
+	if t.SkipConditions, err = resolveSkipConditions(fm, imports); err != nil {
+		return nil, err
+	}
+	if t.TriggerAccess, err = resolveTriggerAccess(fm, imports); err != nil {
+		return nil, err
+	}
+	if t.ActivationCredentials, err = resolveActivationCredentials(fm, imports); err != nil {
+		return nil, err
+	}
+	if t.ActivationChecks, err = c.resolveActivationChecks(fm, c.workflowStrict(ctx.workflowData)); err != nil {
+		return nil, err
+	}
+	if t.RunGating, err = c.resolveRunGating(fm, ctx.cleanPath); err != nil {
+		return nil, err
+	}
+	return &triggerResult{summary: t, condition: condition}, nil
 }
 
 // decodeSection looks up sectionKey in frontmatter (passing nil when

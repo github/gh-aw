@@ -14,23 +14,21 @@ import (
 
 var triggerAccessLog = logger.New("workflow:trigger_access")
 
-func (c *resolver) resolveTriggerAccess(
+func resolveTriggerAccess(
 	frontmatter map[string]any,
-	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
-) error {
+) (triggeraccess.Config, error) {
 	mainCfg, err := triggeraccess.Decode(frontmatter["on"], frontmatter["user-rate-limit"])
 	if err != nil {
-		return err
+		return triggeraccess.Config{}, err
 	}
 	importedBots, err := decodeImportedOnMappings(importsResult, triggeraccess.DecodeBots)
 	if err != nil {
-		return err
+		return triggeraccess.Config{}, err
 	}
 	resolved := triggeraccess.Resolve(mainCfg, importedBots)
-	workflowData.Triggers.TriggerAccess = resolved
 	logResolvedTriggerAccess(resolved)
-	return nil
+	return resolved, nil
 }
 
 func logResolvedTriggerAccess(cfg triggeraccess.Config) {

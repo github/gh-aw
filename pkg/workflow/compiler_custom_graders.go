@@ -29,18 +29,19 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 	return agentrun.NewGraderJob(data.DisplayName, source.tag, source.ref, artifactPrefixExprForDownstreamJob(data), env), nil
 }
 
-func (c *compilation) prepareGraderSetup(input *GraderJobInput) []string {
+func (c *compilation) prepareGraderSetup(input *GraderJobInput) setupResult {
 	source := setupSource{tag: input.ActionTag(), ref: input.SetupRef()}
-	return c.identitySetup(source, input.WorkflowName(), "", nil).steps
+	return c.identitySetup(source, input.WorkflowName(), "", nil)
 }
 
-func buildCustomGradersJob(refs actionrefs.References, steps []string, input *GraderJobInput) *Job {
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+func buildCustomGradersJob(refs actionrefs.References, setup setupResult, input *GraderJobInput) *Job {
+	steps := setup.steps
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    input.ArtifactPrefix() + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download unified session",
 		ContinueOnError: new(false),
-	}, refs.StrictPin)...)
+	}, refs.StrictPin)...))
 	steps = append(steps,
 		"      - name: Run isolated custom graders\n",
 		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/github-script")),
@@ -66,6 +67,6 @@ func buildCustomGradersJob(refs actionrefs.References, steps []string, input *Gr
 		If:             "always() && needs.conclusion.result == 'success'",
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, nil),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 	}
 }

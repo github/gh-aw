@@ -14,15 +14,17 @@ func resolveTestObservability(t *testing.T, data *WorkflowData, frontmatter map[
 	if data == nil {
 		data = &WorkflowData{}
 	}
-	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, nil))
+	resolvedObservability, resolveErr := resolveObservability(frontmatter, nil)
+	require.NoError(t, resolveErr)
+	data.Observability = resolvedObservability
 	return data
 }
 
 func TestFormal_ServiceNameFormation(t *testing.T) {
-	assert.Equal(t, "gh-aw", otelServiceName(nil))
-	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "repo-triage-weekly", DisplayName: "Sample Name"}))
-	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "Repo Triage/Weekly", DisplayName: "Sample Name"}))
-	assert.Equal(t, "gh-aw.workflow-name", otelServiceName(&WorkflowData{DisplayName: "Workflow Name"}))
+	assert.Equal(t, "gh-aw", otelServiceName("", ""))
+	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName("repo-triage-weekly", "Sample Name"))
+	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName("Repo Triage/Weekly", "Sample Name"))
+	assert.Equal(t, "gh-aw.workflow-name", otelServiceName("", "Workflow Name"))
 }
 
 func TestFormal_MirrorPathConstant(t *testing.T) {
@@ -35,14 +37,15 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 		assert.Empty(t, observability.NormalizeIfMissingMode(mode))
 	}
 
-	require.Error(t, (&Compiler{}).resolveObservability(map[string]any{
+	_, resolveErr := resolveObservability(map[string]any{
 		"observability": map[string]any{
 			"otlp": map[string]any{
 				"endpoint":   "https://traces.example.com:4317",
 				"if-missing": "fail",
 			},
 		},
-	}, &WorkflowData{}, nil))
+	}, nil)
+	require.Error(t, resolveErr)
 
 	workflowData := &WorkflowData{
 		Observability: observability.Resolved{

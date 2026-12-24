@@ -21,23 +21,23 @@ var safeOutputsCallWorkflowLog = logger.New("workflow:safe_outputs_call_workflow
 // in WorkflowFiles for use by the compiler when generating conditional `uses:` jobs.
 //
 // Priority order: .lock.yml > .yml > .md (same-batch compilation target → .lock.yml)
-func populateCallWorkflowFiles(reads *workflowReadRecorder, data *WorkflowData, markdownPath string) {
-	if data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {
+func populateCallWorkflowFiles(reads *workflowReadRecorder, outputs *SafeOutputsConfig, markdownPath string) {
+	if outputs == nil || outputs.CallWorkflow == nil {
 		return
 	}
 
-	if len(data.SafeOutputs.CallWorkflow.Workflows) == 0 {
+	if len(outputs.CallWorkflow.Workflows) == 0 {
 		return
 	}
 
-	callWorkflowLog.Printf("Populating workflow files for %d call workflows", len(data.SafeOutputs.CallWorkflow.Workflows))
+	callWorkflowLog.Printf("Populating workflow files for %d call workflows", len(outputs.CallWorkflow.Workflows))
 
 	// Initialize WorkflowFiles map if not already initialized
-	if data.SafeOutputs.CallWorkflow.WorkflowFiles == nil {
-		data.SafeOutputs.CallWorkflow.WorkflowFiles = make(map[string]string)
+	if outputs.CallWorkflow.WorkflowFiles == nil {
+		outputs.CallWorkflow.WorkflowFiles = make(map[string]string)
 	}
 
-	for _, workflowName := range data.SafeOutputs.CallWorkflow.Workflows {
+	for _, workflowName := range outputs.CallWorkflow.Workflows {
 		fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 		if err != nil {
 			callWorkflowLog.Printf("Warning: error finding workflow %s: %v", workflowName, err)
@@ -53,7 +53,7 @@ func populateCallWorkflowFiles(reads *workflowReadRecorder, data *WorkflowData, 
 
 		// Store the relative path for runtime/compile-time use (e.g. ./.github/workflows/worker.lock.yml)
 		relativePath := fmt.Sprintf("./.github/workflows/%s%s", workflowName, extension)
-		data.SafeOutputs.CallWorkflow.WorkflowFiles[workflowName] = relativePath
+		outputs.CallWorkflow.WorkflowFiles[workflowName] = relativePath
 		callWorkflowLog.Printf("Mapped workflow %s to path %s", workflowName, relativePath)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/uasdtw"
 )
 
 var auditDiffLog = logger.New("cli:audit_diff")
@@ -387,6 +388,7 @@ type AuditDiff struct {
 	FirewallDiff   *FirewallDiff   `json:"firewall_diff,omitempty"`
 	MCPToolsDiff   *MCPToolsDiff   `json:"mcp_tools_diff,omitempty"`
 	RunMetricsDiff *RunMetricsDiff `json:"run_metrics_diff,omitempty"`
+	DTW            *uasdtw.Result  `json:"dtw"`
 }
 
 // computeAuditDiff produces a full AuditDiff combining firewall, MCP tool, and run metrics diffs.

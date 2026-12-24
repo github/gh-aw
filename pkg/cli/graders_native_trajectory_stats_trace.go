@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -226,7 +227,7 @@ func nativeTrajStatsObjectKeys(record map[string]any) []string {
 		bi, bok := index(b)
 		switch {
 		case aok && bok:
-			return int(ai) - int(bi)
+			return cmp.Compare(ai, bi)
 		case aok:
 			return -1
 		case bok:

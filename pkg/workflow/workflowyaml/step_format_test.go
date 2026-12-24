@@ -29,11 +29,14 @@ func TestFormatWorkflowSteps(t *testing.T) {
           BODY: "run ${{ github.run_id }}\n\nDetails"
       - uses: example/action@v1 # pin
         with:
-          count: "30"
+          count: '30'
           # label
           label: "normal"
         env:
           TEST: false
+          PATH_LABEL: 'C:\it''s "here" 🔒' # keep
+          OWNER: 'James''
+            report'
 `
 	want := header + `      - name: Build
         id: build
@@ -47,6 +50,9 @@ func TestFormatWorkflowSteps(t *testing.T) {
 ` + script + `      - uses: example/action@v1 # pin
         env:
           TEST: "false"
+          PATH_LABEL: "C:\\it's \"here\" 🔒" # keep
+          OWNER: 'James''
+            report'
         with:
           count: "30"
           # label

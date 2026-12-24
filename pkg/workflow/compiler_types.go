@@ -55,6 +55,7 @@ type compilerServices struct {
 
 // A resolver owns the reader and its engine registrations, never a build.
 type resolver struct {
+	sourceFailures []actionpins.ResolutionFailure
 	operation
 	engineBinding
 }
@@ -97,8 +98,9 @@ func (c *operation) currentInputs() fileInputs {
 // Resolution records declarations, not adapters. Each build binds them to
 // its receiving host, even when another compiler parsed the workflow.
 type engineBinding struct {
-	engineRegistry *EngineRegistry
-	engineCatalog  *EngineCatalog
+	installedVersion string
+	engineRegistry   *EngineRegistry
+	engineCatalog    *EngineCatalog
 }
 
 type compilation struct {
@@ -144,6 +146,7 @@ type compileState struct {
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates
 	cache                   *buildCache
 	pullRequestTargetWarned bool
+	checkoutPathWarnings    []string
 }
 
 type pinFailure struct {

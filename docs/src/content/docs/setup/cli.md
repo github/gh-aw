@@ -1711,6 +1711,8 @@ Unlike `connector` setup and test, `connectors plan` defaults `--root` to the cu
 
 Manage MCP (Model Context Protocol) servers in workflows. `mcp inspect` auto-detects mcp-scripts.
 
+For HTTP servers, `mcp inspect` sends workflow headers only when the scheme, host, and port match the configured URL. It follows redirects to other destinations without those headers. If a server has moved and requires authentication, update its URL in the workflow.
+
 ```bash wrap
 gh aw mcp list workflow                    # List servers for workflow
 gh aw mcp list-tools --server github           # Find workflows that use the github MCP server

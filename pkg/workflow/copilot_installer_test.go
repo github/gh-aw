@@ -50,7 +50,7 @@ func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 
 func TestCopilotInstallerPassesGitHubToken(t *testing.T) {
 	for _, version := range []string{"1.0.0", "${{ inputs.engine-version }}"} {
-		step := strings.Join(generateCopilotInstallerSteps(version, "Install Copilot", false, "v1.0.0", "", "", "", 3)[0], "\n")
+		step := stepsToString(generateCopilotInstallerSteps(version, "Install Copilot", false, "v1.0.0", "", "", "", 3).actions())
 		if !strings.Contains(step, "GITHUB_TOKEN: ${{ github.token }}") {
 			t.Errorf("Expected installer step for version %q to authenticate GitHub metadata requests, got:\n%s", version, step)
 		}
@@ -95,7 +95,7 @@ func TestCopilotEngineWithVersion(t *testing.T) {
 	if !strings.Contains(installStep, `install_copilot_cli.sh" `+customVersion) {
 		t.Errorf("Expected user-specified version %q in install step, got:\n%s", customVersion, installStep)
 	}
-	if !strings.Contains(installStep, "GH_AW_COPILOT_MIN_VERSION: "+string(constants.CopilotSessionIDMinVersion)) {
+	if !strings.Contains(installStep, `GH_AW_COPILOT_MIN_VERSION: "`+string(constants.CopilotSessionIDMinVersion)+`"`) {
 		t.Errorf("Expected Copilot CLI feature minimum in install step, got:\n%s", installStep)
 	}
 	if strings.Contains(installStep, `install_copilot_cli.sh" `+string(constants.DefaultCopilotVersion)) {
@@ -104,7 +104,7 @@ func TestCopilotEngineWithVersion(t *testing.T) {
 
 	// Must pin GH_HOST: github.com to prevent workflow-level GHES overrides from
 	// leaking into the Copilot CLI install step.
-	if !strings.Contains(installStep, "GH_HOST: github.com") {
+	if !strings.Contains(installStep, `GH_HOST: "github.com"`) {
 		t.Errorf("Install step should pin GH_HOST: github.com to prevent GHES workflow-level overrides, got:\n%s", installStep)
 	}
 }
@@ -147,7 +147,7 @@ func TestCopilotEngineWithoutVersion(t *testing.T) {
 	}
 
 	// Must still pin GH_HOST to github.com.
-	if !strings.Contains(installStep, "GH_HOST: github.com") {
+	if !strings.Contains(installStep, `GH_HOST: "github.com"`) {
 		t.Errorf("Install step should pin GH_HOST: github.com to prevent GHES workflow-level overrides, got:\n%s", installStep)
 	}
 }
@@ -176,7 +176,7 @@ func TestCopilotEngineWithWebSearchWithoutPinnedVersionIncludesMinVersion(t *tes
 	if installStep == "" {
 		t.Fatal("Could not find install step with install_copilot_cli.sh")
 	}
-	if !strings.Contains(installStep, "GH_AW_COPILOT_MIN_VERSION: "+string(constants.CopilotSessionIDMinVersion)) {
+	if !strings.Contains(installStep, `GH_AW_COPILOT_MIN_VERSION: "`+string(constants.CopilotSessionIDMinVersion)+`"`) {
 		t.Errorf("Copilot model verification requires the session selector minimum, got:\n%s", installStep)
 	}
 	if !strings.Contains(installStep, `install_copilot_cli.sh" `+string(constants.DefaultCopilotVersion)+` --checksums-sha256 `+constants.DefaultCopilotChecksumsSHA256) {
@@ -214,7 +214,7 @@ func TestCopilotEngineWithWebSearchExpressionVersionIncludesMinVersion(t *testin
 	if !strings.Contains(installStep, "ENGINE_VERSION: "+expressionVersion) {
 		t.Errorf("Expected ENGINE_VERSION env var with expression, got:\n%s", installStep)
 	}
-	if !strings.Contains(installStep, "GH_AW_COPILOT_MIN_VERSION: "+string(constants.CopilotSessionIDMinVersion)) {
+	if !strings.Contains(installStep, `GH_AW_COPILOT_MIN_VERSION: "`+string(constants.CopilotSessionIDMinVersion)+`"`) {
 		t.Errorf("Copilot model verification requires the session selector minimum, got:\n%s", installStep)
 	}
 	if !strings.Contains(installStep, `"${ENGINE_VERSION}"`) {
@@ -300,7 +300,7 @@ func TestCopilotEngineWithExpressionVersionAndCompiledVersion(t *testing.T) {
 	if !strings.Contains(installStep, "ENGINE_VERSION: "+expressionVersion) {
 		t.Errorf("Expected ENGINE_VERSION env var with expression, got:\n%s", installStep)
 	}
-	if !strings.Contains(installStep, "GH_AW_COMPILED_VERSION: v0.99.0") {
+	if !strings.Contains(installStep, `GH_AW_COMPILED_VERSION: "v0.99.0"`) {
 		t.Errorf("Expected GH_AW_COMPILED_VERSION env var when CompiledVersion is set, got:\n%s", installStep)
 	}
 }

@@ -9,7 +9,6 @@ import (
 // CompileToYAML compiles workflow data and returns the YAML as a string
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
-	workflowData = workflowForCompile(workflowData)
 	build, err := c.beginCompilation(workflowData, c.inputsFor(markdownPath))
 	if err != nil {
 		return "", err
@@ -19,9 +18,6 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 }
 
 func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) {
-	if workflowData.EngineDefinitions.ByID == nil {
-		workflowData.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
-	}
 	// Split callers verify the contract in the callee's lock header.
 	c.settings.skipHeader = !c.settings.split
 	lock := stringutil.MarkdownToLockFile(c.settings.markdownPath)

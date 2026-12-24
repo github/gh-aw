@@ -27,11 +27,7 @@ func TestMCPScriptsPerToolEnvironmentBindings(t *testing.T) {
 	if err := json.Unmarshal([]byte(manifestJSON), &manifest); err != nil {
 		t.Fatal(err)
 	}
-	var setup strings.Builder
-	if err := generateMCPScriptsSetup(&setup, &WorkflowData{MCPScripts: *config}); err != nil {
-		t.Fatal(err)
-	}
-	startup := strings.Split(setup.String(), "      - name: Start MCP Scripts HTTP Server\n")[1]
+	startup := renderedSharedSteps(mcpScriptsServerSteps(config))
 	for _, tool := range manifest.Tools {
 		for name, source := range tool.Env {
 			expected := config.Tools[tool.Name].Env[name]

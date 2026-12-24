@@ -4,8 +4,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"strings"
+	"strconv"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
@@ -17,19 +18,24 @@ func memoryValidationTimeoutSeconds(config *MemoryValidationConfig) int {
 	return config.TimeoutMinutes * 60
 }
 
-func appendMemoryValidationEnvironment(builder *strings.Builder, config *MemoryValidationConfig) {
+func memoryExtensionsJSON(extensions []string) actions.Literal {
+	encoded, _ := json.Marshal(extensions) //nolint:jsonmarshalignoredeerror // A string slice is always JSON-serializable.
+	return actions.Literal(encoded)
+}
+
+func setMemoryValidationEnv(step *actions.ActionStep, config *MemoryValidationConfig) {
 	if config == nil {
 		return
 	}
 	if config.Script != "" {
-		fmt.Fprintf(builder, "          VALIDATION_SCRIPT_B64: %s\n", memoryValidationScriptBase64(config)) //nolint:fprintferrorunchecked
-		builder.WriteString("          VALIDATION_SCRIPT_REQUIRED: 'true'\n")
+		step.SetEnv("VALIDATION_SCRIPT_B64", actions.Literal(memoryValidationScriptBase64(config)))
+		step.SetEnv("VALIDATION_SCRIPT_REQUIRED", actions.Literal("true"))
 	}
 	if len(config.JSONSchemas) > 0 {
-		fmt.Fprintf(builder, "          MEMORY_JSON_SCHEMAS_B64: %s\n", memoryValidationSchemasBase64(config)) //nolint:fprintferrorunchecked
-		builder.WriteString("          MEMORY_JSON_SCHEMAS_REQUIRED: 'true'\n")
+		step.SetEnv("MEMORY_JSON_SCHEMAS_B64", actions.Literal(memoryValidationSchemasBase64(config)))
+		step.SetEnv("MEMORY_JSON_SCHEMAS_REQUIRED", actions.Literal("true"))
 	}
-	fmt.Fprintf(builder, "          VALIDATION_TIMEOUT_SECONDS: %d\n", memoryValidationTimeoutSeconds(config)) //nolint:fprintferrorunchecked
+	step.SetEnv("VALIDATION_TIMEOUT_SECONDS", actions.Literal(strconv.Itoa(memoryValidationTimeoutSeconds(config))))
 }
 
 func memoryValidationScriptBase64(config *MemoryValidationConfig) string {

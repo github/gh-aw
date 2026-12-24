@@ -13,37 +13,37 @@ import (
 
 var filtersLog = logger.New("workflow:filters")
 
-// applyPullRequestDraftFilter applies draft filter conditions for pull_request triggers
-func (c *resolver) applyPullRequestDraftFilter(data *WorkflowData, onMap map[string]any) {
+// pullRequestDraftFilter applies draft filter conditions for pull_request triggers
+func pullRequestDraftFilter(onMap map[string]any) string {
 	filtersLog.Print("Applying pull request draft filter")
 
 	if onMap == nil {
-		return
+		return ""
 	}
 
 	// Check if there's a pull_request section
 	prValue, hasPR := onMap["pull_request"]
 	if !hasPR {
-		return
+		return ""
 	}
 
 	// Check if pull_request is an object with draft settings
 	prMap, isPRMap := prValue.(map[string]any)
 	if !isPRMap {
-		return
+		return ""
 	}
 
 	// Check if draft is specified
 	draftValue, hasDraft := prMap["draft"]
 	if !hasDraft {
-		return
+		return ""
 	}
 
 	// Check if draft is a boolean
 	draftBool, isDraftBool := draftValue.(bool)
 	if !isDraftBool {
 		// If draft is not a boolean, don't add filter
-		return
+		return ""
 	}
 
 	filtersLog.Printf("Found draft filter configuration: draft=%v", draftBool)
@@ -82,21 +82,15 @@ func (c *resolver) applyPullRequestDraftFilter(data *WorkflowData, onMap map[str
 		}
 	}
 
-	// Build condition tree and render
-	existingCondition := data.If
-	conditionTree := BuildConditionTree(existingCondition, draftCondition.Render())
-	data.If = RenderCondition(conditionTree)
+	return draftCondition.Render()
 }
 
-// applyPullRequestForkFilter applies fork filter conditions for pull_request and pull_request_target triggers.
+// pullRequestForkFilter applies fork filter conditions for pull_request and pull_request_target triggers.
 // Supports repository patterns or an explicit author-association list.
 // Without an explicit forks field, configured PR events default to same-repo PRs.
-func (c *resolver) applyPullRequestForkFilter(data *WorkflowData, onMap map[string]any) {
+func pullRequestForkFilter(onMap map[string]any) []string {
+	var parts []string
 	filtersLog.Print("Applying pull request fork filter")
-
-	if onMap == nil {
-		return
-	}
 
 	for _, eventName := range []string{"pull_request", "pull_request_target"} {
 		event, exists := onMap[eventName]
@@ -107,11 +101,12 @@ func (c *resolver) applyPullRequestForkFilter(data *WorkflowData, onMap map[stri
 		if !ok && (eventName != "pull_request_target" || event != nil) {
 			continue
 		}
-		c.applyPullRequestEventForkFilter(data, eventName, prMap)
+		parts = append(parts, pullRequestEventForkFilter(eventName, prMap))
 	}
+	return parts
 }
 
-func (c *resolver) applyPullRequestEventForkFilter(data *WorkflowData, eventName string, prMap map[string]any) {
+func pullRequestEventForkFilter(eventName string, prMap map[string]any) string {
 	forksValue, hasForks := prMap["forks"]
 
 	var allowedForks []string
@@ -128,13 +123,13 @@ func (c *resolver) applyPullRequestEventForkFilter(data *WorkflowData, eventName
 		case map[string]any:
 			allowedAssociations = safeoutputs.ParseStringSliceAny(forks["author-association"], filtersLog)
 		default:
-			return
+			return ""
 		}
 	}
 
 	if slices.Contains(allowedForks, "*") {
 		filtersLog.Print("Wildcard fork pattern detected, allowing all forks")
-		return // No fork filtering needed
+		return "" // No fork filtering needed
 	}
 
 	notPullRequestEvent := BuildNotEquals(
@@ -159,20 +154,18 @@ func (c *resolver) applyPullRequestEventForkFilter(data *WorkflowData, eventName
 		Right: allowedForksCondition,
 	}
 
-	existingCondition := data.If
-	conditionTree := BuildConditionTree(existingCondition, forkCondition.Render())
-	data.If = RenderCondition(conditionTree)
+	return forkCondition.Render()
 }
 
-// applyPullRequestStackFilter applies stacked pull request protection.
+// pullRequestStackFilter applies stacked pull request protection.
 // Default behavior: run only for the latest PR in a stack (max-stack = 1).
 // Set on.pull_request.max-stack or on.pull_request_review.max-stack to -1 to disable this protection.
-func (c *resolver) applyPullRequestStackFilter(data *WorkflowData, frontmatter map[string]any) {
+func pullRequestStackFilter(frontmatter map[string]any) (string, int) {
 	filtersLog.Print("Applying pull request stack filter")
 
 	onValue, hasOn := frontmatter["on"]
 	if !hasOn || !hasStackFilterTrigger(onValue) {
-		return
+		return "", 0
 	}
 
 	maxStack := 1
@@ -182,7 +175,7 @@ func (c *resolver) applyPullRequestStackFilter(data *WorkflowData, frontmatter m
 
 	if maxStack == -1 {
 		filtersLog.Print("Pull request stack filter disabled via max-stack: -1")
-		return
+		return "", 0
 	}
 
 	if maxStack == 1 {
@@ -192,16 +185,10 @@ func (c *resolver) applyPullRequestStackFilter(data *WorkflowData, frontmatter m
 		// position == size to check that this PR is at the top of the stack.
 		stackCondition := "(github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size"
 
-		existingCondition := data.If
-		conditionTree := BuildConditionTree(existingCondition, stackCondition)
-		data.If = RenderCondition(conditionTree)
-	} else {
-		// For max-stack: N > 1, GitHub Actions expressions do not support arithmetic
-		// operators (+, -, etc.), so emission injects a PreStep that uses bash arithmetic
-		// instead. Record the resolved max-stack limit on Triggers so pre-steps are
-		// rendered during job building without storing generated YAML on WorkflowData.
-		data.Triggers.PullRequestMaxStack = maxStack
+		return stackCondition, 0
 	}
+	// Larger limits need arithmetic in a generated pre-step.
+	return "", maxStack
 }
 
 // generatedPreSteps builds compiler-owned pre-steps for the current workflow during
@@ -329,9 +316,10 @@ func decodeLabelFilters(on map[string]any) []labelFilter {
 	return filters
 }
 
-func (c *resolver) applyLabelFilter(data *WorkflowData) {
+func labelFilterConditions(filters []labelFilter) []string {
+	var parts []string
 	var labelConditions []conditions.ConditionNode
-	for _, filter := range data.Triggers.LabelFilters {
+	for _, filter := range filters {
 		// Build condition for this event section
 		// The condition should be:
 		// (event_name != 'issues' OR action != 'labeled' OR label.name in names) AND
@@ -447,9 +435,16 @@ func (c *resolver) applyLabelFilter(data *WorkflowData) {
 			}
 		}
 
-		// Build condition tree and render
-		existingCondition := data.If
-		conditionTree := BuildConditionTree(existingCondition, finalCondition.Render())
-		data.If = RenderCondition(conditionTree)
+		parts = append(parts, finalCondition.Render())
 	}
+	return parts
+}
+
+func combineTriggerConditions(base string, parts ...string) string {
+	for _, part := range parts {
+		if part != "" {
+			base = RenderCondition(BuildConditionTree(base, part))
+		}
+	}
+	return base
 }

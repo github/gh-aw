@@ -12,24 +12,6 @@ func isAuthoredCheckout(step map[string]any) bool {
 	return strings.HasPrefix(strings.ToLower(uses), "actions/checkout@")
 }
 
-// Runtime deduplication and checkout ID assignment both used to reformat the installer.
-func sectionStepsChanged(data *WorkflowData, name string, steps stepList) bool {
-	for _, section := range data.AgentStepSections() {
-		if section.Path != name {
-			continue
-		}
-		if len(section.Steps) != len(steps) {
-			return true
-		}
-		for i, step := range steps {
-			if section.Steps[i]["id"] == nil && step["id"] != nil {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 type detectionCheckoutStepSections struct {
 	preSteps      stepList
 	customSteps   stepList
@@ -55,7 +37,7 @@ func prepareDetectionCheckoutStepSections(data *WorkflowData) detectionCheckoutS
 			postSteps = section.Steps
 		}
 	}
-	if !needsDetectionCheckoutState(data) {
+	if !needsDetectionCheckoutState(data.SafeOutputs) {
 		return result
 	}
 	used := map[string]bool{}

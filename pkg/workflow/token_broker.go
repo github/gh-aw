@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const tokenBrokerURLEnv = "GH_AW_TOKEN_BROKER_URL"
@@ -18,19 +18,6 @@ var (
 	errTokenBrokerInferenceRequiresRenewal  = errors.New("token-broker.copilot-request does not support Copilot inference in the main agent job: AWF requires a renewable credential provider, which is not supported by the current runtime")
 	errTokenBrokerRequestPermissionConflict = errors.New("token-broker.copilot-request is incompatible with permissions.copilot-requests: write")
 )
-
-func (c *resolver) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
-	cfg, err := decodeSection(frontmatter, "token-broker", tokenbroker.Decode)
-	if err != nil {
-		return err
-	}
-	workflowData.TokenBroker = tokenbroker.Resolve(
-		cfg,
-		usesTokenBrokerGitHubTool(workflowData),
-		usesTokenBrokerSafeOutputs(workflowData),
-	)
-	return nil
-}
 
 func isTokenBrokerEnabled(data *EngineRun) bool {
 	if data == nil {
@@ -97,7 +84,14 @@ func validateTokenBrokerGitHubConfig(data *WorkflowData) error {
 			return fmt.Errorf("tools.github.token-broker: true requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 		}
 	}
-	if usesTokenBrokerSafeOutputs(data) && (data.SafeOutputs.GitHubApp != nil || data.SafeOutputs.GitHubToken != "") {
+	if data == nil {
+		return nil
+	}
+	return validateSafeOutputTokenBroker(data.SafeOutputs)
+}
+
+func validateSafeOutputTokenBroker(outputs *SafeOutputsConfig) error {
+	if outputs != nil && outputs.TokenBroker && (outputs.GitHubApp != nil || outputs.GitHubToken != "") {
 		return errors.New("safe-outputs.token-broker: true is mutually exclusive with github-app and github-token; choose one credential source")
 	}
 	return nil
@@ -143,22 +137,24 @@ func tokenBrokerSelfHostedWarning(jobs []string) string {
 }
 
 // The broker derives installation authority from backend policy, never caller permissions.
-func (c *compilation) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string) []string {
-	return renderGitHubBrokerTokenStep(c.getCachedActionPin("actions/github-script"), stepID)
+func (refs jobActionRefs) buildGitHubBrokerTokenStep(stepID string) []actions.Step {
+	return renderGitHubBrokerTokenStep(refs.Pin("actions/github-script"), stepID)
 }
 
-func renderGitHubBrokerTokenStep(pin, stepID string) []string {
-	return []string{
-		"      - name: Request brokered GitHub App credential\n",
-		"        id: " + stepID + "\n",
-		"        uses: " + pin + "\n",
-		"        env:\n",
-		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
-		"        with:\n",
-		"          script: |\n",
-		"            const { getBrokerToken } = require('" + SetupActionDestination + "/token_broker.cjs');\n",
-		"            core.setOutput('token', await getBrokerToken('github-app', { mask: token => core.setSecret(token) }));\n",
-	}
+func brokerStep(pin, name, id, condition, script string) []actions.Step {
+	step := actions.GitHubScript(pin, `const path = require('path');
+const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+`+script)
+	step.StepOptions = installHeader(name, condition)
+	step.ID = actions.StepID(id)
+	step.SetEnv(tokenBrokerURLEnv, actions.Literal(tokenBrokerURLExpression))
+	return []actions.Step{step}
+}
+
+func renderGitHubBrokerTokenStep(pin, stepID string) []actions.Step {
+	return brokerStep(pin, "Request brokered GitHub App credential", stepID, "",
+		"const { getBrokerToken } = require(path.join(actionsDir, 'token_broker.cjs'));\n"+
+			"core.setOutput('token', await getBrokerToken('github-app', { mask: token => core.setSecret(token) }));\n")
 }
 
 func (c *compilation) validateTokenBrokerInference(data *WorkflowData) error {
@@ -181,62 +177,39 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 	return nil
 }
 
-func (c *compilation) buildTokenBrokerRequestStep(input engineInput, condition string) []string {
+func (refs jobActionRefs) buildTokenBrokerRequestStep(input engineInput, condition string) []actions.Step {
 	data := engineSettings(input)
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}
-	return renderTokenBrokerRequestStep(c.getCachedActionPin("actions/github-script"), condition)
+	return renderTokenBrokerRequestStep(refs.Pin("actions/github-script"), condition)
 }
 
-func renderTokenBrokerRequestStep(scriptPin, condition string) []string {
-	var step []string
-	step = append(step,
-		"      - name: Request brokered Copilot inference credential\n",
-		"        id: token_broker_copilot_request\n",
-	)
-	if condition != "" {
-		step = append(step, "        if: "+condition+"\n")
-	}
-	step = append(step,
-		"        uses: "+scriptPin+"\n",
-		"        env:\n",
-		"          "+tokenBrokerURLEnv+": "+tokenBrokerURLExpression+"\n",
-		"        with:\n",
-		"          script: |\n",
-		"            const { getBrokerToken } = require('"+SetupActionDestination+"/token_broker.cjs');\n",
-		"            core.setOutput('token', await getBrokerToken('copilot-request', { mask: token => core.setSecret(token) }, 'github'));\n",
-	)
-	return step
+func renderTokenBrokerRequestStep(scriptPin, condition string) []actions.Step {
+	return brokerStep(scriptPin, "Request brokered Copilot inference credential", "token_broker_copilot_request", condition,
+		"const { getBrokerToken } = require(path.join(actionsDir, 'token_broker.cjs'));\n"+
+			"core.setOutput('token', await getBrokerToken('copilot-request', { mask: token => core.setSecret(token) }, 'github'));\n")
 }
 
-func (c *compilation) buildTokenBrokerInvalidationStep(input engineInput) []string {
+func (refs jobActionRefs) buildTokenBrokerInvalidationStep(input engineInput) []actions.Step {
 	data := engineSettings(input)
 	if data == nil || (!usesTokenBrokerInference(data) && !data.BrokerTasks()) {
 		return nil
 	}
-	return c.buildBrokerInvalidationStep(data)
+	return refs.buildBrokerInvalidationStep(data)
 }
 
-func (c *compilation) buildBrokerInvalidationStep(input engineInput) []string {
+func (refs jobActionRefs) buildBrokerInvalidationStep(input engineInput) []actions.Step {
 	data := engineSettings(input)
-	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script"), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
+	return renderBrokerInvalidationStep(refs.Pin("actions/github-script"), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
 }
 
-func renderBrokerInvalidationStep(scriptPin string, includesGitHubApp bool) []string {
+func renderBrokerInvalidationStep(scriptPin string, includesGitHubApp bool) []actions.Step {
 	name := "Invalidate brokered Copilot credentials"
 	if includesGitHubApp {
 		name = "Invalidate brokered credentials"
 	}
-	return []string{
-		"      - name: " + name + "\n",
-		"        if: always()\n",
-		"        uses: " + scriptPin + "\n",
-		"        env:\n",
-		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
-		"        with:\n",
-		"          script: |\n",
-		"            const { invalidateBrokerTokens } = require('" + SetupActionDestination + "/token_broker.cjs');\n",
-		"            await invalidateBrokerTokens({ mask: token => core.setSecret(token) });\n",
-	}
+	return brokerStep(scriptPin, name, "", "always()",
+		"const { invalidateBrokerTokens } = require(path.join(actionsDir, 'token_broker.cjs'));\n"+
+			"await invalidateBrokerTokens({ mask: token => core.setSecret(token) });\n")
 }

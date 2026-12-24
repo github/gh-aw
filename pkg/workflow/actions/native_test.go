@@ -45,7 +45,7 @@ func TestNativeWorkflowAndRunnerProperties(t *testing.T) {
 	assert.EqualValues(t, 15, actual["timeout-minutes"])
 	assert.Equal(t, "${{ matrix.experimental }}", actual["continue-on-error"])
 	step := actual["steps"].([]any)[0].(map[string]any)
-	assert.Equal(t, "${{ false }}", step["continue-on-error"])
+	assert.Equal(t, false, step["continue-on-error"])
 	assert.EqualValues(t, 5, step["timeout-minutes"])
 	assert.Equal(t, "bash", step["shell"])
 	assert.Equal(t, "./src", step["working-directory"])

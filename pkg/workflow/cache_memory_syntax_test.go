@@ -7,9 +7,31 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCacheMemoryKeyRoundTrip(t *testing.T) {
+	cache := CacheMemoryEntry{ID: "notes", Key: `daily: a #2 "quoted"`}
+	config := &CacheMemoryConfig{Caches: []CacheMemoryEntry{cache}}
+	refs := newJobBuilderCompiler().references().generated
+	steps := cacheMemorySteps(config, nil, refs.StrictPin, true, false)
+	steps = append(steps, cacheMemorySteps(config, nil, refs.StrictPin, false, true)...)
+	steps = append(steps, cacheSaveSteps(refs, config.Caches, nil, "")...)
+	var decoded []struct {
+		With map[string]string `yaml:"with"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(steps)), &decoded))
+	var keys []string
+	for _, step := range decoded {
+		if key, ok := step.With["key"]; ok {
+			keys = append(keys, key)
+		}
+	}
+	want := computeIntegrityCacheKey(cache, nil)
+	require.Equal(t, []string{want, want, want}, keys)
+}
 
 func TestCacheMemorySyntaxVariations(t *testing.T) {
 	tests := []struct {
@@ -238,11 +260,11 @@ func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	}
 
 	var validation strings.Builder
-	generateCacheMemoryValidation(&validation, data)
+	validation.WriteString(renderedSharedSteps(cacheValidationSteps(data.Tools.Memory.Cache, getActionPin)))
 	validationYAML := validation.String()
 	assert.Contains(t, validationYAML, "Validate cache-memory file types and domain content")
 	assert.Contains(t, validationYAML, "VALIDATION_SCRIPT_B64:")
-	assert.Contains(t, validationYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")
+	assert.Contains(t, validationYAML, `MEMORY_JSON_SCHEMAS_REQUIRED: "true"`)
 	assert.Contains(t, validationYAML, "validate_memory_step.cjs")
 	assert.Contains(t, validationYAML, "id: "+cacheMemoryValidationStepID("default"))
 	assert.Contains(t, validationYAML, "id: "+cacheMemoryValidationStepID("session"))
@@ -258,8 +280,8 @@ func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	require.NotNil(t, job)
 	updateYAML := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, updateYAML, "Validate cache-memory before save (default)")
-	assert.Contains(t, updateYAML, "VALIDATION_TIMEOUT_SECONDS: 60")
-	assert.Contains(t, updateYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")
+	assert.Contains(t, updateYAML, `VALIDATION_TIMEOUT_SECONDS: "60"`)
+	assert.Contains(t, updateYAML, `MEMORY_JSON_SCHEMAS_REQUIRED: "true"`)
 	assert.Contains(t, updateYAML, "validate_memory_step.cjs")
 	assert.Contains(t, updateYAML, "steps."+cacheMemoryValidationStepID("default")+".outcome == 'success'")
 	assert.Contains(t, updateYAML, "steps."+cacheMemoryValidationStepID("session")+".outcome == 'success'")

@@ -45,7 +45,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 			for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
-			assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
+			assert.Contains(t, installation.String(), `GH_AW_COPILOT_GUEST_LIBC: "musl"`)
 		})
 	}
 }
@@ -56,7 +56,7 @@ func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
-	assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
+	assert.Contains(t, installation.String(), `GH_AW_COPILOT_GUEST_LIBC: "musl"`)
 
 	data = validNVXWorkflowData()
 	data.Sandbox.Agent.Runtime = AgentRuntimeDocker
@@ -85,10 +85,10 @@ func TestNVXDefaultGuestWorkDir(t *testing.T) {
 func TestNVXAssetCollectionStep(t *testing.T) {
 	slots := buildNVXAgentSteps(nil, "", false)
 	require.Len(t, slots.afterAgent, 2)
-	step := strings.Join(slots.afterAgent[0], "\n")
+	step := renderedSharedStep(slots.afterAgent[0])
 	assert.Contains(t, step, "if: always()")
 	assert.Contains(t, step, `nvx_assets.cjs" collect`)
-	assert.Contains(t, slots.afterAgent[1][0], "Remove staged NVX artifacts")
+	assert.Contains(t, slots.afterAgent[1].Name, "Remove staged NVX artifacts")
 	samples := buildNVXAgentSteps(nil, "", true)
 	assert.Equal(t, slots.beforeMCPSetup, samples.beforeMCPSetup)
 	assert.Equal(t, slots.afterAgent[1:], samples.afterAgent)

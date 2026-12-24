@@ -18,6 +18,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSettingsFeaturesDoesNotPublishPartialResults(t *testing.T) {
+	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{{
+		Path: "shared/settings.md",
+		Frontmatter: map[string]any{
+			"ambient-folders": []any{".agents"},
+			"plugins":         []any{map[string]any{"plugin": "org/demo@v1", "github-token": "invalid"}},
+		},
+	}}}
+	result, err := resolveSettingsFeatures(nil, imports, NewCopilotEngine())
+	require.ErrorContains(t, err, "shared/settings.md")
+	require.ErrorContains(t, err, "github-token")
+	require.Nil(t, result)
+}
+
 func TestResolvePluginsPreservesThreeGroupImportOrderAndCredentials(t *testing.T) {
 	t.Parallel()
 
@@ -54,7 +68,9 @@ func TestResolvePluginsPreservesThreeGroupImportOrderAndCredentials(t *testing.T
 	}
 
 	data := &WorkflowData{}
-	require.NoError(t, NewCompiler().resolvePlugins(frontmatter, data, importsResult, NewCopilotEngine()))
+	resolvedPlugins, resolveErr := resolvePlugins(frontmatter, importsResult, NewCopilotEngine())
+	require.NoError(t, resolveErr)
+	data.Plugins = resolvedPlugins
 
 	wantSpecs := []string{
 		"org/main-a@v1.2.0",
@@ -88,7 +104,7 @@ func TestResolvePluginsWrapsImportDecodeErrorWithPath(t *testing.T) {
 		},
 	}
 
-	err := NewCompiler().resolvePlugins(map[string]any{}, &WorkflowData{}, importsResult, NewCopilotEngine())
+	_, err := resolvePlugins(map[string]any{}, importsResult, NewCopilotEngine())
 	require.ErrorContains(t, err, `import "shared/broken.md"`)
 	require.ErrorContains(t, err, "plugins[0].github-token must be a valid GitHub token expression")
 }
@@ -168,8 +184,8 @@ Run workflow with main and imported plugins.
 	assert.Less(t, idxImp1Str, idxImp2Str, "imported string plugins must keep import order")
 	assert.Less(t, idxImp2Str, idxImp1Obj, "imported string plugins must precede imported object plugins")
 
-	assert.Regexp(t, `(?s)name: Checkout agent plugin org/main-plugin.*?ref: `+shaMain+`.*?token: \$\{\{ secrets\.MAIN_PLUGIN_TOKEN \}\}`, lockText)
-	assert.Regexp(t, `(?s)name: Checkout agent plugin org/imp1-obj.*?ref: `+shaImp1Obj+`.*?token: \$\{\{ secrets\.IMP1_OBJ_TOKEN \}\}`, lockText)
+	assert.Regexp(t, `(?s)name: Checkout agent plugin org/main-plugin.*?ref: "`+shaMain+`".*?token: \$\{\{ secrets\.MAIN_PLUGIN_TOKEN \}\}`, lockText)
+	assert.Regexp(t, `(?s)name: Checkout agent plugin org/imp1-obj.*?ref: "`+shaImp1Obj+`".*?token: \$\{\{ secrets\.IMP1_OBJ_TOKEN \}\}`, lockText)
 }
 
 func TestCompileToYAMLValidatesCallerSuppliedPlugins(t *testing.T) {
@@ -224,6 +240,8 @@ func TestResolvePluginsAllowsRelaxedNonWorkflowMetadataImport(t *testing.T) {
 	}
 
 	data := &WorkflowData{}
-	require.NoError(t, NewCompiler().resolvePlugins(map[string]any{}, data, importsResult, NewCopilotEngine()))
+	resolvedPlugins, resolveErr := resolvePlugins(map[string]any{}, importsResult, NewCopilotEngine())
+	require.NoError(t, resolveErr)
+	data.Plugins = resolvedPlugins
 	assert.Equal(t, []string{"octo-org/agent-plugin@" + testPluginSHA}, data.Plugins.Strings())
 }

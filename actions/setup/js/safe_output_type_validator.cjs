@@ -694,10 +694,16 @@ function validateField(value, fieldName, validation, itemType, lineNum, options)
 
       // Sanitize items if configured
       if (validation.itemSanitize) {
-        const sanitizedItems = value.map(item =>
+        const isAssigneeList = itemType === "assign_to_user" && fieldName === "assignees";
+        const items = isAssigneeList ? value.map(item => item.trim()) : value;
+        const maxLength = validation.itemMaxLength || 128;
+        if (isAssigneeList && items.some(item => item.length > maxLength)) {
+          return { isValid: false, error: `Line ${lineNum}: ${itemType} ${fieldName} must not exceed ${maxLength} characters per username` };
+        }
+        const sanitizedItems = items.map(item =>
           typeof item === "string"
             ? sanitizeContent(item, {
-                maxLength: validation.itemMaxLength || 128,
+                maxLength,
                 allowedAliases: options?.allowedAliases || [],
                 maxMentions: options?.maxMentions,
                 allowedAliasesSeen: options?.allowedAliasesSeen,

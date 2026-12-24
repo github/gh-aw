@@ -157,6 +157,8 @@ model AttributeNames {
   ghAwModelEffort: "gh-aw.model.effort";
   ghAwModelRequested: "gh-aw.model.requested";
   ghAwModelRoutingClassifierAic: "gh-aw.model_routing.classifier_aic";
+  ghAwModelRoutingClassifierAttempts: "gh-aw.model_routing.classifier_attempts";
+  ghAwModelRoutingClassifierModel: "gh-aw.model_routing.classifier_model";
   ghAwModelRoutingComplexity: "gh-aw.model_routing.complexity";
   ghAwModelRoutingDegraded: "gh-aw.model_routing.degraded";
   ghAwModelRoutingDeviatedRequests: "gh-aw.model_routing.deviated_requests";
@@ -167,6 +169,8 @@ model AttributeNames {
   ghAwModelRoutingAdaptiveRole: "gh-aw.model_routing.adaptive.role";
   ghAwModelRoutingAdaptiveSelectionDiffers: "gh-aw.model_routing.adaptive.selection_differs";
   ghAwModelRoutingMode: "gh-aw.model_routing.mode";
+  ghAwModelRoutingModelListAttempts: "gh-aw.model_routing.model_list_attempts";
+  ghAwModelRoutingModelListResult: "gh-aw.model_routing.model_list_result";
   ghAwModelRoutingObjective: "gh-aw.model_routing.objective";
   ghAwModelRoutingObservationOutcome: "gh-aw.model_routing.observation.outcome";
   ghAwModelRoutingObservationSkipReason: "gh-aw.model_routing.observation.skip_reason";

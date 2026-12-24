@@ -269,7 +269,9 @@ func TestResolveObservability_MainDisabledSkipsMalformedImport(t *testing.T) {
 		}},
 	}
 
-	require.NoError(t, NewCompiler().resolveObservability(frontmatter, workflowData, imports))
+	resolvedObservability, resolveErr := resolveObservability(frontmatter, imports)
+	require.NoError(t, resolveErr)
+	workflowData.Observability = resolvedObservability
 	assert.True(t, workflowData.Observability.IsDisabled())
 	assert.Empty(t, workflowData.Observability.Endpoints)
 }
@@ -286,7 +288,9 @@ func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *test
 		},
 	}
 	data := &WorkflowData{}
-	require.NoError(t, NewCompiler().resolveObservability(nil, data, imports))
+	resolvedObservability, resolveErr := resolveObservability(nil, imports)
+	require.NoError(t, resolveErr)
+	data.Observability = resolvedObservability
 	require.Len(t, data.Observability.Endpoints, 1)
 	assert.Equal(t, otlp["endpoint"], data.Observability.Endpoints[0].URL)
 	assert.Nil(t, data.Observability.WorkloadIdentity)
@@ -315,7 +319,7 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	assert.Empty(t, resolved.Endpoints)
 	assert.False(t, resolvedObservability(data).HasGitHubOIDCAuth())
 	assert.False(t, requiresOTLPUserIDTokenPermission(data))
-	assert.Nil(t, getOTLPResourceAttributes(data))
+	assert.Nil(t, resolved.ResourceAttributes)
 	assert.Empty(t, compiler.standaloneSteps().generateOTLPOIDCMintStep(data))
 
 	compiler.injectOTLPConfig(data)

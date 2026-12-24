@@ -82,7 +82,8 @@ func TestResolveRunGatingManualApproval(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler()
 			workflowData := &WorkflowData{}
-			err := c.resolveRunGating(tt.frontmatter, workflowData, filepath.Join(t.TempDir(), "test.md"))
+			var err error
+			workflowData.Triggers.RunGating, err = c.resolveRunGating(tt.frontmatter, filepath.Join(t.TempDir(), "test.md"))
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("resolveRunGating() error = %v, wantErr %v", err, tt.wantErr)

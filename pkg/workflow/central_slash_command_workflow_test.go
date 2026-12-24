@@ -105,8 +105,8 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
 	}))
 
 	generatedPath := filepath.Join(tmpDir, centralSlashCommandWorkflowFilename)
@@ -145,14 +145,14 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 	require.Contains(t, text, "issue_comment:")
 	require.Contains(t, text, "pull_request:")
 	require.Contains(t, text, "discussion_comment:")
-	require.Contains(t, text, `"triage":[{"workflow":"triage-issue","events":["issue_comment","issues"],"ai_reaction":"eyes","emoji":"🤖","status_comment":true},{"workflow":"triage-pr","events":["pull_request","pull_request_comment"],"ai_reaction":"rocket","status_comment":true}]`)
-	require.Contains(t, text, `"cloclo":[{"workflow":"cloclo","events":["discussion_comment"],"ai_reaction":"heart","status_comment":true}]`)
-	require.Contains(t, text, `"ci-doctor":[{"workflow":"ci-doctor","events":["pull_request"],"ai_reaction":"eyes","emoji":"🏷️","status_comment":true}]`)
+	require.Contains(t, routeEnv(t, text)["GH_AW_SLASH_ROUTING"], `"triage":[{"workflow":"triage-issue","events":["issue_comment","issues"],"ai_reaction":"eyes","emoji":"🤖","status_comment":true},{"workflow":"triage-pr","events":["pull_request","pull_request_comment"],"ai_reaction":"rocket","status_comment":true}]`)
+	require.Contains(t, routeEnv(t, text)["GH_AW_SLASH_ROUTING"], `"cloclo":[{"workflow":"cloclo","events":["discussion_comment"],"ai_reaction":"heart","status_comment":true}]`)
+	require.Contains(t, routeEnv(t, text)["GH_AW_LABEL_ROUTING"], `"ci-doctor":[{"workflow":"ci-doctor","events":["pull_request"],"ai_reaction":"eyes","emoji":"🏷️","status_comment":true}]`)
 	require.Contains(t, text, `GH_AW_HELP_COMMANDS`)
-	require.Contains(t, text, `"command":"summary","description":"Summarize recent updates","centralized":false,"decentralized":true`)
-	require.Contains(t, text, `"command":"triage","centralized":true,"decentralized":false`)
-	require.Contains(t, text, `GH_AW_HELP_COMMAND_ENABLED: 'true'`)
-	require.Contains(t, text, `GH_AW_SLASH_COMMAND_DOCS_URL: 'https://github.github.com/gh-aw/reference/command-triggers/'`)
+	require.Contains(t, routeEnv(t, text)["GH_AW_HELP_COMMANDS"], `"command":"summary","description":"Summarize recent updates","centralized":false,"decentralized":true`)
+	require.Contains(t, routeEnv(t, text)["GH_AW_HELP_COMMANDS"], `"command":"triage","centralized":true,"decentralized":false`)
+	require.Equal(t, "true", routeEnv(t, text)["GH_AW_HELP_COMMAND_ENABLED"])
+	require.Equal(t, "https://github.github.com/gh-aw/reference/command-triggers/", routeEnv(t, text)["GH_AW_SLASH_COMMAND_DOCS_URL"])
 	require.Contains(t, text, "GH_AW_LABEL_ROUTING")
 	require.Contains(t, text, `require(path.join(actionsDir, 'setup_globals.cjs'))`)
 	require.Contains(t, text, `setupGlobals(core, github, context, exec, io, getOctokit);`)
@@ -191,9 +191,9 @@ func TestGenerateCentralSlashCommandWorkflow_PinsSetupActionWithResolver(t *test
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
-		Resolver:         resolver,
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
+		Resolver:    resolver,
 	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
@@ -223,8 +223,8 @@ func TestGenerateCentralSlashCommandWorkflow_DeletesWhenUnused(t *testing.T) {
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
 	}))
 	_, err := os.Stat(generatedPath)
 	require.Error(t, err)
@@ -249,14 +249,14 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesForDecentralizedLabelsOnly
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
 	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
 	require.Contains(t, text, "GH_AW_LABEL_ROUTING")
-	require.Contains(t, text, `"ci-doctor":[{"workflow":"ci-doctor","events":["pull_request"]}]`)
+	require.Contains(t, routeEnv(t, text)["GH_AW_LABEL_ROUTING"], `"ci-doctor":[{"workflow":"ci-doctor","events":["pull_request"]}]`)
 	require.Contains(t, text, "pull_request:")
 	require.Contains(t, text, "types: [labeled]")
 	require.Contains(t, text, "#   slash commands:")
@@ -275,8 +275,8 @@ func TestGenerateCentralSlashCommandWorkflow_IncludesPullRequestsPermissionForIs
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
 	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
@@ -306,7 +306,7 @@ func TestCollectCentralLabelCommandRoutes_IncludesSlashCentralizedLabelCommands(
 		},
 	}
 
-	_, labelRoutesByCommand, mergedEvents := collectCentralCommandRoutes(data)
+	_, labelRoutesByCommand, mergedEvents := collectCentralCommandRoutes(CommandWorkflowInputs(data))
 	require.Equal(t, []slashCommandRoute{
 		{Workflow: "triage", Events: []string{"issues"}, AIReaction: "eyes"},
 	}, labelRoutesByCommand["triage"])
@@ -351,7 +351,7 @@ func TestCollectCentralSlashCommandRoutes_UnionizesMergedEvents(t *testing.T) {
 		},
 	}
 
-	routesByCommand, mergedEvents := collectCentralSlashCommandRoutes(data)
+	routesByCommand, mergedEvents := collectCentralSlashCommandRoutes(CommandWorkflowInputs(data))
 
 	require.Equal(t, []slashCommandRoute{
 		{Workflow: "triage-issue", Events: []string{"issue_comment", "issues"}},
@@ -414,7 +414,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testin
 		},
 	}
 
-	routesByCommand, _ := collectCentralSlashCommandRoutes(data)
+	routesByCommand, _ := collectCentralSlashCommandRoutes(CommandWorkflowInputs(data))
 	require.Len(t, routesByCommand["triage"], 5)
 	routeReactions := map[string][]string{}
 	for _, route := range routesByCommand["triage"] {
@@ -447,8 +447,8 @@ func TestGenerateCentralSlashCommandWorkflow_UsesCentralizedRunsOnResolution(t *
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
 	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
@@ -526,13 +526,13 @@ func TestGenerateCentralSlashCommandWorkflow_DisablesHelpCommandViaRepoConfig(t 
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
-		RepoConfig:       &RepoConfig{HelpCommand: &disabled},
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
+		RepoConfig:  &RepoConfig{HelpCommand: &disabled},
 	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
-	require.Contains(t, string(content), `GH_AW_HELP_COMMAND_ENABLED: 'false'`)
+	require.Equal(t, "false", routeEnv(t, string(content))["GH_AW_HELP_COMMAND_ENABLED"])
 }
 
 func TestBuildHelpCommandEntries(t *testing.T) {
@@ -588,7 +588,7 @@ func TestBuildHelpCommandEntries(t *testing.T) {
 		{Command: "triage", Description: "Triage work items", Centralized: true, Decentralized: true, SourceFile: "triage"},
 		{Command: "triage-label", Description: "Triage via label", Label: true, SourceFile: "label-triage"},
 		{Command: "urgent", Description: "Triage via label", Label: true, SourceFile: "label-triage"},
-	}, buildHelpCommandEntries(data))
+	}, buildHelpCommandEntries(CommandWorkflowInputs(data)))
 }
 
 func TestBuildHelpCommandEntries_ConflictingDescriptions(t *testing.T) {
@@ -605,7 +605,7 @@ func TestBuildHelpCommandEntries_ConflictingDescriptions(t *testing.T) {
 			Description: "Deploy service B",
 		},
 	}
-	entries := buildHelpCommandEntries(data)
+	entries := buildHelpCommandEntries(CommandWorkflowInputs(data))
 	require.Len(t, entries, 1)
 	require.Equal(t, "Deploy service A", entries[0].Description, "first description should win on conflict")
 	require.Equal(t, "deploy-a", entries[0].SourceFile, "source file should be from first workflow")
@@ -617,7 +617,7 @@ func TestBuildHelpCommandEntries_ReservedHelpCommandName(t *testing.T) {
 	data := []*WorkflowData{
 		{WorkflowID: "custom-help", Triggers: TriggerSummary{Commands: centralSlashConfig("help")}},
 	}
-	entries := buildHelpCommandEntries(data)
+	entries := buildHelpCommandEntries(CommandWorkflowInputs(data))
 	require.Len(t, entries, 1)
 	require.Equal(t, "help", entries[0].Command)
 }
@@ -640,8 +640,8 @@ func TestGenerateCentralSlashCommandWorkflow_CheckoutDoesNotPersistCredentials(t
 	}
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: data,
-		WorkflowDir:      tmpDir,
+		Inputs:      CommandWorkflowInputs(data),
+		WorkflowDir: tmpDir,
 	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
@@ -709,11 +709,11 @@ func TestBatchCompileAndCentralSlashCommandSharePinsAndWarnings(t *testing.T) {
 		}
 
 		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-			WorkflowDataList: workflowDataList,
-			WorkflowDir:      workflowsDir,
-			RepoConfig:       repoConfig,
-			Resolver:         compiler.GetSharedActionResolver(),
-			PinWarnings:      compiler.GetSharedActionPinWarnings(),
+			Inputs:      CommandWorkflowInputs(workflowDataList),
+			WorkflowDir: workflowsDir,
+			RepoConfig:  repoConfig,
+			Resolver:    compiler.GetSharedActionResolver(),
+			PinWarnings: compiler.GetSharedActionPinWarnings(),
 		}))
 	})
 

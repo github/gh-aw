@@ -317,6 +317,18 @@ describe("create_discussion with labels", () => {
     expect(mockCore.warning).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("filters only agent labels (staged: %s)", async staged => {
+    const handler = await createDiscussionMain({ staged, category: "general", labels: ["automation"], allowed_labels: ["report"] });
+    const result = await handler({ title: "Report", body: "Summary", labels: ["report", "ai-generated"] }, {});
+    expect(result.success).toBe(true);
+    if (staged) {
+      expect(result.previewInfo.labels).toEqual(["automation", "report"]);
+    } else {
+      const apply = mockGithub.graphql.mock.calls.find(call => call[0].includes("addLabelsToLabelable"));
+      expect(apply[1].addLabelIds).toEqual(["LA_label1", "LA_label2"]);
+    }
+  });
+
   it("should merge config labels with message-specific labels", async () => {
     const config = {
       allowed_repos: ["test-owner/test-repo"],

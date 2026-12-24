@@ -130,7 +130,7 @@ func TestWorkQueueDispatcherWorkflowPoolsScatterIndependently(t *testing.T) {
 
 func TestWorkQueueDispatcherWorkflowIssuesPermission(t *testing.T) {
 	for _, mirroring := range []bool{false, true} {
-		content, err := buildWorkQueueDispatcherWorkflowYAML(workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":6}`, issues: mirroring},
+		content, err := buildWorkQueueDispatcherWorkflowYAML(workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, githubScript: "actions/github-script@v8", setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":6}`, issues: mirroring},
 			workQueueDispatcher{pool: "reports", parallel: 1, retry: 3, frequency: "every 10m", cron: "3/10 * * * *"})
 		require.NoError(t, err)
 		var doc struct {
@@ -153,7 +153,7 @@ func TestWorkQueueDispatcherWorkflowStampsReleaseVersionOnly(t *testing.T) {
 	for _, release := range []bool{false, true} {
 		SetIsRelease(release)
 		content, err := buildWorkQueueDispatcherWorkflowYAML(
-			workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, version: "v1.2.3", setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":6}`},
+			workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, githubScript: "actions/github-script@v8", version: "v1.2.3", setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":6}`},
 			workQueueDispatcher{pool: "reports", parallel: 1, retry: 3, frequency: "every 10m", cron: "3/10 * * * *"},
 		)
 		require.NoError(t, err)
@@ -271,6 +271,13 @@ func TestWorkQueueDispatcherWorkflowRunner(t *testing.T) {
 	directory := t.TempDir()
 	require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue}, policy))
 	require.Equal(t, "ubuntu-slim", runsOn(t, directory))
+
+	for _, label := range []string{"1.10", "a #2", "a: b", "yes"} {
+		directory = t.TempDir()
+		config := &RepoConfig{WorkQueue: workQueue, Maintenance: &MaintenanceConfig{RunsOn: RunsOnValue{label}}}
+		require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, config, policy))
+		require.Equal(t, label, runsOn(t, directory))
+	}
 
 	directory = t.TempDir()
 	require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue, RequireSelfHostedRunners: true, Maintenance: &MaintenanceConfig{RunsOn: RunsOnValue{"self-hosted", "linux"}}}, policy))

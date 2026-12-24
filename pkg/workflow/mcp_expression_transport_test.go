@@ -134,7 +134,7 @@ permissions:
   contents: read
 engine: %s
 steps:
-  - id: setup
+  - id: mcp_setup
     run: echo "port=8765" >> "$GITHUB_OUTPUT"
 mcp-servers:
   legacy:
@@ -144,17 +144,17 @@ mcp-servers:
       X-Key: '\${GH_AW_MCP_SCRIPTS_API_KEY}'
   remote:
     type: http
-    url: "http://localhost:${{ steps.setup.outputs.port }}/mcp"
+    url: "http://localhost:${{ steps.mcp_setup.outputs.port }}/mcp"
     headers:
       X-Ref: "${{ github.ref }}"
-      X-Computed: "${{ format('{0}: {1}', github.ref, steps.setup.outputs.port) }}"
+      X-Computed: "${{ format('{0}: {1}', github.ref, steps.mcp_setup.outputs.port) }}"
       X-Mixed: "${{ secrets.MCP_TOKEN }}:${{ github.ref }}"
       X-Runner: "${{ secrets.MCP_TOKEN }}:$GITHUB_RUN_ID"
   container:
     container: example/mcp:latest
     args:
       - "--ref=${{ github.ref }}"
-      - "${{ steps.setup.outputs.port }}"
+      - "${{ steps.mcp_setup.outputs.port }}"
       - "${GITHUB_WORKSPACE}"
       - '\$TOKEN'
     entrypointArgs:
@@ -166,7 +166,7 @@ mcp-servers:
       MIXED: "${{ secrets.MCP_TOKEN }}:${{ github.ref }}"
       RUNNER: "${{ secrets.MCP_TOKEN }}:$GITHUB_RUN_ID"
     mounts:
-      - "${{ steps.setup.outputs.path }}:/data:ro"
+      - "${{ steps.mcp_setup.outputs.path }}:/data:ro"
       - "${{ github.workspace }}/cache-${{ github.run_id }}:/cache:ro"
 ---
 Inspect configured tools.
@@ -195,11 +195,11 @@ Inspect configured tools.
 			assert.Contains(t, run, `\${GH_AW_MCP_SCRIPTS_API_KEY}`, "escaped references must still be resolved by the gateway")
 			bindings := gateway["env"].(map[string]any)
 			for _, expression := range []string{
-				"${{ steps.setup.outputs.port }}",
+				"${{ steps.mcp_setup.outputs.port }}",
 				"${{ github.ref }}",
-				"${{ format('{0}: {1}', github.ref, steps.setup.outputs.port) }}",
+				"${{ format('{0}: {1}', github.ref, steps.mcp_setup.outputs.port) }}",
 				"${{ github.event.repository.description }}",
-				"${{ steps.setup.outputs.path }}",
+				"${{ steps.mcp_setup.outputs.path }}",
 				"${{ github.workspace }}",
 				"${{ github.run_id }}",
 				"${{ secrets.MCP_TOKEN }}",

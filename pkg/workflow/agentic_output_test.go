@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/stringutil"
-
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -79,7 +79,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 				Mentions: &MentionsConfig{GitHubApp: app, GitHubToken: tt.pat, AllowedTeams: []string{"my-org/my-team"}},
 			}}
 			compiler := newJobBuilderCompiler()
-			output := strings.Join(compiler.addAppTokenMintingSteps(new(appTokenOrigins), data), "")
+			output := workflowyaml.SharedSteps(compiler.addAppTokenMintingSteps(new(appTokenOrigins), data)...)
 			assert.Contains(t, output, "owner: my-org\n")
 			assert.Contains(t, output, "repositories: |-\n            my-repo\n            another-repo\n")
 			assert.NotContains(t, output, "permission-contents:")
@@ -91,7 +91,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 			assert.NotContains(t, output, "secrets.WRITE_PAT")
 			assert.Contains(t, output, "id: safe-outputs-mentions-app-token\n")
 			if tt.ignore {
-				assert.Contains(t, output, "if: ${{ vars.APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}")
+				assert.Contains(t, output, "if: vars.APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != ''")
 				assert.Contains(t, output, "GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY: ${{ secrets.APP_KEY }}")
 				assert.NotContains(t, output, "if: ${{ secrets.")
 			} else {
@@ -116,7 +116,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 			}
 			compiler := newJobBuilderCompiler()
 			var appTokens appTokenOrigins
-			output := strings.Join(compiler.addAppTokenMintingSteps(&appTokens, data), "")
+			output := workflowyaml.SharedSteps(compiler.addAppTokenMintingSteps(&appTokens, data)...)
 			assert.Contains(t, output, "- name: Derive GitHub App owner for mention resolution\n")
 			assert.Contains(t, output, "GH_AW_TARGET_REPOSITORY: ${{ needs.activation.outputs.target_repo || github.repository }}")
 			assert.Contains(t, output, "owner: ${{ steps.safe-outputs-mentions-app-token-owner.outputs.owner }}")
@@ -781,9 +781,9 @@ func TestEngineOutputCleanupWithMixedPaths(t *testing.T) {
 	yaml.WriteString("          if-no-files-found: ignore\n")
 
 	// Add cleanup step using the same function as the actual implementation
-	cleanupYaml, hasCleanup := generateCleanupStep(mockOutputFiles)
+	cleanup, hasCleanup := generateCleanupStep(mockOutputFiles)
 	if hasCleanup {
-		yaml.WriteString(cleanupYaml)
+		yaml.WriteString(renderedSharedStep(cleanup))
 	}
 
 	result := yaml.String()
@@ -824,54 +824,54 @@ func TestGenerateCleanupStep(t *testing.T) {
 
 	// Test case 1: Only /tmp/gh-aw/ files - should not generate cleanup step
 	tmpOnlyFiles := []string{"/tmp/gh-aw/logs/debug.log", "/tmp/gh-aw/.cache/data.json"}
-	cleanupYaml, hasCleanup := generateCleanupStep(tmpOnlyFiles)
+	cleanup, hasCleanup := generateCleanupStep(tmpOnlyFiles)
 
 	if hasCleanup {
 		t.Error("Expected no cleanup step for /tmp/gh-aw/ only files")
 	}
-	if cleanupYaml != "" {
+	if cleanup.Run != "" {
 		t.Error("Expected empty cleanup YAML for /tmp/gh-aw/ only files")
 	}
 
 	// Test case 2: Only workspace files - should generate cleanup step
 	workspaceOnlyFiles := []string{"output.txt", "build/artifacts.zip"}
-	cleanupYaml, hasCleanup = generateCleanupStep(workspaceOnlyFiles)
+	cleanup, hasCleanup = generateCleanupStep(workspaceOnlyFiles)
 
 	if !hasCleanup {
 		t.Error("Expected cleanup step for workspace files")
 	}
-	if !strings.Contains(cleanupYaml, "rm -fr output.txt") {
+	if !strings.Contains(cleanup.Run, "rm -fr output.txt") {
 		t.Error("Expected cleanup YAML to contain 'rm -fr output.txt'")
 	}
-	if !strings.Contains(cleanupYaml, "rm -fr build/artifacts.zip") {
+	if !strings.Contains(cleanup.Run, "rm -fr build/artifacts.zip") {
 		t.Error("Expected cleanup YAML to contain 'rm -fr build/artifacts.zip'")
 	}
 
 	// Test case 3: Mixed files - should generate cleanup step only for workspace files
 	mixedFiles := []string{"/tmp/gh-aw/debug.log", "workspace/output.txt", "/tmp/gh-aw/.cache/data.json"}
-	cleanupYaml, hasCleanup = generateCleanupStep(mixedFiles)
+	cleanup, hasCleanup = generateCleanupStep(mixedFiles)
 
 	if !hasCleanup {
 		t.Error("Expected cleanup step for mixed files containing workspace files")
 	}
-	if strings.Contains(cleanupYaml, "rm -fr /tmp/gh-aw/debug.log") {
+	if strings.Contains(cleanup.Run, "rm -fr /tmp/gh-aw/debug.log") {
 		t.Error("Cleanup YAML should NOT contain /tmp/gh-aw/ files")
 	}
-	if strings.Contains(cleanupYaml, "rm -fr /tmp/gh-aw/.cache/data.json") {
+	if strings.Contains(cleanup.Run, "rm -fr /tmp/gh-aw/.cache/data.json") {
 		t.Error("Cleanup YAML should NOT contain /tmp/gh-aw/ files")
 	}
-	if !strings.Contains(cleanupYaml, "rm -fr workspace/output.txt") {
+	if !strings.Contains(cleanup.Run, "rm -fr workspace/output.txt") {
 		t.Error("Expected cleanup YAML to contain workspace files")
 	}
 
 	// Test case 4: Empty input - should not generate cleanup step
 	emptyFiles := []string{}
-	cleanupYaml, hasCleanup = generateCleanupStep(emptyFiles)
+	cleanup, hasCleanup = generateCleanupStep(emptyFiles)
 
 	if hasCleanup {
 		t.Error("Expected no cleanup step for empty files list")
 	}
-	if cleanupYaml != "" {
+	if cleanup.Run != "" {
 		t.Error("Expected empty cleanup YAML for empty files list")
 	}
 

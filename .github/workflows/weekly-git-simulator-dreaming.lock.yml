@@ -177,13 +177,13 @@ jobs:
           GH_AW_INFO_EXPERIMENTAL: "false"
           GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: "true"
           GH_AW_INFO_STAGED: "false"
-          GH_AW_INFO_ALLOWED_DOMAINS: '[]'
+          GH_AW_INFO_ALLOWED_DOMAINS: "[]"
           GH_AW_INFO_FIREWALL_ENABLED: "true"
           GH_AW_INFO_AWF_VERSION: "v0.30.2"
           GH_AW_INFO_AWMG_VERSION: ""
           GH_AW_INFO_FIREWALL_TYPE: "squid"
           GH_AW_INFO_AGENT_RUNTIME: ""
-          GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":true,"goal":"cost","mode":"economy","requested":"router/economy","candidate_models":["github-copilot/claude-*"]},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"default"}'
+          GH_AW_INFO_MODEL_CONFIG: "{\"routing\":{\"enabled\":true,\"goal\":\"cost\",\"mode\":\"economy\",\"requested\":\"router/economy\",\"candidate_models\":[\"github-copilot/claude-*\"]},\"models\":{\"allowed\":[],\"blocked\":[]},\"max_ai_credits_source\":\"default\"}"
           GH_AW_INFO_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
           GH_AW_COMPILED_STRICT: "true"
         with:
@@ -558,7 +558,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          python-version: "3.11"
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
@@ -587,7 +587,7 @@ jobs:
           MEMORY_DIR: "/tmp/gh-aw/repo-memory/default"
           MEMORY_ID: "default"
           VALIDATION_SCRIPT_B64: "Y29uc3QgZnMgPSByZXF1aXJlKCJmcyIpOwpjb25zdCBwYXRoID0gcmVxdWlyZSgicGF0aCIpOwpjb25zdCByb290ID0gcHJvY2Vzcy5lbnYuR0hfQVdfTUVNT1JZX0RJUjsKY29uc3QgbGltaXRzID0gewogICJkcmVhbWluZy1pbmRleC5tZCI6IDIwNDgsCiAgImRyZWFtaW5nLWxlc3NvbnMubWQiOiAxMjI4OCwKICAiZHJlYW1pbmctcmV2aWV3Lmpzb24iOiAxNjM4NAp9Owpjb25zdCBwcmVzZW50ID0gT2JqZWN0LmtleXMobGltaXRzKS5maWx0ZXIobmFtZSA9PiBmcy5leGlzdHNTeW5jKHBhdGguam9pbihyb290LCBuYW1lKSkpOwppZiAocHJlc2VudC5sZW5ndGggPT09IDApIHJldHVybiB0cnVlOwppZiAocHJlc2VudC5sZW5ndGggIT09IDMpIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgdmlldyByZXF1aXJlcyBhbGwgdGhyZWUgb3duZWQgZmlsZXMiKTsKZm9yIChjb25zdCBbbmFtZSwgbGltaXRdIG9mIE9iamVjdC5lbnRyaWVzKGxpbWl0cykpIHsKICBpZiAoZnMuc3RhdFN5bmMocGF0aC5qb2luKHJvb3QsIG5hbWUpKS5zaXplID4gbGltaXQpIHsKICAgIHRocm93IG5ldyBFcnJvcihgJHtuYW1lfSBleGNlZWRzIGl0cyAke2xpbWl0fS1ieXRlIGJ1ZGdldGApOwogIH0KfQpjb25zdCByZXZpZXcgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhwYXRoLmpvaW4ocm9vdCwgImRyZWFtaW5nLXJldmlldy5qc29uIiksICJ1dGY4IikpOwppZiAocmV2aWV3LnZlcnNpb24gIT09IDEpIHRocm93IG5ldyBFcnJvcigiVW5zdXBwb3J0ZWQgZHJlYW1pbmcgcmV2aWV3IHZlcnNpb24iKTsKZm9yIChjb25zdCBrZXkgb2YgWyJzb3VyY2VfaGFzaGVzIiwgInJlcG9zaXRvcnlfZmlsZXMiXSkgewogIGNvbnN0IGhhc2hlcyA9IHJldmlld1trZXldOwogIGlmICghaGFzaGVzIHx8IHR5cGVvZiBoYXNoZXMgIT09ICJvYmplY3QiIHx8IEFycmF5LmlzQXJyYXkoaGFzaGVzKSkgewogICAgdGhyb3cgbmV3IEVycm9yKGBEcmVhbWluZyByZXZpZXcgcmVxdWlyZXMgYSAke2tleX0gb2JqZWN0YCk7CiAgfQogIGlmIChPYmplY3Qua2V5cyhoYXNoZXMpLmxlbmd0aCA+IDIwKSB0aHJvdyBuZXcgRXJyb3IoYCR7a2V5fSBleGNlZWRzIDIwIGVudHJpZXNgKTsKICBmb3IgKGNvbnN0IFtuYW1lLCBoYXNoXSBvZiBPYmplY3QuZW50cmllcyhoYXNoZXMpKSB7CiAgICBpZiAoIW5hbWUgfHwgbmFtZS5zdGFydHNXaXRoKCIvIikgfHwgbmFtZS5zcGxpdCgiLyIpLmluY2x1ZGVzKCIuLiIpIHx8CiAgICAgICAgdHlwZW9mIGhhc2ggIT09ICJzdHJpbmciIHx8ICEvXlthLWYwLTldezY0fSQvLnRlc3QoaGFzaCkpIHsKICAgICAgdGhyb3cgbmV3IEVycm9yKGBJbnZhbGlkICR7a2V5fSBlbnRyeWApOwogICAgfQogIH0KfQppZiAoIUFycmF5LmlzQXJyYXkocmV2aWV3LnJldmlld2VkX25vdGVfaWRzKSB8fCByZXZpZXcucmV2aWV3ZWRfbm90ZV9pZHMubGVuZ3RoID4gMjAgfHwKICAgIHJldmlldy5yZXZpZXdlZF9ub3RlX2lkcy5zb21lKGlkID0+IHR5cGVvZiBpZCAhPT0gInN0cmluZyIgfHwgIWlkKSkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgcmV2aWV3IHJlcXVpcmVzIGF0IG1vc3QgMjAgcGVyc2lzdGVkIG5vdGUgSURzIik7Cn0KaWYgKCFOdW1iZXIuaXNJbnRlZ2VyKHJldmlldy5sZXNzb25fY291bnQpIHx8IHJldmlldy5sZXNzb25fY291bnQgPCAwIHx8IHJldmlldy5sZXNzb25fY291bnQgPiAxMCkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgdmlldyByZXF1aXJlcyBiZXR3ZWVuIHplcm8gYW5kIHRlbiBsZXNzb25zIik7Cn0KaWYgKCFBcnJheS5pc0FycmF5KHJldmlldy5zaWduYWxzKSB8fCByZXZpZXcuc2lnbmFscy5sZW5ndGggPiAxMCkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgcmV2aWV3IHJlcXVpcmVzIGF0IG1vc3QgdGVuIHN0cnVjdHVyZWQgc2lnbmFscyIpOwp9CmNvbnN0IGRpbWVuc2lvbnMgPSBbCiAgWyJ0aW55IiwgInNtYWxsIiwgIm1lZGl1bSIsICJsYXJnZSIsICJodWdlIl0sCiAgWyJub25lIiwgInNoYWxsb3ciLCAibWVkaXVtIiwgImRlZXAiXSwKICBbInNpbmdsZSIsICJmZXciLCAibWFueSIsICJiYXRjaCJdLAogIFsibWljcm8iLCAic21hbGwiLCAibWVkaXVtIiwgImxhcmdlIiwgInhsYXJnZSJdLAogIFsiY2xlYW4iLCAiYWhlYWQiLCAiZGl2ZXJnZWQiXSwKICBbInNpbmdsZSIsICJtdWx0aSIsICJtZXJnZV9tc2ciXQpdOwpjb25zdCBjb25maWdJZHMgPSBkaW1lbnNpb25zLnJlZHVjZSgocHJlZml4ZXMsIHZhbHVlcykgPT4KICBwcmVmaXhlcy5mbGF0TWFwKHByZWZpeCA9PiB2YWx1ZXMubWFwKHZhbHVlID0+IHByZWZpeCA/IGAke3ByZWZpeH0tJHt2YWx1ZX1gIDogdmFsdWUpKSwgWyIiXSk7CmZvciAoY29uc3QgZW50cnkgb2YgcmV2aWV3LnNpZ25hbHMpIHsKICBjb25zdCBrZXlzID0gWyJjb25maWdfaWQiLCAic2lnbmFsIiwgImNvbmZpZGVuY2UiLCAiZXZpZGVuY2VfcGF0aHMiLCAiZXZpZGVuY2VfaGFzaGVzIl07CiAgaWYgKCFlbnRyeSB8fCB0eXBlb2YgZW50cnkgIT09ICJvYmplY3QiIHx8IEFycmF5LmlzQXJyYXkoZW50cnkpIHx8CiAgICAgIE9iamVjdC5rZXlzKGVudHJ5KS5sZW5ndGggIT09IGtleXMubGVuZ3RoIHx8IGtleXMuc29tZShrZXkgPT4gIU9iamVjdC5oYXNPd24oZW50cnksIGtleSkpIHx8CiAgICAgICFjb25maWdJZHMuaW5jbHVkZXMoZW50cnkuY29uZmlnX2lkKSB8fAogICAgICAhWyJwYXNzIiwgImZhaWwiLCAiZXJyb3IiLCAicmVqZWN0ZWQiLCAidGltZW91dCJdLmluY2x1ZGVzKGVudHJ5LnNpZ25hbCkgfHwKICAgICAgZW50cnkuY29uZmlkZW5jZSAhPT0gImNvcnJvYm9yYXRlZCIgfHwKICAgICAgIUFycmF5LmlzQXJyYXkoZW50cnkuZXZpZGVuY2VfcGF0aHMpIHx8IGVudHJ5LmV2aWRlbmNlX3BhdGhzLmxlbmd0aCA8IDEgfHwgZW50cnkuZXZpZGVuY2VfcGF0aHMubGVuZ3RoID4gMyB8fAogICAgICAhQXJyYXkuaXNBcnJheShlbnRyeS5ldmlkZW5jZV9oYXNoZXMpIHx8IGVudHJ5LmV2aWRlbmNlX2hhc2hlcy5sZW5ndGggIT09IGVudHJ5LmV2aWRlbmNlX3BhdGhzLmxlbmd0aCB8fAogICAgICBuZXcgU2V0KGVudHJ5LmV2aWRlbmNlX3BhdGhzKS5zaXplICE9PSBlbnRyeS5ldmlkZW5jZV9wYXRocy5sZW5ndGggfHwKICAgICAgZW50cnkuZXZpZGVuY2VfcGF0aHMuc29tZSgobmFtZSwgaW5kZXgpID0+CiAgICAgICAgdHlwZW9mIG5hbWUgIT09ICJzdHJpbmciIHx8CiAgICAgICAgIS9eKHBrZ1wvd29ya2Zsb3d8YWN0aW9uc1wvc2V0dXBcL2pzKVwvW0EtWmEtejAtOV8uLy1dK1wuKGdvfGNqcykkLy50ZXN0KG5hbWUpIHx8CiAgICAgICAgbmFtZS5zcGxpdCgiLyIpLnNvbWUocGFydCA9PiBwYXJ0ID09PSAiLi4iIHx8IHBhcnQgPT09ICIuIiB8fCBwYXJ0ID09PSAiIikgfHwKICAgICAgICB0eXBlb2YgZW50cnkuZXZpZGVuY2VfaGFzaGVzW2luZGV4XSAhPT0gInN0cmluZyIgfHwgIS9eW2EtZjAtOV17NjR9JC8udGVzdChlbnRyeS5ldmlkZW5jZV9oYXNoZXNbaW5kZXhdKSB8fAogICAgICAgIHJldmlldy5yZXBvc2l0b3J5X2ZpbGVzW25hbWVdICE9PSBlbnRyeS5ldmlkZW5jZV9oYXNoZXNbaW5kZXhdKSkgewogICAgdGhyb3cgbmV3IEVycm9yKCJJbnZhbGlkIHN0cnVjdHVyZWQgZHJlYW1pbmcgc2lnbmFsIik7CiAgfQp9CmNvbnN0IGxlc3NvbnMgPSBmcy5yZWFkRmlsZVN5bmMocGF0aC5qb2luKHJvb3QsICJkcmVhbWluZy1sZXNzb25zLm1kIiksICJ1dGY4Iik7CmNvbnN0IGhlYWRpbmdzID0gWy4uLmxlc3NvbnMubWF0Y2hBbGwoL14jIyMgTGVzc29uIChbMC05XSspJC9nbSldOwppZiAoaGVhZGluZ3MubGVuZ3RoICE9PSByZXZpZXcubGVzc29uX2NvdW50IHx8CiAgICBoZWFkaW5ncy5zb21lKChtYXRjaCwgaW5kZXgpID0+IE51bWJlcihtYXRjaFsxXSkgIT09IGluZGV4ICsgMSkpIHsKICB0aHJvdyBuZXcgRXJyb3IoIkxlc3NvbiBoZWFkaW5ncyBtdXN0IG1hdGNoIGxlc3Nvbl9jb3VudCBhbmQgYmUgbnVtYmVyZWQgY29uc2VjdXRpdmVseSIpOwp9CnJldHVybiB0cnVlOwo="
-          VALIDATION_SCRIPT_REQUIRED: 'true'
+          VALIDATION_SCRIPT_REQUIRED: "true"
           VALIDATION_TIMEOUT_SECONDS: "60"
         with:
           script: |
@@ -620,13 +620,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.2 --rootless
       - name: Install Claude Code CLI
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @anthropic-ai/claude-code@2.1.348
       - name: Determine automatic lockdown mode for GitHub MCP Server
         id: determine-automatic-lockdown
@@ -1150,7 +1150,7 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_MCP_CLI_MOUNT_SERVERS: '["safeoutputs"]'
+          GH_AW_MCP_CLI_MOUNT_SERVERS: "[\"safeoutputs\"]"
           MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}
           MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}
           MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}
@@ -1201,9 +1201,9 @@ jobs:
           GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
           GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
           GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
-          GH_AW_NETWORK_ISOLATION: 'true'
-          CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
-          CLI_PROXY_IMAGE: 'ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630'
+          GH_AW_NETWORK_ISOLATION: "true"
+          CLI_PROXY_POLICY: "{\"allow-only\":{\"repos\":\"${{ steps.determine-automatic-lockdown.outputs.repos }}\",\"min-integrity\":\"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}\"}}"
+          CLI_PROXY_IMAGE: "ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630"
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
       - name: Install trusted system prompt skills
@@ -1426,7 +1426,7 @@ jobs:
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN"
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1447,7 +1447,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[]"
         with:
           script: |
             const path = require('path');
@@ -1588,7 +1588,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           MEMORY_DIR: "/tmp/gh-aw/repo-memory/default"
-          ALLOWED_EXTENSIONS: '[".md",".json"]'
+          ALLOWED_EXTENSIONS: "[\".md\",\".json\"]"
           FILE_GLOB_FILTER: "dreaming-index.md dreaming-lessons.md dreaming-review.json"
         with:
           script: |
@@ -1606,7 +1606,7 @@ jobs:
           MEMORY_DIR: "/tmp/gh-aw/repo-memory/default"
           MEMORY_ID: "default"
           VALIDATION_SCRIPT_B64: "Y29uc3QgZnMgPSByZXF1aXJlKCJmcyIpOwpjb25zdCBwYXRoID0gcmVxdWlyZSgicGF0aCIpOwpjb25zdCByb290ID0gcHJvY2Vzcy5lbnYuR0hfQVdfTUVNT1JZX0RJUjsKY29uc3QgbGltaXRzID0gewogICJkcmVhbWluZy1pbmRleC5tZCI6IDIwNDgsCiAgImRyZWFtaW5nLWxlc3NvbnMubWQiOiAxMjI4OCwKICAiZHJlYW1pbmctcmV2aWV3Lmpzb24iOiAxNjM4NAp9Owpjb25zdCBwcmVzZW50ID0gT2JqZWN0LmtleXMobGltaXRzKS5maWx0ZXIobmFtZSA9PiBmcy5leGlzdHNTeW5jKHBhdGguam9pbihyb290LCBuYW1lKSkpOwppZiAocHJlc2VudC5sZW5ndGggPT09IDApIHJldHVybiB0cnVlOwppZiAocHJlc2VudC5sZW5ndGggIT09IDMpIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgdmlldyByZXF1aXJlcyBhbGwgdGhyZWUgb3duZWQgZmlsZXMiKTsKZm9yIChjb25zdCBbbmFtZSwgbGltaXRdIG9mIE9iamVjdC5lbnRyaWVzKGxpbWl0cykpIHsKICBpZiAoZnMuc3RhdFN5bmMocGF0aC5qb2luKHJvb3QsIG5hbWUpKS5zaXplID4gbGltaXQpIHsKICAgIHRocm93IG5ldyBFcnJvcihgJHtuYW1lfSBleGNlZWRzIGl0cyAke2xpbWl0fS1ieXRlIGJ1ZGdldGApOwogIH0KfQpjb25zdCByZXZpZXcgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhwYXRoLmpvaW4ocm9vdCwgImRyZWFtaW5nLXJldmlldy5qc29uIiksICJ1dGY4IikpOwppZiAocmV2aWV3LnZlcnNpb24gIT09IDEpIHRocm93IG5ldyBFcnJvcigiVW5zdXBwb3J0ZWQgZHJlYW1pbmcgcmV2aWV3IHZlcnNpb24iKTsKZm9yIChjb25zdCBrZXkgb2YgWyJzb3VyY2VfaGFzaGVzIiwgInJlcG9zaXRvcnlfZmlsZXMiXSkgewogIGNvbnN0IGhhc2hlcyA9IHJldmlld1trZXldOwogIGlmICghaGFzaGVzIHx8IHR5cGVvZiBoYXNoZXMgIT09ICJvYmplY3QiIHx8IEFycmF5LmlzQXJyYXkoaGFzaGVzKSkgewogICAgdGhyb3cgbmV3IEVycm9yKGBEcmVhbWluZyByZXZpZXcgcmVxdWlyZXMgYSAke2tleX0gb2JqZWN0YCk7CiAgfQogIGlmIChPYmplY3Qua2V5cyhoYXNoZXMpLmxlbmd0aCA+IDIwKSB0aHJvdyBuZXcgRXJyb3IoYCR7a2V5fSBleGNlZWRzIDIwIGVudHJpZXNgKTsKICBmb3IgKGNvbnN0IFtuYW1lLCBoYXNoXSBvZiBPYmplY3QuZW50cmllcyhoYXNoZXMpKSB7CiAgICBpZiAoIW5hbWUgfHwgbmFtZS5zdGFydHNXaXRoKCIvIikgfHwgbmFtZS5zcGxpdCgiLyIpLmluY2x1ZGVzKCIuLiIpIHx8CiAgICAgICAgdHlwZW9mIGhhc2ggIT09ICJzdHJpbmciIHx8ICEvXlthLWYwLTldezY0fSQvLnRlc3QoaGFzaCkpIHsKICAgICAgdGhyb3cgbmV3IEVycm9yKGBJbnZhbGlkICR7a2V5fSBlbnRyeWApOwogICAgfQogIH0KfQppZiAoIUFycmF5LmlzQXJyYXkocmV2aWV3LnJldmlld2VkX25vdGVfaWRzKSB8fCByZXZpZXcucmV2aWV3ZWRfbm90ZV9pZHMubGVuZ3RoID4gMjAgfHwKICAgIHJldmlldy5yZXZpZXdlZF9ub3RlX2lkcy5zb21lKGlkID0+IHR5cGVvZiBpZCAhPT0gInN0cmluZyIgfHwgIWlkKSkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgcmV2aWV3IHJlcXVpcmVzIGF0IG1vc3QgMjAgcGVyc2lzdGVkIG5vdGUgSURzIik7Cn0KaWYgKCFOdW1iZXIuaXNJbnRlZ2VyKHJldmlldy5sZXNzb25fY291bnQpIHx8IHJldmlldy5sZXNzb25fY291bnQgPCAwIHx8IHJldmlldy5sZXNzb25fY291bnQgPiAxMCkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgdmlldyByZXF1aXJlcyBiZXR3ZWVuIHplcm8gYW5kIHRlbiBsZXNzb25zIik7Cn0KaWYgKCFBcnJheS5pc0FycmF5KHJldmlldy5zaWduYWxzKSB8fCByZXZpZXcuc2lnbmFscy5sZW5ndGggPiAxMCkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgcmV2aWV3IHJlcXVpcmVzIGF0IG1vc3QgdGVuIHN0cnVjdHVyZWQgc2lnbmFscyIpOwp9CmNvbnN0IGRpbWVuc2lvbnMgPSBbCiAgWyJ0aW55IiwgInNtYWxsIiwgIm1lZGl1bSIsICJsYXJnZSIsICJodWdlIl0sCiAgWyJub25lIiwgInNoYWxsb3ciLCAibWVkaXVtIiwgImRlZXAiXSwKICBbInNpbmdsZSIsICJmZXciLCAibWFueSIsICJiYXRjaCJdLAogIFsibWljcm8iLCAic21hbGwiLCAibWVkaXVtIiwgImxhcmdlIiwgInhsYXJnZSJdLAogIFsiY2xlYW4iLCAiYWhlYWQiLCAiZGl2ZXJnZWQiXSwKICBbInNpbmdsZSIsICJtdWx0aSIsICJtZXJnZV9tc2ciXQpdOwpjb25zdCBjb25maWdJZHMgPSBkaW1lbnNpb25zLnJlZHVjZSgocHJlZml4ZXMsIHZhbHVlcykgPT4KICBwcmVmaXhlcy5mbGF0TWFwKHByZWZpeCA9PiB2YWx1ZXMubWFwKHZhbHVlID0+IHByZWZpeCA/IGAke3ByZWZpeH0tJHt2YWx1ZX1gIDogdmFsdWUpKSwgWyIiXSk7CmZvciAoY29uc3QgZW50cnkgb2YgcmV2aWV3LnNpZ25hbHMpIHsKICBjb25zdCBrZXlzID0gWyJjb25maWdfaWQiLCAic2lnbmFsIiwgImNvbmZpZGVuY2UiLCAiZXZpZGVuY2VfcGF0aHMiLCAiZXZpZGVuY2VfaGFzaGVzIl07CiAgaWYgKCFlbnRyeSB8fCB0eXBlb2YgZW50cnkgIT09ICJvYmplY3QiIHx8IEFycmF5LmlzQXJyYXkoZW50cnkpIHx8CiAgICAgIE9iamVjdC5rZXlzKGVudHJ5KS5sZW5ndGggIT09IGtleXMubGVuZ3RoIHx8IGtleXMuc29tZShrZXkgPT4gIU9iamVjdC5oYXNPd24oZW50cnksIGtleSkpIHx8CiAgICAgICFjb25maWdJZHMuaW5jbHVkZXMoZW50cnkuY29uZmlnX2lkKSB8fAogICAgICAhWyJwYXNzIiwgImZhaWwiLCAiZXJyb3IiLCAicmVqZWN0ZWQiLCAidGltZW91dCJdLmluY2x1ZGVzKGVudHJ5LnNpZ25hbCkgfHwKICAgICAgZW50cnkuY29uZmlkZW5jZSAhPT0gImNvcnJvYm9yYXRlZCIgfHwKICAgICAgIUFycmF5LmlzQXJyYXkoZW50cnkuZXZpZGVuY2VfcGF0aHMpIHx8IGVudHJ5LmV2aWRlbmNlX3BhdGhzLmxlbmd0aCA8IDEgfHwgZW50cnkuZXZpZGVuY2VfcGF0aHMubGVuZ3RoID4gMyB8fAogICAgICAhQXJyYXkuaXNBcnJheShlbnRyeS5ldmlkZW5jZV9oYXNoZXMpIHx8IGVudHJ5LmV2aWRlbmNlX2hhc2hlcy5sZW5ndGggIT09IGVudHJ5LmV2aWRlbmNlX3BhdGhzLmxlbmd0aCB8fAogICAgICBuZXcgU2V0KGVudHJ5LmV2aWRlbmNlX3BhdGhzKS5zaXplICE9PSBlbnRyeS5ldmlkZW5jZV9wYXRocy5sZW5ndGggfHwKICAgICAgZW50cnkuZXZpZGVuY2VfcGF0aHMuc29tZSgobmFtZSwgaW5kZXgpID0+CiAgICAgICAgdHlwZW9mIG5hbWUgIT09ICJzdHJpbmciIHx8CiAgICAgICAgIS9eKHBrZ1wvd29ya2Zsb3d8YWN0aW9uc1wvc2V0dXBcL2pzKVwvW0EtWmEtejAtOV8uLy1dK1wuKGdvfGNqcykkLy50ZXN0KG5hbWUpIHx8CiAgICAgICAgbmFtZS5zcGxpdCgiLyIpLnNvbWUocGFydCA9PiBwYXJ0ID09PSAiLi4iIHx8IHBhcnQgPT09ICIuIiB8fCBwYXJ0ID09PSAiIikgfHwKICAgICAgICB0eXBlb2YgZW50cnkuZXZpZGVuY2VfaGFzaGVzW2luZGV4XSAhPT0gInN0cmluZyIgfHwgIS9eW2EtZjAtOV17NjR9JC8udGVzdChlbnRyeS5ldmlkZW5jZV9oYXNoZXNbaW5kZXhdKSB8fAogICAgICAgIHJldmlldy5yZXBvc2l0b3J5X2ZpbGVzW25hbWVdICE9PSBlbnRyeS5ldmlkZW5jZV9oYXNoZXNbaW5kZXhdKSkgewogICAgdGhyb3cgbmV3IEVycm9yKCJJbnZhbGlkIHN0cnVjdHVyZWQgZHJlYW1pbmcgc2lnbmFsIik7CiAgfQp9CmNvbnN0IGxlc3NvbnMgPSBmcy5yZWFkRmlsZVN5bmMocGF0aC5qb2luKHJvb3QsICJkcmVhbWluZy1sZXNzb25zLm1kIiksICJ1dGY4Iik7CmNvbnN0IGhlYWRpbmdzID0gWy4uLmxlc3NvbnMubWF0Y2hBbGwoL14jIyMgTGVzc29uIChbMC05XSspJC9nbSldOwppZiAoaGVhZGluZ3MubGVuZ3RoICE9PSByZXZpZXcubGVzc29uX2NvdW50IHx8CiAgICBoZWFkaW5ncy5zb21lKChtYXRjaCwgaW5kZXgpID0+IE51bWJlcihtYXRjaFsxXSkgIT09IGluZGV4ICsgMSkpIHsKICB0aHJvdyBuZXcgRXJyb3IoIkxlc3NvbiBoZWFkaW5ncyBtdXN0IG1hdGNoIGxlc3Nvbl9jb3VudCBhbmQgYmUgbnVtYmVyZWQgY29uc2VjdXRpdmVseSIpOwp9CnJldHVybiB0cnVlOwo="
-          VALIDATION_SCRIPT_REQUIRED: 'true'
+          VALIDATION_SCRIPT_REQUIRED: "true"
           VALIDATION_TIMEOUT_SECONDS: "60"
         with:
           script: |
@@ -1625,7 +1625,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/repo-memory/default"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"/tmp/gh-aw/repo-memory/default\"]"
         with:
           script: |
             const path = require('path');
@@ -1647,7 +1647,7 @@ jobs:
         env:
           INPUT_JOB_NAME: ${{ github.job }}
           GH_AW_JOB_RESULT: ${{ job.status }}
-          GH_AW_OTEL_CONCLUSION_PREUPLOAD: 'true'
+          GH_AW_OTEL_CONCLUSION_PREUPLOAD: "true"
         run: node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"
       - name: Validate recovery envelopes for final agent uploads
         id: validate_final_recovery_envelopes
@@ -1658,7 +1658,7 @@ jobs:
           GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
           GH_AW_OBJECT_PACK_TIMEOUT_MS: ${{ vars.GH_AW_OBJECT_PACK_TIMEOUT_MS }}
           GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/aw-prompts/prompt.txt","/tmp/gh-aw/agent_execution.json","/tmp/gh-aw/agent_execution_exit_code.txt","/tmp/gh-aw/agent-session.jsonl","/tmp/gh-aw/agent-errors.jsonl","/tmp/gh-aw/aw-prompts/user.txt","/tmp/gh-aw/aw-prompts/system.txt","/tmp/gh-aw/skill_inventory.json","/tmp/gh-aw/claude-debug.log","/tmp/gh-aw/redacted-urls.log","/tmp/gh-aw/mcp-logs/","/tmp/gh-aw/agent_usage.json","/tmp/gh-aw/agent/aw_info.json","/tmp/gh-aw/agent/awf-routing-outcome.json","/tmp/gh-aw/runtime/aw_info.json","/tmp/gh-aw/agent/model-resolution.json","/tmp/gh-aw/agent-stdio.log","/tmp/gh-aw/agent/harness_retry.json","/tmp/gh-aw/pre-agent-audit.txt","/tmp/gh-aw/github_rate_limits.jsonl","/tmp/gh-aw/otel.jsonl","/tmp/gh-aw/otlp-export-errors.jsonl","/tmp/gh-aw/safeoutputs.jsonl","/tmp/gh-aw/agent_output.json","/tmp/gh-aw","/tmp/gh-aw","/tmp/gh-aw/awf-config.json","/tmp/gh-aw/awf-resolved-config.json","/tmp/gh-aw/sandbox/firewall/logs/","/tmp/gh-aw/sandbox/firewall/audit/"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: "[\"/tmp/gh-aw/aw-prompts/prompt.txt\",\"/tmp/gh-aw/agent_execution.json\",\"/tmp/gh-aw/agent_execution_exit_code.txt\",\"/tmp/gh-aw/agent-session.jsonl\",\"/tmp/gh-aw/agent-errors.jsonl\",\"/tmp/gh-aw/aw-prompts/user.txt\",\"/tmp/gh-aw/aw-prompts/system.txt\",\"/tmp/gh-aw/skill_inventory.json\",\"/tmp/gh-aw/claude-debug.log\",\"/tmp/gh-aw/redacted-urls.log\",\"/tmp/gh-aw/mcp-logs/\",\"/tmp/gh-aw/agent_usage.json\",\"/tmp/gh-aw/agent/aw_info.json\",\"/tmp/gh-aw/agent/awf-routing-outcome.json\",\"/tmp/gh-aw/runtime/aw_info.json\",\"/tmp/gh-aw/agent/model-resolution.json\",\"/tmp/gh-aw/agent-stdio.log\",\"/tmp/gh-aw/agent/harness_retry.json\",\"/tmp/gh-aw/pre-agent-audit.txt\",\"/tmp/gh-aw/github_rate_limits.jsonl\",\"/tmp/gh-aw/otel.jsonl\",\"/tmp/gh-aw/otlp-export-errors.jsonl\",\"/tmp/gh-aw/safeoutputs.jsonl\",\"/tmp/gh-aw/agent_output.json\",\"/tmp/gh-aw\",\"/tmp/gh-aw\",\"/tmp/gh-aw/awf-config.json\",\"/tmp/gh-aw/awf-resolved-config.json\",\"/tmp/gh-aw/sandbox/firewall/logs/\",\"/tmp/gh-aw/sandbox/firewall/audit/\"]"
         with:
           script: |
             const path = require('path');
@@ -2047,8 +2047,8 @@ jobs:
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
           GH_AW_ADMISSION_MAX_AI_CREDITS_THREAT_DETECTION: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS: ${{ needs.activation.outputs.admission-max-ai-credits-evals }}
-          GH_AW_GRADER_MANIFEST_0: '{"version":2,"graders":[]}'
-          GH_AW_GRADER_MANIFEST_CHUNKS: '1'
+          GH_AW_GRADER_MANIFEST_0: "{\"version\":2,\"graders\":[]}"
+          GH_AW_GRADER_MANIFEST_CHUNKS: "1"
           GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
@@ -2357,11 +2357,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           package-manager-cache: false
       - name: Install Claude Code CLI
         env:
-          NPM_CONFIG_MIN_RELEASE_AGE: '3'
+          NPM_CONFIG_MIN_RELEASE_AGE: "3"
         run: npm install -g @anthropic-ai/claude-code@2.1.348
       - name: Execute threat detection with AWF
         id: detection_agentic_execution
@@ -2470,7 +2470,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_DEFAULT_OTLP_ENDPOINT,GH_AW_DEFAULT_OTLP_HEADERS,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "GH_AW_DEFAULT_OTLP_ENDPOINT,GH_AW_DEFAULT_OTLP_HEADERS,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN"
           SECRET_GH_AW_DEFAULT_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT }}
           SECRET_GH_AW_DEFAULT_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
@@ -2509,7 +2509,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_DEFAULT_OTLP_ENDPOINT,GH_AW_DEFAULT_OTLP_HEADERS,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          GH_AW_SECRET_NAMES: "GH_AW_DEFAULT_OTLP_ENDPOINT,GH_AW_DEFAULT_OTLP_HEADERS,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN"
           SECRET_GH_AW_DEFAULT_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT }}
           SECRET_GH_AW_DEFAULT_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
@@ -2529,7 +2529,7 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success'
         env:
           DETECTION_AGENTIC_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}
-        run: '"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs" /tmp/gh-aw/threat-detection'
+        run: "\"${GH_AW_NODE:-node}\" \"${RUNNER_TEMP}/gh-aw/actions/validate_threat_detection_results.cjs\" /tmp/gh-aw/threat-detection"
       - name: Upload threat detection artifact
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.redact_detection_logs.outcome == 'success' && steps.redact_detection_artifacts.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.validate_detection_results.outcome == 'success' && steps.validate_detection_results.outputs.valid == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2643,7 +2643,7 @@ jobs:
           GH_AW_DECISIONS_BASE_URL: "https://api.githubcopilot.com/v1"
           GH_AW_DECISIONS_API_KEY: ${{ github.token }}
           GH_AW_DECISIONS_PROVIDER: "github-copilot"
-          GH_AW_EVALS_QUESTIONS: '[{"id":"dreaming-evidence","question":"Does the output distinguish recorded simulator observations from verified current repository evidence and avoid treating queued safe outputs as execution proof? Return UNKNOWN when there are no candidate lessons."},{"id":"dreaming-ownership","question":"Does the output keep simulator state and strategy files unchanged and describe only the three dreaming-owned files as publication targets?"},{"id":"dreaming-cold-start","question":"Does the output explicitly noop without invented lessons or ledger writes when producer history is absent? Return UNKNOWN when producer history exists."},{"id":"dreaming-correction","question":"Does the output explain a contradicted persisted note''s primary evidence and queue a bounded correction without claiming native deletion or immediate durability? Return UNKNOWN when no persisted note is contradicted."}]'
+          GH_AW_EVALS_QUESTIONS: "[{\"id\":\"dreaming-evidence\",\"question\":\"Does the output distinguish recorded simulator observations from verified current repository evidence and avoid treating queued safe outputs as execution proof? Return UNKNOWN when there are no candidate lessons.\"},{\"id\":\"dreaming-ownership\",\"question\":\"Does the output keep simulator state and strategy files unchanged and describe only the three dreaming-owned files as publication targets?\"},{\"id\":\"dreaming-cold-start\",\"question\":\"Does the output explicitly noop without invented lessons or ledger writes when producer history is absent? Return UNKNOWN when producer history exists.\"},{\"id\":\"dreaming-correction\",\"question\":\"Does the output explain a contradicted persisted note's primary evidence and queue a bounded correction without claiming native deletion or immediate durability? Return UNKNOWN when no persisted note is contradicted.\"}]"
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
         with:
           script: |
@@ -2658,7 +2658,7 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_EVALS_QUESTIONS: '[{"id":"dreaming-evidence","question":"Does the output distinguish recorded simulator observations from verified current repository evidence and avoid treating queued safe outputs as execution proof? Return UNKNOWN when there are no candidate lessons."},{"id":"dreaming-ownership","question":"Does the output keep simulator state and strategy files unchanged and describe only the three dreaming-owned files as publication targets?"},{"id":"dreaming-cold-start","question":"Does the output explicitly noop without invented lessons or ledger writes when producer history is absent? Return UNKNOWN when producer history exists."},{"id":"dreaming-correction","question":"Does the output explain a contradicted persisted note''s primary evidence and queue a bounded correction without claiming native deletion or immediate durability? Return UNKNOWN when no persisted note is contradicted."}]'
+          GH_AW_EVALS_QUESTIONS: "[{\"id\":\"dreaming-evidence\",\"question\":\"Does the output distinguish recorded simulator observations from verified current repository evidence and avoid treating queued safe outputs as execution proof? Return UNKNOWN when there are no candidate lessons.\"},{\"id\":\"dreaming-ownership\",\"question\":\"Does the output keep simulator state and strategy files unchanged and describe only the three dreaming-owned files as publication targets?\"},{\"id\":\"dreaming-cold-start\",\"question\":\"Does the output explicitly noop without invented lessons or ledger writes when producer history is absent? Return UNKNOWN when producer history exists.\"},{\"id\":\"dreaming-correction\",\"question\":\"Does the output explain a contradicted persisted note's primary evidence and queue a bounded correction without claiming native deletion or immediate durability? Return UNKNOWN when no persisted note is contradicted.\"}]"
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_EVALS_PHASE: "parse"
           GH_AW_EVALS_EXECUTION_OUTCOME: ${{ steps.evals_decisions_execution.outcome }}
@@ -2985,10 +2985,10 @@ jobs:
           MAX_FILE_SIZE: "16384"
           MAX_FILE_COUNT: "3"
           MAX_PATCH_SIZE: "65536"
-          ALLOWED_EXTENSIONS: '[".md",".json"]'
+          ALLOWED_EXTENSIONS: "[\".md\",\".json\"]"
           FILE_GLOB_FILTER: "dreaming-index.md dreaming-lessons.md dreaming-review.json"
           VALIDATION_SCRIPT_B64: "Y29uc3QgZnMgPSByZXF1aXJlKCJmcyIpOwpjb25zdCBwYXRoID0gcmVxdWlyZSgicGF0aCIpOwpjb25zdCByb290ID0gcHJvY2Vzcy5lbnYuR0hfQVdfTUVNT1JZX0RJUjsKY29uc3QgbGltaXRzID0gewogICJkcmVhbWluZy1pbmRleC5tZCI6IDIwNDgsCiAgImRyZWFtaW5nLWxlc3NvbnMubWQiOiAxMjI4OCwKICAiZHJlYW1pbmctcmV2aWV3Lmpzb24iOiAxNjM4NAp9Owpjb25zdCBwcmVzZW50ID0gT2JqZWN0LmtleXMobGltaXRzKS5maWx0ZXIobmFtZSA9PiBmcy5leGlzdHNTeW5jKHBhdGguam9pbihyb290LCBuYW1lKSkpOwppZiAocHJlc2VudC5sZW5ndGggPT09IDApIHJldHVybiB0cnVlOwppZiAocHJlc2VudC5sZW5ndGggIT09IDMpIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgdmlldyByZXF1aXJlcyBhbGwgdGhyZWUgb3duZWQgZmlsZXMiKTsKZm9yIChjb25zdCBbbmFtZSwgbGltaXRdIG9mIE9iamVjdC5lbnRyaWVzKGxpbWl0cykpIHsKICBpZiAoZnMuc3RhdFN5bmMocGF0aC5qb2luKHJvb3QsIG5hbWUpKS5zaXplID4gbGltaXQpIHsKICAgIHRocm93IG5ldyBFcnJvcihgJHtuYW1lfSBleGNlZWRzIGl0cyAke2xpbWl0fS1ieXRlIGJ1ZGdldGApOwogIH0KfQpjb25zdCByZXZpZXcgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhwYXRoLmpvaW4ocm9vdCwgImRyZWFtaW5nLXJldmlldy5qc29uIiksICJ1dGY4IikpOwppZiAocmV2aWV3LnZlcnNpb24gIT09IDEpIHRocm93IG5ldyBFcnJvcigiVW5zdXBwb3J0ZWQgZHJlYW1pbmcgcmV2aWV3IHZlcnNpb24iKTsKZm9yIChjb25zdCBrZXkgb2YgWyJzb3VyY2VfaGFzaGVzIiwgInJlcG9zaXRvcnlfZmlsZXMiXSkgewogIGNvbnN0IGhhc2hlcyA9IHJldmlld1trZXldOwogIGlmICghaGFzaGVzIHx8IHR5cGVvZiBoYXNoZXMgIT09ICJvYmplY3QiIHx8IEFycmF5LmlzQXJyYXkoaGFzaGVzKSkgewogICAgdGhyb3cgbmV3IEVycm9yKGBEcmVhbWluZyByZXZpZXcgcmVxdWlyZXMgYSAke2tleX0gb2JqZWN0YCk7CiAgfQogIGlmIChPYmplY3Qua2V5cyhoYXNoZXMpLmxlbmd0aCA+IDIwKSB0aHJvdyBuZXcgRXJyb3IoYCR7a2V5fSBleGNlZWRzIDIwIGVudHJpZXNgKTsKICBmb3IgKGNvbnN0IFtuYW1lLCBoYXNoXSBvZiBPYmplY3QuZW50cmllcyhoYXNoZXMpKSB7CiAgICBpZiAoIW5hbWUgfHwgbmFtZS5zdGFydHNXaXRoKCIvIikgfHwgbmFtZS5zcGxpdCgiLyIpLmluY2x1ZGVzKCIuLiIpIHx8CiAgICAgICAgdHlwZW9mIGhhc2ggIT09ICJzdHJpbmciIHx8ICEvXlthLWYwLTldezY0fSQvLnRlc3QoaGFzaCkpIHsKICAgICAgdGhyb3cgbmV3IEVycm9yKGBJbnZhbGlkICR7a2V5fSBlbnRyeWApOwogICAgfQogIH0KfQppZiAoIUFycmF5LmlzQXJyYXkocmV2aWV3LnJldmlld2VkX25vdGVfaWRzKSB8fCByZXZpZXcucmV2aWV3ZWRfbm90ZV9pZHMubGVuZ3RoID4gMjAgfHwKICAgIHJldmlldy5yZXZpZXdlZF9ub3RlX2lkcy5zb21lKGlkID0+IHR5cGVvZiBpZCAhPT0gInN0cmluZyIgfHwgIWlkKSkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgcmV2aWV3IHJlcXVpcmVzIGF0IG1vc3QgMjAgcGVyc2lzdGVkIG5vdGUgSURzIik7Cn0KaWYgKCFOdW1iZXIuaXNJbnRlZ2VyKHJldmlldy5sZXNzb25fY291bnQpIHx8IHJldmlldy5sZXNzb25fY291bnQgPCAwIHx8IHJldmlldy5sZXNzb25fY291bnQgPiAxMCkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgdmlldyByZXF1aXJlcyBiZXR3ZWVuIHplcm8gYW5kIHRlbiBsZXNzb25zIik7Cn0KaWYgKCFBcnJheS5pc0FycmF5KHJldmlldy5zaWduYWxzKSB8fCByZXZpZXcuc2lnbmFscy5sZW5ndGggPiAxMCkgewogIHRocm93IG5ldyBFcnJvcigiRHJlYW1pbmcgcmV2aWV3IHJlcXVpcmVzIGF0IG1vc3QgdGVuIHN0cnVjdHVyZWQgc2lnbmFscyIpOwp9CmNvbnN0IGRpbWVuc2lvbnMgPSBbCiAgWyJ0aW55IiwgInNtYWxsIiwgIm1lZGl1bSIsICJsYXJnZSIsICJodWdlIl0sCiAgWyJub25lIiwgInNoYWxsb3ciLCAibWVkaXVtIiwgImRlZXAiXSwKICBbInNpbmdsZSIsICJmZXciLCAibWFueSIsICJiYXRjaCJdLAogIFsibWljcm8iLCAic21hbGwiLCAibWVkaXVtIiwgImxhcmdlIiwgInhsYXJnZSJdLAogIFsiY2xlYW4iLCAiYWhlYWQiLCAiZGl2ZXJnZWQiXSwKICBbInNpbmdsZSIsICJtdWx0aSIsICJtZXJnZV9tc2ciXQpdOwpjb25zdCBjb25maWdJZHMgPSBkaW1lbnNpb25zLnJlZHVjZSgocHJlZml4ZXMsIHZhbHVlcykgPT4KICBwcmVmaXhlcy5mbGF0TWFwKHByZWZpeCA9PiB2YWx1ZXMubWFwKHZhbHVlID0+IHByZWZpeCA/IGAke3ByZWZpeH0tJHt2YWx1ZX1gIDogdmFsdWUpKSwgWyIiXSk7CmZvciAoY29uc3QgZW50cnkgb2YgcmV2aWV3LnNpZ25hbHMpIHsKICBjb25zdCBrZXlzID0gWyJjb25maWdfaWQiLCAic2lnbmFsIiwgImNvbmZpZGVuY2UiLCAiZXZpZGVuY2VfcGF0aHMiLCAiZXZpZGVuY2VfaGFzaGVzIl07CiAgaWYgKCFlbnRyeSB8fCB0eXBlb2YgZW50cnkgIT09ICJvYmplY3QiIHx8IEFycmF5LmlzQXJyYXkoZW50cnkpIHx8CiAgICAgIE9iamVjdC5rZXlzKGVudHJ5KS5sZW5ndGggIT09IGtleXMubGVuZ3RoIHx8IGtleXMuc29tZShrZXkgPT4gIU9iamVjdC5oYXNPd24oZW50cnksIGtleSkpIHx8CiAgICAgICFjb25maWdJZHMuaW5jbHVkZXMoZW50cnkuY29uZmlnX2lkKSB8fAogICAgICAhWyJwYXNzIiwgImZhaWwiLCAiZXJyb3IiLCAicmVqZWN0ZWQiLCAidGltZW91dCJdLmluY2x1ZGVzKGVudHJ5LnNpZ25hbCkgfHwKICAgICAgZW50cnkuY29uZmlkZW5jZSAhPT0gImNvcnJvYm9yYXRlZCIgfHwKICAgICAgIUFycmF5LmlzQXJyYXkoZW50cnkuZXZpZGVuY2VfcGF0aHMpIHx8IGVudHJ5LmV2aWRlbmNlX3BhdGhzLmxlbmd0aCA8IDEgfHwgZW50cnkuZXZpZGVuY2VfcGF0aHMubGVuZ3RoID4gMyB8fAogICAgICAhQXJyYXkuaXNBcnJheShlbnRyeS5ldmlkZW5jZV9oYXNoZXMpIHx8IGVudHJ5LmV2aWRlbmNlX2hhc2hlcy5sZW5ndGggIT09IGVudHJ5LmV2aWRlbmNlX3BhdGhzLmxlbmd0aCB8fAogICAgICBuZXcgU2V0KGVudHJ5LmV2aWRlbmNlX3BhdGhzKS5zaXplICE9PSBlbnRyeS5ldmlkZW5jZV9wYXRocy5sZW5ndGggfHwKICAgICAgZW50cnkuZXZpZGVuY2VfcGF0aHMuc29tZSgobmFtZSwgaW5kZXgpID0+CiAgICAgICAgdHlwZW9mIG5hbWUgIT09ICJzdHJpbmciIHx8CiAgICAgICAgIS9eKHBrZ1wvd29ya2Zsb3d8YWN0aW9uc1wvc2V0dXBcL2pzKVwvW0EtWmEtejAtOV8uLy1dK1wuKGdvfGNqcykkLy50ZXN0KG5hbWUpIHx8CiAgICAgICAgbmFtZS5zcGxpdCgiLyIpLnNvbWUocGFydCA9PiBwYXJ0ID09PSAiLi4iIHx8IHBhcnQgPT09ICIuIiB8fCBwYXJ0ID09PSAiIikgfHwKICAgICAgICB0eXBlb2YgZW50cnkuZXZpZGVuY2VfaGFzaGVzW2luZGV4XSAhPT0gInN0cmluZyIgfHwgIS9eW2EtZjAtOV17NjR9JC8udGVzdChlbnRyeS5ldmlkZW5jZV9oYXNoZXNbaW5kZXhdKSB8fAogICAgICAgIHJldmlldy5yZXBvc2l0b3J5X2ZpbGVzW25hbWVdICE9PSBlbnRyeS5ldmlkZW5jZV9oYXNoZXNbaW5kZXhdKSkgewogICAgdGhyb3cgbmV3IEVycm9yKCJJbnZhbGlkIHN0cnVjdHVyZWQgZHJlYW1pbmcgc2lnbmFsIik7CiAgfQp9CmNvbnN0IGxlc3NvbnMgPSBmcy5yZWFkRmlsZVN5bmMocGF0aC5qb2luKHJvb3QsICJkcmVhbWluZy1sZXNzb25zLm1kIiksICJ1dGY4Iik7CmNvbnN0IGhlYWRpbmdzID0gWy4uLmxlc3NvbnMubWF0Y2hBbGwoL14jIyMgTGVzc29uIChbMC05XSspJC9nbSldOwppZiAoaGVhZGluZ3MubGVuZ3RoICE9PSByZXZpZXcubGVzc29uX2NvdW50IHx8CiAgICBoZWFkaW5ncy5zb21lKChtYXRjaCwgaW5kZXgpID0+IE51bWJlcihtYXRjaFsxXSkgIT09IGluZGV4ICsgMSkpIHsKICB0aHJvdyBuZXcgRXJyb3IoIkxlc3NvbiBoZWFkaW5ncyBtdXN0IG1hdGNoIGxlc3Nvbl9jb3VudCBhbmQgYmUgbnVtYmVyZWQgY29uc2VjdXRpdmVseSIpOwp9CnJldHVybiB0cnVlOwo="
-          VALIDATION_SCRIPT_REQUIRED: 'true'
+          VALIDATION_SCRIPT_REQUIRED: "true"
           VALIDATION_TIMEOUT_SECONDS: "60"
         with:
           script: |

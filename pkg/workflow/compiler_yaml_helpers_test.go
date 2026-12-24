@@ -130,7 +130,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			data := tt.setupData()
 
 			jobs := NewJobManager()
-			_, err := compiler.buildJobsAndValidate(jobs, data, jobInputs{engineBinding: compiler.engines, markdownPath: "test.md"})
+			err := compiler.buildJobsAndValidate(jobs, data, jobInputs{engineBinding: compiler.engines, markdownPath: "test.md"})
 
 			if tt.shouldError && err == nil {
 				t.Errorf("buildJobsAndValidate() expected error but got none")
@@ -470,8 +470,8 @@ func TestGeneratePlaceholderSubstitutionStep(t *testing.T) {
 				{EnvVar: "GH_AW_CACHE_DIR", Content: "'/tmp/gh-aw/cache-memory/'"},
 			},
 			expectInStr: []string{
-				"GH_AW_CACHE_DESCRIPTION: ''",
-				"GH_AW_CACHE_DIR: '/tmp/gh-aw/cache-memory/'",
+				`GH_AW_CACHE_DESCRIPTION: ""`,
+				"GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory/",
 			},
 			notInStr: []string{
 				"${{ '' }}",
@@ -497,9 +497,9 @@ func TestGeneratePlaceholderSubstitutionStep(t *testing.T) {
 				{EnvVar: "EMPTY_STATIC", Content: "''"},
 			},
 			expectInStr: []string{
-				"STATIC_VALUE: 'hello'",
+				"STATIC_VALUE: hello",
 				"EXPRESSION_VALUE: ${{ github.event.issue.number }}",
-				"EMPTY_STATIC: ''",
+				`EMPTY_STATIC: ""`,
 			},
 			notInStr: []string{
 				"${{ 'hello' }}",
@@ -512,7 +512,7 @@ func TestGeneratePlaceholderSubstitutionStep(t *testing.T) {
 				{EnvVar: "DOUBLE_QUOTED", Content: `"value"`},
 			},
 			expectInStr: []string{
-				`DOUBLE_QUOTED: "value"`,
+				`DOUBLE_QUOTED: value`,
 			},
 			notInStr: []string{
 				`${{ "value" }}`,

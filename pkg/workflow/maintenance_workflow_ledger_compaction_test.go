@@ -225,7 +225,7 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 			WorkflowDataList: workflows, WorkflowDir: dir, Version: "v1.0.0", ActionMode: ActionModeDev, RepoConfig: config, PinWarnings: warnings,
 		}))
 		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-			WorkflowDataList: workflows, WorkflowDir: dir, RepoConfig: config, PinWarnings: warnings,
+			Inputs: CommandWorkflowInputs(workflows), WorkflowDir: dir, RepoConfig: config, PinWarnings: warnings,
 		}))
 	})
 	require.Equal(t, 1, strings.Count(output, "Action pin mapping applied: "+exactKey+" →"))

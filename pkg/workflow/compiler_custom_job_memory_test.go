@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -628,7 +629,7 @@ func TestExtractRestoreMemoryConfig(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := extractRestoreMemoryConfig(tc.configMap, "test_job", tc.data)
+			got, err := extractRestoreMemoryConfig(tc.configMap, "test_job", tc.data.EffectiveTools().Memory)
 			if tc.wantErr {
 				require.Error(t, err)
 				return
@@ -655,8 +656,8 @@ func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 		},
 	}
 
-	lines := newJobBuilderCompiler().generateCacheMemoryRestoreLines(data)
-	combined := strings.Join(lines, "")
+	lines := cacheMemorySteps(data.Tools.Memory.Cache, data.Tools.GitHub, getActionPin, false, true)
+	combined := renderedSharedSteps(lines)
 
 	assert.Contains(t, combined, "mkdir -p", "should have inline mkdir")
 	assert.Contains(t, combined, "actions/cache/restore@", "should use restore-only action")
@@ -667,7 +668,7 @@ func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 
 // TestGenerateCacheMemoryRestoreLinesNilData verifies graceful handling of nil config.
 func TestGenerateCacheMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, newJobBuilderCompiler().generateCacheMemoryRestoreLines(&WorkflowData{}))
+	assert.Nil(t, cacheMemorySteps(nil, nil, getActionPin, false, true))
 }
 
 // TestBuildCacheRestoreKeysEmptyForSinglePartKey verifies that buildCacheRestoreKeys
@@ -680,21 +681,12 @@ func TestBuildCacheRestoreKeysEmptyForSinglePartKey(t *testing.T) {
 	assert.Empty(t, keys, "single-part key with no dashes must produce no restore keys")
 }
 
-// TestGenerateRepoMemoryRestoreLinesNilData verifies nil/empty RepoMemoryConfig returns nil.
 func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{}, "custom"))
-	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{
-		Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
-	}, "custom"))
-}
-
-// TestGenerateCommentMemoryRestoreLinesNilData verifies nil/empty SafeOutputs returns nil.
-func TestGenerateCommentMemoryRestoreLinesNilData(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{}, "custom"))
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{
-		SafeOutputs: &SafeOutputsConfig{},
-	}, "custom"))
+	for _, data := range []*WorkflowData{{}, {Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}}}} {
+		var b strings.Builder
+		newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &b, data, "custom")
+		assert.Empty(t, b.String())
+	}
 }
 
 func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {
@@ -709,7 +701,9 @@ func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {
 		},
 	}}}
 
-	lines := strings.Join(compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), data, "custom_job"), "")
+	var slots []jobsteps.Slot
+	setup, body := compiler.buildRestoreMemorySteps(&slots, 0, new(appTokenOrigins), &restoreMemoryConfig{CommentMemory: true}, "custom_job", data)
+	lines := strings.Join(testRenderedList(jobsteps.LegacyText(append(setup.steps, body...), &jobsteps.Legacy{Slots: slots})), "")
 	require.Contains(t, lines, "id: comment-memory-restore-app-token")
 	require.Contains(t, lines, "client-id: ${{ vars.MEMORY_CLIENT_ID }}")
 	require.Contains(t, lines, "owner: octo")

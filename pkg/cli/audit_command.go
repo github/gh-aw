@@ -25,7 +25,8 @@ analyzing MCP tool usage, and generating a concise report suitable for AI agents
 
 When a single run is provided, generates a detailed Markdown report for that run.
 When two or more runs are provided, the first is used as the base (reference) and the
-remaining runs are compared against it, producing a diff report.
+remaining runs are compared against it, producing a diff report. Multi-run diffs
+include UAS trace alignment across all channels.
 
 Available unified JSONL sessions are retained and automatically exported to
 sibling .atif trajectories, without changing the report format.
