@@ -1238,24 +1238,24 @@ func compileDurableVersionLock(t *testing.T, id string) {
 	const path = "task.md"
 	c := newHostContractCompiler(t, "file", path, WithEngineCatalog(catalog))
 	writeWorkflowFile(t, ".", path, `---
-	on: workflow_dispatch
-	strict: false
-	inlined-imports: true
-	engine:
-	  id: `+id+`
-	  cooldown: 0
-	  durable: {}
-	safe-outputs:
-	  create-issue:
-	    max: 1
-	  report-failed-jobs: true
-	  threat-detection:
-	    engine:
-	      id: `+id+`
-	      cooldown: 0
-	---
-	Review the repository.
-	`)
+on: workflow_dispatch
+strict: false
+inlined-imports: true
+engine:
+  id: `+id+`
+  cooldown: 0
+  durable: {}
+safe-outputs:
+  create-issue:
+    max: 1
+  report-failed-jobs: true
+  threat-detection:
+    engine:
+      id: `+id+`
+      cooldown: 0
+---
+Review the repository.
+`)
 	require.NoError(t, c.CompileWorkflow(path))
 	lock, err := os.ReadFile("task.lock.yml")
 	require.NoError(t, err)
