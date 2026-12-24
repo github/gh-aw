@@ -88,9 +88,6 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *
 		pins := c.pinServicesFor(engines)
 		pins.inlineRouting = agent.inlineRouting
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
-		if agent.installedVersion != "" {
-			run = run.WithVersion(agent.installedVersion)
-		}
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
 			steps = p.prepareExecution(run, logFile, pins).steps(main)
@@ -428,6 +425,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins).actions()
 	if cfg := installRun.EngineConfig(); cfg != nil {
 		in.installedVersion = cfg.Version
+		pins.installedVersion = cfg.Version
 	}
 	callback := in.callbackWorkflow(engine, data)
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {

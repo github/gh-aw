@@ -192,7 +192,7 @@ func TestDetectionReleaseChecksumPinOverrides(t *testing.T) {
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{
 		ID: "copilot", Version: "1.0.100", ChecksumsSHA256: testAWFChecksumsPin,
 	}
-	config := resolveExternalDetectorEngineConfig(data, "copilot")
+	config := resolveExternalDetectorEngineConfig(data, "copilot", "")
 	assert.Equal(t, "1.0.100", config.Version)
 	assert.Equal(t, testAWFChecksumsPin, config.ChecksumsSHA256)
 	for _, steps := range [][]string{

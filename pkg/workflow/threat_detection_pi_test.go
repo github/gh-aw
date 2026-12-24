@@ -45,7 +45,7 @@ Inspect the repository.
 	require.Contains(t, detection.EngineFields, "version")
 	require.NotContains(t, detection.EngineFields, "pi")
 
-	config := resolveExternalDetectorEngineConfig(data, "pi")
+	config := resolveExternalDetectorEngineConfig(data, "pi", "")
 	require.Equal(t, "1.2.3", config.Version)
 	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, config.Config)
 }

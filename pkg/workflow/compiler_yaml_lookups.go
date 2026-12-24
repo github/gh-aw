@@ -177,7 +177,7 @@ func (c engineBinding) collectEngineVersionsForMetadata(data *WorkflowData) map[
 		activeEngineIDs[detectionEngineID] = struct{}{}
 		// When both jobs use Copilot, keep the main default unless the detector pins a version.
 		if detectionEngineID == string(constants.CopilotEngine) && detectionEngineID != mainEngineID {
-			detectionData := bundledDetectorConfig(data, detectionEngineID)
+			detectionData := bundledDetectorConfig(data, detectionEngineID, c.installedVersion)
 			versions[detectionEngineID] = getDefaultCopilotCLIVersion(detectionData)
 		}
 		applyMetadataEngineVersionOverrides(versions, detectionConfig, detectionEngineID)
@@ -229,7 +229,7 @@ func (c engineBinding) copilotSDKVersionForMetadata(data *WorkflowData, mainEngi
 	if detectionEngineID != string(constants.CopilotEngine) {
 		return ""
 	}
-	detectionData := bundledDetectorConfig(data, detectionEngineID)
+	detectionData := bundledDetectorConfig(data, detectionEngineID, c.installedVersion)
 	if detectionData.CopilotSDK {
 		return copilotSDKInstallVersion(detectionData)
 	}

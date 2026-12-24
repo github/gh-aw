@@ -265,6 +265,10 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if err != nil {
 			return nil, err
 		}
+		// Samples suppress detection, but dry-run must still reject authored detector steps.
+		if err := c.validateDryRunEffects(data); err != nil {
+			return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
+		}
 	}
 	if c.settings.effectiveUseSamples(data) && data.SafeOutputs != nil {
 		outputs := *data.SafeOutputs
@@ -306,9 +310,6 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		data.SafeOutputs = withArtifactRetention(data.SafeOutputs, repo)
-		if err := c.validateDryRunEffects(data); err != nil {
-			return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
-		}
 	}
 	var err error
 	if c.settings.dryRun {
