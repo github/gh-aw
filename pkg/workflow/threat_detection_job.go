@@ -42,6 +42,15 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		return nil, err
 	}
 	detectionEngineID := engines.getThreatDetectionEngineID(data)
+	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
+	var detector preparedDetector
+	if engineEnabled {
+		engine, err := engines.getAgenticEngine(detectionEngineID)
+		if err != nil {
+			return nil, fmt.Errorf("resolving detection engine %q: %w", detectionEngineID, err)
+		}
+		detector = engines.prepareDetector(data, engine, c.pinServicesFor(engines))
+	}
 	needs := []string{string(constants.AgentJobName)}
 	if prompt.hasActivation {
 		needs = append(needs, string(constants.ActivationJobName))
@@ -74,7 +83,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		if model == "" || (!conditions.IsExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
 			return nil, fmt.Errorf("imported detection engine %q requires a provider-qualified model in safe-outputs.threat-detection.model or engine.models.default", detectionEngineID)
 		}
-		detectionData := engines.externalDetectorSetupData(data, detectionEngineID, c.pinServicesFor(engines))
+		detectionData := detector.setup
 		if imported.behavior() == nil || imported.behavior().Execution == nil || imported.behavior().Execution.CommandName == "" {
 			return nil, fmt.Errorf("imported detection engine %q requires behaviors.execution.command-name", detectionEngineID)
 		}
@@ -122,7 +131,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	slots = append(slots, generatedAt(len(steps), checkoutSteps...))
 
 	// Add all threat detection steps
-	detectionStepsContent, custom := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
+	detectionStepsContent, custom := c.assembleDetectionSteps(&slots, engines, data, detector, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs
@@ -239,8 +248,10 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	//   to mint a GitHub OIDC token for the token exchange. Without id-token: write,
 	//   ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are not set in the runner environment and the
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
-	detectionAuthData := c.detectorAuthRun(data, detectionEngineID)
-	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
+	detectionAuthData := detector.setup
+	if engineEnabled && data.SafeOutputs.ThreatDetection.Model == "" && isModelRoutingDynamic(data) {
+		detectionAuthData = detectionAuthData.WithModel(inheritedDetectionModel(data, detectionEngineID))
+	}
 
 	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
 	if engineEnabled {

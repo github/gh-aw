@@ -36,29 +36,34 @@ func sessionDurableFiles(engine string) []string {
 }
 
 func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
-	config := data.EngineConfig()
-	if config == nil || config.Durable == nil {
-		return nil, fmt.Errorf("engine %q durable execution requires engine.durable", engine.GetID())
-	}
-	builtinPiDriver := engine.GetID() == "pi" && (config.Driver == "pi_agent_core_driver.cjs" || config.Driver == "pi_rpc_driver.cjs")
-	if config.Command != "" || (config.Driver != "" && !builtinPiDriver) || config.HarnessScript != "" {
-		return nil, fmt.Errorf("engine %q durable execution does not support custom commands, drivers or harnesses", engine.GetID())
-	}
-	if err := validateDurableSessionArgs(engine.GetID(), config.Args); err != nil {
+	if err := validateSessionDurable(engine.GetID(), data.EngineConfig(), getAgentConfig(data)); err != nil {
 		return nil, err
-	}
-	if engine.GetID() == "copilot" {
-		agent := getAgentConfig(data)
-		if config.Env["COPILOT_HOME"] != "" || (agent != nil && agent.Env["COPILOT_HOME"] != "") {
-			return nil, errors.New("copilot durable execution cannot override COPILOT_HOME because it collects the native session directory")
-		}
 	}
 	plan := &preparedDurablePlan{DurableExecutionPlan: &DurableExecutionPlan{Files: sessionDurableFiles(engine.GetID())}}
 	if engine.GetID() == "copilot" {
-		plan.capture = []actions.Step{durableSessionStep(config.ID, "capture-copilot")}
+		plan.capture = []actions.Step{durableSessionStep(engine.GetID(), "capture-copilot")}
 	}
 	plan.setup, plan.ExecutionSteps = engine.prepareExecution(data, logFile, pins).prepared(main)
 	return plan, nil
+}
+
+func validateSessionDurable(id string, config *EngineConfig, agent *AgentSandboxConfig) error {
+	if config == nil || config.Durable == nil {
+		return fmt.Errorf("engine %q durable execution requires engine.durable", id)
+	}
+	builtinPiDriver := id == "pi" && (config.Driver == "pi_agent_core_driver.cjs" || config.Driver == "pi_rpc_driver.cjs")
+	if config.Command != "" || (config.Driver != "" && !builtinPiDriver) || config.HarnessScript != "" {
+		return fmt.Errorf("engine %q durable execution does not support custom commands, drivers or harnesses", id)
+	}
+	if err := validateDurableSessionArgs(id, config.Args); err != nil {
+		return err
+	}
+	if id == "copilot" {
+		if config.Env["COPILOT_HOME"] != "" || (agent != nil && agent.Env["COPILOT_HOME"] != "") {
+			return errors.New("copilot durable execution cannot override COPILOT_HOME because it collects the native session directory")
+		}
+	}
+	return nil
 }
 
 func validateDurableSessionArgs(engine string, args []string) error {

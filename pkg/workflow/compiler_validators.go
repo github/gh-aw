@@ -793,7 +793,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := engines.getThreatDetectionEngineID(workflowData)
-		detectionData := c.detectorAuthRun(workflowData, engineID)
+		detectionData := c.detectorAuthSettings(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
@@ -954,7 +954,7 @@ func (c *compilation) validateThreatDetectionOpenAIWIFEngineAuth(engines engineB
 		return nil
 	}
 	engineID := engines.getThreatDetectionEngineID(workflowData)
-	detectionData := c.detectorAuthRun(workflowData, engineID)
+	detectionData := c.detectorAuthSettings(workflowData, engineID)
 	if err := validateOpenAIWIFEngineAuthAtPath(detectionData, "safe-outputs.threat-detection.engine"); err != nil {
 		return err
 	}

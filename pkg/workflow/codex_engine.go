@@ -66,7 +66,7 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 }
 
 func configureCodexDetection(opts *detectorSettings, data *WorkflowData) {
-	run := agentrun.NewDetection(data, *opts)
+	run := agentrun.DetectionSettings(data, *opts)
 	if run.EngineConfig().LLMProvider == "" &&
 		(isOpenAIWIFWithAWF(run) || isAzureOIDCWithAWF(run) || NewCodexEngine().ResolveLLMProvider(run) != LLMProviderGitHub) {
 		opts.EngineConfig.LLMProvider = LLMProviderOpenAI

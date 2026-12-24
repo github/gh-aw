@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -210,7 +211,7 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
 	var slots []jobsteps.Slot
-	lines, custom := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
+	lines, custom := c.assembleDetectionSteps(&slots, c.engines, data, c.testDetector(data), prompt, false, preceding...)
 	for i := range slots {
 		slots[i].Before -= len(preceding)
 	}
@@ -226,7 +227,7 @@ func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *W
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	return testRenderedList(generatedSteps(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))))
+	return testRenderedList(generatedSteps(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data), c.testDetector(data).execution)))
 }
 
 func (c *compilation) builderInputs() jobInputs {
@@ -419,7 +420,7 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *s
 
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
 	var mixed agentResult
-	lines := c.installDetectorEngine(&mixed, engines, data, id)
+	lines := c.installDetectorEngine(&mixed, engines, data, id, engines.externalDetectorSetupData(data, id, c.pinServicesFor(engines)))
 	if len(mixed.insertions) == 0 {
 		return lines
 	}
@@ -653,4 +654,39 @@ func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowD
 }
 func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
 	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
+}
+
+func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
+	return agentrun.NewDetection(data, detectionBaseOptions(data, id, pins))
+}
+
+// Installation and provider validation need the detector's setup settings,
+// without execution-only mounts or runtime model fallback expressions.
+func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
+	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
+}
+
+func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
+	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
+}
+
+func (c engineBinding) externalDetectorSetupData(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
+	opts := bundledDetectorOptions(data, engineID, pins)
+	c.resolveDetectorVersion(data, opts.EngineConfig)
+	return agentrun.NewDetection(data, opts)
+}
+
+func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) *EngineRun {
+	return c.prepareDetector(data, engine, pins).execution
+}
+
+func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
+	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || data.SafeOutputs.ThreatDetection.EngineDisabled {
+		return preparedDetector{}
+	}
+	engine, err := c.engines.getAgenticEngine(c.engines.getThreatDetectionEngineID(data))
+	if err != nil {
+		panic(err)
+	}
+	return c.engines.prepareDetector(data, engine, c.pinServicesFor(c.engines))
 }

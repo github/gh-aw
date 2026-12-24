@@ -172,16 +172,6 @@ func (c *compilation) detectorSetupPins() actionPinServices {
 	return pins
 }
 
-// Installation and provider validation need the detector's setup settings,
-// without execution-only mounts or runtime model fallback expressions.
-func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
-	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
-}
-
-func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
-	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
-}
-
 func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinServices) detectorSettings {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
 	opts := newDetectorSetup(data, engineID, pins)
@@ -199,12 +189,12 @@ func bundledDetectorConfig(data *WorkflowData, id, installedVersion string) *Eng
 	return config
 }
 
-func (c *compilation) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
+func (c *compilation) detectorAuthSettings(data *WorkflowData, id string) *EngineRun {
 	opts := bundledDetectorOptions(data, id, c.detectorSetupPins())
 	if data.SafeOutputs.ThreatDetection.Model == "" {
 		opts.Model = inheritedDetectionModel(data, id)
 	}
-	return agentrun.NewDetection(data, opts)
+	return agentrun.DetectionSettings(data, opts)
 }
 
 func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
@@ -234,7 +224,7 @@ func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.NewDetection(data, *d)) {
+	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.DetectionSettings(data, *d)) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
 	explicitAPITarget := false
