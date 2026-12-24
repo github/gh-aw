@@ -4,9 +4,10 @@ package maintenance
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
