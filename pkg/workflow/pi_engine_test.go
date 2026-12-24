@@ -588,7 +588,8 @@ func TestPiExtensionInstallPreservesCommandExpression(t *testing.T) {
 	}}
 	steps := NewPiEngine().GetInstallationSteps(NewMainEngineRun(data))
 	text := stepsToString(steps)
-	assert.Contains(t, text, "${{ inputs.pi_command }} install @pi/web-search")
+	assert.Contains(t, text, "GH_AW_LAUNCH_VALUE_0: ${{ inputs.pi_command }}")
+	assert.Contains(t, text, `"${GH_AW_LAUNCH_VALUE_0}" install @pi/web-search`)
 	assert.Contains(t, text, "PI_CODING_AGENT_DIR:")
 	assert.Contains(t, text, "PI_OFFLINE:")
 }

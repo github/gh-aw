@@ -368,7 +368,9 @@ func (e *CodexEngine) renderConfigurationStep(workflowData *EngineRun, mcpTools 
 	}
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Model metadata can force code mode even when its feature flags are off.
-		command = "set -o pipefail\n" + e.codexCommandName(workflowData) + ` debug models --bundled | "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools` + "\n" + command
+		var values launchValues
+		command = "set -o pipefail\n" + simpleLaunchArgs(e.codexCommandName(workflowData), values.bind) + ` debug models --bundled | "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools` + "\n" + command
+		command = values.finish(command, env)
 	}
 	return installCommandStep("Configure Codex", command, env), nil
 }

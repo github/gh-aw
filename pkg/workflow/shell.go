@@ -28,6 +28,10 @@ func shellJoinArgs(args []string) string {
 // Arguments containing ${{ }} GitHub Actions expressions are double-quoted;
 // other arguments with special shell characters are single-quoted.
 func shellEscapeArg(arg string) string {
+	return shellArgument(arg, nil)
+}
+
+func shellArgument(arg string, bind func(string) string) string {
 	// Empty arguments must be quoted; otherwise the shell drops them entirely,
 	// shifting positional arguments in scripts that expect a fixed argument count
 	// (e.g. validate_multi_secret.sh SECRET_NAME... ENGINE_NAME DOCS_URL).
@@ -42,15 +46,26 @@ func shellEscapeArg(arg string) string {
 	// Double-quoting preserves the expression for GA evaluation.
 	if conditions.ContainsExpression(arg) {
 		shellLog.Print("Argument contains GitHub Actions expression, using double-quote wrapping")
-		escaped := strings.ReplaceAll(arg, `"`, `\"`)
-		// Escape bare $ signs (those not part of a ${{ }} expression) so that bash
-		// does not perform variable expansion inside the double-quoted string.
-		// For example, the JSON key "$schema" must become "\$schema" so bash writes
-		// the literal dollar sign rather than expanding the (unset) shell variable
-		// $schema to an empty string. ${{ … }} expressions are left untouched because
-		// GitHub Actions resolves them before the shell ever runs.
-		escaped = escapeBareShellDollarSigns(escaped)
-		return `"` + escaped + `"`
+		// Escape only literal parts; quotes inside an Actions string belong to
+		// the expression, not the shell argument.
+		escape := func(literal string) string {
+			return escapeBareShellDollarSigns(strings.ReplaceAll(literal, `"`, `\"`))
+		}
+		var out strings.Builder
+		out.WriteByte('"')
+		last := 0
+		for _, span := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(arg, -1) {
+			out.WriteString(escape(arg[last:span[0]]))
+			expression := arg[span[0]:span[1]]
+			if bind != nil {
+				expression = bind(expression)
+			}
+			out.WriteString(expression)
+			last = span[1]
+		}
+		out.WriteString(escape(arg[last:]))
+		out.WriteByte('"')
+		return out.String()
 	}
 
 	// Check if the argument contains special shell characters that need escaping

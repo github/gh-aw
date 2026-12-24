@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -128,6 +129,32 @@ func TestPipInstallationExcludeDependenciesRequireSupportedUV(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestAuthoredVerificationShellIsUnchanged(t *testing.T) {
+	const script = `v=v12
+case "$v" in ${{ vars.PATTERN }}) printf '%s' $'prefix\n${{ vars.VALUE }}\nsuffix' ;; esac
+cat <<-'EOF'
+	` + "`literal`" + ` $MODE ${{ vars.VALUE }}
+EOF
+cat <<EOF
+$MODE ${{ vars.VALUE }}
+EOF`
+	step := verificationStep("Verify", script, "")
+	var decoded []struct {
+		Run string `yaml:"run"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(stepsToString(installation{step}.actions())), &decoded))
+	require.Equal(t, script, strings.TrimSuffix(decoded[0].Run, "\n"))
+	run := func(source string) string {
+		command := strings.NewReplacer("${{ vars.PATTERN }}", "v*", "${{ vars.VALUE }}", "two words").Replace(source)
+		cmd := exec.Command("bash", "-ec", command)
+		cmd.Env = []string{"MODE=expanded"}
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(out))
+		return string(out)
+	}
+	require.Equal(t, run(script), run(decoded[0].Run))
 }
 
 func TestImportedVerificationExpressions(t *testing.T) {

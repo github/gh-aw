@@ -157,13 +157,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		job.steps.Append(generatedSteps(projector))
 		job.steps.Append(jobsteps.Generated(termination, nil))
 	}
-	downloads, summary := c.buildConclusionWorkQueueSummaryStep(data)
-	for _, step := range downloads {
-		job.steps.Append(jobsteps.Generated(step, nil))
-	}
-	if summary != nil {
-		job.steps.Append(jobsteps.LegacyText(summary, nil))
-	}
+	job.steps.Append(generatedSteps(c.buildConclusionWorkQueueSummaryStep(data)))
 	addReport := func(report conclusionReport, condition string) {
 		if report.step == nil {
 			return

@@ -24,24 +24,6 @@ type WorkQueueStep struct {
 
 type WorkQueueEnv struct{ Key, Value string }
 
-// Lines retains the summary's inline runner.temp expression until it can move to env.
-func (s WorkQueueStep) Lines() []string {
-	lines := []string{"      - name: " + s.Name + "\n"}
-	lines = append(lines, "        if: "+s.If+"\n")
-	lines = append(lines, "        continue-on-error: true\n")
-	lines = append(lines,
-		"        uses: "+s.Uses+"\n",
-		"        env:\n",
-		"          GH_AW_WORK_QUEUE_TOKEN: "+s.Token+"\n",
-	)
-	call := fmt.Sprintf("%q", s.Step) + ", " + s.Options
-	lines = append(lines, "        with:\n", "          script: |\n", GitHubScriptSetup(false))
-	return append(lines,
-		"            const { main } = require('"+constants.GhAwRootDir+"/actions"+"/work_queue_step.cjs');\n",
-		"            await main("+call+");\n",
-	)
-}
-
 func (s WorkQueueStep) Action() actions.ActionStep {
 	step := actions.ActionStep{Uses: s.Uses}
 	step.Name = s.Name
