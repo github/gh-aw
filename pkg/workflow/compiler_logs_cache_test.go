@@ -17,7 +17,7 @@ func TestEmitCustomStepsDoesNotRestoreSharedLogsCache(t *testing.T) {
 	}
 	var yaml strings.Builder
 
-	require.NoError(t, emitCustomSteps(new(agentResult), &yaml, data.Steps, false, customStepLayout{}, (&Compiler{}).emitCountedWarning))
+	require.NoError(t, emitCustomSteps(new(agentResult), &yaml, data.Steps, false, customStepLayout{}, (&Compiler{}).report.Warning))
 
 	assert.NotContains(t, yaml.String(), "Restore shared agentic logs cache")
 }

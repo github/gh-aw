@@ -245,7 +245,7 @@ func (c *operation) reportDefaultModelRouting(engineID, markdownPath string) {
 	if c.quiet {
 		return
 	}
-	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
+	c.report.Notice(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for

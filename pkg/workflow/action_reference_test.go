@@ -102,7 +102,7 @@ func TestConvertToRemoteActionRef(t *testing.T) {
 				}
 			}
 
-			ref := compiler.standaloneSteps().convertToRemoteActionRef(tt.localPath, data)
+			ref := compiler.convertToRemoteActionRef(tt.localPath, getActionTagFromFeatures(data))
 
 			if tt.shouldBeEmpty {
 				assert.Empty(t, ref, "should return empty string for invalid/dev version")
@@ -273,7 +273,7 @@ func TestCompilerActionTag(t *testing.T) {
 			if tt.useResolve {
 				ref = compiler.resolveActionReference(tt.localPath, data)
 			} else {
-				ref = compiler.convertToRemoteActionRef(tt.localPath, data)
+				ref = compiler.settings.convertToRemoteActionRef(tt.localPath, getActionTagFromFeatures(data))
 			}
 
 			assert.Equal(t, tt.expectedRef, ref, "should use correct tag priority order")

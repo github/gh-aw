@@ -150,7 +150,7 @@ func (c *compilation) warnBuiltinJobEnvReferences(depends []string, engineEnvCon
 					"this expression will silently evaluate to an empty string at runtime.",
 				builtinJobName,
 			)
-			c.settings.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+			c.settings.report.Warning(console.FormatWarningMessage(warningMsg))
 		}
 	}
 }
@@ -394,7 +394,7 @@ func (c *compilation) buildMainJobEnv(data *WorkflowData) map[string]string { //
 
 	// Bake the repository project UTC offset (from aw.json) into job env so runtime
 	// JavaScript helpers do not need to read aw.json on the runner.
-	if utcOffset := c.getCompiledProjectUTCOffset(); utcOffset != "" {
+	if utcOffset := getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)); utcOffset != "" {
 		if env == nil {
 			env = make(map[string]string)
 		}

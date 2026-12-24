@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 	}
 	// Unrelated compiler tests must not depend on live release metadata or the
 	// current age of default engine versions. Cooldown tests inject HTTP responses.
-	engineReleaseTimeLookup = func(c *Compiler, endpoint, packageName, version string) (time.Time, error) {
+	engineReleaseTimeLookup = func(c releaseLookup, endpoint, packageName, version string) (time.Time, error) {
 		if c.engineReleaseClient != nil {
 			return c.fetchEngineReleaseTime(endpoint, packageName, version)
 		}

@@ -44,7 +44,7 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		authorizationCompilerLog.Printf("Rejecting snapshot source outside candidate root: path=%s, root=%s", path, c.gitRoot)
 		return nil, "", nil, errors.New("authorization source must be contained in the candidate snapshot")
 	}
-	file := c.inputsFor(path)
+	file := c.inputsFor(c.split, path)
 	file.identifier = filepath.ToSlash(relative)
 	c.importCache.SetLocalOnlyRoot(c.gitRoot)
 	data, err := c.parseFile(file)

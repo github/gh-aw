@@ -99,7 +99,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	}
 
 	// Warn when github-app.permissions is set in contexts that don't support it
-	warnGitHubAppPermissionsUnsupportedContexts(c.settings.sink(), workflowData)
+	warnGitHubAppPermissionsUnsupportedContexts(diagnosticSink(c.settings.report.Sink), workflowData)
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")
@@ -149,7 +149,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 					}
 
 					c.emitPermissionWarning(markdownPath, workflowData.Document.FrontmatterHash, message)
-					c.settings.IncrementWarningCount()
+					c.settings.report.IncrementWarningCount()
 				}
 			}
 		}
@@ -187,19 +187,19 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 		infoMsg := `This workflow grants id-token: write permission
 OIDC tokens can authenticate to cloud providers (AWS, Azure, GCP).
 Ensure proper audience validation and trust policies are configured.`
-		c.settings.emitDiagnostic(formatCompilerMessage(markdownPath, "info", infoMsg))
+		c.settings.report.Notice(formatCompilerMessage(markdownPath, "info", infoMsg))
 	}
 	if (!c.settings.quiet || c.settings.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData.Engine, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
 		if c.settings.batchMode {
 			c.settings.report.CopilotTipNeeded = true
 		} else {
 			tipMsg := `Tip: set permissions.copilot-requests: write to use GitHub Actions token-based inference with the Copilot engine instead of a personal access token (COPILOT_GITHUB_TOKEN). This option requires that your organization has centralized Copilot billing enabled and may not be available in all organizations. To suppress this tip when using a PAT, set permissions.copilot-requests: none — see https://github.github.com/gh-aw/reference/billing/ for details.`
-			c.settings.emitTipOnce(markdownPath, tipMsg)
+			emitTipOnce(&c.settings.report, c.settings.quiet, markdownPath, tipMsg)
 		}
 	}
 	if shouldWarnClaudeCopilotRequestsPermission(workflowData, workflowPermissions) {
 		warnMsg := `Claude engine with model-provider: github uses the COPILOT_GITHUB_TOKEN secret because this workflow does not grant permissions: { copilot-requests: write }. Personal access tokens may be rejected by the Copilot model catalog (401 from /models), which leaves Claude-on-Copilot without models. Set permissions: { copilot-requests: write } to use ${{ github.token }} instead — see https://github.github.com/gh-aw/reference/billing/ for details. To keep using COPILOT_GITHUB_TOKEN and silence this warning, set permissions.copilot-requests: none.`
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", warnMsg))
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", warnMsg))
 	}
 
 	return workflowPermissions, nil
@@ -225,7 +225,7 @@ func (c *compilation) emitPermissionWarning(path, fingerprint, message string) {
 		})
 		return
 	}
-	c.settings.emitDiagnostic(formatCompilerMessage(path, "warning", message))
+	c.settings.report.Notice(formatCompilerMessage(path, "warning", message))
 }
 
 // repositoryOwnerIsIndividualUser reports whether the repository owner is confirmed
@@ -237,7 +237,7 @@ func (c *compilation) emitPermissionWarning(path, fingerprint, message string) {
 // default ensures the copilot-requests tip continues to be shown whenever the owner
 // type cannot be determined, preserving prior behavior.
 func (c *compilation) repositoryOwnerIsIndividualUser() bool {
-	slug := c.settings.currentInputs().repositorySlug
+	slug := c.settings.repositorySlug
 	owner, repo, ok := strings.Cut(slug, "/")
 	if !ok || owner == "" || repo == "" {
 		workflowLog.Printf("Skipping owner-type check: slug %q is not in owner/repo format", slug)

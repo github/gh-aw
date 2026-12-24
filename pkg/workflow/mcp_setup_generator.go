@@ -99,7 +99,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 		result.insert(yaml, "lsp-snapshot", step)
 	}
 
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.settings.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
 		return nil, fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}

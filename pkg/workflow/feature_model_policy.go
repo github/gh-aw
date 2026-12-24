@@ -59,6 +59,6 @@ func wrapModelPolicyError(err error) error {
 
 func (c *resolver) emitModelPolicyWarnings(warnings []string) {
 	for _, w := range warnings {
-		c.emitCountedWarning(console.FormatWarningMessage(w))
+		c.report.Warning(console.FormatWarningMessage(w))
 	}
 }

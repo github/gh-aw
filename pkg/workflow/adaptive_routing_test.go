@@ -80,7 +80,7 @@ func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[s
 	result.stderr = testutil.CaptureStderr(t, func() {
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
-			run := compiler.testBuild(t, result.data, compiler.inputsFor(workflowPath))
+			run := compiler.testBuild(t, result.data, compiler.inputsFor(compiler.split, workflowPath))
 			result.lock, result.err = run.compileToYAML(result.data)
 			result.hashes = run.compileState.hashes
 		}

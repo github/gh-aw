@@ -187,7 +187,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 				"Detection engine configuration references built-in job '%s' in a detection-job needs expression. "+
 					"Built-in jobs are managed by the compiler and cannot be added as direct detection dependencies; "+
 					"this expression will silently evaluate to an empty string at runtime.", jobName)
-			c.settings.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+			c.settings.report.Warning(console.FormatWarningMessage(warningMsg))
 		} else if _, exists := data.Jobs[jobName]; exists {
 			needs = append(needs, jobName)
 			threatLog.Printf("Added custom job '%s' to detection needs because it's referenced in engine configuration", jobName)

@@ -194,6 +194,19 @@ func (c *Reporter) WriteChecked(operation, line string) error {
 	return nil
 }
 
+// RecordDiagnostic keeps worker diagnostics in order with deferred release warnings.
+func (c *Reporter) RecordDiagnostic(d CompilerDiagnostic) {
+	if c.Defer != nil {
+		c.Defer(func(parent *Reporter) error {
+			parent.RecordDiagnostic(d)
+			return nil
+		})
+		return
+	}
+	batch := c.Totals()
+	batch.Diagnostics = append(batch.Diagnostics, d)
+}
+
 // TipOnce prints each distinct tip only once across workflows compiled by c.
 func (c *Reporter) TipOnce(filePath, message string) {
 	if c.Totals().TipsShown[message] {

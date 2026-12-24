@@ -19,17 +19,17 @@ func TestEmitTipOnce(t *testing.T) {
 
 	compiler.quiet = true
 	stderr := testutil.CaptureStderr(t, func() {
-		compiler.emitTipOnce("quiet.md", firstTip)
+		emitTipOnce(&compiler.report, compiler.quiet, "quiet.md", firstTip)
 	})
 	assert.Empty(t, stderr)
 
 	compiler.quiet = false
 	stderr = testutil.CaptureStderr(t, func() {
-		compiler.emitTipOnce("first.md", firstTip)
-		compiler.emitTipOnce("first.md", firstTip)
+		emitTipOnce(&compiler.report, compiler.quiet, "first.md", firstTip)
+		emitTipOnce(&compiler.report, compiler.quiet, "first.md", firstTip)
 		compiler.ResetWarningCount()
-		compiler.emitTipOnce("second.md", firstTip)
-		compiler.emitTipOnce("second.md", secondTip)
+		emitTipOnce(&compiler.report, compiler.quiet, "second.md", firstTip)
+		emitTipOnce(&compiler.report, compiler.quiet, "second.md", secondTip)
 	})
 
 	assert.Equal(t, 1, strings.Count(stderr, firstTip))

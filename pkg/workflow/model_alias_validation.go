@@ -243,7 +243,7 @@ func (c *resolver) warnUnrecognizedModelParams(identifiers []string, markdownPat
 		for _, k := range UnrecognizedParams(p.Params) {
 			msg := fmt.Sprintf("models: unrecognised parameter key %q in %q — "+
 				"known parameters are: effort, temperature (V-MAF-011)", k, id)
-			c.emitCountedWarning(console.FormatWarningMessage(
+			c.report.Warning(console.FormatWarningMessage(
 				formatCompilerMessage(markdownPath, "warning", msg)))
 		}
 	}

@@ -414,15 +414,7 @@ func getCachedActionPinWithPins(repo string, input engineInput, pins actionPinSe
 // Partial version tags (e.g. "v4" without minor/patch) are only flagged when the latest
 // available major version is higher than the requested one; within the same major the tag
 // is treated as a floating reference and no warning is emitted.
-func warnIfOutdatedActionVersion(actionRepo, rawVersion, latestVersion string, data *WorkflowData) {
-	warnIfOutdatedActionVersionWithPins(actionRepo, rawVersion, latestVersion, data, actionPinServices{})
-}
-
-func warnIfOutdatedActionVersionWithPins(actionRepo, rawVersion, latestVersion string, data *WorkflowData, pins actionPinServices) {
-	if data == nil {
-		return
-	}
-
+func warnIfOutdatedActionVersion(actionRepo, rawVersion, latestVersion string, pins actionPinServices) {
 	// SHAs are already pinned to a specific commit — no version to compare.
 	if gitutil.IsValidFullSHA(rawVersion) {
 		return
@@ -517,8 +509,8 @@ func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowData, p
 	rawVersion, _, _ := strings.Cut(version, " ")
 
 	// Warn if the requested version is older than the latest available in embedded pins.
-	if latestPin, hasLatest := getLatestActionPinByRepo(actionRepo); hasLatest {
-		warnIfOutdatedActionVersionWithPins(actionRepo, rawVersion, latestPin.Version, data, pins)
+	if latestPin, hasLatest := getLatestActionPinByRepo(actionRepo); hasLatest && data != nil {
+		warnIfOutdatedActionVersion(actionRepo, rawVersion, latestPin.Version, pins)
 	}
 
 	pinnedRef, err := resolveActionPinWithPins(actionRepo, rawVersion, data, false, pins)

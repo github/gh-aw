@@ -330,13 +330,13 @@ func TestShouldSkipLocalDispatchWorkflowValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, shouldSkipLocalDispatchWorkflowValidation(compiler.currentInputs().repositorySlug, tt.target))
+			assert.Equal(t, tt.want, shouldSkipLocalDispatchWorkflowValidation(compiler.repositorySlug, tt.target))
 		})
 	}
 
 	t.Run("cross-repo literal with unknown current repo", func(t *testing.T) {
 		compilerWithoutRepo := NewCompiler(WithVersion("1.0.0"))
-		assert.True(t, shouldSkipLocalDispatchWorkflowValidation(compilerWithoutRepo.currentInputs().repositorySlug, "my-org/other-repo"))
+		assert.True(t, shouldSkipLocalDispatchWorkflowValidation(compilerWithoutRepo.repositorySlug, "my-org/other-repo"))
 	})
 }
 

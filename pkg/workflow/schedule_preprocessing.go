@@ -51,7 +51,7 @@ func (c *resolver) normalizeScheduleString(scheduleStr string, itemIndex int, sc
 	}
 
 	var source scheduleSource
-	file := c.currentInputs()
+	file := c.inputsFor(c.split, c.markdownPath)
 	// Scatter fuzzy schedules if workflow identifier is set
 	if parser.IsFuzzyCron(parsedCron) && file.identifier != "" {
 		// Combine repo slug/dev prefix and workflow identifier for scattering seed
@@ -68,7 +68,7 @@ func (c *resolver) normalizeScheduleString(scheduleStr string, itemIndex int, sc
 			} else {
 				// Warn if repository slug is not available - scattering will not be org-aware
 				schedulePreprocessingLog.Printf("Warning: repository slug not available for fuzzy schedule scattering")
-				c.IncrementWarningCount()
+				c.report.IncrementWarningCount()
 				c.addScheduleWarning("Fuzzy schedule scattering without repository context. Workflows with the same name in different repositories may collide. Ensure you are in a git repository with a configured remote.")
 			}
 		} else {
@@ -548,7 +548,7 @@ func formatCronTime(hour, minute string) string {
 func (c *resolver) emitScheduleWarning(warning string) {
 	// This warning is added to the warning count.
 	// It will be collected and displayed by the compilation process.
-	c.IncrementWarningCount()
+	c.report.IncrementWarningCount()
 
 	// Store the warning for later display.
 	c.addScheduleWarning(warning)

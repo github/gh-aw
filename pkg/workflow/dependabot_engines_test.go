@@ -186,7 +186,7 @@ func TestDependabotCopilotSDKDependencies(t *testing.T) {
 
 func requireFrozenSDKInventories(t *testing.T, c *Compiler, data []*WorkflowData, configDir string) []string {
 	t.Helper()
-	dirs, err := c.generateCopilotSDKNpmInventories(data, configDir)
+	dirs, err := (manifestWriter{strict: c.effectiveStrictMode(), fileTracker: c.fileTracker, report: &c.report}).generateCopilotSDKNpmInventories(c.engineBinding, data, configDir)
 	require.NoError(t, err)
 	return dirs
 }
