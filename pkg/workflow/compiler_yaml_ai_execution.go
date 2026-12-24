@@ -604,7 +604,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// execution. This captures a file listing of agent-related directories so the final
 	// pre-agent state (including any config written by MCP setup and engine config steps)
 	// is visible in the agent artifact without exposing raw credentials.
-	c.generatePreAgentAuditStep(yaml)
+	result.insert(yaml, "pre-agent-audit", generatePreAgentAuditStep())
 
 	// Emit engine config steps (from RenderConfig) before the AI execution step.
 	// These steps write runtime config files to disk (e.g. provider/model config files).

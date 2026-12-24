@@ -87,7 +87,7 @@ func TestConclusionMemoryScopes(t *testing.T) {
 func TestUsageActivityGenerationIncludesJobResults(t *testing.T) {
 	for _, hasGuardrail := range []bool{false, true} {
 		for _, reuseJobDurations := range []bool{false, true} {
-			steps := strings.Join(buildUsageActivityGenerationStep(false, hasGuardrail, reuseJobDurations, func(action string) string { return action }), "")
+			steps := renderedSharedStep(buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{daily: hasGuardrail, reuseJobDurations: reuseJobDurations}))
 			assert.NotContains(t, steps, "GH_AW_JOB_RESULTS:", "result-only metadata is inherited from the conclusion job environment")
 			assert.Equal(t, reuseJobDurations, strings.Contains(steps, "GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}"))
 			assert.Equal(t, hasGuardrail || reuseJobDurations, strings.Contains(steps, "        env:\n"))
@@ -2151,8 +2151,8 @@ func TestUsageArtifactDownloadsUseExactNamesWithDownloadArtifactV3(t *testing.T)
 }
 
 func TestUsageArtifactPublishGenerationIncludesDetectionEnvironment(t *testing.T) {
-	generated := buildUsageArtifactPublishSteps("", true, false, false, func(action string) string { return action })
-	steps := parseGeneratedSteps(t, strings.Join(generated, ""))
+	generated := buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{env: buildUsageDetectionEnv(true)})
+	steps := parseGeneratedSteps(t, renderedSharedStep(generated))
 	generation := slices.IndexFunc(steps, func(step map[string]any) bool {
 		return step["name"] == "Generate usage activity summary and unified session"
 	})

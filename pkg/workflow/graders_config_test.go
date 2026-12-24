@@ -68,10 +68,10 @@ func TestGraderManifestPreservesExplicitDefaults(t *testing.T) {
 			"graders": map[string]any{id: entry},
 		})
 		require.NoError(t, err)
-		environment, err := graderEnvironment(cfg)
+		environment, err := graderManifestEnv(cfg, false)
 		require.NoError(t, err)
 		var manifest graderManifest
-		require.NoError(t, json.Unmarshal(graderEnvironmentPayload(t, environment, "GH_AW_GRADER_MANIFEST"), &manifest))
+		require.NoError(t, json.Unmarshal(graderEnvironmentPayload(t, environment.rendered(), "GH_AW_GRADER_MANIFEST"), &manifest))
 		require.Len(t, manifest.Graders, 1)
 		assert.Equal(t, id, manifest.Graders[0].ID)
 		assert.True(t, manifest.Graders[0].Enabled)
@@ -207,8 +207,9 @@ func TestGraderEnvironmentRoundTrip(t *testing.T) {
 		"loops": map[string]any{"name": "'${{ secrets.DO_NOT_EVALUATE }}", "config": map[string]any{"data": strings.Repeat("x", 6000)}},
 	}})
 	require.NoError(t, err)
-	env, err := graderEnvironment(cfg)
+	entries, err := graderManifestEnv(cfg, false)
 	require.NoError(t, err)
+	env := entries.rendered()
 	assert.NotContains(t, env, "${{")
 	var actual graderManifest
 	require.NoError(t, json.Unmarshal(graderEnvironmentPayload(t, env, "GH_AW_GRADER_MANIFEST"), &actual))
@@ -219,9 +220,9 @@ func TestGraderEnvironmentRoundTrip(t *testing.T) {
 func TestGraderDefaultEnvironmentIsCompact(t *testing.T) {
 	cfg, err := ParseGradersFromFrontmatter(map[string]any{})
 	require.NoError(t, err)
-	env, err := graderEnvironment(cfg)
+	env, err := graderManifestEnv(cfg, false)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"version":2,"graders":[]}`, string(graderEnvironmentPayload(t, env, "GH_AW_GRADER_MANIFEST")))
+	assert.JSONEq(t, `{"version":2,"graders":[]}`, string(graderEnvironmentPayload(t, env.rendered(), "GH_AW_GRADER_MANIFEST")))
 }
 
 func TestGradersRunOnlyInConclusion(t *testing.T) {
@@ -255,12 +256,13 @@ func TestCustomGraderManifestPartition(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"custom-a", "custom-z"}, cfg.CustomGraderIDs())
-	builtin, err := graderEnvironment(cfg)
+	entries, err := graderManifestEnv(cfg, false)
 	require.NoError(t, err)
+	builtin := string(graderEnvironmentPayload(t, entries.rendered(), "GH_AW_GRADER_MANIFEST"))
 	assert.NotContains(t, builtin, "return")
 	assert.NotContains(t, builtin, "script")
 	assert.Contains(t, builtin, `"customGraders":["custom-a","custom-z"]`)
-	custom, err := graderEnvironmentForJob(cfg, true)
+	custom, err := customGraderEnvironment(cfg)
 	require.NoError(t, err)
 	assert.NotContains(t, custom, "${{")
 	assert.Contains(t, custom, "GH_AW_CUSTOM_GRADER_MANIFEST")

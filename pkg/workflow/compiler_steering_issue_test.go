@@ -132,7 +132,7 @@ func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
 	require.Contains(t, job.If, "needs.activation.outputs.steering_issue_number != ''")
-	require.NotContains(t, RenderCondition(buildConclusionCommentCondition(data)), "steering_issue_number")
+	require.NotContains(t, RenderCondition(buildConclusionCommentCondition(data.SafeOutputs)), "steering_issue_number")
 	steps := strings.Join(job.stepFragments(), "")
 	for _, stepID := range []string{"noop", "missing_tool", "report_incomplete", "request_continuation"} {
 		require.Contains(t, steps, "id: "+stepID+"\n        if: success() && !(needs.add_comment.outputs.comment_id)")

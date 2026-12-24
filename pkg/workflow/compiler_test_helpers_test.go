@@ -524,7 +524,10 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 	for _, step := range buildUsageArtifactInputDownloadSteps(prefix, hasEvals, experimentArtifactName, pinAction) {
 		steps = append(steps, renderedSharedStep(step))
 	}
-	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
+	env := append(buildUsageDetectionEnv(hasDetection), buildUsageRuntimeInvocationEnv("agent"))
+	return append(steps, renderedSharedStep(buildUsageArtifactCollectionStep("agent")),
+		renderedSharedStep(buildUsageActivityGenerationStep(pinAction, usageActivity{daily: true, env: env})),
+		renderedSharedSteps(buildUsageArtifactUploadStepsForRun(prefix, false, pinAction)))
 }
 
 func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) []string {

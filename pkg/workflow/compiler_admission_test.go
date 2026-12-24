@@ -268,7 +268,7 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 
 func TestAdmissionSessionOutputs(t *testing.T) {
 	for _, daily := range []bool{false, true} {
-		step := strings.Join(buildUsageActivityGenerationStep(true, daily, false, func(action string) string { return action }), "")
+		step := renderedSharedStep(buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{admission: true, daily: daily}))
 		for env, output := range map[string]string{
 			"GH_AW_ADMISSION_RESULT":                          "admission-result",
 			"GH_AW_ADMISSION_MAX_AI_CREDITS":                  "admission-max-ai-credits",

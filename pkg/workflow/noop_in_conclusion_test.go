@@ -84,7 +84,6 @@ func TestCompletionCommentWithoutDetectionJob(t *testing.T) {
 }
 
 func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
-	compiler := NewCompiler()
 	config := map[string]any{
 		"noop":                map[string]any{"staged": true},
 		"report-incomplete":   map[string]any{"staged": "${{ inputs.preview }}"},
@@ -92,7 +91,7 @@ func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
 		"report-missing-tool": map[string]any{"staged": true},
 	}
 	data := &WorkflowData{SafeOutputs: decodedConfig(config)}
-	env := compiler.standaloneSteps().buildConclusionSafeOutputPolicyEnvVars(data).rendered()
+	env := buildConclusionSafeOutputPolicyEnvVars(data.SafeOutputs, false).rendered()
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_NOOP: "true"`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_INCOMPLETE: ${{ inputs.preview }}`)
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_REPORT_MISSING_TOOL: "true"`)
