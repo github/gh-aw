@@ -70,7 +70,11 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 		// Step 7: Install AWF binary (required for the detection AWF invocation)
 		if awf := c.buildInstallAWFForExternalDetectorStep(data); awf != nil {
-			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), awf))
+			var setup agentResult
+			var text strings.Builder
+			awf.emit(&setup, &text)
+			*slots = append(*slots, setup.generatedSlots(len(precedingSteps)+len(steps))...)
+			steps = append(steps, text.String())
 		}
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution

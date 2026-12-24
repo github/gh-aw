@@ -264,7 +264,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// Generate engine output cleanup step so workspace files are removed after collection.
 	// The engine-declared output paths are gathered by collectPostAgentOutputs below.
 	if cleanup, ok := generateCleanupStep(engine.GetDeclaredOutputFiles()); ok {
-		result.insert(yaml, "engine-output-cleanup", cleanup)
+		installation{engineScriptStep(cleanup)}.emit(result, yaml)
 	}
 
 	// Collect all artifact paths for the unified upload.

@@ -42,7 +42,7 @@ func TestAWFInstallerDoesNotReceiveGitHubToken(t *testing.T) {
 	data := &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}}
 	steps := map[string]string{
 		"agent":    stepsToString(generateAWFInstallationStepForWorkflow("", NewMainEngineRun(data)).actions()),
-		"detector": renderedSharedStep(NewCompiler().standaloneSteps().buildInstallAWFForExternalDetectorStep(data)),
+		"detector": stepsToString(NewCompiler().standaloneSteps().buildInstallAWFForExternalDetectorStep(data).actions()),
 	}
 	for name, step := range steps {
 		t.Run(name, func(t *testing.T) {

@@ -137,6 +137,15 @@ func TestGetEngineArtifactPaths_GeminiEngine(t *testing.T) {
 
 // TestGenerateEngineOutputCleanup_NoOutputFiles verifies that engines with no declared
 // output files produce no cleanup YAML.
+func TestGenerateEngineOutputCleanupExpression(t *testing.T) {
+	const path = "reports/${{ github.run_id }}.json"
+	cleanup, ok := generateCleanupStep([]string{path})
+	require.True(t, ok)
+	var output strings.Builder
+	installation{engineScriptStep(cleanup)}.emit(new(agentResult), &output)
+	require.Contains(t, output.String(), "rm -fr "+path)
+}
+
 func TestGenerateEngineOutputCleanup_NoOutputFiles(t *testing.T) {
 	_, ok := generateCleanupStep(NewClaudeEngine().GetDeclaredOutputFiles())
 	assert.False(t, ok)

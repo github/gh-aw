@@ -44,15 +44,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() installation {
 		if step == nil {
 			continue
 		}
-		if run, ok := step.(actions.RunStep); ok && strings.Contains(run.Run, "${{") {
-			legacy := installCommandStep(run.Name, strings.TrimSuffix(run.Run, "\n"), nil)
-			if condition, ok := run.If.(actions.Context); ok {
-				legacy = legacy.withCondition(string(condition))
-			}
-			steps = append(steps, legacy)
-			continue
-		}
-		steps = append(steps, installStep{typed: step})
+		steps = append(steps, engineScriptStep(step))
 	}
 	return steps
 }

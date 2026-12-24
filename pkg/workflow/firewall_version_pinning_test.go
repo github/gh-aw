@@ -59,6 +59,24 @@ func TestDockerComposeBootstrapIntegrity(t *testing.T) {
 }
 
 // TestAWFInstallationStepDefaultVersion verifies that AWF installation uses the default version when not specified
+func TestAWFInstallationExpressionVersion(t *testing.T) {
+	const version = "${{ inputs.awf_version }}"
+	data := &WorkflowData{
+		Engine:  &EngineConfig{ID: "copilot"},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: version}},
+	}
+	main := generateAWFInstallationStepForWorkflow(version, NewMainEngineRun(data))
+	detector := NewCompiler().standaloneSteps().buildInstallAWFForExternalDetectorStep(data)
+	for _, steps := range []installation{main, detector} {
+		if !strings.Contains(stepsToString(steps.actions()), version) {
+			t.Fatal("expected the AWF version expression in the installer")
+		}
+	}
+	if !strings.Contains(stepsToString(detector.actions()), "id: "+detectionAWFInstallStepID) {
+		t.Fatal("missing detector installation outcome ID")
+	}
+}
+
 func TestAWFInstallationStepDefaultVersion(t *testing.T) {
 	t.Run("uses default version when no version specified", func(t *testing.T) {
 		step := generateAWFInstallationStep("", nil)

@@ -103,7 +103,9 @@ func generateAWFInstallationStepForWorkflow(version string, workflowData *Engine
 		}
 	}
 	if binary := generateAWFInstallationStep(version, agentConfig); binary != nil {
-		steps = append(steps, installStep{kind: installAWF, typed: binary})
+		step := engineScriptStep(binary)
+		step.kind = installAWF
+		steps = append(steps, step)
 	}
 	return steps
 }

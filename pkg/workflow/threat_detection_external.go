@@ -371,7 +371,7 @@ func (c *compilation) buildExternalDetectorPathSetup(data *EngineRun, engineID s
 
 // buildInstallAWFForExternalDetectorStep creates the AWF installation step required
 // by the external detector execution path, which invokes `awf` directly.
-func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData) actions.Step {
+func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData) installation {
 	version := string(constants.DefaultFirewallVersion)
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil && firewallConfig.Version != "" {
 		version = firewallConfig.Version
@@ -388,8 +388,14 @@ func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData)
 		return nil
 	}
 	// Execution and conclusion both consume the install outcome.
-	step.ID = detectionAWFInstallStepID
-	return step
+	install := engineScriptStep(step)
+	if install.typed != nil {
+		step.ID = detectionAWFInstallStepID
+		install.typed = step
+	} else {
+		install.lines = slices.Insert(install.lines, 1, "        id: "+detectionAWFInstallStepID)
+	}
+	return installation{install}
 }
 
 // detectionAWFInstallStepID identifies the external detector's AWF installation step.
