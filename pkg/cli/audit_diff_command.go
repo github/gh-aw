@@ -88,10 +88,7 @@ analyzes their data, and produces a diff showing:
 				repo = parts[1]
 			}
 
-			profile, path := auditDTWFlags(cmd)
 			return RunAuditDiff(cmd.Context(), baseRunID, compareRunIDs, AuditOptions{
-				DTWProfile:   profile,
-				DTWPath:      path,
 				Owner:        owner,
 				Repo:         repo,
 				Hostname:     hostname,
@@ -104,7 +101,6 @@ analyzes their data, and produces a diff showing:
 		},
 	}
 
-	addAuditDTWFlags(cmd)
 	addOutputFlag(cmd, defaultLogsOutputDir)
 	addJSONFlag(cmd)
 	addRepoFlag(cmd)
@@ -126,11 +122,6 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 	artifactSets := opts.ArtifactSets
 
 	auditDiffLog.Printf("Starting audit diff: base=%d, compare=%v", baseRunID, compareRunIDs)
-	profile, err := resolveAuditDTWProfile(opts.DTWProfile)
-	if err != nil {
-		return err
-	}
-	opts.DTWProfile = profile
 
 	if format != "" && format != "pretty" && format != "markdown" {
 		return fmt.Errorf("invalid --format value %q: must be one of pretty, markdown", format)
@@ -223,7 +214,7 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 		if err != nil {
 			return fmt.Errorf("DTW run %d: %w", compareRunID, err)
 		}
-		diff.DTW, err = compareAuditTraces(ctx, baseTrace, right, baseSummary, compareSummary, opts)
+		diff.DTW, err = compareAuditTraces(ctx, baseTrace, right, baseSummary, compareSummary)
 		if err != nil {
 			return fmt.Errorf("compare UAS for runs %d and %d: %w", baseRunID, compareRunID, err)
 		}

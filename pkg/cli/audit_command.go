@@ -26,7 +26,7 @@ analyzing MCP tool usage, and generating a concise report suitable for AI agents
 When a single run is provided, generates a detailed Markdown report for that run.
 When two or more runs are provided, the first is used as the base (reference) and the
 remaining runs are compared against it, producing a diff report. Multi-run diffs
-include UAS trace alignment using the full profile unless --dtw-profile selects another.
+include UAS trace alignment across all channels.
 
 Available unified JSONL sessions are retained and automatically exported to
 sibling .atif trajectories, without changing the report format.
@@ -84,8 +84,6 @@ type auditCommandOptions struct {
 	models           bool
 	delivery         bool
 	adoption         bool
-	dtwProfile       string
-	dtwPath          bool
 }
 
 // NewAuditCommand creates the audit command
@@ -105,7 +103,6 @@ func NewAuditCommand() *cobra.Command {
 }
 
 func registerAuditCommandFlags(cmd *cobra.Command) {
-	addAuditDTWFlags(cmd)
 	addHistoricalDetectorFlag(cmd)
 	addOutputFlag(cmd, defaultLogsOutputDir)
 	addJSONFlag(cmd)
@@ -138,10 +135,6 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 	args, handled, err := resolveAuditCommandArgs(args, opts.stdin)
 	if err != nil || handled {
 		return err
-	}
-	dtwRequested := cmd.Flags().Changed("dtw-profile") || opts.dtwPath
-	if dtwRequested && (len(args) < 2 || opts.group || cmd.Flags().Changed(detectorFlag)) {
-		return errors.New("--dtw-profile and --dtw-path require a multi-run audit without --group or --detector")
 	}
 	if opts.search != "" && (len(args) != 1 || opts.group) {
 		return errors.New("--search requires a single run without --group")
@@ -179,7 +172,6 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 
 func getAuditCommandOptions(cmd *cobra.Command) (auditCommandOptions, error) {
 	opts := auditCommandOptions{}
-	opts.dtwProfile, opts.dtwPath = auditDTWFlags(cmd)
 	opts.outputDir, _ = cmd.Flags().GetString("output")
 	opts.verbose, _ = cmd.Flags().GetBool("verbose")
 	opts.jsonOutput, _ = cmd.Flags().GetBool("json")
@@ -366,8 +358,6 @@ func runAuditMulti(ctx context.Context, args []string, opts auditCommandOptions)
 
 	auditCommandLog.Printf("Running multi-run diff audit: base=%d, compare_count=%d, format=%s", baseComponents.Number, len(compareRunIDs), opts.format)
 	return RunAuditDiff(ctx, baseComponents.Number, compareRunIDs, AuditOptions{
-		DTWProfile:   opts.dtwProfile,
-		DTWPath:      opts.dtwPath,
 		Owner:        owner,
 		Repo:         repo,
 		Hostname:     hostname,

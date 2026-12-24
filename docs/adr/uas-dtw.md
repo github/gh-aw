@@ -12,7 +12,7 @@ The existing trajectory IR and reference graders compare grader-specific states.
 
 ## Decision
 
-Share the native grader's UAS envelope. Keep exact DTW in a standard-library Go package. The adapter selects versioned projections of authorized events and returns evidence indices, never native payloads. Audit owns file validation, legacy normalization, run binding, fingerprint, inventory and network policy comparisons, and rendering. Multi-run diffs always include alignment so changes in execution order appear alongside aggregate differences. `--dtw-profile` selects a profile other than the default `full`; `--dtw-path` opts into reporting event pairs.
+Share the native grader's UAS envelope. Keep exact DTW in a standard-library Go package. The adapter selects versioned projections of authorized events and returns evidence indices, never native payloads. Audit owns file validation, legacy normalization, run binding, fingerprint, inventory and network policy comparisons, and rendering. Multi-run diffs always use the `full` profile and summarize divergences so changes in execution order appear alongside aggregate differences. Profile selection and detailed paths remain available through the Go adapter.
 
 Use independent alignment by default. A model substitution should be distinguishable from a changed procedure. An explicitly linked shared path can answer a different question: how did secondary evidence differ at matched calls? It drops no unmatched evidence silently. Compare only compatible branches. Keep outcomes and configuration direct. Report retries and the multiset difference of security events independently, because DTW can match repeated identical operations for free.
 

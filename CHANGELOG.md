@@ -19,8 +19,8 @@ and mixed edits continue to require write-or-higher repository permission.
 ### Breaking changes
 
 Multi-run `gh aw audit` diffs now always include UAS trace alignment. Update
-JSON consumers to accept the `dtw` object in each comparison. Use `--dtw-profile`
-to select a profile other than `full`. Single-run audits, grouped findings and
+JSON consumers to accept the `dtw` object in each comparison. Audit reports all
+channels and summarizes divergences. Single-run audits, grouped findings and
 detectors are unchanged.
 
 Frontmatter settings that cannot be decoded into the compiler's typed

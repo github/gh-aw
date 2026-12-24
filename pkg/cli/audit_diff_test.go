@@ -39,19 +39,20 @@ func TestAuditDTWCachedDiff(t *testing.T) {
 		require.NotNil(t, diff.DTW)
 		require.Equal(t, "full", diff.DTW.Profile)
 		require.Equal(t, 1, *diff.DTW.AdditionalDenials)
-		require.Empty(t, diff.DTW.Channels["behavior"].Path)
+		require.Len(t, diff.DTW.Channels, 7)
+		for _, channel := range diff.DTW.Channels {
+			require.Empty(t, channel.Path)
+		}
 		require.Zero(t, *diff.DTW.Channels["behavior"].Distance)
 	}
 	_, pretty := run("123", "124")
 	require.Contains(t, pretty, "UAS DTW (full v2)")
 	require.NotContains(t, pretty, "| Channel |")
-	stdout, _ := run("123", "124", "--dtw-path", "--format", "markdown")
-	require.Contains(t, stdout, "behavior alignment")
+	require.Contains(t, pretty, "mcp.guard.blocked")
+	stdout, _ := run("123", "124", "--format", "markdown")
+	require.Contains(t, stdout, "UAS DTW (full v2)")
 	require.Contains(t, stdout, "Additional observed denials: 1")
 	require.NotContains(t, stdout, "No behavioral changes")
-	_, stderr := run("123", "124", "--dtw-profile", "behavior")
-	require.Contains(t, stderr, "UAS DTW (behavior v2)")
-	require.Contains(t, stderr, "mcp.guard.blocked")
 	require.NoError(t, os.Remove(filepath.Join(resolveAuditOutputDir(root, 124), "usage", "aw_session.jsonl")))
 	missing, _ := run("123", "124", "--json")
 	require.Contains(t, missing, `"rightStatus": "missing"`)
@@ -59,22 +60,21 @@ func TestAuditDTWCachedDiff(t *testing.T) {
 }
 
 func TestAuditDTWChildShellCoverage(t *testing.T) {
-	child := func(command string) []uas.Event {
-		return []uas.Event{{Type: "tool.execution_start", AgentID: "child",
+	child := func(command string) auditTrace {
+		return auditTrace{events: []uas.Event{{Type: "tool.execution_start", AgentID: "child",
 			Data:       map[string]any{"toolName": "bash", "command": command},
-			Provenance: map[string]any{"component": "agent", "phase": "agent"}}}
+			Provenance: map[string]any{"component": "agent", "phase": "agent"}}}}
 	}
-	r, err := uasdtw.Compare(t.Context(), child(`/bin/bash -lc 'rg needle src'`), child(`custom private`), "behavior", uasdtw.Options{IncludePath: true})
+	r, err := compareAuditTraces(t.Context(), child(`/bin/bash -lc 'rg needle src'`), child(`custom private`), &RunSummary{}, &RunSummary{})
 	require.NoError(t, err)
-	require.False(t, isEmptyAuditDiff(&AuditDiff{DTW: &r}))
+	require.False(t, isEmptyAuditDiff(&AuditDiff{DTW: r}))
 	for _, markdown := range []bool{false, true} {
 		var buf bytes.Buffer
-		renderAuditDTW(&buf, &r, markdown)
+		renderAuditDTW(&buf, r, markdown)
 		output := buf.String()
 		require.Contains(t, output, "Matched branch at events 0 / 0")
 		require.Contains(t, output, "Unknown operations: 0 of 1 left, 1 of 1 right")
 		require.Contains(t, output, "code.search [0] → unknown [0]")
-		require.Contains(t, output, "behavior alignment")
 		require.NotContains(t, output, "private")
 	}
 }
@@ -110,14 +110,17 @@ func TestAuditDTWPublishedPiIndices(t *testing.T) {
 	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+dispatch+call))
 	trace, err := loadAuditTrace(t.Context(), 123, root)
 	require.NoError(t, err)
-	r, err := compareAuditTraces(t.Context(), trace, trace, &RunSummary{}, &RunSummary{}, AuditOptions{DTWProfile: "full", DTWPath: true})
+	r, err := compareAuditTraces(t.Context(), trace, trace, &RunSummary{}, &RunSummary{})
 	require.NoError(t, err)
 	require.Equal(t, 4, r.Left.Events)
-	require.Equal(t, 2, r.Channels["behavior"].Path[0].Left)
 	require.Len(t, r.Branches, 1)
 	require.Equal(t, 1, *r.Branches[0].RightEvent)
-	require.Equal(t, 1, r.Branches[0].Channels["model"].Path[0].Right)
 	require.True(t, isEmptyAuditDiff(&AuditDiff{DTW: r}))
+
+	aligned, err := uasdtw.Compare(t.Context(), trace.events, trace.events, "full", uasdtw.Options{IncludePath: true})
+	require.NoError(t, err)
+	require.Equal(t, 2, aligned.Channels["behavior"].Path[0].Left)
+	require.Equal(t, 1, aligned.Branches[0].Channels["model"].Path[0].Right)
 }
 
 func TestAuditDTWRunIdentityMismatch(t *testing.T) {
@@ -139,7 +142,7 @@ func TestAuditDTWPolicyChanges(t *testing.T) {
 		return &RunSummary{PolicyAnalysis: &PolicyAnalysis{PolicySummary: "1 rule", RuleHits: []RuleHitStats{{Rule: FirewallPolicyRule{Action: "allow", Domains: []string{domain}}, Hits: hits}}}}
 	}
 	for _, tc := range []struct{ domain, want string }{{"a.example", ""}, {"b.example", "changed"}} {
-		r, err := compareAuditTraces(t.Context(), auditTrace{}, auditTrace{}, summary("a.example", 1), summary(tc.domain, 4), AuditOptions{DTWProfile: "behavior"})
+		r, err := compareAuditTraces(t.Context(), auditTrace{}, auditTrace{}, summary("a.example", 1), summary(tc.domain, 4))
 		require.NoError(t, err)
 		require.Equal(t, tc.want, r.Configuration["networkPolicy"])
 		data, err := json.Marshal(r)
@@ -148,24 +151,14 @@ func TestAuditDTWPolicyChanges(t *testing.T) {
 	}
 }
 
-func TestAuditDTWValidation(t *testing.T) {
-	const multi = "--dtw-profile and --dtw-path require a multi-run audit without --group or --detector"
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"123", "--dtw-profile", "full"}, multi},
-		{[]string{"123", "--dtw-path"}, multi},
-		{[]string{"123", "124", "--group", "--dtw-path"}, multi},
-		{[]string{"123", "124", "--dtw-profile", "invalid"}, `invalid --dtw-profile "invalid"`},
-		{[]string{"123", "124", "--dtw=false"}, "unknown flag: --dtw"},
-		{[]string{"diff", "123", "124", "--dtw=false"}, "unknown flag: --dtw"},
-	} {
-		cmd := NewAuditCommand()
-		cmd.SetArgs(append(tc.args, "--repo", "owner/repo"))
-		cmd.SilenceUsage = true
-		cmd.SilenceErrors = true
-		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), tc.want)
+func TestAuditDTWRejectsFlags(t *testing.T) {
+	for _, args := range [][]string{{"123", "124"}, {"diff", "123", "124"}} {
+		for _, flag := range []string{"--dtw=false", "--dtw-profile=behavior", "--dtw-path"} {
+			cmd := NewAuditCommand()
+			cmd.SetArgs(append(args, flag, "--repo", "owner/repo"))
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "unknown flag: --dtw")
+		}
 	}
 }
 

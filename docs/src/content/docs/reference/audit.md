@@ -26,8 +26,6 @@ In single-run mode, a job URL without a step anchor extracts the first failing s
 | `--stdin` | off | Read run IDs or URLs from stdin (one per line) instead of positional arguments |
 | `--verbose` | off | Print detailed progress information |
 | `--format <fmt>` | `pretty` | Diff output format: `pretty` or `markdown` (multi-run only) |
-| `--dtw-profile <name>` | `full` | Select `behavior`, `network`, `security`, `model`, `efficiency`, `execution`, or `full` |
-| `--dtw-path` | off | Include the aligned pairs of zero-based session event indices |
 | `--group` | off | Group audit findings so each `[run, code]` pair appears once with an occurrence count and representative entry |
 | `--no-baseline` | off | Skip baseline lookup and comparison for single-run audits; the Comparison section reports no baseline found |
 | `--search <query>` | off | Retrieve relevant unified-session evidence with local BM25 ranking (single-run only; incompatible with `--group` and job/step URLs) |
@@ -41,7 +39,6 @@ By default a single-run audit renders a Comparison section against an earlier ru
 
 ```bash
 gh aw audit 12345 12346
-gh aw audit 12345 12346 --dtw-profile behavior --dtw-path
 gh aw audit 12345 12346 --json | jq '.dtw.channels'
 ```
 
@@ -49,11 +46,11 @@ Multi-run diffs always use Dynamic Time Warping (DTW) to compare each subsequent
 
 The comparison follows [Amin et al., ETHOGRAM (2026), §3.3](https://arxiv.org/abs/2612.35583v1) for ordered alignment and normalization. Audit compares symbolic and numeric observations instead of embedding each tool call.
 
-The full profile independently aligns behavior, model decisions, network traffic, security events, resource usage and execution. It compares outcomes directly. `efficiency` selects resource usage. Look at both evidence columns before interpreting a distance: `partial` covers only observed steps; missing evidence has no distance. Identical repeated operations can cost zero. Read retry counts, denial changes and security events separately, even with the behavior-only profile.
+Audit independently aligns behavior, model decisions, network traffic, security events, resource usage and execution. It compares outcomes directly. Look at both evidence columns before interpreting a distance: `partial` covers only observed steps; missing evidence has no distance. Identical repeated operations can cost zero. Read retry counts, denial changes and security events separately.
 
 Behavior v2 recognizes literal shell wrappers such as `bash -lc 'git diff | head'` without running them. It compares operation order and distinguishes pipelines from conditional lists. Each tool call still contributes one step. The report shows unclassified calls on each side (`leftUnknownOperations` and `rightUnknownOperations` in JSON, omitted when zero). Dynamic commands and unsupported syntax remain unknown. A zero distance does not mean the commands were identical.
 
-In JSON, each diff's `dtw` object includes divergence regions, configuration changes, side summaries and separately matched child branches. Paths refer to records in the original UAS arrays, not log line numbers or inferred edits. The default budget is four million cells per comparison. A `budget-exceeded` channel has no approximate score. See the [UAS DTW specification](/gh-aw/specs/uas-dtw-specification/) for costs, coverage and limitations.
+In JSON, each diff's `dtw` object includes divergence regions, configuration changes, side summaries and separately matched child branches. Event indices in divergence regions refer to records in the original UAS arrays, not log line numbers. The default budget is four million cells per comparison. A `budget-exceeded` channel has no approximate score. See the [UAS DTW specification](/gh-aw/specs/uas-dtw-specification/) for costs, coverage and limitations.
 
 To investigate a network divergence, [search each run separately](#searching-session-evidence) for the event type, for example `gh aw audit 12346 --search "firewall.upstream_error"`. BM25 ranks matching evidence within that run. Compare the events, not their BM25 scores across runs.
 

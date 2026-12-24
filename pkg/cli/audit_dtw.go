@@ -15,31 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/uas"
 	"github.com/github/gh-aw/pkg/uasdtw"
-	"github.com/spf13/cobra"
 )
-
-const defaultAuditDTWProfile = "full"
-
-func addAuditDTWFlags(cmd *cobra.Command) {
-	cmd.Flags().String("dtw-profile", defaultAuditDTWProfile, "Select a DTW profile: "+strings.Join(uasdtw.Profiles(), ", "))
-	cmd.Flags().Bool("dtw-path", false, "Include aligned UAS event indices in multi-run diffs")
-}
-
-func auditDTWFlags(cmd *cobra.Command) (profile string, path bool) {
-	profile, _ = cmd.Flags().GetString("dtw-profile")
-	path, _ = cmd.Flags().GetBool("dtw-path")
-	return profile, path
-}
-
-func resolveAuditDTWProfile(profile string) (string, error) {
-	if profile == "" {
-		return defaultAuditDTWProfile, nil
-	}
-	if !slices.Contains(uasdtw.Profiles(), profile) {
-		return "", fmt.Errorf("invalid --dtw-profile %q: choose %s", profile, strings.Join(uasdtw.Profiles(), ", "))
-	}
-	return profile, nil
-}
 
 type auditTrace struct {
 	events      []uas.Event
@@ -155,8 +131,8 @@ func loadAuditTrace(ctx context.Context, runID int64, output string) (auditTrace
 	return trace, nil
 }
 
-func compareAuditTraces(ctx context.Context, a, b auditTrace, base, other *RunSummary, opts AuditOptions) (*uasdtw.Result, error) {
-	r, err := uasdtw.Compare(ctx, a.events, b.events, opts.DTWProfile, uasdtw.Options{IncludePath: opts.DTWPath})
+func compareAuditTraces(ctx context.Context, a, b auditTrace, base, other *RunSummary) (*uasdtw.Result, error) {
+	r, err := uasdtw.Compare(ctx, a.events, b.events, "full", uasdtw.Options{})
 	if err != nil {
 		return nil, err
 	}
@@ -254,9 +230,6 @@ func renderDTWChannels(w io.Writer, title string, channels map[string]uasdtw.Cha
 		}
 		if c.LeftTransitions+c.RightTransitions > 0 {
 			fmt.Fprintf(w, "\n- Model transitions: %d → %d.", c.LeftTransitions, c.RightTransitions)
-		}
-		if len(c.Path) > 0 {
-			fmt.Fprintf(w, "\n- %s alignment: %v", name, c.Path)
 		}
 	}
 	fmt.Fprintln(w)
