@@ -519,7 +519,7 @@ func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testin
 	}
 	worker.Engine.Concurrency = JobConcurrency{Group: "custom-agent"}
 	if got := GenerateJobConcurrencyConfig(worker); got != worker.Engine.Concurrency {
-		t.Fatalf("GenerateJobConcurrencyConfig() = %q, want explicit config %q", got, worker.Engine.Concurrency)
+		t.Fatalf("GenerateJobConcurrencyConfig() = %v, want explicit config %v", got, worker.Engine.Concurrency)
 	}
 }
 

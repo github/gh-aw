@@ -89,17 +89,17 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 		},
 		{
 			name:      "label array is checked",
-			job:       Job{Name: "custom", RunsOn: "runs-on:\n      - ubuntu-slim", TimeoutMinutes: 16},
+			job:       Job{Name: "custom", RunsOn: []any{"ubuntu-slim"}, TimeoutMinutes: 16},
 			wantError: true,
 		},
 		{
 			name:      "group labels are checked",
-			job:       Job{Name: "custom", RunsOn: "runs-on:\n      group: hosted\n      labels: ubuntu-slim", TimeoutMinutes: 16},
+			job:       Job{Name: "custom", RunsOn: map[string]any{"group": "hosted", "labels": "ubuntu-slim"}, TimeoutMinutes: 16},
 			wantError: true,
 		},
 		{
 			name: "group name is not a runner label",
-			job:  Job{Name: "custom", RunsOn: "runs-on:\n      group: ubuntu-slim\n      labels: linux", TimeoutMinutes: 30},
+			job:  Job{Name: "custom", RunsOn: map[string]any{"group": "ubuntu-slim", "labels": "linux"}, TimeoutMinutes: 30},
 		},
 		{
 			name: "timeout expression is ignored",

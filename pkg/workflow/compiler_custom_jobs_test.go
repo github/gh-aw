@@ -1180,7 +1180,7 @@ func TestExtractCustomJobConcurrency(t *testing.T) {
 			err := extractCustomJobConcurrency(job, "test-job", tt.configMap)
 			require.NoError(t, err)
 			if tt.expectedConcurrency != "" {
-				assert.Equal(t, tt.expectedConcurrency, job.Concurrency)
+				assert.Equal(t, tt.expectedConcurrency, renderedSetting(t, "concurrency", job.Concurrency))
 			}
 			if tt.expectCancelInProgress {
 				// The concurrency map should now include cancel-in-progress: false
@@ -1272,7 +1272,7 @@ func TestExtractCustomJobEnvironment(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			job := &Job{Name: "test"}
 			require.NoError(t, extractCustomJobEnvironment(job, "test", tt.configMap))
-			assert.Equal(t, tt.expectedEnv, job.Environment)
+			assert.Equal(t, tt.expectedEnv, renderedSetting(t, "environment", job.Environment))
 		})
 	}
 }
