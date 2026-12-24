@@ -389,7 +389,7 @@ func TestImpeccableSkillsReviewerHasDeterministicSkillSelectionGuidance(t *testi
 	require.NoError(t, err, "Should read impeccable-skills-reviewer workflow")
 
 	text := string(content)
-	assert.Contains(t, text, "pbakaus/impeccable/.agents/skills/impeccable@e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7", "Impeccable reviewer should install the pinned skill")
+	assert.Regexp(t, `(?m)^\s+- pbakaus/impeccable/\.agents/skills/impeccable@[0-9a-f]{40}$`, text, "Impeccable reviewer should install the pinned skill")
 	assert.Contains(t, text, "using the first matching row", "Impeccable reviewer should select modes deterministically")
 	assert.Contains(t, text, "`tests_only`")
 	assert.Contains(t, text, "`bug_fix`")

@@ -97,17 +97,6 @@ func graderChunks(payload string, variable string, emit func(string, string)) {
 	emit(variable+"_CHUNKS", strconv.Itoa(index))
 }
 
-func writeGraderEnvironment(yaml *strings.Builder, variable string, payload []byte) {
-	graderChunks(escapeGraderJSON(payload), variable, func(key, value string) {
-		yaml.WriteString("          " + key + ": '" + strings.ReplaceAll(value, "'", "''") + "'\n")
-	})
-}
-
-// Grader options travel as data to conclusion's session collection step.
-func graderEnvironment(cfg *GradersConfig) (string, error) {
-	return graderEnvironmentForJob(cfg, false)
-}
-
 func graderPayload(cfg *GradersConfig, custom bool) ([]byte, error) {
 	if err := graders.LoadErr(); err != nil {
 		return nil, err
@@ -115,16 +104,31 @@ func graderPayload(cfg *GradersConfig, custom bool) ([]byte, error) {
 	return json.Marshal(buildGraderManifest(cfg, custom))
 }
 
-func graderEnvironmentForJob(cfg *GradersConfig, custom bool) (string, error) {
+func graderManifestEnv(cfg *GradersConfig, custom bool) (scriptEnv, error) {
 	payload, err := graderPayload(cfg, custom)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var yaml strings.Builder
 	prefix := "GH_AW_GRADER_MANIFEST"
 	if custom {
 		prefix = "GH_AW_CUSTOM_GRADER_MANIFEST"
 	}
-	writeGraderEnvironment(&yaml, prefix, payload)
+	var env scriptEnv
+	graderChunks(escapeGraderJSON(payload), prefix, func(key, value string) {
+		env.add(key, value)
+	})
+	return env, nil
+}
+
+// The isolated custom graders job still consumes text.
+func customGraderEnvironment(cfg *GradersConfig) (string, error) {
+	env, err := graderManifestEnv(cfg, true)
+	if err != nil {
+		return "", err
+	}
+	var yaml strings.Builder
+	for _, entry := range env {
+		yaml.WriteString("          " + entry.key + ": '" + strings.ReplaceAll(entry.value, "'", "''") + "'\n")
+	}
 	return yaml.String(), nil
 }

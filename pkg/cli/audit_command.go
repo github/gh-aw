@@ -266,7 +266,12 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 		return errors.New("--models is not supported with job or step URLs; provide a run ID or run URL")
 	}
 	auditCommandLog.Printf("Running single-run audit: run=%d, owner=%s, repo=%s, job_id=%d", components.Number, components.Owner, components.Repo, components.JobID)
-	_, err = AuditWorkflowRun(ctx, components.Number, AuditOptions{
+	_, err = AuditWorkflowRun(ctx, components.Number, singleAuditOptions(components, opts))
+	return err
+}
+
+func singleAuditOptions(components *parser.GitHubURLComponents, opts auditCommandOptions) AuditOptions {
+	return AuditOptions{
 		Owner:            components.Owner,
 		Repo:             components.Repo,
 		Hostname:         components.Host,
@@ -274,6 +279,7 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 		Verbose:          opts.verbose,
 		Parse:            opts.parse,
 		JSONOutput:       opts.jsonOutput,
+		Attempt:          components.Attempt,
 		JobID:            components.JobID,
 		StepNumber:       components.StepNumber,
 		ArtifactSets:     opts.artifacts,
@@ -288,8 +294,7 @@ func runAuditSingle(ctx context.Context, runIDOrURL string, opts auditCommandOpt
 		Models:           opts.models,
 		Delivery:         opts.delivery,
 		Adoption:         opts.adoption,
-	})
-	return err
+	}
 }
 
 func applyAuditRepoFlag(ctx context.Context, repoFlag string, components *parser.GitHubURLComponents) error {

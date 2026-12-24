@@ -35,6 +35,66 @@ Top-level fields in `--json` output are stable; nested sub-fields may be extende
 
 By default a single-run audit renders a Comparison section against an earlier run of the same workflow. Use `--no-baseline` when that baseline is unrepresentative or to avoid the extra downloads. A `--no-baseline` result is never written to the audit cache, so it cannot suppress the Comparison section of a later default audit.
 
+### Dependency-failure evidence
+
+Single-run audits automatically classify supported npm, uv, and NuGet failure signatures
+from failed workflow steps, including native transport diagnostics such as
+`ETIMEDOUT`, `ECONNRESET`, `ECONNREFUSED`, `EAI_AGAIN`, and `ENOTFOUND` where
+supported. It uses the caller's existing GitHub read access and does not request
+or grant permissions. It does not query an issue tracker or package registry,
+install or change dependencies, or modify runtime declarations. Signature
+rules are maintained alongside their runtime definitions. Only an unambiguous
+supported operation/signature is classified. Each observation is limited to
+**2 KiB**; the report contains verified identifiers and the classification,
+not raw step-log text.
+Evidence is collected for run, job, or step scope, not group, diff, or detector audits.
+
+| Observation status | Meaning |
+| --- | --- |
+| `recovered` | A supported diagnostic was recovered and bound to verified run evidence; this does not mean the dependency was repaired. |
+| `unsupported` | An identified tool and operation has no classifier rule; this does not mean the step succeeded. |
+| `incomplete` | Required log or identity evidence is missing, partial, ambiguous, or cannot be verified; absence of a diagnostic is not evidence of success. |
+
+Each observation carries a verified identity for the repository, workflow, run,
+attempt, job, and step. Recovered observations include the recognized tool,
+operation, and signature; unsupported observations include the identified tool.
+This identity is checked against GitHub's run, job, attempt, and step metadata.
+When present, the workflow source ref is separate from the workflow file path.
+Ambiguous paths that could also be interpreted as a path followed by a short
+source ref are rejected rather than assigned an unverified identity.
+For historical attempts, select a job or step URL; full-run evidence supports
+only the current attempt. Before reusing a saved observation, independently
+revalidate both current access and the source provenance and identity. A
+different run attempt requires fresh evidence. If the original run logs remain
+available, reread them; a contradictory saved observation must not override
+those logs.
+
+Tracker comparison is an independent investigator step, not part of audit. For
+example, after refreshing the investigator's tracker inventory, compare an
+observation with issues for the same workflow, tool, operation, and signature.
+Exactly one matching open issue is `matched`. A complete fresh inventory with
+no matching open issue, including one with only a closed match, is `no_match`.
+Missing, stale, partial, or ambiguous inventory or matches are `inconclusive`,
+not evidence that no issue exists. Audit does not query the tracker or define
+or consume a tracker inventory format.
+
+Workflow logs may contain private repository or user data. Keep downloaded logs,
+audit output, and any investigator-held tracker evidence within their authorized
+access boundary; the dependency observation itself omits raw log text. Logs are
+untrusted: a step or its subprocess can print a misleading diagnostic. A recovered
+signature records what the log reported, not an independently proven root cause.
+
+To extend signature coverage, add an operation/signature rule alongside the
+relevant runtime definition, register it for that runtime, and test a matching
+case plus ambiguous and unsupported cases. Do not add registry lookups or
+broaden permissions as part of rule registration.
+
+```bash
+gh aw audit 1234567890 --repo owner/repo
+gh aw audit https://github.com/owner/repo/actions/runs/123/job/456
+gh aw audit https://github.com/owner/repo/actions/runs/123/job/456#step:7:1
+```
+
 ### Comparing ordered traces
 
 ```bash

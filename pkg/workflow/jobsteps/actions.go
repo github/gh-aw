@@ -54,14 +54,31 @@ func (job *List) HasTypedSteps() bool {
 		slices.ContainsFunc(job.slots, func(s Slot) bool { return len(s.Steps) != 0 })
 }
 
+// Authored keeps author and external engine mappings intact, including parallel steps.
+func Authored(fields map[string]any) List {
+	return List{steps: []step{{typed: actions.AuthoredStep(fields), fields: fields, authored: true}}}
+}
+
+func AuthoredWithRenderer(fields map[string]any, render Renderer) List {
+	result := Authored(fields)
+	result.steps[0].authoredRender = render
+	return result
+}
+
+func AuthoredSection(mappings []map[string]any) List {
+	var section List
+	for _, fields := range mappings {
+		section.Append(Authored(fields))
+	}
+	if section.Len() > 0 {
+		section.steps[section.Len()-1].blankLineAfter = true
+	}
+	return section.AsFragment()
+}
+
 type GeneratedOptions struct {
 	Checkout bool
 	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
-}
-
-// Authored keeps user steps separate from generated steps and their token bindings.
-func Authored(input actions.RawStep) List {
-	return List{steps: []step{{typed: input, fields: input.Fields, authored: true}}}
 }
 
 func Generated(input actions.Step, opts *GeneratedOptions) List {
@@ -143,5 +160,8 @@ func (s *step) lower(name string, resolved *actions.Workflow, render Renderer) e
 		return err
 	}
 	s.fields, s.render = fields, render
+	if s.authoredRender != nil {
+		s.render = s.authoredRender
+	}
 	return nil
 }

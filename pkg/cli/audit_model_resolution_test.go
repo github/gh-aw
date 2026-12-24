@@ -426,8 +426,10 @@ func installModelResolutionAuditFakeGH(t *testing.T, runID int64) {
 	script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
   *actions/runs/%[1]d/artifacts*) echo '[]' ;;
+  *actions/runs/%[1]d/attempts/1/jobs*) echo '{"total_count":0,"jobs":[]}' ;;
+  *"--method GET"*actions/runs/%[1]d*) echo '{"id":%[1]d,"run_attempt":1,"workflow_id":7,"path":".github/workflows/smoke-copilot-sub-agents.lock.yml","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"full_name":"github/gh-aw"}}' ;;
   *actions/runs/%[1]d*)
-    echo '{"databaseId":%[1]d,"workflowName":"Smoke Copilot Sub Agents","workflowPath":".github/workflows/smoke-copilot-sub-agents.lock.yml","status":"completed","conclusion":"failure"}' ;;
+    echo '{"databaseId":%[1]d,"attempt":1,"workflowName":"Smoke Copilot Sub Agents","workflowPath":".github/workflows/smoke-copilot-sub-agents.lock.yml","status":"completed","conclusion":"failure"}' ;;
   *actions/workflows/*/runs*) echo '[]' ;;
   "run download "*) echo 'no valid artifacts found' >&2; exit 1 ;;
   "run view "*) echo '{"jobs":[]}' ;;
@@ -446,7 +448,7 @@ func TestAuditModelAvailabilityRun39499460077EndToEnd(t *testing.T) {
 	const runID int64 = 39499460077
 	installModelResolutionAuditFakeGH(t, runID)
 	outputDir := t.TempDir()
-	runDir := writeModelResolutionReplayRun(t, filepath.Join(outputDir, fmt.Sprintf("run-%d", runID)), "39499460077", nil)
+	runDir := writeModelResolutionReplayRun(t, filepath.Join(outputDir, fmt.Sprintf("run-%d", runID), "attempt-1"), "39499460077", nil)
 
 	audit := func() AuditData {
 		t.Helper()
@@ -502,7 +504,7 @@ func TestAuditModelAvailabilityUpgradeRegeneratesOlderCachedAudit(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			outputDir := t.TempDir()
-			runDir := writeModelResolutionReplayRun(t, filepath.Join(outputDir, fmt.Sprintf("run-%d", runID)), "39499460077", nil)
+			runDir := writeModelResolutionReplayRun(t, filepath.Join(outputDir, fmt.Sprintf("run-%d", runID), "attempt-1"), "39499460077", nil)
 			audit := func() AuditData {
 				t.Helper()
 				stdout, _ := captureOutput(t, func() error {

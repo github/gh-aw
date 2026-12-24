@@ -323,15 +323,14 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 	if err != nil {
 		return nil, err
 	}
-	*steps = append(*steps, rewrite(prompt.before.String()))
-	for _, source := range prompt.actions {
-		step, err := promptAction(source, prompt.envNames, rewrite)
-		if err != nil {
-			return nil, err
-		}
+
+	prepared, err := credentialFreePromptSteps(prompt.actions, prompt.envNames, rewrite)
+	if err != nil {
+		return nil, err
+	}
+	for _, step := range prepared {
 		*slots = append(*slots, generatedAt(len(*steps), step))
 	}
-	*steps = append(*steps, rewrite(prompt.after.String()))
 
 	compilerActivationJobLog.Print("Prompt generation steps added to activation job")
 	return bindings, nil

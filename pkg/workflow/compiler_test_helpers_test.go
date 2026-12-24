@@ -4,12 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func ensureDefaultMCPGatewayConfig(data *WorkflowData) {
@@ -85,6 +86,13 @@ func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
 	return workflow.Jobs
+}
+
+func renderedJobSteps(t *testing.T, fragments []string) map[string]any {
+	t.Helper()
+	var job map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(fragments, "")), &job))
+	return job
 }
 
 func lockStep(t *testing.T, job map[string]any, field, value string) map[string]any {
@@ -397,8 +405,11 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *s
 	var mixed agentResult
 	var text strings.Builder
 	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
-	steps := testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)})
-	out.WriteString(strings.Join(steps, ""))
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
+	if err := mixed.fillSteps(&list); err != nil {
+		panic(err)
+	}
+	out.WriteString(strings.Join(testRenderedList(list), ""))
 }
 
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
@@ -524,7 +535,10 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 	for _, step := range buildUsageArtifactInputDownloadSteps(prefix, hasEvals, experimentArtifactName, pinAction) {
 		steps = append(steps, renderedSharedStep(step))
 	}
-	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
+	env := append(buildUsageDetectionEnv(hasDetection), buildUsageRuntimeInvocationEnv("agent"))
+	return append(steps, renderedSharedStep(buildUsageArtifactCollectionStep("agent")),
+		renderedSharedStep(buildUsageActivityGenerationStep(pinAction, usageActivity{daily: true, env: env})),
+		renderedSharedSteps(buildUsageArtifactUploadStepsForRun(prefix, false, pinAction)))
 }
 
 func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) []string {
@@ -560,4 +574,41 @@ func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		panic(err)
 	}
 	return result
+}
+
+func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
+	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engines.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
+	return mappings
+}
+
+func (c *compilation) processPromptImportEntries(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processPromptImportEntries(c.settings.sink(), path, data)
+}
+func (c *compilation) processOrderedPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processOrderedPromptImports(c.settings.sink(), path, data)
+}
+func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData) ([]string, []*ExpressionMapping, error) {
+	return processLegacyPromptImports(c.settings.sink(), path, data)
+}
+
+func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
+	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
+	prepared, err := credentialFreePromptSteps([]WorkflowStep{step}, nil, func(value string) string { return value })
+	if err != nil {
+		panic(err)
+	}
+	yaml.WriteString(renderedSharedSteps(prepared))
+	content := map[string]string{}
+	for key, value := range step.Env {
+		if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
+			content[key] = value
+		}
+	}
+	return mappings, content
+}
+func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowData, chunks []string, mappings []*ExpressionMapping) (assembledPrompt, []*ExpressionMapping, error) {
+	return buildMainWorkflowPromptChunks(c.settings.sink(), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), path, data.Prompt, chunks, mappings)
+}
+func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
+	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
 }
