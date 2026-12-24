@@ -613,11 +613,10 @@ func sortForecastResultsByP50(results []ForecastWorkflowResult) {
 }
 
 func applyForecastEvaluationMetrics(eval *ForecastEvaluation, forecast ForecastWorkflowResult) {
-	p50 := forecast.ProjectedAIC
+	p50 := forecastP50(forecast)
 	p10 := forecast.ProjectedAIC
 	p90 := forecast.ProjectedAIC
 	if mc := forecast.MonteCarlo; mc != nil {
-		p50 = mc.P50ProjectedAIC
 		p10 = mc.P10ProjectedAIC
 		p90 = mc.P90ProjectedAIC
 	}
