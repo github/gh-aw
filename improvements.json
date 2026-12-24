@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-23",
+  "last_updated": "2026-12-24",
   "pending_tasks": [
+    {
+      "file": ".github/workflows/smoke-cursor.md",
+      "created": "2026-12-24",
+      "status": "pending",
+      "issue": "Filed in 2026-12-24 issue (so_OO5r3sI1TWus), Task 1. Lines 65-67 ellipses, vague run-success, run-failure no next step. Recompile after edit"
+    },
+    {
+      "file": ".github/workflows/smoke-codex.md",
+      "created": "2026-12-24",
+      "status": "pending",
+      "issue": "Filed in 2026-12-24 issue (so_OO5r3sI1TWus), Task 2. Line 4 'twice daily' vs line 6 every 2 days; optional run-failure next step line 187. Supersedes the 2026-12-09 not-tasked entry. Recompile after edit"
+    },
+    {
+      "file": "docs/src/content/docs/specs/safe-update-specification.md",
+      "created": "2026-12-24",
+      "status": "pending",
+      "issue": "Not tasked. Line 294 References intro ~100-word paragraph; split into bullets"
+    },
     {
       "file": "cmd/gh-aw/main.go",
       "created": "2026-12-23",
