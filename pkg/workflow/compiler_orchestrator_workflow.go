@@ -489,7 +489,7 @@ func (c *resolver) validateWorkflowModelAliasMap(path string, setup *engineSetup
 }
 
 func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, engines engineBinding) error {
-	resolution := c.engineResolutionFor(engines)
+	pins := c.pinServicesFor(engines)
 	// Preserve legacy ParseWorkflowFile error precedence: return the first
 	// engine-setting validation failure in the same order the monolithic
 	// implementation executed these checks.
@@ -498,11 +498,11 @@ func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData
 			return validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
 		},
 		func() error { return c.validateEngineVersion(workflowData) },
-		func() error { return resolution.validateEngineDurable(workflowData) },
+		func() error { return engines.validateEngineDurable(workflowData, pins) },
 		func() error { return validatePlaywrightMode(workflowData.Tools) },
 		func() error { return validateLSPSupport(workflowData) },
 		func() error { return validateEngineHarnessScript(workflowData.Engine) },
-		func() error { return validateEngineFallbackModelsWithPins(workflowData, resolution.pins) },
+		func() error { return validateEngineFallbackModelsWithPins(workflowData, pins) },
 		func() error { return validateEngineDriver(workflowData.Engine) },
 		func() error { return validateEngineMCPSessionTimeout(workflowData.Engine) },
 		func() error { return validateEngineMCPToolTimeout(workflowData.Engine) },
