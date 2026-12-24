@@ -37,7 +37,7 @@ func prepareDetectionCheckoutStepSections(data *WorkflowData) detectionCheckoutS
 			postSteps = section.Steps
 		}
 	}
-	if !needsDetectionCheckoutState(data) {
+	if !needsDetectionCheckoutState(data.SafeOutputs) {
 		return result
 	}
 	used := map[string]bool{}

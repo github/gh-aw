@@ -410,7 +410,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
 	}
 	// Add step to checkout PR branch if the event is pull_request
-	c.generatePRReadyForReviewCheckout(yaml, data)
+	generatePRReadyForReviewCheckout(yaml, data, c.setupSource(data).ref != "", c.pinServices())
 
 	// Add Node.js setup if the engine requires it and it's not already set up in custom steps
 	engine, err := in.getAgenticEngine(ResolveEngineID(data))
@@ -515,13 +515,9 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// IMPORTANT: This must run BEFORE pre-agent-steps (below) so that APM-restored skills
 	// placed in .github/skills/ by pre-agent-steps are not clobbered by this restore.
 	hasPRCheckout := ShouldGeneratePRCheckoutStep(data)
-	if c.shouldRestoreAgentConfigFolders(data, engine) {
+	if shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(in.engineRegistry, data)
-		generateRestoreBaseGitHubFoldersStep(yaml,
-			folders,
-			files,
-			hasPRCheckout,
-		)
+		result.insert(yaml, "restore-base-folders", restoreBaseGitHubFoldersStep(folders, files, hasPRCheckout))
 		result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
 	}
 

@@ -177,7 +177,7 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 				{Ref: "develop"},
 			},
 			checkContains: []string{
-				"ref: \"develop\"",
+				"ref: develop",
 			},
 		},
 		{
@@ -231,7 +231,7 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 			},
 			checkContains: []string{
 				"name: Checkout org/a into a",
-				"filter: 'blob:limit=1073741824'",
+				"filter: blob:limit=1073741824",
 				"name: Clear partial clone markers after sparse checkout",
 			},
 			checkNotContains: []string{

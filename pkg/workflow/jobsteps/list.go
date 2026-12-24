@@ -36,6 +36,19 @@ type Slot struct {
 
 func (job *List) Len() int   { return len(job.steps) }
 func (job *List) Err() error { return job.err }
+
+// AsFragment keeps duplicate-name diagnostics on the first step of a producer
+// block, including when that block starts at offset zero in the agent job.
+func (job List) AsFragment() List {
+	if len(job.steps) > 1 {
+		job.steps = slices.Clone(job.steps)
+		for i := 1; i < len(job.steps); i++ {
+			job.steps[i].internal = true
+		}
+	}
+	return job
+}
+
 func (job *List) Reserve(slots ...Slot) {
 	start := len(job.slots)
 	job.slots = append(job.slots, slots...)

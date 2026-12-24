@@ -195,9 +195,9 @@ func TestExplicitCheckoutCredentialCondition(t *testing.T) {
 	}{
 		{"ordinary app", CheckoutConfig{GitHubApp: app, SafeOutputGitHubApp: app}, true, ""},
 		{"explicit token", CheckoutConfig{GitHubToken: "${{ secrets.CHECKOUT_TOKEN }}"}, true, "${{ (secrets.CHECKOUT_TOKEN) != '' }}"},
-		{"literal token", CheckoutConfig{GitHubToken: "fixture"}, true, `"true"`},
+		{"literal token", CheckoutConfig{GitHubToken: "fixture"}, true, "true"},
 		{"fallback token", CheckoutConfig{GitHubToken: "${{ secrets.CHECKOUT_TOKEN }}", GitHubApp: app, SafeOutputGitHubApp: app}, true, "${{ steps.checkout-safe-output-app-token-0.outputs.token == '' && steps.checkout-app-token-0.outputs.token == '' && (secrets.CHECKOUT_TOKEN) != '' }}"},
-		{"single checkout ignores safe output app", CheckoutConfig{GitHubToken: "fixture", SafeOutputGitHubApp: app}, false, `"true"`},
+		{"single checkout ignores safe output app", CheckoutConfig{GitHubToken: "fixture", SafeOutputGitHubApp: app}, false, "true"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			manager := NewCheckoutManager([]*CheckoutConfig{&tc.config})

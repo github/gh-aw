@@ -187,7 +187,7 @@ func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs
 
 func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
 	var selected []detectionCheckout
-	if needsDetectionCheckoutState(data) {
+	if needsDetectionCheckoutState(data.SafeOutputs) {
 		var err error
 		selected, err = c.testWorkspaceCheckouts(data)
 		if err != nil {
