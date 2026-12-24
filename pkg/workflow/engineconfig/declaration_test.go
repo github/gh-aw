@@ -3,9 +3,10 @@
 package engineconfig
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/model/engine"
 	"github.com/stretchr/testify/assert"
-	"testing"
 )
 
 func TestEngineArgsFieldExtraction(t *testing.T) {
