@@ -238,7 +238,7 @@ func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	}
 
 	var validation strings.Builder
-	generateCacheMemoryValidation(&validation, data)
+	validation.WriteString(renderedSharedSteps(cacheValidationSteps(data.Tools.Memory.Cache, getActionPin)))
 	validationYAML := validation.String()
 	assert.Contains(t, validationYAML, "Validate cache-memory file types and domain content")
 	assert.Contains(t, validationYAML, "VALIDATION_SCRIPT_B64:")

@@ -207,14 +207,9 @@ func TestRepoMemoryFilterStepGatesUpload(t *testing.T) {
 // FileGlob empty — i.e. it's not accidentally triggered by a nil vs. empty-slice distinction.
 func TestRepoMemoryFilterStepEmptyBothFieldsSkipsFilter(t *testing.T) {
 	var builder strings.Builder
-	stepID := generateRepoMemoryFilterFilesStep(&builder, RepoMemoryEntry{
-		ID:                "default",
-		AllowedExtensions: []string{},
-		FileGlob:          []string{},
-	}, "/tmp/gh-aw/repo-memory/default", "repo-memory", "", getActionPin)
-
-	assert.Empty(t, stepID, "No filter step id should be returned when both fields are empty slices")
-	assert.Empty(t, builder.String(), "No filter step should be emitted when both fields are empty slices")
+	testMemoryUploads(&builder, &WorkflowData{}, getActionPin).repo(&RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "default", AllowedExtensions: []string{}, FileGlob: []string{}}}})
+	assert.NotContains(t, builder.String(), repoMemoryFilterStepID("default"))
+	assert.NotContains(t, builder.String(), "memory_file_eligibility.cjs")
 }
 
 // TestRepoMemoryNoFilterStepWhenNoFilterConfigured verifies that when no
@@ -442,7 +437,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	var restore strings.Builder
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Validate repo-memory baseline (default)")
-	newJobBuilderCompiler().generateRepoMemoryBaselineValidationSteps(&restore, data)
+	restore.WriteString(renderedSharedSteps(repoMemoryBaselines(data.Tools.Memory.Repo, getActionPin)))
 	restoreYAML := restore.String()
 	assert.Less(t, strings.Index(restoreYAML, "Clone repo-memory branch (default)"), strings.Index(restoreYAML, "Validate repo-memory baseline (default)"))
 	assert.Contains(t, restoreYAML, "validateRepoMemoryBaseline(core)")

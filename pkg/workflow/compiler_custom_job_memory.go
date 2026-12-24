@@ -2,6 +2,8 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -26,7 +28,7 @@ type restoreMemoryConfig struct {
 // false (or absent) disables restore-memory entirely.
 // Returns nil if the field is absent or false, an error if the value is not a boolean,
 // and an error if true is set but no memory stores are configured in tools:.
-func extractRestoreMemoryConfig(configMap map[string]any, jobName string, data *WorkflowData) (*restoreMemoryConfig, error) {
+func extractRestoreMemoryConfig(configMap map[string]any, jobName string, stores memory.Config) (*restoreMemoryConfig, error) {
 	rawVal, hasField := configMap["restore-memory"]
 	if !hasField {
 		return nil, nil
@@ -41,10 +43,10 @@ func extractRestoreMemoryConfig(configMap map[string]any, jobName string, data *
 	}
 
 	cfg := &restoreMemoryConfig{
-		CacheMemory:   data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0,
-		DriveMemory:   data.EffectiveTools().Memory.Drive != nil && len(data.EffectiveTools().Memory.Drive.Drives) > 0,
-		RepoMemory:    data.EffectiveTools().Memory.Repo != nil && len(data.EffectiveTools().Memory.Repo.Memories) > 0,
-		CommentMemory: data.EffectiveTools().Memory.Comment != nil,
+		CacheMemory:   stores.Cache != nil && len(stores.Cache.Caches) > 0,
+		DriveMemory:   stores.Drive != nil && len(stores.Drive.Drives) > 0,
+		RepoMemory:    stores.Repo != nil && len(stores.Repo.Memories) > 0,
+		CommentMemory: stores.Comment != nil,
 	}
 
 	if !cfg.CacheMemory && !cfg.DriveMemory && !cfg.RepoMemory && !cfg.CommentMemory {
@@ -74,24 +76,21 @@ func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int,
 	}
 
 	if cfg.CacheMemory {
-		memoryLines = append(memoryLines, c.generateCacheMemoryRestoreLines(data)...)
+		tools := data.EffectiveTools()
+		*slots = append(*slots, generatedAt(start+len(setup.steps), cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, false, true)...))
 	}
 	if cfg.DriveMemory {
 		memoryLines = append(memoryLines, c.generateDriveMemoryRestoreLines(data)...)
 	}
 	if cfg.RepoMemory {
-		var mixed agentResult
-		var b strings.Builder
-		c.generateRepoMemorySteps(&mixed, appTokens, &b, data, jobName)
-		*slots = append(*slots, mixed.generatedSlots(start+len(setup.steps)+len(memoryLines))...)
-		memoryLines = append(memoryLines, b.String())
+		*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), repoMemorySteps(data.EffectiveTools().Memory.Repo, appTokens, jobName, c.federatedAppTokenPin)...))
 	}
 
 	if cfg.CommentMemory {
 		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
 			memoryLines = append(memoryLines, configLines...)
 			*slots = append(*slots, jobsteps.Slot{Before: start + len(setup.steps) + len(memoryLines), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, jobName, "comment-memory-restore-app-token")})
-			memoryLines = append(memoryLines, c.generateCommentMemoryRestoreLines(data)...)
+			*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), commentMemoryRestoreStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, "comment-memory-restore-app-token"))))
 		}
 	}
 
@@ -124,70 +123,12 @@ func splitGeneratedStepLines(raw string) []string {
 	return lines
 }
 
-// generateCacheMemoryRestoreLines produces read-only cache-memory restore steps for a
-// custom job. Unlike the agent-job path, these steps:
-//   - always use actions/cache/restore (never actions/cache, so no auto-save)
-//   - create the cache directory inline with mkdir -p (no script needed)
-//   - omit the git integrity setup step (only relevant for the write path)
-func (c *compilation) generateCacheMemoryRestoreLines(data *WorkflowData) []string {
-	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
-		return nil
-	}
-
-	var lines []string
-	lines = append(lines, "      # restore-memory: cache-memory (read-only restore)\n")
-
-	var githubConfig *GitHubToolConfig
-	if data.Tools != nil {
-		githubConfig = data.Tools.GitHub
-	}
-
-	for i, cache := range data.EffectiveTools().Memory.Cache.Caches {
-		cacheDir := cacheMemoryDirFor(cache.ID)
-		restoreStepID := fmt.Sprintf("restore_cache_memory_%d", i)
-
-		// Create the cache directory inline; no script required.
-		lines = append(lines, fmt.Sprintf("      - name: Create cache-memory directory (%s)\n", cache.ID))
-		lines = append(lines, "        run: |\n")
-		lines = append(lines, fmt.Sprintf("          mkdir -p %s\n", cacheDir))
-
-		// Compute the same integrity-aware cache key as the agent job uses.
-		cacheKey := computeIntegrityCacheKey(cache, githubConfig)
-
-		// Restore step — always read-only in custom jobs.
-		lines = append(lines, fmt.Sprintf("      - name: Restore cache-memory (%s)\n", cache.ID))
-		lines = append(lines, fmt.Sprintf("        id: %s\n", restoreStepID))
-		lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/restore")))
-		lines = append(lines, "        with:\n")
-		lines = append(lines, fmt.Sprintf("          key: %s\n", authorYAMLString(cacheKey)))
-		lines = append(lines, fmt.Sprintf("          path: %s\n", cacheDir))
-
-		lines = append(lines, splitGeneratedStepLines(cacheMemoryRestoreYAML(buildCacheRestoreKeys(cacheKey, cache.Scope)))...)
-	}
-
-	return lines
-}
-
-// generateCommentMemoryRestoreLines produces a read-only comment-memory prepare step
-// for a custom job. The step fetches the comment-memory content from GitHub and
-// materialises it as local files — the same operation performed in the agent job.
-func (c *compilation) generateCommentMemoryRestoreLines(data *WorkflowData) []string {
-	if data.EffectiveTools().Memory.Comment == nil {
-		return nil
-	}
-
-	var lines []string
-	stepID := "comment-memory-restore-app-token"
-
-	lines = append(lines, "      # restore-memory: comment-memory (read-only restore)\n")
-	lines = append(lines, "      - name: Prepare comment memory files\n")
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	lines = append(lines, "        with:\n")
-	lines = append(lines, fmt.Sprintf("          github-token: %s\n", commentMemoryGitHubToken(data, stepID)))
-	lines = append(lines, "          script: |\n")
-	lines = append(lines, "            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-	lines = append(lines, "            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	lines = append(lines, "            const { main } = require('${{ runner.temp }}/gh-aw/actions/setup_comment_memory_files.cjs');\n")
-	lines = append(lines, "            await main();\n")
-	return lines
+func commentMemoryRestoreStep(ref, token string) actions.ActionStep {
+	step := actions.ActionStep{Uses: ref}
+	step.Comment = "restore-memory: comment-memory (read-only restore)"
+	step.Name = "Prepare comment memory files"
+	step.SetWith("github-token", actions.Literal(token))
+	script := workflowyaml.GitHubScriptSetupBody(false) + "const { main } = require('${{ runner.temp }}/gh-aw/actions/setup_comment_memory_files.cjs');\nawait main();\n"
+	step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(script)))
+	return step
 }

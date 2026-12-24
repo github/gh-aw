@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -294,18 +295,26 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	}
 
 	// Add repo-memory artifact upload to save state for push job
-	generateRepoMemoryArtifactUpload(yaml, data, c.getActionPin)
+	stores := data.EffectiveTools().Memory
+	uploads := memoryUploads{
+		prefix: artifactPrefixExprForDownstreamJob(data), redaction: secretRedactionSuccessCondition(data), pin: c.getActionPin,
+		add: func(step actions.Step) { result.addGenerated(yaml, []actions.Step{step}) },
+		recovery: func(id, target, dir string) {
+			generateRecoveryEnvelopeValidationStep(yaml, id, target, data, c.getActionPin, dir)
+		},
+	}
+	uploads.repo(stores.Repo)
 
 	// Add cache-memory validation (after agent execution)
 	// This filters and validates files before they are committed, saved, or uploaded.
-	generateCacheMemoryValidation(yaml, data, c.pinServices())
+	result.addGenerated(yaml, cacheValidationSteps(stores.Cache, c.getCachedActionPin))
 
 	// Commit validated cache-memory changes to the current integrity branch.
-	generateCacheMemoryGitCommitSteps(yaml, data)
+	result.addGenerated(yaml, cacheCommitSteps(stores.Cache))
 
 	// Add cache-memory artifact upload (after agent execution)
 	// This ensures artifacts are uploaded after the agent has finished modifying the cache
-	generateCacheMemoryArtifactUpload(yaml, data, c.getActionPin)
+	uploads.cache(stores.Cache, IsDetectionJobEnabled(data.SafeOutputs))
 
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.

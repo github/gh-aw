@@ -629,7 +629,7 @@ func TestCacheMemoryGitSetupStep_AllowedExtensionsEnvVar(t *testing.T) {
 				AllowedExtensions: tt.allowedExtensions,
 			}
 			var builder strings.Builder
-			generateCacheMemoryGitSetupStep(&builder, cache, "/tmp/gh-aw/cache-memory", "none", true)
+			builder.WriteString(renderedSharedStep(cacheGitSetup(cache, "/tmp/gh-aw/cache-memory", "none", "")))
 			output := builder.String()
 
 			if tt.expectEnvVar {
@@ -765,7 +765,7 @@ func TestCacheMemoryAllowedExtensions_ValidationAndEscaping(t *testing.T) {
 			AllowedExtensions: []string{".json", ".it'"},
 		}
 		var builder strings.Builder
-		generateCacheMemoryGitSetupStep(&builder, cache, "/tmp/gh-aw/cache-memory", "none", true)
+		builder.WriteString(renderedSharedStep(cacheGitSetup(cache, "/tmp/gh-aw/cache-memory", "none", "")))
 		output := builder.String()
 		// Single quote must be doubled for safe YAML single-quoted scalar embedding
 		assert.Contains(t, output, "GH_AW_ALLOWED_EXTENSIONS: '.json:.it'''",
