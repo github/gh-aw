@@ -170,6 +170,10 @@ func addStepField(parent *yaml.Node, key string, value *yaml.Node, comment strin
 }
 
 func stepScalar(value any, env, run bool) (*yaml.Node, error) {
+	// Number inputs lower to float64, which YAML can emit as 3.2e+07 instead of 32000000.
+	if n, ok := value.(float64); ok && float64(int64(n)) == n {
+		value = int64(n)
+	}
 	var node yaml.Node
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
