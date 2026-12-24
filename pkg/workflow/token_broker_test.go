@@ -480,7 +480,7 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	require.NotNil(t, job)
 	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
 	steps = strings.Join(job.stepFragments(), "")
-	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
+	assert.Contains(t, steps, `GH_AW_DECISIONS_PROVIDER: "openai"`)
 	assert.NotContains(t, steps, tokenBrokerURLEnv)
 }
 

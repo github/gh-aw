@@ -74,7 +74,7 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 }
 
 func evalsDecisionSteps(c *jobBuilder, data *WorkflowData) []string {
-	return buildEvalsDecisionSteps(c.getCachedActionPin("actions/github-script"), c.buildEvalsDecisionData(data), "")
+	return standaloneCheckoutMints(buildEvalsJobSteps(c.references().generated, evalsEvidence{}, c.buildEvalsDecisionData(data)))
 }
 
 func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
@@ -88,7 +88,7 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 			assert.Contains(t, steps, "name: Execute BinEval Decisions")
 			assert.Contains(t, steps, "id: evals_decisions_execution")
 			assert.Contains(t, steps, `GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"`)
-			assert.Contains(t, steps, "GH_AW_DECISIONS_BASE_URL: https://api.githubcopilot.com/v1\n")
+			assert.Contains(t, steps, "GH_AW_DECISIONS_BASE_URL: \"https://api.githubcopilot.com/v1\"\n")
 			assert.Contains(t, steps, "GH_AW_DECISIONS_API_KEY: ${{ secrets.COPILOT_GITHUB_TOKEN }}")
 			assert.Contains(t, steps, "await executeMain();")
 			for _, excluded := range []string{"copilot_harness", "claude_harness", "codex_harness", "custom-command", "custom-agent", "custom.cjs", "unrelated-agent-model", "Install GitHub Copilot", "Install Claude", "Install Codex", "Install AWF", "Setup Node.js", "Download container images", "firewall", "api-proxy", "--env-all", "GH_AW_MAX_AI_CREDITS"} {
@@ -102,14 +102,10 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Questions = []evals.Question{{ID: `id'"\\;$(touch /tmp/pwned)`, Question: "line one\nline two; `echo unsafe`"}}
-	var steps []struct {
-		Env map[string]string `yaml:"env"`
-	}
 	compiler := newJobBuilderCompiler()
-	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(evalsDecisionSteps(compiler, data), "")), &steps))
-	require.Len(t, steps, 1)
+	env := renderedStepEnvByID(t, strings.Join(evalsDecisionSteps(compiler, data), ""), "evals_decisions_execution")
 	var decoded []struct{ ID, Question string }
-	require.NoError(t, json.Unmarshal([]byte(steps[0].Env["GH_AW_EVALS_QUESTIONS"]), &decoded))
+	require.NoError(t, json.Unmarshal([]byte(env["GH_AW_EVALS_QUESTIONS"]), &decoded))
 	require.Len(t, decoded, 1)
 	assert.Equal(t, data.Evals.Questions[0].ID, decoded[0].ID)
 	assert.Equal(t, data.Evals.Questions[0].Question, decoded[0].Question)
@@ -119,13 +115,13 @@ func TestEvalsDecisionsModelAndProvider(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := evalsTestData()
 	data.Model = "claude-sonnet-4.6"
-	assert.Equal(t, "copilot/gpt-6-luna-decisions", compiler.resolveEvalsExecutionModel(data))
+	assert.Equal(t, "copilot/gpt-6-luna-decisions", resolveEvalsExecutionModel(data.Evals.Model))
 	t.Setenv(compilerenv.DefaultEvalsModel, "copilot/decision-model")
-	assert.Equal(t, "copilot/decision-model", compiler.resolveEvalsExecutionModel(data))
+	assert.Equal(t, "copilot/decision-model", resolveEvalsExecutionModel(data.Evals.Model))
 	data.Evals.Model = "openai/gpt-6-luna"
 	steps := strings.Join(evalsDecisionSteps(compiler, data), "")
-	assert.Contains(t, steps, "GH_AW_DECISIONS_BASE_URL: https://api.openai.com/v1")
-	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
+	assert.Contains(t, steps, "GH_AW_DECISIONS_BASE_URL: \"https://api.openai.com/v1\"")
+	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: \"openai\"")
 	assert.Contains(t, steps, `GH_AW_EVALS_MODEL: "openai/gpt-6-luna"`)
 	assert.Contains(t, steps, "GH_AW_DECISIONS_API_KEY: ${{ secrets.CODEX_API_KEY || secrets.OPENAI_API_KEY }}")
 	assert.NotContains(t, steps, "COPILOT_GITHUB_TOKEN")
@@ -207,7 +203,7 @@ func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Model = "${{ secrets.EVAL_MODEL }}"
 	data.Evals.Questions[0].Question = "Does it use ${{ secrets.EVAL_PROMPT }}?"
-	redaction := strings.Join(buildRedactEvalsSecretsStep(newJobBuilderCompiler().references().generated, collectEvalsSecretReferences(data, data.Evals.Model)), "")
+	redaction := renderedSharedStep(buildRedactEvalsSecretsStep(newJobBuilderCompiler().references().generated, collectEvalsSecretReferences(data.Evals, data.Evals.Model)))
 	assert.Contains(t, redaction, "SECRET_EVAL_MODEL: ${{ secrets.EVAL_MODEL }}")
 	assert.Contains(t, redaction, "SECRET_EVAL_PROMPT: ${{ secrets.EVAL_PROMPT }}")
 }
@@ -254,7 +250,7 @@ func TestEvalsDecisionsCompiledJob(t *testing.T) {
 }
 
 func TestDailyAICEvalsAccountingTransport(t *testing.T) {
-	steps := strings.Join(buildUploadEvalsArtifactStep(newJobBuilderCompiler().references().generated, ""), "")
+	steps := renderedSharedSteps(buildUploadEvalsArtifactStep(newJobBuilderCompiler().references().generated, ""))
 	for _, expected := range []string{
 		"name: Parse evals token usage", "if: always()", "/tmp/gh-aw/evals_token_usage.jsonl",
 		evalsExecutionEvidencePath, evalsResultsPath, evalsStatusPath,

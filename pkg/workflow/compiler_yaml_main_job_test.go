@@ -1667,9 +1667,6 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
 	t.Helper()
 	fragments := []string{text}
-	if built.routingEnd > built.routingStart {
-		fragments = []string{text[:built.routingStart], text[built.routingStart:]}
-	}
 	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
 	require.NoError(t, built.fillSteps(&mixed))
 	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
