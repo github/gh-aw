@@ -790,10 +790,11 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateClaudeAzureOIDC(workflowData, "engine"); err != nil {
 		return err
 	}
+	var detectionData *EngineRun
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := engines.getThreatDetectionEngineID(workflowData)
-		detectionData := c.detectorAuthSettings(workflowData, engineID)
+		detectionData = c.detectorAuthSettings(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
@@ -813,7 +814,10 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateOpenAIWIFEngineAuthAtPath(workflowData, "engine"); err != nil {
 		return err
 	}
-	return c.validateThreatDetectionOpenAIWIFEngineAuth(engines, workflowData)
+	if detectionData != nil {
+		return validateOpenAIWIFEngineAuthAtPath(detectionData, "safe-outputs.threat-detection.engine")
+	}
+	return nil
 }
 
 func validateDatabricksOIDC(input engineInput) error {
@@ -944,19 +948,6 @@ func validateTargetAuthSchemes(data *WorkflowData) error {
 				return err
 			}
 		}
-	}
-	return nil
-}
-
-func (c *compilation) validateThreatDetectionOpenAIWIFEngineAuth(engines engineBinding, workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.SafeOutputs == nil || workflowData.SafeOutputs.ThreatDetection == nil ||
-		workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
-		return nil
-	}
-	engineID := engines.getThreatDetectionEngineID(workflowData)
-	detectionData := c.detectorAuthSettings(workflowData, engineID)
-	if err := validateOpenAIWIFEngineAuthAtPath(detectionData, "safe-outputs.threat-detection.engine"); err != nil {
-		return err
 	}
 	return nil
 }
