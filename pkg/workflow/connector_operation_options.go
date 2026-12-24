@@ -193,7 +193,7 @@ func connectorStagedValue(value any) *TemplatableBool {
 	return &staged
 }
 
-func (c *operation) connectorCredentialMintCondition(global *TemplatableBool, config *WorkflowConnector, secret string) (string, bool) {
+func (c *buildSettings) connectorCredentialMintCondition(global *TemplatableBool, config *WorkflowConnector, secret string) (string, bool) {
 	live, enabled, err := connectorCredentialLiveCondition(config, secret, global, c.dryRun || c.trialMode || c.forceStaged)
 	if err != nil || !enabled {
 		// Expansion has already validated this same frozen snapshot; fail closed

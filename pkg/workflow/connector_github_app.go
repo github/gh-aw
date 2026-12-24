@@ -133,10 +133,13 @@ type connectorJobRoutes struct {
 type connectorRoutes map[string]connectorJobRoutes
 
 func (c *compilation) bindConnectorRoutes(configs map[string]*WorkflowConnector, outputs *SafeOutputsConfig) connectorRoutes {
-	return connectorRoutes{"agent": c.selectConnectorRoutes(configs, nil, "agent"), "safe-output": c.selectConnectorRoutes(configs, outputs, "safe-output")}
+	return connectorRoutes{
+		"agent":       c.settings.selectConnectorRoutes(configs, nil, "agent"),
+		"safe-output": c.settings.selectConnectorRoutes(configs, outputs, "safe-output"),
+	}
 }
 
-func (c *compilation) selectConnectorRoutes(configs map[string]*WorkflowConnector, outputs *SafeOutputsConfig, phase string) connectorJobRoutes {
+func (c *buildSettings) selectConnectorRoutes(configs map[string]*WorkflowConnector, outputs *SafeOutputsConfig, phase string) connectorJobRoutes {
 	var routes connectorJobRoutes
 	for _, alias := range sliceutil.SortedKeys(configs) {
 		config := configs[alias]
@@ -158,7 +161,7 @@ func (c *compilation) selectConnectorRoutes(configs map[string]*WorkflowConnecto
 				if outputs == nil {
 					return
 				}
-				staged, enabled := c.settings.connectorCredentialMintCondition(outputs.Staged, config, secret)
+				staged, enabled := c.connectorCredentialMintCondition(outputs.Staged, config, secret)
 				if !enabled {
 					return
 				}
