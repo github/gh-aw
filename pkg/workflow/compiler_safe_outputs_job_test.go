@@ -798,7 +798,7 @@ func TestAddHandlerManagerOutputs(t *testing.T) {
 	outputs := make(map[string]string)
 
 	addHandlerManagerOutputs(data, outputs)
-	addNamedSafeOutputHandlerOutputs(data, outputs)
+	addNamedSafeOutputHandlerOutputs(data.SafeOutputs, outputs)
 
 	assert.Equal(t, "${{ steps.process_safe_outputs.outputs.processed_count }}", outputs["process_safe_outputs_processed_count"])
 	assert.Equal(t, "${{ steps.process_safe_outputs.outputs.items_applied }}", outputs["process_safe_outputs_items_applied"])
@@ -846,7 +846,7 @@ func TestActivationCommentCallersExportLinks(t *testing.T) {
 			config, ok := callerConfigs[name]
 			require.True(t, ok, "new activation-comment caller: add its standalone safe-output configuration here and update exportsActivationCommentLinks")
 			outputs := make(map[string]string)
-			addNamedSafeOutputHandlerOutputs(&WorkflowData{SafeOutputs: config}, outputs)
+			addNamedSafeOutputHandlerOutputs(config, outputs)
 			assert.Equal(t, "${{ steps.process_safe_outputs.outputs.activation_comment_links }}", outputs["activation_comment_links"],
 				"activation-comment callers must export links for the conclusion job")
 		})
