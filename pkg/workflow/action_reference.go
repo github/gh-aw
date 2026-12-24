@@ -104,7 +104,7 @@ func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
 }
 
 func (c *compilation) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {
-	remoteRef := c.settings.buildSettings.convertToRemoteActionRef(localActionPath, getActionTagFromFeatures(data))
+	remoteRef := c.settings.convertToRemoteActionRef(localActionPath, getActionTagFromFeatures(data))
 	if remoteRef == "" {
 		actionRefLog.Printf("WARNING: Could not resolve remote reference for %s", localActionPath)
 		return ""
