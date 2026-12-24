@@ -70,7 +70,27 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
-	return e.prepared(main).actions()
+	steps := e.prepared(main)
+	if e.header.Name == "" || len(e.header.Env) != 0 {
+		return steps.actions()
+	}
+	// Public engine consumers still expect the original command and env layout.
+	launch := steps[len(steps)-1].typed.(actions.RunStep)
+	fields, err := actions.LowerStep(launch, "", &actions.Workflow{})
+	if err != nil {
+		panic("invalid engine launch: " + err.Error())
+	}
+	delete(fields, "run")
+	delete(fields, "env")
+	header, err := actions.RenderStep(launch, fields)
+	if err != nil {
+		panic("cannot render engine launch: " + err.Error())
+	}
+	env := make(map[string]string, len(launch.Env))
+	for key, value := range launch.Env {
+		env[key] = string(value.(actions.Literal))
+	}
+	return append(e.setup.actions(), FormatStepWithCommandAndEnv(strings.Split(strings.TrimSuffix(header, "\n"), "\n"), strings.TrimSuffix(launch.Run, "\n"), env))
 }
 
 func (e engineExecution) prepared(main *mainLaunch) installation {

@@ -29,9 +29,10 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
-	output := yaml.String()
+	output := renderAgentSteps(t, mixed, yaml.String())
 
 	assert.NotContains(t, output, "Generate Safe Outputs MCP Server Config",
 		"Safe outputs should not have a dedicated HTTP server config step")
@@ -122,9 +123,10 @@ func TestMCPGatewayAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
-	output := yaml.String()
+	output := renderAgentSteps(t, mixed, yaml.String())
 
 	// Find the MCP gateway agent ID generation
 	keyGenIdx := strings.Index(output, "MCP_GATEWAY_AGENT_ID=$(openssl rand -base64 45")
@@ -180,9 +182,10 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
-	output := yaml.String()
+	output := renderAgentSteps(t, mixed, yaml.String())
 
 	// Verify no empty agent ID declarations before assignment
 	assert.NotContains(t, output, "API_KEY=\"\"\n          API_KEY=$(openssl",

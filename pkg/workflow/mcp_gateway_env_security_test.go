@@ -101,7 +101,7 @@ func TestMCPGatewayCustomEnvPreservesGitHubExpressionAsData(t *testing.T) {
 		"API_TOKEN": "${{ inputs.api_token }}",
 	})
 
-	assert.Contains(t, yaml.String(), `GH_AW_MCP_GATEWAY_ENV_0: "${{ inputs.api_token }}"`)
+	assert.Contains(t, yaml.String(), `GH_AW_MCP_GATEWAY_ENV_0: ${{ inputs.api_token }}`)
 	assert.NotContains(t, yaml.String(), "API_TOKEN:")
 }
 

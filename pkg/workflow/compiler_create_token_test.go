@@ -10,9 +10,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
@@ -428,6 +428,7 @@ func TestCreateTokenGatewayKeepsExplicitCredentials(t *testing.T) {
 		step := actions.RunStep{Run: "true"}
 		setGatewayEnv(&step, env, nil, nil, nil, "")
 		job.steps.Append(gatewayStep(step, workflowEngineSettings(data)))
+		job.steps = job.loweredTestSteps()
 		jobs := NewJobManager()
 		require.NoError(t, jobs.AddJob(job))
 		require.NoError(t, jobs.wireCreateTokenJobs(data))

@@ -1663,14 +1663,3 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	assert.Less(t, repoMemoryPos, customStepPos,
 		"repo-memory restore steps must appear before custom steps")
 }
-
-func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
-	t.Helper()
-	fragments := []string{text}
-	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
-	require.NoError(t, built.fillSteps(&mixed))
-	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
-	var out strings.Builder
-	require.NoError(t, mixed.WriteYAML(&out))
-	return out.String()
-}

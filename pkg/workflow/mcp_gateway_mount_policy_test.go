@@ -62,7 +62,7 @@ func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
 	env, script, ok := strings.Cut(output.String(), "        run: |\n")
 	require.True(t, ok)
-	require.Contains(t, env, `: "${{ github.workspace }}"`)
+	require.Contains(t, env, `: ${{ github.workspace }}`)
 	require.NotContains(t, script, "${{")
 	require.Equal(t, mount, data.Sandbox.MCP.Mounts[0])
 	_, continuation, ok := strings.Cut(script, ` -v '"${GH_AW_`)

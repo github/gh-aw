@@ -20,10 +20,11 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 	}
 	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
-	inputs, err := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
+	mixed := new(agentResult)
+	inputs, err := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
 	require.NoError(t, err)
 	require.Nil(t, inputs)
-	output := yaml.String()
+	output := renderAgentSteps(t, mixed, yaml.String())
 	const export = `export GH_AW_TARGET_REPO_SLUG="${GH_AW_TARGET_REPO_SLUG:-}"`
 	require.Contains(t, output, export)
 	assert.Contains(t, output, `"GH_AW_TARGET_REPO_SLUG": "\${GH_AW_TARGET_REPO_SLUG}"`)
