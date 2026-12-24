@@ -281,5 +281,5 @@ func (c *compilation) generateCustomSecretMaskingStep(order *StepOrderTracker, s
 		step = sanitized
 	}
 
-	return jobsteps.Authored(step)
+	return authoredStep(step)
 }

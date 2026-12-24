@@ -58,12 +58,7 @@ func TestGenerateCustomSecretMaskingStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := newJobBuilderCompiler()
 			c.stepOrderTracker = NewStepOrderTracker()
-			var yaml strings.Builder
-
-			
-			yaml.WriteString(strings.Join(testRenderedList(c.generateCustomSecretMaskingStep(c.stepOrderTracker, tt.step)), ""))
-
-			result := yaml.String()
+			result := strings.Join(testRenderedList(c.generateCustomSecretMaskingStep(c.stepOrderTracker, tt.step)), "")
 
 			for _, expected := range tt.expectedContains {
 				if !strings.Contains(result, expected) {

@@ -690,7 +690,13 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
 	if !strings.Contains(got, `GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/agent-stdio.log`) {
 		t.Fatalf("Native helper output path was not mapped to runner temp:\n%s", got)
 	}
-	if !strings.Contains(got, `GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]'`) {
+	var doc struct {
+		Steps []struct{ Env map[string]string }
+	}
+	if err := yaml.Unmarshal([]byte(got), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Steps) != 3 || doc.Steps[1].Env["GH_AW_RECOVERY_ADDITIONAL_ROOTS"] != `["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]` {
 		t.Fatalf("Recovery artifact paths were not kept on the Windows host:\n%s", got)
 	}
 	if !strings.Contains(got, `GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions`) {
