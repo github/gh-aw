@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
@@ -580,10 +579,9 @@ func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData
 
 func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
 	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
-	action := actions.GitHubScript(step.Uses, step.With["script"].(string))
-	action.Name, action.ID = step.Name, actions.StepID(step.ID)
-	for _, key := range sliceutil.SortedKeys(step.Env) {
-		action.SetEnv(key, actions.Literal(step.Env[key]))
+	action, err := credentialFreePromptStep(step, nil, func(value string) string { return value })
+	if err != nil {
+		panic(err)
 	}
 	yaml.WriteString(renderedSharedStep(action))
 	content := map[string]string{}

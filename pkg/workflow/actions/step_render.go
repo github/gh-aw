@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
@@ -114,16 +115,59 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 	text := out.String()
 	// yaml.v3 escapes supplementary Unicode and uses YAML-specific control
 	// escapes. Match the formatter without touching comments or block scripts.
-	if strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
+	if strings.Contains(text, "|2") || strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
 		var doc yaml.Node
 		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
 			return "", fmt.Errorf("reading generated step quotes: %w", err)
 		}
 		lines := strings.Split(text, "\n")
 		quoteStepValues(lines, &doc)
+		if len(opts.blockEnv) > 0 {
+			formatBlockEnv(lines, doc.Content[0].Content[0], opts.blockEnv)
+		}
 		text = strings.Join(lines, "\n")
 	}
 	return indentStep(text), nil
+}
+
+// Match the existing literal layout where yaml.v3 emits an explicit indent
+// indicator or escapes supplementary Unicode instead of writing a block.
+func formatBlockEnv(lines []string, step *yaml.Node, blocks map[string]bool) {
+	for i := 0; i < len(step.Content); i += 2 {
+		if step.Content[i].Value != "env" {
+			continue
+		}
+		env := step.Content[i+1]
+		for j := 0; j < len(env.Content); j += 2 {
+			key, value := env.Content[j], env.Content[j+1]
+			if !blocks[key.Value] || !strings.Contains(value.Value, "\n") {
+				continue
+			}
+			first := strings.TrimLeft(value.Value, "\n")
+			if first == "" || first[0] == ' ' || first[0] == '\t' {
+				continue
+			}
+			line := value.Line - 1
+			if value.Style == yaml.LiteralStyle && strings.HasPrefix(value.Value, "\n") {
+				lines[line] = strings.Replace(lines[line], "|2", "|", 1)
+				lines[line+strings.Count(strings.TrimSuffix(value.Value, "\n"), "\n")+1] += "\n"
+			} else if value.Style == yaml.DoubleQuotedStyle && strings.IndexFunc(value.Value, func(r rune) bool { return r > 0xffff }) >= 0 &&
+				strings.IndexFunc(value.Value, func(r rune) bool { return r != '\n' && !unicode.IsPrint(r) }) < 0 && !strings.HasSuffix(value.Value, "\n\n") {
+				header := "|-"
+				if strings.HasSuffix(value.Value, "\n") {
+					header = "|"
+				}
+				padding := strings.Repeat(" ", key.Column+1)
+				body := strings.Split(strings.TrimSuffix(value.Value, "\n"), "\n")
+				for k, part := range body {
+					if part != "" {
+						body[k] = padding + part
+					}
+				}
+				lines[line] = string([]rune(lines[line])[:value.Column-1]) + header + "\n" + strings.Join(body, "\n")
+			}
+		}
+	}
 }
 
 func quoteStepValues(lines []string, node *yaml.Node) {
@@ -184,12 +228,6 @@ func stepScalar(value any, env, run bool) (*yaml.Node, error) {
 		return &node, nil
 	}
 	if text, ok := value.(string); ok && (!strings.Contains(text, "\n") || env) {
-		if strings.HasPrefix(text, "\n") {
-			first := strings.TrimLeft(text, "\n")
-			if first != "" && !strings.HasPrefix(first, " ") && !strings.HasPrefix(first, "\t") {
-				return &node, nil
-			}
-		}
 		// An internal "- " (such as the shell's -- separator) cannot start a YAML sequence.
 		check := text
 		if run && !strings.HasPrefix(text, "- ") {

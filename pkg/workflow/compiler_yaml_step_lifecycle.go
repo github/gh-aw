@@ -86,6 +86,7 @@ func (result *agentResult) writeAgentSection(out *strings.Builder, data *Workflo
 		}
 		if section.Len() > 0 {
 			result.insertList(out, name, section.AsFragment())
+			out.WriteString("\n")
 		}
 		return nil
 	}

@@ -115,10 +115,9 @@ func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
 	require.Equal(t, "   Continuation text\n145. Step 145: do the thing\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0001"])
 	require.Equal(t, "\tTabbed # not a comment\r\n\"quoted\" 'text' \\ backslash\n\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0004"])
 
-	var output strings.Builder
-	require.NoError(t, writeCredentialFreePromptSteps(&output, generated.String(), nil, sourceContent))
+	require.NoError(t, validatePromptContentRoundTrip([]byte(generated.String()), 1, sourceContent))
 	var actual []WorkflowStep
-	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &actual))
+	require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &actual))
 	promptValues := 0
 	for _, step := range actual {
 		for key, value := range step.Env {
