@@ -78,7 +78,8 @@ type StepOptions struct {
 }
 
 // WithAuthorText marks a generated step that embeds an author's command or file.
-// This does not exempt the finished script from expression safety checks.
+// The compiler still checks the finished workflow in validateTemplateInjection,
+// including validateRunScriptExpressions. LowerStep alone does not check author text.
 func WithAuthorText(step RunStep) RunStep {
 	step.authorText = true
 	return step
