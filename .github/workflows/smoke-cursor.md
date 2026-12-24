@@ -62,9 +62,9 @@ safe-outputs:
     allowed: [smoke-cursor]
   messages:
     footer: "> 🖱️ *[{workflow_name}]({run_url}) — Powered by Cursor*{ai_credits_suffix}{history_link}"
-    run-started: "🖱️ Cursor initializing... [{workflow_name}]({run_url}) begins on this {event_type}..."
-    run-success: "🚀 [{workflow_name}]({run_url}) Cursor delivered."
-    run-failure: "⚠️ [{workflow_name}]({run_url}) {status}. Cursor encountered unexpected challenges..."
+    run-started: "🖱️ [{workflow_name}]({run_url}) started on this {event_type}."
+    run-success: "🚀 [{workflow_name}]({run_url}) completed. See the smoke test issue for per-check results."
+    run-failure: "⚠️ [{workflow_name}]({run_url}) {status}. Review the run logs for the failing check."
 timeout-minutes: 10
 sandbox:
   agent:
