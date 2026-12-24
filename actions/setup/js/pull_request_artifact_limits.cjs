@@ -13,7 +13,7 @@ const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 
 /** @param {Record<string, any>} config */
 function artifactLimits(config) {
-  const { max_size: size = MAX_CONTENT_BYTES, max_attachments: count = MAX_ATTACHMENTS, max_attachments_size: bytes = MAX_ATTACHMENT_BYTES, allowed_extensions: extensions } = config;
+  const { max_size: size = MAX_CONTENT_BYTES, max_attachments: count = MAX_ATTACHMENTS, max_attachments_size: bytes = MAX_CONTENT_BYTES, allowed_extensions: extensions } = config;
   if (!Number.isSafeInteger(size) || size < 1 || size > MAX_CONTENT_BYTES || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > MAX_ATTACHMENT_BYTES || !Number.isSafeInteger(count) || count < 0 || count > MAX_ATTACHMENTS)
     throw new Error(`${ERR_VALIDATION}: invalid PR artifact size or attachment limits`);
   if (extensions !== undefined && (!Array.isArray(extensions) || !extensions.length || extensions.some(ext => typeof ext !== "string" || !/^\.[a-z0-9][a-z0-9_-]{0,126}$/.test(ext))))

@@ -16,7 +16,7 @@ describe("PR artifact MCP inputs", () => {
   let root;
   let restore;
   const local = name => path.join(root, name);
-  const resolve = args => resolvePullRequestArtifactFiles(args, root);
+  const resolve = (args, policy) => resolvePullRequestArtifactFiles(args, root, policy);
 
   beforeEach(() => {
     root = path.resolve(`.pr-artifact-${randomUUID()}`);
@@ -119,10 +119,11 @@ describe("PR artifact MCP inputs", () => {
     const bytes = Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]);
     fs.writeFileSync(local("large.png"), bytes);
     const input = { content: "![large](large.png)", attachments: ["large.png"] };
-    const result = resolve(input);
+    const result = resolve(input, { max_attachments_size: 512 * 1024 });
     expect(Buffer.from(result.attachments[0].data, "base64")).toEqual(bytes);
-    fs.appendFileSync(local("large.png"), Buffer.alloc(1));
     expect(() => resolve(input)).toThrow();
+    fs.appendFileSync(local("large.png"), Buffer.alloc(1));
+    expect(() => resolve(input, { max_attachments_size: 512 * 1024 })).toThrow();
   });
 
   it("rejects ambiguous, ill-formed, and oversized bodies", () => {
@@ -150,7 +151,7 @@ describe("PR artifact MCP inputs", () => {
     for (const attachments of [["a.png", "b.png"], ["bad.png"], ["a.png", "a.png"], ["a.png", "b.png", "c.png", "d.png"], ["../a.png"], [{ name: "a.png", data: "forged" }]]) {
       expect(() => resolve({ content: "report", attachments })).toThrow();
     }
-    expect(resolve({ content: "a".repeat(32768), attachments: ["b.png"] }).attachments).toHaveLength(1);
+    expect(resolve({ content: "a".repeat(32768), attachments: ["b.png"] }, { max_attachments_size: 512 * 1024 }).attachments).toHaveLength(1);
   });
 
   it("rejects missing wildcard targets and forbidden default types before consuming quota", () => {

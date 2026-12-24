@@ -237,9 +237,11 @@ describe("PR artifacts", () => {
     chunk.write("tEXt", 4);
     chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
     const large = Buffer.concat([original.subarray(0, 33), chunk, original.subarray(33)]);
+    expect(await (await main())({ ...visual, attachments: [{ name: "after.png", data: large.toString("base64") }] })).toMatchObject({ success: false });
+    expect(request).not.toHaveBeenCalled();
     const url = "https://github.com/user-attachments/assets/abcdef-1234";
     request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });
-    const result = await (await main())({ ...visual, attachments: [{ name: "after.png", data: large.toString("base64") }] });
+    const result = await (await main({ max_attachments_size: 512 * 1024 }))({ ...visual, attachments: [{ name: "after.png", data: large.toString("base64") }] });
     expect(result).toMatchObject({ success: true });
     expect(request.mock.calls[1][1].data).toEqual(original);
     expect(request.mock.calls[2][1].body).toBe(`![After](${url})`);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { prepareAssessment } from "./threat_assessment.cjs";
 import { snapshot, filename, fingerprint } from "./stage_npm_metadata.cjs";
 import { analyzeScaffolding } from "./threat_scaffolding.cjs";
@@ -213,16 +214,17 @@ describe("assessment preparation", () => {
     const result = prepare();
     expect(result.eligibility).toEqual({ prompt_injection: true, secret_leak: true, malicious_patch: false });
     expect(result.prompt).toContain("create_pull_request_artifact");
-    expect(result.prompt).toContain("`attachments`");
-    expect(result.prompt).not.toContain("Untrusted report text");
-    expect(JSON.parse(fs.readFileSync(evidence(result).AGENT_OUTPUT_FILE, "utf8")).items).toEqual(items);
+    expect(result.prompt).toContain("attachment names");
+    expect(result.prompt).toContain("Untrusted report text");
+    expect(evidence(result).AGENT_OUTPUT.items[0].attachments[0]).toMatchObject({ name: "after.png", data: { bytes: 8, sha256: expect.any(String) } });
+    expect(evidence(result).AGENT_OUTPUT.items[1]).toEqual(items[1]);
   });
 
   it("blocks the complete PR artifact batch if the last report exceeds the evidence budget", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
-    const report = { type: "create_pull_request_artifact", name: "Tests", content: "a".repeat(1024 * 1024) };
-    write("agent_output.json", JSON.stringify({ items: [report] }));
+    const report = { type: "create_pull_request_artifact", name: "Tests", content: "a".repeat(64 * 1024) };
+    write("agent_output.json", JSON.stringify({ items: [{ type: "create_pull_request_artifact", name: "First", content: "ok" }, report] }));
     expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
@@ -234,14 +236,34 @@ describe("assessment preparation", () => {
     expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
-  it("prepares complete 512 KiB image evidence for detection", () => {
+  it("prepares bounded text and image digests for standalone and inline artifacts", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
-    const image = Buffer.alloc(512 * 1024).toString("base64");
-    const items = [{ type: "create_pull_request_artifact", name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: image }] }];
+    const image = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(512 * 1024 - 8)]).toString("base64");
+    const visual = { name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: image }] };
+    const items = [
+      { type: "create_pull_request_artifact", ...visual },
+      { type: "create_pull_request", artifacts: [{ name: "Inline", content: "hello", attachments: [{ name: "small.png", data: "iVBORw0KGgo=" }] }] },
+    ];
     write("agent_output.json", JSON.stringify({ items }));
     const result = prepare();
-    expect(JSON.parse(fs.readFileSync(evidence(result).AGENT_OUTPUT_FILE, "utf8")).items).toEqual(items);
+    const projected = evidence(result).AGENT_OUTPUT.items;
+    expect(projected[0]).toMatchObject({ name: "Visual", content: visual.content, attachments: [{ name: "after.png", data: { bytes: 512 * 1024, sha256: createHash("sha256").update(Buffer.from(image, "base64")).digest("hex") } }] });
+    expect(projected[1].artifacts[0].attachments[0].data).toEqual({ bytes: 8, sha256: expect.any(String) });
+    expect(result.prompt).not.toContain(image);
+    expect(result.prompt).toContain("image bytes and pixels are not examined");
     expect(result.prompt).toContain("do not submit a clean verdict");
+  });
+
+  it("does not hide oversized unrecognized attachment data or escaped text", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    for (const item of [
+      { type: "create_pull_request_artifact", attachments: [{ name: "image.png", data: Buffer.alloc(60 * 1024).toString("base64") }] },
+      { type: "create_pull_request_artifact", content: "<".repeat(12 * 1024) },
+      { type: "add_comment", attachments: [{ data: Buffer.alloc(60 * 1024).toString("base64") }] },
+    ]) {
+      write("agent_output.json", JSON.stringify({ items: [item] }));
+      expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
+    }
   });
 
   it("clips warnings by code point and neutralizes both workflow-command syntaxes in annotations", () => {
