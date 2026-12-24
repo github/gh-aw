@@ -9,7 +9,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/model/engine"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 type DurableConfig = engine.DurableConfig
@@ -20,6 +22,23 @@ type DurableExecutionPlan struct {
 	Files             []string
 	InstallationSteps []GitHubActionStep
 	ExecutionSteps    []GitHubActionStep
+
+	installation installation
+	setup        []actions.Step
+	capture      []actions.Step
+}
+
+func (plan *DurableExecutionPlan) prepareLaunch(launch engineExecution, main *mainLaunch) {
+	if main != nil {
+		plan.setup, plan.ExecutionSteps = launch.prepared(main)
+		return
+	}
+	// Only the public engine API requires complete line-oriented steps.
+	plan.InstallationSteps = plan.installation.actions()
+	plan.ExecutionSteps = launch.steps(nil)
+	for _, step := range plan.capture {
+		plan.ExecutionSteps = append(plan.ExecutionSteps, workflowyaml.EngineStep(step))
+	}
 }
 
 func durableWorkflowID(input engineInput) string {
@@ -68,7 +87,7 @@ func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins act
 	if err != nil {
 		return nil, err
 	}
-	if plan == nil || len(plan.ExecutionSteps) == 0 {
+	if plan == nil || len(plan.ExecutionSteps)+len(plan.setup) == 0 {
 		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
 	if err := validateDurableFiles(plan.Files); err != nil {

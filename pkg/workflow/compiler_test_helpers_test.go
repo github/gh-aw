@@ -373,6 +373,14 @@ func testRenderedList(list jobsteps.List) []string {
 	}
 	return (&Job{steps: list}).stepFragments()
 }
+func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
+	var mixed agentResult
+	var text strings.Builder
+	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
+	steps := testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)})
+	out.WriteString(strings.Join(steps, ""))
+}
+
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
 	var mixed agentResult
 	lines := c.installDetectorEngine(&mixed, engines, data, id)

@@ -202,14 +202,13 @@ func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, data engineIn
 		version = getDefaultGhAWRuntimeVersion(build.version)
 	}
 	step, err := generateGhAwSetupStep(ghAwSetupStepConfig{
-		actionMode:           actionModeForRuntimeSetup(build.release),
-		ifCondition:          req.IfCondition,
-		cliVersion:           version,
-		actionRepo:           req.Runtime.ActionRepo,
-		fallbackActionRefTag: version,
-		workflowData:         data,
-		withFields:           mergeRuntimeWithFields(req),
-		actionPins:           pins,
+		actionMode:  actionModeForRuntimeSetup(build.release),
+		ifCondition: req.IfCondition,
+		cliVersion:  version,
+		actionRepo:  req.Runtime.ActionRepo,
+		pinContext:  pins.pinContext(data),
+		withFields:  mergeRuntimeWithFields(req),
+		actionPins:  pins.actionReferences,
 	})
 	if err != nil {
 		runtimeStepGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", req.Runtime.ActionRepo, version, err)

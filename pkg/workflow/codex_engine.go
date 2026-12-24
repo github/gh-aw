@@ -133,15 +133,19 @@ func (e *CodexEngine) GetSupportedEnvVarKeys() []string {
 // GetSecretValidationStep returns the secret validation step for the Codex engine.
 // Returns an empty step if custom command is specified.
 func (e *CodexEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
-	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
+	return BuildEngineSecretValidationStep(workflowData, e.secretValidationConfig(workflowEngineSettings(workflowData)))
+}
+
+func (e *CodexEngine) secretValidationConfig(run *EngineRun) EngineSecretValidationConfig {
+	provider := e.ResolveLLMProvider(run)
+	if codexSkipsStaticSecret(provider, run) {
+		return EngineSecretValidationConfig{}
+	}
+	return EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "Codex",
 		DocsURL:     llmProviderDocsURL(provider),
-		Skip: func(workflowData *WorkflowData) bool {
-			return codexSkipsStaticSecret(provider, workflowData)
-		},
-	})
+	}
 }
 
 func codexSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
@@ -200,18 +204,15 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		npmSteps = append(npmSteps, generateCodexMicroVMCLIInstallStep(workflowData))
 	}
 
-	steps := npmInstallation(npmSteps, true)
-	steps = appendAWFInstallationSteps(steps, workflowData, false)
-
-	return steps
+	return appendAWFInstallationSteps(npmSteps, workflowData, false)
 }
 
-func generateCodexMicroVMCLIInstallStep(workflowData *EngineRun) GitHubActionStep {
+func generateCodexMicroVMCLIInstallStep(workflowData *EngineRun) installStep {
 	version := string(constants.DefaultCodexVersion)
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
 		version = workflowData.EngineConfig().Version
 	}
-	return GenerateMicroVMNpmCLIInstallStep(
+	return microVMNpmCLIInstallStep(
 		codexNpmPackageName,
 		version,
 		"Install Codex CLI in microVM path",
@@ -231,22 +232,26 @@ func codexPluginMarketplaceName(index int) string {
 
 // GetPluginInstallationSteps checks out plugins before pre-agent steps.
 func (e *CodexEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
 }
 
-func (e *CodexEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *CodexEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{DeferRecording: true}, pins)
 }
 
 // GetPostConfigPluginInstallationSteps registers plugins in the execution home without
 // allowing subsequent configuration generation to overwrite their marketplace state.
 func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.postConfigPluginInstallation(engineSettings(workflowData)).actions()
+}
+
+func (e *CodexEngine) postConfigPluginInstallation(workflowData *EngineRun) installation {
 	if workflowData == nil {
 		return nil
 	}
 	commandName := e.codexCommandName(workflowData)
-	var steps []GitHubActionStep
-	for index, ref := range workflowData.Plugins.References {
+	var steps installation
+	for index, ref := range workflowData.Plugins().References {
 		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
 			continue
@@ -267,8 +272,7 @@ func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *Workflo
 			fmt.Sprintf(`%s plugin add "$PLUGIN_NAME@%s"`, commandName, marketplaceName),
 			pluginInstallationRecordCommand(parsed, repository, pluginCheckoutSubpath(parsed, index)),
 		}, "\n")
-		installStep := []string{"      - name: Install agent plugin " + parsed.repoPath}
-		steps = append(steps, FormatStepWithCommandAndEnv(installStep, installCommand, map[string]string{"CODEX_HOME": codexHome(workflowData)}))
+		steps = append(steps, newPluginInstallCommandSteps(parsed, installCommand, codexHome(workflowData)))
 	}
 	return steps
 }
@@ -319,7 +323,7 @@ func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, 
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
 	return engineExecution{
-		header:  executionHeader(workflowData, "Execute Codex CLI", ""),
+		header:  newLaunchHeader(workflowData, "Execute Codex CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}
@@ -557,7 +561,7 @@ func (e *CodexEngine) executionBindings(data *EngineRun, _ actionPinServices) ma
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *CodexEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(workflowData, codexEngineLog)
+	return defaultGetSquidLogsSteps(engineSettings(workflowData), codexEngineLog)
 }
 
 // RenderMCPConfig is implemented in codex_mcp.go

@@ -69,7 +69,9 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		// Bundled detector execution
 
 		// Step 7: Install AWF binary (required for the detection AWF invocation)
-		steps = append(steps, c.buildInstallAWFForExternalDetectorStep(data)...)
+		if awf := c.buildInstallAWFForExternalDetectorStep(data); awf != nil {
+			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), awf))
+		}
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
 		var install agentResult

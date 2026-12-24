@@ -84,20 +84,31 @@ func (e *BehaviorDefinedEngine) detectorPrerequisites(run *EngineRun, pins actio
 	for _, step := range e.getInstallationSteps(run, pins) {
 		// The detector supplies Node through its runtimes and installs AWF separately.
 		if step.kind == installOther {
-			result = append(result, acceptConditionalAction(step.lines, gate))
+			result = append(result, step.withCondition(gate))
 		}
 	}
 	return result
 }
 
-// Imported installers supply finished actions. Only sibling keys count, never
-// an if inside a script or with block.
-func acceptConditionalAction(action GitHubActionStep, gate string) installStep {
+func (step installStep) withCondition(gate string) installStep {
+	switch value := step.typed.(type) {
+	case actions.RunStep:
+		step.condition = combineInstallCondition(gate, value.If)
+		value.If = actions.Context(step.condition)
+		step.typed = value
+		return step
+	case actions.ActionStep:
+		step.condition = combineInstallCondition(gate, value.If)
+		value.If = actions.Context(step.condition)
+		step.typed = value
+		return step
+	}
+	action := step.lines
 	if len(action) == 0 {
 		return installStep{}
 	}
 	indent := stepIndent(action)
-	step := installStep{lines: slices.Clone(action), condition: gate}
+	step = installStep{lines: slices.Clone(action), condition: gate}
 	for i, line := range action {
 		if value, ok := strings.CutPrefix(line, indent+"if:"); ok {
 			step.condition = combineInstallCondition(gate, value)

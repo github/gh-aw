@@ -417,11 +417,11 @@ func TestBehaviorDefinedEngineConfigFileDisablesSC2016(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 
-	step := strings.Join(engine.buildConfigFileStep(), "\n")
+	step := renderedSharedStep(engine.buildConfigFileStep())
 	assert.Contains(t, step, "# shellcheck disable=SC2016\n          BASE_CONFIG=")
 
 	def.Behaviors.ConfigFile.Content = `{"option":true}`
-	step = strings.Join(engine.buildConfigFileStep(), "\n")
+	step = renderedSharedStep(engine.buildConfigFileStep())
 	assert.NotContains(t, step, "# shellcheck disable=SC2016")
 }
 

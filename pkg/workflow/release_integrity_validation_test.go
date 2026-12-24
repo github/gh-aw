@@ -169,7 +169,7 @@ func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 	}
 	detection := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
 	evals := strings.Join(evalsDecisionSteps(compiler, data), "")
-	awfDetection := strings.Join(compiler.buildInstallAWFForExternalDetectorStep(data), "")
+	awfDetection := renderedSharedStep(compiler.buildInstallAWFForExternalDetectorStep(data))
 	for name, content := range map[string]string{"main": main.String(), "detection": detection} {
 		assert.Contains(t, content, "--checksums-sha256 "+testEngineChecksumsPin, name)
 		assert.NotContains(t, content, "--prefer-toolcache", name)

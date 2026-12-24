@@ -3,94 +3,80 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
-	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 // DurableRestoreStepName identifies durable configuration in compiled jobs and run evidence.
 const DurableRestoreStepName = "Restore durable workflow state"
 
-func (plan *DurableExecutionPlan) writeFilesEnv(yaml *strings.Builder) {
-	files, err := json.Marshal(plan.Files)
+const durableBundle = durableStateDirectory + "/bundle/"
+
+const durableScriptHeader = `const path = require('path');
+const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+`
+
+func durableFilesJSON(files []string) string {
+	encoded, err := json.Marshal(files)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable files: %v", err))
 	}
-	yaml.WriteString("          GH_AW_DURABLE_FILES: " + strconv.Quote(string(files)) + "\n")
+	return string(encoded)
 }
 
-func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, plan *DurableExecutionPlan) {
-	plan.writeFilesEnv(yaml)
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: copilot\n")
-	yaml.WriteString("          GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}\n")
+func (plan *DurableExecutionPlan) restoreStep(pin, workflow, engine string) actions.ActionStep {
+	step := actions.GitHubScript(pin, durableScriptHeader+`const { restoreCheckpoint } = require(path.join(actionsDir, 'durable_artifact.cjs'));
+await restoreCheckpoint({ github, context, core, token: process.env.GH_AW_DURABLE_TOKEN });
+`)
+	step.Name = DurableRestoreStepName
+	step.ID = "durable_checkpoint"
+	step.SetEnv("GH_AW_DURABLE_WORKFLOW", actions.Literal(workflow))
+	step.SetEnv("GH_AW_DURABLE_FILES", actions.Literal(durableFilesJSON(plan.Files)))
+	step.SetEnv("GH_AW_DURABLE_ENGINE", actions.Literal(engine))
+	step.SetEnv("GH_AW_DURABLE_TOKEN", actions.Context("github.token"))
+	return step
 }
 
-func (c *compilation) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) bool {
-	if plan == nil {
-		return false
-	}
-	yaml.WriteString("      - name: " + DurableRestoreStepName + "\n")
-	yaml.WriteString("        id: durable_checkpoint\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_DURABLE_WORKFLOW: " + strconv.Quote(durableWorkflowID(data)) + "\n")
-	plan.writeFilesEnv(yaml)
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.Engine.ID) + "\n")
-	yaml.WriteString("          GH_AW_DURABLE_TOKEN: ${{ github.token }}\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { restoreCheckpoint } = require('${{ runner.temp }}/gh-aw/actions/durable_artifact.cjs');\n")
-	yaml.WriteString("            await restoreCheckpoint({ github, context, core, token: process.env.GH_AW_DURABLE_TOKEN });\n")
-	return true
-}
-
-func (c *compilation) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
-	if plan == nil {
-		return
-	}
+func (plan *DurableExecutionPlan) stageStep(pin, engine string) actions.ActionStep {
 	condition := "always() && steps.durable_checkpoint.outcome == 'success' && steps.agentic_execution.outcome != 'skipped'"
-	if data.Engine.ID == "copilot" {
+	if engine == "copilot" {
 		condition += " && steps.capture_durable_sessions.outcome == 'success'"
 	}
-	yaml.WriteString("      - name: Stage durable session files\n")
-	yaml.WriteString("        id: stage_durable_files\n")
-	yaml.WriteString("        if: " + condition + "\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
-	plan.writeFilesEnv(yaml)
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.Engine.ID) + "\n")
-	yaml.WriteString("        with:\n          script: |\n")
-	yaml.WriteString("            const { stageFiles } = require('${{ runner.temp }}/gh-aw/actions/durable_files.cjs');\n")
-	yaml.WriteString("            stageFiles({ core });\n")
+	step := actions.GitHubScript(pin, durableScriptHeader+`const { stageFiles } = require(path.join(actionsDir, 'durable_files.cjs'));
+stageFiles({ core });
+`)
+	step.Name = "Stage durable session files"
+	step.ID = "stage_durable_files"
+	step.If = actions.Context(condition)
+	step.SetEnv("GH_AW_DURABLE_FILES", actions.Literal(durableFilesJSON(plan.Files)))
+	step.SetEnv("GH_AW_DURABLE_ENGINE", actions.Literal(engine))
+	return step
 }
 
-func (c *compilation) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
-	if plan == nil {
-		return
-	}
-	bundle := durableStateDirectory + "/bundle/"
-	order.RecordArtifactUpload("Upload durable checkpoint artifact", []string{bundle})
-	condition := "always() && steps.stage_durable_files.outcome == 'success' && steps.stage_durable_files.outputs.present == 'true' && " + secretRedactionSuccessCondition(data)
-	if data.Engine.ID == "copilot" {
+func (plan *DurableExecutionPlan) validateStep(pin, engine, redactionSuccess string) actions.ActionStep {
+	condition := "always() && steps.stage_durable_files.outcome == 'success' && steps.stage_durable_files.outputs.present == 'true' && " + redactionSuccess
+	if engine == "copilot" {
 		condition += " && steps.redact_secrets.outputs.durable_checkpoint_safe != 'false'"
 	}
-	yaml.WriteString("      - name: Validate durable checkpoint artifact\n")
-	yaml.WriteString("        id: validate_durable_checkpoint\n")
-	yaml.WriteString("        if: " + condition + "\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.Engine.ID) + "\n")
-	plan.writeFilesEnv(yaml)
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { validateFiles } = require('${{ runner.temp }}/gh-aw/actions/durable_files.cjs');\n")
-	yaml.WriteString("            validateFiles({ core });\n")
-	yaml.WriteString("      - name: Upload durable checkpoint artifact\n")
-	yaml.WriteString("        id: upload_durable_checkpoint\n")
-	yaml.WriteString("        if: always() && steps.validate_durable_checkpoint.outputs.present == 'true' && steps.validate_durable_checkpoint.outcome == 'success'\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/upload-artifact") + "\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          name: ${{ steps.durable_checkpoint.outputs.artifact-name }}\n")
-	yaml.WriteString("          path: " + bundle + "\n")
-	yaml.WriteString("          retention-days: " + strconv.Itoa(data.Engine.Durable.RetentionDays) + "\n")
-	yaml.WriteString("          if-no-files-found: error\n")
+	step := actions.GitHubScript(pin, durableScriptHeader+`const { validateFiles } = require(path.join(actionsDir, 'durable_files.cjs'));
+validateFiles({ core });
+`)
+	step.Name = "Validate durable checkpoint artifact"
+	step.ID = "validate_durable_checkpoint"
+	step.If = actions.Context(condition)
+	step.SetEnv("GH_AW_DURABLE_ENGINE", actions.Literal(engine))
+	step.SetEnv("GH_AW_DURABLE_FILES", actions.Literal(durableFilesJSON(plan.Files)))
+	return step
+}
+
+func durableUploadStep(pin string, retentionDays int) actions.ActionStep {
+	step := actions.ActionStep{Uses: pin}
+	step.Name = "Upload durable checkpoint artifact"
+	step.ID = "upload_durable_checkpoint"
+	step.If = actions.Context("always() && steps.validate_durable_checkpoint.outputs.present == 'true' && steps.validate_durable_checkpoint.outcome == 'success'")
+	step.SetWith("name", actions.Context("steps.durable_checkpoint.outputs.artifact-name"))
+	step.SetWith("path", actions.Literal(durableBundle))
+	step.SetWith("retention-days", actions.Number(retentionDays))
+	step.SetWith("if-no-files-found", actions.Literal("error"))
+	return step
 }

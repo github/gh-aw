@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -171,12 +172,14 @@ func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T
 	compiler.actionMode = ActionModeRelease
 	require.True(t, compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup-cli", "v1.2.3", sha))
 
-	var yaml strings.Builder
-	built := new(agentResult)
-	config := compiler.standaloneSteps().ghAwCLISetupConfig(&WorkflowData{}, resolveGitHubToken(""))
-	config.actionMode = ActionModeRelease
-	generateAgenticWorkflowsInstallStep(built, &yaml, config)
-	rendered := renderAgentSteps(t, built, yaml.String())
+	pins := compiler.standaloneSteps().pinServices()
+	steps := agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
+		actionMode: ActionModeRelease, cliVersion: "v1.2.3", actionRepo: GitHubActionsOrgRepo + "/setup-cli",
+		pinContext: pins.pinContext(&WorkflowData{}), actionPins: pins.actionReferences,
+	})
+	require.Len(t, steps, 2)
+	rendered := workflowyaml.SharedSteps(steps...)
+	assert.Contains(t, rendered, "Copy gh-aw binary for MCP Server\n        run: |\n")
 	assert.Contains(t, rendered, "uses: github/gh-aw-actions/setup-cli@"+sha+" # v1.2.3")
 	assert.NotContains(t, rendered, "uses: github/gh-aw-actions/setup-cli@v1.2.3")
 }

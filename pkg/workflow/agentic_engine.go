@@ -545,11 +545,11 @@ type mcpConfigEngine interface {
 }
 
 type actionPinPluginEngine interface {
-	getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep
+	getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation
 }
 
 type actionPinDurableEngine interface {
-	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error)
+	getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error)
 }
 
 func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) installation {
@@ -566,19 +566,9 @@ func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tool
 	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
 }
 
-func getEnginePluginInstallationStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
-	if p, ok := engine.(actionPinPluginEngine); ok {
-		return p.getPluginInstallationSteps(workflowData, pins)
-	}
-	if p, ok := engine.(PluginInstallationProvider); ok {
-		return p.GetPluginInstallationSteps(workflowData)
-	}
-	return nil
-}
-
 func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
 	if p, ok := engine.(actionPinDurableEngine); ok {
-		return p.getDurableExecutionPlan(data, logFile, pins, newMainLaunch(data))
+		return p.getDurableExecutionPlan(newMainEngineRun(data, pins, nil), logFile, pins, newMainLaunch(data))
 	}
 	return engine.GetDurableExecutionPlan(data, logFile)
 }

@@ -33,7 +33,7 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJob
 		ctx.outputs["daily_ai_credits_threshold"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_threshold || '' }}"
 	}
 	c.addActivationReactionStep(ctx)
-	c.addActivationSecretValidationStep(ctx)
+	ctx.addActivationSecretValidationStep()
 	c.addActivationOAuthTokenCheckStep(ctx)
 	c.addActivationCrossRepoGuidanceStep(ctx)
 	return nil

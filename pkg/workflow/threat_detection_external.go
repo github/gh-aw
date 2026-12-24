@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
@@ -371,7 +372,7 @@ func (c *compilation) buildExternalDetectorPathSetup(data *EngineRun, engineID s
 
 // buildInstallAWFForExternalDetectorStep creates the AWF installation step required
 // by the external detector execution path, which invokes `awf` directly.
-func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []string {
+func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData) actions.Step {
 	version := string(constants.DefaultFirewallVersion)
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil && firewallConfig.Version != "" {
 		version = firewallConfig.Version
@@ -383,21 +384,13 @@ func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData)
 	// runners where /usr/local is not writable by the runner user.
 	detectionData := newDetectionBase(data, "", c.detectorSetupPins())
 	threatLog.Printf("Building AWF installation step for external detector (version=%s)", version)
-	step := generateAWFInstallationStep(version, getAgentConfig(detectionData))
-	if len(step) == 0 {
+	step, ok := generateAWFInstallationStep(version, getAgentConfig(detectionData)).(actions.RunStep)
+	if !ok {
 		return nil
 	}
-
-	lines := make([]string, 0, len(step)+1)
-	for i, line := range step {
-		lines = append(lines, line+"\n")
-		if i == 0 {
-			// Expose the install outcome so execution is gated on a verified AWF and
-			// the conclude step can report a GitHub API quota stop explicitly.
-			lines = append(lines, "        id: "+detectionAWFInstallStepID+"\n")
-		}
-	}
-	return lines
+	// Execution and conclusion both consume the install outcome.
+	step.ID = detectionAWFInstallStepID
+	return step
 }
 
 // detectionAWFInstallStepID identifies the external detector's AWF installation step.
@@ -406,7 +399,7 @@ const detectionAWFInstallStepID = "detection_awf_install"
 // hasExternalDetectorAWFInstallStep reports whether the external detector path emits
 // an AWF installation step whose outcome can gate execution and conclusion.
 func (c *compilation) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
-	return len(c.buildInstallAWFForExternalDetectorStep(data)) > 0
+	return c.buildInstallAWFForExternalDetectorStep(data) != nil
 }
 
 // Bundled setup starts with the main Node pin before merged overrides are
@@ -428,14 +421,13 @@ func detectorInstallation(steps installation, needsNode bool, data *WorkflowData
 		case installAWF:
 			continue
 		case installNode:
-			step.lines = rewriteNodeSetupStep(step.lines, actionRef, version)
+			step = rewriteNodeSetupStep(step, actionRef, version)
 			needsNode = false
 		}
 		result = append(result, step)
 	}
 	if needsNode {
-		node := generateNodeJsSetupStepForWorkflowWithPins(data, pins)
-		result = append(installation{{kind: installNode, lines: node}}, result...)
+		result = append(installation{{kind: installNode, typed: nodeSetupStep(actionRef, version)}}, result...)
 	}
 	return result
 }
@@ -462,7 +454,7 @@ func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBi
 	if arcDind && installSteps.hasNode() {
 		c.generateArcDindToolCacheRedirectStep(&yaml, "")
 	}
-	c.emitRuntimeSetupSteps(nil, &yaml, installSteps, arcDind)
+	c.emitRuntimeSetupSteps(mixed, &yaml, installSteps, arcDind)
 	return []string{yaml.String()}
 }
 
@@ -524,13 +516,16 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 			}
 		}
 	}
-	if harness := engine.buildHarnessWriteStep(detectionStepCondition); len(harness) > 0 {
-		yaml.WriteString(strings.Join(harness, "\n") + "\n")
+	if harness := engine.buildHarnessWriteStep(detectionStepCondition); harness != nil {
+		mixed.addGenerated(&yaml, []actions.Step{harness})
 	}
 	return []string{yaml.String()}
 }
 
 func combineInstallCondition(condition string, existing any) string {
+	if expr, ok := existing.(actions.Context); ok {
+		existing = string(expr)
+	}
 	if b, ok := existing.(bool); ok {
 		existing = strconv.FormatBool(b)
 	}

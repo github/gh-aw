@@ -14,25 +14,26 @@ import (
 
 // compiler_activation_steps contains activation job step generation helpers.
 
-func (c *compilation) addActivationSecretValidationStep(ctx *activationJobBuildContext) {
+func (ctx *activationJobBuildContext) addActivationSecretValidationStep() {
 	var stepIDs []string
-	if secretValidationStep := ctx.engine.GetSecretValidationStep(ctx.data); len(secretValidationStep) > 0 {
-		for _, line := range secretValidationStep {
+	run := workflowEngineSettings(ctx.data)
+	if engine, ok := ctx.engine.(secretValidationEngine); ok {
+		config := engine.secretValidationConfig(run)
+		if config.required(ctx.data.Engine, ctx.data.Environment) {
+			ctx.addGenerated(secretValidationStep(config, getEngineEnvOverrides(run), "validate-secret"))
+			stepIDs = append(stepIDs, "validate-secret")
+		}
+	} else if legacy := ctx.engine.GetSecretValidationStep(ctx.data); len(legacy) > 0 {
+		for _, line := range legacy {
 			ctx.steps = append(ctx.steps, line+"\n")
 		}
 		stepIDs = append(stepIDs, "validate-secret")
 	}
-	for _, step := range buildFallbackProviderValidationSteps(ctx.data) {
-		stepIDs = append(stepIDs, step.id)
-		for _, line := range step.lines {
-			ctx.steps = append(ctx.steps, line+"\n")
-		}
-	}
-	for i, secretValidationStep := range buildSafeOutputSecretValidationSteps(ctx.data) {
-		for _, line := range secretValidationStep {
-			ctx.steps = append(ctx.steps, line+"\n")
-		}
-		stepIDs = append(stepIDs, safeOutputSecretValidationStepID(i))
+	additional := buildFallbackProviderValidationSteps(run, ctx.data.Environment)
+	additional = append(additional, buildSafeOutputSecretValidationSteps(getSafeOutputSecretRequirements(ctx.data))...)
+	for _, step := range additional {
+		ctx.addGenerated(step)
+		stepIDs = append(stepIDs, string(step.ID))
 	}
 	if len(stepIDs) == 0 {
 		compilerActivationJobLog.Printf("Skipped secret validation steps (no required secrets)")

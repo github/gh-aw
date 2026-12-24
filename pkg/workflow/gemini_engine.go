@@ -6,7 +6,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var geminiLog = logger.New("workflow:gemini_engine")
@@ -105,12 +107,18 @@ func (e *GeminiEngine) GetSupportedEnvVarKeys() []string {
 // GetSecretValidationStep returns the secret validation step for the Gemini engine.
 // Returns an empty step if custom command is specified or if Google/Vertex WIF is configured.
 func (e *GeminiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
+	return BuildEngineSecretValidationStep(workflowData, e.secretValidationConfig(workflowEngineSettings(workflowData)))
+}
+
+func (e *GeminiEngine) secretValidationConfig(run *EngineRun) EngineSecretValidationConfig {
+	if isGeminiVertexWIF(run) {
+		return EngineSecretValidationConfig{}
+	}
+	return EngineSecretValidationConfig{
 		SecretNames: []string{"GEMINI_API_KEY"},
 		EngineName:  "Gemini CLI",
 		DocsURL:     "https://geminicli.com/docs/get-started/authentication/",
-		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(workflowEngineSettings(w)) },
-	})
+	}
 }
 
 // isGeminiVertexWIF returns true when the workflow is configured to use Google
@@ -158,7 +166,7 @@ func (e *GeminiEngine) getInstallationSteps(workflowData *EngineRun, pins action
 		true,
 		pins,
 	)
-	return buildNpmEngineInstallStepsWithAWF(npmInstallation(npmSteps, true), workflowData, false, pins)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
 }
 
 // GetDeclaredOutputFiles returns the output files that Gemini may produce.
@@ -195,18 +203,19 @@ func (e *GeminiEngine) GetAgentManifestPathPrefixes() []string {
 // /tmp/gh-aw/ so that actions/upload-artifact computes the correct least-common-ancestor
 // path and downstream jobs find files at the expected locations. Both directories are
 // agent-writable, so only regular files are moved and planted symlinks are never followed.
-func (e *GeminiEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return []GitHubActionStep{
-		{
-			"      - name: Move Gemini error files to artifact directory",
-			"        if: always()",
-			"        run: |",
-			"          for file in /tmp/gemini-client-error-*.json; do",
-			"            [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue",
-			"            bash \"" + safeCopyScriptPath + "\" file \"$file\" \"/tmp/gh-aw/${file##*/}\" && rm -f -- \"$file\" || true",
-			"          done",
-		},
-	}
+func (e *GeminiEngine) GetPreBundleSteps(_ *WorkflowData) []GitHubActionStep {
+	return []GitHubActionStep{workflowyaml.EngineStep(geminiPreBundleStep())}
+}
+
+func geminiPreBundleStep() actions.RunStep {
+	step := actions.RunStep{Run: `for file in /tmp/gemini-client-error-*.json; do
+  [ -f "$file" ] && [ ! -L "$file" ] || continue
+  bash "` + safeCopyScriptPath + `" file "$file" "/tmp/gh-aw/${file##*/}" && rm -f -- "$file" || true
+done
+`}
+	step.Name = "Move Gemini error files to artifact directory"
+	step.If = actions.Context("always()")
+	return step
 }
 
 func (e *GeminiEngine) allowedDomains(data *EngineRun) string {
@@ -229,13 +238,10 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
-	var steps []GitHubActionStep
-
 	// Write .gemini/settings.json with context.includeDirectories and tools.core.
 	// This step runs after the MCP gateway setup (which may have written mcpServers config)
 	// and merges the context/tools settings into any existing settings.json.
 	settingsStep := e.generateGeminiSettingsStep(workflowData)
-	steps = append(steps, settingsStep)
 
 	// Build gemini CLI arguments based on configuration
 	var geminiArgs []string
@@ -316,8 +322,8 @@ touch %s
 	}
 
 	return engineExecution{
-		setup:   steps,
-		header:  executionHeader(workflowData, "Execute Gemini CLI", ""),
+		setup:   []actions.Step{settingsStep},
+		header:  newLaunchHeader(workflowData, "Execute Gemini CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}

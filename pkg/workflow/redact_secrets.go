@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -170,7 +171,9 @@ func (c *compilation) writeSecretRedactionStep(order *StepOrderTracker, yaml *st
 		yaml.WriteString("        env:\n")
 	}
 	if durableCopilot {
-		generateCopilotCheckpointRedactionEnv(yaml, stagedPlan)
+		yaml.WriteString("          GH_AW_DURABLE_FILES: " + strconv.Quote(durableFilesJSON(stagedPlan.Files)) + "\n")
+		yaml.WriteString("          GH_AW_DURABLE_ENGINE: copilot\n")
+		yaml.WriteString("          GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}\n")
 	}
 	fields := writeSecretRedactionEnvironment(yaml, secretReferences, dynamicSecretReferences)
 

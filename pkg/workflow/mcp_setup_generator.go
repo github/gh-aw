@@ -74,6 +74,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
@@ -131,14 +132,11 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
 	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && workflowFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
-		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
+		step, err := codex.renderConfigurationStep(pins.settings(workflowData), mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {
 			return nil, err
 		}
-		for _, line := range step {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		c.emitRuntimeSetupSteps(result, yaml, installation{step}, false)
 	}
 	if noServers && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, workflowData) {
 		mcpSetupGeneratorLog.Print("No MCP tools configured, skipping MCP setup")
@@ -147,9 +145,14 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
 	if hasAgenticWorkflows {
-		config := c.ghAwCLISetupConfig(workflowData, resolveGitHubToken(""))
-		config.actionMode = c.settings.GetActionMode()
-		generateAgenticWorkflowsInstallStep(result, yaml, config)
+		result.addGenerated(yaml, agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
+			actionMode:  c.settings.GetActionMode(),
+			cliVersion:  resolveAgenticWorkflowsCLIVersion(c.settings.actionTag, getActionTagFromFeatures(workflowData), c.settings.version),
+			actionRepo:  GitHubActionsOrgRepo + "/setup-cli",
+			pinContext:  pins.pinContext(workflowData),
+			withFields:  map[string]actions.Expression{"github-token": actions.Literal(resolveGitHubToken(""))},
+			actionPins:  pins.actionReferences,
+		}))
 	}
 
 	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)

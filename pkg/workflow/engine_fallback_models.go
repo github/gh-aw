@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -163,27 +164,23 @@ func fallbackProviderValidationStepID(provider LLMProvider) string {
 	return "validate-fallback-" + string(provider)
 }
 
-type fallbackValidationStep struct {
-	id    string
-	lines GitHubActionStep
-}
-
-func buildFallbackProviderValidationSteps(data *WorkflowData) []fallbackValidationStep {
+func buildFallbackProviderValidationSteps(data *EngineRun, environment string) []actions.RunStep {
 	providers := fallbackModelProviders(data)
-	if len(providers) < 2 || data.Engine.Command != "" || strings.TrimSpace(data.Environment) != "" {
+	if len(providers) < 2 || data.EngineConfig().Command != "" || strings.TrimSpace(environment) != "" {
 		return nil
 	}
-	var steps []fallbackValidationStep
+	var steps []actions.RunStep
+	overrides := getEngineEnvOverrides(data)
 	for _, provider := range providers[1:] {
 		if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(data) ||
-			provider == LLMProviderAnthropic && fallbackUsesOIDC(workflowEngineSettings(data), provider) {
+			provider == LLMProviderAnthropic && fallbackUsesOIDC(data, provider) {
 			continue
 		}
-		id := fallbackProviderValidationStepID(provider)
-		lines := GenerateMultiSecretValidationStepWithID(
-			llmProviderSecretNames(provider), "fallback "+string(provider), llmProviderDocsURL(provider),
-			getEngineEnvOverrides(data), id)
-		steps = append(steps, fallbackValidationStep{id: id, lines: lines})
+		steps = append(steps, secretValidationStep(EngineSecretValidationConfig{
+			SecretNames: llmProviderSecretNames(provider),
+			EngineName:  "fallback " + string(provider),
+			DocsURL:     llmProviderDocsURL(provider),
+		}, overrides, fallbackProviderValidationStepID(provider)))
 	}
 	return steps
 }

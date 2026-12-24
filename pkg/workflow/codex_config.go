@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -350,15 +351,14 @@ func codexShellEnvironmentVars(workflowData *EngineRun) []string {
 	return sliceutil.SortedKeys(names)
 }
 
-func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []string, configOnly bool) (GitHubActionStep, error) {
-	workflowData := engineSettings(input)
+func (e *CodexEngine) renderConfigurationStep(workflowData *EngineRun, mcpTools []string, configOnly bool) (installStep, error) {
 	config, err := e.buildNativeConfig(workflowData, mcpTools)
 	if err != nil {
-		return nil, err
+		return installStep{}, err
 	}
 	payload, err := json.Marshal(config)
 	if err != nil {
-		return nil, fmt.Errorf("failed to serialize Codex configuration: %w", err)
+		return installStep{}, fmt.Errorf("failed to serialize Codex configuration: %w", err)
 	}
 	env := codexConfigEnv(workflowData)
 	env["CODEX_HOME"] = codexHome(workflowData)
@@ -371,7 +371,20 @@ func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []stri
 		// Model metadata can force code mode even when its feature flags are off.
 		command = "set -o pipefail\n" + e.codexCommandName(workflowData) + ` debug models --bundled | "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools` + "\n" + command
 	}
-	return FormatStepWithCommandAndEnv([]string{"      - name: Configure Codex"}, command, env), nil
+	if strings.Contains(command, "${{") {
+		// A custom command expression can supply more than one shell word.
+		return installStep{lines: FormatStepWithCommandAndEnv([]string{"      - name: Configure Codex"}, command, env)}, nil
+	}
+	step := actions.RunStep{Run: command + "\n"}
+	step.Name = "Configure Codex"
+	for _, key := range sliceutil.SortedKeys(env) {
+		value := strings.TrimSuffix(env[key], "\n")
+		if strings.Contains(value, "\n") {
+			value += "\n"
+		}
+		step.SetEnv(key, actions.Literal(value))
+	}
+	return installStep{typed: step}, nil
 }
 
 func (c *compilation) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {

@@ -455,11 +455,11 @@ func TestBuildInstallAWFForExternalDetectorStepUsesRootless(t *testing.T) {
 		},
 	}
 
-	lines := compiler.standaloneSteps().buildInstallAWFForExternalDetectorStep(data)
-	if len(lines) == 0 {
+	step := compiler.standaloneSteps().buildInstallAWFForExternalDetectorStep(data)
+	if step == nil {
 		t.Fatal("expected non-empty AWF install step")
 	}
-	joined := strings.Join(lines, "")
+	joined := renderedSharedStep(step)
 
 	if !strings.Contains(joined, "install_awf_binary.sh") {
 		t.Fatalf("expected AWF install step to invoke install_awf_binary.sh;\ngot:\n%s", joined)

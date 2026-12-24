@@ -22,7 +22,7 @@ func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pi
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
 	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
 	return engineExecution{
-		header:  executionHeader(workflowData, "Execute experimental Agy CLI", ""),
+		header:  newLaunchHeader(workflowData, "Execute experimental Agy CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}

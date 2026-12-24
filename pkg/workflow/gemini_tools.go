@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var geminiToolsLog = logger.New("workflow:gemini_tools")
@@ -159,7 +160,7 @@ func (e *GeminiEngine) geminiBaseConfigJSON(input engineInput) string {
 	return string(configJSON)
 }
 
-func (e *GeminiEngine) generateGeminiSettingsStep(workflowData *EngineRun) GitHubActionStep {
+func (e *GeminiEngine) generateGeminiSettingsStep(workflowData *EngineRun) actions.RunStep {
 	configJSON := e.geminiBaseConfigJSON(workflowData)
 
 	// Generate a shell script that:
@@ -183,14 +184,10 @@ else
   echo "$BASE_CONFIG" > "$SETTINGS"
 fi`
 
-	stepLines := []string{
-		"      - name: Write Gemini Config",
-	}
-	env := map[string]string{
-		"GH_AW_GEMINI_BASE_CONFIG": configJSON,
-	}
-	stepLines = FormatStepWithCommandAndEnv(stepLines, command, env)
-	return GitHubActionStep(stepLines)
+	step := actions.RunStep{Run: command + "\n"}
+	step.Name = "Write Gemini Config"
+	step.SetEnv("GH_AW_GEMINI_BASE_CONFIG", actions.Literal(configJSON))
+	return step
 }
 
 // Gemini strictly filters shell environments in GitHub Actions. Preserve

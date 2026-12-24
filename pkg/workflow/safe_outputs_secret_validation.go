@@ -3,6 +3,8 @@ package workflow
 import (
 	"fmt"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const safeOutputsDocsURL = "https://github.github.com/gh-aw/reference/safe-outputs/"
@@ -27,17 +29,14 @@ func getSafeOutputSecretRequirements(data *WorkflowData) []safeOutputSecretRequi
 	return requirements
 }
 
-func buildSafeOutputSecretValidationSteps(data *WorkflowData) []GitHubActionStep {
-	requirements := getSafeOutputSecretRequirements(data)
-	steps := make([]GitHubActionStep, 0, len(requirements))
+func buildSafeOutputSecretValidationSteps(requirements []safeOutputSecretRequirement) []actions.RunStep {
+	steps := make([]actions.RunStep, 0, len(requirements))
 	for i, requirement := range requirements {
-		steps = append(steps, GenerateMultiSecretValidationStepWithID(
-			requirement.secretNames,
-			requirement.name,
-			safeOutputsDocsURL+requirement.docsAnchor,
-			requirement.envOverrides,
-			safeOutputSecretValidationStepID(i),
-		))
+		steps = append(steps, secretValidationStep(EngineSecretValidationConfig{
+			SecretNames: requirement.secretNames,
+			EngineName:  requirement.name,
+			DocsURL:     safeOutputsDocsURL + requirement.docsAnchor,
+		}, requirement.envOverrides, safeOutputSecretValidationStepID(i)))
 	}
 	return steps
 }

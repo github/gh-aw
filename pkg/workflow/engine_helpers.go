@@ -33,10 +33,13 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -258,39 +261,34 @@ func GenerateMultiSecretValidationStepWithID(secretNames []string, requirementNa
 		// This is a programming error - engine configurations should always provide secrets
 		// Log the error and return empty step to avoid breaking compilation
 		engineHelpersLog.Printf("ERROR: GenerateMultiSecretValidationStep called with empty secretNames for %s", requirementName)
-		return GitHubActionStep{}
+		return nil
 	}
+	return workflowyaml.EngineStep(secretValidationStep(EngineSecretValidationConfig{
+		SecretNames: secretNames, EngineName: requirementName, DocsURL: docsURL,
+	}, envOverrides, stepID))
+}
 
-	// Build the step name
-	stepName := fmt.Sprintf("      - name: Validate %s secret", strings.Join(secretNames, " or "))
-
-	// Build the command to call the validation script
-	// The script expects: SECRET_NAME1 [SECRET_NAME2 ...] REQUIREMENT_NAME DOCS_URL
-	// Use shellJoinArgs to properly escape multi-word names and special characters
-	scriptArgs := append(secretNames, requirementName, docsURL)
-	scriptArgsStr := shellJoinArgs(scriptArgs)
-
-	stepLines := []string{
-		stepName,
-		"        id: " + stepID,
-		"        run: bash \"${RUNNER_TEMP}/gh-aw/actions/validate_multi_secret.sh\" " + scriptArgsStr,
-		"        env:",
+func secretValidationStep(config EngineSecretValidationConfig, envOverrides map[string]string, id string) actions.RunStep {
+	args := append(slices.Clone(config.SecretNames), config.EngineName, config.DocsURL)
+	step := actions.RunStep{
+		StepOptions: actions.StepOptions{
+			Name: "Validate " + strings.Join(config.SecretNames, " or ") + " secret",
+			ID:   actions.StepID(id),
+		},
+		Run: `bash "${RUNNER_TEMP}/gh-aw/actions/validate_multi_secret.sh" ` + shellJoinArgs(args),
 	}
 
 	// Add env section with all secrets. When engine.env provides an override for a key,
 	// use that expression (e.g. "${{ secrets.MY_ORG_TOKEN }}") so the validation step
 	// validates the user-supplied secret instead of the default one.
-	for _, secretName := range secretNames {
-		expr := fmt.Sprintf("${{ secrets.%s }}", secretName)
-		if envOverrides != nil {
-			if override, ok := envOverrides[secretName]; ok {
-				expr = override
-			}
+	for _, secretName := range config.SecretNames {
+		expr, ok := envOverrides[secretName]
+		if !ok {
+			expr = fmt.Sprintf("${{ secrets.%s }}", secretName)
 		}
-		stepLines = appendEnvVarLine(stepLines, secretName, expr)
+		step.SetEnv(secretName, actions.Literal(strings.TrimSuffix(expr, "\n")))
 	}
-
-	return GitHubActionStep(stepLines)
+	return step
 }
 
 // EngineSecretValidationConfig describes how an engine validates its required
@@ -300,6 +298,25 @@ type EngineSecretValidationConfig struct {
 	EngineName  string
 	DocsURL     string
 	Skip        func(*WorkflowData) bool
+}
+
+type secretValidationEngine interface {
+	secretValidationConfig(*EngineRun) EngineSecretValidationConfig
+}
+
+func (config EngineSecretValidationConfig) required(engine *EngineConfig, environment string) bool {
+	if len(config.SecretNames) == 0 {
+		return false
+	}
+	if engine != nil && engine.Command != "" {
+		engineHelpersLog.Printf("Skipping secret validation step: custom command specified (%s)", engine.Command)
+		return false
+	}
+	if strings.TrimSpace(environment) != "" {
+		engineHelpersLog.Print("Skipping secret validation step: top-level environment is configured")
+		return false
+	}
+	return true
 }
 
 // BuildEngineSecretValidationStep applies an engine-specific skip policy and
@@ -328,13 +345,9 @@ func BuildEngineSecretValidationStep(workflowData *WorkflowData, config EngineSe
 // Returns:
 //   - GitHubActionStep: The validation step, or an empty step if a custom command is set
 func BuildDefaultSecretValidationStep(workflowData *WorkflowData, secrets []string, name, docsURL string) GitHubActionStep {
-	if workflowData != nil && workflowData.Engine != nil && workflowData.Engine.Command != "" {
-		engineHelpersLog.Printf("Skipping secret validation step: custom command specified (%s)", workflowData.Engine.Command)
-		return GitHubActionStep{}
-	}
-	if workflowData != nil && strings.TrimSpace(workflowData.Environment) != "" {
-		engineHelpersLog.Print("Skipping secret validation step: top-level environment is configured")
-		return GitHubActionStep{}
+	config := EngineSecretValidationConfig{SecretNames: secrets, EngineName: name, DocsURL: docsURL}
+	if workflowData != nil && !config.required(workflowData.Engine, workflowData.Environment) {
+		return nil
 	}
 	return GenerateMultiSecretValidationStep(secrets, name, docsURL, getEngineEnvOverrides(workflowData))
 }

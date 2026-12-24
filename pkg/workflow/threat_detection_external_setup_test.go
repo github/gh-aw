@@ -21,7 +21,7 @@ func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
 			want += " && (success() || cancelled())"
 		}
 		var parsed []map[string]any
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(acceptConditionalAction(input, detectionStepCondition).lines, "\n")), &parsed))
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(installStep{lines: input}.withCondition(detectionStepCondition).lines, "\n")), &parsed))
 		require.Equal(t, want, parsed[0]["if"])
 		require.Equal(t, map[string]any{"if": "unchanged"}, parsed[0]["with"])
 	}

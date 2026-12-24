@@ -84,9 +84,11 @@ func TestActivationStepsAddSecretValidationStep(t *testing.T) {
 	ctx := newActivationStepsTestContext(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}})
 	ctx.engine = engine
 
-	compiler.addActivationSecretValidationStep(ctx)
+	ctx.addActivationSecretValidationStep()
 
-	steps := strings.Join(ctx.steps, "")
+	require.Empty(t, ctx.steps)
+	require.Len(t, ctx.stepSlots, 1)
+	steps := strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
 	assert.Contains(t, steps, "id: validate-secret")
 	assert.Contains(t, steps, "validate_multi_secret.sh")
 	assert.Equal(t, "${{ steps.validate-secret.outputs.verification_result }}", ctx.outputs["secret_verification_result"])
@@ -105,9 +107,9 @@ func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 	})
 	ctx.engine = engine
 
-	compiler.addActivationSecretValidationStep(ctx)
+	ctx.addActivationSecretValidationStep()
 
-	steps := strings.Join(ctx.steps, "")
+	steps := strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
 	assert.NotContains(t, steps, "JIRA_USER_EMAIL")
 	assert.NotContains(t, steps, "JIRA_API_TOKEN")
 	assert.NotContains(t, steps, "LINEAR_API_KEY")

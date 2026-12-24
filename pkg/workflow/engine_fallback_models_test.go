@@ -3,7 +3,6 @@ package workflow
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -50,7 +49,7 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 				require.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), secret)
 				require.Contains(t, FilterEnvForSecrets(env, engine.GetRequiredSecretNames(NewMainEngineRun(data))), secret)
 			}
-			steps := buildFallbackProviderValidationSteps(data)
+			steps := buildFallbackProviderValidationSteps(workflowEngineSettings(data), data.Environment)
 			require.Len(t, steps, len(fallbackModelProviders(data))-1)
 			if id != "copilot" {
 				require.NotContains(t, env, "MCP_GATEWAY_AGENT_ID")
@@ -58,9 +57,9 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 			data.Permissions = permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.Equal(t, "${{ github.token }}", env["COPILOT_GITHUB_TOKEN"])
-			for _, step := range buildFallbackProviderValidationSteps(data) {
-				require.NotEqual(t, "validate-fallback-github", step.id)
-				require.Contains(t, strings.Join(step.lines, "\n"), "id: "+step.id)
+			for _, step := range buildFallbackProviderValidationSteps(workflowEngineSettings(data), data.Environment) {
+				require.NotEqual(t, "validate-fallback-github", string(step.ID))
+				require.Contains(t, renderedSharedStep(step), "id: "+string(step.ID))
 			}
 		})
 	}
@@ -98,9 +97,9 @@ func TestCodexAzureOIDCFallbackStillRequiresAnthropicKey(t *testing.T) {
 	env := map[string]string{}
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	require.Contains(t, env, "ANTHROPIC_API_KEY")
-	steps := buildFallbackProviderValidationSteps(data)
+	steps := buildFallbackProviderValidationSteps(workflowEngineSettings(data), data.Environment)
 	require.Len(t, steps, 1)
-	require.Equal(t, "validate-fallback-anthropic", steps[0].id)
+	require.Equal(t, "validate-fallback-anthropic", string(steps[0].ID))
 }
 
 func TestEngineFallbackModelsValidation(t *testing.T) {

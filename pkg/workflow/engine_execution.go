@@ -3,26 +3,40 @@ package workflow
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
 // are independent steps, even when their scripts mention agentic_execution.
 type engineExecution struct {
-	setup   []GitHubActionStep
-	header  []string
+	setup   []actions.Step
+	header  launchHeader
 	command string
 	env     map[string]string
 }
 
-func executionHeader(data *EngineRun, name, toolComment string) []string {
+type launchHeader struct {
+	name, timeout, comment string
+}
+
+func newLaunchHeader(data *EngineRun, name, toolComment string) launchHeader {
+	return launchHeader{name, resolveExecutionStepTimeoutValue(data), toolComment}
+}
+
+func executionHeader(timeout, name, toolComment string) []string {
 	header := []string{"      - name: " + name, "        id: agentic_execution"}
 	if toolComment != "" {
 		for line := range strings.SplitSeq(strings.TrimSuffix(toolComment, "\n"), "\n") {
 			header = append(header, strings.TrimSuffix(line, "\r"))
 		}
 	}
-	return append(header, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(data))
+	return append(header, "        timeout-minutes: "+timeout)
 }
 
 type launchBinding struct {
@@ -53,8 +67,17 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
-	if len(e.header) == 0 {
-		return e.setup
+	typed, deferred := e.prepared(main)
+	var steps []GitHubActionStep
+	for _, step := range typed {
+		steps = append(steps, workflowyaml.EngineStep(step))
+	}
+	return append(steps, deferred...)
+}
+
+func (e engineExecution) prepared(main *mainLaunch) ([]actions.Step, []GitHubActionStep) {
+	if e.header.name == "" {
+		return e.setup, nil
 	}
 	var first []launchBinding
 	if main != nil {
@@ -69,7 +92,33 @@ func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
 			}
 		}
 	}
-	return append(e.setup, formatExecutionStep(e.header, e.command, e.env, first))
+	h := e.header
+	// Shell-form engine.command expressions cannot be treated as a single argv value.
+	if strings.Contains(e.command, "${{") {
+		header := executionHeader(h.timeout, h.name, h.comment)
+		return e.setup, []GitHubActionStep{formatExecutionStep(header, e.command, e.env, first)}
+	}
+	step := actions.RunStep{Run: strings.TrimRight(e.command, "\n") + "\n"}
+	step.ID, step.Name = "agentic_execution", h.name
+	if h.comment != "" {
+		step.Before = map[string]string{"timeout-minutes": strings.ReplaceAll(strings.TrimSpace(h.comment), "\n        ", "\n")}
+	}
+	if conditions.IsExpression(h.timeout) {
+		step.TimeoutMinutesExpression = actions.Context(conditions.StripExpressionWrapper(h.timeout))
+	} else {
+		step.TimeoutMinutes, _ = strconv.Atoi(h.timeout)
+	}
+	for _, binding := range first {
+		step.SetEnv(binding.key, actions.Literal(binding.value))
+	}
+	for _, key := range sliceutil.SortedKeys(e.env) {
+		value := strings.TrimSuffix(e.env[key], "\n")
+		if strings.Contains(value, "\n") {
+			value += "\n"
+		}
+		step.SetEnv(key, actions.Literal(value))
+	}
+	return append(e.setup, step), nil
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

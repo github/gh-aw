@@ -9,15 +9,15 @@ import (
 var durableDependencyVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
 
 func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(data, logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
 }
 
-func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
+func (e *BehaviorDefinedEngine) getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Durable == nil {
-		return e.BaseEngine.GetDurableExecutionPlan(data, logFile)
+		return e.BaseEngine.GetDurableExecutionPlan(nil, logFile)
 	}
-	engine, durable, err := e.durableExecutionEngine(data)
+	engine, durable, err := e.durableExecutionEngine(run)
 	if err != nil {
 		return nil, err
 	}
@@ -25,8 +25,8 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 	if err != nil {
 		return nil, fmt.Errorf("engine %q behaviors.durable.files: %w", e.GetID(), err)
 	}
-	run := newMainEngineRun(data, pins, nil)
-	plan := &DurableExecutionPlan{Files: files, ExecutionSteps: engine.prepareExecution(run, logFile, pins).steps(main)}
+	plan := &DurableExecutionPlan{Files: files}
+	launch := engine.prepareExecution(run, logFile, pins)
 	for _, dependency := range durable.Installation {
 		if dependency.PackageManager != "npm" || !durableDependencyVersion.MatchString(dependency.Version) ||
 			dependency.PackageName == "" || dependency.VerifyCommand == "" {
@@ -42,12 +42,13 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 		if err != nil {
 			return nil, err
 		}
-		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(depData, pins).actions()...)
+		plan.installation = append(plan.installation, depEngine.getInstallationSteps(depData, pins)...)
 	}
+	plan.prepareLaunch(launch, main)
 	return plan, nil
 }
 
-func (e *BehaviorDefinedEngine) durableExecutionEngine(data *WorkflowData) (*BehaviorDefinedEngine, *EngineDurableDefinition, error) {
+func (e *BehaviorDefinedEngine) durableExecutionEngine(data *EngineRun) (*BehaviorDefinedEngine, *EngineDurableDefinition, error) {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Durable == nil {
 		return nil, nil, fmt.Errorf("engine %q does not support durable execution", e.GetID())
@@ -59,10 +60,11 @@ func (e *BehaviorDefinedEngine) durableExecutionEngine(data *WorkflowData) (*Beh
 	if durable.Execution.ProtectedSessionCapture != e.protectedSessionCaptureEnabled() {
 		return nil, nil, fmt.Errorf("engine %q behaviors.durable.execution.protected-session-capture must match behaviors.execution.protected-session-capture so capture and publication use the same source", e.GetID())
 	}
-	if data == nil || data.Engine == nil {
+	if data == nil || data.EngineConfig() == nil {
 		return nil, nil, fmt.Errorf("engine %q durable execution requires engine.durable", e.GetID())
 	}
-	if data.Engine.Command != "" || data.Engine.Driver != "" || data.Engine.HarnessScript != "" {
+	config := data.EngineConfig()
+	if config.Command != "" || config.Driver != "" || config.HarnessScript != "" {
 		return nil, nil, fmt.Errorf("engine %q durable execution cannot be overridden by command, driver or harness", e.GetID())
 	}
 	env, err := durableExecutionEnv(data)

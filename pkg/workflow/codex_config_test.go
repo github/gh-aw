@@ -42,14 +42,11 @@ func decodeCodexBootstrap(t *testing.T, output string) map[string]any {
 
 func renderCodexMCPConfigForTest(t *testing.T, engine *CodexEngine, output *strings.Builder, tools map[string]any, mcpTools []string, data *WorkflowData) error {
 	t.Helper()
-	step, err := engine.renderConfigurationStep(data, mcpTools, false)
+	step, err := engine.renderConfigurationStep(engineSettings(data), mcpTools, false)
 	if err != nil {
 		return err
 	}
-	for _, line := range step {
-		output.WriteString(line)
-		output.WriteByte('\n')
-	}
+	output.WriteString(renderedSharedStep(step.typed))
 	return engine.RenderMCPConfig(output, tools, mcpTools, data)
 }
 
@@ -327,7 +324,7 @@ func TestCodexGitHubDirectToolCatalogConfiguration(t *testing.T) {
 			Engine: &EngineConfig{ID: "codex", Env: map[string]string{"CODEX_HOME": home}},
 		}), nil, configOnly)
 		require.NoError(t, err)
-		rendered := strings.Join(step, "\n")
+		rendered := renderedSharedStep(step.typed)
 		assert.Less(t, strings.Index(rendered, "--direct-tools"), strings.Index(rendered, "--bootstrap"))
 		assert.Contains(t, decodeCodexBootstrap(t, rendered)["model_catalog_json"], home)
 		if configOnly {
