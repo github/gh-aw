@@ -863,7 +863,7 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 	first, second := parent.CloneForWorker(), parent.CloneForWorker()
 	before := testutil.CaptureStderr(t, func() {
 		render(parent.CloneForWorker()) // discarded
-		resolveContainerImageWithPins(github, data, first.pinServices())
+		resolveContainerImageWithPins(github, first.pinServices().settings(data), first.pinServices())
 		render(first)
 		render(second)
 	})

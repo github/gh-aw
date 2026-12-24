@@ -17,8 +17,7 @@ import (
 // This keeps the organization/repository variable override behavior while allowing AWF run:
 // scripts to read GH_AW_MAX_AI_CREDITS from step env instead of embedding ${{ vars.* }}
 // directly in run blocks.
-func applyDefaultMaxAICreditsEnvToMap(env map[string]string, input engineInput) {
-	workflowData := engineSettings(input)
+func applyDefaultMaxAICreditsEnvToMap(env map[string]string, workflowData *EngineRun) {
 	if env == nil {
 		return
 	}
@@ -93,7 +92,7 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 // (e.g. GH_DEBUG: "1" in mcp-scripts) are never excluded.
 //
 // Parameters:
-//   - workflowData: the workflow being compiled
+//   - data: the workflow or engine run supplied by an existing extension
 //   - coreSecretVarNames: engine-specific fixed secret env var names (e.g. ["COPILOT_GITHUB_TOKEN"])
 //
 // The function augments coreSecretVarNames with:
@@ -104,8 +103,12 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 //   - engine.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - agent.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - names listed in the frontmatter excluded-env field (unconditionally)
-func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
-	workflowData := engineSettings(input)
+func ComputeAWFExcludeEnvVarNames(data engineInput, coreSecretVarNames []string) []string {
+	return ComputeAWFExcludeEnvVarNamesForRun(engineSettings(data), coreSecretVarNames)
+}
+
+// ComputeAWFExcludeEnvVarNamesForRun uses the selected agent or detector's settings.
+func ComputeAWFExcludeEnvVarNamesForRun(workflowData *EngineRun, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
 	seen := make(map[string]struct {
 	})
 	var names []string
@@ -211,7 +214,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST")
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST_BUNDLE")
 	}
-	if enclaveGitHubIssuesEnabled(workflowData) {
+	if workflowData.Enclaves().GitHubIssuesEnabled() {
 		addUnique(enclaveGitHubMCPAgentIDEnv)
 	}
 	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {

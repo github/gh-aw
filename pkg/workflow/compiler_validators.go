@@ -221,7 +221,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 	}
 
 	firewallVersion := string(constants.DefaultFirewallVersion)
-	if config := getFirewallConfig(workflowData); config != nil && config.Version != "" {
+	if config := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network); config != nil && config.Version != "" {
 		firewallVersion = config.Version
 	}
 	if isUnsupportedDaybreakBlueVersion(firewallVersion) {
@@ -231,7 +231,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 			"Upgrade sandbox.agent.version or network.firewall.version to a release that includes the proxy transform."
 	}
 
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+	if agentConfig := workflowData.Sandbox.Agent; agentConfig != nil {
 		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
 			if tag, found := imageReferenceTag(image); found && isUnsupportedDaybreakBlueVersion(tag) {
 				return "engine.features.codex-daybreak-blue is enabled, but the API proxy image tag " +
@@ -343,7 +343,9 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		logMessage string
 		validateFn func() error
 	}{
-		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfigWithCache(workflowData, c.settings.actionCache) }},
+		{logMessage: "Validating sandbox configuration", validateFn: func() error {
+			return validateSandboxConfigWithCache(workflowEngineSettings(workflowData), c.settings.actionCache)
+		}},
 		{logMessage: "Validating GitHub CLI proxy version", validateFn: func() error { return validateGitHubCLIProxyVersion(workflowData) }},
 		{logMessage: "Validating safe-outputs target fields", validateFn: func() error { return validateSafeOutputsTarget(workflowData.SafeOutputs) }},
 		{logMessage: "Validating create-pull-request review credentials", validateFn: func() error { return validateCreatePullRequestReview(workflowData.SafeOutputs) }},
@@ -426,7 +428,7 @@ func validateGitHubCLIProxyVersion(workflowData *WorkflowData) error {
 	if !isGitHubCLIModeEnabled(workflowData.EffectiveTools()) {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if awfVersionAtLeast(firewallConfig, constants.AWFCliProxyGHListMinVersion) {
 		return nil
 	}
@@ -496,8 +498,8 @@ func validateWorkflowConcurrency(concurrency string, markdownPath string) error 
 
 // emitSandboxRuntimeWarnings warns about deprecated sandbox runtime choices or
 // configurations the compiler cannot honour.
-func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, workflowData *WorkflowData, markdownPath string) {
-	if declaresIgnoredFilesystemAllowWrite(workflowData) {
+func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, agent *AgentSandboxConfig, markdownPath string) {
+	if declaresIgnoredFilesystemAllowWrite(agent) {
 		report.Warning(formatCompilerMessage(markdownPath, "warning",
 			"sandbox.agent.config.filesystem.allow-write is ignored for this runtime and was not written to the AWF config. "+
 				"Only sandbox.agent.runtime: cloud-hypervisor enforces the policy without breaking the agent container: "+
@@ -521,7 +523,7 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 				"group expression to route bot-triggered runs to a unique key and prevent self-cancellation.\n"+
 				"See: https://gh.io/gh-aw/reference/concurrency for details."))
 	}
-	emitSandboxRuntimeWarnings(&c.settings.report, workflowData, markdownPath)
+	emitSandboxRuntimeWarnings(&c.settings.report, workflowData.Sandbox.Agent, markdownPath)
 	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
 	emitContextWindowSupportWarning(&c.settings.report, engines, workflowData)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
@@ -587,7 +589,7 @@ func experimentalFeatureChecks(w *WorkflowData) []experimentalFeatureCheck {
 		{draftIssueStatusFeature, so != nil && so.AllowDraftIssueStatus},
 		{"security-advisory-safe-outputs", so != nil && (so.CreateSecurityAdvisory != nil || so.AddSecurityAdvisoryComment != nil)},
 		{"lsp", tools.LSP.Enabled()},
-		{"enclaves", hasCloudHypervisorEnclaves(w)},
+		{"enclaves", w.Enclaves.HasCloudHypervisor()},
 		{"plugins", isPluginsEnabled(w)},
 		{"drive-memory", tools.Memory.Drive != nil && len(tools.Memory.Drive.Drives) > 0},
 		{"continual-experiments", hasContinualExperiment(w.Experiments.Experiments)},
@@ -868,14 +870,14 @@ func validateDatabricksOIDC(input engineInput) error {
 	if err := validateDatabricksURLs(auth.DatabricksHost, hostValue, config.Env["ANTHROPIC_BASE_URL"]); err != nil {
 		return err
 	}
-	for _, arg := range customAWFArgs(data) {
+	for _, arg := range customAWFArgs(data.Sandbox(), data.Network()) {
 		name, _, _ := strings.Cut(arg, "=")
 		switch name {
 		case "--config", "--anthropic-api-target", "--anthropic-api-base-path":
 			return fmt.Errorf("%s cannot be used with Databricks OIDC; configure the gateway through engine.env.ANTHROPIC_BASE_URL", name)
 		}
 	}
-	return validateAWFFeatureVersion(data, "engine.auth", "Databricks OIDC", string(constants.AWFDatabricksOIDCMinVersion))
+	return validateAWFFeatureVersion(data.Sandbox(), data.Network(), "engine.auth", "Databricks OIDC", string(constants.AWFDatabricksOIDCMinVersion))
 }
 
 func effectiveDatabricksAuthProvider(data *EngineRun) string {
@@ -944,7 +946,7 @@ func httpsPort(u *url.URL) string {
 func validateTargetAuthSchemes(data *WorkflowData) error {
 	for _, provider := range []string{"openai", "anthropic"} {
 		if target := extractAPITargetConfig(data, provider); target != nil && target.AuthScheme != "" {
-			if err := validateAWFFeatureVersion(data, "sandbox.agent.targets."+provider+".auth-scheme", "static authentication schemes", string(constants.AWFDatabricksOIDCMinVersion)); err != nil {
+			if err := validateAWFFeatureVersion(data.Sandbox, data.Network, "sandbox.agent.targets."+provider+".auth-scheme", "static authentication schemes", string(constants.AWFDatabricksOIDCMinVersion)); err != nil {
 				return err
 			}
 		}
@@ -990,12 +992,11 @@ func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath strin
 	return nil
 }
 
-func validateOpenAIWIFVersionSupport(workflowData engineInput, engineConfigPath string) error {
-	return validateAWFFeatureVersion(workflowData, engineConfigPath+".auth", "OpenAI WIF", string(constants.AWFOpenAIWIFMinVersion))
+func validateOpenAIWIFVersionSupport(workflowData *EngineRun, engineConfigPath string) error {
+	return validateAWFFeatureVersion(workflowData.Sandbox(), workflowData.Network(), engineConfigPath+".auth", "OpenAI WIF", string(constants.AWFOpenAIWIFMinVersion))
 }
 
-func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, minVersion string) error {
-	sandbox, net := firewallSettings(workflowData)
+func validateAWFFeatureVersion(sandbox SandboxConfig, net NetworkPermissions, configPath, feature, minVersion string) error {
 	effectiveVersion := string(constants.DefaultFirewallVersion)
 	if config := effectiveFirewallConfig(sandbox, net); config != nil && config.Version != "" {
 		effectiveVersion = config.Version
@@ -1022,7 +1023,7 @@ func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, mi
 			}
 		}
 	}
-	for _, arg := range customAWFArgs(workflowData) {
+	for _, arg := range customAWFArgs(sandbox, net) {
 		name, _, _ := strings.Cut(arg, "=")
 		switch name {
 		case "--image-tag", "--image-registry", "--build-local", "--config":
@@ -1132,7 +1133,7 @@ func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
 	if err := validateClaudeAzureOIDCTargets(engineConfigPath, config.Env["ANTHROPIC_BASE_URL"], config.Env["OPENAI_BASE_URL"]); err != nil {
 		return err
 	}
-	for _, arg := range customAWFArgs(data) {
+	for _, arg := range customAWFArgs(data.Sandbox(), data.Network()) {
 		name, _, _ := strings.Cut(arg, "=")
 		switch name {
 		case "--config", "--anthropic-api-target", "--anthropic-api-base-path", "--openai-api-target":
@@ -1140,7 +1141,7 @@ func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
 		}
 	}
 
-	return validateAWFFeatureVersion(input, engineConfigPath+".auth", "Claude Azure OIDC", string(constants.AWFClaudeAzureOIDCMinVersion))
+	return validateAWFFeatureVersion(data.Sandbox(), data.Network(), engineConfigPath+".auth", "Claude Azure OIDC", string(constants.AWFClaudeAzureOIDCMinVersion))
 }
 
 func validateClaudeAzureOIDCTargets(engineConfigPath, anthropicBaseURL, openaiBaseURL string) error {

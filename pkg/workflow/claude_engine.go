@@ -171,7 +171,7 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 			CooldownDays:      &cooldownDays,
 		},
 	)
-	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) || isNVXRuntime(getAgentConfig(workflowData)) {
 		npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 			claudeNpmPackageName,
 			version,
@@ -456,7 +456,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCom
 			PathSetup:      "mkdir -p " + constants.TmpGhAwDir + " && (umask 177 && touch " + claudeDebugLogFile + ") && touch " + AgentStepSummaryPath, // Runs BEFORE AWF on the host
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
-			ExcludeEnvVarNames:   ComputeAWFExcludeEnvVarNames(workflowData, claudeSecretEnvVarNames(workflowData)),
+			ExcludeEnvVarNames:   ComputeAWFExcludeEnvVarNamesForRun(workflowData, claudeSecretEnvVarNames(workflowData)),
 			RetryStartupFailures: true,
 			actionPins:           pins,
 		})

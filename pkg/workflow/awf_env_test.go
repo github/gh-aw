@@ -34,9 +34,9 @@ func TestApplyDefaultMaxAICreditsEnvToMapHandlesNilMap(t *testing.T) {
 func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("sets default agent expression when max-ai-credits is unset", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
+		applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(&WorkflowData{
 			Engine: &EngineConfig{ID: "copilot"},
-		})
+		}))
 		assert.Equal(t, compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10)), env[awfMaxAICreditsVarName])
 	})
 
@@ -58,10 +58,10 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 
 	t.Run("does not set expression when max-ai-credits is configured", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
+		applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(&WorkflowData{
 			Engine:  &EngineConfig{ID: "copilot"},
 			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
-		})
+		}))
 		_, exists := env[awfMaxAICreditsVarName]
 		assert.False(t, exists)
 	})
@@ -311,7 +311,8 @@ func TestOTLPEnvExcludedFromAWFSandboxes(t *testing.T) {
 				{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 			} {
 				t.Run(phase.name, func(t *testing.T) {
-					excluded := ComputeAWFExcludeEnvVarNames(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
+					excluded := ComputeAWFExcludeEnvVarNamesForRun(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
+					assert.ElementsMatch(t, excluded, ComputeAWFExcludeEnvVarNames(phase.data, []string{"COPILOT_GITHUB_TOKEN"}))
 					args := BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded})
 					assert.Contains(t, args, "--env-all")
 					for _, name := range otlpSandboxExcludedEnvVarNames {
@@ -404,7 +405,7 @@ func TestHostRuntimeTmpEnvExcludedFromAWFSandboxes(t *testing.T) {
 	} {
 		t.Run(phase.name, func(t *testing.T) {
 			for _, input := range [][]string{{"COPILOT_GITHUB_TOKEN"}, {"COPILOT_GITHUB_TOKEN", "TMPDIR"}} {
-				excluded := ComputeAWFExcludeEnvVarNames(phase.data, input)
+				excluded := ComputeAWFExcludeEnvVarNamesForRun(phase.data, input)
 				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded}), " ")
 				for _, name := range []string{"TMPDIR", "GH_AW_RUNTIME_TMP_DIR", "GH_AW_RUNTIME_TMP_ID"} {
 					assert.Equal(t, 1, strings.Count(joined, "--exclude-env "+name+" "), name)

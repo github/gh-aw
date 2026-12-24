@@ -538,7 +538,7 @@ func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker,
 		return
 	}
 	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data))))
+	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
 }
 
 func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {

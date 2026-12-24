@@ -147,7 +147,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 	if (githubToolEnabledInTools || githubBackendIsEnclaveOnly(workflowData)) && githubLockdownDetectionStepEnabled(workflowData) {
 		envVars[sinkVisibilityEnvVar] = "${{ steps.determine-automatic-lockdown.outputs.visibility }}"
 	}
-	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {
+	if workflowData != nil && workflowData.Enclaves.DynamicPolicyEnabled() {
 		envVars["GH_AW_TIMEOUT_MINUTES"] = resolveStepTimeoutValue(workflowData.TimeoutMinutes)
 	}
 

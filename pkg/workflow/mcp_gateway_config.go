@@ -90,7 +90,7 @@ func primaryGitHubMCPEnabled(workflowData *WorkflowData) bool {
 }
 
 func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
-	return enclaveDynamicRepositoryPolicyEnabled(workflowData) && !primaryGitHubMCPEnabled(workflowData)
+	return workflowData != nil && workflowData.Enclaves.DynamicPolicyEnabled() && !primaryGitHubMCPEnabled(workflowData)
 }
 
 // resolvedMCPGatewaySandbox returns workflowData's sandbox configuration with
@@ -247,7 +247,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 		OTLPEndpoint: primaryOTLP.URL,
 		OTLPHeaders:  primaryOTLP.Headers,
 	}
-	if enclaveGitHubDelegationEnabled(workflowData) {
+	if workflowData.Enclaves.GitHubDelegationEnabled() {
 		manifestServers := manifestInventory(workflowData)
 		primaryServers := make([]string, 0, len(manifestServers))
 		for _, server := range manifestServers {
@@ -272,9 +272,9 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 		config.AgentPolicies = map[string]MCPGatewayAgentPolicy{
 			"${MCP_GATEWAY_AGENT_ID}": {Servers: primaryServers},
 		}
-		if enclaveGitHubIssuesEnabled(workflowData) {
+		if workflowData.Enclaves.GitHubIssuesEnabled() {
 			config.AgentIDs = append(config.AgentIDs, "${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}")
-			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
+			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData.Enclaves.StaticGitHubAgent())
 		}
 		if primaryGitHubEnabled {
 			tools, _ := collectGitHubMCPManifestTools(workflowData.EffectiveTools().GitHub.ToMap())

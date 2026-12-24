@@ -25,7 +25,7 @@ func validateDefaultAiCreditsPricing(workflowData *WorkflowData) error {
 	if p == nil {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if !awfSupportsDefaultAiCreditsPricing(firewallConfig) {
 		awfTag := getAWFImageTag(firewallConfig)
 		modelCostsPricingValidationLog.Printf("Rejecting default-ai-credits-pricing: AWF tag %q predates %s", awfTag, constants.AWFDefaultAiCreditsPricingMinVersion)

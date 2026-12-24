@@ -125,14 +125,14 @@ func TestEnabledEnclaveToolsAndTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := enclaveWorkflowData(tt.script, tt.agent, tt.scriptTime, tt.agentTime)
-			assert.Equal(t, tt.wantTools, enabledEnclaveTools(data))
-			assert.Equal(t, tt.wantTimeout, enclaveToolTimeout(data))
+			assert.Equal(t, tt.wantTools, data.Enclaves.EnabledTools())
+			assert.Equal(t, tt.wantTimeout, enclaveToolTimeout(data.Enclaves))
 			assert.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, enclaveMCPServerName)
 		})
 	}
 
 	disabled := enclaveWorkflowData(false, false, 0, 0)
-	assert.Empty(t, enabledEnclaveTools(disabled))
+	assert.Empty(t, disabled.Enclaves.EnabledTools())
 	assert.NotContains(t, gatewaySetupServers(workflowEngineSettings(disabled)).names, enclaveMCPServerName)
 }
 

@@ -290,7 +290,7 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 
 		npmPathSetup := GetNpmBinPathSetup()
 		geminiCommandWithPath := fmt.Sprintf("%s && %s", npmPathSetup, geminiCommand)
-		if isNVXRuntime(workflowData) {
+		if isNVXRuntime(getAgentConfig(workflowData)) {
 			geminiCommandWithPath = fmt.Sprintf("%s && %s", GetMicroVMNpmCLIPathSetup(workflowData), geminiCommandWithPath)
 		}
 		// Add MCP CLI bin directory to PATH when cli-proxy is enabled
@@ -311,7 +311,7 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 			PathSetup: "touch " + AgentStepSummaryPath,
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
-			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, e.GetRequiredSecretNames(workflowData)),
 			actionPins:         pins,
 		})
 	} else {

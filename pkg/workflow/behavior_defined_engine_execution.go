@@ -263,7 +263,7 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 		Run:                workflowData,
 		UsesTTY:            false,
 		AllowedDomains:     allowedDomains,
-		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, excludedSecretNames),
+		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, excludedSecretNames),
 		ProtectLogCapture:  exec.ProtectedSessionCapture,
 		actionPins:         activePins,
 	})

@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
@@ -70,7 +71,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			return "", err
 		}
 		if len(awfConfig.Enclaves) > 0 && awfVersionAtLeast(firewallConfig, constants.AWFDockerEnclaveSetupMinVersion) {
-			enabled := enclaveDiagnosticsEnabled(config.Run)
+			enabled := enclaveDiagnosticsEnabled(getAgentConfig(config.Run))
 			awfConfig.EnclaveDebugPublic = &enabled
 		}
 	}
@@ -122,7 +123,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		if awfEmitsFilesystemAllowWrite(config.Run, firewallConfig) {
 			awfConfig.Filesystem = &AWFFilesystemConfig{AllowWrite: allowWrite}
 			awfConfigLog.Printf("Filesystem section: %d writable path(s)", len(allowWrite))
-		} else if isCloudHypervisorRuntime(config.Run) {
+		} else if isCloudHypervisorRuntime(getAgentConfig(config.Run)) {
 			awfConfigLog.Printf("Skipping filesystem.allowWrite: AWF version %q requires at least %s for the cloud-hypervisor runtime",
 				getAWFImageTag(firewallConfig), constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
 		} else {
@@ -343,12 +344,16 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	// ── Models section (nested under apiProxy per AWF config schema) ──────────
 	// Keep engine.model-catalog: false self-contained on gh-aw by omitting apiProxy.models.
-	if config.Run != nil && len(config.Run.ModelPolicy().Aliases) > 0 &&
-		(config.Run.EngineConfig() == nil || !config.Run.EngineConfig().ModelCatalogDisabled) {
-		apiProxy.Models = config.Run.ModelPolicy().Aliases
-		awfConfigLog.Printf("Models section: %d alias entries", len(config.Run.ModelPolicy().Aliases))
+	var policy modelpolicy.Resolved
+	if config.Run != nil {
+		policy = config.Run.ModelPolicy()
 	}
-	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(config.Run)
+	if len(policy.Aliases) > 0 &&
+		(config.Run.EngineConfig() == nil || !config.Run.EngineConfig().ModelCatalogDisabled) {
+		apiProxy.Models = policy.Aliases
+		awfConfigLog.Printf("Models section: %d alias entries", len(policy.Aliases))
+	}
+	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(policy)
 	if isModelRoutingEnabled(config.Run) {
 		candidates, err := modelRoutingAWFCandidatesWithCache(config.Run, config.EngineName, allowedModels, disallowedModels, actionCache)
 		if err != nil {
@@ -371,7 +376,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		awfConfigLog.Printf("Models policy: %d disallowed model pattern(s)", len(disallowedModels))
 	}
 
-	if caCert := extractAPIProxyCACert(config.Run); caCert != "" {
+	if caCert := extractAPIProxyCACert(getAgentConfig(config.Run)); caCert != "" {
 		if awfSupportsAPIProxyCACert(firewallConfig) {
 			apiProxy.CACert = caCert
 			awfConfigLog.Printf("API proxy: caCert configured")
@@ -389,13 +394,13 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	// ── Container section ─────────────────────────────────────────────────────
 	awfImageTag, containerImages := resolveAWFContainerImages(config.Run, firewallConfig, inline.Sidecar, actionCache)
 	agentTimeout := resolveAWFAgentTimeoutMinutes(config.Run, firewallConfig)
-	if awfImageTag != "" || isArcDindTopology(config.Run) || agentTimeout > 0 || len(containerImages) > 0 || isNVXRuntime(config.Run) {
+	if awfImageTag != "" || isArcDindTopology(config.Run) || agentTimeout > 0 || len(containerImages) > 0 || isNVXRuntime(getAgentConfig(config.Run)) {
 		container := &AWFContainerConfig{
 			ImageTag:     awfImageTag,
 			AgentTimeout: agentTimeout,
 			Images:       containerImages,
 		}
-		if isNVXRuntime(config.Run) {
+		if isNVXRuntime(getAgentConfig(config.Run)) {
 			nvx := effectiveNVXConfig(getAgentConfig(config.Run).NVX)
 			container.ContainerRuntime = string(AgentRuntimeNVX)
 			container.ContainerWorkDir = nvx.ContainerWorkDir
@@ -420,9 +425,9 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		}
 	}
 
-	if isCloudHypervisorRuntime(config.Run) {
+	if isCloudHypervisorRuntime(getAgentConfig(config.Run)) {
 		awfConfig.CloudHypervisor = buildAWFCloudHypervisorConfig()
-	} else if isNVXRuntime(config.Run) {
+	} else if isNVXRuntime(getAgentConfig(config.Run)) {
 		agentConfig := getAgentConfig(config.Run)
 		awfConfig.NVX = buildAWFNVXConfig(agentConfig.NVX)
 	} else if hasCloudHypervisorEnclaves(config.Run) {
@@ -490,8 +495,7 @@ func resolveAWFContainerImages(workflowData *EngineRun, firewallConfig *Firewall
 
 // marshalAWFConfigJSON serializes an AWF config as compact JSON and, when the
 // compiler validates AWF configs, checks it against the embedded schema.
-func marshalAWFConfigJSON(awfConfig *AWFConfigFile, input engineInput) (string, error) {
-	workflowData := engineSettings(input)
+func marshalAWFConfigJSON(awfConfig *AWFConfigFile, workflowData *EngineRun) (string, error) {
 	jsonStr, err := jsonutil.MarshalCompactNoHTMLEscape(awfConfig)
 	if err != nil {
 		return "", fmt.Errorf("invalid AWF config values: expected generated output to be JSON-serializable; encountered serialization error: %w. This indicates a compiler bug; please report it", err)
@@ -557,7 +561,7 @@ func buildAWFCloudHypervisorConfig() *AWFCloudHypervisorConfig {
 // container.agentTimeout, or 0 when it must be passed at runtime or omitted.
 // Cloud Hypervisor and NVX also receive it on older AWF versions.
 func resolveAWFAgentTimeoutMinutes(workflowData *EngineRun, firewallConfig *FirewallConfig) int {
-	if !isCloudHypervisorRuntime(workflowData) && !isNVXRuntime(workflowData) && !awfSupportsAgentTimeoutSteering(firewallConfig) {
+	if !isCloudHypervisorRuntime(getAgentConfig(workflowData)) && !isNVXRuntime(getAgentConfig(workflowData)) && !awfSupportsAgentTimeoutSteering(firewallConfig) {
 		awfConfigLog.Printf("Skipping container.agentTimeout: AWF version %q requires at least %s", getAWFImageTag(firewallConfig), constants.AWFAgentTimeoutSteeringMinVersion)
 		return 0
 	}
@@ -581,7 +585,7 @@ func awfRuntimeAgentTimeoutExpression(workflowData *EngineRun) string {
 		return ""
 	}
 	firewallConfig := getFirewallConfig(workflowData)
-	if !isCloudHypervisorRuntime(workflowData) && !isNVXRuntime(workflowData) && !awfSupportsAgentTimeoutSteering(firewallConfig) {
+	if !isCloudHypervisorRuntime(getAgentConfig(workflowData)) && !isNVXRuntime(getAgentConfig(workflowData)) && !awfSupportsAgentTimeoutSteering(firewallConfig) {
 		return ""
 	}
 	if resolveAWFAgentTimeoutMinutes(workflowData, firewallConfig) > 0 {
@@ -597,8 +601,7 @@ func awfRuntimeAgentTimeoutExpression(workflowData *EngineRun) string {
 // applyAWFRuntimeAgentTimeoutEnvToMap exposes the runtime step timeout to the
 // agent step's run: script, so AWF receives it via --agent-timeout without
 // embedding ${{ }} expressions in the script.
-func applyAWFRuntimeAgentTimeoutEnvToMap(env map[string]string, input engineInput) {
-	workflowData := engineSettings(input)
+func applyAWFRuntimeAgentTimeoutEnvToMap(env map[string]string, workflowData *EngineRun) {
 	if env == nil {
 		return
 	}
@@ -614,7 +617,7 @@ func applyAWFRuntimeAgentTimeoutEnvToMap(env map[string]string, input engineInpu
 // omits the CLI proxy until its control peer supports the proxy's TCP port.
 func buildAWFTopologyAttachList(workflowData *EngineRun) []string {
 	targets := []string{"awmg-mcpg"}
-	if !isCloudHypervisorRuntime(workflowData) && isCliProxyNeeded(workflowData) {
+	if !isCloudHypervisorRuntime(getAgentConfig(workflowData)) && isCliProxyNeeded(workflowData) {
 		targets = append(targets, "awmg-cli-proxy")
 	}
 	return targets
@@ -633,9 +636,7 @@ func extractPlatformType(workflowData *EngineRun) string {
 // extractAPIProxyCACert returns sandbox.agent.ca-cert, the host path to an
 // additional CA certificate for api-proxy upstream TLS verification, or an
 // empty string when unset.
-func extractAPIProxyCACert(input engineInput) string {
-	workflowData := engineSettings(input)
-	agent := getAgentConfig(workflowData)
+func extractAPIProxyCACert(agent *AgentSandboxConfig) string {
 	if agent == nil {
 		return ""
 	}
@@ -717,7 +718,6 @@ func getRunnerTopology(workflowData *EngineRun) runner.Topology {
 }
 
 // isArcDindTopology returns true when the workflow targets ARC/DinD runners.
-func isArcDindTopology(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isArcDindTopology(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Runner().IsArcDind()
 }

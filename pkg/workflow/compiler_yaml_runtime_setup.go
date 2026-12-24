@@ -55,7 +55,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// Start DIFC proxy for pre-agent gh CLI calls (only when guard policies are configured
 	// and pre-agent steps with GH_TOKEN are present). The proxy routes gh CLI calls through
 	// integrity filtering before the agent runs. Must start before custom steps.
-	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), data, effectiveCustomSteps))
+	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), effectiveCustomSteps))
 
 	// Download the activation artifact and prepare comment-memory files BEFORE user steps
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
@@ -166,8 +166,8 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	layout := customStepLayout{
-		runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
-		guarded: hasDIFCGuardsConfigured(data), proxy: hasDIFCProxyNeeded(data, customSteps),
+		runtimeSteps: runtimeSetupSteps, arc: data.Runner.IsArcDind(),
+		guarded: hasDIFCGuardsConfigured(data.EffectiveTools().GitHub), proxy: hasDIFCProxyNeeded(data.EffectiveTools().GitHub, customSteps),
 	}
 	if customStepsContainCheckout {
 		layout.postLast = restoreAmbientFoldersStep(data.AmbientFolders.Folders)

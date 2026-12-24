@@ -500,7 +500,7 @@ func (e *CopilotEngine) buildCopilotSDKCommand(workflowData *EngineRun, execPref
 	// GH_AW_COPILOT_SDK_SERVER_ARGS carries the JSON-encoded CLI argument list for the headless
 	// Copilot CLI sidecar, and the driver appends --add-dir $GITHUB_WORKSPACE automatically.
 	serverArgsPrefix := []string{"--headless", "--no-auto-update"}
-	if isCloudHypervisorRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) {
 		serverArgsPrefix = append(serverArgsPrefix, "--host", "0.0.0.0")
 	}
 	serverArgsPrefix = append(serverArgsPrefix, "--port", strconv.Itoa(constants.DefaultCopilotSDKPort))
@@ -530,7 +530,7 @@ func (e *CopilotEngine) buildCopilotFirewallCommand(workflowData *EngineRun, cop
 	if !isBYOKMode {
 		copilotCoreSecrets = []string{"COPILOT_GITHUB_TOKEN"}
 	}
-	return BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", EngineCommand: engineCommand, LogFile: logFile, Run: workflowData, UsesTTY: false, AllowedDomains: allowedDomains, ResolveMaxAICreditsFromEnv: true, PathSetup: e.buildCopilotAWFPathSetup(workflowData, customCommandScriptSetup), ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, copilotCoreSecrets), actionPins: pins})
+	return BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", EngineCommand: engineCommand, LogFile: logFile, Run: workflowData, UsesTTY: false, AllowedDomains: allowedDomains, ResolveMaxAICreditsFromEnv: true, PathSetup: e.buildCopilotAWFPathSetup(workflowData, customCommandScriptSetup), ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, copilotCoreSecrets), actionPins: pins})
 }
 
 func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins actionPinServices) string {

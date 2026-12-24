@@ -147,7 +147,7 @@ func validateModelRoutingRuntimeCompatibility(input engineInput) error {
 // /var/run/docker.sock or /run/docker.sock path inside the agent.
 func modelRoutingDockerSocketExposingMount(data *EngineRun, agentConfig *AgentSandboxConfig) string {
 	// Custom mounts are not emitted for these runtimes; see appendCustomMountArgs.
-	if agentConfig == nil || isCloudHypervisorRuntime(data) || isNVXRuntime(data) {
+	if agentConfig == nil || isCloudHypervisorRuntime(getAgentConfig(data)) || isNVXRuntime(getAgentConfig(data)) {
 		return ""
 	}
 	for _, mount := range agentConfig.Mounts {

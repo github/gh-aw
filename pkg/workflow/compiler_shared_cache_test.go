@@ -402,7 +402,7 @@ func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
 		Engine:  &EngineConfig{ID: "copilot", FallbackModels: []string{"secondary"}},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	image := defaultAWFImageForRole(awfImageRoleAPIProxy, getAWFImageTag(getFirewallConfig(data)))
+	image := defaultAWFImageForRole(awfImageRoleAPIProxy, getAWFImageTag(effectiveFirewallConfig(data.Sandbox, data.Network)))
 	compiler.repositoryPins.containers = map[string]string{
 		image: "ghcr.io/octo-org/proxy:9.9.9@sha256:" + strings.Repeat("a", 64),
 	}

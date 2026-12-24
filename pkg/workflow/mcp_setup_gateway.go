@@ -62,7 +62,7 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
 	run := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 	var expiryScript string
-	if dynamic := enclaveDynamicRepositoryPolicyConfig(workflowData); dynamic != nil {
+	if dynamic := workflowData.Enclaves.DynamicPolicyEntry(); dynamic != nil {
 		var err error
 		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData.TimeoutMinutes, dynamic)
 		if err != nil {
@@ -494,7 +494,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	}
 	if usesWebFetchMCPForEngine(engine, run) {
 		yaml.WriteString("          export GH_AW_WEB_FETCH_MCP=1\n")
-		if isNVXRuntime(run) {
+		if isNVXRuntime(getAgentConfig(run)) {
 			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=1\n")
 		} else {
 			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=0\n")

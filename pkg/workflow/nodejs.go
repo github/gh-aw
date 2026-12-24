@@ -212,7 +212,7 @@ func buildStandardNpmEngineInstallSteps(
 	)
 	node := nodeSetupStep(resolveNodeSetupActionRefWithPins(workflowData, activePins), resolveNodeSetupVersion(workflowData))
 	steps = append(installation{{kind: installNode, typed: node}}, steps...)
-	if isNVXRuntime(workflowData) {
+	if isNVXRuntime(getAgentConfig(workflowData)) {
 		steps = append(steps, microVMNpmCLIInstallStep(
 			packageName, version, stepName+" in microVM path", cacheKeyPrefix, false, cooldownEnabled, days,
 		))
@@ -381,7 +381,7 @@ func npmInstallVersion(step *actions.RunStep, version string) string {
 // GetMicroVMNpmCLIPathSetup returns the PATH export needed for npm CLIs that were
 // staged into ${RUNNER_TEMP}/gh-aw/engine-cli/bin for microVM runs.
 func GetMicroVMNpmCLIPathSetup(workflowData *EngineRun) string {
-	if !isCloudHypervisorRuntime(workflowData) && !isNVXRuntime(workflowData) {
+	if !isCloudHypervisorRuntime(getAgentConfig(workflowData)) && !isNVXRuntime(getAgentConfig(workflowData)) {
 		return ""
 	}
 	return `export PATH="${RUNNER_TEMP}/gh-aw/engine-cli/bin:$PATH"`

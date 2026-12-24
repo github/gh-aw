@@ -625,7 +625,7 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 
 	t.Run("returns false when agent config is missing", func(t *testing.T) {
 		workflowData := &WorkflowData{}
-		if isAWFNetworkIsolationEnabled(workflowData) {
+		if isAWFNetworkIsolationEnabled(workflowEngineSettings(workflowData)) {
 			t.Error("Expected false when agent config is missing")
 		}
 	})
@@ -638,7 +638,7 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 				},
 			},
 		}
-		if isAWFNetworkIsolationEnabled(workflowData) {
+		if isAWFNetworkIsolationEnabled(workflowEngineSettings(workflowData)) {
 			t.Error("Expected false when agent is disabled")
 		}
 	})
@@ -649,7 +649,7 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 				Agent: &AgentSandboxConfig{},
 			},
 		}
-		if !isAWFNetworkIsolationEnabled(workflowData) {
+		if !isAWFNetworkIsolationEnabled(workflowEngineSettings(workflowData)) {
 			t.Error("Expected true when network isolation is enabled")
 		}
 	})

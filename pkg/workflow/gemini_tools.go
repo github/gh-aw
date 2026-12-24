@@ -194,7 +194,7 @@ fi`
 // explicit literal engine settings after agent overrides, never credentials or
 // runtime expressions.
 func (e *GeminiEngine) geminiShellEnvironment(data *EngineRun) []string {
-	excluded := ComputeAWFExcludeEnvVarNames(data, e.GetRequiredSecretNames(data))
+	excluded := ComputeAWFExcludeEnvVarNamesForRun(data, e.GetRequiredSecretNames(data))
 	agentConfig := getAgentConfig(data)
 	var allowed []string
 	if data.EngineConfig() != nil {

@@ -15,7 +15,7 @@ var runnerTopologyValidationLog = logger.New("workflow:runner_topology_validatio
 // On ARC, the runner container does not have root access, so anything requiring
 // root must already be handled at image build time.
 func validateArcDindRootless(workflowData *WorkflowData) error {
-	if !isArcDindTopology(workflowData) {
+	if !workflowData.Runner.IsArcDind() {
 		return nil
 	}
 	runnerTopologyValidationLog.Print("Validating rootless execution for arc-dind topology")
@@ -23,7 +23,7 @@ func validateArcDindRootless(workflowData *WorkflowData) error {
 	// ARC/DinD requires AWF versions that include sysroot/chroot mount fixes.
 	// Enforce a minimum effective AWF version so workflow runs fail at compile time
 	// instead of failing at runtime with container startup/mount errors.
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	var configuredVersion string
 	if firewallConfig != nil {
 		configuredVersion = firewallConfig.Version

@@ -199,7 +199,7 @@ func TestTokenBrokerBootstrapExcluded(t *testing.T) {
 			assert.Contains(t, env, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 		})
 	}
-	disabledEnv := ComputeAWFExcludeEnvVarNames(&WorkflowData{}, nil)
+	disabledEnv := ComputeAWFExcludeEnvVarNamesForRun(&EngineRun{}, nil)
 	assert.NotContains(t, disabledEnv, tokenBrokerURLEnv)
 	assert.Contains(t, disabledEnv, "ACTIONS_ID_TOKEN_REQUEST_URL")
 	assert.Contains(t, disabledEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")

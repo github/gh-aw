@@ -137,9 +137,9 @@ func llmProviderGatewayBaseURL(provider LLMProvider, workflowData *EngineRun) st
 	return llmGatewayBaseURL(profile.gatewayPort, workflowData)
 }
 
-func llmGatewayBaseURL(port int, input engineInput) string {
+func llmGatewayBaseURL(port int, run *EngineRun) string {
 	host := "host.docker.internal"
-	if activeSandboxProfile(getAgentConfig(input)).isolatedAgent() {
+	if activeSandboxProfile(getAgentConfig(run)).isolatedAgent() {
 		host = constants.AWFAPIProxyHostname
 	}
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(port))

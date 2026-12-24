@@ -158,7 +158,7 @@ func codexProxyWebsocketBaseURL(apiBase string) string {
 }
 
 func cloneAgentAPITargets(data *WorkflowData) map[string]*AgentAPIProxyTargetConfig {
-	agent := getAgentConfig(data)
+	agent := data.Sandbox.Agent
 	if agent == nil || agent.Targets == nil {
 		return nil
 	}
@@ -257,7 +257,7 @@ fs.writeFileSync(file, JSON.stringify(config));`
 }
 
 func getAWFChecksumsSHA256(data *WorkflowData) string {
-	if agent := getAgentConfig(data); agent != nil {
+	if agent := data.Sandbox.Agent; agent != nil {
 		return agent.ChecksumsSHA256
 	}
 	return ""
@@ -275,14 +275,13 @@ func resolveThreatDetectionCACert(data *WorkflowData, engineID string) string {
 	if !sameThreatDetectionEngine(data, engineID) {
 		return ""
 	}
-	return extractAPIProxyCACert(data)
+	return extractAPIProxyCACert(data.Sandbox.Agent)
 }
 
 // buildThreatDetectionContainerImagesWithPins translates AWF container pin redirects into
 // the closed runtime manifest expected by AWF. A complete manifest is emitted only
 // when at least one required AWF role is redirected.
-func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
-	data := pins.settings(input)
+func buildThreatDetectionContainerImagesWithPins(data *EngineRun, pins actionPinServices) map[string]string {
 	if len(data.ContainerPinMappings()) == 0 {
 		return nil
 	}
@@ -321,7 +320,7 @@ func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *Wo
 		opts.GitHubMode = GitHubMCPModeGHProxy
 	}
 	detectionData := agentrun.DetectionSettings(data, opts)
-	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.settings.GetActionMode(), pins)
+	images := collectRunDockerImages(map[string]any{}, detectionData, workflowLSPImage(data), c.settings.GetActionMode(), pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil
@@ -437,7 +436,7 @@ func (c *compilation) buildExternalDetectorPathSetup(data *EngineRun, engineID s
 // by the external detector execution path, which invokes `awf` directly.
 func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData) installation {
 	version := string(constants.DefaultFirewallVersion)
-	if firewallConfig := getFirewallConfig(data); firewallConfig != nil && firewallConfig.Version != "" {
+	if firewallConfig := effectiveFirewallConfig(data.Sandbox, data.Network); firewallConfig != nil && firewallConfig.Version != "" {
 		version = firewallConfig.Version
 	}
 
@@ -638,7 +637,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	if _, ok := builtin.(*ClaudeEngine); ok {
 		coreSecretVarNames = claudeSecretEnvVarNames(threatDetectionData)
 	}
-	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
+	excludeEnvVarNames := ComputeAWFExcludeEnvVarNamesForRun(threatDetectionData, coreSecretVarNames)
 
 	// Use only the detector transport baseline. Proxy targets remain configured
 	// separately and do not expand the compiler's network allow-list.
@@ -842,7 +841,7 @@ func codexOIDCReflectionGuard(provider string) string {
 // when a Docker filesystem.allowWrite policy narrows the workspace and host aliases.
 func useCodexDetectorAWFSandbox(data *WorkflowData, engineID string) bool {
 	_, ok := builtinEngine(engineID).(*CodexEngine)
-	return ok && awfVersionAtLeast(getFirewallConfig(data), "v0.29.22")
+	return ok && awfVersionAtLeast(effectiveFirewallConfig(data.Sandbox, data.Network), "v0.29.22")
 }
 
 const detectorCandidateDir = constants.GhAwRootDirShell + "/threat-detection-candidate"

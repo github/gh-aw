@@ -382,7 +382,7 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 			"sub-agent model routing cannot be combined with connector inference or COPILOT_PROVIDER_WIRE_MODEL overrides",
 			"Remove the wire-model override or connector inference, or pin concrete sub-agent models.")
 	}
-	args := customAWFArgs(data)
+	args := customAWFArgs(data.Sandbox(), data.Network())
 	if hasEnabledAWFArg(args, "--enable-dind") || slices.ContainsFunc(args, func(arg string) bool {
 		name, _, _ := strings.Cut(arg, "=")
 		return name == "--container-runtime"

@@ -711,10 +711,10 @@ func (s *sandboxedStepExpansion) firstSandboxedSection() string {
 // sandboxedRunAWFInstallStep returns the private AWF install step used only by
 // sandboxed run steps in agent and custom jobs.
 func sandboxedRunAWFInstallStep(workflowData *WorkflowData) actions.RunStep {
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	version := ""
 	if firewallConfig != nil {
 		version = firewallConfig.Version
 	}
-	return generateSandboxedRunAWFInstallationStep(version, getAgentConfig(workflowData))
+	return generateSandboxedRunAWFInstallationStep(version, workflowData.Sandbox.Agent)
 }

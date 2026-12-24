@@ -147,7 +147,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 	if !opts.HostPublishesDetectorCandidate {
 		cfg = cfg.WithAgentMounts(threatDetectionRWMount)
 	}
-	if !isArcDindTopology(data) {
+	if !data.Runner.IsArcDind() {
 		cfg = cfg.WithAgentMounts(constants.ThreatDetectionInputDir + ":" + constants.ThreatDetectionInputDir + ":ro")
 	}
 	opts.Agent = cfg.Agent
@@ -164,14 +164,14 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	agent := &AgentSandboxConfig{
 		Type:            SandboxTypeAWF,
 		ChecksumsSHA256: getAWFChecksumsSHA256(data),
-		Images:          maps.Clone(getSandboxAgentImagesWithCache(data, pins.effectiveCache())),
+		Images:          maps.Clone(getSandboxAgentImagesWithCache(workflowEngineSettings(data), pins.effectiveCache())),
 		CACert:          resolveThreatDetectionCACert(data, id),
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	opts := detectorSettings{
 		Host: pins.runHost(), EngineConfig: &EngineConfig{ID: id},
 		TimeoutMinutes: resolveDetectionJobTimeoutValue(data.Jobs),
-		Agent:          agent, Firewall: getFirewallConfig(data),
+		Agent:          agent, Firewall: effectiveFirewallConfig(data.Sandbox, data.Network),
 	}
 	// Detection always uses the built-in runtime, even for a matching imported ID.
 	opts.Host.ResolveRuntime = (*EngineRegistry)(nil).runRuntime

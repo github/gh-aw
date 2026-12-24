@@ -56,7 +56,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engi
 		UsesTTY:            false,
 		PathSetup:          "touch " + AgentStepSummaryPath,
 		AllowedDomains:     allowedDomains,
-		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, e.GetRequiredSecretNames(workflowData)),
 		actionPins:         pins,
 	})
 }

@@ -272,34 +272,13 @@ func lookupContainerPin(image string, cache *actioncache.ActionCache) (Container
 	return ContainerPin{}, false
 }
 
-// resolveContainerImage returns the digest-pinned image reference when a cache or
-// embedded container pin exists for image; otherwise it returns the original image.
-// When data has ContainerPinMappings set (from aw.json container_pins), the source
-// image is first redirected to the mapped replacement before pin resolution.
-func resolveContainerImage(image string, data *WorkflowData) string {
-	return resolveContainerImageWithPins(image, data, actionPinServices{})
-}
-
-func resolveContainerImageWithPins(image string, input engineInput, pins actionPinServices) string {
-	data := pins.settings(input)
-	if data != nil && len(data.ContainerPinMappings()) > 0 {
-		pinCtx := pins.runPinContext(data)
-		image = actionpins.ApplyContainerPinMapping(image, pinCtx)
-	}
+// resolveContainerImageWithPins applies repository mappings before digest lookup.
+func resolveContainerImageWithPins(image string, data *EngineRun, pins actionPinServices) string {
+	image = applyContainerPinMappingWithPins(image, data, pins)
 	if pin, ok := lookupContainerPin(image, pins.effectiveCache()); ok && pin.PinnedImage != "" {
 		return pin.PinnedImage
 	}
 	return image
-}
-
-// resolveMCPGatewayContainerImage resolves container mappings and digest pins
-// for MCP Gateway server images.
-func resolveMCPGatewayContainerImage(image string, data *WorkflowData) string {
-	return resolveContainerImageWithPins(image, data, actionPinServices{})
-}
-
-func resolveMCPGatewayContainerImageWithPins(image string, data *WorkflowData, pins actionPinServices) string {
-	return resolveContainerImageWithPins(image, data, pins)
 }
 
 // resolveGatewayContainerFromMappings applies the container_pins redirect from
@@ -319,10 +298,9 @@ func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, 
 
 // applyContainerPinMappingWithPins applies the container_pins redirect from aw.json
 // if data has ContainerPinMappings set; otherwise returns image unchanged.
-// Unlike resolveContainerImage this does not perform a digest lookup, making it
+// Unlike resolveContainerImageWithPins this does not perform a digest lookup, making it
 // suitable for runtime command generation where only the registry redirect is needed.
-func applyContainerPinMappingWithPins(image string, input engineInput, pins actionPinServices) string {
-	data := pins.settings(input)
+func applyContainerPinMappingWithPins(image string, data *EngineRun, pins actionPinServices) string {
 	if data == nil || len(data.ContainerPinMappings()) == 0 {
 		return image
 	}
