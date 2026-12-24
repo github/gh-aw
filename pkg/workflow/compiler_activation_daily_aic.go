@@ -264,12 +264,3 @@ func dailyAICQuotaStepCondition(data *WorkflowData, condition conditions.Conditi
 	}
 	return BuildAnd(condition, guard)
 }
-
-// appendDailyAICQuotaStepIf emits the quota gate for an activation step that
-// has no other condition.
-func appendDailyAICQuotaStepIf(steps []string, data *WorkflowData) []string {
-	if condition := dailyAICQuotaStepCondition(data, nil); condition != nil {
-		steps = append(steps, fmt.Sprintf("        if: %s\n", RenderCondition(condition)))
-	}
-	return steps
-}

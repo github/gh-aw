@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
@@ -49,7 +50,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		return nil, nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
 	if !c.settings.workflowStrict(data) {
-		ctx.steps = append(ctx.steps, buildPolicyStrictEnforcementStep()...)
+		ctx.addGenerated(buildPolicyStrictEnforcementStep())
 	}
 
 	if err := c.addActivationFeedbackAndValidationSteps(ctx); err != nil {
@@ -58,13 +59,15 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 	if err := c.addActivationRepositoryAndOutputSteps(ctx); err != nil {
 		return nil, nil, fmt.Errorf("failed to add activation repository and output steps: %w", err)
 	}
-	if err := c.addActivationSkillInstallSteps(ctx); err != nil {
+	skills, err := c.jobRefs().activationSkillInstallSteps(ctx)
+	if err != nil {
 		return nil, nil, err
 	}
-	if err := c.addActivationCommandAndLabelOutputs(ctx); err != nil {
+	ctx.addGenerated(skills...)
+	if err := ctx.addCommandAndLabelOutputs(c.getCachedActionPin("actions/github-script")); err != nil {
 		return nil, nil, fmt.Errorf("failed to add activation command and label outputs: %w", err)
 	}
-	ctx.steps = append(ctx.steps, buildRuntimeFeaturesSummaryStep()...)
+	ctx.addGenerated(buildRuntimeFeaturesSummaryStep())
 
 	c.configureActivationNeedsAndCondition(ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
@@ -73,11 +76,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		return nil, nil, err
 	}
 	c.addWorkQueueSnapshotStep(ctx)
-	c.addActivationArtifactUploadStep(ctx)
-	if len(ctx.steps) == 0 {
-		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
-	}
-
+	ctx.addArtifactSteps(c.jobRefs(), c.settings.effectiveUseSamples(data))
 	if c.settings.GetActionMode().IsScript() {
 		ctx.addGenerated(c.generateScriptModeCleanupStep(data))
 	}
@@ -351,20 +350,12 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 //   - target_ref: the branch/tag ref parsed from job.workflow_ref (e.g. refs/heads/main),
 //     used by dispatch_workflow safe outputs as the dispatch ref. The GitHub workflow
 //     dispatch API only accepts branch/tag refs, not commit SHAs.
-func (c *compilation) generateResolveHostRepoStep(data *WorkflowData) string {
-	var step strings.Builder
-	step.WriteString("      - name: Resolve host repo for activation checkout\n")
-	step.WriteString("        id: resolve-host-repo\n")
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
-	step.WriteString("        env:\n")
-	step.WriteString("          JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}\n")
-	step.WriteString("          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}\n")
-	step.WriteString("          JOB_WORKFLOW_REF: ${{ job.workflow_ref }}\n")
-	step.WriteString("          JOB_WORKFLOW_FILE_PATH: ${{ job.workflow_file_path }}\n")
-	step.WriteString("        with:\n")
-	step.WriteString("          script: |\n")
-	step.WriteString(generateGitHubScriptWithRequire("resolve_host_repo.cjs"))
-	return step.String()
+func generateResolveHostRepoStep(pin string) actions.ActionStep {
+	step := activationScript(pin, "Resolve host repo for activation checkout", "resolve-host-repo", "resolve_host_repo.cjs", "")
+	for _, field := range []string{"workflow_repository", "workflow_sha", "workflow_ref", "workflow_file_path"} {
+		step.SetEnv("JOB_"+strings.ToUpper(field), actions.Context("job."+field))
+	}
+	return step
 }
 
 // generateCheckoutGitHubFolderForActivation generates the activation checkout.

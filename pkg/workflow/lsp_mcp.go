@@ -9,6 +9,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 const lspMCPServerName = "lsp"
@@ -39,7 +42,7 @@ type lspMCPBackend struct {
 	// Mounts returns read-only tool mounts produced by InstallSteps outside the checkout.
 	Mounts func(*WorkflowData) []string
 	// InstallSteps provision the pinned server before the MCP gateway starts.
-	InstallSteps func(*WorkflowData) []GitHubActionStep
+	InstallSteps func(lspInstallOptions) []actions.RunStep
 	// RuntimeID is a runtime manager ID that InstallSteps require.
 	RuntimeID string
 	// Container budget contributed by this backend; budgets of enabled backends are summed.
@@ -53,7 +56,7 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		Mounts: func(*WorkflowData) []string {
 			return []string{goplsMCPDir + "/bin:/gopls:ro", goplsMCPDir + "/goroot:/goroot:ro"}
 		},
-		InstallSteps: func(*WorkflowData) []GitHubActionStep { return []GitHubActionStep{goplsMCPInstallStep()} },
+		InstallSteps: func(lspInstallOptions) []actions.RunStep { return []actions.RunStep{goplsMCPInstallStep()} },
 		RuntimeID:    "go",
 		MemoryMB:     1024,
 		TmpfsMB:      128,
@@ -79,7 +82,7 @@ var lspMCPBackends = map[string]lspMCPBackend{
 	"rust": {
 		RuntimeFiles: []string{"lsp_mcp_rust.cjs"},
 		Mounts:       func(*WorkflowData) []string { return []string{rustLSPDir + ":/rust:ro"} },
-		InstallSteps: func(*WorkflowData) []GitHubActionStep { return []GitHubActionStep{generateRustLSPInstallStep()} },
+		InstallSteps: func(lspInstallOptions) []actions.RunStep { return []actions.RunStep{generateRustLSPInstallStep()} },
 		MemoryMB:     1024,
 		TmpfsMB:      32,
 		PIDs:         64,
@@ -87,8 +90,8 @@ var lspMCPBackends = map[string]lspMCPBackend{
 	"typescript": {
 		RuntimeFiles: []string{"lsp_mcp_typescript.cjs"},
 		Mounts:       func(*WorkflowData) []string { return []string{typescriptLSPDir + ":/typescript:ro"} },
-		InstallSteps: func(data *WorkflowData) []GitHubActionStep {
-			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.EffectiveTools().LSP.Pins)
+		InstallSteps: func(opts lspInstallOptions) []actions.RunStep {
+			return []actions.RunStep{appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(opts.pins.TypeScript), false, true)}
 		},
 		// Snapshot queries can start a second language server while the workspace server is resident.
 		MemoryMB: 1024,
@@ -117,31 +120,25 @@ var lspMCPBackends = map[string]lspMCPBackend{
 // goplsMCPInstallStep builds pinned gopls with the trusted runner toolchain in a directory outside
 // the checkout, so repository go.mod, go.work, toolchain directives, and env files do not apply.
 // It links the toolchain's GOROOT next to gopls for a fixed read-only mount.
-func goplsMCPInstallStep() GitHubActionStep {
-	return GitHubActionStep{
-		"      - name: Install pinned gopls for LSP MCP",
-		"        shell: bash --noprofile --norc -eo pipefail {0}",
-		"        timeout-minutes: 10",
-		"        env:",
-		"          BASH_ENV: ''",
-		"        run: |",
-		`          root="` + goplsMCPDir + `"`,
-		`          rm -rf "$root"`,
-		`          mkdir -p "$root/bin" "$root/build"`,
-		`          cd "$root/build"`,
-		`          go_root="$(env -u GOROOT -u GOFLAGS GOENV=off GOWORK=off GOTOOLCHAIN=local go env GOROOT)"`,
-		`          if [[ ! "$go_root" =~ ^/[A-Za-z0-9._/+-]+$ || ! -x "$go_root/bin/go" ]]; then`,
-		`            echo "::error::tools.lsp.mcp could not locate a trusted Go toolchain"`,
-		`            exit 1`,
-		`          fi`,
-		`          env -u GOROOT GOBIN="$root/bin" GOPATH="$root/build/gopath" GOMODCACHE="$root/build/gopath/pkg/mod" GOCACHE="$root/build/cache" \`,
-		`            GOENV=off GOWORK=off GOTOOLCHAIN=local GOFLAGS= CGO_ENABLED=0 GOPRIVATE= GONOPROXY= GONOSUMDB= GOINSECURE= \`,
-		`            GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org "$go_root/bin/go" install golang.org/x/tools/gopls@v` + goplsVersion,
-		`          ln -s "$go_root" "$root/goroot"`,
-		`          cd "$root"`,
-		`          chmod -R u+w "$root/build"`,
-		`          rm -rf "$root/build"`,
-	}
+func goplsMCPInstallStep() actions.RunStep {
+	return pinnedLSPInstall("Install pinned gopls for LSP MCP", strings.Join([]string{
+		`root="` + goplsMCPDir + `"`,
+		`rm -rf "$root"`,
+		`mkdir -p "$root/bin" "$root/build"`,
+		`cd "$root/build"`,
+		`go_root="$(env -u GOROOT -u GOFLAGS GOENV=off GOWORK=off GOTOOLCHAIN=local go env GOROOT)"`,
+		`if [[ ! "$go_root" =~ ^/[A-Za-z0-9._/+-]+$ || ! -x "$go_root/bin/go" ]]; then`,
+		`  echo "::error::tools.lsp.mcp could not locate a trusted Go toolchain"`,
+		`  exit 1`,
+		`fi`,
+		`env -u GOROOT GOBIN="$root/bin" GOPATH="$root/build/gopath" GOMODCACHE="$root/build/gopath/pkg/mod" GOCACHE="$root/build/cache" \`,
+		`  GOENV=off GOWORK=off GOTOOLCHAIN=local GOFLAGS= CGO_ENABLED=0 GOPRIVATE= GONOPROXY= GONOSUMDB= GOINSECURE= \`,
+		`  GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org "$go_root/bin/go" install golang.org/x/tools/gopls@v` + goplsVersion,
+		`ln -s "$go_root" "$root/goroot"`,
+		`cd "$root"`,
+		`chmod -R u+w "$root/build"`,
+		`rm -rf "$root/build"`,
+	}, "\n")+"\n", 10)
 }
 
 var lspMCPCheckoutPathPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
@@ -233,46 +230,43 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 }
 
 // The backend installers use the workflow's resolved runtime settings and pins.
-func buildLSPAgentSteps(data *WorkflowData) agentStepSlots {
-	settings := &data.EffectiveTools().LSP
+func buildLSPAgentSteps(settings lsp.Resolved, opts lspInstallOptions) []actions.RunStep {
+	opts.pins = settings.Pins
 	manager := NewLSPManager(settings.AgentServers)
 	if !settings.MCPEnabled() {
-		return agentStepSlots{afterEngineInstall: manager.GenerateInstallSteps(data)}
+		return manager.generateInstallSteps(opts)
 	}
 	// The pinned MCP TypeScript install also serves the agent's TypeScript server.
 	if slices.Contains(settings.MCPBackends, "typescript") {
 		delete(manager.servers, "typescript")
 	}
-	steps := manager.GenerateInstallSteps(data)
+	steps := manager.generateInstallSteps(opts)
 	for _, name := range settings.MCPBackends {
-		steps = append(steps, lspMCPBackends[name].InstallSteps(data)...)
+		steps = append(steps, lspMCPBackends[name].InstallSteps(opts)...)
 	}
-	return agentStepSlots{
-		afterEngineInstall: steps,
-		afterGatewayStop: agentSteps{{
-			"      - name: Remove LSP MCP source snapshot",
-			"        if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'",
-			"        run: rm -f -- \"" + lspMCPSnapshot + "\"",
-		}},
-	}
+	return steps
 }
 
-func (c *compilation) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) error {
-	if !data.EffectiveTools().LSP.MCPEnabled() {
-		return nil
-	}
-	extensions, err := json.Marshal(data.EffectiveTools().LSP.MCPExtensions)
+func removeLSPSnapshotStep() actions.RunStep {
+	var step actions.RunStep
+	step.Name = "Remove LSP MCP source snapshot"
+	step.If = actions.Context("always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'")
+	step.Run = `rm -f -- "` + lspMCPSnapshot + `"`
+	return step
+}
+
+func lspMCPSnapshotStep(pin string, selectors map[string]string, checkout string, engine CodingAgentEngine, mutations bool) (actions.ActionStep, error) {
+	script := "const { main } = require('" + SetupActionDestination + "/lsp_mcp_snapshot.cjs');\nmain(core);\n"
+	step := actions.GitHubScript(pin, workflowyaml.RunnerTempScript(script))
+	extensions, err := json.Marshal(selectors)
 	if err != nil {
-		return fmt.Errorf("encode LSP MCP file selectors: %w", err)
+		return step, fmt.Errorf("encode LSP MCP file selectors: %w", err)
 	}
-	checkout := normalizeCurrentCheckoutPatchPath(data.Checkout.Merge().Workspace().CurrentPath)
-	yaml.WriteString("      - name: Snapshot source for LSP MCP\n")
-	yaml.WriteString("        id: capture_lsp_mcp_snapshot\n")
-	yaml.WriteString("        timeout-minutes: 1\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
-	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_EXTENSIONS", string(extensions))
-	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_CHECKOUT", checkout)
+	step.Name = "Snapshot source for LSP MCP"
+	step.ID = "capture_lsp_mcp_snapshot"
+	step.TimeoutMinutes = 1
+	step.SetEnv("GH_AW_LSP_MCP_EXTENSIONS", actions.Literal(extensions))
+	step.SetEnv("GH_AW_LSP_MCP_CHECKOUT", actions.Literal(normalizeCurrentCheckoutPatchPath(checkout)))
 	var engineFiles, enginePrefixes []string
 	if provider, ok := engine.(AgentFileProvider); ok {
 		engineFiles = provider.GetAgentManifestFiles()
@@ -281,17 +275,13 @@ func (c *compilation) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *Wo
 	policy, err := json.Marshal(map[string]any{
 		"protectedFiles":        getAllManifestFiles(engineFiles...),
 		"protectedPathPrefixes": append([]string{}, enginePrefixes...),
-		"mutationsAllowed":      lspMCPMutationsAllowed(data),
+		"mutationsAllowed":      mutations,
 	})
 	if err != nil {
-		return fmt.Errorf("encode LSP refactoring policy: %w", err)
+		return step, fmt.Errorf("encode LSP refactoring policy: %w", err)
 	}
-	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_REFACTOR_POLICY", string(policy))
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { main } = require('" + SetupActionDestination + "/lsp_mcp_snapshot.cjs');\n")
-	yaml.WriteString("            main(core);\n")
-	return nil
+	step.SetEnv("GH_AW_LSP_MCP_REFACTOR_POLICY", actions.Literal(policy))
+	return step, nil
 }
 
 func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error {

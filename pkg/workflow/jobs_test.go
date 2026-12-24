@@ -461,7 +461,7 @@ func TestTypeScriptLSPInstallPath(t *testing.T) {
 	if err != nil {
 		t.Skip("bash is required to run the generated installer")
 	}
-	fields, ok := parseWindowsStep(strings.Join(generateTypeScriptLSPInstallStep(nil), "\n") + "\n")
+	fields, ok := parseWindowsStep(renderedSharedStep(generateTypeScriptLSPInstallStep(nil)) + "\n")
 	if !ok {
 		t.Fatal("could not parse the TypeScript LSP install step")
 	}
@@ -582,7 +582,7 @@ Inspect the TypeScript code.
 		!strings.Contains(decodeWindowsWSLRunScript(t, installer), `/install_typescript_lsp.sh" `+typescriptLSPManifestSHA256+` `+typescriptLSPLockSHA256) {
 		t.Fatal("expected the locked TypeScript installer to run inside WSL")
 	}
-	lookalike := renderWindowsPOSIXRunStep(strings.Join(generateTypeScriptLSPInstallStep(nil), "\n")+"\n", nil)
+	lookalike := renderWindowsPOSIXRunStep(renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", nil)
 	wslArray := func(step, name string) string {
 		_, value, _ := strings.Cut(step, "$"+name+" = @(")
 		value, _, _ = strings.Cut(value, "\n")
