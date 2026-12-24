@@ -171,7 +171,7 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	if frontmatterDeclaresImports(fm) {
-		if err := c.validateEnvSecretsSection(c.bindStrictMode(r.policy.Strict()), map[string]any{"env": ctx.envValues}, "env", nil); err != nil {
+		if err := validateEnvSecretsSection(&c.report, c.bindStrictMode(r.policy.Strict()), ctx.envValues, true, "env"); err != nil {
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}

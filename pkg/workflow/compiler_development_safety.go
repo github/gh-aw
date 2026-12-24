@@ -16,8 +16,8 @@ import (
 )
 
 // Authored host code cannot be made read-only by staging safe outputs.
-func (c *compilation) validateDryRunEffects(data *WorkflowData) error {
-	if !c.settings.dryRun {
+func validateDryRunEffects(dryRun bool, data *WorkflowData) error {
+	if !dryRun {
 		return nil
 	}
 	var unsupported []string
