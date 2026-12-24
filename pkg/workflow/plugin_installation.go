@@ -8,21 +8,13 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 )
 
 var pluginInstallationLog = logger.New("workflow:plugin_installation")
 
 // Engine plugin installers still require the resolved workflow and pin services.
-func (c *compilation) buildPluginAgentSteps(appTokens *appTokenOrigins, data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) agentStepSlots {
-	if _, ok := engine.(PluginInstallationProvider); !ok {
-		return agentStepSlots{}
-	}
-	auth := c.generatePluginAuthTokenSteps(appTokens, data)
-	install := getEnginePluginInstallationStepsWithPins(engine, data, pins)
-	return agentStepSlots{afterEngineInstall: append(auth, install...)}
-}
-
 // pluginDiagnosticsLogPath is the path where per-plugin filesystem diagnostics are appended
 // during plugin installation. It lives inside the Copilot engine's declared logs folder so it
 // is automatically picked up by the unified agent artifact upload and is readable by the
@@ -167,12 +159,12 @@ func pluginTokenExpression(ref plugins.Reference, index int) string {
 // minted token), regardless of which agentic engine is selected: the checkout of a
 // plugin's pinned commit is engine-agnostic and always happens before any
 // engine-specific installation command runs.
-func (c *compilation) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, workflowData *WorkflowData) []GitHubActionStep {
+func (c *compilation) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, workflowData *WorkflowData) []actions.Step {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
 
-	var steps []GitHubActionStep
+	var steps []actions.Step
 	for i, ref := range workflowData.Plugins.References {
 		if ref.GitHubApp == nil {
 			continue
@@ -186,7 +178,7 @@ func (c *compilation) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, w
 			continue
 		}
 		repository := path.Join(owner, repoName)
-		lines := c.buildGitHubAppTokenMintStepForJob(appTokens,
+		lines := c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 			"agent",
 			ref.GitHubApp,
 			nil,
@@ -195,7 +187,7 @@ func (c *compilation) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, w
 			fmt.Sprintf("Generate GitHub App token for agent plugin %d", i+1),
 			pluginAppTokenStepID(i),
 		)
-		steps = append(steps, GitHubActionStep(strings.Split(strings.TrimSuffix(strings.Join(lines, ""), "\n"), "\n")))
+		steps = append(steps, lines...)
 	}
 	return steps
 }

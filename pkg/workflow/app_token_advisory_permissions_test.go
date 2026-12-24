@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -71,7 +72,7 @@ func TestAppTokenRepositoryAdvisoriesInputContract(t *testing.T) {
 				PermissionRepositoryAdvisories: PermissionWrite,
 				PermissionContents:             PermissionRead,
 			})
-			step := strings.Join(NewCompiler().standaloneSteps().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Generate GitHub App token", "safe-outputs-app-token"), "")
+			step := workflowyaml.SharedSteps(NewCompiler().standaloneSteps().jobRefs().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Generate GitHub App token", "safe-outputs-app-token")...)
 			var parsed struct {
 				Steps []struct {
 					With map[string]string `yaml:"with"`

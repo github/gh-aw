@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 )
@@ -31,7 +32,8 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	}
 
 	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
-	c.emitRuntimeSetupPrelude(yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, layout.runtimeSteps)
+
+	c.emitRuntimeSetupPrelude(result, yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, layout.runtimeSteps)
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
 	// This must be created before custom steps so they can use the temp directory
@@ -73,9 +75,9 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// Add repo-memory clone steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/repo-memory/<name>/ without an LLM turn.
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
-	c.generateRepoMemoryStepsForAgent(appTokens, yaml, data)
+	c.generateRepoMemoryStepsForAgent(result, appTokens, yaml, data)
 
-	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
+	if err := c.emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
 		return nil, false, driveAccess, err
 	}
 
@@ -84,7 +86,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	compilerYamlLog.Printf("Generating cache steps for workflow")
 	c.generateCacheSteps(c.settings.sink(), yaml, data, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode)
 
-	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(yaml, data, in.routes)
+	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(result, yaml, data, in.routes)
 }
 
 func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps stepList, checkouts agentCheckouts) (customStepLayout, stepList, bool, error) {
@@ -145,7 +147,7 @@ func (c *compilation) validateCustomSetupUVCache(customSteps stepList) error {
 	return nil
 }
 
-func (c *compilation) emitRuntimeSetupPrelude(yaml *strings.Builder, data *WorkflowData, needsCheckout bool, customStepsContainCheckout bool, runtimeSetupSteps installation) {
+func (c *compilation) emitRuntimeSetupPrelude(result *agentResult, yaml *strings.Builder, data *WorkflowData, needsCheckout bool, customStepsContainCheckout bool, runtimeSetupSteps installation) {
 	// Redirect tool cache for ARC/DinD runners BEFORE runtime setup steps.
 	// On ARC, the standard RUNNER_TOOL_CACHE=/opt/hostedtoolcache is invisible to the DinD
 	// daemon's filesystem. Redirecting to ${RUNNER_TEMP}/gh-aw/tool-cache ensures the cache
@@ -162,7 +164,7 @@ func (c *compilation) emitRuntimeSetupPrelude(yaml *strings.Builder, data *Workf
 		// Case 1 or 3: Add runtime steps before custom steps
 		// This ensures checkout -> runtime -> custom steps order
 		compilerYamlLog.Printf("Adding %d runtime steps before custom steps (needsCheckout=%t, !customStepsContainCheckout=%t)", len(runtimeSetupSteps), needsCheckout, !customStepsContainCheckout)
-		c.emitRuntimeSetupSteps(yaml, runtimeSetupSteps, isArcDindTopology(data))
+		c.emitRuntimeSetupSteps(result, yaml, runtimeSetupSteps, isArcDindTopology(data))
 	}
 }
 
@@ -196,9 +198,12 @@ func (c *compilation) generateArcDindNodePathStep(yaml *strings.Builder, ifCondi
 	yaml.WriteString("          fi\n")
 }
 
-func (c *compilation) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
+func (c *compilation) emitRuntimeSetupSteps(result *agentResult, yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	nodePathStepEmitted := false
 	for _, step := range runtimeSetupSteps {
+		if step.typed != nil {
+			result.addGenerated(yaml, []actions.Step{step.typed})
+		}
 		for _, line := range step.lines {
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')
@@ -210,7 +215,7 @@ func (c *compilation) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupS
 	}
 }
 
-func (c *compilation) emitCustomSteps(yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
+func (c *compilation) emitCustomSteps(result *agentResult, yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
 	if len(customSteps) == 0 {
 		return nil
 	}
@@ -233,7 +238,7 @@ func (c *compilation) emitCustomSteps(yaml *strings.Builder, customSteps stepLis
 			return errors.New("step env must be a mapping to receive integrity proxy routing variables")
 		}
 	}
-	return c.writeCustomSteps(yaml, customSteps, layout)
+	return c.writeCustomSteps(result, yaml, customSteps, layout)
 }
 
 // generateActivationArtifactAndCommentMemorySteps emits the activation artifact download and,
@@ -391,7 +396,7 @@ type customStepLayout struct {
 
 // Split at checkout boundaries before encoding, so a multiline script cannot
 // be mistaken for a step. Only the final chunk carries the trailing blank line.
-func (c *compilation) writeCustomSteps(out *strings.Builder, steps stepList, layout customStepLayout) error {
+func (c *compilation) writeCustomSteps(result *agentResult, out *strings.Builder, steps stepList, layout customStepLayout) error {
 	steps, warnings := sanitizeCustomSteps(steps)
 	for _, warning := range warnings {
 		c.settings.emitCountedWarning(console.FormatWarningMessage(warning))
@@ -425,7 +430,7 @@ func (c *compilation) writeCustomSteps(out *strings.Builder, steps stepList, lay
 			appendYAMLLine(out, "      ", line, state.update(line))
 		}
 		if insertRuntime {
-			c.emitRuntimeSetupSteps(out, layout.runtimeSteps, layout.arc)
+			c.emitRuntimeSetupSteps(result, out, layout.runtimeSteps, layout.arc)
 		}
 		if insertPost {
 			agentSteps(layout.postLast).writeTo(out)

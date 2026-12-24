@@ -61,6 +61,7 @@ func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
 			}},
 		}
 		if authorized {
+			data.Env.YAML = "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n"
 			data.SafeOutputs.AuthorizationRequirements = map[string]*SafeOutputAuthorization{"upload_code_coverage": {}}
 		}
 		job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
@@ -69,7 +70,7 @@ func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
 		require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
 		output := strings.Join(job.stepFragments(), "")
 		if authorized {
-			assertStepOrderInSection(t, output, "id: setup", "name: Prepare", "uses: actions/download-artifact")
+			assertStepOrderInSection(t, output, "id: setup", "name: Prepare", "Mask OTLP telemetry headers", "uses: actions/download-artifact")
 		} else {
 			assertStepOrderInSection(t, output, "uses: actions/download-artifact", "name: Prepare")
 		}

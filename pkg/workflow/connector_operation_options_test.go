@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -217,7 +218,10 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 					if test.name == "global-expression" {
 						assert.Contains(t, data.SafeOutputs.Env[prefix+firstSecret], "inputs.global_stage")
 					}
-					steps := strings.Join(c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output", c.standaloneSteps().bindConnectorRoutes(data)), "")
+					builder := c.standaloneSteps()
+					routes := builder.bindConnectorRoutes(data)
+					steps := workflowyaml.SharedSteps(builder.connectorGitHubAppSteps(data, "safe-output", routes)...)
+					steps += strings.Join(builder.connectorIdentitySteps(data, "safe-output", routes), "")
 					if route == "secret" {
 						assert.Empty(t, steps)
 						return
@@ -225,7 +229,7 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 					assert.Equal(t, firstEnabled, strings.Contains(steps, "id: "+connectorAppStepID(firstSecret)+"\n"))
 					assert.Equal(t, secondEnabled, strings.Contains(steps, "id: "+connectorAppStepID(secondSecret)+"\n"))
 					if strings.Contains(test.name, "expression") {
-						assert.Contains(t, steps, "if: ${{ env.GH_AW_CONNECTOR_STAGED != 'true' }}")
+						assert.Contains(t, steps, "env.GH_AW_CONNECTOR_STAGED != 'true'")
 						assert.Contains(t, steps, "inputs.")
 					}
 				})

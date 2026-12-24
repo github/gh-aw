@@ -305,7 +305,7 @@ func writeWorkQueueDispatcherSetupSteps(b *strings.Builder, setupActionRef, work
 	if version != "" && IsReleasedVersion(version) {
 		fmt.Fprintf(b, "          GH_AW_INFO_CLI_VERSION: %q\n", version)
 	}
-	b.WriteString("\n" + generateOTLPHeadersMaskStep() + "\n" + generateOTLPDefaultCredentialsCheckStep() + "\n")
+	b.WriteString("\n" + workflowyaml.SharedSteps(generateOTLPHeadersMaskStep(), generateOTLPDefaultCredentialsCheckStep()) + "\n")
 }
 
 // workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by the dispatch step (work_queue_step.cjs).

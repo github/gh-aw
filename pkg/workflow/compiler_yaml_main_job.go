@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -56,11 +57,34 @@ type agentResult struct {
 }
 
 type agentInsertion struct {
-	name   string
-	offset int
-	steps  jobsteps.List
+	name      string
+	offset    int
+	steps     jobsteps.List
+	generated []actions.Step
 }
 
+func generatedSteps(steps []actions.Step) jobsteps.List {
+	var list jobsteps.List
+	for _, step := range steps {
+		list.Append(jobsteps.Generated(step, nil))
+	}
+	return list
+}
+
+func (result *agentResult) addGenerated(yaml *strings.Builder, steps []actions.Step) {
+	if len(steps) == 0 {
+		return
+	}
+	result.insertions = append(result.insertions, agentInsertion{name: fmt.Sprintf("shared-%d", len(result.insertions)), offset: yaml.Len(), generated: steps})
+}
+
+func (result *agentResult) generatedSlots(start int) []jobsteps.Slot {
+	var slots []jobsteps.Slot
+	for _, ins := range result.insertions {
+		slots = append(slots, jobsteps.Slot{Before: start, Offset: ins.offset, Steps: ins.generated})
+	}
+	return slots
+}
 func (result *agentResult) insert(yaml *strings.Builder, name string, step actions.Step) {
 	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
 }
@@ -76,13 +100,16 @@ func (result *agentResult) stepSlots(start int) []jobsteps.Slot {
 	var slots []jobsteps.Slot
 	for _, insertion := range result.insertions {
 		at := result.position(start, insertion.offset)
-		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset})
+		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset, Steps: insertion.generated})
 	}
 	return slots
 }
 
 func (result *agentResult) fillSteps(list *jobsteps.List) error {
 	for _, insertion := range result.insertions {
+		if len(insertion.generated) > 0 {
+			continue
+		}
 		if err := list.Fill("agent", insertion.name, insertion.steps); err != nil {
 			return err
 		}
@@ -97,6 +124,7 @@ func (result *agentResult) secrets(text string) jobsteps.References {
 	var structured jobsteps.List
 	for _, insertion := range result.insertions {
 		structured.Append(insertion.steps)
+		structured.Append(generatedSteps(insertion.generated))
 	}
 	return structured.Secrets(text)
 }
@@ -106,13 +134,12 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	stepSections := prepareDetectionCheckoutStepSections(data)
 
 	// Phase 1: Initial setup, checkout, and repository imports
-	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(appTokens, yaml, data, stepSections.preSteps, origins)
+	result := &agentResult{}
+	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(result, appTokens, yaml, data, stepSections.preSteps, origins)
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID) {
-		yaml.WriteString(line)
-	}
+	result.addGenerated(yaml, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID))
 	if err := c.generateLedgerProjectionStep(yaml, data); err != nil {
 		return nil, err
 	}
@@ -124,7 +151,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
 	checkouts := checkoutMgr.agentCheckouts(c.settings.trialMode, c.settings.trialLogicalRepoSlug)
-	result := &agentResult{}
+
 	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(result, appTokens, in, yaml, data, stepSections.customSteps, checkouts, bindings)
 	if err != nil {
 		return nil, err
@@ -132,11 +159,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	needsGitConfig := needsCheckout || customStepsContainCheckout
 
 	// Phase 3: Engine installation, MCP setup, and pre-agent preparation
-	result.storage.drive = driveAccess
-	if needsGitConfig {
-		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
-	}
-	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, agentJobNeeds)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(result, appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, needsGitConfig, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +175,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 4: Agent execution and immediate post-agent steps
 	result.data = data
+	result.storage.drive = driveAccess
 	if needsDetectionCheckoutState(data) {
 		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
 		if err != nil {

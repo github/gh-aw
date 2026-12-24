@@ -37,8 +37,8 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 }
 
 type safeOutputsHandlerOutputsAndActionState struct {
-	steps               []string
 	slots               []jobsteps.Slot
+	steps               []string
 	outputs             map[string]string
 	safeOutputStepNames []string
 }
@@ -81,7 +81,8 @@ func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *saf
 			}
 		}
 	}
-	state.steps = append(state.steps, c.connectorGitHubAppSteps(data, "safe-output", routes)...)
+	state.slots = append(state.slots, jobsteps.Slot{Before: len(state.steps), Steps: c.connectorGitHubAppSteps(data, "safe-output", routes)})
+	state.steps = append(state.steps, c.connectorIdentitySteps(data, "safe-output", routes)...)
 	if !isWorkQueueParticipant(data) && len(data.SafeOutputs.Scripts) > 0 {
 		consolidatedSafeOutputsJobLog.Printf("Adding setup step for %d custom safe-output script(s)", len(data.SafeOutputs.Scripts))
 		scriptSetupSteps, err := buildCustomScriptFilesStep(data.SafeOutputs.Scripts)
@@ -122,7 +123,8 @@ func (c *compilation) appendUploadArtifactStagingDownloadStep(data *WorkflowData
 func (c *compilation) appendHandlerManagerStep(appTokens *appTokenOrigins, engines engineBinding, data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
 	if hasHandlerManagerTypes(data) {
 		consolidatedSafeOutputsJobLog.Print("Using handler manager for safe outputs")
-		handlerManagerSteps, err := c.buildBoundHandlerManagerStep(appTokens, engines, data)
+		state.slots = append(state.slots, jobsteps.Slot{Before: len(state.steps), Steps: c.addAppTokenMintingSteps(appTokens, data)})
+		handlerManagerSteps, err := c.buildBoundHandlerManagerStep(engines, data)
 		if err != nil {
 			return err
 		}

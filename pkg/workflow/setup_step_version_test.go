@@ -444,7 +444,7 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityTokenWithoutService
 	if !strings.Contains(combined, "id: exchange-otlp-workload-identity-token") {
 		t.Fatalf("expected setup step to include Google workload identity exchange, got:\n%s", combined)
 	}
-	if strings.Contains(combined, "GH_AW_OTLP_WIF_SERVICE_ACCOUNT:") {
+	if strings.Contains(combined, "\n          GH_AW_OTLP_WIF_SERVICE_ACCOUNT:") {
 		t.Fatalf("expected no service account env var when service-account is omitted, got:\n%s", combined)
 	}
 }
