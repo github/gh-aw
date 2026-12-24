@@ -274,13 +274,27 @@ func TestBuildCustomSafeOutputActionsJSONEmpty(t *testing.T) {
 	assert.Empty(t, buildCustomSafeOutputActionsJSON(nil), "Should return empty for nil SafeOutputs")
 }
 
-// TestBuildActionSteps verifies step generation for configured actions
 func (c *compilation) buildActionSteps(data *WorkflowData) ([]string, error) {
 	var state safeOutputsHandlerOutputsAndActionState
 	if err := c.appendActionSteps(data, &state); err != nil {
 		return nil, err
 	}
-	return testRenderedList(generatedSteps(state.steps)), nil
+	return testRenderedList(state.customActions), nil
+}
+
+func TestBuildActionStepsPreservesCustomGitHubScriptInput(t *testing.T) {
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
+		"example": {
+			Uses:        "actions/github-script@v9",
+			ResolvedRef: "actions/github-script@abc123 # v9",
+			Inputs:      map[string]*ActionYAMLInput{"script": {Required: true}},
+		},
+	}}}
+	steps, err := NewCompiler().standaloneSteps().buildActionSteps(data)
+	require.NoError(t, err)
+	text := strings.Join(steps, "")
+	require.Contains(t, text, "uses: actions/github-script@abc123 # v9")
+	require.Contains(t, text, "${{ fromJSON(steps.process_safe_outputs.outputs.action_example_payload).script }}")
 }
 
 func TestBuildActionSteps(t *testing.T) {

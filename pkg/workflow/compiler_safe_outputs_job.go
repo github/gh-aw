@@ -66,6 +66,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 		job.steps.Append(jobsteps.LegacyText(handler.scripts, nil))
 	}
 	job.steps.Append(generatedSteps(handler.steps))
+	job.steps.Append(handler.customActions)
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(data, buildSafeOutputsJobFromPartsOptions{

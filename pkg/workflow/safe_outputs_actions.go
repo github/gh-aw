@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-
 	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -22,6 +20,8 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -538,16 +538,16 @@ func (c *compilation) appendActionSteps(data *WorkflowData, state *safeOutputsHa
 			if err != nil {
 				return err
 			}
-			state.steps = append(state.steps, gate)
+			state.customActions.Append(jobsteps.Generated(gate, nil))
 			condition += fmt.Sprintf(" && steps.authorize_%s.outputs.authorized == 'true'", normalized)
 		}
-		state.steps = append(state.steps, buildActionStep(actionName, config, condition))
+		state.customActions.Append(buildActionStep(actionName, config, condition))
 	}
 
 	return nil
 }
 
-func buildActionStep(actionName string, config *SafeOutputActionConfig, condition string) actions.Step {
+func buildActionStep(actionName string, config *SafeOutputActionConfig, condition string) jobsteps.List {
 	normalizedName := stringutil.NormalizeSafeOutputIdentifier(actionName)
 	outputKey := actionOutputKey(normalizedName)
 	actionRef := config.ResolvedRef
@@ -566,20 +566,38 @@ func buildActionStep(actionName string, config *SafeOutputActionConfig, conditio
 		displayName += exactPinMappingMarker
 	}
 
+	inputs := make(map[string]string)
+	hasScript := false
+	if len(config.Inputs) == 0 {
+		inputs["payload"] = fmt.Sprintf("${{ steps.process_safe_outputs.outputs.%s }}", outputKey)
+	}
+	for name, input := range config.Inputs {
+		if !isGitHubExpressionDefault(input) {
+			inputs[name] = fmt.Sprintf("${{ fromJSON(steps.process_safe_outputs.outputs.%s).%s }}", outputKey, name)
+			hasScript = hasScript || strings.EqualFold(name, "script")
+		}
+	}
+
+	id := "action_" + normalizedName
+	// Keep an explicitly configured github-script wrapper on the authored path,
+	// like the queue adapter. Compiler-owned scripts still use generated steps.
+	slug, _, _ := strings.Cut(actionRef, "@")
+	if hasScript && strings.EqualFold(slug, "actions/github-script") {
+		fields := map[string]any{"name": displayName, "id": id, "if": condition, "uses": actionRef, "with": inputs}
+		if len(config.Env) > 0 {
+			fields["env"] = config.Env
+		}
+		return authoredStep(fields)
+	}
 	step := actions.ActionStep{Uses: actionRef}
-	step.Name, step.ID, step.If = displayName, actions.StepID("action_"+normalizedName), actions.Context(condition)
+	step.Name, step.ID, step.If = displayName, actions.StepID(id), actions.Context(condition)
 	for _, key := range sliceutil.SortedKeys(config.Env) {
 		step.SetEnv(key, actions.Literal(config.Env[key]))
 	}
-	if len(config.Inputs) == 0 {
-		step.SetWith("payload", actions.Literal(fmt.Sprintf("${{ steps.process_safe_outputs.outputs.%s }}", outputKey)))
+	for _, name := range sliceutil.SortedKeys(inputs) {
+		step.SetWith(name, actions.Literal(inputs[name]))
 	}
-	for _, name := range sliceutil.SortedKeys(config.Inputs) {
-		if !isGitHubExpressionDefault(config.Inputs[name]) {
-			step.SetWith(name, actions.Literal(fmt.Sprintf("${{ fromJSON(steps.process_safe_outputs.outputs.%s).%s }}", outputKey, name)))
-		}
-	}
-	return step
+	return jobsteps.Generated(step, nil)
 }
 
 // resolveAllActions fetches action.yml for all configured actions and populates

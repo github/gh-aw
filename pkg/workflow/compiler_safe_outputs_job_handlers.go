@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -42,6 +43,7 @@ type safeOutputsHandlerOutputsAndActionState struct {
 	connectors          []actions.Step
 	scripts             []string
 	steps               []actions.Step
+	customActions       jobsteps.List
 	outputs             map[string]string
 	safeOutputStepNames []string
 }

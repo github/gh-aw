@@ -376,7 +376,6 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 	}
 }
 
-// TestBuildHandlerManagerStep tests handler manager step generation
 func TestHandlerManagerRejectsDuplicateEnv(t *testing.T) {
 	for _, key := range []string{"GH_AW_AGENT_OUTPUT", "GH_AW_GITHUB_TOKEN_SOURCE"} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{

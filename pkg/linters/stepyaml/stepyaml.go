@@ -221,7 +221,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 			case workflow + ".authoredStep":
 				if owner != "compiler_pre_activation_job.go:extractPreActivationJobSteps" && owner != "compiler_pre_activation_job.go:buildPreActivationJob" && owner != "compiler_job_step_helpers.go:extractPinnedJobSteps" &&
 					owner != "safe_jobs.go:prepareSafeJobSteps" && owner != "compiler_safe_outputs_job.go:buildSafeOutputsUserProvidedSteps" &&
-					owner != "compiler_work_queue_claim_adapters.go:renderWorkQueuePreparedCustomSteps" {
+					owner != "compiler_work_queue_claim_adapters.go:renderWorkQueuePreparedCustomSteps" && owner != "safe_outputs_actions.go:buildActionStep" {
 					report(x.Pos(), "AuthoredStep", x.Name)
 				}
 			case workflow + "/jobsteps.LegacyText":
