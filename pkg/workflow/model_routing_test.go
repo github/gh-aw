@@ -997,7 +997,7 @@ Report a finding.
 	require.Contains(t, compiled.stderr, "vars.GH_AW_MODEL_AGENT_COPILOT")
 	require.Contains(t, compiled.stderr, "vars.GH_AW_DEFAULT_MODEL_COPILOT")
 
-	require.True(t, isModelRoutingImplicit(compiled.data))
+	require.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 	require.Equal(t, "cost", compiled.data.Engine.ModelRouting.Goal)
 	require.Equal(t, "auto", compiled.data.Engine.ModelRouting.Mode)
 	require.Empty(t, compiled.data.Engine.ModelRouting.AllowedModels)
@@ -1116,7 +1116,7 @@ func TestCompileDefaultModelRouting_ExplicitRoutingUnchanged(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			compiled := compileDefaultRoutingFiles(t, tc.files)
 			require.NoError(t, compiled.err)
-			require.False(t, isModelRoutingImplicit(compiled.data))
+			require.False(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 			require.NotContains(t, compiled.stderr, defaultRoutingNoticeMarker)
 			require.NotContains(t, compiled.lock, "id: "+modelRoutingDecisionStepID, "runtime model variables must not disable explicit routing")
 			require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: \"1\"")
@@ -1191,7 +1191,7 @@ func TestCompileDefaultModelRouting_ProviderMatrix(t *testing.T) {
 			require.NoError(t, compiled.err)
 			require.Zero(t, compiled.warnings)
 			require.Equal(t, 1, strings.Count(compiled.stderr, defaultRoutingNoticeMarker))
-			require.True(t, isModelRoutingImplicit(compiled.data))
+			require.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 			routing := compiled.awfConfigs(t)[0]["apiProxy"].(map[string]any)["routing"].(map[string]any)
 			require.Equal(t, map[string]any{"goal": "cost", "mode": "auto"}, routing["objective"])
 			if tc.candidates != nil {
@@ -1327,7 +1327,7 @@ func activationJobOutputs(t *testing.T, lock string) map[string]string {
 func TestCompileDefaultModelRouting_ExperimentNamedModelRouting(t *testing.T) {
 	compiled := compileDefaultRoutingSource(t, "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nexperiments:\n  model_routing: [\"true\", \"false\"]\n---\nReport.\n")
 	require.NoError(t, compiled.err)
-	require.True(t, isModelRoutingImplicit(compiled.data))
+	require.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 	outputs := activationJobOutputs(t, compiled.lock)
 	require.Equal(t, "${{ steps.pick-experiment.outputs.model_routing }}", outputs["model_routing"], "the experiment keeps its own output")
 	require.Equal(t, "${{ steps."+modelRoutingDecisionStepID+".outputs."+modelRoutingDecisionOutput+" }}", outputs[modelRoutingDecisionOutput], "the routing decision has a separate output")
@@ -1344,7 +1344,7 @@ func TestCompileDefaultModelRouting_EntryPointParity(t *testing.T) {
 	source := "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\n---\nReport.\n"
 	fileCompiled := compileDefaultRoutingSource(t, source)
 	require.NoError(t, fileCompiled.err)
-	require.True(t, isModelRoutingImplicit(fileCompiled.data))
+	require.True(t, isModelRoutingImplicit(workflowEngineSettings(fileCompiled.data)))
 
 	compileString := func(t *testing.T, parse func(*Compiler) (*WorkflowData, error)) (string, *WorkflowData) {
 		t.Helper()
@@ -1372,7 +1372,7 @@ func TestCompileDefaultModelRouting_EntryPointParity(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			lock, data := compileString(t, parse)
-			require.True(t, isModelRoutingImplicit(data))
+			require.True(t, isModelRoutingImplicit(workflowEngineSettings(data)))
 			require.Equal(t, fileCompiled.data.Engine.ModelRouting, data.Engine.ModelRouting)
 			stringCompiled := defaultRoutingCompilation{lock: lock}
 			require.Equal(t, fileCompiled.awfConfigs(t), stringCompiled.awfConfigs(t))
@@ -1424,7 +1424,7 @@ func TestCompileDefaultModelRouting_NoticeOncePerCompiledWorkflow(t *testing.T) 
 		data, err = compiler.ParseWorkflowFile(workflowPath)
 		require.NoError(t, err)
 	})
-	require.True(t, isModelRoutingImplicit(data))
+	require.True(t, isModelRoutingImplicit(workflowEngineSettings(data)))
 	require.NotContains(t, parseStderr, defaultRoutingNoticeMarker, "parsing alone must not print the notice")
 	compileStderr := testutil.CaptureStderr(t, func() { require.NoError(t, compiler.CompileWorkflow(workflowPath)) })
 	require.Equal(t, 1, strings.Count(parseStderr+compileStderr, defaultRoutingNoticeMarker))
@@ -1459,7 +1459,7 @@ func TestCompileDefaultModelRouting_ReviewIneligibleUnchanged(t *testing.T) {
 	t.Run("manual approval in the agent environment", func(t *testing.T) {
 		compiled := compileDefaultRoutingSource(t, "---\non:\n  workflow_dispatch:\n  manual-approval: production\npermissions:\n  contents: read\nenvironment: production\nengine: copilot\n---\nReport.\n")
 		require.NoError(t, compiled.err)
-		require.True(t, isModelRoutingImplicit(compiled.data), "the same environment resolves model variables consistently")
+		require.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)), "the same environment resolves model variables consistently")
 	})
 }
 
@@ -1485,8 +1485,8 @@ const routingNVXSandbox = "sandbox:\n  agent:\n    runtime: nvx\n    nvx:\n     
 func requireExplicitRouting(t *testing.T, compiled defaultRoutingCompilation) {
 	t.Helper()
 	require.NoError(t, compiled.err)
-	require.True(t, isModelRoutingEnabled(compiled.data))
-	require.False(t, isModelRoutingImplicit(compiled.data))
+	require.True(t, isModelRoutingEnabled(workflowEngineSettings(compiled.data)))
+	require.False(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 	require.NotContains(t, compiled.stderr, defaultRoutingNoticeMarker)
 	require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING: \"1\"")
 	if strings.Contains(compiled.lock, "Initialize WSL runtime") {
@@ -1580,16 +1580,16 @@ func TestModelRoutingRuntimeCompatibilityVersionPrecedence(t *testing.T) {
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor, Version: agentVersion}},
 		}
 	}
-	require.Nil(t, modelRoutingRuntimeCompatibility(data("", "")), "the compiler default supports cloud-hypervisor routing")
-	require.Nil(t, modelRoutingRuntimeCompatibility(data("v0.29.12", "v0.29.11")), "sandbox.agent.version wins")
-	require.Nil(t, modelRoutingRuntimeCompatibility(data("", "v0.29.12")))
+	require.Nil(t, modelRoutingRuntimeCompatibility(workflowEngineSettings(data("", ""))), "the compiler default supports cloud-hypervisor routing")
+	require.Nil(t, modelRoutingRuntimeCompatibility(workflowEngineSettings(data("v0.29.12", "v0.29.11"))), "sandbox.agent.version wins")
+	require.Nil(t, modelRoutingRuntimeCompatibility(workflowEngineSettings(data("", "v0.29.12"))))
 
-	conflict := modelRoutingRuntimeCompatibility(data("v0.29.11", "v0.29.12"))
+	conflict := modelRoutingRuntimeCompatibility(workflowEngineSettings(data("v0.29.11", "v0.29.12")))
 	require.NotNil(t, conflict)
 	require.Equal(t, "sandbox.agent.version", conflict.Field)
 	require.Equal(t, "v0.29.11", conflict.Value)
 
-	conflict = modelRoutingRuntimeCompatibility(data("", "v0.29.11"))
+	conflict = modelRoutingRuntimeCompatibility(workflowEngineSettings(data("", "v0.29.11")))
 	require.NotNil(t, conflict)
 	require.Equal(t, "firewall.version", conflict.Field)
 	require.Equal(t, "v0.29.11", conflict.Value)

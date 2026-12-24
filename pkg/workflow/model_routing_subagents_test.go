@@ -41,7 +41,7 @@ func TestInlineSubAgentDeclarations(t *testing.T) {
 		require.Equal(t, []inlineSubAgentRoutingInfo{
 			{name: "review", role: "reviewer", model: "gpt-5.6-luna", description: "Check", body: "Review."},
 			{name: "helper", role: "helper", body: "Help."},
-		}, inlineSubAgentRoutingMetadata(data))
+		}, inlineSubAgentRoutingMetadata(workflowEngineSettings(data)))
 		yaml, err := c.CompileToYAML(data, path)
 		require.NoError(t, err)
 		if fromFile {
@@ -50,13 +50,13 @@ func TestInlineSubAgentDeclarations(t *testing.T) {
 			require.Equal(t, baseline, yaml) //nolint:testifylint // Lock bytes, including key order, must match.
 		}
 		data.Engine.ID = "codex"
-		require.Equal(t, "review", inlineSubAgentRoutingMetadata(data)[0].role)
+		require.Equal(t, "review", inlineSubAgentRoutingMetadata(workflowEngineSettings(data))[0].role)
 		data.SubAgents[0].Content = "---\nmodel: auto\n---\nChanged."
 		data.SubAgents[1] = parser.InlineSubAgent{Name: "direct", Content: "Direct."}
 		require.Equal(t, []inlineSubAgentRoutingInfo{
 			{name: "review", role: "review", model: "auto", body: "Changed."},
 			{name: "direct", role: "direct", body: "Direct."},
-		}, inlineSubAgentRoutingMetadata(data))
+		}, inlineSubAgentRoutingMetadata(workflowEngineSettings(data)))
 	}
 }
 

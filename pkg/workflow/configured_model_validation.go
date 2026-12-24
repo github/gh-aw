@@ -86,7 +86,7 @@ func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) b
 	if !ok || len(cap.SelectorProviders) == 0 || data == nil || data.Engine == nil || data.Engine.ModelCatalogDisabled {
 		return false
 	}
-	if data.Sandbox.AgentDisabled() || !apiProxySupportsModelSelector(data) {
+	if data.Sandbox.AgentDisabled() || !apiProxySupportsModelSelector(workflowEngineSettings(data)) {
 		return false
 	}
 	if overrides := workflowModelAliasOverrides(data.ModelPolicy.Aliases); overrides != nil {
@@ -114,7 +114,7 @@ func (c *resolver) warnEngineCannotResolveModelAlias(data *WorkflowData, markdow
 	if data == nil || data.Engine == nil {
 		return
 	}
-	engineID := runEngineID(data)
+	engineID := data.EngineID()
 	if engineID == "" || engineRunsSharedModelResolution(engineID) {
 		return
 	}
@@ -160,7 +160,7 @@ func (c *resolver) warnClaudeCopilotSettingsOverride(data *WorkflowData, markdow
 	if data == nil {
 		return
 	}
-	if runEngineID(data) == string(constants.ClaudeEngine) {
+	if data.EngineID() == string(constants.ClaudeEngine) {
 		warnClaudeCopilotSettingsArgs(&c.report, "engine.args", workflowEngineSettings(data), markdownPath)
 	}
 }

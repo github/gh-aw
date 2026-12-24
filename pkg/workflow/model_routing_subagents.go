@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/subagentrouting"
@@ -133,12 +134,12 @@ func hasAWFRouterSidecarWithCache(data *EngineRun, cache *actioncache.ActionCach
 	return isModelRoutingEnabled(data) || bindInlineRouting(data, "", cache).Sidecar
 }
 
-func inlineSubAgentNames(data *WorkflowData) map[string]struct{} {
-	if data == nil || len(data.SubAgents) == 0 {
+func inlineSubAgentNames(agents []parser.InlineSubAgent) map[string]struct{} {
+	if len(agents) == 0 {
 		return nil
 	}
-	names := make(map[string]struct{}, len(data.SubAgents))
-	for _, agent := range data.SubAgents {
+	names := make(map[string]struct{}, len(agents))
+	for _, agent := range agents {
 		names[agent.Name] = struct{}{}
 	}
 	return names
@@ -307,11 +308,11 @@ func validateSubagentRoutingEnvValues(data *EngineRun, provider string, workflow
 	return nil
 }
 
-func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) error {
+func validateSubagentRoutingEnv(data *EngineRun, workflowEnv map[string]any) error {
 	if !hasExplicitRoutedInlineSubAgents(data) {
 		return nil
 	}
-	provider, err := subagentRoutingProvider(data, data.Engine.ID)
+	provider, err := subagentRoutingProvider(data, data.EngineConfig().ID)
 	if err != nil {
 		return err
 	}

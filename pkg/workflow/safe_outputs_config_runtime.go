@@ -36,7 +36,7 @@ func (c *compilation) addBoundHandlerManagerConfigEnvVar(engines engineBinding, 
 	// specific handlers at startup. Handler names are the reserved keys from the handler table;
 	// non-handler keys ("mentions") are documented in safe_outputs_config_generation.go.
 	config := make(map[string]any)
-	if usesTokenBrokerTasks(data) {
+	if usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs) {
 		config["_token_broker"] = map[string]bool{"copilot-task": true}
 	}
 	addWorkQueueClaimAdapterRuntimeConfig(config, data)

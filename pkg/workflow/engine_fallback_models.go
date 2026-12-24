@@ -195,11 +195,12 @@ func isAutomaticFallbackRetryModel(model string) bool {
 }
 
 func validateEngineFallbackModels(data *WorkflowData) error {
-	return validateEngineFallbackModelsWithPins(data, actionPinServices{})
+	return validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{})
 }
 
 func (c *resolver) validateEngineFallbackModels(data *WorkflowData) error {
-	return validateEngineFallbackModelsWithPins(c.pinServices().settings(data), c.pinServices())
+	pins := c.pinServices()
+	return validateEngineFallbackModelsWithPins(pins.settings(data), pins)
 }
 
 func validateEngineFallbackModelsWithPins(data *EngineRun, pins actionPinServices) error {

@@ -72,12 +72,12 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
 func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *actioncache.ActionCache) string {
-	routed := isModelRoutingEnabled(data)
+	routed := isModelRoutingEnabled(workflowEngineSettings(data))
 	imageCheck := apiProxyCheckOptionalImage
 	if routed {
 		imageCheck = apiProxyCheckRoutedImage
 	}
-	if !apiProxySupportsVersionWithCache(data, constants.AWFAdaptiveRoutingMinVersion, imageCheck, cache) {
+	if !apiProxySupportsVersionWithCache(workflowEngineSettings(data), constants.AWFAdaptiveRoutingMinVersion, imageCheck, cache) {
 		return fmt.Sprintf("adaptive routing requires AWF %s or newer and a compatible apiProxy image", constants.AWFAdaptiveRoutingMinVersion)
 	}
 	if !routed {
@@ -369,9 +369,10 @@ type routingStepInput struct {
 }
 
 func routingInput(data *WorkflowData) routingStepInput {
+	run := workflowEngineSettings(data)
 	return routingStepInput{
 		workflowID: data.WorkflowID, generation: routingGenerationHash(data), engineID: strings.ToLower(data.Engine.ID),
-		goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(data), guarded: isModelRoutingRuntimeGuarded(data),
+		goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(run), guarded: isModelRoutingRuntimeGuarded(run),
 	}
 }
 

@@ -231,6 +231,13 @@ type Workflow struct {
 	ServicePortExpressions      string // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
 }
 
+func (d *Workflow) EngineID() string {
+	if d == nil || d.Engine == nil {
+		return ""
+	}
+	return d.Engine.ID
+}
+
 func (d *Workflow) SelectedEngine() *EngineDefinition {
 	if d == nil || d.Engine == nil {
 		return nil

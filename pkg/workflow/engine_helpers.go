@@ -366,7 +366,7 @@ func BuildDefaultSecretValidationStep(workflowData *WorkflowData, secrets []stri
 	if workflowData != nil && !config.required(workflowData.Engine, workflowData.Environment) {
 		return nil
 	}
-	return GenerateMultiSecretValidationStep(secrets, name, docsURL, getEngineEnvOverrides(workflowData))
+	return GenerateMultiSecretValidationStep(secrets, name, docsURL, getEngineEnvOverrides(workflowEngineSettings(workflowData)))
 }
 
 // collectCommonMCPSecrets returns the MCP-related secret names shared across all engines:

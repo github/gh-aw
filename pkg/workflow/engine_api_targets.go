@@ -326,14 +326,14 @@ func geminiAPITarget(workflowData *EngineRun, engineName string) string {
 // Resolution order (per engine):
 //   - engine.api-target (explicit GHES / enterprise override) takes precedence
 //   - Default public API hostname(s) for the engine
-func getEngineAPIHosts(data *WorkflowData, engine CodingAgentEngine) []string {
+func getEngineAPIHosts(data *EngineRun, engine CodingAgentEngine) []string {
 	if engine == nil {
 		return nil
 	}
 
 	// Explicit api-target overrides the engine-specific default for all engine types.
-	if data != nil && data.Engine != nil && data.Engine.APITarget != "" {
-		return []string{data.Engine.APITarget}
+	if data != nil && data.EngineConfig() != nil && data.EngineConfig().APITarget != "" {
+		return []string{data.EngineConfig().APITarget}
 	}
 
 	switch typedEngine := engine.(type) {
@@ -354,12 +354,12 @@ func getEngineAPIHosts(data *WorkflowData, engine CodingAgentEngine) []string {
 			"api.individual.githubcopilot.com",
 		}
 	case *ClaudeEngine:
-		if NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(data)) == LLMProviderGitHub {
+		if NewClaudeEngine().ResolveLLMProvider(data) == LLMProviderGitHub {
 			return getEngineAPIHosts(data, NewCopilotEngine())
 		}
 		return []string{"api.anthropic.com"}
 	case *CodexEngine:
-		if NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) == LLMProviderGitHub {
+		if NewCodexEngine().ResolveLLMProvider(data) == LLMProviderGitHub {
 			return []string{
 				"api.enterprise.githubcopilot.com",
 				"api.githubcopilot.com",

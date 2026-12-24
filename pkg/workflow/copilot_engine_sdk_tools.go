@@ -72,17 +72,18 @@ func isCopilotEditToolEnabled(tools map[string]any, workflowData *EngineRun) boo
 	return false
 }
 
-func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
-	if !isCopilotSDKMode(workflowData) {
+func validateCopilotSDKEngineArgs(run *EngineRun) error {
+	if !isCopilotSDKMode(run) {
 		return nil
 	}
-	allowAll, deny := builtinCopilotSDKURLFlags(workflowData.Engine)
+	config := run.EngineConfig()
+	allowAll, deny := builtinCopilotSDKURLFlags(config)
 	if allowAll && deny {
 		return errors.New("engine.args cannot combine --allow-all-urls with --deny-url in Copilot SDK mode; remove --allow-all-urls to preserve URL denials")
 	}
-	for _, arg := range workflowData.Engine.Args {
+	for _, arg := range config.Args {
 		flag, _, hasValue := strings.Cut(arg, "=")
-		if workflowData.Engine.Driver == "" && flag == "--allow-all-urls" && hasValue {
+		if config.Driver == "" && flag == "--allow-all-urls" && hasValue {
 			return errors.New("engine.args does not support --allow-all-urls=<value> in the built-in Copilot SDK driver; use the literal --allow-all-urls flag")
 		}
 		switch flag {
@@ -90,15 +91,14 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 			return fmt.Errorf("engine.args cannot override Copilot SDK tool permissions with %q; configure workflow tools instead", flag)
 		}
 	}
-	if workflowData.Engine.Driver == "" {
-		run := workflowEngineSettings(workflowData)
+	if config.Driver == "" {
 		args, toolArgs := NewCopilotEngine().buildCopilotArgs(run)
 		for i, arg := range args {
 			if strings.Contains(arg, "${{") {
 				input := fmt.Sprintf("generated argument %d (check tool and memory settings)", i)
 				example := `tools: {bash: ["curl:*"]}`
-				if i >= len(args)-len(workflowData.Engine.Args) {
-					input = fmt.Sprintf("engine.args[%d]", i-(len(args)-len(workflowData.Engine.Args)))
+				if i >= len(args)-len(config.Args) {
+					input = fmt.Sprintf("engine.args[%d]", i-(len(args)-len(config.Args)))
 					example = `engine.args: ["--no-custom-instructions"]`
 				} else if i > 0 && args[i-1] == "--agent" {
 					input = "engine.agent"
@@ -142,8 +142,8 @@ func builtinCopilotSDKURLFlags(engine *EngineConfig) (allowAll, deny bool) {
 
 // validateCopilotSDKModelCatalog rejects engine.copilot-sdk with engine.model-catalog: false:
 // SDK startup resolves its provider and model from the live catalogue.
-func validateCopilotSDKModelCatalog(workflowData *WorkflowData) error {
-	if !isCopilotSDKMode(workflowData) || !workflowData.Engine.ModelCatalogDisabled {
+func validateCopilotSDKModelCatalog(config *EngineConfig) error {
+	if config == nil || !config.CopilotSDK || !config.ModelCatalogDisabled {
 		return nil
 	}
 	return NewValidationError("engine.copilot-sdk", "true", "Copilot SDK mode resolves its provider and model from the live model catalogue, which engine.model-catalog: false disables",

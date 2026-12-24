@@ -19,7 +19,7 @@ func TestCompileDefaultModelRouting_CloudHypervisor(t *testing.T) {
 		require.NoError(t, compiled.err)
 		require.Zero(t, compiled.warnings, "the implicit default must not add warnings")
 		require.Equal(t, 1, strings.Count(compiled.stderr, defaultRoutingNoticeMarker), "one informational notice per workflow")
-		require.True(t, isModelRoutingImplicit(compiled.data))
+		require.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 		require.Equal(t, "cost", compiled.data.Engine.ModelRouting.Goal)
 		require.Equal(t, "auto", compiled.data.Engine.ModelRouting.Mode)
 
@@ -42,7 +42,7 @@ func TestCompileDefaultModelRouting_CloudHypervisor(t *testing.T) {
 	t.Run("v0.29.21 boundary routes", func(t *testing.T) {
 		compiled := compileDefaultRoutingSource(t, routingRuntimeFixture("none", "sandbox:\n  agent:\n    runtime: cloud-hypervisor\n    version: v0.29.21\n"))
 		require.NoError(t, compiled.err)
-		require.True(t, isModelRoutingImplicit(compiled.data))
+		require.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 	})
 
 	t.Run("v0.29.20 stays non-routed without fallback support", func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestCompileDefaultModelRouting_RuntimeIncompatibleUnchanged(t *testing.T) {
 		t.Run(name+" keeps the default", func(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, routingRuntimeFixture("none", extra))
 			require.NoError(t, compiled.err)
-			require.True(t, isModelRoutingImplicit(compiled.data))
+			require.True(t, isModelRoutingImplicit(workflowEngineSettings(compiled.data)))
 		})
 	}
 
@@ -100,7 +100,7 @@ func TestCompileDefaultModelRouting_RuntimeIncompatibleUnchanged(t *testing.T) {
 			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables}},
 		}
-		require.Nil(t, modelRoutingRuntimeCompatibility(data), "AWF routes the runc legacy-security runtime explicitly")
+		require.Nil(t, modelRoutingRuntimeCompatibility(workflowEngineSettings(data)), "AWF routes the runc legacy-security runtime explicitly")
 		require.NotEmpty(t, defaultModelRoutingIneligibility(data))
 	})
 }

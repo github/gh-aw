@@ -53,11 +53,10 @@ func tokenBrokerRequestEnabled(data *EngineRun) bool {
 	return data != nil && data.TokenBroker().CopilotRequest
 }
 
-func usesTokenBrokerTasks(data *WorkflowData) bool {
-	if data == nil || !data.TokenBroker.CopilotTask || data.SafeOutputs == nil {
+func usesTokenBrokerTasks(enabled bool, outputs *SafeOutputsConfig) bool {
+	if !enabled || outputs == nil {
 		return false
 	}
-	outputs := data.SafeOutputs
 	return outputs.AssignToAgent != nil || outputs.CreateAgentSessions != nil ||
 		(outputs.CreateIssues != nil && hasCopilotAssignee(outputs.CreateIssues.Assignees)) ||
 		(outputs.CreatePullRequests != nil && hasCopilotAssignee(outputs.CreatePullRequests.Assignees))
@@ -67,12 +66,12 @@ func usesTokenBrokerGitHubTool(data *EngineRun) bool {
 	return data != nil && data.EffectiveTools().GitHub != nil && data.EffectiveTools().GitHub.TokenBroker
 }
 
-func usesTokenBrokerSafeOutputs(data *WorkflowData) bool {
-	return data != nil && data.SafeOutputs != nil && data.SafeOutputs.TokenBroker
+func usesTokenBrokerSafeOutputs(outputs *SafeOutputsConfig) bool {
+	return outputs != nil && outputs.TokenBroker
 }
 
 func validateTokenBrokerGitHubConfig(data *WorkflowData) error {
-	if usesTokenBrokerGitHubTool(data) {
+	if usesTokenBrokerGitHubTool(workflowEngineSettings(data)) {
 		config := data.Tools.GitHub
 		if config.GitHubApp != nil || config.GitHubToken != "" {
 			return errors.New("tools.github.token-broker: true is mutually exclusive with github-app and github-token; choose one credential source")
@@ -155,17 +154,18 @@ func renderGitHubBrokerTokenStep(pin, stepID string) []actions.Step {
 }
 
 func validateTokenBrokerInference(data *WorkflowData) error {
-	if !tokenBrokerRequestEnabled(data) {
+	run := workflowEngineSettings(data)
+	if !tokenBrokerRequestEnabled(run) {
 		return nil
 	}
-	if usesTokenBrokerInference(data) {
+	if usesTokenBrokerInference(run) {
 		return errTokenBrokerInferenceRequiresRenewal
 	}
 	return nil
 }
 
 func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Permissions) error {
-	if !tokenBrokerRequestEnabled(data) || permissions == nil {
+	if !tokenBrokerRequestEnabled(workflowEngineSettings(data)) || permissions == nil {
 		return nil
 	}
 	if level, exists := permissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionWrite {

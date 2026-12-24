@@ -57,6 +57,7 @@ func removeConsecutiveEmptyLines(content string) string {
 
 // collectPromptSections keeps cross-feature policy and prompt order in one place.
 func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *WorkflowData) []PromptSection {
+	run := workflowEngineSettings(data)
 	var sections []PromptSection
 	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.WorkflowPolicy.Features) {
 		sections = append(sections, PromptSection{Content: xpiaPromptFile, IsFile: true})
@@ -77,7 +78,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 	}
 	sections = append(sections, buildMemoryPromptSections(data.EffectiveTools().Memory)...)
 
-	excluded := getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data))
+	excluded := getMCPCLIExcludeFromAgentConfig(run)
 	githubCLIOnly := slices.Contains(excluded, constants.GitHubMCPServerID.String())
 	cliProxy := isGitHubCLIModeEnabled(data.EffectiveTools())
 	safeOutputsEnabled := HasSafeOutputsEnabled(data.SafeOutputs)
@@ -90,7 +91,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 			githubCLI: githubCLIOnly || cliProxy,
 		})...)
 	}
-	if section := buildMCPCLIPromptSection(workflowEngineSettings(data)); section != nil {
+	if section := buildMCPCLIPromptSection(run); section != nil {
 		unifiedPromptLog.Print("Adding MCP CLI tools section")
 		sections = append(sections, *section)
 	}

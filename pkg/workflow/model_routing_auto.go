@@ -52,7 +52,7 @@ func (c *resolver) resolveAutoModelRouting(data *WorkflowData, authored string, 
 	}
 	trial := choice
 	// copilot/auto selects GitHub inference unless a provider was explicitly set.
-	if authored == "copilot/auto" && choice.provider == "" && modelRoutingProvider(id, data) != LLMProviderGitHub {
+	if authored == "copilot/auto" && choice.provider == "" && modelRoutingProvider(id, workflowEngineSettings(data)) != LLMProviderGitHub {
 		trial.provider = LLMProviderGitHub
 	}
 	reason := autoModelRoutingStage1Ineligibility(assembleWorkflow(*data, trial, nil), authored)
@@ -78,7 +78,7 @@ func autoModelRoutingStage1Ineligibility(data *WorkflowData, authored string) st
 	if reason := modelRoutingRuntimeIneligibility(data); reason != "" {
 		return reason
 	}
-	if !apiProxySupportsRoutingFallback(data) {
+	if !apiProxySupportsRoutingFallback(workflowEngineSettings(data)) {
 		return fmt.Sprintf("AWF version does not support router fallback (requires %s or newer)", constants.AWFModelRoutingFallbackMinVersion)
 	}
 	return autoModelThreatDetectionProviderChange(data, authored)

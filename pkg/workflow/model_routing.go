@@ -95,7 +95,7 @@ func (routing inlineRouting) subAgentModelPolicyWarnings(data *WorkflowData, all
 func subAgentModelAllowedByPolicy(request string, data *WorkflowData, allowed, blocked []string) bool {
 	namespace := copilotRoutingNamespace
 	if data != nil && data.Engine != nil {
-		namespace = modelRoutingNamespace(data, data.Engine.ID)
+		namespace = modelRoutingNamespace(workflowEngineSettings(data), data.Engine.ID)
 	}
 	for _, pattern := range expandSubagentModelPatterns(request, data, namespace) {
 		if len(allowed) > 0 && strings.ContainsAny(pattern, "*[") {
@@ -178,7 +178,8 @@ func (c *resolver) warnRoutedSubAgentModels(data *WorkflowData) {
 // main agent: fixed model overrides, allowed-models excluded by policy, and
 // sub-agent model compatibility.
 func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache.ActionCache) []string {
-	if !isModelRoutingEnabled(data) {
+	run := workflowEngineSettings(data)
+	if !isModelRoutingEnabled(run) {
 		return nil
 	}
 	var warnings []string
@@ -186,8 +187,8 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 		warnings = append(warnings, warning)
 	}
 	allowed, blocked := resolveModelPolicyForAWFConfig(data.ModelPolicy)
-	if groups, err := resolveModelRoutingCandidateGroups(data, data.Engine.ID); err == nil && len(groups) > 0 {
-		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(data, cache))
+	if groups, err := resolveModelRoutingCandidateGroups(run, data.Engine.ID); err == nil && len(groups) > 0 {
+		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(run, cache))
 		if err == nil && len(excluded) > 0 {
 			warnings = append(warnings, "engine.model-routing.allowed-models entries excluded by models.allowed or models.blocked will not be selected: "+strings.Join(excluded, ", "))
 		}
@@ -196,8 +197,8 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 		return warnings
 	}
 	modelRoutingLog.Printf("Collecting sub-agent model routing warnings: sub_agents=%d, warnings_so_far=%d", len(data.SubAgentModels), len(warnings))
-	namespace := modelRoutingNamespace(data, data.Engine.ID)
-	routing := bindInlineRouting(workflowEngineSettings(data), "", cache)
+	namespace := modelRoutingNamespace(run, data.Engine.ID)
+	routing := bindInlineRouting(run, "", cache)
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
 			continue
@@ -217,19 +218,20 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 		return append(warnings, fmt.Sprintf("sub-agent models are limited to engine.model-routing.allowed-models with AWF %s; use AWF %s or newer to apply models.allowed and models.blocked instead",
 			getAWFImageTag(firewall), constants.AWFRoutingCandidateModelsMinVersion))
 	}
-	if !apiProxySupportsRoutingCandidateModelsWithCache(data, cache) {
+	if !apiProxySupportsRoutingCandidateModelsWithCache(run, cache) {
 		warnings = append(warnings, "sub-agent model routing requires an AWF apiProxy image with routing.candidateModels support (v0.28.33+); the configured image is older or its version is unknown. Pin a compatible image in sandbox.agent.images.")
 	}
 	return append(warnings, routing.subAgentModelPolicyWarnings(data, allowed, blocked)...)
 }
 
 func modelRoutingOverrideWarning(data *WorkflowData) string {
-	if !isModelRoutingEnabled(data) {
+	run := workflowEngineSettings(data)
+	if !isModelRoutingEnabled(run) {
 		return ""
 	}
 	var warnings []string
 	// A dynamic model expression is the routing selector, not a fixed model.
-	if data.Model != "" && !isModelRoutingDynamic(data) {
+	if data.Model != "" && !isModelRoutingDynamic(run) {
 		warnings = append(warnings, "model")
 	}
 	if data.Engine != nil {
@@ -380,7 +382,7 @@ func modelRoutingProvider(engineName string, data *EngineRun) LLMProvider {
 }
 
 func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
-	return apiProxySupportsRoutingCandidateModelsWithCache(data, nil)
+	return apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil)
 }
 
 func apiProxySupportsRoutingCandidateModelsWithCache(data *EngineRun, cache *actioncache.ActionCache) bool {
@@ -424,7 +426,7 @@ func matchesModelPolicy(model, qualifiedModel string, rules []string) bool {
 }
 
 func validateModelRouting(workflowData *WorkflowData, engineName string) error {
-	return validateModelRoutingWithCache(workflowData, engineName, nil)
+	return validateModelRoutingWithCache(workflowEngineSettings(workflowData), engineName, nil)
 }
 
 func validateModelRoutingWithCache(workflowData *EngineRun, engineName string, cache *actioncache.ActionCache) error {

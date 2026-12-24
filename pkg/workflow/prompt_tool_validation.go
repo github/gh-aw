@@ -61,7 +61,7 @@ func (check promptToolCheck) validatePromptTools(engines engineBinding, data *Wo
 	}
 	contents = append(contents, collectRuntimePrompt(check.reads, check.runtimePath, data.Prompt))
 	var capabilities EngineCapabilities
-	if engine, err := engines.getAgenticEngine(runEngineID(data)); err == nil {
+	if engine, err := engines.getAgenticEngine(data.EngineID()); err == nil {
 		capabilities = engine.GetCapabilities()
 	}
 	seen := make(map[promptToolRequirement]bool)
@@ -412,7 +412,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return runEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
+		return data.EngineID() != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data, useSamples...), requirement.tool)
 	case "mcpscripts":
@@ -459,6 +459,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 }
 
 func promptShellAvailable(data *WorkflowData, command, fullCommand string, capabilities EngineCapabilities) bool {
+	run := workflowEngineSettings(data)
 	if data.EffectiveTools().BashDisabled || data.Tools.BashRefused() {
 		return !capabilities.BashDisable && !capabilities.BashCommandAllowlist
 	}
@@ -466,8 +467,8 @@ func promptShellAvailable(data *WorkflowData, command, fullCommand string, capab
 	if !capabilities.BashCommandAllowlist {
 		return true
 	}
-	engine := runEngineID(data)
-	tools := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(data))
+	engine := data.EngineID()
+	tools := withMountedCLIShellCommandsInRestrictedBash(run)
 	value, present := tools["bash"]
 	if !present || isToolExplicitlyFalse(value) {
 		return false
@@ -497,7 +498,7 @@ func promptShellAvailable(data *WorkflowData, command, fullCommand string, capab
 		}
 		// Match canonical engine rules, not the spelling before wildcard normalization.
 		exactOnly := engine == "claude" && !colonWildcard
-		if engine == "copilot" && isCopilotSDKMode(data) {
+		if engine == "copilot" && isCopilotSDKMode(run) {
 			exactOnly = strings.Contains(prefix, " ") && !colonWildcard
 			if exactOnly && fullCommand != "" {
 				if fullCommand == prefix {

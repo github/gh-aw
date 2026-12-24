@@ -143,7 +143,7 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 			return fmt.Errorf("agent acceptance requires only the static public %s repository", cloudHypervisorAgentAcceptanceRepo)
 		}
 	}
-	if runEngineID(data) != cloudHypervisorAgentAcceptanceEngine || enclave.Agent.Engine != cloudHypervisorAgentAcceptanceEngine ||
+	if data.EngineID() != cloudHypervisorAgentAcceptanceEngine || enclave.Agent.Engine != cloudHypervisorAgentAcceptanceEngine ||
 		enclave.Agent.Model != cloudHypervisorAgentAcceptanceModel || enclave.Agent.Profile != "" {
 		return fmt.Errorf("agent acceptance requires a Copilot primary and agent.engine: %s, agent.model: %s without a profile override", cloudHypervisorAgentAcceptanceEngine, cloudHypervisorAgentAcceptanceModel)
 	}
@@ -210,11 +210,11 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 		return false
 	}
 	if copilot, ok := engine.(*CopilotEngine); ok {
-		env = copilot.buildCopilotBaseStepEnv(workflowData, copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
+		env = copilot.buildCopilotBaseStepEnv(workflowEngineSettings(workflowData), copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(workflowEngineSettings(workflowData), true), hasCopilotRequestsWritePermission(workflowEngineSettings(workflowData)))
 	} else if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(run) == LLMProviderGitHub {
-		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
+		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowEngineSettings(workflowData))
 	}
-	applyEngineAndAgentEnv(env, workflowData, enclavesLog)
+	applyEngineAndAgentEnv(env, workflowEngineSettings(workflowData), enclavesLog)
 	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(run))
 	// Provider routes are configured by credentials in the emitted step environment,
 	// not by apiProxy.providers (pricing overlays) or a target hostname alone.

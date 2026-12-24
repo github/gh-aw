@@ -221,7 +221,7 @@ await main(core, context);
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		step.SetEnv("GH_AW_INFO_GENAI_ENDPOINT", actions.Literal(endpoint))
 	}
-	if isModelRoutingEnabled(data) && data.Engine.ModelRouting.SizeAlias != "" {
+	if isModelRoutingEnabled(workflowEngineSettings(data)) && data.Engine.ModelRouting.SizeAlias != "" {
 		// Routing clears data.Model, but the no-routing baseline still needs the authored alias.
 		step.SetEnv("GH_AW_INFO_MODEL", actions.Literal(data.Engine.ModelRouting.SizeAlias))
 	} else if modelConfigured {
@@ -231,12 +231,12 @@ await main(core, context);
 		// inside the activation job itself, so it must read the step outputs directly
 		// rather than via the needs context.
 		step.SetEnv("GH_AW_INFO_MODEL", actions.Literal(activationModelExpression(data)))
-		if isModelRoutingEnabled(data) && (data.Model == "auto" || data.Model == "agent" || conditions.ContainsExpression(data.Model)) {
+		if isModelRoutingEnabled(workflowEngineSettings(data)) && (data.Model == "auto" || data.Model == "agent" || conditions.ContainsExpression(data.Model)) {
 			step.SetEnv("GH_AW_INFO_MODEL_AUTHORED", actions.Literal("true"))
 		}
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
-		if policy.agentVar != "" && conditions.ContainsExpression(data.Model) && !isModelRoutingUnconditional(data) {
+		if policy.agentVar != "" && conditions.ContainsExpression(data.Model) && !isModelRoutingUnconditional(workflowEngineSettings(data)) {
 			step.SetEnv("GH_AW_INFO_MODEL_FALLBACK", actions.Literal(policy.modelFallbackExpression(policy.agentVar)))
 		}
 	} else {
@@ -274,10 +274,10 @@ await main(core, context);
 	}
 	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, in.cache); modelConfigJSON != "" {
 		modelConfigValue := modelConfigJSON
-		if isModelRoutingDynamic(data) {
+		if isModelRoutingDynamic(workflowEngineSettings(data)) {
 			// The activation job records the routing mode its decision step chose.
 			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, in.cache)
-		} else if isModelRoutingRuntimeGuarded(data) {
+		} else if isModelRoutingRuntimeGuarded(workflowEngineSettings(data)) {
 			// The activation job records routing only when it applies to this run.
 			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), in.cache)
 			modelConfigValue = fmt.Sprintf("${{ %s && '%s' || '%s' }}", modelRoutingActiveInActivation,

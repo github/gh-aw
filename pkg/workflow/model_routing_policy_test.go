@@ -602,7 +602,7 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			require.Equal(t, tc.wantFallback, apiProxySupportsRoutingFallback(tc.data), "fallback")
-			require.Equal(t, tc.wantSelector, apiProxySupportsModelSelector(tc.data), "selector")
+			require.Equal(t, tc.wantSelector, apiProxySupportsModelSelector(workflowEngineSettings(tc.data)), "selector")
 			require.Equal(t, tc.wantEndpoints, apiProxySupportsRoutingEndpoints(tc.data), "endpoints")
 			require.Equal(t, tc.wantEfforts, apiProxySupportsRoutingEfforts(tc.data), "efforts")
 		})

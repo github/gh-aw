@@ -138,8 +138,9 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 // Only project fields intended for the model. Execution configs may also contain
 // credentials, source code, or writable paths and must not be passed through.
 func (c *compilation) systemPromptFeatures(catalog *EngineCatalog, data *WorkflowData, checkouts []map[string]any) map[string]any {
-	cliServers := getMCPCLIServerNames(workflowEngineSettings(data))
-	cliOnly := getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data))
+	run := workflowEngineSettings(data)
+	cliServers := getMCPCLIServerNames(run)
+	cliOnly := getMCPCLIExcludeFromAgentConfig(run)
 	contentsRead := data.Permissions.HasContentsReadAccess()
 	features := map[string]any{
 		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.WorkflowPolicy.Features),

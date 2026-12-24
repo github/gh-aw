@@ -64,7 +64,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "conclusion", traceFrom: constants.ActivationJobName})
 	var mint []actions.Step
 
-	if usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		mint = append(mint, c.jobRefs().buildGitHubBrokerTokenStep("safe-outputs-app-token")...)
 	}
 	if data.SafeOutputs.GitHubApp != nil {
@@ -89,7 +89,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 	steps := append(mint, buildAgentOutputDownloadSteps(prefix, c.getActionPin)...)
 	steps = append(steps, buildWorkflowInfoDownloadSteps(prefix, c.getActionPin)...)
 
-	if isModelRoutingEnabled(data) || data.Engine != nil && data.Engine.ID == string(constants.CopilotEngine) {
+	if isModelRoutingEnabled(workflowEngineSettings(data)) || data.Engine != nil && data.Engine.ID == string(constants.CopilotEngine) {
 		steps = append(steps, actions.RunStep{
 			StepOptions: actions.StepOptions{Name: "Restore runtime model metadata", If: actions.Context("always()")},
 			Run:         "if [ -f /tmp/gh-aw/runtime/aw_info.json ]; then cp /tmp/gh-aw/runtime/aw_info.json /tmp/gh-aw/aw_info.json; fi\n",
@@ -225,7 +225,7 @@ func (c *compilation) buildAgentFailureCoreVars(in outputJobInputs, data *Workfl
 	if data.Engine != nil && data.Engine.ID != "" {
 		envVars.add("GH_AW_ENGINE_ID", data.Engine.ID)
 	}
-	engine, err := in.engines.getAgenticEngine(runEngineID(data))
+	engine, err := in.engines.getAgenticEngine(data.EngineID())
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not resolve agentic engine from workflow AI configuration; ensure a supported engine or model is configured: %w", err)
 	}
@@ -289,7 +289,7 @@ func buildAgentFailureEngineDetectionVars(engine CodingAgentEngine, data *Workfl
 			envVars.output("GH_AW_"+strings.ToUpper(output), mainJobName, output)
 		}
 	}
-	if apiHosts := getEngineAPIHosts(data, engine); len(apiHosts) > 0 {
+	if apiHosts := getEngineAPIHosts(workflowEngineSettings(data), engine); len(apiHosts) > 0 {
 		envVars.add("GH_AW_ENGINE_API_HOSTS", strings.Join(apiHosts, ","))
 	}
 	return envVars
@@ -532,7 +532,7 @@ func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJo
 	// require a secret validation step (see addActivationSecretValidationStep); referencing it
 	// unconditionally produces a dangling needs.*.outputs.* expression that fails
 	// actionlint in generated lock files.
-	if engine, err := in.engines.getAgenticEngine(runEngineID(data)); err == nil && hasSecretValidationStep(engine, in.engines.callbackWorkflow(engine, data)) {
+	if engine, err := in.engines.getAgenticEngine(data.EngineID()); err == nil && hasSecretValidationStep(engine, in.engines.callbackWorkflow(engine, data)) {
 		secretVerificationFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.secret_verification_result", constants.ActivationJobName)), BuildStringLiteral("failed"))
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, secretVerificationFailed)
 	}

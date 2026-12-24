@@ -71,7 +71,7 @@ func (p actionPinServices) mainOptions(data *WorkflowData) agentrun.MainOptions 
 	return agentrun.MainOptions{
 		Host:               p.runHost(),
 		SafeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
-		BrokerTasks:        usesTokenBrokerTasks(data), BrokerSafeOutputs: usesTokenBrokerSafeOutputs(data),
+		BrokerTasks:        usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs), BrokerSafeOutputs: usesTokenBrokerSafeOutputs(data.SafeOutputs),
 		WorkflowCallNetworkAllowed: data.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		SkipTimeoutHeadroom:        data.WorkflowPolicy.SamplesEnabled(), AdaptiveRouting: adaptiveRoutingActive(data),
 		ActionPinMappings: p.actions, ActionPinPrefixes: p.prefixes,
@@ -122,7 +122,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 	c.resolveDetectorVersion(data, opts.EngineConfig)
 	setup := agentrun.DetectionSettings(data, opts)
 	// Gemini's detector-only execution allowlist includes both installation bindings.
-	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
+	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(workflowEngineSettings(data))) == 0 {
 		opts.EngineConfig = new(*opts.EngineConfig)
 		opts.EngineConfig.Env = maps.Clone(opts.EngineConfig.Env)
 		opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(setup)
@@ -131,7 +131,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 		opts.BashCommand = "threat_detection_result"
 	}
 	opts.Model = resolveThreatDetectionModel(data, id, engine)
-	originalID := runEngineID(data)
+	originalID := data.EngineID()
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
 		if override := so.ThreatDetection.EngineConfig; override != nil && override.ID != "" {
 			originalID = override.ID
@@ -155,8 +155,9 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 }
 
 func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices) detectorSettings {
+	run := workflowEngineSettings(data)
 	if id == "" {
-		id = runEngineID(data)
+		id = data.EngineID()
 	}
 	if id == "" {
 		id = "claude"
@@ -164,7 +165,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	agent := &AgentSandboxConfig{
 		Type:            SandboxTypeAWF,
 		ChecksumsSHA256: getAWFChecksumsSHA256(data),
-		Images:          maps.Clone(getSandboxAgentImagesWithCache(workflowEngineSettings(data), pins.effectiveCache())),
+		Images:          maps.Clone(getSandboxAgentImagesWithCache(run, pins.effectiveCache())),
 		CACert:          resolveThreatDetectionCACert(data, id),
 	}
 	delete(agent.Images, awfImageRoleRouter)
@@ -181,7 +182,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	if sameThreatDetectionEngine(data, id) {
 		agent.Targets = cloneAgentAPITargets(data)
 		opts.Aliases = modelpolicy.MergeAliases(nil, data.ModelPolicy.Aliases, nil)
-		if usesConnectorInference(data) {
+		if usesConnectorInference(run) {
 			agent.ModelFallback = new("false")
 		}
 	} else {

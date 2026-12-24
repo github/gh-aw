@@ -379,7 +379,7 @@ func (c *compilation) validateCodexCompatibility(engines engineBinding, workflow
 		return nil
 	}
 	config := workflowData.Engine
-	engineID := runEngineID(workflowData)
+	engineID := workflowData.EngineID()
 	if engineID == "" {
 		engineID = config.ID
 	}

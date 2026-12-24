@@ -634,7 +634,7 @@ func addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 	// Handler-specific credentials are already passed in the handler configuration.
 	// Do not broadcast one handler's token (or the legacy default) to other handlers
 	// when the shared client uses the broker.
-	if usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		projectToken = ""
 	}
 	if projectURL != "" {
@@ -648,7 +648,7 @@ func addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 }
 
 func addSafeOutputAgentTokenEnvVars(env *scriptEnv, data *WorkflowData) {
-	if usesTokenBrokerTasks(data) {
+	if usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs) {
 		env.add(tokenBrokerURLEnv, tokenBrokerURLExpression)
 		return
 	}

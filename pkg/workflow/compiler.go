@@ -233,8 +233,9 @@ func (c *compilation) prepareWorkflow(data *WorkflowData, path string) error {
 //   - validatePermissions: permissions parsing, MCP tool constraints, workflow_run security
 //   - validateToolConfiguration: safe-outputs, GitHub tools, dispatches, and resources
 func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *WorkflowData, markdownPath string) error {
-	if isCopilotSDKMode(workflowData) && workflowData.Engine.Driver == "" {
-		if err := validateCopilotSDKEngineArgs(workflowData); err != nil {
+	run := workflowEngineSettings(workflowData)
+	if isCopilotSDKMode(run) && workflowData.Engine.Driver == "" {
+		if err := validateCopilotSDKEngineArgs(run); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -836,7 +837,7 @@ func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOut
 	}
 	compileResult := c.buildCompileResult(workflowData.Document.UnresolvedActions)
 	report := postLintReport{markdownPath: markdownPath}
-	if isModelRoutingImplicit(workflowData) {
+	if isModelRoutingImplicit(workflowEngineSettings(workflowData)) {
 		report.implicitEngine = new(workflowData.Engine.ID)
 	}
 	if outcome := workflowData.ModelPolicy.AutoRouting; outcome != nil {

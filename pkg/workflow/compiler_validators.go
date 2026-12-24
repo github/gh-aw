@@ -182,7 +182,7 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 	if err := validateFeatures(workflowData); err != nil {
 		return "", formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
+	if message := codexDaybreakBlueAWFVersionWarning(workflowEngineSettings(workflowData)); message != "" {
 		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", message))
 	}
 
@@ -209,19 +209,19 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 	return mode, nil
 }
 
-func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
+func codexDaybreakBlueAWFVersionWarning(workflowData *EngineRun) string {
 	if workflowData == nil ||
-		workflowData.Engine == nil ||
-		workflowData.Engine.ID != "codex" ||
+		workflowData.EngineConfig() == nil ||
+		workflowData.EngineConfig().ID != "codex" ||
 		!codexDaybreakBlueEnabled(workflowData) ||
-		!workflowFirewallEnabled(workflowData) ||
-		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderOpenAI ||
+		!runFirewallEnabled(workflowData) ||
+		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI ||
 		codexOIDCAuthMode(workflowData) != "" {
 		return ""
 	}
 
 	firewallVersion := string(constants.DefaultFirewallVersion)
-	if config := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network); config != nil && config.Version != "" {
+	if config := effectiveFirewallConfig(workflowData.Sandbox(), workflowData.Network()); config != nil && config.Version != "" {
 		firewallVersion = config.Version
 	}
 	if isUnsupportedDaybreakBlueVersion(firewallVersion) {
@@ -231,7 +231,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 			"Upgrade sandbox.agent.version or network.firewall.version to a release that includes the proxy transform."
 	}
 
-	if agentConfig := workflowData.Sandbox.Agent; agentConfig != nil {
+	if agentConfig := workflowData.Sandbox().Agent; agentConfig != nil {
 		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
 			if tag, found := imageReferenceTag(image); found && isUnsupportedDaybreakBlueVersion(tag) {
 				return "engine.features.codex-daybreak-blue is enabled, but the API proxy image tag " +
@@ -572,7 +572,7 @@ func experimentalFeatureChecks(w *WorkflowData) []experimentalFeatureCheck {
 	tools := w.EffectiveTools()
 	return []experimentalFeatureCheck{
 		{"sandboxed-run-steps", hasSandboxedRunSteps(w)},
-		{"copilot-dynamic-workflows", runEngineID(w) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
+		{"copilot-dynamic-workflows", w.EngineID() == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
 		{"rate-limit", w.Triggers.TriggerAccess.RateLimit != nil},
 		{"skip-if-decision", isSkipIfDecisionEnabled(workflowEngineSettings(w))},
 		{"token-broker", isTokenBrokerEnabled(workflowEngineSettings(w))},
@@ -590,7 +590,7 @@ func experimentalFeatureChecks(w *WorkflowData) []experimentalFeatureCheck {
 		{"security-advisory-safe-outputs", so != nil && (so.CreateSecurityAdvisory != nil || so.AddSecurityAdvisoryComment != nil)},
 		{"lsp", tools.LSP.Enabled()},
 		{"enclaves", w.Enclaves.HasCloudHypervisor()},
-		{"plugins", isPluginsEnabled(w)},
+		{"plugins", isPluginsEnabled(workflowEngineSettings(w))},
 		{"drive-memory", tools.Memory.Drive != nil && len(tools.Memory.Drive.Drives) > 0},
 		{"continual-experiments", hasContinualExperiment(w.Experiments.Experiments)},
 		{"issue-intent", hasIssueIntentEnabled(so)},
@@ -786,10 +786,11 @@ func validateGCPWIFEngineAuth(engine *EngineConfig) error {
 }
 
 func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData *WorkflowData) error {
-	if err := validateDatabricksOIDC(workflowData); err != nil {
+	run := workflowEngineSettings(workflowData)
+	if err := validateDatabricksOIDC(run); err != nil {
 		return err
 	}
-	if err := validateClaudeAzureOIDC(workflowData, "engine"); err != nil {
+	if err := validateClaudeAzureOIDC(run, "engine"); err != nil {
 		return err
 	}
 	var detectionData *EngineRun
@@ -804,7 +805,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
-	if err := validateTargetAuthSchemes(workflowData); err != nil {
+	if err := validateTargetAuthSchemes(run); err != nil {
 		return err
 	}
 	if err := validateAzureWIFEngineAuth(workflowData.Engine); err != nil {
@@ -813,7 +814,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateGCPWIFEngineAuth(workflowData.Engine); err != nil {
 		return err
 	}
-	if err := validateOpenAIWIFEngineAuthAtPath(workflowData, "engine"); err != nil {
+	if err := validateOpenAIWIFEngineAuthAtPath(run, "engine"); err != nil {
 		return err
 	}
 	if detectionData != nil {
@@ -942,10 +943,10 @@ func httpsPort(u *url.URL) string {
 	return u.Port()
 }
 
-func validateTargetAuthSchemes(data *WorkflowData) error {
+func validateTargetAuthSchemes(data *EngineRun) error {
 	for _, provider := range []string{"openai", "anthropic"} {
 		if target := extractAPITargetConfig(data, provider); target != nil && target.AuthScheme != "" {
-			if err := validateAWFFeatureVersion(data.Sandbox, data.Network, "sandbox.agent.targets."+provider+".auth-scheme", "static authentication schemes", string(constants.AWFDatabricksOIDCMinVersion)); err != nil {
+			if err := validateAWFFeatureVersion(data.Sandbox(), data.Network(), "sandbox.agent.targets."+provider+".auth-scheme", "static authentication schemes", string(constants.AWFDatabricksOIDCMinVersion)); err != nil {
 				return err
 			}
 		}
@@ -1085,7 +1086,7 @@ func validateClaudeAzureOIDC(data *EngineRun, engineConfigPath string) error {
 		return nil
 	}
 	if NewClaudeEngine().ResolveLLMProvider(data) != LLMProviderAnthropic {
-		if !slices.Contains(fallbackModelProviders(input), LLMProviderAnthropic) {
+		if !slices.Contains(fallbackModelProviders(data), LLMProviderAnthropic) {
 			return nil
 		}
 	}

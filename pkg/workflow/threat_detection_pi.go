@@ -13,7 +13,7 @@ import (
 // Use the same provider selection and proxy profile as the main Pi job. The
 // detector owns its prompt, session and tool policy rather than the main task's.
 func configurePiDetection(opts *detectorSettings, source *WorkflowData) {
-	if opts.EngineConfig.LLMProvider == "" && runEngineID(source) == "pi" && source.Engine != nil {
+	if opts.EngineConfig.LLMProvider == "" && source.EngineID() == "pi" && source.Engine != nil {
 		opts.EngineConfig.LLMProvider = source.Engine.LLMProvider
 	}
 	opts.EngineConfig.Driver = ""

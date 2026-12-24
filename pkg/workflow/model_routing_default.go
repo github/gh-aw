@@ -92,7 +92,7 @@ func isModelRoutingUnconditional(data *EngineRun) bool {
 // withoutModelRouting returns a shallow copy of data whose engine config has no
 // routing, describing the non-routed execution path of a runtime-guarded workflow.
 func withoutModelRouting(data *WorkflowData) *WorkflowData {
-	if !isModelRoutingEnabled(data) {
+	if !isModelRoutingEnabled(workflowEngineSettings(data)) {
 		return data
 	}
 	choice := authoredChoice(data)
@@ -270,7 +270,7 @@ func defaultModelRoutingIneligibility(data *WorkflowData) string {
 	if len(data.ModelPolicy.Aliases[""]) > 0 {
 		return "a default model alias is configured"
 	}
-	if !apiProxySupportsRoutingFallback(data) {
+	if !apiProxySupportsRoutingFallback(workflowEngineSettings(data)) {
 		return fmt.Sprintf("AWF version does not support router fallback (requires %s or newer)", constants.AWFModelRoutingFallbackMinVersion)
 	}
 	return modelRoutingRuntimeIneligibility(data)
@@ -279,6 +279,7 @@ func defaultModelRoutingIneligibility(data *WorkflowData) string {
 // modelRoutingRuntimeIneligibility returns why routing decided at run time cannot
 // be applied safely regardless of the configured model, or "" when it can.
 func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
+	run := workflowEngineSettings(data)
 	config := data.Engine
 	switch {
 	case config == nil:
@@ -300,7 +301,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 	if !workflowFirewallEnabled(data) {
 		return "AWF firewall is disabled"
 	}
-	if modelRoutingProvider(engineID, data) != LLMProviderGitHub || modelRoutingEngineCredentialProvider(engineID, data) != LLMProviderGitHub {
+	if modelRoutingProvider(engineID, run) != LLMProviderGitHub || modelRoutingEngineCredentialProvider(engineID, run) != LLMProviderGitHub {
 		return "inference provider is not GitHub Copilot"
 	}
 	if len(config.FallbackModels) > 0 {
@@ -331,7 +332,7 @@ func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
 	if data.TokenBroker.HasCopilotCapability() || data.Enclaves.Enabled() {
 		return "custom inference credentials or enclaves"
 	}
-	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
+	if conflict := modelRoutingRuntimeCompatibility(workflowEngineSettings(data)); conflict != nil {
 		return conflict.Reason
 	}
 	if isLegacySecurityRuntime(data.Sandbox.Agent) {
@@ -417,7 +418,7 @@ func argsMayChooseModel(args []string) bool {
 func modelRoutingValidationFailure(c *resolver, data *WorkflowData, formatErr func(error) string) string {
 	engineID := data.Engine.ID
 	validators := []func() error{
-		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },
+		func() error { return validateModelRoutingWithCache(workflowEngineSettings(data), engineID, c.actionCache) },
 		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },
 		func() error { return c.validatePiEngineConfig(data) },
 		func() error { return c.validateEngineFallbackModels(data) },

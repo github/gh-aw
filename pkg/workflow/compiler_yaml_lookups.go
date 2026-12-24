@@ -157,7 +157,7 @@ func (c engineBinding) collectEngineVersionsForMetadata(data *WorkflowData) map[
 		string(constants.PiEngine):      string(constants.DefaultPiVersion),
 	}
 
-	mainEngineID := strings.TrimSpace(runEngineID(data))
+	mainEngineID := strings.TrimSpace(data.EngineID())
 	if mainEngineID == "" {
 		mainEngineID = string(constants.DefaultEngine)
 	}

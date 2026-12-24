@@ -84,9 +84,9 @@ func summarizeMaintenance(list []*WorkflowData) []maintenance.Input {
 				})
 			}
 		}
-		if engine := runEngineID(data); engine == "" || engine == string(constants.CopilotEngine) {
+		if engine := data.EngineID(); engine == "" || engine == string(constants.CopilotEngine) {
 			input.Billing = maintenance.CopilotOther
-			if hasCopilotRequestsWritePermission(data) {
+			if hasCopilotRequestsWritePermission(workflowEngineSettings(data)) {
 				input.Billing = maintenance.CopilotOrg
 			}
 		}

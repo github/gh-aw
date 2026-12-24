@@ -120,7 +120,7 @@ func (h headerInputs) generateLockMetadataHeader(yaml *strings.Builder, data *Wo
 			agentInfo.AgentModel = data.Model
 		}
 		if agentInfo.AgentID == "copilot" {
-			agentInfo.EngineBaseURLCustomized = isCopilotCustomConfig(data)
+			agentInfo.EngineBaseURLCustomized = isCopilotCustomConfig(workflowEngineSettings(data))
 		}
 		// Detection agent info: only if threat detection has its own engine config
 		if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.EngineConfig != nil {

@@ -193,29 +193,29 @@ func TestTargetAuthScheme(t *testing.T) {
 					provider: {AuthHeader: "Authorization", AuthScheme: "Bearer"},
 				}}},
 			}
-			require.NoError(t, validateTargetAuthSchemes(data))
+			require.NoError(t, validateTargetAuthSchemes(workflowEngineSettings(data)))
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			assert.Contains(t, config, `"authHeader":"Authorization"`)
 			assert.Contains(t, config, `"authScheme":"Bearer"`)
 			data.Network.Firewall.Version = "v0.29.20"
-			require.ErrorContains(t, validateTargetAuthSchemes(data), "v0.29.21")
+			require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), "v0.29.21")
 			data.Network.Firewall.Version = "v0.29.21"
 			data.Network.Firewall.Args = []string{"--image-tag=0.29.20"}
-			require.ErrorContains(t, validateTargetAuthSchemes(data), "--image-tag")
+			require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), "--image-tag")
 			for _, selector := range []string{"--image-registry", "--build-local", "--config"} {
 				data.Network.Firewall.Args = []string{selector}
-				require.ErrorContains(t, validateTargetAuthSchemes(data), selector)
+				require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), selector)
 			}
 			for _, selector := range []string{"--ssl-bump", "--agent-image", "--sysroot-image", "--dind-staging-image"} {
 				data.Network.Firewall.Args = []string{selector}
-				require.NoError(t, validateTargetAuthSchemes(data), selector)
+				require.NoError(t, validateTargetAuthSchemes(workflowEngineSettings(data)), selector)
 			}
 			data.Network.Firewall.Args = nil
 			data.Sandbox.Agent.Images = map[string]string{
 				awfImageRoleAPIProxy: "ghcr.io/example/proxy:v0.29.20@sha256:" + strings.Repeat("a", 64),
 			}
-			require.ErrorContains(t, validateTargetAuthSchemes(data), "API proxy image")
+			require.ErrorContains(t, validateTargetAuthSchemes(workflowEngineSettings(data)), "API proxy image")
 		})
 	}
 }

@@ -120,7 +120,7 @@ const decisionsGitHubToken = "${{ github.token }}"
 
 func (c *compilation) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
 	key := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
-	if tokenBrokerRequestEnabled(data) {
+	if tokenBrokerRequestEnabled(workflowEngineSettings(data)) {
 		key = tokenBrokerCopilotRequestOutput
 	} else if data.Permissions.HasCopilotRequestsWrite() {
 		key = decisionsGitHubToken

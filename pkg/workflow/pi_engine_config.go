@@ -55,11 +55,12 @@ func piToolPolicyJSON(data *EngineRun) string {
 }
 
 func (c *resolver) validatePiEngineConfig(data *WorkflowData) error {
+	run := workflowEngineSettings(data)
 	if data == nil || data.Engine == nil || data.Engine.ID != string(constants.PiEngine) {
 		return nil
 	}
 	config := data.Engine
-	if isModelRoutingEnabled(data) && config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" {
+	if isModelRoutingEnabled(run) && config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" {
 		return errors.New("engine.model-routing requires the built-in Pi CLI, SDK, or RPC driver")
 	}
 	if config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" &&
@@ -69,7 +70,7 @@ func (c *resolver) validatePiEngineConfig(data *WorkflowData) error {
 	if config.Driver == "pi_agent_core_driver.cjs" && len(config.Args) > 0 {
 		return errors.New("engine 'pi' SDK mode does not consume CLI arguments; use engine.config.settings or the CLI/RPC execution mode")
 	}
-	provider := piConfiguredProvider(data)
+	provider := piConfiguredProvider(run)
 	if !slices.Contains([]string{"github-copilot", "anthropic", "openai", "google"}, provider) &&
 		workflowFirewallEnabled(data) && config.LLMProvider == "" {
 		return fmt.Errorf("engine 'pi' provider %q has no credential-isolated AWF route; configure engine.model-provider and a compatible custom API target, or explicitly disable the agent sandbox for native provider authentication", provider)

@@ -180,7 +180,7 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 	if err := validateRouterModelAliases(data, modelList); err != nil {
 		return err
 	}
-	inlineNames := inlineSubAgentNames(data)
+	inlineNames := inlineSubAgentNames(data.SubAgents)
 	for _, agent := range data.SubAgentModels {
 		if !isReservedRouterModelName(agent.Model) {
 			continue

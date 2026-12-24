@@ -61,7 +61,7 @@ func (refs jobActionRefs) activationSteeringIssueSteps(data *WorkflowData, ctx *
 	}
 	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal(data.WorkflowID))
 	step.SetEnv("GH_AW_ENGINE_ID", actions.Context("steps.generate_aw_info.outputs.engine_id"))
-	if isModelRoutingRuntimeGuarded(data) {
+	if isModelRoutingRuntimeGuarded(workflowEngineSettings(data)) {
 		step.SetEnv("GH_AW_ENGINE_MODEL", actions.Context(modelRoutingInactiveInActivation+" && steps.generate_aw_info.outputs.model || ''"))
 	} else if data.Engine == nil || data.Engine.ModelRouting == nil {
 		step.SetEnv("GH_AW_ENGINE_MODEL", actions.Context("steps.generate_aw_info.outputs.model"))

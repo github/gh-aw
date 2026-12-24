@@ -74,7 +74,7 @@ func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins acti
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := engines.getAgenticEngine(runEngineID(data))
+	engine, err := engines.getAgenticEngine(data.EngineID())
 	if err != nil {
 		return err
 	}

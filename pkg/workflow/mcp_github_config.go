@@ -283,7 +283,7 @@ func isGitHubCLIModeEnabled(tools *Tools) bool {
 }
 
 func isGitHubAppTokenForCLIProxy(data *WorkflowData) bool {
-	if usesTokenBrokerGitHubTool(data) {
+	if usesTokenBrokerGitHubTool(workflowEngineSettings(data)) {
 		return isGitHubCLIModeEnabled(data.EffectiveTools())
 	}
 	if data == nil || data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {

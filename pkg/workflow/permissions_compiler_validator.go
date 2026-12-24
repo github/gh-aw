@@ -283,13 +283,14 @@ func shouldEmitCopilotRequestsEnableTip(engine *EngineConfig, workflowPermission
 // resolves to the GitHub/Copilot provider falls back to the COPILOT_GITHUB_TOKEN
 // secret because permissions.copilot-requests: write is not granted.
 func shouldWarnClaudeCopilotRequestsPermission(workflowData *WorkflowData, workflowPermissions *Permissions) bool {
+	run := workflowEngineSettings(workflowData)
 	if workflowData == nil || workflowPermissions == nil {
 		return false
 	}
-	if runEngineID(workflowData) != "claude" || tokenBrokerRequestEnabled(workflowData) {
+	if workflowData.EngineID() != "claude" || tokenBrokerRequestEnabled(run) {
 		return false
 	}
-	if NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
+	if NewClaudeEngine().ResolveLLMProvider(run) != LLMProviderGitHub {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {

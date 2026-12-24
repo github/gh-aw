@@ -31,7 +31,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 
 	permissions, threatDetectionEnabled := safeOutputsJobPermissions(data)
 	if workQueueProjectsIssues(data, c.settings.trialMode) && workQueueRequiresAssignment(data) &&
-		!usesTokenBrokerSafeOutputs(data) &&
+		!usesTokenBrokerSafeOutputs(data.SafeOutputs) &&
 		(data.SafeOutputs.GitHubApp == nil || data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey()) {
 		// Without a mandatory App token, the projector can fall back to GITHUB_TOKEN.
 		permissions.Set(PermissionIssues, PermissionWrite)
@@ -266,7 +266,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	}
 	safeOutputStepNames := opts.safeOutputStepNames
 	permissions := opts.permissions
-	if usesTokenBrokerTasks(data) || usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs) || usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	threatDetectionEnabled := opts.threatDetectionEnabled

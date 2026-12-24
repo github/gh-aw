@@ -260,7 +260,7 @@ func TestTokenBrokerTaskOnly(t *testing.T) {
 			data, err := compiler.ParseWorkflowString(source, "broker.md")
 			require.NoError(t, err)
 			assert.False(t, usesTokenBrokerInference(data))
-			assert.True(t, usesTokenBrokerTasks(data))
+			assert.True(t, usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs))
 			output, err := compiler.CompileToYAML(data, "broker.md")
 			require.NoError(t, err)
 			assert.Contains(t, output, tokenBrokerURLEnv+": "+tokenBrokerURLExpression)
@@ -344,7 +344,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 			AssignToAgent: &AssignToAgentConfig{},
 		},
 	}
-	require.True(t, usesTokenBrokerTasks(data))
+	require.True(t, usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs))
 	assert.NotEqual(t, tokenBrokerCopilotRequestOutput, compiler.buildEvalsDecisionData(data).APIKey())
 	assert.NotNil(t, data.SafeOutputs)
 	job, err := compiler.buildEvalsJob(data)

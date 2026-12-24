@@ -81,7 +81,7 @@ func (c *resolver) dynamicModelChoice(ctx *workflowBuildContext, data *WorkflowD
 // activationModelExpression returns the main agent's model expression as the
 // activation job evaluates it, since a job cannot read its own outputs via needs.
 func activationModelExpression(data *WorkflowData) string {
-	if isModelRoutingDynamic(data) {
+	if isModelRoutingDynamic(workflowEngineSettings(data)) {
 		return "${{ " + modelSelectorInActivation + " }}"
 	}
 	return RewriteActivationOutputsToLocalStepOutputs(data.Model, data.Experiments.Variants())
