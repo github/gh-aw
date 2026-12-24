@@ -11,7 +11,7 @@ This guide documents the internal compilation process that transforms markdown w
 
 The `gh aw compile` command transforms a markdown workflow file into a complete GitHub Actions `.lock.yml` by embedding frontmatter and setting up runtime loading of the markdown body. The process runs five phases, described below.
 
-The next compile may produce a one-time change to checkout, engine launch, MCP gateway, and work queue summary steps. These steps now read expression values from environment variables instead of embedding them in scripts. Git uses the literal checkout folder name even when it contains shell characters such as quotes. Only Copilot interprets an expression-valued `engine.command` as a full shell command; other engines treat it as one executable name and require additional arguments in `engine.args`.
+The next compile may produce a one-time change to checkout, engine launch, MCP gateway, and work queue summary steps. Some expression values are now read from environment variables instead of being embedded in scripts. Git uses the literal checkout folder name even when it contains shell characters such as quotes. Only Copilot interprets an expression-valued `engine.command` as a full shell command; other engines treat it as one executable name and require additional arguments in `engine.args`.
 
 ## Network access
 
