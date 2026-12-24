@@ -828,8 +828,16 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	uploadSteps := strings.Join(uploadState.steps, "")
 	require.Contains(t, uploadSteps, "name: "+ledgerTransactionsArtifactName)
 	require.Contains(t, uploadSteps, "path: "+ledgerTransactionsArtifactPath+"\n")
-	require.Contains(t, jobSteps, "GH_AW_LEDGER_TRANSACTIONS: "+ledgerTransactionsArtifactPath+"\n")
-	require.Contains(t, jobSteps, "GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME: "+ledgerTransactionsArtifactName+"\n")
+	var persistence []struct {
+		ID  string            `yaml:"id"`
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(jobSteps), &persistence))
+	require.NotEmpty(t, persistence)
+	push := persistence[len(persistence)-1]
+	require.Equal(t, "push_ledger_changes", push.ID)
+	require.Equal(t, ledgerTransactionsArtifactPath, push.Env["GH_AW_LEDGER_TRANSACTIONS"])
+	require.Equal(t, ledgerTransactionsArtifactName, push.Env["GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME"])
 	downloadStart := strings.Index(jobSteps, "      - name: Download validated ledger transactions\n")
 	require.NotEqual(t, -1, downloadStart)
 	downloadStep := jobSteps[downloadStart:]
