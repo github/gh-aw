@@ -1303,11 +1303,14 @@ func TestAgentRuntimeStepSlots(t *testing.T) {
 			}
 			var yaml strings.Builder
 			builder := NewCompiler()
-			agent, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), builder.standaloneSteps().builderInputs(), &yaml, data, nil, nil, nil)
+			result := &agentResult{}
+			agent, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), builder.standaloneSteps().builderInputs(), &yaml, data, nil, nil, nil)
 			require.NoError(t, err)
-			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Verify and stage trusted NVX artifacts"))
+			assert.Equal(t, !tc.docker, strings.Contains(assembledAgentSteps(t, yaml.String(), result), "Verify and stage trusted NVX artifacts"))
 			yaml.Reset()
-			agent.afterAgent.writeTo(&yaml)
+			for _, step := range agent.afterAgent {
+				yaml.WriteString(renderedSharedStep(step))
+			}
 			assert.Equal(t, !tc.docker && !tc.samples, strings.Contains(yaml.String(), "Collect NVX guest outputs"))
 			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Remove staged NVX artifacts"))
 		})
