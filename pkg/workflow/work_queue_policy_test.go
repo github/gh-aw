@@ -9,7 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/require"
 )
@@ -156,7 +155,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	require.NotContains(t, permissions.RenderToYAML(), "actions: write")
 	steps, err := compiler.buildSafeOutputsUserProvidedSteps(observer)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(steps, ""), "echo ordinary")
+	require.Contains(t, strings.Join(testRenderedList(steps), ""), "echo ordinary")
 	require.Equal(t, "observer", compiler.testWorkQueuePolicyEnv(observer)["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.testWorkQueuePolicyEnv(observer), "GH_AW_WORK_QUEUE_POLICY")
 	for _, env := range []map[string]string{compiler.buildMainJobEnv(observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
@@ -245,7 +244,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NotContains(t, strings.Join(setup.stepFragments(), ""), "work_queue_finish")
 	handler, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
-	job := &Job{steps: jobsteps.LegacyText(handler.steps, &jobsteps.Legacy{Slots: handler.slots})}
+	job := &Job{steps: generatedSteps(handler.steps)}
 	all := strings.Join(job.stepFragments(), "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
 	require.Contains(t, all, "id: work_queue_finish")

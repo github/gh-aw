@@ -831,12 +831,12 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			var steps []string
+			var steps scriptEnv
 			err := compiler.addSafeOutputCoreEnvVars(compiler.engines, &steps, workflowData)
 			require.NoError(t, err)
 			require.NotEmpty(t, steps)
 
-			stepsContent := strings.Join(steps, "")
+			stepsContent := steps.rendered()
 
 			for _, expected := range tt.checkContains {
 				assert.Contains(t, stepsContent, expected, "Expected to find: "+expected)
@@ -1022,10 +1022,10 @@ func TestAddSafeOutputTokenEnvVars(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			var steps []string
+			var steps scriptEnv
 			compiler.standaloneSteps().addSafeOutputTokenEnvVars(&steps, workflowData)
 
-			stepsContent := strings.Join(steps, "")
+			stepsContent := steps.rendered()
 
 			for _, expected := range tt.checkContains {
 				assert.Contains(t, stepsContent, expected, "Expected to find: "+expected)

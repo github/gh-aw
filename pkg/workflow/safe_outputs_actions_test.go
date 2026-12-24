@@ -280,10 +280,7 @@ func (c *compilation) buildActionSteps(data *WorkflowData) ([]string, error) {
 	if err := c.appendActionSteps(data, &state); err != nil {
 		return nil, err
 	}
-	if len(state.slots) == 0 {
-		return state.steps, nil
-	}
-	return testPrepared(preparedJobSteps{steps: state.steps, stepSlots: state.slots}), nil
+	return testRenderedList(generatedSteps(state.steps)), nil
 }
 
 func TestBuildActionSteps(t *testing.T) {

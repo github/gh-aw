@@ -61,7 +61,11 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Combine the setup steps with the handler steps
-	job.steps.Append(jobsteps.LegacyText(handler.steps, &jobsteps.Legacy{Slots: handler.slots}))
+	job.steps.Append(generatedSteps(handler.connectors))
+	if len(handler.scripts) > 0 {
+		job.steps.Append(jobsteps.LegacyText(handler.scripts, nil))
+	}
+	job.steps.Append(generatedSteps(handler.steps))
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
@@ -147,7 +151,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	if err != nil {
 		return err
 	}
-	job.steps.Append(jobsteps.LegacyText(userSteps, nil))
+	job.steps.Append(userSteps)
 
 	return nil
 }
@@ -197,12 +201,12 @@ func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArt
 }
 
 // buildSafeOutputsUserProvidedSteps converts the user-provided safe-outputs.steps
-// frontmatter entries into pinned, YAML-rendered workflow steps.
-func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]string, error) {
+// frontmatter entries into pinned authored steps.
+func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) (jobsteps.List, error) {
 	if isWorkQueueParticipant(data) {
-		return nil, nil
+		return jobsteps.List{}, nil
 	}
-	var steps []string
+	var steps jobsteps.List
 
 	if len(data.SafeOutputs.Steps) == 0 {
 		return steps, nil
@@ -216,21 +220,17 @@ func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]s
 			continue
 		}
 		if err := validateSequentialStep(stepMap); err != nil {
-			return nil, fmt.Errorf("safe-outputs.steps[%d]: %w", i, err)
+			return jobsteps.List{}, fmt.Errorf("safe-outputs.steps[%d]: %w", i, err)
 		}
 		typedStep, err := MapToStep(stepMap)
 		if err != nil {
-			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
+			return jobsteps.List{}, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
 		}
 		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
-			return nil, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
+			return jobsteps.List{}, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
 		}
-		stepYAML, err := ConvertStepToYAML(pinnedStep.ToMap())
-		if err != nil {
-			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to YAML: %w", i, err)
-		}
-		steps = append(steps, stepYAML)
+		steps.Append(authoredStep(pinnedStep.ToMap()))
 	}
 
 	return steps, nil

@@ -173,8 +173,11 @@ func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, p
 }
 
 func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
-	lines, err := c.buildBoundHandlerManagerStep(c.engines, data)
-	return append(standaloneCheckoutMints(c.addAppTokenMintingSteps(new(appTokenOrigins), data)), lines...), err
+	step, err := c.buildBoundHandlerManagerStep(c.engines, data)
+	if err != nil {
+		return nil, err
+	}
+	return standaloneCheckoutMints(append(c.addAppTokenMintingSteps(new(appTokenOrigins), data), step)), nil
 }
 
 func (c *compilation) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {

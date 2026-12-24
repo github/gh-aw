@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -536,16 +538,16 @@ func (c *compilation) appendActionSteps(data *WorkflowData, state *safeOutputsHa
 			if err != nil {
 				return err
 			}
-			state.slots = append(state.slots, generatedAt(len(state.steps), gate))
+			state.steps = append(state.steps, gate)
 			condition += fmt.Sprintf(" && steps.authorize_%s.outputs.authorized == 'true'", normalized)
 		}
-		state.steps = append(state.steps, buildActionStep(actionName, config, condition)...)
+		state.steps = append(state.steps, buildActionStep(actionName, config, condition))
 	}
 
 	return nil
 }
 
-func buildActionStep(actionName string, config *SafeOutputActionConfig, condition string) []string {
+func buildActionStep(actionName string, config *SafeOutputActionConfig, condition string) actions.Step {
 	normalizedName := stringutil.NormalizeSafeOutputIdentifier(actionName)
 	outputKey := actionOutputKey(normalizedName)
 	actionRef := config.ResolvedRef
@@ -564,53 +566,20 @@ func buildActionStep(actionName string, config *SafeOutputActionConfig, conditio
 		displayName += exactPinMappingMarker
 	}
 
-	steps := []string{
-		fmt.Sprintf("      - name: %s\n", displayName),
-		fmt.Sprintf("        id: action_%s\n", normalizedName),
-		"        if: " + condition + "\n",
+	step := actions.ActionStep{Uses: actionRef}
+	step.Name, step.ID, step.If = displayName, actions.StepID("action_"+normalizedName), actions.Context(condition)
+	for _, key := range sliceutil.SortedKeys(config.Env) {
+		step.SetEnv(key, actions.Literal(config.Env[key]))
 	}
-	for _, prefix := range unverifiedCreatorActionPrefixes {
-		if strings.HasPrefix(actionRef, prefix) {
-			steps = append(steps, "        # zizmor: ignore[github_action_from_unverified_creator_used]\n")
-			break
+	if len(config.Inputs) == 0 {
+		step.SetWith("payload", actions.Literal(fmt.Sprintf("${{ steps.process_safe_outputs.outputs.%s }}", outputKey)))
+	}
+	for _, name := range sliceutil.SortedKeys(config.Inputs) {
+		if !isGitHubExpressionDefault(config.Inputs[name]) {
+			step.SetWith(name, actions.Literal(fmt.Sprintf("${{ fromJSON(steps.process_safe_outputs.outputs.%s).%s }}", outputKey, name)))
 		}
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", actionRef))
-	appendSafeOutputActionEnv(&steps, config.Env)
-	appendSafeOutputActionInputs(&steps, outputKey, config.Inputs)
-	return steps
-}
-
-func appendSafeOutputActionEnv(steps *[]string, env map[string]string) {
-	if len(env) == 0 {
-		return
-	}
-	*steps = append(*steps, "        env:\n")
-	for _, key := range sliceutil.SortedKeys(env) {
-		*steps = append(*steps, fmt.Sprintf("          %s: %s\n", key, env[key]))
-	}
-}
-
-func appendSafeOutputActionInputs(steps *[]string, outputKey string, inputs map[string]*ActionYAMLInput) {
-	if len(inputs) == 0 {
-		*steps = append(*steps, "        with:\n", fmt.Sprintf("          payload: ${{ steps.process_safe_outputs.outputs.%s }}\n", outputKey))
-		return
-	}
-	agentInputNames := make([]string, 0, len(inputs))
-	for name, input := range inputs {
-		if !isGitHubExpressionDefault(input) {
-			agentInputNames = append(agentInputNames, name)
-		}
-	}
-	slices.Sort(agentInputNames)
-	if len(agentInputNames) == 0 {
-		return
-	}
-	*steps = append(*steps, "        with:\n")
-	for _, inputName := range agentInputNames {
-		*steps = append(*steps, fmt.Sprintf("          %s: ${{ fromJSON(steps.process_safe_outputs.outputs.%s).%s }}\n",
-			inputName, outputKey, inputName))
-	}
+	return step
 }
 
 // resolveAllActions fetches action.yml for all configured actions and populates
