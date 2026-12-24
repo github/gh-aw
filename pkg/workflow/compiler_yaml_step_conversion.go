@@ -65,6 +65,13 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 	return strings.Join(result, "\n")
 }
 
+func renderJobStep(step actions.Step, fields map[string]any) (string, error) {
+	if _, authored := step.(actions.RawStep); authored {
+		return ConvertStepToYAML(fields)
+	}
+	return renderGeneratedStep(step, fields)
+}
+
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
 	if _, authored := step.(actions.RawStep); authored {
 		section, err := marshalYAMLWithOptions(map[string]any{"steps": stepList{fields}})
