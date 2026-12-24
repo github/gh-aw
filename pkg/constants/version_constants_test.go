@@ -40,7 +40,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
 		{"Pi CLI", DefaultPiVersion, "1.10.0"},
 		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.4.1"},
-		{"Firewall", DefaultFirewallVersion, "v0.30.2"},
+		{"Firewall", DefaultFirewallVersion, "v0.30.3"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
 		{"Model routing supported efforts", AWFRoutingSupportedEffortsMinVersion, "v0.29.22"},
 		{"Adaptive routing", AWFAdaptiveRoutingMinVersion, "v0.29.24"},
@@ -49,7 +49,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Claude Azure OIDC", AWFClaudeAzureOIDCMinVersion, "v0.29.26"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},
-		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.6.0"},
+		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.6.1"},
 	}
 
 	for _, tt := range tests {
