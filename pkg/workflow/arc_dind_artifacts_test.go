@@ -85,7 +85,6 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 }
 
 func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
-	compiler := NewCompiler()
 	data := &WorkflowData{
 		Runner:  runner.Config{Topology: runner.TopologyArcDind},
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},

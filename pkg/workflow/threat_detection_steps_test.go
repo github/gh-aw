@@ -3,17 +3,18 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestNpmLockfileEvidence(t *testing.T) {

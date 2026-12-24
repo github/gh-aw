@@ -108,7 +108,10 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 type replacementDetector struct{ *CopilotEngine }
 
 func (e *replacementDetector) GetExecutionSteps(*EngineRun, string) []GitHubActionStep {
-	return []GitHubActionStep{{"        id: agentic_execution", "        env:", "          ADAPTER: replacement"}}
+	return []GitHubActionStep{
+		{"      - name: Setup", "        env:", "          ADAPTER: wrong", "        run: echo 'id: agentic_execution'"},
+		{"      - id: agentic_execution", "        env:", "          ADAPTER: replacement", "        run: adapter"},
+	}
 }
 
 func TestBuiltinDetectorUsesRegisteredReplacement(t *testing.T) {
