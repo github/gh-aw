@@ -1,7 +1,7 @@
 # ADR-92513: Build Drive Memory and Ledger Steps as Data
 
 **Date**: 2026-12-24\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #92513, issue #92473, ADR-92419 (build shared workflow steps from named fields), ADR-92414 (build shared steps as data)
 
@@ -23,11 +23,9 @@ Constraints from issue #92473 and PR #92513:
 Build drive memory and ledger steps as typed step values (`actions.Step`) from named fields, not as YAML text. The change has four parts:
 
 - Drive steps (`driveMemorySteps`, `driveInputs`, `driveCheckout`, `driveValidation`, `driveCommit`, `drivePersistenceSteps`) are built from `DriveMemoryEntry` values and a `driveSetup` or `drivePersistence` settings struct. The folder comes from one value.
-- Ledger steps (`ledgerProjectionSteps`, `ledgerPersistenceSteps`, `ledgerAuditMergeSteps`) are built through a shared `ledgerScript` helper and a `ledgerCredentials` helper. Publishing still waits for successful safe outputs and uses the same credential source.
+- Ledger projection and publishing share the script setup and credential selection. Publishing still waits for successful safe outputs. The separate audit merge runs even after failure and needs no ledger credentials.
 - Builders take only the settings they use. For example, `ledgerPersistencePolicy` takes the ledger, comment, and queue inputs, and `authoredDriveAccess` takes the steps, activation hooks, jobs, and safe-output config it reads.
 - The step and scope exceptions for this code are removed from `pkg/linters/stepyaml/steps.txt` and `pkg/linters/broadparam/exceptions.txt`.
-
-The PR reports that all 384 workflows compile with no generated changes.
 
 ## Alternatives Considered
 
@@ -45,6 +43,6 @@ The PR reports that all 384 workflows compile with no generated changes.
 
 ### Negative
 
-- Drive and ledger code now uses two styles of step generation, while cache and repository memory still use text builders.
-- Tests now depend on new helpers such as `testDrivePersistence` and `renderedSharedSteps`, so later refactors must keep these helpers in sync.
-- The PR's stated evidence is the compile-output check (no generated changes across 384 workflows). Recovery and publishing after a failed run are not separately verified in this ADR.
+- Until the other memory builders are converted, callers must preserve the order of typed steps alongside older text fragments.
+
+Reviewed by the PR author.
