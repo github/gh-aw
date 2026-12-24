@@ -4255,6 +4255,9 @@
             },
             "retention_days": {
               "type": "integer"
+            },
+            "source": {
+              "type": "string"
             }
           },
           "required": [
