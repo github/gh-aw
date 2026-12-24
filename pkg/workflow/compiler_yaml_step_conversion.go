@@ -67,12 +67,12 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
 	if _, authored := step.(actions.RawStep); authored {
-		section, err := renderStepSection("steps", stepList{fields})
+		section, err := marshalYAMLWithOptions(map[string]any{"steps": stepList{fields}})
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("writing authored step: %w", err)
 		}
 		var out strings.Builder
-		writeStepsSection(&out, section)
+		writeStepsSection(&out, unquoteUsesWithComments(string(section)))
 		return strings.TrimSuffix(out.String(), "\n"), nil
 	}
 	if action, ok := step.(actions.ActionStep); ok {

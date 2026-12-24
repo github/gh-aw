@@ -397,8 +397,11 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *s
 	var mixed agentResult
 	var text strings.Builder
 	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
-	steps := testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)})
-	out.WriteString(strings.Join(steps, ""))
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
+	if err := mixed.fillSteps(&list); err != nil {
+		panic(err)
+	}
+	out.WriteString(strings.Join(testRenderedList(list), ""))
 }
 
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
