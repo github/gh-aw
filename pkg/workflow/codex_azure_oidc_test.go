@@ -642,7 +642,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 						defaultAWFImageForRole(awfImageRoleAPIProxy, "0.29.21"): proxy,
 					}
 					resolved := bundledDetectorSetupWithPins(data, "codex", compiler.pinServices())
-					require.Equal(t, proxy, resolved.Sandbox.Agent.Images[awfImageRoleAPIProxy])
+					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
 					require.False(t, data.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
 				err := compiler.standaloneSteps().validateWIFEngineAuth(compiler.engineBinding, data)

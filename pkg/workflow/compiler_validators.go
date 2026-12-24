@@ -1021,7 +1021,7 @@ func validateAWFFeatureVersion(sandbox SandboxConfig, net NetworkPermissions, co
 			}
 		}
 	}
-	for _, arg := range customAWFArgs(workflowData.Sandbox, workflowData.Network) {
+	for _, arg := range customAWFArgs(sandbox, net) {
 		name, _, _ := strings.Cut(arg, "=")
 		switch name {
 		case "--image-tag", "--image-registry", "--build-local", "--config":

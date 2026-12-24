@@ -209,7 +209,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *EngineRun, coreSecretVarNames []
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST")
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST_BUNDLE")
 	}
-	if enclaveGitHubIssuesEnabled(workflowData) {
+	if workflowData.Enclaves().GitHubIssuesEnabled() {
 		addUnique(enclaveGitHubMCPAgentIDEnv)
 	}
 	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {

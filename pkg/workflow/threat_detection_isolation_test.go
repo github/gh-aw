@@ -1417,7 +1417,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 		{name: "evals", data: evalsData},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if isAWFNetworkIsolationEnabled(workflowEngineSettings(tt.data)) {
+			if isAWFNetworkIsolationEnabled(tt.data) {
 				t.Fatal("detection and evals runs must not attach sidecars to the isolated topology")
 			}
 
