@@ -157,7 +157,7 @@ func (c *compilation) addActivationAdmissionStep(ctx *activationJobBuildContext)
 	for _, name := range []string{"result", "max-ai-credits", "max-ai-credits-threat-detection", "max-ai-credits-evals"} {
 		ctx.outputs["admission-"+name] = "${{ steps.admission.outputs." + name + " }}"
 	}
-	step := admissionStep(c.getCachedActionPin("actions/github-script"), c.executingWorkflowContext(data), data.Document.FrontmatterHash+":"+data.Document.BodyHash, "await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'activation_admission.cjs')).main(core, github, context, exec, io, getOctokit);\n")
+	step := admissionStep(c.getCachedActionPin("actions/github-script"), c.settings.executingWorkflowContext(data.Triggers.YAML), data.Document.FrontmatterHash+":"+data.Document.BodyHash, "await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'activation_admission.cjs')).main(core, github, context, exec, io, getOctokit);\n")
 	step.Name, step.ID = "Check workflow admission", "admission"
 	step.If = actions.Context("vars." + compilerenv.DefaultAdmissionURL + " != ''")
 	ctx.addGenerated(step)

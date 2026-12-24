@@ -239,7 +239,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	}
 	var slots []jobsteps.Slot
 	if c.compileState.features.admission {
-		step := conclusionAdmissionStep(c.getCachedActionPin("actions/github-script"), c.executingWorkflowContext(data), data.Document.FrontmatterHash+":"+data.Document.BodyHash)
+		step := conclusionAdmissionStep(c.getCachedActionPin("actions/github-script"), c.settings.executingWorkflowContext(data.Triggers.YAML), data.Document.FrontmatterHash+":"+data.Document.BodyHash)
 		slots = append(slots, generatedAt(len(steps), step))
 	}
 	if c.settings.GetActionMode().IsScript() {
