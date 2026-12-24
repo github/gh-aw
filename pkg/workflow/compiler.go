@@ -186,15 +186,18 @@ func (p pinEvidence) allActionResolutionFailures(data *WorkflowData) []lockmanif
 func (c *compilation) buildCompileResult(data *WorkflowData) *CompileResult {
 	failures := c.compileState.pins.allActionResolutionFailures(data)
 	slices.SortFunc(failures, lockmanifest.CompareResolutionFailures)
-	return &CompileResult{
+	result := &CompileResult{
 		WorkQueue:                c.compileState.features.queue,
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.settings.emittedVersion(),
 		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.cache.runtimeRequirements),
-		FrontmatterHash:          c.compileState.hashes.frontmatter,
-		BodyHash:                 c.compileState.hashes.body,
 	}
+	if hashes := c.compileState.hashes; hashes != nil {
+		result.FrontmatterHash = hashes.frontmatter
+		result.BodyHash = hashes.body
+	}
+	return result
 }
 
 func (c *operation) configureGHESCompatibility() {

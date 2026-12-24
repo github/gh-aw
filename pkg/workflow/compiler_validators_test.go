@@ -987,7 +987,10 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
 
 	samples := NewFileCompiler(CompilerOptions{UseSamples: true})
-	require.NoError(t, samples.standaloneSteps().validateToolConfiguration(samples.engineBinding, workflowData, markdownPath, &Permissions{}))
+	build := samples.standaloneSteps()
+	effective, err := bindWorkflow(build, workflowData, markdownPath, policyBinding)
+	require.NoError(t, err)
+	require.NoError(t, build.validateToolConfiguration(samples.engineBinding, effective, markdownPath, &Permissions{}))
 	require.NotNil(t, workflowData.SafeOutputs.ThreatDetection)
 }
 

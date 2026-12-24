@@ -86,6 +86,7 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *
 		}
 	} else {
 		pins := c.pinServicesFor(engines)
+		pins.installedVersion = agent.installedVersion
 		pins.inlineRouting = agent.inlineRouting
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
