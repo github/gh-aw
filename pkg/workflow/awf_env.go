@@ -127,7 +127,7 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 	}
 
 	// MCP gateway agent ID is always a secret when MCP servers are present.
-	if HasMCPServers(workflowData) || enclavesEnabled(workflowData) {
+	if hasRunMCPServers(workflowData) || enclavesEnabled(workflowData) {
 		addUnique("MCP_GATEWAY_AGENT_ID")
 	}
 	if enclavesEnabled(workflowData) {

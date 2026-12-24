@@ -382,7 +382,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServicesFor(in.engineBinding)
 	installRun := pins.settings(data)
-	if HasMCPServers(workflowEngineSettings(data)) {
+	if hasRunMCPServers(workflowEngineSettings(data)) {
 		installRun = installRun.WithGatewaySandbox(resolvedMCPGatewaySandbox(data))
 	}
 	if _, gemini := engine.(*GeminiEngine); gemini {

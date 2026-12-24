@@ -383,7 +383,7 @@ func BuildDefaultSecretValidationStep(workflowData *WorkflowData, secrets []stri
 func collectCommonMCPSecrets(workflowData *EngineRun) []string {
 	var secrets []string
 
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		secrets = append(secrets, "MCP_GATEWAY_AGENT_ID")
 	}
 

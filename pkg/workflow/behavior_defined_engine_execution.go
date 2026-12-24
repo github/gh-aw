@@ -164,7 +164,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 }
 
 func (e *BehaviorDefinedEngine) applyBehaviorDefinedMCPEnv(exec *EngineExecutionDefinition, workflowData *EngineRun, env map[string]string) {
-	if exec.MCPConfigEnvVar == "" || !HasMCPServers(workflowData) {
+	if exec.MCPConfigEnvVar == "" || !hasRunMCPServers(workflowData) {
 		return
 	}
 	behavior := e.behavior()
@@ -211,7 +211,7 @@ func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinitio
 }
 
 func (e *BehaviorDefinedEngine) mcpFlagFragment(exec *EngineExecutionDefinition, workflowData *EngineRun) string {
-	if exec.MCPConfigFlag == "" || !HasMCPServers(workflowData) {
+	if exec.MCPConfigFlag == "" || !hasRunMCPServers(workflowData) {
 		return ""
 	}
 	path := constants.McpServersJsonPathExpr

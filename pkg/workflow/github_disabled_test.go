@@ -141,7 +141,7 @@ func TestHasMCPServersWithGitHubDisabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := HasMCPServers(workflowEngineSettings(tt.data))
+			result := HasMCPServers(tt.data)
 			if result != tt.expected {
 				t.Errorf("Expected HasMCPServers to return %v, got %v", tt.expected, result)
 			}

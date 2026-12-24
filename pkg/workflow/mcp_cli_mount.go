@@ -289,8 +289,9 @@ func generateMCPCLIMountStep(yaml *strings.Builder, data *EngineRun, pin func(st
 //
 // Returns an empty string if no MCP CLIs are configured, so callers can safely
 // chain it with && without introducing empty commands.
-func GetMCPCLIPathSetup(data *WorkflowData) string {
-	return mcpCLIPathSetup(workflowEngineSettings(data), data != nil && data.EngineDefinitions.ByID == nil)
+func GetMCPCLIPathSetup(input engineInput) string {
+	data, _ := input.(*WorkflowData)
+	return mcpCLIPathSetup(engineSettings(input), data != nil && data.EngineDefinitions.ByID == nil)
 }
 
 func mcpCLIPathSetup(run *EngineRun, standalone bool) string {

@@ -115,7 +115,7 @@ func buildCopilotSettingsCleanupAndExitCodeTrap() string {
 func buildCopilotMCPConfigExport(workflowData *EngineRun) string {
 	var b strings.Builder
 	b.WriteString("export XDG_CONFIG_HOME=\"$HOME\"\n")
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		b.WriteString("export GH_AW_MCP_CONFIG=\"$HOME/.copilot/mcp-config.json\"\n")
 	}
 	return b.String()

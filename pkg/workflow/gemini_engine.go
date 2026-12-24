@@ -369,7 +369,7 @@ func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 	env["GH_AW_VERSION"] = workflowData.EmittedVersion()
 
 	// Add MCP config env var if needed (points to .gemini/settings.json for Gemini)
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/.gemini/settings.json"
 	}
 

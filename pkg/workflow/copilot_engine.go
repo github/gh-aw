@@ -95,7 +95,7 @@ func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string
 	)
 
 	// Add MCP gateway agent ID if MCP servers are present (gateway is always started with MCP servers)
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		copilotLog.Print("Adding MCP_GATEWAY_AGENT_ID secret")
 		secrets = append(secrets, "MCP_GATEWAY_AGENT_ID")
 	}

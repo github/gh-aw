@@ -81,7 +81,7 @@ func (e *AgyEngine) buildExecutionEnv(workflowData *EngineRun, firewallEnabled b
 	if firewallEnabled {
 		env["AWF_REFLECT_ENABLED"] = "1"
 	}
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/.agents/mcp_config.json"
 	}
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
