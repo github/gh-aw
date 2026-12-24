@@ -1793,7 +1793,7 @@ Test content with ${{ steps.sanitized.outputs.text }} usage.
 	// Verify data from YAML extraction phase
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.Contains(t, workflowData.Permissions.RenderToYAML(), "contents")
-	assert.Equal(t, "timeout-minutes: 45", workflowData.TimeoutMinutes)
+	assert.Equal(t, "45", workflowData.TimeoutMinutes)
 
 	// Verify WorkflowID was generated
 	assert.Equal(t, "phase-flow", workflowData.WorkflowID)

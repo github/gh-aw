@@ -153,7 +153,7 @@ func (c *compilation) disableDryRunCustomJob(jobs *JobManager, name string, data
 	compilerDevelopmentLog.Printf("Dry-run mutation: disable custom job %q", name)
 }
 
-func makeDryRunJobInert(job *Job, runsOn string) {
+func makeDryRunJobInert(job *Job, runsOn any) {
 	// Preserve dependency/output names without retaining executable code or credentials.
 	outputs := make(map[string]string, len(job.Outputs))
 	needs := slices.Clone(job.Needs)
@@ -181,7 +181,7 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 	}
 }
 
-func (c *compilation) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) string {
+func (c *compilation) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) any {
 	if err := c.settings.runnerPolicyErr; err != nil {
 		compilerDevelopmentLog.Printf("Cannot resolve self-hosted runner requirement for dry-run placeholder: %v", err)
 	}
@@ -191,26 +191,22 @@ func (c *compilation) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) stri
 	} else if config != nil {
 		requireSelfHosted = requireSelfHosted || config.RequireSelfHostedRunners
 	}
-	for _, candidate := range []string{job.RunsOn, data.RunsOn, c.formatFrameworkJobRunsOn(data)} {
+	for _, candidate := range []any{job.RunsOn, data.RunsOn, c.formatFrameworkJobRunsOn(data)} {
 		// The placeholder has no strategy or credentials, so runner expressions
 		// must not retain dependencies on a removed matrix or secret context.
-		if strings.Contains(candidate, "${{") {
+		if strings.Contains(fmt.Sprint(candidate), "${{") {
 			continue
 		}
-		var fields map[string]any
-		if err := yaml.Unmarshal([]byte(candidate), &fields); err != nil {
-			continue
-		}
-		runner := fields["runs-on"]
+		runner := candidate
 		if isEmptyRunsOnValue(runner) || (requireSelfHosted && !usesSelfHostedRunner(runner)) {
 			continue
 		}
 		return candidate
 	}
 	if requireSelfHosted {
-		return "runs-on: self-hosted"
+		return "self-hosted"
 	}
-	return "runs-on: ubuntu-latest"
+	return "ubuntu-latest"
 }
 
 func dryRunReferencedOutputs(values ...any) map[string]map[string]string {

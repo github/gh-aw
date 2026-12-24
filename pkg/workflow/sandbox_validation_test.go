@@ -48,7 +48,7 @@ func TestMicroVMRunnerValidation(t *testing.T) {
 		}
 		t.Run(string(runtime)+"/containerized", func(t *testing.T) {
 			data := &WorkflowData{
-				Container: "container: ubuntu:24.04",
+				Container: "ubuntu:24.04",
 				Sandbox:   SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: floor}},
 			}
 			require.ErrorContains(t, validateSandboxConfig(data), "containerized workflow job")

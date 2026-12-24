@@ -62,7 +62,7 @@ func (c *resolver) buildInitialWorkflowData(
 
 	var timeoutMinutes, concurrency string
 	if timeout := parsedFrontmatter.TimeoutMinutes; timeout != nil && *timeout != "" {
-		timeoutMinutes = "timeout-minutes: " + timeout.String()
+		timeoutMinutes = timeout.String()
 	}
 	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
 		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {

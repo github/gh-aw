@@ -42,7 +42,7 @@ func (c *compilation) addGatewayProvenanceJob(jobs *JobManager, data *WorkflowDa
 	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildGatewayProvenanceJob(runsOn string, setup setupRequirements, steps []actions.Step) *Job {
+func buildGatewayProvenanceJob(runsOn any, setup setupRequirements, steps []actions.Step) *Job {
 	return &Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
@@ -69,12 +69,12 @@ func (jm *JobManager) guardGatewayProvenanceJobs(enabled bool) error {
 	for name, job := range jm.ordered {
 		// Central trust settings must not resolve from an author-selected environment.
 		if name == gatewayProvenanceJobName {
-			job.Environment = ""
+			job.Environment = nil
 			continue
 		}
 		gates := []string{gatewayProvenanceJobName}
 		if name == gatewayAdmissionJobName {
-			job.Environment = ""
+			job.Environment = nil
 		} else {
 			gates = append(gates, gatewayAdmissionJobName)
 		}

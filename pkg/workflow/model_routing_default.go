@@ -382,17 +382,8 @@ func manualApprovalEnvironmentDiffers(data *WorkflowData) bool {
 	return jobEnvironmentName(data.Environment) != data.Triggers.RunGating.ManualApproval
 }
 
-// jobEnvironmentName returns the environment name from a job `environment:`
-// YAML section in either string or object form, or "" when none is set.
-func jobEnvironmentName(section string) string {
-	if strings.TrimSpace(section) == "" {
-		return ""
-	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(section), &parsed); err != nil {
-		return ""
-	}
-	switch environment := parsed["environment"].(type) {
+func jobEnvironmentName(section any) string {
+	switch environment := section.(type) {
 	case string:
 		return environment
 	case map[string]any:

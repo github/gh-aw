@@ -67,7 +67,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			if job == "" {
 				job = "agent"
 			}
-			assembled := &Job{Name: job, RunsOn: "runs-on: ubuntu-latest", steps: jobsteps.LegacyText([]string{tc.before}, nil)}
+			assembled := &Job{Name: job, RunsOn: "ubuntu-latest", steps: jobsteps.LegacyText([]string{tc.before}, nil)}
 			if tc.duplicate {
 				assembled.steps.Append(jobsteps.LegacyText([]string{block}, nil))
 			}
@@ -122,7 +122,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			require.NoError(t, err)
 			list := jobsteps.LegacyText([]string{generated.String()}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
 			require.NoError(t, result.fillSteps(&list))
-			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", steps: list}
+			job := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: list}
 			jobs := NewJobManager()
 			require.NoError(t, jobs.AddJob(job))
 			require.NoError(t, jobs.ValidateDuplicateSteps())
@@ -205,7 +205,7 @@ Maintain the repository.
 func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 	t.Parallel()
 	compiler := newJobBuilderCompiler(WithLint(true))
-	job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest"}
+	job := &Job{Name: "agent", RunsOn: "ubuntu-latest"}
 	job.steps.Append(jobsteps.Generated(checkoutCleanupStep(), &jobsteps.GeneratedOptions{Checkout: true}))
 	source, positions := renderCheckoutLintTestJob(t, job)
 	source += "      - run: echo extra\n"

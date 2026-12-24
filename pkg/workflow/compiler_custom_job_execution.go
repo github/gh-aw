@@ -66,11 +66,11 @@ type customJobSteps struct {
 	cacheID   string
 }
 
-func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
-	if job.RunsOn == "" {
+func finishCustomJob(job *Job, runsOn any, prepared customJobSteps) {
+	if isEmptyRunsOnValue(job.RunsOn) {
 		job.RunsOn = runsOn
-		if job.RunsOn == "" {
-			job.RunsOn = "runs-on: ubuntu-latest"
+		if isEmptyRunsOnValue(job.RunsOn) {
+			job.RunsOn = "ubuntu-latest"
 		}
 	}
 	// When cache-memory restore is requested, inject GH_AW_WORKFLOW_ID_SANITIZED so that
@@ -266,30 +266,4 @@ func withSandboxedRunDefaults(steps []any, runDefaults map[string]any) []any {
 		result[i] = merged
 	}
 	return result
-}
-
-func formatIndentedYAMLField(fieldName string, value any, trimTrailingNewline bool) (string, error) {
-	// IndentSequence ensures list items (e.g. strategy.matrix arrays, runs-on
-	// lists, services ports) are indented under their parent key rather than
-	// aligned with it, satisfying yamllint's default indentation rule.
-	marshalOptions := append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))
-	yamlBytes, err := marshalYAMLWithOptions(map[string]any{fieldName: value}, marshalOptions...)
-	if err != nil {
-		return "", err
-	}
-
-	lines := strings.Split(strings.TrimSuffix(string(yamlBytes), "\n"), "\n")
-	var b strings.Builder
-	for i, line := range lines {
-		if i > 0 {
-			b.WriteString("    ")
-		}
-		b.WriteString(line + "\n")
-	}
-
-	formatted := b.String()
-	if trimTrailingNewline {
-		return strings.TrimSuffix(formatted, "\n"), nil
-	}
-	return formatted, nil
 }

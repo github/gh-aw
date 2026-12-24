@@ -89,14 +89,18 @@ func ExtractServicePortExpressions(servicesYAML string) (string, []string) {
 		return "", nil
 	}
 
+	return servicePortExpressions(wrapper.Services)
+}
+
+func servicePortExpressions(services map[string]any) (string, []string) {
 	var expressions []string
 	var warnings []string
 
 	// Sort service IDs for deterministic output
-	serviceIDs := sliceutil.SortedKeys(wrapper.Services)
+	serviceIDs := sliceutil.SortedKeys(services)
 
 	for _, serviceID := range serviceIDs {
-		rawSvc := wrapper.Services[serviceID]
+		rawSvc := services[serviceID]
 		if rawSvc == nil {
 			servicePortsLog.Printf("Service %s is nil, skipping", serviceID)
 			continue

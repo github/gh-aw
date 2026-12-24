@@ -243,7 +243,7 @@ func explicitlySelfHostedRunner(input engineInput) bool {
 	if data == nil {
 		return false
 	}
-	runsOn := parseRunsOnSnippetValue(data.RunsOn())
+	runsOn := data.RunsOn()
 	if group, ok := runsOn.(map[string]any); ok {
 		// A group may contain GitHub-hosted larger runners. Only its labels
 		// can establish self-hosting before the workflow runs.
@@ -260,7 +260,7 @@ func validateMicroVMRunner(input engineInput, runtime AgentRuntime) error {
 		return NewValidationError("sandbox.agent.runtime", string(runtime), string(runtime)+" is incompatible with runner.topology: arc-dind",
 			"Run the agent job directly on the host without ARC DinD. "+microVMRunnerRequirements)
 	}
-	if data != nil && data.Container() != "" {
+	if data != nil && data.Container() != nil {
 		return NewValidationError("container", data.Container(), string(runtime)+" cannot run inside a containerized workflow job",
 			"Remove container and run the agent job directly on the host. "+microVMRunnerRequirements)
 	}

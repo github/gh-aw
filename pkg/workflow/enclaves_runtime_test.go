@@ -114,9 +114,9 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		{"ARC DinD", func(data *WorkflowData) { data.Runner = runner.Config{Topology: runner.TopologyArcDind} }, "runner.topology: arc-dind"},
 		{"self-hosted with supported primary pin", func(data *WorkflowData) {
 			data.Network.Firewall.Version = string(constants.AWFSelfHostedMicroVMMinVersion)
-			data.RunsOn = "runs-on: self-hosted"
+			data.RunsOn = "self-hosted"
 		}, "GitHub-hosted"},
-		{"container job", func(data *WorkflowData) { data.Container = "container: ubuntu:24.04" }, "without container"},
+		{"container job", func(data *WorkflowData) { data.Container = "ubuntu:24.04" }, "without container"},
 		{"primary sbx", func(data *WorkflowData) { data.Sandbox.Agent.Runtime = "sbx" }, "sandbox.agent.runtime: sbx"},
 		{"primary VM", func(data *WorkflowData) {
 			data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor

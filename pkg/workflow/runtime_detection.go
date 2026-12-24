@@ -411,21 +411,12 @@ var standardGitHubHostedRunners = map[string]bool{
 //   - "runs-on: self-hosted"         → custom runner   → returns true
 //   - "runs-on:\n- self-hosted\n..."  → array form      → returns true
 //   - "runs-on:\n  group: ..."        → object form     → returns true
-func isCustomImageRunner(runsOn string) bool {
-	if runsOn == "" {
-		// Empty means the default "ubuntu-latest" will be applied — not a custom runner.
+func isCustomImageRunner(runsOn any) bool {
+	if isEmptyRunsOnValue(runsOn) {
 		return false
 	}
-
-	const keyPrefix = "runs-on: "
-	if value, ok := strings.CutPrefix(runsOn, keyPrefix); ok {
-		// Single-line value: check the label against the known-standard allowlist.
-		value = strings.TrimSpace(strings.ToLower(value))
-		return !standardGitHubHostedRunners[value]
-	}
-
-	// Multi-line value (array or object form) — always treat as custom image runner.
-	return true
+	label, scalar := runsOn.(string)
+	return !scalar || !standardGitHubHostedRunners[strings.TrimSpace(strings.ToLower(label))]
 }
 
 func detectFromCustomSteps(steps stepList, requirements map[string]*RuntimeRequirement, version string) {

@@ -235,7 +235,7 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 			jobs: []*Job{
 				{
 					Name:    "build",
-					RunsOn:  "runs-on: ubuntu-latest",
+					RunsOn:  "ubuntu-latest",
 					steps:   jobsteps.LegacyText([]string{"      - name: Build\n        run: make build\n"}, nil),
 					Outputs: map[string]string{"sha": "${{ steps.build.outputs.sha }}"},
 				},
@@ -258,12 +258,12 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 			jobs: []*Job{
 				{
 					Name:   "test",
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					steps:  jobsteps.LegacyText([]string{"      - name: Test\n        run: echo test\n"}, nil),
 				},
 				{
 					Name:   "deploy",
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					Needs:  []string{"test"},
 					steps:  jobsteps.LegacyText([]string{"      - name: Deploy\n        run: echo deploy\n"}, nil),
 				},
@@ -306,7 +306,7 @@ func TestReportExperimentsJobRendering(t *testing.T) {
 	for _, reporter := range []bool{false, true} {
 		job := &Job{
 			Name:                      "report_experiments",
-			RunsOn:                    "runs-on: windows-latest",
+			RunsOn:                    "windows-latest",
 			steps:                     jobsteps.LegacyText([]string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"}, nil),
 			experimentsBrokerReporter: reporter,
 		}

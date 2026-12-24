@@ -24,7 +24,7 @@ func (jm *JobManager) resolveJobRunnerTimeouts(data *WorkflowData) error {
 				continue
 			}
 		}
-		if job.Uses != "" || strings.Contains(job.RunsOn, "${{") {
+		if job.Uses != "" || strings.Contains(fmt.Sprint(job.RunsOn), "${{") {
 			continue
 		}
 
@@ -32,7 +32,8 @@ func (jm *JobManager) resolveJobRunnerTimeouts(data *WorkflowData) error {
 			data != nil &&
 			usesPatchesAndCheckouts(data.SafeOutputs) &&
 			usesDefaultFrameworkRunner(data, name) {
-			job.RunsOn = "runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes."
+			job.RunsOn = "ubuntu-latest"
+			job.RunnerComment = "Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes."
 			jobTimeoutsLog.Printf("Using ubuntu-latest for job %s because it checks out and publishes repository code", name)
 			continue
 		}
@@ -41,11 +42,7 @@ func (jm *JobManager) resolveJobRunnerTimeouts(data *WorkflowData) error {
 			continue
 		}
 
-		runsOnSlim, err := jobUsesUbuntuSlim(job)
-		if err != nil {
-			return fmt.Errorf("job '%s' runs-on could not be parsed: %w", name, err)
-		}
-		if !runsOnSlim {
+		if !usesUbuntuSlim(job.RunsOn) {
 			continue
 		}
 
@@ -57,7 +54,8 @@ func (jm *JobManager) resolveJobRunnerTimeouts(data *WorkflowData) error {
 		}
 
 		if usesDefaultFrameworkRunner(data, name) {
-			job.RunsOn = "runs-on: ubuntu-latest # ubuntu-slim supports job timeouts of at most 15 minutes."
+			job.RunsOn = "ubuntu-latest"
+			job.RunnerComment = "ubuntu-slim supports job timeouts of at most 15 minutes."
 			jobTimeoutsLog.Printf("Using ubuntu-latest for job %s because timeout-minutes %d exceeds ubuntu-slim's %d-minute limit", name, minutes, ubuntuSlimMaxTimeoutMinutes)
 			continue
 		}
@@ -88,14 +86,6 @@ func hasExplicitJobTimeout(data *WorkflowData, jobName string, job *Job) bool {
 	return false
 }
 
-func jobUsesUbuntuSlim(job *Job) (bool, error) {
-	var runner map[string]any
-	if err := yaml.Unmarshal([]byte(job.RunsOn), &runner); err != nil {
-		return false, err
-	}
-	return usesUbuntuSlim(runner["runs-on"]), nil
-}
-
 func runnerConfigurationField(data *WorkflowData, jobName string) string {
 	switch jobName {
 	case string(constants.AgentJobName):
@@ -103,7 +93,7 @@ func runnerConfigurationField(data *WorkflowData, jobName string) string {
 	case string(constants.DetectionJobName):
 		return "safe-outputs.threat-detection.runs-on"
 	case string(constants.SafeOutputsJobName):
-		if data != nil && data.SafeOutputs != nil && data.SafeOutputs.RunsOn != "" {
+		if data != nil && data.SafeOutputs != nil && !isEmptyRunsOnValue(data.SafeOutputs.RunsOn) {
 			return "safe-outputs.runs-on"
 		}
 		return "runs-on-slim"
@@ -119,7 +109,7 @@ func usesDefaultFrameworkRunner(data *WorkflowData, jobName string) bool {
 	if !isBuiltinJobName(jobName) || jobName == string(constants.AgentJobName) || jobName == string(constants.DetectionJobName) {
 		return false
 	}
-	return data != nil && data.RunsOnSlim == "" && (data.SafeOutputs == nil || data.SafeOutputs.RunsOn == "")
+	return data != nil && isEmptyRunsOnValue(data.RunsOnSlim) && (data.SafeOutputs == nil || isEmptyRunsOnValue(data.SafeOutputs.RunsOn))
 }
 
 func usesUbuntuSlim(runner any) bool {

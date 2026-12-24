@@ -18,10 +18,10 @@ func (c *resolver) extractYAMLSections(frontmatter map[string]any, concurrency s
 }
 
 type jobSettings struct {
-	Permissions                          *Permissions
-	RunsOn, AgentImageRunner, RunsOnSlim string
-	Environment, Container, Cache        string
-	Services, ServicePortExpressions     string
+	Permissions                                     *Permissions
+	RunsOn, RunsOnSlim, Environment, Container      any
+	Services                                        map[string]any
+	AgentImageRunner, Cache, ServicePortExpressions string
 }
 
 func resolveJobSettings(report *diagnostics.Reporter, frontmatter map[string]any, imports *parser.ImportsResult) (jobSettings, error) {
@@ -31,17 +31,17 @@ func resolveJobSettings(report *diagnostics.Reporter, frontmatter map[string]any
 	}
 	settings := jobSettings{
 		Permissions: extractPermissions(frontmatter),
-		Environment: renderTopLevelYAMLSection(frontmatter, "environment"),
-		Container:   renderTopLevelYAMLSection(frontmatter, "container"),
+		Environment: frontmatter["environment"],
+		Container:   frontmatter["container"],
 		Cache:       cache,
 	}
 	runsOn, imported := resolveEffectiveRunsOn(frontmatter, imports.Frontmatters)
 	if _, local := frontmatter["runs-on"]; imported || local {
-		settings.RunsOn = renderTopLevelYAMLSection(map[string]any{"runs-on": runsOn}, "runs-on")
+		settings.RunsOn = runsOn
 		settings.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)
 	}
 	if v, ok := frontmatter["runs-on-slim"]; ok && !isEmptyRunsOnValue(v) {
-		settings.RunsOnSlim = renderTopLevelYAMLSection(map[string]any{"runs-on": v}, "runs-on")
+		settings.RunsOnSlim = v
 	}
 	settings.Services, settings.ServicePortExpressions = processAndMergeServices(report, frontmatter, imports)
 	return settings, nil

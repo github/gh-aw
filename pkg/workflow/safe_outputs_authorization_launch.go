@@ -42,7 +42,7 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	return newCallWorkflowAuthorization(callJob, c.formatFrameworkJobRunsOn(data), permissions, c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath), setup.requirements, steps), nil
 }
 
-func newCallWorkflowAuthorization(callJob *Job, runsOn string, permissions *Permissions, env map[string]string, setup setupRequirements, steps jobsteps.List) *Job {
+func newCallWorkflowAuthorization(callJob *Job, runsOn any, permissions *Permissions, env map[string]string, setup setupRequirements, steps jobsteps.List) *Job {
 	job := &Job{
 		setup: setup,
 

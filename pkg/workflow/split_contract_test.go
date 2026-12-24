@@ -15,7 +15,7 @@ func TestSplitGolden(t *testing.T) {
 	golden, err := os.ReadFile("testdata/split/caller-v1.golden")
 	require.NoError(t, err)
 	doc := yamlFinalization{
-		split: &splitPlan{runner: "runs-on: ubuntu-latest", permissions: map[string]string{"contents": "read"}},
+		split: &splitPlan{runner: "ubuntu-latest", permissions: map[string]string{"contents": "read"}},
 		data:  &WorkflowData{}, content: "jobs:\n  activation:\n    needs: split_contract\n    if: \"${{ needs.split_contract.result == 'success' }}\"\n    permissions: {contents: read}\n",
 	}
 	doc.inventory.secrets = []string{"BOT_TOKEN"}

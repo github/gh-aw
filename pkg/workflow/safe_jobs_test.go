@@ -226,7 +226,7 @@ func TestParseSafeJobsConfig(t *testing.T) {
 	}
 
 	// Test runs-on
-	if deployJob.RunsOn != "runs-on: ubuntu-latest" {
+	if deployJob.RunsOn != "ubuntu-latest" {
 		t.Errorf("Expected runs-on to be 'ubuntu-latest', got %v", deployJob.RunsOn)
 	}
 
@@ -324,7 +324,7 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 			require.NoError(t, err)
 			job, exists := c.jobManager.GetJob("notify")
 			require.True(t, exists)
-			require.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
+			require.Equal(t, "ubuntu-latest", job.RunsOn)
 		})
 	}
 }
@@ -452,7 +452,7 @@ func TestBuildSafeJobs(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"deploy": {
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					If:     "github.event.issue.number",
 					Env: map[string]string{
 						"DEPLOY_ENV": "production",
@@ -513,7 +513,7 @@ func TestBuildSafeJobs(t *testing.T) {
 	}
 
 	// Check runs-on
-	if job.RunsOn != "runs-on: ubuntu-latest" {
+	if job.RunsOn != "ubuntu-latest" {
 		t.Errorf("Expected runs-on to be 'runs-on: ubuntu-latest', got %s", job.RunsOn)
 	}
 
@@ -792,7 +792,7 @@ func TestBuildSafeJobsWithoutCustomIfCondition(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"notify": {
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					// No custom 'if' condition
 					Inputs: map[string]*InputDefinition{
 						"message": {
@@ -843,7 +843,7 @@ func TestBuildSafeJobsWithDashesInName(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"send-notification": {
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					Steps: []any{
 						map[string]any{
 							"name": "Send notification",
@@ -969,7 +969,7 @@ func TestExtractSafeJobsFromFrontmatter(t *testing.T) {
 		t.Error("Expected 'deploy' job to exist")
 	}
 
-	if deployJob.RunsOn != "runs-on: ubuntu-latest" {
+	if deployJob.RunsOn != "ubuntu-latest" {
 		t.Errorf("Expected runs-on to be 'ubuntu-latest', got '%v'", deployJob.RunsOn)
 	}
 }
@@ -977,13 +977,13 @@ func TestExtractSafeJobsFromFrontmatter(t *testing.T) {
 func TestMergeSafeJobs(t *testing.T) {
 	base := map[string]*SafeJobConfig{
 		"deploy": {
-			RunsOn: "runs-on: ubuntu-latest",
+			RunsOn: "ubuntu-latest",
 		},
 	}
 
 	additional := map[string]*SafeJobConfig{
 		"test": {
-			RunsOn: "runs-on: ubuntu-latest",
+			RunsOn: "ubuntu-latest",
 		},
 	}
 
@@ -1000,7 +1000,7 @@ func TestMergeSafeJobs(t *testing.T) {
 	// Test conflict detection
 	conflicting := map[string]*SafeJobConfig{
 		"deploy": {
-			RunsOn: "runs-on: windows-latest",
+			RunsOn: "windows-latest",
 		},
 	}
 
@@ -1022,7 +1022,7 @@ func TestMergeSafeJobsFromIncludedConfigs(t *testing.T) {
 	topSafeJobs := map[string]*SafeJobConfig{
 		"deploy": {
 			Name:   "Deploy Application",
-			RunsOn: "runs-on: ubuntu-latest",
+			RunsOn: "ubuntu-latest",
 		},
 	}
 
@@ -1073,7 +1073,7 @@ func TestMergeSafeJobsFromIncludedConfigs(t *testing.T) {
 		t.Error("Expected 'test' job from includes to exist")
 	}
 
-	if testJob.RunsOn != "runs-on: ubuntu-latest" {
+	if testJob.RunsOn != "ubuntu-latest" {
 		t.Errorf("Expected test job runs-on to be 'ubuntu-latest', got '%v'", testJob.RunsOn)
 	}
 
@@ -1118,7 +1118,7 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			Jobs: map[string]*SafeJobConfig{
 				"publish": {
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					Env: map[string]string{
 						"GH_TOKEN":   "${{ github.token }}",
 						"STATIC_VAR": "literal-value",

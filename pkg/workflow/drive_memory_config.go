@@ -65,10 +65,10 @@ func validateDriveMemoryRuntime(data *WorkflowData) error {
 	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return nil
 	}
-	if data.Container != "" {
+	if data.Container != nil {
 		return errors.New("tools.drive-memory requires the ubuntu-latest host runner and cannot be used with a job container")
 	}
-	if runsOn := strings.TrimSpace(data.RunsOn); runsOn != "" && runsOn != "runs-on: ubuntu-latest" {
+	if runsOn := data.RunsOn; runsOn != "" && runsOn != "ubuntu-latest" {
 		return errors.New("tools.drive-memory requires runs-on: ubuntu-latest during the GitHub Drives private preview")
 	}
 	for jobName, rawJob := range data.Jobs {

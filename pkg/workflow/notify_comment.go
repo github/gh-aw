@@ -67,7 +67,7 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	job.Name = "conclusion"
 	job.If = RenderCondition(in.buildConclusionJobCondition(data, mainJobName, safeOutputJobNames))
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
-	job.Environment = c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
+	job.Environment = resolveSafeOutputsEnvironment(data)
 	job.Permissions = conclusionPerms
 	job.Concurrency = c.buildConclusionJobConcurrency(data)
 	job.Needs = needs

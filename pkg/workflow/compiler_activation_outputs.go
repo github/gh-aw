@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -311,20 +312,16 @@ func workQueueRequiresAssignment(data *WorkflowData) bool {
 	return data != nil && data.EffectiveTools().WorkQueue.RequiresAssignment()
 }
 
-func (c *compilation) buildActivationEnvironment(ctx *activationJobBuildContext) string {
+func (c *compilation) buildActivationEnvironment(ctx *activationJobBuildContext) any {
 	if ctx.data.Triggers.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
 		manualApproval := stringutil.StripANSI(ctx.data.Triggers.RunGating.ManualApproval)
-		var environmentConfig map[string]any
-		if err := yaml.Unmarshal([]byte(ctx.data.Environment), &environmentConfig); err == nil {
-			if environment, ok := environmentConfig["environment"].(map[string]any); ok {
-				environment["name"] = manualApproval
-				if updatedConfig, err := yaml.Marshal(environmentConfig); err == nil {
-					return c.indentYAMLLines(string(updatedConfig), "    ")
-				}
-			}
+		if env, ok := ctx.data.Environment.(map[string]any); ok {
+			updated := maps.Clone(env)
+			updated["name"] = manualApproval
+			return updated
 		}
-		return "environment: " + authorYAMLString(manualApproval)
+		return manualApproval
 	}
-	return c.indentYAMLLines(ctx.data.Environment, "    ")
+	return ctx.data.Environment
 }

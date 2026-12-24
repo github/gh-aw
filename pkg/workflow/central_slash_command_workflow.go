@@ -150,10 +150,10 @@ func CommandWorkflowInputs(list []*WorkflowData) []CommandWorkflowInput {
 			continue
 		}
 		runner := wd.RunsOnSlim
-		if wd.SafeOutputs != nil && strings.TrimSpace(wd.SafeOutputs.RunsOn) != "" {
+		if wd.SafeOutputs != nil && !isEmptyRunsOnValue(wd.SafeOutputs.RunsOn) {
 			runner = wd.SafeOutputs.RunsOn
 		}
-		inputs = append(inputs, CommandWorkflowInput{WorkflowID: wd.WorkflowID, Description: wd.Description, Emoji: wd.Emoji, Runner: formatRunsOnSnippetForInlineValue(runner), Commands: wd.Triggers.Commands, Feedback: wd.Triggers.ActivationFeedback})
+		inputs = append(inputs, CommandWorkflowInput{WorkflowID: wd.WorkflowID, Description: wd.Description, Emoji: wd.Emoji, Runner: formatRunsOnSnippetForInlineValue(renderRunsOnSnippet(runner)), Commands: wd.Triggers.Commands, Feedback: wd.Triggers.ActivationFeedback})
 	}
 	return inputs
 }

@@ -338,7 +338,7 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 	return buildPushExperimentsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), experimentArtifactDownloadName(data), experimentsBranchName(data.WorkflowID)), nil
 }
 
-func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, artifact, branch string) *Job {
+func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn any, artifact, branch string) *Job {
 	setup.slots = append(setup.slots, generatedAt(0, mergedArtifactDownload("Download experiment artifact", artifact, experimentsCacheDir, refs.StrictPin("actions/download-artifact"))))
 	setup.slots = append(setup.slots, generatedAt(0, buildPushExperimentsStateScriptStep(refs, branch)))
 	job := &Job{

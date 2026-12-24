@@ -21,7 +21,7 @@ func getSafeOutputSecretRequirements(data *WorkflowData) []safeOutputSecretRequi
 		return nil
 	}
 	config := data.SafeOutputs
-	if strings.TrimSpace(data.Environment) != "" || strings.TrimSpace(config.Environment) != "" {
+	if data.Environment != nil && data.Environment != "" || config.Environment != nil && config.Environment != "" {
 		return nil
 	}
 

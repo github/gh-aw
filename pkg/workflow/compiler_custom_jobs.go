@@ -44,11 +44,11 @@ func (c *compilation) assembleCustomJobs(in outputJobInputs, data *WorkflowData,
 			return err
 		}
 		if _, reusable := configMap["uses"].(string); !reusable {
-			prepared, err := c.prepareCustomJobSteps(jobName, configMap, data, job.Container != "", job.Defaults != "")
+			prepared, err := c.prepareCustomJobSteps(jobName, configMap, data, job.Container != nil, job.Defaults != nil)
 			if err != nil {
 				return err
 			}
-			finishCustomJob(job, c.indentYAMLLines(data.RunsOn, "    "), prepared)
+			finishCustomJob(job, data.RunsOn, prepared)
 		}
 
 		if err := in.jobs.AddJob(job); err != nil {

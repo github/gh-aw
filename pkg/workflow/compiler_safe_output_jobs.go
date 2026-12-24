@@ -137,7 +137,7 @@ func (c *compilation) buildPrimarySafeOutputJobs(in outputJobInputs, data *Workf
 }
 
 func (c *compilation) outputPlacement(data *WorkflowData) stateJobPlacement {
-	return stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")}
+	return stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: resolveSafeOutputsEnvironment(data)}
 }
 
 func (c *compilation) outputAuthorizationEnv(data *WorkflowData, markdownPath string) map[string]string {

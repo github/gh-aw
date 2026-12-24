@@ -134,7 +134,7 @@ func splitStepSections(data *WorkflowData) []string {
 
 type splitPlan struct {
 	permissions map[string]string
-	runner      string
+	runner      any
 }
 
 const splitSuccessCondition = "needs.split_contract.result == 'success'"
@@ -191,7 +191,7 @@ func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 			job.Env["GH_AW_SPLIT_CALLEE_SHA"] = "${{ needs.split_contract.outputs.sha }}"
 		}
 	}
-	if plan.runner == "" || strings.Contains(plan.runner, "needs.") {
+	if isEmptyRunsOnValue(plan.runner) || strings.Contains(fmt.Sprint(plan.runner), "needs.") {
 		return nil, errors.New("split activation requires an independent runner")
 	}
 	return plan, nil
@@ -340,7 +340,11 @@ func (doc *yamlFinalization) assembleSplit(preamble string) error {
 		}
 	}
 	allowed := strings.Join(contract.Events, "|")
-	doc.content = string(encoded) + doc.envPrefix + doc.content + fmt.Sprintf(splitGate, doc.split.runner, signature, splitFormatVersion, allowed)
+	runner, err := formatIndentedYAMLField("runs-on", doc.split.runner, true)
+	if err != nil {
+		return err
+	}
+	doc.content = string(encoded) + doc.envPrefix + doc.content + fmt.Sprintf(splitGate, runner, signature, splitFormatVersion, allowed)
 	return nil
 }
 

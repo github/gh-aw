@@ -30,7 +30,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 				SecretsInherit: true,
 			}
 			consumer := &Job{
-				Name: "consumer", RunsOn: "runs-on: ubuntu-latest", Needs: []string{"prepare"},
+				Name: "consumer", RunsOn: "ubuntu-latest", Needs: []string{"prepare"},
 				If:    "needs.prepare.outputs.ready == 'true'",
 				steps: jobsteps.LegacyText([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}, nil),
 				Env: map[string]string{
@@ -216,7 +216,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 					Workflows: []string{"worker"},
 				}},
 			}
-			custom := &Job{Name: "prepare", RunsOn: "runs-on: ${{ matrix.runner }}", Strategy: "strategy:\n  matrix:\n    runner: [self-hosted]"}
+			custom := &Job{Name: "prepare", RunsOn: "${{ matrix.runner }}", Strategy: "strategy:\n  matrix:\n    runner: [self-hosted]"}
 			require.NoError(t, c.jobManager.AddJob(custom))
 			managed, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", "")
 			require.NoError(t, err)
@@ -226,7 +226,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			for _, name := range []string{"prepare", "call-worker"} {
 				job, ok := c.jobManager.GetJob(name)
 				require.True(t, ok)
-				assert.Equal(t, "runs-on: self-hosted", job.RunsOn)
+				assert.Equal(t, "self-hosted", job.RunsOn)
 				assert.Empty(t, job.Strategy)
 				assert.Empty(t, job.Uses)
 				assert.Empty(t, job.Secrets)

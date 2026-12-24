@@ -54,7 +54,7 @@ func buildCustomGradersJob(refs actionrefs.References, setup setupResult, input 
 	upload.SetWith("if-no-files-found", actions.Literal("error"))
 	return &Job{
 		Name:           string(constants.GradersJobName),
-		RunsOn:         "runs-on: ubuntu-latest",
+		RunsOn:         "ubuntu-latest",
 		Needs:          []string{string(constants.ActivationJobName), string(constants.ConclusionJobName)},
 		If:             "always() && needs.conclusion.result == 'success'",
 		Permissions:    permissions.NewContentsRead(),

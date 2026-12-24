@@ -47,12 +47,12 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 			prefix: artifactPrefixExprForDownstreamJob(data), detection: IsDetectionJobEnabled(data.SafeOutputs), evals: hasEvals,
 		})
 	}
-	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(data.Environment, "    ")}
+	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: data.Environment}
 	return buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger), nil
 }
 
 type stateJobPlacement struct {
-	runsOn, environment string
+	runsOn, environment any
 }
 
 type memoryUpstream struct {
@@ -67,7 +67,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 
 	tokens := ledger.tokens
 	permissions := tokenperms.NewContentsRead()
-	environment := ""
+	var environment any
 	for _, memory := range stores {
 		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
 			environment = placement.environment

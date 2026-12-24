@@ -289,11 +289,11 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	if err != nil {
 		return nil, nil, err
 	}
-	concurrency := c.indentYAMLLines(concurrencyConfig, "    ")
+	concurrency := concurrencyConfig
 
 	job.If = RenderCondition(jobCondition)
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
-	job.Environment = c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
+	job.Environment = resolveSafeOutputsEnvironment(data)
 	job.Permissions = permissions
 	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data)
 	job.Concurrency = concurrency

@@ -432,7 +432,7 @@ func TestGenerateCentralSlashCommandWorkflow_UsesCentralizedRunsOnResolution(t *
 		{
 			WorkflowID: "one",
 			Triggers:   TriggerSummary{Commands: centralSlashConfig("one", "issue_comment")},
-			RunsOnSlim: "runs-on: ubuntu-latest",
+			RunsOnSlim: "ubuntu-latest",
 		},
 		{
 			WorkflowID:  "two",
@@ -468,7 +468,7 @@ func TestFormatRunsOnSnippetForInlineValue(t *testing.T) {
 		},
 		{
 			name:   "rendered string snippet",
-			runsOn: "runs-on: self-hosted",
+			runsOn: "self-hosted",
 			want:   "self-hosted",
 		},
 		{

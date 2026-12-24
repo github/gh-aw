@@ -196,7 +196,7 @@ func TestParseThreatDetectionConfig(t *testing.T) {
 				},
 			},
 			expectedConfig: &ThreatDetectionConfig{
-				RunsOn: "runs-on: self-hosted",
+				RunsOn: "self-hosted",
 			},
 		},
 		{

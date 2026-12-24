@@ -185,7 +185,7 @@ env -i PATH=/usr/bin:/bin RUNNER_TEMP="$RUNNER_TEMP" GH_AW_LSP_LANGUAGES="$GH_AW
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	return &Job{
 		Name:            structuralDiffsJobName,
-		RunsOn:          "runs-on: ubuntu-24.04",
+		RunsOn:          "ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},
 		If:              "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'",
 		Permissions:     permissions.NewContentsRead(),

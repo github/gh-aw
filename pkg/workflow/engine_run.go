@@ -168,7 +168,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	delete(agent.Images, awfImageRoleRouter)
 	opts := detectorSettings{
 		Host: pins.runHost(), EngineConfig: &EngineConfig{ID: id},
-		TimeoutMinutes: "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
+		TimeoutMinutes: resolveDetectionJobTimeoutValue(data),
 		Agent:          agent, Firewall: getFirewallConfig(data),
 	}
 	// Detection always uses the built-in runtime, even for a matching imported ID.

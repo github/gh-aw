@@ -396,22 +396,22 @@ func TestFormatFrameworkJobRunsOn(t *testing.T) {
 		{
 			name: "runs-on-slim used when safe-outputs.runs-on is empty",
 			data: &WorkflowData{
-				RunsOnSlim: "runs-on: self-hosted",
+				RunsOnSlim: "self-hosted",
 			},
 			expectedRunsOn: "runs-on: self-hosted",
 		},
 		{
 			name: "safe-outputs.runs-on takes precedence over runs-on-slim",
 			data: &WorkflowData{
-				RunsOnSlim:  "runs-on: ubuntu-22.04",
-				SafeOutputs: &SafeOutputsConfig{RunsOn: "runs-on: self-hosted"},
+				RunsOnSlim:  "ubuntu-22.04",
+				SafeOutputs: &SafeOutputsConfig{RunsOn: "self-hosted"},
 			},
 			expectedRunsOn: "runs-on: self-hosted",
 		},
 		{
 			name: "safe-outputs.runs-on used when runs-on-slim is empty",
 			data: &WorkflowData{
-				SafeOutputs: &SafeOutputsConfig{RunsOn: "runs-on: windows-latest"},
+				SafeOutputs: &SafeOutputsConfig{RunsOn: "windows-latest"},
 			},
 			expectedRunsOn: "runs-on: windows-latest",
 		},

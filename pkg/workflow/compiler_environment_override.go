@@ -40,12 +40,12 @@ func (jm *JobManager) applyEnvironmentOverride(override string) error {
 		}
 	}
 
-	environment := "environment: " + strconv.Quote(override)
 	for _, job := range jm.ordered {
 		if job.Name == string(constants.GradersJobName) || job.Name == string(constants.AdmissionJobName) || job.Name == structuralDiffsJobName {
 			continue
 		}
-		job.Environment = environment
+		job.Environment = override
+		job.quoteEnvironment = true
 	}
 	return nil
 }

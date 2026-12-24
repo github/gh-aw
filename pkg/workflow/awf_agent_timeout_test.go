@@ -77,14 +77,14 @@ func TestResolveAWFAgentTimeoutMinutesNeverBelowStepTimeout(t *testing.T) {
 
 	t.Run("raised to the literal step timeout", func(t *testing.T) {
 		data := &WorkflowData{
-			TimeoutMinutes: "timeout-minutes: 60",
+			TimeoutMinutes: "60",
 		}
 		assert.Equal(t, 60, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(data), firewall))
 	})
 
 	t.Run("omitted when the step timeout is an expression", func(t *testing.T) {
 		data := &WorkflowData{
-			TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}",
+			TimeoutMinutes: "${{ inputs.timeout }}",
 		}
 		assert.Zero(t, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(data), firewall))
 	})
@@ -99,7 +99,7 @@ func TestResolveAWFAgentTimeoutMinutesUsesEffectiveStepTimeout(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
 			data := &WorkflowData{
-				TimeoutMinutes: "timeout-minutes: 30",
+				TimeoutMinutes: "30",
 				Network: NetworkPermissions{
 					Firewall: firewall,
 				},
@@ -145,7 +145,7 @@ func TestBuildAWFConfigJSON_AgentTimeoutThreatDetection(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			source := &WorkflowData{
 				Engine:         &EngineConfig{ID: "copilot"},
-				TimeoutMinutes: "timeout-minutes: 45",
+				TimeoutMinutes: "45",
 				Jobs:           tt.jobs,
 				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},

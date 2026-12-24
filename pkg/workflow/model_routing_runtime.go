@@ -195,16 +195,11 @@ func isMaskedDockerSocketMount(source, target, socket string) bool {
 // select a native Windows or macOS runner. The literal runs-on: windows-latest
 // runs AWF in WSL and is allowed. Runner groups, expressions, and arbitrary
 // self-hosted labels are not treated as proof of an operating system.
-func nativeNonLinuxRunsOnLabels(runsOn string) ([]string, bool) {
-	if strings.TrimSpace(runsOn) == "" || strings.TrimSpace(strings.TrimPrefix(runsOn, "runs-on:")) == "windows-latest" {
+func nativeNonLinuxRunsOnLabels(runsOn any) ([]string, bool) {
+	if isWindowsWSLRunner(runsOn) {
 		return nil, false
 	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(runsOn), &parsed); err != nil {
-		return nil, false
-	}
-	// The object form's group name is opaque; only its labels identify an OS.
-	labels := extractRunnerLabels(parsed["runs-on"])
+	labels := extractRunnerLabels(runsOn)
 	lower := make([]string, 0, len(labels))
 	for _, label := range labels {
 		if strings.Contains(label, "${{") {

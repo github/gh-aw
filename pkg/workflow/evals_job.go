@@ -50,12 +50,11 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	downloads = append(downloads, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 	setup.slots = append(setup.slots, generatedAt(0, downloads...))
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
-	runsOn := "runs-on: ubuntu-latest"
-	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {
-		runsOn = normalizeRunsOnSnippet(rendered)
+	runsOn := data.Evals.RunsOn
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = "ubuntu-latest"
 	}
-
-	placement := stateJobPlacement{runsOn: c.indentYAMLLines(runsOn, "    "), environment: c.indentYAMLLines(data.Environment, "    ")}
+	placement := stateJobPlacement{runsOn: runsOn, environment: data.Environment}
 	return buildEvalsJob(c.references().generated, setup, placement, decisionsData, evidence, IsDetectionJobEnabled(data.SafeOutputs)), nil
 }
 

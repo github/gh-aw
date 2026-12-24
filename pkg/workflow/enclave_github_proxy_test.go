@@ -137,7 +137,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	workflowData.Tools = NewTools(map[string]any{"github": false})
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
 	workflowData.Sandbox.MCP.Version = ""
-	workflowData.TimeoutMinutes = "timeout-minutes: 20"
+	workflowData.TimeoutMinutes = "20"
 	workflowData.Enclaves.Entries[0].Dynamic.Sensitivity = "internal"
 	workflowData.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
 	workflowData.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil

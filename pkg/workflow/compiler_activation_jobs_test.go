@@ -302,7 +302,7 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		Environment: "environment: production",
+		Environment: "production",
 	}
 
 	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")

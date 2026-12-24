@@ -379,7 +379,7 @@ func buildAgentFailureTargetVars(data *WorkflowData) scriptEnv {
 			envVars.add("GH_AW_FAILURE_ISSUE_REPO_FROM_EXPRESSION", "true")
 		}
 	}
-	if timeoutValue := strings.TrimPrefix(data.TimeoutMinutes, "timeout-minutes: "); timeoutValue != "" {
+	if timeoutValue := data.TimeoutMinutes; timeoutValue != "" {
 		envVars.add("GH_AW_TIMEOUT_MINUTES", timeoutValue)
 	}
 	return envVars
@@ -660,11 +660,11 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 }
 
 // buildConclusionJobConcurrency builds workflow-specific concurrency config.
-func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
+func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) any {
 	// Build concurrency config for the conclusion job using the workflow ID.
 	// This prevents concurrent agents on the same workflow from interfering with each other.
 	if data.WorkflowID == "" {
-		return ""
+		return nil
 	}
 	group := "gh-aw-conclusion-" + data.WorkflowID
 	// Failure incidents are shared across runs, regardless of the job discriminator.
@@ -675,12 +675,7 @@ func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
 		notifyCommentLog.Printf("Appending job discriminator to conclusion job concurrency group: %s", data.ConcurrencyJobDiscriminator)
 		group = fmt.Sprintf("%s-%s", group, data.ConcurrencyJobDiscriminator)
 	}
-	concurrencyValue := fmt.Sprintf("concurrency:\n  group: %q\n  cancel-in-progress: false", group)
-	if isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features) {
-		concurrencyValue += "\n  queue: max"
-	}
-	notifyCommentLog.Printf("Configuring conclusion job concurrency group: %s", group)
-	return c.indentYAMLLines(concurrencyValue, "    ")
+	return serializedJobGroup(group, isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features))
 }
 
 // buildConclusionReportFailedJobsStep builds the step that queries the workflow run's jobs,
@@ -743,7 +738,7 @@ func (jm *JobManager) finalizeConclusionJobInventory() error {
 	eligible := make(map[string]bool, len(jobs))
 	for id, job := range jobs {
 		_, static := names[id]
-		eligible[id] = static && job.Strategy == "" && job.Uses == ""
+		eligible[id] = static && job.Strategy == nil && job.Uses == ""
 	}
 	for key, inventory := range map[string]any{
 		"GH_AW_JOB_DISPLAY_NAMES":   names,

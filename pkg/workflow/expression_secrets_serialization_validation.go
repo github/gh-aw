@@ -165,7 +165,7 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 		}
 		return found
 	}
-	return findFrontmatterSecretsSerializationExpressions(parseRunsOnSnippetValue(workflowData.RunsOn))
+	return findFrontmatterSecretsSerializationExpressions(workflowData.RunsOn)
 }
 
 // validateSecretsSerializationExpressions scans markdown content and frontmatter

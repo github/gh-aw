@@ -40,7 +40,7 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 
 type unlockJobInputs struct {
 	setup     setupResult
-	runsOn    string
+	runsOn    any
 	cleanup   actions.Step
 	detection bool
 }

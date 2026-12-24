@@ -24,42 +24,42 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 	}{
 		{
 			name: "fifteen minutes is supported",
-			job:  Job{Name: "custom", RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 15},
+			job:  Job{Name: "custom", RunsOn: "ubuntu-slim", TimeoutMinutes: 15},
 		},
 		{
 			name:        "default framework runner switches for longer timeout",
-			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 16},
+			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 16},
 			wantRunner:  "runs-on: ubuntu-latest # ubuntu-slim supports job timeouts of at most 15 minutes.",
 			wantComment: "ubuntu-slim supports job timeouts of at most 15 minutes.",
 		},
 		{
 			name:        "timeout expression is ignored",
-			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutesExpression: "${{ inputs.timeout }}"},
+			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutesExpression: "${{ inputs.timeout }}"},
 			wantRunner:  "runs-on: ubuntu-slim",
 			wantTimeout: 0,
 		},
 		{
 			name:      "explicit slim runner is not silently replaced",
-			job:       Job{Name: string(constants.SafeOutputsJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 16},
-			data:      WorkflowData{RunsOnSlim: "runs-on: ubuntu-slim"},
+			job:       Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 16},
+			data:      WorkflowData{RunsOnSlim: "ubuntu-slim"},
 			wantError: true,
 		},
 		{
 			name:      "safe output override is preserved",
-			job:       Job{Name: string(constants.SafeOutputsJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 45},
-			data:      WorkflowData{SafeOutputs: &SafeOutputsConfig{RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 45}},
+			job:       Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 45},
+			data:      WorkflowData{SafeOutputs: &SafeOutputsConfig{RunsOn: "ubuntu-slim", TimeoutMinutes: 45}},
 			wantError: true,
 		},
 		{
 			name:        "API-only safe outputs cap the implicit timeout and stay slim",
-			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 45},
+			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 45},
 			data:        WorkflowData{SafeOutputs: &SafeOutputsConfig{}},
 			wantRunner:  "runs-on: ubuntu-slim",
 			wantTimeout: 15,
 		},
 		{
 			name:        "code publication selects a full runner by default",
-			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 45},
+			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 45},
 			data:        WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}},
 			wantRunner:  "runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.",
 			wantTimeout: 45,
@@ -67,24 +67,24 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 		},
 		{
 			name:        "implicit literal default timeout is capped",
-			job:         Job{Name: string(constants.AgentJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutesExpression: "60"},
+			job:         Job{Name: string(constants.AgentJobName), RunsOn: "ubuntu-slim", TimeoutMinutesExpression: "60"},
 			wantRunner:  "runs-on: ubuntu-slim",
 			wantTimeout: 15,
 		},
 		{
 			name:      "custom job is checked",
-			job:       Job{Name: "custom", RunsOn: "runs-on: ubuntu-slim", TimeoutMinutes: 16},
+			job:       Job{Name: "custom", RunsOn: "ubuntu-slim", TimeoutMinutes: 16},
 			wantError: true,
 		},
 		{
 			name:      "agent explicit runner is checked",
-			job:       Job{Name: string(constants.AgentJobName), RunsOn: "runs-on: ubuntu-slim", TimeoutMinutesExpression: "60"},
+			job:       Job{Name: string(constants.AgentJobName), RunsOn: "ubuntu-slim", TimeoutMinutesExpression: "60"},
 			data:      WorkflowData{Jobs: map[string]any{"agent": map[string]any{"timeout-minutes": 60}}},
 			wantError: true,
 		},
 		{
 			name:      "quoted label is checked",
-			job:       Job{Name: "custom", RunsOn: "runs-on: 'ubuntu-slim'", TimeoutMinutes: 16},
+			job:       Job{Name: "custom", RunsOn: "'ubuntu-slim'", TimeoutMinutes: 16},
 			wantError: true,
 		},
 		{
@@ -103,19 +103,19 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 		},
 		{
 			name: "timeout expression is ignored",
-			job:  Job{Name: "custom", RunsOn: "runs-on: ubuntu-slim", TimeoutMinutesExpression: "${{ inputs.timeout }}"},
+			job:  Job{Name: "custom", RunsOn: "ubuntu-slim", TimeoutMinutesExpression: "${{ inputs.timeout }}"},
 		},
 		{
 			name: "runner expression is ignored",
-			job:  Job{Name: "custom", RunsOn: "runs-on: ${{ inputs.runner }}", TimeoutMinutes: 30},
+			job:  Job{Name: "custom", RunsOn: "${{ inputs.runner }}", TimeoutMinutes: 30},
 		},
 		{
 			name: "other runner is unchanged",
-			job:  Job{Name: "custom", RunsOn: "runs-on: ubuntu-latest", TimeoutMinutes: 30},
+			job:  Job{Name: "custom", RunsOn: "ubuntu-latest", TimeoutMinutes: 30},
 		},
 		{
 			name: "unspecified timeout is unchanged",
-			job:  Job{Name: "custom", RunsOn: "runs-on: ubuntu-slim"},
+			job:  Job{Name: "custom", RunsOn: "ubuntu-slim"},
 		},
 	}
 	for _, tt := range tests {
