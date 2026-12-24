@@ -24,7 +24,6 @@ safe-outputs:
     max-size: 16kb
     allowed-types: [generic, embedded_html]
     allowed-extensions: [.md, .html, .png]
-    max-attachments: 2
     max-attachments-size: 12kb
     target: triggering
 ```
@@ -95,10 +94,9 @@ Pass exactly one of `content` or `file` (a basename in `/tmp/gh-aw/agent/`). Use
 | Setting | Per-report limit | Default and maximum |
 |---|---|---|
 | `max-size` | UTF-8 body bytes before and after sanitization, including final image URLs | 32 KiB |
-| `max-attachments` | Distinct PNGs in Markdown; set `0` to disable | 3 |
-| `max-attachments-size` | Combined PNG bytes before base64 encoding, up to 512 KiB | 32 KiB |
+| `max-attachments-size` | Combined PNG bytes before base64 encoding, up to 512 KiB; no separate attachment-count limit | 32 KiB |
 
-Use positive byte counts or sizes such as `1536` or `1.5kb` for either size setting. The complete serialized agent output must fit 1 MiB; detector evidence with PNG data replaced by digests and byte counts must fit 64 KiB. Detection does not inspect image pixels. These are **gh-aw limits**, not guaranteed GitHub API limits. Use Actions artifacts for larger files or video. Review screenshots for sensitive pixels; removing metadata cannot redact what is visible.
+Use positive byte counts or sizes such as `1536` or `1.5kb` for either size setting. GitHub may impose its own acceptance limits. The complete serialized agent output must fit 1 MiB; detector evidence with PNG data replaced by digests and byte counts must fit 64 KiB. Detection does not inspect image pixels. These are **gh-aw limits**, not guaranteed GitHub API limits. Use Actions artifacts for larger files or video. Review screenshots for sensitive pixels; removing metadata cannot redact what is visible.
 
 GitHub's preview reference does not specify a stable script or network sandbox. gh-aw allows attribute-free HTML report fragments with headings, paragraphs, lists, tables, inline formatting, and interactive `details`/`summary` elements. It rejects scripts, CSS, external resource elements, and HTML attachments. Escape literal `<` as `&lt;`. Never include credentials, unfiltered logs, or private workflow data.
 

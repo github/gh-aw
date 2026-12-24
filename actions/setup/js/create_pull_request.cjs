@@ -33,6 +33,7 @@ const { getBodyFooterMessage } = require("./messages_footer.cjs");
 const { getDetectionReasonText, getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 const { generateHistoryUrl } = require("./generate_history_link.cjs");
 const { normalizeBranchName } = require("./normalize_branch_name.cjs");
+const { rehydratePullRequestArtifactImages } = require("./pull_request_artifact_image_staging.cjs");
 const { pushExtraEmptyCommit } = require("./extra_empty_commit.cjs");
 const { createCheckoutManager, getIndependentGitAuthEnv } = require("./dynamic_checkout.cjs");
 const { closeOlderPullRequests } = require("./close_older_pull_requests.cjs");
@@ -1034,6 +1035,12 @@ async function main(config = {}) {
     /** @type {Record<string, any>[]} */
     let pullRequestArtifacts = [];
     if (pullRequestItem.artifacts !== undefined) {
+      try {
+        rehydratePullRequestArtifactImages([pullRequestItem]);
+      } catch (error) {
+        trace("artf");
+        return { success: false, error: getErrorMessage(error) };
+      }
       let maxArtifacts;
       try {
         maxArtifacts = maxPullRequestArtifacts(config);

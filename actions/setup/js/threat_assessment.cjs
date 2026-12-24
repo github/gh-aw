@@ -5,11 +5,11 @@ const { escapeWorkflowCommandValue } = require("./actions_secret_masking.cjs");
 const defaultTemplate = require("./threat_assessment_prompt.json").join("\n");
 const { npmEvidence } = require("./threat_npm_lockfile.cjs");
 
-function reportWarnings(warnings, allWarnings, allPrimaryMissing = false) {
+function reportWarnings(warnings, allWarnings, allPrimaryMissing = false, requireArtifactEvidence = false) {
   const required = new Set(["prompt", "agent_output", "patch"]);
   const strict = process.env.GH_AW_DETECTION_CONTINUE_ON_ERROR?.toLowerCase() === "false";
   const rejectWarnings = process.env.GH_AW_DETECTION_CONTINUE_ON_WARNING?.toLowerCase() === "false";
-  const artifactFailure = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" ? artifactEvidenceFailure(allWarnings) : "";
+  const artifactFailure = requireArtifactEvidence ? artifactEvidenceFailure(allWarnings) : "";
   const artifactRequiredWarnings = artifactFailure ? allWarnings : [];
   for (const warning of warnings) {
     const { field, code, message } = warning;
@@ -42,12 +42,12 @@ function budgetText(ms, maxTurns) {
  */
 function prepareAssessment(opts) {
   const arts = loadArtifacts(opts.artifactsDir);
-  const requireArtifactEvidence = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true";
+  const requireArtifactEvidence = arts.requireArtifactEvidence;
   if (!requireArtifactEvidence) reportWarnings(arts.warnings, arts.warnings, arts.allPrimaryMissing);
   const analysis = buildAnalysis(arts);
   const allWarnings = [...arts.warnings, ...analysis.warnings];
   const warnings = allWarnings.slice(0, 20);
-  reportWarnings(requireArtifactEvidence ? allWarnings : analysis.warnings, allWarnings, arts.allPrimaryMissing);
+  reportWarnings(requireArtifactEvidence ? allWarnings : analysis.warnings, allWarnings, arts.allPrimaryMissing, requireArtifactEvidence);
 
   const custom = opts.customPromptFile !== undefined ? readHostPrompt(opts.customPromptFile) : (opts.customPrompt ?? process.env.CUSTOM_PROMPT);
   const template = (opts.promptTemplate && readHostPrompt(opts.promptTemplate)) || defaultTemplate;

@@ -371,7 +371,8 @@ await main();
 }
 
 func setArtifactDetectionEnv(step *actions.RunStep, outputs *SafeOutputsConfig) {
-	if outputs != nil && (outputs.CreateIssueArtifact != nil || outputs.CreatePullRequestArtifact != nil || (outputs.CreatePullRequests != nil && outputs.CreatePullRequests.EffectiveMaxArtifacts() > 0)) {
+	if outputs != nil && (outputs.CreateIssues != nil || outputs.UpdateIssues != nil || outputs.CreateIssueArtifact != nil ||
+		outputs.CreatePullRequests != nil || outputs.CreatePullRequestArtifact != nil) {
 		step.SetEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", actions.Literal("true"))
 	}
 }

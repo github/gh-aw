@@ -5,7 +5,6 @@ const { isWellFormedUnicodeString } = require("./service_correlation.cjs");
 
 const MAX_CONTENT_BYTES = 32 * 1024;
 const MAX_ATTACHMENT_BYTES = 512 * 1024;
-const MAX_ATTACHMENTS = 3;
 const MAX_MESSAGE_BYTES = 1024 * 1024;
 const DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS = 0;
 const PNG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.png$/i;
@@ -13,12 +12,11 @@ const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 
 /** @param {Record<string, any>} config */
 function artifactLimits(config) {
-  const { max_size: size = MAX_CONTENT_BYTES, max_attachments: count = MAX_ATTACHMENTS, max_attachments_size: bytes = MAX_CONTENT_BYTES, allowed_extensions: extensions } = config;
-  if (!Number.isSafeInteger(size) || size < 1 || size > MAX_CONTENT_BYTES || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > MAX_ATTACHMENT_BYTES || !Number.isSafeInteger(count) || count < 0 || count > MAX_ATTACHMENTS)
-    throw new Error(`${ERR_VALIDATION}: invalid PR artifact size or attachment limits`);
+  const { max_size: size = MAX_CONTENT_BYTES, max_attachments_size: bytes = MAX_CONTENT_BYTES, allowed_extensions: extensions } = config;
+  if (!Number.isSafeInteger(size) || size < 1 || size > MAX_CONTENT_BYTES || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > MAX_ATTACHMENT_BYTES) throw new Error(`${ERR_VALIDATION}: invalid PR artifact size or attachment limits`);
   if (extensions !== undefined && (!Array.isArray(extensions) || !extensions.length || extensions.some(ext => typeof ext !== "string" || !/^\.[a-z0-9][a-z0-9_-]{0,126}$/.test(ext))))
     throw new Error(`${ERR_VALIDATION}: invalid PR artifact allowed-extensions`);
-  return { size, bytes, count: extensions && !extensions.includes(".png") ? 0 : count, extensions };
+  return { size, bytes, extensions };
 }
 
 /**
@@ -49,7 +47,10 @@ function validateArtifactContent(content, size) {
  * @returns {Map<string, Buffer>}
  */
 function validateArtifactAttachments(attachments, limits) {
-  if (!Array.isArray(attachments) || attachments.length > limits.count) throw new Error(`${ERR_VALIDATION}: expected at most ${limits.count} PNG attachments`);
+  if (!Array.isArray(attachments)) throw new Error(`${ERR_VALIDATION}: expected PNG attachments as an array`);
+  if (attachments.length > 0 && limits.extensions && !limits.extensions.includes(".png")) {
+    throw new Error(`${ERR_VALIDATION}: PNG attachments are not permitted by allowed-extensions`);
+  }
   const images = new Map();
   let remaining = limits.bytes;
   for (const item of attachments) {
@@ -72,4 +73,15 @@ function validateArtifactMessageSize(message) {
   if (Buffer.byteLength(JSON.stringify(message)) + 1 > MAX_MESSAGE_BYTES) throw new Error(`${ERR_VALIDATION}: serialized artifact including attachments must fit within 1 MiB`);
 }
 
-module.exports = { artifactLimits, DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS, MAX_MESSAGE_BYTES, PNG_NAME, isAllowedArtifactType, maxPullRequestArtifacts, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize };
+module.exports = {
+  artifactLimits,
+  DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS,
+  MAX_ATTACHMENT_BYTES,
+  MAX_MESSAGE_BYTES,
+  PNG_NAME,
+  isAllowedArtifactType,
+  maxPullRequestArtifacts,
+  validateArtifactContent,
+  validateArtifactAttachments,
+  validateArtifactMessageSize,
+};

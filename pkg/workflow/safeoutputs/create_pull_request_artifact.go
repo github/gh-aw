@@ -36,7 +36,6 @@ func defaultCreatePullRequestArtifactConfig() *model.CreatePullRequestArtifactCo
 		Target:             "triggering",
 		AllowedTypes:       []string{"generic", "embedded_html"},
 		MaxSize:            maxPRArtifactBytes,
-		MaxAttachments:     3,
 		MaxAttachmentsSize: maxPRArtifactBytes,
 	}
 }
@@ -56,9 +55,6 @@ func (c *safeOutputDecoder) parseCreatePullRequestArtifactConfig(outputMap map[s
 		cfg.AllowedTypes = ParseStringArrayFromConfig(configMap, "allowed-types", safeOutputsConfigLog)
 	}
 	cfg.AllowedExtensions = ParseStringArrayFromConfig(configMap, "allowed-extensions", safeOutputsConfigLog)
-	if count := parseOptionalIssueArtifactLimit(configMap["max-attachments"]); count != nil {
-		cfg.MaxAttachments = *count
-	}
 	cfg.MaxSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-size", maxPRArtifactBytes)
 	if _, configured := configMap["max-attachments-size"]; cfg.ArtifactSizeParseError == nil && configured {
 		cfg.MaxAttachmentsSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-attachments-size", maxPRArtifactAttachmentBytes)

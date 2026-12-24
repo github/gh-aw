@@ -258,6 +258,53 @@ function writeGuardedFile(filename, content, { mode = 0o600, directoryMode = 0o7
 }
 
 /**
+ * Replace one existing regular file without following destination or parent links.
+ * Creates a missing file only in an already-guarded directory.
+ * @param {string} filename
+ * @param {Buffer|string} content
+ * @param {{mode?: number, directoryMode?: number}} [options]
+ */
+function replaceGuardedFile(filename, content, { mode = 0o600, directoryMode = 0o700 } = {}) {
+  if (!((mode === 0o600 && directoryMode === 0o700) || (mode === 0o644 && directoryMode === 0o755))) {
+    throw assetValidationError("Invalid guarded asset permissions");
+  }
+  return withGuardedDirectory(
+    path.dirname(filename),
+    true,
+    directory => {
+      const target = path.join(directory, path.basename(filename));
+      /** @type {import('fs').Stats | null} */
+      let expected = null;
+      try {
+        expected = lstatGuard(target);
+        if (!expected) throw assetValidationError("Asset symlinks are not allowed");
+      } catch (error) {
+        if (!error || typeof error !== "object" || Reflect.get(error, "code") !== "ENOENT") throw error;
+      }
+      if (expected && (!expected.isFile() || expected.nlink !== 1)) throw assetValidationError("Asset must be an isolated regular file");
+      const flags = fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK | (expected ? 0 : fs.constants.O_CREAT | fs.constants.O_EXCL);
+      const fd = fs.openSync(target, flags, 0o600);
+      try {
+        const opened = fs.fstatSync(fd);
+        if (!opened.isFile() || opened.nlink !== 1 || (expected && (opened.dev !== expected.dev || opened.ino !== expected.ino))) {
+          throw assetValidationError("Asset file changed while opening");
+        }
+        const current = lstatGuard(target);
+        if (!current || current.dev !== opened.dev || current.ino !== opened.ino) throw assetValidationError("Asset file changed while opening");
+        fs.writeFileSync(fd, content);
+        fs.ftruncateSync(fd, Buffer.isBuffer(content) ? content.length : Buffer.byteLength(content));
+        fs.fchmodSync(fd, mode);
+        const after = lstatGuard(target);
+        if (!after || after.dev !== opened.dev || after.ino !== opened.ino) throw assetValidationError("Asset file changed during replacement");
+      } finally {
+        fs.closeSync(fd);
+      }
+    },
+    directoryMode
+  );
+}
+
+/**
  * Append to one regular file without following destination or parent links.
  * @param {string} filename
  * @param {Buffer} content
@@ -295,4 +342,4 @@ function appendGuardedFile(filename, content) {
   });
 }
 
-module.exports = { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, resolveIssueArtifactPath, validateUploadSourcePath, withGuardedDirectory, readGuardedFile, writeGuardedFile, appendGuardedFile };
+module.exports = { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, resolveIssueArtifactPath, validateUploadSourcePath, withGuardedDirectory, readGuardedFile, writeGuardedFile, replaceGuardedFile, appendGuardedFile };

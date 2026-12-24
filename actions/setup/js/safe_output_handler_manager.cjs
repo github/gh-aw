@@ -1809,7 +1809,9 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       return;
     }
 
-    const artifactDetectionMissing = ["create_issue_artifact", "create_pull_request_artifact"].includes(messageType) && detectionConclusion !== "success" && detectionConclusion !== "warning";
+    const artifactOutput =
+      ["create_issue_artifact", "create_pull_request_artifact"].includes(messageType) || (["create_issue", "update_issue", "create_pull_request"].includes(messageType) && Array.isArray(message.artifacts) && message.artifacts.length > 0);
+    const artifactDetectionMissing = artifactOutput && detectionConclusion !== "success" && detectionConclusion !== "warning";
     if (detectionConclusion === "failure" || detectionConclusionMissing || artifactDetectionMissing) {
       // Defence in depth: a failure conclusion that is not a warn-mode tooling failure
       // (those are normalized to "warning" above), or a missing conclusion when detection
@@ -1834,7 +1836,8 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
     }
 
     if (detectionConclusion === "warning") {
-      const threatPolicy = getThreatWarningPolicy(messageType, messageHandlers);
+      /** @type {{policy: "reviewable" | "convertible" | "abort" | "none", mappedType?: string}} */
+      const threatPolicy = artifactOutput ? { policy: "abort" } : getThreatWarningPolicy(messageType, messageHandlers);
       if (threatPolicy.policy === "abort") {
         const errorCode = "threat_detected_abort_policy";
         const error = `Threat-detection warn policy aborted "${messageType}" (Requirement ${WTD3_REQUIREMENT_ID}): non-reviewable outputs must not be applied when detection conclusion is warning.`;

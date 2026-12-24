@@ -10,6 +10,7 @@ const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
 const artifactEvidenceLimit = 64 * 1024;
 const entryLimit = 256;
+const { hasPullRequestImageReferences } = require("./pull_request_artifact_image_staging.cjs");
 
 const labels = {
   prompt: "aw-prompts/prompt.txt",
@@ -89,7 +90,15 @@ function projectArtifactEvidence(parsed) {
   function projectAttachments(artifact) {
     if (!Array.isArray(artifact?.attachments)) return;
     for (const attachment of artifact.attachments) {
-      if (!attachment || typeof attachment !== "object" || typeof attachment.data !== "string") continue;
+      if (!attachment || typeof attachment !== "object") continue;
+      if (typeof attachment._issue_pr_image_ref === "string") {
+        attachment.data = { bytes: attachment._issue_pr_image_bytes, sha256: attachment._issue_pr_image_sha256 };
+        delete attachment._issue_pr_image_ref;
+        delete attachment._issue_pr_image_sha256;
+        delete attachment._issue_pr_image_bytes;
+        continue;
+      }
+      if (typeof attachment.data !== "string") continue;
       const bytes = Buffer.from(attachment.data, "base64");
       if (bytes.toString("base64") !== attachment.data || !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) continue;
       attachment.data = { sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
@@ -334,6 +343,8 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   const output = inspectAgentOutput(dir, budget);
   let validOutput = false;
   let hasPullRequestArtifacts = false;
+  let hasIssueArtifacts = false;
+  let requireArtifactEvidence = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true";
   let outputEvidence;
   if (output.error) warn("agent_output", `Agent output at ${output.path} could not be read: ${output.error}.`);
   else if (!output.path) warn("agent_output", `Missing agent output file at ${path.join(dir, "agent_output.json")}. Detection will run without the agent's structured output.`);
@@ -341,11 +352,14 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   else {
     try {
       const parsed = JSON.parse(output.content);
+      if (Array.isArray(parsed?.items) && hasPullRequestImageReferences(parsed.items)) requireArtifactEvidence = true;
+      hasIssueArtifacts =
+        Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_issue_artifact" || (["create_issue", "update_issue"].includes(item?.type) && Array.isArray(item.artifacts) && item.artifacts.length > 0));
       hasPullRequestArtifacts =
         Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_pull_request_artifact" || (item?.type === "create_pull_request" && Array.isArray(item.artifacts) && item.artifacts.length > 0));
-      validOutput = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT !== "true" || Array.isArray(parsed?.items);
+      validOutput = !requireArtifactEvidence || Array.isArray(parsed?.items);
       if (!validOutput) warn("agent_output", `Agent output file at ${output.path} does not contain an items array.`);
-      else if (process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true") {
+      else if (requireArtifactEvidence) {
         outputEvidence = projectArtifactEvidence(parsed);
         const serialized = JSON.stringify(outputEvidence).replace(/[<>&`\u0085\u2028\u2029]/g, ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
         if (Buffer.byteLength(serialized) > artifactEvidenceLimit) {
@@ -365,7 +379,9 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
     inputs,
     outputSize: output.size,
     outputEvidence,
+    requireArtifactEvidence,
     hasPullRequestArtifacts,
+    hasIssueArtifacts,
     outputUnreadable: output.status === "unreadable",
     outputPath: output.error ? uninspectable("Agent output", "it could not be read") : output.path || "No agent output file found",
     activation,

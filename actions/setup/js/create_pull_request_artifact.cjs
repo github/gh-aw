@@ -4,7 +4,7 @@
 const { createHash, randomUUID } = require("node:crypto");
 const { crc32 } = require("node:zlib");
 const { GITHUB_API_VERSION } = require("./constants.cjs");
-const { getErrorStatus } = require("./error_helpers.cjs");
+const { getErrorStatus, getErrorMessage } = require("./error_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { sanitizeIssueArtifacts } = require("./issue_artifacts.cjs");
@@ -14,6 +14,7 @@ const { containsSensitiveContent, collectEnvironmentSecretValues } = require("./
 const { isExactRepoSlug, isSideRepoTarget } = require("./repo_helpers.cjs");
 const { isStagedMode, resolveTarget } = require("./safe_output_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
+const { rehydratePullRequestItemFromDisk } = require("./pull_request_artifact_image_staging.cjs");
 
 const headers = { accept: "application/vnd.github+json", "X-GitHub-Api-Version": GITHUB_API_VERSION };
 
@@ -109,6 +110,11 @@ function fingerprint(body) {
  * @param {{ pullNumber: number, headSha: string, client?: any }} [inline]
  */
 async function publishPullRequestArtifact(message, staged, config, inline) {
+  try {
+    rehydratePullRequestItemFromDisk(message);
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
   const { owner, repo } = context.repo;
   const repository = `${owner}/${repo}`;
   /** @type {Record<string, string | number>} */

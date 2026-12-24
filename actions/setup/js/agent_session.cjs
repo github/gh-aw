@@ -69,8 +69,9 @@ function sessionScopeKey(event) {
   return JSON.stringify([sessionId, parentToolUseId, agentId]);
 }
 
-const ARTIFACT_TOOL = /(?:^|[._:/-])create[_-]pull[_-]request[_-]artifact$/i;
-const ARTIFACT_CLI = /(?:^|[^\w-])safeoutputs["']?\s+["']?create[_-]pull[_-]request[_-]artifact(?:\b|$)/i;
+const ARTIFACT_TOOL = /(?:^|[._:/-])create[_-](?:pull[_-]request|issue)[_-]artifact$/i;
+const INLINE_ARTIFACT_TOOL = /(?:^|[._:/-])(?:create[_-](?:pull[_-]request|issue)|update[_-]issue)$/i;
+const ARTIFACT_CLI = /(?:^|[^\w-])safeoutputs["']?\s+["']?(?:create[_-](?:pull[_-]request|issue)(?:[_-]artifact)?|update[_-]issue)(?:\b|$)/i;
 const SHELL_TOOL = /(?:^|[._:/-])(?:bash|shell|sh|exec|execute|terminal)$/i;
 const TOOL_IDENTITY_FIELDS = new Set([
   "id",
@@ -146,6 +147,18 @@ function redactArtifactToolCalls(events) {
     if (!value || typeof value !== "object") return false;
     return Object.values(value).some(hasArtifactCommand);
   }
+  /** @param {any} value @returns {boolean} */
+  function hasInlineArtifacts(value) {
+    if (typeof value === "string") {
+      try {
+        return hasInlineArtifacts(JSON.parse(value));
+      } catch {
+        return true;
+      }
+    }
+    if (!value || typeof value !== "object") return true;
+    return Object.hasOwn(value, "artifacts") || Object.values(value).some(child => child && typeof child === "object" && hasInlineArtifacts(child));
+  }
   /** @param {any} value @param {boolean} collect @param {any} inherited @returns {any} */
   function visit(value, collect, inherited) {
     if (!value || typeof value !== "object") return value;
@@ -154,7 +167,10 @@ function redactArtifactToolCalls(events) {
     const id = value.toolCallId ?? value.tool_call_id ?? value.tool_use_id ?? value.call_id ?? value.id;
     const key = id == null ? undefined : JSON.stringify([scope.session ?? null, scope.agent ?? null, scope.parent ?? null, scope.conversation ?? null, id]);
     const artifact =
-      typeof name === "string" && (ARTIFACT_TOOL.test(name) || (SHELL_TOOL.test(name) && [value.input, value.arguments, value.args, value.parameters, value.function?.arguments, value.command, value.argumentText].some(hasArtifactCommand)));
+      typeof name === "string" &&
+      (ARTIFACT_TOOL.test(name) ||
+        (INLINE_ARTIFACT_TOOL.test(name) && hasInlineArtifacts(value.input ?? value.arguments ?? value.args ?? value.parameters ?? value.function?.arguments ?? value.argumentText)) ||
+        (SHELL_TOOL.test(name) && [value.input, value.arguments, value.args, value.parameters, value.function?.arguments, value.command, value.argumentText].some(hasArtifactCommand)));
     const toolEvent = typeof value.type === "string" && value.type.startsWith("tool.execution_") && value.data;
     if (toolEvent) {
       const data = visit(value.data, collect, scope);

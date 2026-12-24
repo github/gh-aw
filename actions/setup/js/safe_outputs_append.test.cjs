@@ -208,6 +208,27 @@ describe("safe_outputs_append", () => {
       expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
     });
 
+    it("accounts for JSON escape expansion without changing the existing queue on overflow", () => {
+      const artifact = { type: "create_pull_request_artifact", content: "ok" };
+      appendFn(artifact);
+      const before = fs.readFileSync(testOutputFile, "utf8");
+      const other = { type: "add_comment", body: "\u0001".repeat(170000) };
+      expect(Buffer.byteLength(other.body)).toBeLessThan(1048576);
+      const envelopeSize = () => Buffer.byteLength(JSON.stringify({ items: [artifact, other], errors: [] }));
+      other.body += "x".repeat(1048576 - envelopeSize());
+      expect(envelopeSize()).toBe(1048576);
+      appendFn(other);
+      const atLimit = fs.readFileSync(testOutputFile, "utf8");
+      expect(atLimit.startsWith(before)).toBe(true);
+      expect(() => appendFn({ type: "noop", message: "\u0001" })).toThrow("1 MiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(atLimit);
+      fs.writeFileSync(testOutputFile, before);
+      other.body += "x";
+      expect(envelopeSize()).toBe(1048577);
+      expect(() => appendFn(other)).toThrow("1 MiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
+    });
+
     it("rejects an artifact that exceeds the envelope when appended to existing entries", () => {
       const other = { type: "add_comment", body: "x".repeat(1048540) };
       appendFn(other);
@@ -295,6 +316,11 @@ describe("safe_outputs_append", () => {
         expect(path.basename(String(target))).toBe("agent_output.json");
         remove(staleOutputPath, options);
       });
+      const open = fs.openSync;
+      const openSpy = vi.spyOn(fs, "openSync").mockImplementation((target, ...args) => {
+        if (String(target).endsWith("/agent_output.json")) throw Object.assign(new Error("not found"), { code: "ENOENT" });
+        return Reflect.apply(open, fs, [target, ...args]);
+      });
       vi.stubEnv("GH_AW_SAFE_OUTPUTS", testOutputFile);
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_CONFIG_PATH", configPath);
       vi.stubEnv("GH_AW_VALIDATION_CONFIG_PATH", path.join(path.dirname(testOutputFile), "missing-validation.json"));
@@ -306,6 +332,7 @@ describe("safe_outputs_append", () => {
         expect(fs.existsSync(staleOutputPath)).toBe(false);
       } finally {
         removeSpy.mockRestore();
+        openSpy.mockRestore();
         writeSpy.mockRestore();
         global.core = previousCore;
         vi.unstubAllEnvs();

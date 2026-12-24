@@ -414,6 +414,32 @@ describe("host candidate publication", () => {
     expect(fs.existsSync(output)).toBe(false);
   });
 
+  it("does not require the PR image staging artifact during detection", () => {
+    const root = fixture();
+    const output = path.join(root, "result.json");
+    fs.writeFileSync(path.join(root, "artifacts/aw-prompts/prompt-import-tree.json"), "{}");
+    fs.writeFileSync(
+      path.join(root, "artifacts/agent_output.json"),
+      JSON.stringify({
+        items: [
+          {
+            type: "create_pull_request_artifact",
+            name: "Build report",
+            content: "![Screenshot](screenshot.png)",
+            attachments: [{ name: "screenshot.png", _issue_pr_image_ref: "aw_pr_image_0123456789abcdef01234567", _issue_pr_image_sha256: "a".repeat(64), _issue_pr_image_bytes: 128 }],
+          },
+        ],
+      })
+    );
+    const child = run(root, process.execPath, [path.join(__dirname, "publish_threat_detection.cjs"), candidate(root), "artifacts", output], {
+      ...process.env,
+      GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "false",
+      GH_AW_PR_ARTIFACT_IMAGES_DIR: path.join(root, "missing-stage"),
+    });
+    expect(child.status).toBe(0);
+    expect(fs.existsSync(output)).toBe(true);
+  });
+
   it.each(["missing", "ineligible", "symlink", "malformed"])("does not publish a %s candidate", scenario => {
     const root = fixture();
     const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] };

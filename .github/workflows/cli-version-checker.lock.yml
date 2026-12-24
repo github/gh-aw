@@ -2219,6 +2219,7 @@ jobs:
           WORKFLOW_DESCRIPTION: "Monitors and updates agentic CLI tools (Claude Code, GitHub Copilot CLI, OpenAI Codex, GitHub MCP Server, Playwright CLI, MCP Gateway, Pi) and Docker images (actionlint, syft, grype, grant, zizmor, poutine, runner-guard, yamllint) for new versions"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"
@@ -2277,6 +2278,7 @@ jobs:
         continue-on-error: true
         env:
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
         run: |
           "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "${RUNNER_TEMP}/gh-aw/threat-detection-candidate/report.json" /tmp/gh-aw/threat-detection-inputs /tmp/gh-aw/threat-detection/detection_result.json
       - name: Copy detection firewall logs

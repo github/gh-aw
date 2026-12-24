@@ -2317,6 +2317,7 @@ jobs:
           WORKFLOW_DESCRIPTION: "Packs instruction execution contracts into the first 7500 UTF-8 bytes, removes duplication, and keeps topic files focused"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"

@@ -22,7 +22,7 @@ function resolvePullRequestArtifactFiles(entry, root = "/tmp/gh-aw/agent", confi
   const limits = artifactLimits(config);
   const { file, content, attachments = [], ...fields } = entry;
   if (Object.hasOwn(entry, "file") === Object.hasOwn(entry, "content")) throw invalid("provide exactly one of content or file");
-  if (!Array.isArray(attachments) || attachments.length > limits.count) throw invalid(`expected at most ${limits.count} PNG attachments`);
+  if (!Array.isArray(attachments)) throw invalid("attachments must be a PNG basename array");
   if (attachments.length && fields.artifact_type === "embedded_html") throw invalid("attachments require a generic Markdown report");
 
   /**

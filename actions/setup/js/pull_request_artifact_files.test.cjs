@@ -81,7 +81,7 @@ describe("PR artifact MCP inputs", () => {
   it("applies the standalone artifact policy to inline reports", () => {
     const config = {
       max_artifacts: 2,
-      artifact_policy: { allowed_types: ["generic"], allowed_extensions: [".md"], max_size: 4, max_attachments: 0 },
+      artifact_policy: { allowed_types: ["generic"], allowed_extensions: [".md"], max_size: 4 },
     };
     expect(() => resolveCreatePullRequestArtifacts([{ name: "Report", artifact_type: "embedded_html", content: "x" }], config, root)).toThrow("not allowed");
     expect(() => resolveCreatePullRequestArtifacts([{ name: "Report", content: "12345" }], config, root)).toThrow("4 bytes");
@@ -104,15 +104,16 @@ describe("PR artifact MCP inputs", () => {
     expect(() => submit({ file: "report.txt" })).toThrow("allowed-extensions");
     expect(() => submit({ file: "large.md" })).toThrow("4 bytes");
     expect(() => submit({ content: "ééa" })).toThrow("4 bytes");
-    expect(() => submit({ content: "text", attachments: ["a.png"] })).toThrow("at most 0");
+    expect(() => submit({ content: "text", attachments: ["a.png"] })).toThrow("allowed-extensions");
   });
 
   it("checks the combined PNG budget before materialization", () => {
-    for (const name of ["a.png", "b.png"]) fs.writeFileSync(local(name), png);
-    const input = { content: "![a](a.png) ![b](b.png)", attachments: ["a.png", "b.png"] };
-    expect(() => resolvePullRequestArtifactFiles(input, root, { max_attachments: 1 })).toThrow("at most 1");
-    expect(() => resolvePullRequestArtifactFiles(input, root, { max_attachments_size: png.length * 2 - 1 })).toThrow("remaining");
-    expect(resolvePullRequestArtifactFiles(input, root, { max_attachments_size: png.length * 2 }).attachments).toHaveLength(2);
+    for (const name of ["a.png", "b.png", "c.png", "d.png"]) fs.writeFileSync(local(name), png);
+    const input = { content: "![a](a.png) ![b](b.png) ![c](c.png) ![d](d.png)", attachments: ["a.png", "b.png", "c.png", "d.png"] };
+    expect(resolvePullRequestArtifactFiles(input, root).attachments).toHaveLength(4);
+    const pair = { content: "![a](a.png) ![b](b.png)", attachments: ["a.png", "b.png"] };
+    expect(() => resolvePullRequestArtifactFiles(pair, root, { max_attachments_size: png.length * 2 - 1 })).toThrow("remaining");
+    expect(resolvePullRequestArtifactFiles(pair, root, { max_attachments_size: png.length * 2 }).attachments).toHaveLength(2);
   });
 
   it("accepts 512 KiB of PNG attachments but rejects larger inputs", () => {
@@ -123,7 +124,7 @@ describe("PR artifact MCP inputs", () => {
     expect(Buffer.from(result.attachments[0].data, "base64")).toEqual(bytes);
     expect(() => resolve(input)).toThrow();
     fs.appendFileSync(local("large.png"), Buffer.alloc(1));
-    expect(() => resolve(input, { max_attachments_size: 512 * 1024 })).toThrow();
+    expect(() => resolve(input, { max_attachments_size: 512 * 1024 })).toThrow("within the remaining 524288 bytes");
   });
 
   it("rejects ambiguous, ill-formed, and oversized bodies", () => {
@@ -148,7 +149,7 @@ describe("PR artifact MCP inputs", () => {
     fs.writeFileSync(local("a.png"), png);
     fs.writeFileSync(local("b.png"), Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]));
     fs.writeFileSync(local("bad.png"), "not a PNG");
-    for (const attachments of [["a.png", "b.png"], ["bad.png"], ["a.png", "a.png"], ["a.png", "b.png", "c.png", "d.png"], ["../a.png"], [{ name: "a.png", data: "forged" }]]) {
+    for (const attachments of [["a.png", "b.png"], ["bad.png"], ["a.png", "a.png"], ["../a.png"], [{ name: "a.png", data: "forged" }]]) {
       expect(() => resolve({ content: "report", attachments })).toThrow();
     }
     expect(resolve({ content: "a".repeat(32768), attachments: ["b.png"] }, { max_attachments_size: 512 * 1024 }).attachments).toHaveLength(1);

@@ -267,6 +267,9 @@ func (c *compilation) buildMainJobOutputs(engines engineBinding, data *WorkflowD
 		}
 		outputs["output_types"] = "${{ steps.collect_output.outputs.output_types }}"
 		outputs["has_patch"] = "${{ steps.collect_output.outputs.has_patch }}"
+		if len(pullRequestArtifactImageStagingTypes(data.SafeOutputs)) > 0 {
+			outputs["pr_artifact_images_requested"] = "${{ steps.collect_output.outputs.pr_artifact_images_requested }}"
+		}
 		if safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 			outputs["continuation_evidence"] = "${{ steps." + continuationEvidenceStepID + ".outputs.continuation_evidence }}"
 		}

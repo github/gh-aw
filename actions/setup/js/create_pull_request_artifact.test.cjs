@@ -198,7 +198,7 @@ describe("PR artifacts", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it.each([{ max_attachments: 0 }, { allowed_extensions: [".md"] }, { max_attachments_size: Buffer.from(png, "base64").length - 1 }])("rechecks attachment policy before API calls: %j", async policy => {
+  it.each([{ allowed_extensions: [".md"] }, { max_attachments_size: Buffer.from(png, "base64").length - 1 }])("rechecks attachment policy before API calls: %j", async policy => {
     expect(await (await main(policy))(visual)).toMatchObject({ artifact: { error_class: "invalid_attachment" } });
     expect(get).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
