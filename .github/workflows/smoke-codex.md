@@ -1,7 +1,7 @@
 ---
 private: true
 emoji: "🧪"
-description: Smoke test workflow that validates Codex engine functionality by reviewing recent PRs twice daily
+description: Smoke test workflow that validates Codex engine functionality by reviewing recent PRs every 2 days and on demand
 on:
   schedule: every 2 days
   restore-memory: true
@@ -88,7 +88,7 @@ safe-outputs:
       footer: "> 🔮 *The oracle has spoken through [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
       run-started: "🔮 The ancient spirits stir... [{workflow_name}]({run_url}) awakens to divine this {event_type}..."
       run-success: "✨ The prophecy is fulfilled... [{workflow_name}]({run_url}) has completed its mystical journey. The stars align. 🌟"
-      run-failure: "🌑 The shadows whisper... [{workflow_name}]({run_url}) {status}. The oracle requires further meditation..."
+      run-failure: "🌑 The shadows whisper... [{workflow_name}]({run_url}) {status}. The oracle requires further meditation. Review the run logs for the failing check."
     actions:
       add-smoked-label:
         # zizmor: ignore[github_action_from_unverified_creator_used]
