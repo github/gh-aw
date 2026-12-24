@@ -166,9 +166,11 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Memory lines follow immediately after (restore/clone/prepare steps).
 		hasSetupAction := false
 		if hasRestoreMemory {
-			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.stepSlots, len(result.steps)+len(scaffold), &result.appTokens, restoreMemCfg, jobName, data)
+			var memorySlots []jobsteps.Slot
+			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&memorySlots, len(result.steps)+len(scaffold), &result.appTokens, restoreMemCfg, jobName, data)
 			hasSetupAction = len(memorySetup.stepSlots) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
+			result.stepSlots = append(result.stepSlots, memorySlots...)
 			if restoreMemCfg.DriveMemory {
 				result.storage.drive = PermissionRead
 			}
