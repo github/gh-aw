@@ -100,20 +100,27 @@ func generateEnvCaptureStep(envVar, captureCmd, gate string) actions.RunStep {
 }
 
 func actionInputScalar(v any) actions.Expression {
+	// Number is float64. Keep larger integers as text rather than rounding their digits.
+	const maxExactInt = 1 << 53
 	switch value := v.(type) {
 	case bool:
 		return actions.Boolean(value)
 	case int:
-		return actions.Number(value)
+		if int64(value) >= -maxExactInt && int64(value) <= maxExactInt {
+			return actions.Number(value)
+		}
 	case int64:
-		return actions.Number(value)
+		if value >= -maxExactInt && value <= maxExactInt {
+			return actions.Number(value)
+		}
 	case uint64:
-		return actions.Number(value)
+		if value <= maxExactInt {
+			return actions.Number(value)
+		}
 	case float64:
 		return actions.Number(value)
-	default:
-		return actions.Literal(fmt.Sprint(value))
 	}
+	return actions.Literal(fmt.Sprint(v))
 }
 
 func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]actions.Expression {

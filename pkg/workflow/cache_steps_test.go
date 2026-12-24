@@ -10,18 +10,22 @@ import (
 
 func TestCacheStepNumericInput(t *testing.T) {
 	const config = `cache:
-  key: "32000000"
-  path: build
-  upload-chunk-size: 32000000
+  - key: "32000000"
+    path: build
+    upload-chunk-size: 32000000
+  - key: large
+    path: dist
+    upload-chunk-size: 9007199254740993
 `
 	steps := cacheSteps(diagnosticSink{}, config, getActionPin, false, false, false)
 	rendered := renderedSharedSteps(steps)
 	require.Contains(t, rendered, "upload-chunk-size: 32000000\n")
 	parsed := parseGeneratedSteps(t, rendered)
-	require.Len(t, parsed, 1)
+	require.Len(t, parsed, 2)
 	with, ok := parsed[0]["with"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "32000000", with["key"])
+	require.Subset(t, parsed[1]["with"], map[string]any{"upload-chunk-size": "9007199254740993"})
 }
 
 func TestResolveCacheStepName(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,7 +172,7 @@ func addStepField(parent *yaml.Node, key string, value *yaml.Node, comment strin
 
 func stepScalar(value any, env, run bool) (*yaml.Node, error) {
 	// Number inputs lower to float64, which YAML can emit as 3.2e+07 instead of 32000000.
-	if n, ok := value.(float64); ok && float64(int64(n)) == n {
+	if n, ok := value.(float64); ok && n >= math.MinInt64 && n < 1<<63 && math.Trunc(n) == n {
 		value = int64(n)
 	}
 	var node yaml.Node
