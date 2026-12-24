@@ -10,10 +10,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // maintenanceCompactLedgerOperation is the Agentic Maintenance operation used for both
@@ -104,153 +103,66 @@ func buildLedgerCompactionStepCondition(ledgerName string) conditions.ConditionN
 	)
 }
 
-// buildMaintenanceLedgerCompactionJobs emits one plan/apply job pair for all ledgers.
-//
-// Trust boundary:
-//   - ledger_compaction_plan is untrusted. It has contents: read only, uses built-in
-//     segment selection, and its only durable output is a plan artifact.
-//   - ledger_compaction_apply is trusted. It has contents: write, runs only first-party
-//     scripts and revalidates each hostile plan
-//     against the latest ledger state before committing with an expected-head guard.
-func buildMaintenanceLedgerCompactionJobs(opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string) (string, error) {
-	if len(opts.compactionLedgers) == 0 {
-		return "", nil
-	}
-	jobs := make([]ledgerCompactionJobSpec, 0, len(opts.compactionLedgers))
-	for i, ledger := range opts.compactionLedgers {
+// Planning reads untrusted ledger content. Only the apply job can commit, after
+// revalidating each downloaded plan against the latest ledger state.
+func (s maintenanceSteps) ledgerJobs(runner string, ledgers []memory.LedgerConfig) ([]maintenanceJob, error) {
+	plan := maintenanceJob{id: "ledger_compaction_plan", name: "Plan ledger compaction", runner: runner,
+		condition: conditions.RenderCondition(buildNotForkAndScheduleOnlyOrOperation(maintenanceCompactLedgerOperation)),
+		reason:    "Planning treats ledger content as untrusted and must remain read-only.", permissions: []jobEntry{{"contents", "read"}}}
+	apply := maintenanceJob{id: "ledger_compaction_apply", name: "Apply ledger compaction", runner: runner, needs: plan.id,
+		condition: "!cancelled() && needs.ledger_compaction_plan.outputs.plans_uploaded == 'true' && needs.ledger_compaction_plan.outputs.plan_created == 'true'",
+		reason:    "Applying a validated plan commits updated ledger content.", permissions: []jobEntry{{"contents", "write"}}}
+	s.setupJob(&plan)
+	s.setupJob(&apply)
+	download := actions.ActionStep{Uses: s.pin("actions/download-artifact")}
+	download.Name = "Download ledger compaction plans"
+	download.SetWith("name", actions.Literal("ledger-compaction-plans"))
+	download.SetWith("path", actions.Literal(maintenanceLedgerCompactionPlanDir))
+	apply.add(download)
+	var created, planFailures, applyFailures []string
+	for i, ledger := range ledgers {
 		config, err := encodeLedgerCompactionConfig(ledger)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		planFile := path.Join(maintenanceLedgerCompactionPlanDir, fmt.Sprintf("plan-%d.json", i))
-		jobs = append(jobs, ledgerCompactionJobSpec{
-			ledger: ledger.Name,
-			stepID: fmt.Sprintf("plan_%d", i),
-			env: `          GH_AW_LEDGER_COMPACTION_CONFIG: |-
-            ` + strings.ReplaceAll(config, "\n", "\n            ") + `
-          GH_AW_LEDGER_COMPACTION_TRIGGER: ${{ inputs.operation == '` + maintenanceCompactLedgerOperation + `' && 'requested' || 'scheduled' }}
-          GH_AW_LEDGER_COMPACTION_PLAN_FILE: ` + planFile + `
-`,
-		})
+		planID, applyID := fmt.Sprintf("plan_%d", i), fmt.Sprintf("apply_%d", i)
+		created = append(created, "steps."+planID+".outputs.plan_created == 'true'")
+		planFailures = append(planFailures, "steps."+planID+".outcome == 'failure'")
+		applyFailures = append(applyFailures, "steps."+applyID+".outcome == 'failure'")
+		plan.outputs = append(plan.outputs, jobEntry{planID + "_created", "${{ steps." + planID + ".outputs.plan_created }}"})
+		read := s.script("Plan ledger compaction ("+ledger.Name+", untrusted, read-only)", plan.id, "")
+		read.ID, read.TimeoutMinutes = actions.StepID(planID), 15
+		read.If = actions.Context(conditions.RenderCondition(buildLedgerCompactionStepCondition(ledger.Name)))
+		read.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
+		write := s.script("Validate and apply ledger compaction ("+ledger.Name+", trusted)", apply.id, maintenanceToken)
+		write.ID = actions.StepID(applyID)
+		write.If = actions.Context("needs.ledger_compaction_plan.outputs." + planID + "_created == 'true'")
+		write.SetEnv("GH_TOKEN", actions.Literal(maintenanceToken))
+		for _, step := range []*actions.ActionStep{&read, &write} {
+			step.ContinueOnError = actions.Boolean(true)
+			step.SetBlockEnv("GH_AW_LEDGER_COMPACTION_CONFIG", config)
+			step.SetEnv("GH_AW_LEDGER_COMPACTION_TRIGGER", actions.Literal("${{ inputs.operation == '"+maintenanceCompactLedgerOperation+"' && 'requested' || 'scheduled' }}"))
+			step.SetEnv("GH_AW_LEDGER_COMPACTION_PLAN_FILE", actions.Literal(path.Join(maintenanceLedgerCompactionPlanDir, fmt.Sprintf("plan-%d.json", i))))
+		}
+		plan.add(read)
+		if i == len(ledgers)-1 {
+			apply.add(write, ledgerFailure("application", applyFailures))
+		} else {
+			apply.add(write)
+		}
 	}
-	var b strings.Builder
-	writeLedgerCompactionPlanJob(&b, opts, setupActionRef, jobs)
-	writeLedgerCompactionApplyJob(&b, opts, setupActionRef, jobs)
-	return b.String(), nil
+	anyCreated := strings.Join(created, " || ")
+	plan.outputs = append([]jobEntry{{"plan_created", "${{ " + anyCreated + " }}"}, {"plans_uploaded", "${{ steps.upload_plans.outcome == 'success' }}"}}, plan.outputs...)
+	upload := actions.ActionStep{Uses: s.pin("actions/upload-artifact")}
+	upload.Name, upload.ID, upload.If = "Upload ledger compaction plans", "upload_plans", actions.Context(anyCreated)
+	upload.SetWith("name", actions.Literal("ledger-compaction-plans"))
+	upload.SetWith("path", actions.Literal(maintenanceLedgerCompactionPlanDir))
+	upload.SetWith("retention-days", actions.Number(1))
+	upload.SetWith("if-no-files-found", actions.Literal("error"))
+	plan.add(upload, ledgerFailure("planning", planFailures))
+	return []maintenanceJob{plan, apply}, nil
 }
 
-type ledgerCompactionJobSpec struct {
-	ledger, stepID, env string
-}
-
-func writeLedgerCompactionPlanJob(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string, jobs []ledgerCompactionJobSpec) {
-	created := make([]string, 0, len(jobs))
-	for _, job := range jobs {
-		created = append(created, "steps."+job.stepID+".outputs.plan_created == 'true'")
-	}
-	failed := make([]string, 0, len(jobs))
-	for _, job := range jobs {
-		failed = append(failed, "steps."+job.stepID+".outcome == 'failure'")
-	}
-	b.WriteString(`
-  ledger_compaction_plan:
-    name: Plan ledger compaction
-    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnlyOrOperation(maintenanceCompactLedgerOperation)) + ` }}
-    runs-on: ` + opts.runsOnValue + `
-    # Planning treats ledger content as untrusted and must remain read-only.
-    permissions:
-      contents: read
-    outputs:
-      plan_created: ${{ ` + strings.Join(created, " || ") + ` }}
-      plans_uploaded: ${{ steps.upload_plans.outcome == 'success' }}
-`)
-	for _, job := range jobs {
-		b.WriteString("      " + job.stepID + "_created: ${{ steps." + job.stepID + ".outputs.plan_created }}\n")
-	}
-	b.WriteString(`    steps:
-`)
-	writeMaintenanceConditionalActionsCheckoutStep(b, opts)
-	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
-	for _, job := range jobs {
-		b.WriteString(`      - name: Plan ledger compaction (` + job.ledger + `, untrusted, read-only)
-        if: ${{ ` + conditions.RenderCondition(buildLedgerCompactionStepCondition(job.ledger)) + ` }}
-        continue-on-error: true
-        timeout-minutes: 15
-        id: ` + job.stepID + `
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          GH_TOKEN: ${{ github.token }}
-` + job.env + `        with:
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/ledger_compaction_plan.cjs');
-            await main();
-
-`)
-	}
-	b.WriteString(`      - name: Upload ledger compaction plans
-        if: ${{ ` + strings.Join(created, " || ") + ` }}
-        id: upload_plans
-        uses: ` + opts.actionPin("actions/upload-artifact") + `
-        with:
-          name: ledger-compaction-plans
-          path: ` + maintenanceLedgerCompactionPlanDir + `
-          retention-days: 1
-          if-no-files-found: error
-`)
-	b.WriteString(`      - name: Report ledger compaction planning failures
-        if: ${{ ` + strings.Join(failed, " || ") + ` }}
-        run: exit 1
-`)
-}
-
-func writeLedgerCompactionApplyJob(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef string, jobs []ledgerCompactionJobSpec) {
-	failed := make([]string, 0, len(jobs))
-	for _, job := range jobs {
-		applyStepID := "apply_" + strings.TrimPrefix(job.stepID, "plan_")
-		failed = append(failed, "steps."+applyStepID+".outcome == 'failure'")
-	}
-	b.WriteString(`
-  ledger_compaction_apply:
-    name: Apply ledger compaction
-    needs: ledger_compaction_plan
-    if: ${{ !cancelled() && needs.ledger_compaction_plan.outputs.plans_uploaded == 'true' && needs.ledger_compaction_plan.outputs.plan_created == 'true' }}
-    runs-on: ` + opts.runsOnValue + `
-    # Applying a validated plan commits updated ledger content.
-    permissions:
-      contents: write
-    steps:
-`)
-	writeMaintenanceConditionalActionsCheckoutStep(b, opts)
-	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
-	b.WriteString(`      - name: Download ledger compaction plans
-        uses: ` + opts.actionPin("actions/download-artifact") + `
-        with:
-          name: ledger-compaction-plans
-          path: ` + maintenanceLedgerCompactionPlanDir + `
-`)
-	for _, job := range jobs {
-		applyStepID := "apply_" + strings.TrimPrefix(job.stepID, "plan_")
-		b.WriteString(`
-      - name: Validate and apply ledger compaction (` + job.ledger + `, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.` + job.stepID + `_created == 'true' }}
-        id: ` + applyStepID + `
-        continue-on-error: true
-        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-` + job.env + `        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/ledger_compaction_apply.cjs');
-            await main();
-`)
-	}
-	b.WriteString(`      - name: Report ledger compaction application failures
-        if: ${{ ` + strings.Join(failed, " || ") + ` }}
-        run: exit 1
-`)
+func ledgerFailure(phase string, failures []string) actions.RunStep {
+	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Report ledger compaction " + phase + " failures", If: actions.Context(strings.Join(failures, " || "))}, Run: "exit 1"}
 }

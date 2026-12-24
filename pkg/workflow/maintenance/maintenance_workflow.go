@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
@@ -24,6 +25,23 @@ import (
 )
 
 var maintenanceLog = logger.New("workflow:maintenance_workflow")
+
+func installCLISteps(ctx context.Context, mode actionrefs.ActionMode, version, tag string, resolver actionpins.SHAResolver) []actions.Step {
+	if mode == actionrefs.ActionModeDev {
+		setup := actions.ActionStep{Uses: actionrefs.CachedPin("actions/setup-go", resolver)}
+		setup.Name = "Setup Go"
+		setup.SetWith("go-version-file", actions.Literal("go.mod"))
+		setup.SetWith("cache", actions.Boolean(true))
+		return []actions.Step{setup, actions.RunStep{StepOptions: actions.StepOptions{Name: "Build gh-aw"}, Run: "make build"}}
+	}
+	if tag == "" {
+		tag = version
+	}
+	install := actions.ActionStep{Uses: resolveActionRef(ctx, actionrefs.GitHubActionsOrgRepo+"/setup-cli", tag, resolver)}
+	install.Name = "Install gh-aw"
+	install.SetWith("version", actions.Literal(tag))
+	return []actions.Step{install}
+}
 
 // generateInstallCLISteps generates YAML steps to install or build the gh-aw CLI.
 // In dev mode: builds from source using Setup Go + Build gh-aw (./gh-aw binary available)
