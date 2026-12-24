@@ -280,7 +280,7 @@ func appendAWFInstallationSteps(steps installation, workflowData *EngineRun, inc
 		awfVersion = firewallConfig.Version
 	}
 
-	steps = steps.appendActions(appendCloudHypervisorSetupSteps(nil, workflowData)...)
+	steps = appendCloudHypervisorSetupSteps(steps, workflowData)
 
 	if awfInstall := generateAWFInstallationStepForWorkflow(awfVersion, workflowData); len(awfInstall) > 0 {
 		steps = append(steps, installStep{kind: installAWF, lines: awfInstall})
