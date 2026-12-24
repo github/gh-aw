@@ -505,7 +505,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(in.engineRegistry, data)
 		result.insert(yaml, "restore-base-folders", restoreBaseGitHubFoldersStep(folders, files, hasPRCheckout))
-		generateRestoreAmbientFoldersStep(yaml, data)
+		result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
 	}
 
 	// Restore inline sub-agents written during the activation job.

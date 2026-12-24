@@ -235,8 +235,8 @@ func (c *compilation) emitCustomSteps(result *agentResult, yaml *strings.Builder
 	}
 	if !customStepsContainCheckout {
 		layout.runtimeSteps = nil
-	} else if restore := restoreAmbientFoldersSteps(layout.data); len(restore) > 0 {
-		layout.postLast = append(layout.postLast, restore)
+	} else {
+		layout.postLast = restoreAmbientFoldersStep(ambientFolders(layout.data))
 	}
 	layout.proxy = hasDIFCProxyNeeded(layout.data, customSteps)
 	if layout.proxy {
@@ -273,7 +273,7 @@ func (c *compilation) generateActivationArtifactAndCommentMemorySteps(result *ag
 	yaml.WriteString("        with:\n")
 	fmt.Fprintf(yaml, "          name: %s\n", activationArtifactName) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("          path: /tmp/gh-aw\n")
-	generateRestoreAmbientFoldersStep(yaml, data)
+	result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
 	// Resolve staged instructions before their later workspace restore, and split prompts
 	// before comment-memory appends guidance only to the combined prompt.
 	if len(bindings) > 0 {
@@ -400,7 +400,7 @@ func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
 type customStepLayout struct {
 	data            *WorkflowData
 	runtimeSteps    installation
-	postLast        []GitHubActionStep
+	postLast        []actions.Step
 	arc, proxy      bool
 	filteredRuntime bool
 }
@@ -444,7 +444,7 @@ func (c *compilation) writeCustomSteps(result *agentResult, out *strings.Builder
 			c.emitRuntimeSetupSteps(result, out, layout.runtimeSteps, layout.arc)
 		}
 		if insertPost {
-			agentSteps(layout.postLast).writeTo(out)
+			result.addGenerated(out, layout.postLast)
 		}
 		start = i + 1
 	}

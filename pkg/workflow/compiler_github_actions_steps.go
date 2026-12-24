@@ -35,9 +35,8 @@ func generateGitHubScriptWithCredentialSource(scriptPath string, withCredentialS
 }
 
 func generateCommandFailureStatusScript() string {
-	return generateGitHubScriptSetup(false) +
-		"            const { postFailureStatusComment } = require('" + SetupActionDestination + "/add_workflow_run_comment.cjs');\n" +
-		"            await postFailureStatusComment();\n"
+	return workflowyaml.RunnerTempScript(workflowyaml.GitHubScriptSetupBody(false) +
+		"const { postFailureStatusComment } = require('" + SetupActionDestination + "/add_workflow_run_comment.cjs');\nawait postFailureStatusComment();\n")
 }
 
 func generateGitHubScriptSetup(withCredentialSource bool) string {
