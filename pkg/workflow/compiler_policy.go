@@ -266,7 +266,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		// Samples suppress detection, but dry-run must still reject authored detector steps.
-		if err := c.validateDryRunEffects(data); err != nil {
+		if err := validateDryRunEffects(c.settings.dryRun, data); err != nil {
 			return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 		}
 	}

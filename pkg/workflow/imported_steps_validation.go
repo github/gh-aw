@@ -25,6 +25,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -34,15 +35,6 @@ import (
 )
 
 var importedStepsValidationLog = logger.New("workflow:imported_steps_validation")
-
-// validateImportedStepsNoAgenticSecrets validates that engine steps don't use agentic engine secrets
-// This validation is now a no-op since custom engine support has been removed.
-// The function is kept for backwards compatibility but always returns nil.
-func (c *resolver) validateImportedStepsNoAgenticSecrets(engineConfig *EngineConfig, engineID string) error {
-	// Custom engine has been removed, so this validation no longer applies
-	importedStepsValidationLog.Print("Skipping validation: custom engine support removed")
-	return nil
-}
 
 // validateCheckoutPersistCredentials checks that actions/checkout steps in the agent job
 // include 'persist-credentials: false'. Without this setting, the git token is stored in
@@ -54,7 +46,7 @@ func (c *resolver) validateImportedStepsNoAgenticSecrets(engineConfig *EngineCon
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning.
 // Only applies to the agent job. Custom jobs under 'jobs:' are not checked.
-func (c *resolver) validateCheckoutPersistCredentials(strict bool, frontmatter map[string]any, importsResult *parser.ImportsResult) error {
+func validateCheckoutPersistCredentials(report *diagnostics.Reporter, strict bool, frontmatter map[string]any, importsResult *parser.ImportsResult) error {
 	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", strict)
 
 	var offendingStepNames []string
@@ -113,7 +105,7 @@ func (c *resolver) validateCheckoutPersistCredentials(strict bool, frontmatter m
 	}
 
 	// Non-strict mode: emit a warning
-	c.emitCountedWarning(console.FormatWarningMessage(msg))
+	report.Warning(console.FormatWarningMessage(msg))
 	return nil
 }
 

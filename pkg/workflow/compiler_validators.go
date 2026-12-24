@@ -33,7 +33,7 @@ func wrapConditionValidationError(err error) error {
 // validateExpressions checks expression safety and runtime-import file references
 // embedded in the workflow's markdown content. It is the first validator called in
 // validateWorkflowData and guards against unsafe GitHub Actions expressions.
-func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPath string) error {
+func validateExpressions(reads *workflowReadRecorder, report *diagnostics.Reporter, strict, effectiveStrict bool, workflowData *WorkflowData, markdownPath string) error {
 	// Both checks need the original values, before any dry-run filtering.
 	env := parseEnvYAMLSection(workflowData.Env.YAML)
 	if err := wrapConditionValidationError(conditions.ValidateTopLevelEnvExpressions(env)); err != nil {
@@ -45,7 +45,7 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	// In strict mode this returns an error that stops further validation.
 	// In non-strict mode it emits a warning and continues.
 	markdown := workflowData.Prompt.MarkdownContent + "\n" + workflowData.Prompt.PromptMarkdown
-	if err := validateSecretsSerializationExpressions(&c.settings.report, c.settings.effectiveStrictMode(), c.settings.workflowStrict(workflowData), workflowData); err != nil {
+	if err := validateSecretsSerializationExpressions(report, strict, effectiveStrict, workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -53,7 +53,7 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	// In non-strict mode, ${{ toJSON(secrets) }} occurrences were already warned about above;
 	// neutralize them so the allowlist does not re-surface them as errors.
 	markdownForAllowlist := removeXMLComments(markdown)
-	if !c.settings.workflowStrict(workflowData) {
+	if !effectiveStrict {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
 	if err := wrapConditionValidationError(conditions.ValidateExpressionSafety(markdownForAllowlist)); err != nil {
@@ -65,24 +65,24 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	if strings.Contains(runtimeImportValidationSeed, "{{#runtime-import") || strings.Contains(runtimeImportValidationSeed, "{{#import") {
 		workflowLog.Printf("Validating runtime-import files")
 		workspaceDir := resolveWorkspaceRoot(markdownPath)
-		subAgentWarnings, err := validateRuntimeImportFiles(&c.settings.workflowReads, runtimeImportValidationSeed, workspaceDir)
+		subAgentWarnings, err := validateRuntimeImportFiles(reads, runtimeImportValidationSeed, workspaceDir)
 		// Emit best-effort sub-agent frontmatter warnings through the normal warning path
 		// so they are counted and consistently formatted with all other warnings.
 		for _, w := range subAgentWarnings {
 			expressionValidationLog.Printf("%s", w)
-			c.settings.emitCountedWarning(console.FormatWarningMessageStderr(w))
+			report.Warning(console.FormatWarningMessageStderr(w))
 		}
 		if err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
-	if err := validatePromptSecretBindings(&workflowData.Prompt, promptExpressionImports(&c.settings.workflowReads, markdownPath, workflowData.Prompt), env); err != nil {
+	if err := validatePromptSecretBindings(&workflowData.Prompt, promptExpressionImports(reads, markdownPath, workflowData.Prompt), env); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	// Warn when the prompt explicitly references /tmp/ or /tmp/gh-aw/ directly instead
 	// of the recommended /tmp/gh-aw/agent/ subtree.
-	validatePromptTmpPaths(&c.settings.report, workflowData.Prompt.MarkdownContent, markdownPath)
+	validatePromptTmpPaths(report, workflowData.Prompt.MarkdownContent, markdownPath)
 
 	// Detect agent-job step outputs referenced in the prompt. The prompt is rendered
 	// in the activation job; agent-job steps run later and their outputs are not
@@ -377,7 +377,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating workflow_dispatch input requirements for command triggers", validateFn: func() error { return validateCommandWorkflowDispatchInputs(workflowData.Triggers) }},
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
 		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData.Tools) }},
-		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
+		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData.Tools) }},
 		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, workflowData) }},
 		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
 		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},

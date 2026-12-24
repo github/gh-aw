@@ -118,7 +118,7 @@ func TestValidateExpressions(t *testing.T) {
 				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
-			err := compiler.standaloneSteps().validateExpressions(workflowData, markdownPath)
+			err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData), workflowData, markdownPath)
 			if tt.shouldError {
 				require.Error(t, err, "Expected validateExpressions to return an error")
 				if tt.errorContains != "" {

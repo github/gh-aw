@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/model"
@@ -9,7 +10,7 @@ import (
 
 type DispatchWorkflowConfig = model.DispatchWorkflowConfig
 
-func (c *compilation) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
+func warnWorkflowRunDispatchToken(report *diagnostics.Reporter, data *WorkflowData, markdownPath string) {
 	outputs := data.SafeOutputs
 	if !data.Triggers.WorkflowRun || outputs == nil || !safeoutputs.IsSafeOutputHandlerEnabledAndUnstaged(outputs, "DispatchWorkflow") {
 		return
@@ -50,5 +51,5 @@ func (c *compilation) warnWorkflowRunDispatchToken(data *WorkflowData, markdownP
 	if conditionalFallback {
 		message += " Alternatively, set the GH_AW_GITHUB_TOKEN secret to a PAT with Actions: write."
 	}
-	c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
+	report.Warning(formatCompilerMessage(markdownPath, "warning", message))
 }

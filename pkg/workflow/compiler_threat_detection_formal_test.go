@@ -119,7 +119,7 @@ func TestFormal_CTR001_WritePermissionsRejected(t *testing.T) {
 		t.Run(string(scope), func(t *testing.T) {
 			perms := permissions.New()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
+			err := validateDangerousPermissions(perms)
 			require.Error(t, err)
 			require.ErrorContains(t, err, "write permissions")
 		})
@@ -156,12 +156,12 @@ func TestFormal_CTR001_ReadOnlyPermissionsAllowed(t *testing.T) {
 		}
 		perms.Set(scope, PermissionRead)
 	}
-	err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
+	err := validateDangerousPermissions(perms)
 	require.NoError(t, err)
 }
 
 func TestFormal_CTR001_EmptyPermissionsAllowed(t *testing.T) {
-	err := validateDangerousPermissions(&WorkflowData{Permissions: nil}, permissions.New())
+	err := validateDangerousPermissions(nil)
 	require.NoError(t, err)
 }
 

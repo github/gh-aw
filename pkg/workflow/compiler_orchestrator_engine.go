@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"slices"
 	"strings"
 
@@ -154,7 +155,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	networkSlice, sandboxSlice, err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
+	networkSlice, sandboxSlice, err := runPostEngineValidations(&c.report, result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -640,7 +641,8 @@ func (c engineResolution) resolveEngineRuntimeConfig(engineSetting string, engin
 	return agenticEngine, nil
 }
 
-func (c *resolver) runPostEngineValidations(
+func runPostEngineValidations(
+	report *diagnostics.Reporter,
 	frontmatter map[string]any,
 	engineSetting string,
 	engineConfig *EngineConfig,
@@ -689,17 +691,12 @@ func (c *resolver) runPostEngineValidations(
 		return networkSlice, sandboxSlice, err
 	}
 	sandboxSlice = resolvedSandbox
-	if err := checkNetworkSupport(&c.report, strict, agenticEngine, &networkSlice); err != nil {
+	if err := checkNetworkSupport(report, strict, agenticEngine, &networkSlice); err != nil {
 		orchestratorEngineLog.Printf("Network support check failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}
-	orchestratorEngineLog.Printf("Validating imported steps for agentic secrets (strict=%v)", strict)
-	if err := c.validateImportedStepsNoAgenticSecrets(engineConfig, engineSetting); err != nil {
-		orchestratorEngineLog.Printf("Imported steps validation failed: %v", err)
-		return networkSlice, sandboxSlice, err
-	}
 	orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", strict)
-	if err := c.validateCheckoutPersistCredentials(strict, frontmatter, importsResult); err != nil {
+	if err := validateCheckoutPersistCredentials(report, strict, frontmatter, importsResult); err != nil {
 		orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}

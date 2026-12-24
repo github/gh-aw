@@ -79,7 +79,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 
 	// Validate dangerous permissions
 	workflowLog.Printf("Validating dangerous permissions")
-	if err := validateDangerousPermissions(workflowData, workflowPermissions); err != nil {
+	if err := validateDangerousPermissions(workflowData.Permissions); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -106,7 +106,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	if err := validateWorkflowRunBranches(&c.settings.report, c.settings.effectiveStrictMode(), c.settings.verbose, workflowData.Triggers.YAML, markdownPath); err != nil {
 		return nil, err
 	}
-	c.warnWorkflowRunDispatchToken(workflowData, markdownPath)
+	warnWorkflowRunDispatchToken(&c.settings.report, workflowData, markdownPath)
 
 	// Validate pull_request_target trigger security
 	workflowLog.Printf("Validating pull_request_target trigger security")

@@ -108,7 +108,7 @@ func TestFormalSG02_AgentJobHasNoWritePermissions(t *testing.T) {
 		t.Run(string(scope), func(t *testing.T) {
 			perms := permissions.New()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
+			err := validateDangerousPermissions(perms)
 			require.Error(t, err,
 				"SG-02: agent job scope %s:write must be rejected by validateDangerousPermissions", scope)
 			require.ErrorContains(t, err, "write permissions",
@@ -170,7 +170,7 @@ func TestFormalSG03_NetworkAllowlistEnforcement(t *testing.T) {
 func TestFormalSG04_LeastPrivilegeBasePermissions(t *testing.T) {
 	// Default (empty) permissions must not contain any write grants.
 	perms := permissions.New()
-	err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
+	err := validateDangerousPermissions(perms)
 	require.NoError(t, err,
 		"SG-04: default empty permissions must contain no write grants (least-privilege baseline)")
 
@@ -182,7 +182,7 @@ func TestFormalSG04_LeastPrivilegeBasePermissions(t *testing.T) {
 		}
 		readAll.Set(scope, PermissionRead)
 	}
-	err = validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, readAll)
+	err = validateDangerousPermissions(readAll)
 	require.NoError(t, err,
 		"SG-04: an all-read permission set must be accepted for the agent job")
 }
@@ -411,7 +411,7 @@ Basic conformance: verify output isolation (safe_outputs job).
 	// Control 3: Permission management — write grants rejected.
 	perms := permissions.New()
 	perms.Set(PermissionContents, PermissionWrite)
-	err = validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
+	err = validateDangerousPermissions(perms)
 	require.Error(t, err,
 		"BasicConformance[3]: permission management control must reject write grants")
 
@@ -733,7 +733,6 @@ T-RS-005 runtime token validation.
 //
 // T-RS-006: Verify AWF network enforcement.
 func TestFormalRS006_AWFNetworkPolicyValidation(t *testing.T) {
-	compiler := NewCompiler()
 	err := validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
 	require.Error(t, err, "T-RS-006: wildcard network access must be rejected by strict network enforcement")
 	require.ErrorContains(t, err, "wildcard",
@@ -744,7 +743,6 @@ func TestFormalRS006_AWFNetworkPolicyValidation(t *testing.T) {
 //
 // T-RS-007: Verify MCP network enforcement.
 func TestFormalRS007_MCPNetworkPolicyValidation(t *testing.T) {
-	compiler := NewCompiler()
 	frontmatter := map[string]any{
 		"mcp-servers": map[string]any{
 			"custom": map[string]any{

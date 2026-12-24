@@ -457,7 +457,7 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 				WorkQueue: workQueueObserverSlice(),
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd))
+		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd.Tools))
 	})
 
 	t.Run("unknown server ID rejected", func(t *testing.T) {
@@ -466,7 +466,7 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "work-queue", "undeclared-server"}},
 			},
 		}
-		err := validatePrivateToPublicFlowsServerIDs(wd)
+		err := validatePrivateToPublicFlowsServerIDs(wd.Tools)
 		require.Error(t, err, "undeclared server ID should be rejected")
 		require.ErrorContains(t, err, "undeclared-server")
 		require.ErrorContains(t, err, "work-queue")
@@ -478,12 +478,12 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "allow"},
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd),
+		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd.Tools),
 			"string allow form should not trigger server ID validation")
 	})
 
 	t.Run("nil parsed tools returns nil", func(t *testing.T) {
-		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(&WorkflowData{}))
+		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(nil))
 	})
 }
 
