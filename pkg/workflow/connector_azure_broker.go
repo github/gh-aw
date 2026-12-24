@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -39,41 +38,31 @@ func connectorAzurePrivateDirEnv(index int) string {
 
 // Each broker handles one fixed credential. Only its directory (never an
 // assertion, token or OIDC request pair) crosses the runner/adapter boundary.
-func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase string, routes connectorRoutes) []string {
-	brokers := routes[phase].brokers
-	if len(brokers) == 0 {
-		return nil
-	}
-	var steps []string
+func (routes connectorRoutes) connectorAzureBrokerStartSteps(configs map[string]*WorkflowConnector, engine *EngineConfig, phase, timeout string) []actions.Step {
+	var steps []actions.Step
 	var peers []string
-	readers, writers, agentIdentity := routes.connectorAzureTierIdentities(data)
+	readers, writers, agentIdentity := routes.connectorAzureTierIdentities(configs, engine)
 	if agentIdentity {
 		peers = writers
 		if phase == "safe-output" {
 			peers = readers
 		}
 	}
-	for _, route := range brokers {
+	for _, route := range routes[phase].brokers {
 		alias, name, secret := route.alias, route.name, route.secret
-		timeout := resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data))
-		if phase == "safe-output" {
-			timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
-			if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
-				timeout = override
-			}
-		}
-		azure := data.Connectors.Resolved[alias].AzureOIDC[name]
-		steps = append(steps, fmt.Sprintf("      - name: Start connector Azure OIDC broker %s/%s\n", alias, name),
-			"        id: "+connectorAppStepID(secret)+"\n", route.condition, "        env:\n",
-			formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_TIMEOUT_MINUTES", timeout),
-			formatYAMLEnv("          ", "GH_AW_AZURE_TENANT_ID", azure.TenantID),
-			formatYAMLEnv("          ", "GH_AW_AZURE_CLIENT_ID", azure.ClientID),
-			formatYAMLEnv("          ", "GH_AW_AZURE_SCOPE", azure.Scope))
+		azure := configs[alias].AzureOIDC[name]
+		var step actions.RunStep
+		step.Name = fmt.Sprintf("Start connector Azure OIDC broker %s/%s", alias, name)
+		step.ID = actions.StepID(connectorAppStepID(secret))
+		step.SetEnv("GH_AW_CONNECTOR_BROKER_TIMEOUT_MINUTES", actions.Literal(timeout))
+		step.SetEnv("GH_AW_AZURE_TENANT_ID", actions.Literal(azure.TenantID))
+		step.SetEnv("GH_AW_AZURE_CLIENT_ID", actions.Literal(azure.ClientID))
+		step.SetEnv("GH_AW_AZURE_SCOPE", actions.Literal(azure.Scope))
 		if azure.Cloud != "" {
-			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_CLOUD", azure.Cloud))
+			step.SetEnv("GH_AW_AZURE_CLOUD", actions.Literal(azure.Cloud))
 		}
 		if azure.Audience != "" {
-			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AUDIENCE", azure.Audience))
+			step.SetEnv("GH_AW_AZURE_AUDIENCE", actions.Literal(azure.Audience))
 		}
 		// Step-level values for both settings on every route, so a plain route
 		// never inherits an Agent ID from workflow, job or runner environment.
@@ -83,17 +72,16 @@ func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase s
 			// closed instead of falling back to the blueprint client.
 			agentRequired = "true"
 		}
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID", azure.AgentID),
-			formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID_REQUIRED", agentRequired))
+		step.SetEnv("GH_AW_AZURE_AGENT_ID", actions.Literal(azure.AgentID))
+		step.SetEnv("GH_AW_AZURE_AGENT_ID_REQUIRED", actions.Literal(agentRequired))
 		if len(peers) > 0 {
 			// The compiler only compares expressions; the broker compares the
 			// resolved values so two vars holding the same ID still fail closed.
-			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_PEER_IDS", strings.Join(peers, ",")))
+			step.SetEnv("GH_AW_AZURE_PEER_IDS", actions.Literal(strings.Join(peers, ",")))
 		}
-		if route.condition != "" {
-			steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", route.staged))
-		}
-		steps = append(steps, "        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" start\n")
+		route.applyStaging(&step.StepOptions)
+		step.Run = `node "$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs" start`
+		steps = append(steps, step)
 	}
 	return steps
 }
@@ -159,7 +147,7 @@ func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
 				if azure := config.AzureRoute(secret); azure != nil {
-					if _, _, live := c.connectorCredentialMintCondition(data, config, secret, "safe-output"); !live {
+					if _, live := c.connectorCredentialMintCondition(data.SafeOutputs.Staged, config, secret); !live {
 						continue
 					}
 					addAzureIdentities(writers, azure)
@@ -188,7 +176,7 @@ func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {
 
 // connectorAzureTierIdentities returns the raw reader and writer Azure identity
 // values (client and agent IDs) and whether any connector uses Entra Agent ID.
-func (routes connectorRoutes) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
+func (routes connectorRoutes) connectorAzureTierIdentities(configs map[string]*WorkflowConnector, engine *EngineConfig) (readers, writers []string, agentIdentity bool) {
 	readerSet, writerSet := map[string]string{}, map[string]string{}
 	add := func(set map[string]string, id string) {
 		// Only UUIDs or vars references; never forward other expressions (e.g. secrets) to another job.
@@ -203,21 +191,21 @@ func (routes connectorRoutes) connectorAzureTierIdentities(data *WorkflowData) (
 			agentIdentity = true
 		}
 	}
-	if data.Engine != nil && data.Engine.Auth != nil {
-		if auth := data.Engine.Auth; auth.Type == "github-oidc" && auth.Provider == "azure" {
+	if engine != nil && engine.Auth != nil {
+		if auth := engine.Auth; auth.Type == "github-oidc" && auth.Provider == "azure" {
 			add(readerSet, auth.AzureClientID)
 		}
 	}
-	for _, config := range data.Connectors.Resolved {
+	for _, config := range configs {
 		if config.Inference != nil && config.Inference.Auth != nil {
 			add(readerSet, config.Inference.Auth.AzureClientID)
 		}
 	}
 	for _, route := range routes["agent"].brokers {
-		addRoute(readerSet, data.Connectors.Resolved[route.alias].AzureOIDC[route.name])
+		addRoute(readerSet, configs[route.alias].AzureOIDC[route.name])
 	}
 	for _, route := range routes["safe-output"].brokers {
-		addRoute(writerSet, data.Connectors.Resolved[route.alias].AzureOIDC[route.name])
+		addRoute(writerSet, configs[route.alias].AzureOIDC[route.name])
 	}
 	for _, key := range sliceutil.SortedKeys(readerSet) {
 		readers = append(readers, readerSet[key])

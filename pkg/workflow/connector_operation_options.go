@@ -193,18 +193,15 @@ func connectorStagedValue(value any) *TemplatableBool {
 	return &staged
 }
 
-func (c *operation) connectorCredentialMintCondition(data *WorkflowData, config *WorkflowConnector, secret, phase string) (string, string, bool) {
-	if phase != "safe-output" {
-		return "", "", true
-	}
-	live, enabled, err := connectorCredentialLiveCondition(config, secret, data.SafeOutputs.Staged, c.dryRun || c.trialMode || c.forceStaged)
+func (c *operation) connectorCredentialMintCondition(global *TemplatableBool, config *WorkflowConnector, secret string) (string, bool) {
+	live, enabled, err := connectorCredentialLiveCondition(config, secret, global, c.dryRun || c.trialMode || c.forceStaged)
 	if err != nil || !enabled {
 		// Expansion has already validated this same frozen snapshot; fail closed
 		// if it nevertheless cannot be read while generating mint steps.
-		return "", "", false
+		return "", false
 	}
 	if live == "" {
-		return "", "", true
+		return "", true
 	}
-	return "        if: ${{ env.GH_AW_CONNECTOR_STAGED != 'true' }}\n", "${{ !(" + live + ") }}", true
+	return "${{ !(" + live + ") }}", true
 }

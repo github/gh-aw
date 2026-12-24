@@ -86,7 +86,15 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	compilerYamlLog.Printf("Generating cache steps for workflow")
 	c.generateCacheSteps(c.settings.sink(), yaml, data, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode)
 
-	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(result, yaml, data, in.routes)
+	if err := validateConnectorContextInputs(data.Connectors.Resolved); err != nil {
+		return effectiveCustomSteps, customStepsContainCheckout, driveAccess, err
+	}
+	timeout := ""
+	if len(in.routes["agent"].brokers) > 0 {
+		timeout = resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data))
+	}
+	result.addGenerated(yaml, c.connectorSteps(data.Connectors.Resolved, data.Engine, "agent", in.routes, timeout))
+	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, nil
 }
 
 func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps stepList, checkouts agentCheckouts) (customStepLayout, stepList, bool, error) {

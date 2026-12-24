@@ -219,9 +219,8 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 						assert.Contains(t, data.SafeOutputs.Env[prefix+firstSecret], "inputs.global_stage")
 					}
 					builder := c.standaloneSteps()
-					routes := builder.bindConnectorRoutes(data)
-					steps := workflowyaml.SharedSteps(builder.connectorGitHubAppSteps(data, "safe-output", routes)...)
-					steps += strings.Join(builder.connectorIdentitySteps(data, "safe-output", routes), "")
+					routes := builder.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
+					steps := workflowyaml.SharedSteps(builder.connectorSteps(data.Connectors.Resolved, data.Engine, "safe-output", routes, "")...)
 					if route == "secret" {
 						assert.Empty(t, steps)
 						return
@@ -276,7 +275,7 @@ Review.
 	require.NoError(t, err)
 	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	assert.Empty(t, data.SafeOutputs.Env)
-	assert.Empty(t, c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output", c.standaloneSteps().bindConnectorRoutes(data)))
+	assert.Empty(t, c.standaloneSteps().bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)["safe-output"].apps)
 	assert.Equal(t, 3, data.SafeOutputs.Scripts["tracker-add-comment"].Max)
 	assert.Equal(t, 1, data.SafeOutputs.Scripts["tracker-update-issue"].Max)
 }
@@ -360,7 +359,7 @@ Review.
 			live, enabled, err := connectorCredentialLiveCondition(config, secrets["add-comment"][0], data.SafeOutputs.Staged, false)
 			require.NoError(t, err)
 			require.True(t, enabled)
-			_, staged, enabled := c.connectorCredentialMintCondition(data, config, secrets["add-comment"][0], "safe-output")
+			staged, enabled := c.connectorCredentialMintCondition(data.SafeOutputs.Staged, config, secrets["add-comment"][0])
 			require.True(t, enabled)
 			driverConfig, err := json.Marshal(map[string]any{
 				"live": live, "staged": conditions.StripExpressionWrapper(staged), "shared": shared,

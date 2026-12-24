@@ -12,10 +12,8 @@ import (
 // Unlike late-bound jobsteps.Slot entries, these slots must be written into the
 // agent fragment in order: redaction scans the preceding YAML before upload.
 type agentStepSlots struct {
-	afterEngineInstall agentSteps
-	afterPlugins       agentSteps
-	beforeMCPSetup     agentSteps
-	afterAgent         agentSteps
+	beforeMCPSetup agentSteps
+	afterAgent     agentSteps
 }
 
 type executionStepPair struct {

@@ -114,7 +114,16 @@ func connectorSecretExpression(config *WorkflowConnector, secret string) string 
 
 type connectorRoute struct {
 	alias, name, secret string
-	condition, staged   string
+	staged              string
+}
+
+const connectorLiveCondition = "env.GH_AW_CONNECTOR_STAGED != 'true'"
+
+func (route connectorRoute) applyStaging(step *actions.StepOptions) {
+	if route.staged != "" {
+		step.If = actions.Context(connectorLiveCondition)
+		step.SetEnv("GH_AW_CONNECTOR_STAGED", actions.Literal(route.staged))
+	}
 }
 
 type connectorJobRoutes struct {
@@ -123,14 +132,14 @@ type connectorJobRoutes struct {
 
 type connectorRoutes map[string]connectorJobRoutes
 
-func (c *compilation) bindConnectorRoutes(data *WorkflowData) connectorRoutes {
-	return connectorRoutes{"agent": c.selectConnectorRoutes(data, "agent"), "safe-output": c.selectConnectorRoutes(data, "safe-output")}
+func (c *compilation) bindConnectorRoutes(configs map[string]*WorkflowConnector, outputs *SafeOutputsConfig) connectorRoutes {
+	return connectorRoutes{"agent": c.selectConnectorRoutes(configs, nil, "agent"), "safe-output": c.selectConnectorRoutes(configs, outputs, "safe-output")}
 }
 
-func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) connectorJobRoutes {
+func (c *compilation) selectConnectorRoutes(configs map[string]*WorkflowConnector, outputs *SafeOutputsConfig, phase string) connectorJobRoutes {
 	var routes connectorJobRoutes
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
+	for _, alias := range sliceutil.SortedKeys(configs) {
+		config := configs[alias]
 		plan := config.Agent
 		if phase == "safe-output" {
 			plan = config.SafeOutputs
@@ -144,10 +153,18 @@ func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) co
 			if !slices.Contains(secrets, secret) {
 				return
 			}
-			condition, staged, enabled := c.settings.connectorCredentialMintCondition(data, config, secret, phase)
-			if enabled {
-				*target = append(*target, connectorRoute{alias, name, secret, condition, staged})
+			route := connectorRoute{alias: alias, name: name, secret: secret}
+			if phase == "safe-output" {
+				if outputs == nil {
+					return
+				}
+				staged, enabled := c.settings.connectorCredentialMintCondition(outputs.Staged, config, secret)
+				if !enabled {
+					return
+				}
+				route.staged = staged
 			}
+			*target = append(*target, route)
 		}
 		for _, name := range sliceutil.SortedKeys(config.GitHubApps) {
 			if config.GitHubApps[name].Phase == phase {
@@ -166,29 +183,30 @@ func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) co
 	return routes
 }
 
-func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string, selected connectorRoutes) []actions.Step {
+func (c *compilation) connectorSteps(configs map[string]*WorkflowConnector, engine *EngineConfig, phase string, selected connectorRoutes, timeout string) []actions.Step {
 	routes := selected[phase]
 	var steps []actions.Step
 	for _, route := range routes.apps {
-		app := data.Connectors.Resolved[route.alias].GitHubApps[route.name]
+		app := configs[route.alias].GitHubApps[route.name]
 		opts := apptoken.Options{
 			Name: fmt.Sprintf("Mint connector GitHub App token %s/%s", route.alias, route.name),
 			ID:   connectorAppStepID(route.secret),
 		}
-		if route.condition != "" {
-			opts.Conditions = []string{"env.GH_AW_CONNECTOR_STAGED != 'true'"}
+		if route.staged != "" {
+			opts.Conditions = []string{connectorLiveCondition}
 		}
 		owner, mint := apptoken.BuildMint(&app.GitHubAppConfig, &Permissions{}, opts, c.federatedAppTokenPin)
-		if route.condition != "" {
+		if route.staged != "" {
 			mint.SetEnv("GH_AW_CONNECTOR_STAGED", actions.Literal(route.staged))
 		}
 		steps = append(steps, owner...)
 		steps = append(steps, mint)
 	}
+	if len(routes.oidc) > 0 {
+		steps = append(steps, connectorOIDCSteps(configs, routes.oidc, c.getActionPin("actions/github-script"))...)
+	}
+	if len(routes.brokers) > 0 {
+		steps = append(steps, selected.connectorAzureBrokerStartSteps(configs, engine, phase, timeout)...)
+	}
 	return steps
-}
-
-func (c *compilation) connectorIdentitySteps(data *WorkflowData, phase string, selected connectorRoutes) []string {
-	steps := c.connectorOIDCSteps(data, selected[phase].oidc)
-	return append(steps, c.connectorAzureBrokerStartSteps(data, phase, selected)...)
 }

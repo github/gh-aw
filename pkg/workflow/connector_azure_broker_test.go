@@ -74,19 +74,20 @@ func TestConnectorAzureBrokerPhaseIsolation(t *testing.T) {
 			data, err := c.ParseWorkflowString(awConnectorHeader+connectorAzureSource(t)+tc.selection+"---\nReview.\n", root+"/proof.md")
 			require.NoError(t, err)
 			build := c.standaloneSteps()
-			readers := build.selectConnectorRoutes(data, "agent").brokers
-			writers := build.selectConnectorRoutes(data, "safe-output").brokers
+			routes := build.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
+			readers := routes["agent"].brokers
+			writers := routes["safe-output"].brokers
 			require.Equal(t, tc.reader, len(readers) > 0)
 			require.Equal(t, tc.writer, len(writers) > 0)
 			if tc.reader {
 				require.Len(t, readers, 1)
 				require.Equal(t, "reader", readers[0].name)
-				require.Empty(t, readers[0].condition)
+				require.Empty(t, readers[0].staged)
 			}
 			if tc.writer {
 				require.Len(t, writers, 1)
 				require.Equal(t, "writer", writers[0].name)
-				require.Equal(t, tc.name == "conditional", writers[0].condition != "")
+				require.Equal(t, tc.name == "conditional", writers[0].staged != "")
 			}
 			output, err := c.CompileToYAML(data, root+"/proof.md")
 			require.NoError(t, err)

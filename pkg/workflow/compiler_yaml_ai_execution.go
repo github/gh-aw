@@ -463,10 +463,10 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		agentSteps(getEnginePluginInstallationStepsWithPins(engine, data, pins)).writeTo(yaml)
 	}
 	// A custom engine command skips the engine's own Node.js setup.
-	buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
+	result.addGenerated(yaml, buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
 		cooldownEnabled: resolveRuntimeCooldown(data, "node"),
-	}).afterPlugins.writeTo(yaml)
+	}))
 
 	// GH_AW_SAFE_OUTPUTS is now set at job level, no setup step needed
 
