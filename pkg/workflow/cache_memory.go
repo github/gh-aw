@@ -10,7 +10,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -365,7 +364,7 @@ fi
 }
 
 func buildUpdateCacheMemoryJob(steps []actions.Step, setup stateJobSetup, runsOn, workflowID string, writeOnly bool) *Job {
-	slots := append(setup.stepSlots, jobsteps.Slot{Before: len(setup.steps), Steps: steps})
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
 	agentSucceeded := BuildEquals(
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),
 		BuildStringLiteral("success"),
@@ -401,9 +400,8 @@ func buildUpdateCacheMemoryJob(steps []actions.Step, setup stateJobSetup, runsOn
 		Permissions: perms,
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Env:         jobEnv,
-		steps:       jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: slots}),
-		setup:       setup.requirements,
 	}
+	job.addSetup(setup.setupResult)
 	if writeOnly {
 		// Only this detection-gated publisher may save; it never restores caches.
 		job.CacheMode = "write-only"

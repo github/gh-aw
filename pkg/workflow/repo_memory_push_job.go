@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strconv"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
@@ -97,7 +96,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 	// compare-and-swap on the expected head OID, and a rejected push re-reads the remote
 	// head, rebases with a JSONL merge=union policy and retries with exponential backoff.
 
-	return &Job{
+	job := &Job{
 		appTokens:      tokens,
 		Name:           pushRepoMemoryJobName,
 		DisplayName:    "",
@@ -107,10 +106,12 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs.References, steps)}),
-		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}
+	setup.steps = steps
+	setup.stepSlots = setup.finish(refs.References, steps)
+	job.addSetup(setup.setupResult)
+	return job
 }
 
 type stateJobSetup struct {
