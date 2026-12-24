@@ -1,13 +1,13 @@
 package workflow
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/goccy/go-yaml"
 )
 
 var jobTimeoutsLog = logger.New("workflow:job_timeouts")

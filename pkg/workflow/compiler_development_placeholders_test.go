@@ -172,13 +172,14 @@ Analyze the repository.
 
 func TestDryRunPlaceholderStaticRunner(t *testing.T) {
 	for _, test := range []struct {
-		name, runner, workflowRunner, slimRunner, safeRunner, want string
+		name                                                 string
+		runner, workflowRunner, slimRunner, safeRunner, want any
 	}{
-		{"static", "runs-on: [self-hosted, linux]", "", "", "", "runs-on: [self-hosted, linux]"},
-		{"matrix", "runs-on: ${{ matrix.runner }}", "runs-on: [self-hosted, linux]", "", "", "runs-on: [self-hosted, linux]"},
-		{"slim", "runs-on: [self-hosted, '${{ matrix.os }}']", "", "runs-on: self-hosted", "", "runs-on: self-hosted"},
-		{"safe-output", "", "", "", "runs-on:\n  group: custom-pool", "runs-on:\n      group: custom-pool"},
-		{"default", "runs-on: ${{ matrix.runner }}", "", "", "", "runs-on: ubuntu-slim"},
+		{"static", []any{"self-hosted", "linux"}, "", "", "", []any{"self-hosted", "linux"}},
+		{"matrix", "${{ matrix.runner }}", []any{"self-hosted", "linux"}, "", "", []any{"self-hosted", "linux"}},
+		{"slim", []any{"self-hosted", "${{ matrix.os }}"}, "", "self-hosted", "", "self-hosted"},
+		{"safe-output", "", "", "", map[string]any{"group": "custom-pool"}, map[string]any{"group": "custom-pool"}},
+		{"default", "${{ matrix.runner }}", "", "", "", "ubuntu-slim"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
@@ -216,7 +217,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 					Workflows: []string{"worker"},
 				}},
 			}
-			custom := &Job{Name: "prepare", RunsOn: "${{ matrix.runner }}", Strategy: "strategy:\n  matrix:\n    runner: [self-hosted]"}
+			custom := &Job{Name: "prepare", RunsOn: "${{ matrix.runner }}", Strategy: map[string]any{"matrix": map[string]any{"runner": []any{"self-hosted"}}}}
 			require.NoError(t, c.jobManager.AddJob(custom))
 			managed, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", "")
 			require.NoError(t, err)
@@ -232,8 +233,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 				assert.Empty(t, job.Secrets)
 				assert.False(t, job.SecretsInherit)
 				assert.Equal(t, []string{"safe_outputs"}, managed.Needs)
-				var runner map[string]any
-				require.NoError(t, yaml.Unmarshal([]byte(job.RunsOn), &runner))
+				runner := map[string]any{"runs-on": job.RunsOn}
 				require.NoError(t, validateSelfHostedRunners(map[string]any{
 					"jobs": map[string]any{name: runner},
 				}))

@@ -2,7 +2,11 @@
 
 package engineconfig
 
-import "testing"
+import (
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
+	"github.com/stretchr/testify/assert"
+	"testing"
+)
 
 func TestEngineArgsFieldExtraction(t *testing.T) {
 	t.Run("Engine args field extraction with []any", func(t *testing.T) {
@@ -590,7 +594,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 	tests := []struct {
 		name                string
 		frontmatter         map[string]any
-		expectedConcurrency string
+		expectedConcurrency engine.JobConcurrency
 		description         string
 	}{
 		{
@@ -601,7 +605,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 					"concurrency": "custom-group-${{ github.ref }}",
 				},
 			},
-			expectedConcurrency: "concurrency:\n  group: \"custom-group-${{ github.ref }}\"",
+			expectedConcurrency: engine.JobConcurrency{Group: "custom-group-${{ github.ref }}"},
 			description:         "String concurrency should be converted to proper YAML format",
 		},
 		{
@@ -614,7 +618,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 					},
 				},
 			},
-			expectedConcurrency: "concurrency:\n  group: \"custom-group\"",
+			expectedConcurrency: engine.JobConcurrency{Group: "custom-group"},
 			description:         "Object with group only should generate proper YAML",
 		},
 		{
@@ -628,7 +632,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 					},
 				},
 			},
-			expectedConcurrency: "concurrency:\n  group: \"custom-group\"\n  cancel-in-progress: true",
+			expectedConcurrency: engine.JobConcurrency{Group: "custom-group", Cancel: new(true)},
 			description:         "Object with cancel-in-progress should include it in YAML",
 		},
 		{
@@ -642,7 +646,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 					},
 				},
 			},
-			expectedConcurrency: "concurrency:\n  group: \"custom-group\"",
+			expectedConcurrency: engine.JobConcurrency{Group: "custom-group"},
 			description:         "Object with cancel-in-progress false should not include it",
 		},
 		{
@@ -656,7 +660,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 					},
 				},
 			},
-			expectedConcurrency: "concurrency:\n  group: \"custom-group\"\n  queue: max",
+			expectedConcurrency: engine.JobConcurrency{Group: "custom-group", Queue: "max"},
 			description:         "Object with queue should include queue setting in YAML",
 		},
 		{
@@ -671,7 +675,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 					},
 				},
 			},
-			expectedConcurrency: "concurrency:\n  group: \"custom-group\"\n  cancel-in-progress: true\n  queue: single",
+			expectedConcurrency: engine.JobConcurrency{Group: "custom-group", Cancel: new(true), Queue: "single"},
 			description:         "Object with cancel-in-progress and queue should include both",
 		},
 		{
@@ -681,7 +685,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 					"id": "claude",
 				},
 			},
-			expectedConcurrency: "",
+			expectedConcurrency: engine.JobConcurrency{},
 			description:         "Missing concurrency field should return empty string",
 		},
 	}
@@ -694,10 +698,7 @@ func TestExtractEngineConcurrencyField(t *testing.T) {
 				t.Fatalf("Expected config to be non-nil")
 			}
 
-			if config.Concurrency != tt.expectedConcurrency {
-				t.Errorf("Read() failed for %s\nExpected:\n%s\nGot:\n%s",
-					tt.description, tt.expectedConcurrency, config.Concurrency)
-			}
+			assert.Equal(t, tt.expectedConcurrency, config.Concurrency, tt.description)
 		})
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/goccy/go-yaml"
 )
 
 // Authored host code cannot be made read-only by staging safe outputs.

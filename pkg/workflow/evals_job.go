@@ -140,7 +140,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	return buildPushEvalsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), artifactPrefixExprForDownstreamJob(data), evalsBranchName(data.WorkflowID), c.adaptiveRoutingActive(data)), nil
 }
 
-func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, prefix, branch string, adaptive bool) *Job {
+func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn any, prefix, branch string, adaptive bool) *Job {
 	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
 	setup.slots = append(setup.slots, generatedAt(0, mergedArtifactDownload("Download evals artifact", evalsArtifactName, evalsStateDir, refs.StrictPin("actions/download-artifact"))))
 	setup.slots = append(setup.slots, generatedAt(0, buildPushEvalsStateScript(refs, branch)))

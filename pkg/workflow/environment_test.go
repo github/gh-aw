@@ -111,11 +111,11 @@ This is a test.`,
 
 			// Check if environment is correctly extracted
 			if tt.expected == "" {
-				if workflowData.Environment != "" {
+				if workflowData.Environment != nil {
 					t.Errorf("Expected no environment, but got: %s", workflowData.Environment)
 				}
 			} else {
-				if !strings.Contains(workflowData.Environment, strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
+				if !strings.Contains(renderedSetting(t, "environment", workflowData.Environment), strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
 					t.Errorf("Expected environment to contain '%s', but got: %s", tt.expected, workflowData.Environment)
 				}
 			}

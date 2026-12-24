@@ -26,7 +26,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/goccy/go-yaml"
 )
 
 var modelRoutingDefaultLog = logger.New("workflow:model_routing_default")

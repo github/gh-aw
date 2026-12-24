@@ -508,7 +508,7 @@ func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testin
 		if got := GenerateConcurrencyConfig(worker, false); got != expected {
 			t.Errorf("GenerateConcurrencyConfig() = %q, want %q for triggers %q", got, expected, on)
 		}
-		if got := GenerateJobConcurrencyConfig(worker); got != "" {
+		if got := GenerateJobConcurrencyConfig(worker); got != nil {
 			t.Errorf("GenerateJobConcurrencyConfig() = %q, want no default for triggers %q", got, on)
 		}
 	}
@@ -517,7 +517,7 @@ func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testin
 	if got := GenerateConcurrencyConfig(worker, false); got != worker.Concurrency {
 		t.Fatalf("GenerateConcurrencyConfig() = %q, want explicit config %q", got, worker.Concurrency)
 	}
-	worker.Engine.Concurrency = "concurrency:\n  group: custom-agent"
+	worker.Engine.Concurrency = JobConcurrency{Group: "custom-agent"}
 	if got := GenerateJobConcurrencyConfig(worker); got != worker.Engine.Concurrency {
 		t.Fatalf("GenerateJobConcurrencyConfig() = %q, want explicit config %q", got, worker.Engine.Concurrency)
 	}
@@ -571,9 +571,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Custom concurrency string (simple group)",
 			workflowData: &WorkflowData{
 				Engine: &EngineConfig{
-					ID: "claude",
-					Concurrency: `concurrency:
-  group: "custom-group-${{ github.ref }}"`,
+					ID:          "claude",
+					Concurrency: JobConcurrency{Group: "custom-group-${{ github.ref }}"},
 				},
 			},
 			expected: `concurrency:
@@ -584,10 +583,8 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			name: "Custom concurrency with cancel-in-progress",
 			workflowData: &WorkflowData{
 				Engine: &EngineConfig{
-					ID: "copilot",
-					Concurrency: `concurrency:
-  group: "custom-group"
-  cancel-in-progress: true`,
+					ID:          "copilot",
+					Concurrency: JobConcurrency{Group: "custom-group", Cancel: new(true)},
 				},
 			},
 			expected: `concurrency:
@@ -675,7 +672,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 				Triggers: TriggerSummary{YAML: "on:\n  schedule:\n    - cron: '0 0 * * *'"},
 				Engine: &EngineConfig{
 					ID:          "copilot",
-					Concurrency: "concurrency:\n  group: \"engine-custom-group\"",
+					Concurrency: JobConcurrency{Group: "engine-custom-group"},
 				},
 				ConcurrencyJobDiscriminator: "${{ inputs.finding_id }}",
 			},
@@ -769,7 +766,7 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := GenerateJobConcurrencyConfig(tt.workflowData)
+			result := strings.ReplaceAll(renderedSetting(t, "concurrency", GenerateJobConcurrencyConfig(tt.workflowData)), "\n    ", "\n")
 
 			if result != tt.expected {
 				t.Errorf("GenerateJobConcurrencyConfig() failed for %s\nExpected:\n%s\nGot:\n%s", tt.description, tt.expected, result)

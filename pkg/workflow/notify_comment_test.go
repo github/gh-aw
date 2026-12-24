@@ -1506,16 +1506,16 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				if job.Concurrency == "" {
 					t.Error("Expected conclusion job to have a concurrency group, but it was empty")
 				}
-				if !strings.Contains(job.Concurrency, fmt.Sprintf("group: %q\n", tt.expectedGroup)) {
+				if !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), fmt.Sprintf("group: %q\n", tt.expectedGroup)) {
 					t.Errorf("Expected concurrency group %q, got: %s", tt.expectedGroup, job.Concurrency)
 				}
-				if !strings.Contains(job.Concurrency, "cancel-in-progress: false") {
+				if !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false") {
 					t.Errorf("Expected concurrency group to have cancel-in-progress: false, got: %s", job.Concurrency)
 				}
-				if tt.expectQueue && !strings.Contains(job.Concurrency, "queue: max") {
+				if tt.expectQueue && !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "queue: max") {
 					t.Errorf("Expected concurrency group to have queue: max, got: %s", job.Concurrency)
 				}
-				if !tt.expectQueue && strings.Contains(job.Concurrency, "queue: max") {
+				if !tt.expectQueue && strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "queue: max") {
 					t.Errorf("Expected concurrency group to not include queue: max, got: %s", job.Concurrency)
 				}
 			} else {

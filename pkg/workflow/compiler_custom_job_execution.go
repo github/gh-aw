@@ -5,12 +5,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-
-	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )

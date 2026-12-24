@@ -358,20 +358,19 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 
 func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *testing.T) {
 	data := &WorkflowData{
-		Environment: "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
+		Environment: map[string]any{"name": "production", "url": "https://example.com", "deployment": false},
 		Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
 	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
-	var compiled map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(job.Environment), &compiled))
+	assert.Equal(t, "production", jobEnvironmentName(data.Environment))
 	assert.Equal(t, map[string]any{
 		"name":       "approval",
 		"url":        "https://example.com",
 		"deployment": false,
-	}, compiled["environment"])
+	}, job.Environment)
 }
 
 // TestBuildActivationJob_OAuthTokenCheckStep verifies that the activation job

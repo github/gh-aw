@@ -1184,7 +1184,7 @@ func TestExtractCustomJobConcurrency(t *testing.T) {
 			}
 			if tt.expectCancelInProgress {
 				// The concurrency map should now include cancel-in-progress: false
-				assert.Contains(t, job.Concurrency, "cancel-in-progress: false")
+				assert.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false")
 			}
 		})
 	}

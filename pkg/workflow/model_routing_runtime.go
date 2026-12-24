@@ -21,7 +21,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
-	"github.com/goccy/go-yaml"
 )
 
 // modelRoutingBackendParityURL tracks AWF model-routing support for other runtimes.

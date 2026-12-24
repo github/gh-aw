@@ -311,12 +311,12 @@ func TestBuildCustomJobsRunsOnForms(t *testing.T) {
 			}
 
 			if tt.expectedRunsOn != "" {
-				if job.RunsOn != tt.expectedRunsOn {
+				if renderedSetting(t, "runs-on", job.RunsOn) != tt.expectedRunsOn {
 					t.Errorf("RunsOn = %q, want %q", job.RunsOn, tt.expectedRunsOn)
 				}
 			}
 			for _, want := range tt.expectedContains {
-				if !strings.Contains(job.RunsOn, want) {
+				if !strings.Contains(renderedSetting(t, "runs-on", job.RunsOn), want) {
 					t.Errorf("RunsOn %q does not contain %q", job.RunsOn, want)
 				}
 			}
@@ -473,18 +473,18 @@ func TestBuildCustomJobsWithContainerAndServices(t *testing.T) {
 	}
 
 	// Verify container map form
-	if !strings.Contains(job.Container, "container:") {
+	if !strings.Contains(renderedSetting(t, "container", job.Container), "container:") {
 		t.Errorf("Expected 'container:' header, got: %q", job.Container)
 	}
-	if !strings.Contains(job.Container, "image: node:18") {
+	if !strings.Contains(renderedSetting(t, "container", job.Container), "image: node:18") {
 		t.Errorf("Expected 'image: node:18' in container, got: %q", job.Container)
 	}
 
 	// Verify services
-	if !strings.Contains(job.Services, "services:") {
+	if !strings.Contains(renderedSetting(t, "services", job.Services), "services:") {
 		t.Errorf("Expected 'services:' header, got: %q", job.Services)
 	}
-	if !strings.Contains(job.Services, "redis:") {
+	if !strings.Contains(renderedSetting(t, "services", job.Services), "redis:") {
 		t.Errorf("Expected 'redis:' in services, got: %q", job.Services)
 	}
 }
@@ -523,15 +523,15 @@ func TestBuildCustomJobsMapConcurrencyAndContainer(t *testing.T) {
 	}
 
 	// Verify concurrency map form
-	if !strings.Contains(job.Concurrency, "concurrency:") {
+	if !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "concurrency:") {
 		t.Errorf("Expected 'concurrency:' header, got: %q", job.Concurrency)
 	}
-	if !strings.Contains(job.Concurrency, "group: my-group") {
+	if !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "group: my-group") {
 		t.Errorf("Expected 'group: my-group' in concurrency, got: %q", job.Concurrency)
 	}
 
 	// Verify container string form
-	if job.Container != "container: node:18" {
+	if job.Container != "node:18" {
 		t.Errorf("Expected 'container: node:18', got: %q", job.Container)
 	}
 }
@@ -600,22 +600,22 @@ func TestBuildCustomJobsMapConcurrencyDefaultsCancelInProgress(t *testing.T) {
 				t.Fatal("Expected custom_job to be added")
 			}
 
-			if !strings.Contains(job.Concurrency, "concurrency:") {
+			if !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "concurrency:") {
 				t.Errorf("Expected 'concurrency:' header, got: %q", job.Concurrency)
 			}
-			if !strings.Contains(job.Concurrency, "group: my-group") {
+			if !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "group: my-group") {
 				t.Errorf("Expected 'group: my-group' in concurrency, got: %q", job.Concurrency)
 			}
-			if tt.wantCancelFalse && !strings.Contains(job.Concurrency, "cancel-in-progress: false") {
+			if tt.wantCancelFalse && !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false") {
 				t.Errorf("Expected 'cancel-in-progress: false' in concurrency, got: %q", job.Concurrency)
 			}
-			if tt.wantCancelTrue && !strings.Contains(job.Concurrency, "cancel-in-progress: true") {
+			if tt.wantCancelTrue && !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: true") {
 				t.Errorf("Expected 'cancel-in-progress: true' in concurrency, got: %q", job.Concurrency)
 			}
-			if !tt.wantCancelFalse && strings.Contains(job.Concurrency, "cancel-in-progress: false") {
+			if !tt.wantCancelFalse && strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false") {
 				t.Errorf("Did not expect 'cancel-in-progress: false' in concurrency, got: %q", job.Concurrency)
 			}
-			if !tt.wantCancelTrue && strings.Contains(job.Concurrency, "cancel-in-progress: true") {
+			if !tt.wantCancelTrue && strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: true") {
 				t.Errorf("Did not expect 'cancel-in-progress: true' in concurrency, got: %q", job.Concurrency)
 			}
 		})
@@ -676,7 +676,7 @@ func TestBuildCustomJobsAllNewFieldsViaWorkflowData(t *testing.T) {
 	if job.ContinueOnError == nil || !*job.ContinueOnError {
 		t.Error("Expected ContinueOnError to be true")
 	}
-	if job.Concurrency != "concurrency: ci-group" {
+	if job.Concurrency != "ci-group" {
 		t.Errorf("Concurrency = %q, want 'concurrency: ci-group'", job.Concurrency)
 	}
 	if job.Env["KEY1"] != "val1" {
@@ -685,16 +685,16 @@ func TestBuildCustomJobsAllNewFieldsViaWorkflowData(t *testing.T) {
 	if job.Env["KEY2"] != "val2" {
 		t.Errorf("Env[KEY2] = %q, want 'val2'", job.Env["KEY2"])
 	}
-	if !strings.Contains(job.Container, "container:") {
+	if !strings.Contains(renderedSetting(t, "container", job.Container), "container:") {
 		t.Errorf("Expected 'container:' in Container, got: %q", job.Container)
 	}
-	if !strings.Contains(job.Container, "image: ubuntu:22.04") {
+	if !strings.Contains(renderedSetting(t, "container", job.Container), "image: ubuntu:22.04") {
 		t.Errorf("Expected 'image: ubuntu:22.04' in Container, got: %q", job.Container)
 	}
-	if !strings.Contains(job.Services, "services:") {
+	if !strings.Contains(renderedSetting(t, "services", job.Services), "services:") {
 		t.Errorf("Expected 'services:' in Services, got: %q", job.Services)
 	}
-	if !strings.Contains(job.Services, "postgres:") {
+	if !strings.Contains(renderedSetting(t, "services", job.Services), "postgres:") {
 		t.Errorf("Expected 'postgres:' in Services, got: %q", job.Services)
 	}
 

@@ -14,7 +14,6 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/taint"
-	"github.com/goccy/go-yaml"
 	"github.com/rhysd/actionlint"
 )
 

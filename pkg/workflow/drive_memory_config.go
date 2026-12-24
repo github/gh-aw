@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )

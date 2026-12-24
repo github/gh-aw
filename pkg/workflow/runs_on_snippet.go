@@ -1,13 +1,8 @@
 package workflow
 
 import (
-	"strings"
-
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-
-	"github.com/goccy/go-yaml"
 )
 
 // FormatRunsOn serialises a RunsOnValue to a YAML-compatible string that can

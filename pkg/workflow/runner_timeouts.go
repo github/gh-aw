@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/goccy/go-yaml"
 )
 
 const ubuntuSlimMaxTimeoutMinutes = 15

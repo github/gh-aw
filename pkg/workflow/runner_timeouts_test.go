@@ -17,7 +17,7 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 		name        string
 		job         Job
 		data        WorkflowData
-		wantRunner  string
+		wantRunner  any
 		wantTimeout int
 		wantComment string
 		wantError   bool
@@ -29,13 +29,13 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 		{
 			name:        "default framework runner switches for longer timeout",
 			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 16},
-			wantRunner:  "runs-on: ubuntu-latest # ubuntu-slim supports job timeouts of at most 15 minutes.",
+			wantRunner:  "ubuntu-latest",
 			wantComment: "ubuntu-slim supports job timeouts of at most 15 minutes.",
 		},
 		{
 			name:        "timeout expression is ignored",
 			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutesExpression: "${{ inputs.timeout }}"},
-			wantRunner:  "runs-on: ubuntu-slim",
+			wantRunner:  "ubuntu-slim",
 			wantTimeout: 0,
 		},
 		{
@@ -54,21 +54,21 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 			name:        "API-only safe outputs cap the implicit timeout and stay slim",
 			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 45},
 			data:        WorkflowData{SafeOutputs: &SafeOutputsConfig{}},
-			wantRunner:  "runs-on: ubuntu-slim",
+			wantRunner:  "ubuntu-slim",
 			wantTimeout: 15,
 		},
 		{
 			name:        "code publication selects a full runner by default",
 			job:         Job{Name: string(constants.SafeOutputsJobName), RunsOn: "ubuntu-slim", TimeoutMinutes: 45},
 			data:        WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}},
-			wantRunner:  "runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.",
+			wantRunner:  "ubuntu-latest",
 			wantTimeout: 45,
 			wantComment: "Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.",
 		},
 		{
 			name:        "implicit literal default timeout is capped",
 			job:         Job{Name: string(constants.AgentJobName), RunsOn: "ubuntu-slim", TimeoutMinutesExpression: "60"},
-			wantRunner:  "runs-on: ubuntu-slim",
+			wantRunner:  "ubuntu-slim",
 			wantTimeout: 15,
 		},
 		{
@@ -128,7 +128,7 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 			if tt.data.Jobs == nil && tt.job.Name != string(constants.SafeOutputsJobName) && tt.job.TimeoutMinutes > 0 {
 				tt.data.Jobs = map[string]any{tt.job.Name: map[string]any{"timeout-minutes": tt.job.TimeoutMinutes}}
 			}
-			if tt.wantRunner == "" {
+			if tt.wantRunner == nil {
 				tt.wantRunner = tt.job.RunsOn
 			}
 			if tt.wantTimeout == 0 {
