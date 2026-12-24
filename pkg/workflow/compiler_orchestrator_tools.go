@@ -504,10 +504,10 @@ func (c *resolver) validateEngineToolRequirements(mainConfig *EngineConfig, copi
 	if err := parsedTools.ParseError(); err != nil {
 		return err
 	}
-	if err := c.validateMaxContinuationsSupport(mainConfig, agenticEngine); err != nil {
+	if err := validateMaxContinuationsSupport(mainConfig, agenticEngine); err != nil {
 		return err
 	}
-	if err := c.validateBashCommandAllowlistSupport(parsedTools, agenticEngine); err != nil {
+	if err := validateBashCommandAllowlistSupport(parsedTools, agenticEngine); err != nil {
 		return err
 	}
 	if agenticEngine.GetID() == string(constants.CopilotEngine) &&

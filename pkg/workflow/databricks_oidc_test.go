@@ -34,7 +34,7 @@ func TestDatabricksOIDCExperimentalWarning(t *testing.T) {
 			for _, batch := range []bool{false, true} {
 				compiler := NewFileCompiler(CompilerOptions{BatchMode: batch})
 				var output bytes.Buffer
-				compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(tt.data, &output)
+				emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, tt.data, &output)
 				const warning = "Using experimental feature: Databricks OIDC"
 				if tt.want {
 					assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)

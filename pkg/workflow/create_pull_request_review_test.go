@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const stepNameLinePrefix = "      - name: "
+
 func TestCreatePullRequestReviewCredentials(t *testing.T) {
 	for _, useApp := range []bool{false, true} {
 		t.Run(map[bool]string{false: "token", true: "app"}[useApp], func(t *testing.T) {

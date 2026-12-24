@@ -120,11 +120,11 @@ func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
 
 func isDatabricksOIDC(input engineInput) bool {
 	workflowData := engineSettings(input)
-	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Auth == nil {
-		return false
-	}
-	auth := workflowData.EngineConfig().Auth
-	return auth.Type == "github-oidc" && auth.Provider == "databricks"
+	return workflowData != nil && hasDatabricksOIDC(workflowData.EngineConfig())
+}
+
+func hasDatabricksOIDC(engine *EngineConfig) bool {
+	return engine != nil && engine.Auth != nil && engine.Auth.Type == "github-oidc" && engine.Auth.Provider == "databricks"
 }
 
 // isAnthropicWIF returns true when the workflow is configured to use Anthropic

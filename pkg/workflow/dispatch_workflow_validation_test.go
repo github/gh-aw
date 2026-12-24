@@ -15,6 +15,10 @@ import (
 // error message includes example configuration
 // Note: This test directly creates WorkflowData to bypass JSON schema validation
 // which also rejects empty arrays. The runtime validation provides a better error message.
+func testWorkflowTargets(c *Compiler) workflowTargetChecks {
+	return workflowTargetChecks{reads: &c.workflowReads, imports: c.getSharedImportCache, failFast: c.failFast}
+}
+
 func TestDispatchWorkflowErrorMessage_EmptyList(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))
 
@@ -40,7 +44,7 @@ func TestDispatchWorkflowErrorMessage_EmptyList(t *testing.T) {
 	}
 
 	// Validate the workflow - should fail with enhanced error message
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail for empty workflows list")
 
 	// Verify enhanced error message content
@@ -100,7 +104,7 @@ This workflow references a non-existent workflow.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validate the workflow - should fail with enhanced error message
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail for missing workflow")
 
 	// Verify enhanced error message content
@@ -157,7 +161,7 @@ safe-outputs:
 	workflowData, err := compiler.ParseWorkflowFile("dispatcher.md")
 	require.NoError(t, err, "Failed to parse workflow")
 
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	assert.NoError(t, err, "Validation should skip local workflow checks for cross-repo target-repo")
 }
 
@@ -201,7 +205,7 @@ safe-outputs:
 	workflowData, err := compiler.ParseWorkflowFile("dispatcher.md")
 	require.NoError(t, err, "Failed to parse workflow")
 
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should still run when target-repo references github.repository")
 	require.ErrorContains(t, err, "workflow 'missing-workflow' not found")
 }
@@ -238,7 +242,8 @@ Run assigned work.
 					DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
 				},
 			}
-			err := NewCompiler(WithVersion("1.0.0")).standaloneSteps().validateDispatchWorkflow(data, dispatcherPath)
+			compiler := NewCompiler(WithVersion("1.0.0"))
+			err := testWorkflowTargets(compiler).validateDispatchWorkflow(data, dispatcherPath, compiler.repositorySlug)
 			if tc.wantErr {
 				require.ErrorContains(t, err, "tools.work-queue.worker: true")
 				return
@@ -301,7 +306,7 @@ jobs:
 	workflowData, err := compiler.ParseWorkflowFile("dispatcher.md")
 	require.NoError(t, err, "Failed to parse workflow")
 
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	assert.NoError(t, err, "Workflow should resolve from GH_AW_WORKFLOWS_DIR override")
 }
 
@@ -325,13 +330,13 @@ func TestShouldSkipLocalDispatchWorkflowValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, compiler.standaloneSteps().shouldSkipLocalDispatchWorkflowValidation(tt.target))
+			assert.Equal(t, tt.want, shouldSkipLocalDispatchWorkflowValidation(compiler.currentInputs().repositorySlug, tt.target))
 		})
 	}
 
 	t.Run("cross-repo literal with unknown current repo", func(t *testing.T) {
 		compilerWithoutRepo := NewCompiler(WithVersion("1.0.0"))
-		assert.True(t, compilerWithoutRepo.standaloneSteps().shouldSkipLocalDispatchWorkflowValidation("my-org/other-repo"))
+		assert.True(t, shouldSkipLocalDispatchWorkflowValidation(compilerWithoutRepo.currentInputs().repositorySlug, "my-org/other-repo"))
 	})
 }
 
@@ -382,7 +387,7 @@ This workflow tries to dispatch to itself.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validate the workflow - should fail with enhanced error message
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail for self-reference")
 
 	// Verify enhanced error message content
@@ -459,7 +464,7 @@ This workflow dispatches to a same-batch target.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validation should succeed: .md exists with workflow_dispatch (same-batch target)
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	assert.NoError(t, err, "Validation should pass for .md-only same-batch target with workflow_dispatch")
 }
 
@@ -524,7 +529,7 @@ safe-outputs:
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validation should fail: .md exists but lacks workflow_dispatch
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail when .md target lacks workflow_dispatch")
 	require.ErrorContains(t, err, "does not support workflow_dispatch trigger", "Should explain missing trigger")
 }
@@ -576,7 +581,7 @@ safe-outputs:
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validate the workflow - should fail with multiple enhanced error messages
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail with multiple errors")
 
 	// Verify both enhanced error messages are in the aggregated error
@@ -647,6 +652,6 @@ safe-outputs:
 	workflowData, err := compiler.ParseWorkflowFile("dispatcher.md")
 	require.NoError(t, err, "Failed to parse workflow")
 
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	assert.NoError(t, err, "Validation should pass for a .yaml workflow target")
 }

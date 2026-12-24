@@ -8,6 +8,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -31,9 +33,9 @@ func TestWorkQueuePolicyEnvironmentSharedRegistryWithinActionsLimit(t *testing.T
 		require.Less(t, len(chunk), 21*1024)
 		require.Len(t, regexp.MustCompile(`\$\{\{[^}]*\}\}`).FindAllString(chunk, -1), strings.Count(chunk, "${{"))
 	}
-	lines := strings.Join(workQueuePolicyJSONEnvironment(string(encoded)), "")
-	require.Contains(t, lines, "GH_AW_WORK_QUEUE_POLICY_PARTS:")
-	require.NotContains(t, lines, "GH_AW_WORK_QUEUE_POLICY:")
+	entries := workflowyaml.WorkQueuePolicyJSONEnvironment(string(encoded))
+	require.NotEmpty(t, entries)
+	require.Equal(t, "GH_AW_WORK_QUEUE_POLICY_PARTS", entries[0].Key)
 }
 
 func TestWorkQueuePolicyEnvironmentPreservesUTF8AndQuotedDelimiters(t *testing.T) {
@@ -47,5 +49,5 @@ func TestWorkQueuePolicyEnvironmentPreservesUTF8AndQuotedDelimiters(t *testing.T
 	for _, chunk := range chunks {
 		require.True(t, utf8.ValidString(chunk))
 	}
-	require.Contains(t, strings.Join(workQueuePolicyJSONEnvironment(`{"authorization":"aw"}`), ""), "GH_AW_WORK_QUEUE_POLICY:")
+	require.Equal(t, "GH_AW_WORK_QUEUE_POLICY", workflowyaml.WorkQueuePolicyJSONEnvironment(`{"authorization":"aw"}`)[0].Key)
 }

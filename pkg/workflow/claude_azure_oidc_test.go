@@ -41,7 +41,7 @@ func TestClaudeAzureOIDCAuthentication(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := claudeAzureWorkflow()
 			tt.change(data)
-			err := validateAzureWIFEngineAuth(data)
+			err := validateAzureWIFEngineAuth(data.Engine)
 			if err == nil {
 				err = validateClaudeAzureOIDC(data, "engine")
 			}

@@ -392,7 +392,7 @@ func (c engineResolution) resolveEngineFromIncludesAndImports(
 	}
 	allEngines := slices.Concat(importedEngines, includedEngines)
 	orchestratorEngineLog.Printf("Validating single engine specification")
-	finalEngineSetting, err := c.validateSingleEngineSpecification(engineSetting, allEngines)
+	finalEngineSetting, err := validateSingleEngineSpecification(engineSetting, allEngines)
 	if err != nil {
 		orchestratorEngineLog.Printf("Engine specification validation failed: %v", err)
 		return "", nil, "", nil, err

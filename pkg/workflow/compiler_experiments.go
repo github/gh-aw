@@ -339,9 +339,8 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 }
 
 func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, artifact, branch string) *Job {
-	steps := setup.steps
-	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download experiment artifact", artifact, experimentsCacheDir, refs.StrictPin("actions/download-artifact"))))
-	setup.slots = append(setup.slots, generatedAt(len(steps), buildPushExperimentsStateScriptStep(refs, branch)))
+	setup.slots = append(setup.slots, generatedAt(0, mergedArtifactDownload("Download experiment artifact", artifact, experimentsCacheDir, refs.StrictPin("actions/download-artifact"))))
+	setup.slots = append(setup.slots, generatedAt(0, buildPushExperimentsStateScriptStep(refs, branch)))
 	job := &Job{
 		Name:        pushExperimentsStateJobName,
 		RunsOn:      runsOn,
@@ -349,7 +348,7 @@ func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetu
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
 	}
-	setup.stepSlots = setup.finish(refs, steps)
+	setup.stepSlots = setup.finish(refs)
 	job.addSetup(setup.setupResult)
 	return job
 }

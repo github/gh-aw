@@ -221,7 +221,7 @@ func TestSameJobStepTokenMintedAfterConsumerFails(t *testing.T) {
 			"      - name: Mint token\n        id: octosts\n        uses: " + stsMintStep + "\n",
 		}, nil),
 	}))
-	err := compiler.jobManager.validateSafeOutputStepTokenReferences(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: "${{ steps.octosts.outputs.token }}"}})
+	err := compiler.jobManager.validateSafeOutputStepTokenReferences(&SafeOutputsConfig{GitHubToken: "${{ steps.octosts.outputs.token }}"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "after the first step that consumes the token")
 	assert.Contains(t, err.Error(), "safe_outputs")
@@ -258,7 +258,7 @@ func TestReviewStepTokenReferences(t *testing.T) {
 			if tc.agent {
 				require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", steps: jobsteps.LegacyText([]string{mint}, nil)}))
 			}
-			err := compiler.jobManager.validateSafeOutputStepTokenReferences(data)
+			err := compiler.jobManager.validateSafeOutputStepTokenReferences(data.SafeOutputs)
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {

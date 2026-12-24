@@ -171,7 +171,7 @@ func TestValidateAzureWIFEngineAuth(t *testing.T) {
 			if tt.auth != nil {
 				workflow.Engine = &EngineConfig{Auth: tt.auth}
 			}
-			err := validateAzureWIFEngineAuth(workflow)
+			err := validateAzureWIFEngineAuth(workflow.Engine)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.errContains)

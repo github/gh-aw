@@ -21,10 +21,10 @@ func TestBrokerProjectCredentialsStayPerHandler(t *testing.T) {
 		CreateProjectStatusUpdates: &CreateProjectStatusUpdateConfig{},
 	}
 	data := &WorkflowData{SafeOutputs: cfg}
-	var env []string
-	NewCompiler().standaloneSteps().addSafeOutputTokenEnvVars(&env, data)
-	require.Contains(t, strings.Join(env, ""), "GH_AW_PROJECT_URL:")
-	require.NotContains(t, strings.Join(env, ""), "GH_AW_PROJECT_GITHUB_TOKEN:")
+	var env scriptEnv
+	addSafeOutputTokenEnvVars(&env, data)
+	require.Contains(t, env.rendered(), "GH_AW_PROJECT_URL:")
+	require.NotContains(t, env.rendered(), "GH_AW_PROJECT_GITHUB_TOKEN:")
 	require.Equal(t, explicit, runtimeSafeOutputBuilder("update_project")(cfg)["github-token"])
 	require.NotContains(t, runtimeSafeOutputBuilder("create_project")(cfg), "github-token")
 	require.NotContains(t, runtimeSafeOutputBuilder("create_project_status_update")(cfg), "github-token")
@@ -34,8 +34,8 @@ func TestBrokerProjectCredentialsStayPerHandler(t *testing.T) {
 	cfg.TokenBroker = false
 	cfg.UpdateProjects.GitHubToken = ""
 	env = nil
-	NewCompiler().standaloneSteps().addSafeOutputTokenEnvVars(&env, data)
-	require.Contains(t, strings.Join(env, ""), "${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}")
+	addSafeOutputTokenEnvVars(&env, data)
+	require.Contains(t, env.rendered(), "${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}")
 }
 
 func TestAssetGitCredentialSelection(t *testing.T) {

@@ -17,7 +17,7 @@ func TestUploadCodeCoverageNoExperimentalWarning(t *testing.T) {
 
 	c := NewCompiler()
 	var buf bytes.Buffer
-	c.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &buf)
+	emitExperimentalFeatureWarningsTo(&c.report, c.batchMode, data, &buf)
 
 	unexpectedMessage := "Using experimental feature: upload-code-coverage"
 	if strings.Contains(buf.String(), unexpectedMessage) {

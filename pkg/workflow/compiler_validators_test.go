@@ -303,7 +303,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 			for _, batchMode := range []bool{false, true} {
 				compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 				var output bytes.Buffer
-				compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(workflowData, &output)
+				emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, workflowData, &output)
 
 				assert.Empty(t, output.String(), "batch mode: %t", batchMode)
 				assert.Zero(t, compiler.BatchReport().WarningCount, "batch mode: %t", batchMode)
@@ -1114,7 +1114,7 @@ func TestValidatePromptTmpPaths(t *testing.T) {
 			}
 
 			before := compiler.BatchReport().WarningCount
-			compiler.standaloneSteps().validatePromptTmpPaths(workflowData, markdownPath)
+			validatePromptTmpPaths(&compiler.report, workflowData.Prompt.MarkdownContent, markdownPath)
 			after := compiler.BatchReport().WarningCount
 
 			if tt.expectWarn {

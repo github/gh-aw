@@ -55,24 +55,25 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
-	"github.com/goccy/go-yaml"
 )
 
 var agentValidationLog = logger.New("workflow:agent_validation")
 
 // validateAgentFile validates that the custom agent file specified in imports exists
-func (c *compilation) validateAgentFile(workflowData *WorkflowData, markdownPath string) error {
+func validateAgentFile(sink diagnosticSink, verbose bool, agentPath string, markdownPath string) error {
 	// Check if agent file is specified in imports
-	if workflowData.AgentFile == "" {
+	if agentPath == "" {
 		return nil // No agent file specified, no validation needed
 	}
 
-	agentPath := workflowData.AgentFile
 	agentValidationLog.Printf("Validating agent file exists: %s", agentPath)
 
 	// Validate path characters to prevent shell injection via crafted filenames.
@@ -109,8 +110,8 @@ func (c *compilation) validateAgentFile(workflowData *WorkflowData, markdownPath
 			fmt.Sprintf("failed to access agent file '%s': %v", agentPath, err), err)
 	}
 
-	if c.settings.verbose {
-		c.settings.emitDiagnostic(console.FormatSuccessMessage(
+	if verbose {
+		sink.emitDiagnostic(console.FormatSuccessMessage(
 			"Agent file exists: " + agentPath))
 	}
 
@@ -142,7 +143,7 @@ func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine)
 
 // emitContextWindowSupportWarning warns when the resolved engine configuration,
 // including imported engine settings, sets context-window for an unsupported engine.
-func (c *compilation) emitContextWindowSupportWarning(engines engineBinding, workflowData *WorkflowData) {
+func emitContextWindowSupportWarning(report *diagnostics.Reporter, engines engineBinding, workflowData *WorkflowData) {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.ContextWindow == 0 {
 		return
 	}
@@ -150,23 +151,23 @@ func (c *compilation) emitContextWindowSupportWarning(engines engineBinding, wor
 	if err != nil {
 		return
 	}
-	c.validateContextWindowSupport(workflowData.Engine, engine)
+	validateContextWindowSupport(report, workflowData.Engine, engine)
 }
 
 // validateContextWindowSupport warns when context-window is used with an engine that cannot consume it.
-func (c *compilation) validateContextWindowSupport(engineConfig *EngineConfig, engine CodingAgentEngine) {
+func validateContextWindowSupport(report *diagnostics.Reporter, engineConfig *EngineConfig, engine CodingAgentEngine) {
 	if engineConfig == nil || engineConfig.ContextWindow == 0 || engine.GetCapabilities().ContextWindow {
 		return
 	}
 
 	agentValidationLog.Printf("Engine %s does not support context-window, emitting warning", engine.GetID())
-	c.settings.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf(
+	report.Warning(console.FormatWarningMessageStderr(fmt.Sprintf(
 		"Engine '%s' does not support context-window (engine.context-window). The setting will be ignored.",
 		engine.GetID())))
 }
 
 // validateMaxContinuationsSupport validates that max-continuations is only used with engines that support this feature
-func (c *resolver) validateMaxContinuationsSupport(engineConfig *EngineConfig, engine CodingAgentEngine) error {
+func validateMaxContinuationsSupport(engineConfig *EngineConfig, engine CodingAgentEngine) error {
 	hasMaxContinuations := engineConfig != nil && engineConfig.MaxContinuations != 0
 
 	if hasMaxContinuations {
@@ -239,10 +240,10 @@ func validateMaxToolCallsConfig(engineConfig *EngineConfig, budgetsCfg budgets.C
 // declare a provider-qualified engine.model.
 func (c *Compiler) validateUniversalLLMConsumerModel(frontmatter map[string]any, engine CodingAgentEngine) error {
 	_, engineConfig, model := c.ExtractEngineConfig(frontmatter)
-	return c.validateUniversalLLMConsumerModelConfig(engineConfig, model, engine)
+	return validateUniversalLLMConsumerModelConfig(engineConfig, model, engine)
 }
 
-func (c *resolver) validateUniversalLLMConsumerModelConfig(engineConfig *EngineConfig, model string, engine CodingAgentEngine) error {
+func validateUniversalLLMConsumerModelConfig(engineConfig *EngineConfig, model string, engine CodingAgentEngine) error {
 	behaviorEngine, ok := engine.(*BehaviorDefinedEngine)
 	if !ok || !behaviorEngine.usesUniversalLLMConsumer() {
 		return nil
@@ -322,7 +323,7 @@ func (c *resolver) validateBareModeSupport(engineConfig *EngineConfig, engine Co
 //
 // Engines that do not map these configurations to their own CLI syntax silently ignore them,
 // creating the dangerous illusion of restriction where none exists.
-func (c *resolver) validateBashCommandAllowlistSupport(tools *Tools, engine CodingAgentEngine) error {
+func validateBashCommandAllowlistSupport(tools *Tools, engine CodingAgentEngine) error {
 	capabilities := engine.GetCapabilities()
 	if capabilities.BashCommandAllowlist {
 		return nil
@@ -371,12 +372,12 @@ func hasBashFullyDisabled(tools map[string]any) bool {
 
 // validateWorkflowRunBranches validates workflow_run trigger requirements.
 // It enforces required workflows and branch restrictions guidance.
-func (c *compilation) validateWorkflowRunBranches(workflowData *WorkflowData, markdownPath string) error {
-	if !strings.Contains(workflowData.Triggers.YAML, "workflow_run") {
+func validateWorkflowRunBranches(report *diagnostics.Reporter, strict, verbose bool, triggerYAML string, markdownPath string) error {
+	if !strings.Contains(triggerYAML, "workflow_run") {
 		return nil
 	}
 	agentValidationLog.Print("Validating workflow_run trigger requirements")
-	workflowRunMap, ok := parseWorkflowRunTrigger(workflowData.Triggers.YAML)
+	workflowRunMap, ok := parseWorkflowRunTrigger(triggerYAML)
 	if !ok {
 		return nil
 	}
@@ -384,12 +385,12 @@ func (c *compilation) validateWorkflowRunBranches(workflowData *WorkflowData, ma
 		return err
 	}
 	if _, hasBranches := workflowRunMap["branches"]; hasBranches {
-		if c.settings.verbose {
-			c.settings.emitDiagnostic(console.FormatSuccessMessage("workflow_run trigger has branch restrictions"))
+		if verbose {
+			report.Notice(console.FormatSuccessMessage("workflow_run trigger has branch restrictions"))
 		}
 		return nil
 	}
-	return c.emitWorkflowRunMissingBranches(markdownPath)
+	return emitWorkflowRunMissingBranches(report, strict, markdownPath)
 }
 
 func parseWorkflowRunTrigger(onYAML string) (map[string]any, bool) {
@@ -432,7 +433,7 @@ on:
 	return formatCompilerError(markdownPath, "error", message, nil)
 }
 
-func (c *compilation) emitWorkflowRunMissingBranches(markdownPath string) error {
+func emitWorkflowRunMissingBranches(report *diagnostics.Reporter, strict bool, markdownPath string) error {
 	message := "workflow_run trigger should include branch restrictions for security and performance.\n\n" +
 		"Without branch restrictions, the workflow will run for workflow runs on ALL branches,\n" +
 		"which can cause unexpected behavior and security issues.\n\n" +
@@ -445,11 +446,11 @@ func (c *compilation) emitWorkflowRunMissingBranches(markdownPath string) error 
 		"      - main\n" +
 		"      - develop"
 
-	if c.settings.effectiveStrictMode() {
+	if strict {
 		return formatCompilerError(markdownPath, "error", message, nil)
 	}
 	formattedWarning := formatCompilerMessage(markdownPath, "warning", message)
-	c.settings.emitCountedWarning(formattedWarning)
+	report.Warning(formattedWarning)
 	return nil
 }
 

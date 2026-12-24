@@ -121,12 +121,12 @@ func validateEngineFeatures(config *EngineConfig) error {
 
 // validateEngineMCPSessionTimeout validates optional engine.mcp.session-timeout configuration.
 // The value must be a valid Go duration string of at least 5m (no upper bound).
-func (c *resolver) validateEngineMCPSessionTimeout(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPSessionTimeout == "" {
+func validateEngineMCPSessionTimeout(engine *EngineConfig) error {
+	if engine == nil || engine.MCPSessionTimeout == "" {
 		return nil
 	}
 
-	raw := workflowData.Engine.MCPSessionTimeout
+	raw := engine.MCPSessionTimeout
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
@@ -143,12 +143,12 @@ func (c *resolver) validateEngineMCPSessionTimeout(workflowData *WorkflowData) e
 
 // validateEngineMCPToolTimeout validates optional engine.mcp.tool-timeout configuration.
 // The value must be a valid Go duration string between 10s and 600s inclusive.
-func (c *resolver) validateEngineMCPToolTimeout(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPToolTimeout == "" {
+func validateEngineMCPToolTimeout(engine *EngineConfig) error {
+	if engine == nil || engine.MCPToolTimeout == "" {
 		return nil
 	}
 
-	raw := workflowData.Engine.MCPToolTimeout
+	raw := engine.MCPToolTimeout
 
 	d, err := time.ParseDuration(raw)
 	if err != nil {
@@ -168,7 +168,7 @@ func (c *resolver) validateEngineMCPToolTimeout(workflowData *WorkflowData) erro
 }
 
 // validateSingleEngineSpecification validates that only one engine field exists across all files
-func (c *resolver) validateSingleEngineSpecification(mainEngineSetting string, includedEnginesJSON []string) (string, error) { //nolint:largefunc // Preserve existing engine-import validation and error precedence.
+func validateSingleEngineSpecification(mainEngineSetting string, includedEnginesJSON []string) (string, error) { //nolint:largefunc // Preserve existing engine-import validation and error precedence.
 	var allEngines []string
 	// firstIncludedRealEngine holds the raw JSON of the first non-model-only engine spec
 	// from included files. It is used below to extract the engine ID when the single

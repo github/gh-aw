@@ -50,16 +50,18 @@ type singleOutputSteps struct {
 }
 
 func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config SafeOutputJobConfig, parts singleOutputSteps, env map[string]string) *Job {
-	slots := append(setup.preStepSlots(), generatedAt(len(setup.steps), parts.pre...))
-	steps := setup.steps
-	slots = append(slots, generatedAt(len(steps), parts.token...))
-	slots = append(slots, generatedAt(len(steps), parts.git), generatedAt(len(steps), parts.script...))
+	var steps jobsteps.List
+	steps.Reserve(setup.preStepSlots()...)
+	steps.Append(generatedSteps(parts.pre))
+	steps.Append(generatedSteps(parts.token))
+	steps.Append(jobsteps.Generated(parts.git, nil))
+	steps.Append(generatedSteps(parts.script))
 	if parts.restore != nil {
-		slots = append(slots, generatedAt(len(steps), parts.restore))
+		steps.Append(jobsteps.Generated(parts.restore, nil))
 	}
-	slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: parts.cleanup})
+	steps.Append(generatedSteps(parts.cleanup))
 	if parts.evidence != nil {
-		slots = append(slots, generatedAt(len(steps), parts.evidence))
+		steps.Append(jobsteps.Generated(parts.evidence, nil))
 	}
 	return &Job{
 		appTokens:      parts.origins,
@@ -69,7 +71,7 @@ func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config S
 		Environment:    placement.environment,
 		Permissions:    config.Permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
+		steps:          steps,
 		setup:          setup.requirements,
 		Outputs:        config.Outputs,
 		Needs:          config.Needs,

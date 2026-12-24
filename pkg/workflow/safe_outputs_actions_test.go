@@ -257,7 +257,7 @@ func TestBuildCustomSafeOutputActionsJSON(t *testing.T) {
 		},
 	}
 
-	jsonStr := buildCustomSafeOutputActionsJSON(data)
+	jsonStr := buildCustomSafeOutputActionsJSON(data.SafeOutputs)
 	require.NotEmpty(t, jsonStr, "Should return non-empty JSON")
 
 	var result map[string]string
@@ -270,20 +270,31 @@ func TestBuildCustomSafeOutputActionsJSON(t *testing.T) {
 
 // TestBuildCustomSafeOutputActionsJSONEmpty verifies empty result when no actions
 func TestBuildCustomSafeOutputActionsJSONEmpty(t *testing.T) {
-	assert.Empty(t, buildCustomSafeOutputActionsJSON(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}}), "Should return empty for no actions")
-	assert.Empty(t, buildCustomSafeOutputActionsJSON(&WorkflowData{SafeOutputs: nil}), "Should return empty for nil SafeOutputs")
+	assert.Empty(t, buildCustomSafeOutputActionsJSON(&SafeOutputsConfig{}), "Should return empty for no actions")
+	assert.Empty(t, buildCustomSafeOutputActionsJSON(nil), "Should return empty for nil SafeOutputs")
 }
 
-// TestBuildActionSteps verifies step generation for configured actions
 func (c *compilation) buildActionSteps(data *WorkflowData) ([]string, error) {
 	var state safeOutputsHandlerOutputsAndActionState
 	if err := c.appendActionSteps(data, &state); err != nil {
 		return nil, err
 	}
-	if len(state.slots) == 0 {
-		return state.steps, nil
-	}
-	return testPrepared(preparedJobSteps{steps: state.steps, stepSlots: state.slots}), nil
+	return testRenderedList(state.customActions), nil
+}
+
+func TestBuildActionStepsPreservesCustomGitHubScriptInput(t *testing.T) {
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
+		"example": {
+			Uses:        "actions/github-script@v9",
+			ResolvedRef: "actions/github-script@abc123 # v9",
+			Inputs:      map[string]*ActionYAMLInput{"script": {Required: true}},
+		},
+	}}}
+	steps, err := NewCompiler().standaloneSteps().buildActionSteps(data)
+	require.NoError(t, err)
+	text := strings.Join(steps, "")
+	require.Contains(t, text, "uses: actions/github-script@abc123 # v9")
+	require.Contains(t, text, "${{ fromJSON(steps.process_safe_outputs.outputs.action_example_payload).script }}")
 }
 
 func TestBuildActionSteps(t *testing.T) {
@@ -601,7 +612,7 @@ func TestBuildActionStepsWithEnv(t *testing.T) {
 					ResolvedRef: "owner/repo@abc123 # v1",
 					Env: map[string]string{
 						"MY_SECRET": "${{ secrets.MY_SECRET }}",
-						"MY_VAR":    "static-value",
+						"MY_VAR":    "release #2: ready",
 					},
 					Inputs: map[string]*ActionYAMLInput{
 						"title": {Required: true},
@@ -618,7 +629,7 @@ func TestBuildActionStepsWithEnv(t *testing.T) {
 	fullYAML := strings.Join(steps, "")
 	assert.Contains(t, fullYAML, "env:", "Should have env block")
 	assert.Contains(t, fullYAML, "MY_SECRET: ${{ secrets.MY_SECRET }}", "Should have MY_SECRET env var")
-	assert.Contains(t, fullYAML, "MY_VAR: static-value", "Should have MY_VAR env var")
+	assert.Contains(t, fullYAML, `MY_VAR: "release #2: ready"`, "Should preserve the entire author value")
 	// Env block should appear before with: block
 	envIdx := strings.Index(fullYAML, "env:")
 	withIdx := strings.Index(fullYAML, "with:")

@@ -94,7 +94,7 @@ func TestCompilerLintCommitVerifierHost(t *testing.T) {
 			compiler.ghesCompatFromCLI = tt.ghes
 			data := &WorkflowData{}
 			build := compiler.testBuild(t, data, compiler.inputsFor("test.md"))
-			input := build.compilerLintInput(data, &actions.Workflow{}, "test.md")
+			input := build.settings.compilerLintInput(data, &actions.Workflow{}, "test.md")
 			if tt.enabled {
 				assert.NotNil(t, input.CommitVerifier)
 			} else {

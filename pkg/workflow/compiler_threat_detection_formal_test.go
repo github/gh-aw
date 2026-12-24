@@ -5,12 +5,11 @@ package workflow
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/require"
 )
 
 func TestFormal_CTR016_NilManifestSkipsEnforcement(t *testing.T) {
@@ -195,8 +194,8 @@ func TestFormal_CTR011_WildcardOnlyDomainRejected(t *testing.T) {
 }
 
 func TestFormal_CTR015_WildcardLabelRejected(t *testing.T) {
-	compiler := NewCompiler()
-	err := compiler.standaloneSteps().validateSafeOutputsAllowedLabelsGlobScope(&SafeOutputsConfig{
+
+	err := validateSafeOutputsAllowedLabelsGlobScope(&SafeOutputsConfig{
 		CreateIssues: &CreateIssuesConfig{SafeOutputAllowedLabelsConfig: SafeOutputAllowedLabelsConfig{AllowedLabels: []string{"*"}}},
 	})
 	require.Error(t, err)
@@ -204,8 +203,8 @@ func TestFormal_CTR015_WildcardLabelRejected(t *testing.T) {
 }
 
 func TestFormal_CTR015_WildcardLabelRejected_CreateDiscussion(t *testing.T) {
-	compiler := NewCompiler()
-	err := compiler.standaloneSteps().validateSafeOutputsAllowedLabelsGlobScope(&SafeOutputsConfig{
+
+	err := validateSafeOutputsAllowedLabelsGlobScope(&SafeOutputsConfig{
 		CreateDiscussions: &CreateDiscussionsConfig{SafeOutputAllowedLabelsConfig: SafeOutputAllowedLabelsConfig{AllowedLabels: []string{"*"}}},
 	})
 	require.Error(t, err)
@@ -213,22 +212,22 @@ func TestFormal_CTR015_WildcardLabelRejected_CreateDiscussion(t *testing.T) {
 }
 
 func TestFormal_CTR015_SpecificLabelsAllowed(t *testing.T) {
-	compiler := NewCompiler()
-	err := compiler.standaloneSteps().validateSafeOutputsAllowedLabelsGlobScope(&SafeOutputsConfig{
+
+	err := validateSafeOutputsAllowedLabelsGlobScope(&SafeOutputsConfig{
 		CreateIssues: &CreateIssuesConfig{SafeOutputAllowedLabelsConfig: SafeOutputAllowedLabelsConfig{AllowedLabels: []string{"bug", "team-*"}}},
 	})
 	require.NoError(t, err)
 }
 
 func TestFormal_CTR015_NilConfigAllowed(t *testing.T) {
-	compiler := NewCompiler()
-	err := compiler.standaloneSteps().validateSafeOutputsAllowedLabelsGlobScope(nil)
+
+	err := validateSafeOutputsAllowedLabelsGlobScope(nil)
 	require.NoError(t, err)
 }
 
 func TestFormal_CTR014_StrictModeEnabledRejected(t *testing.T) {
 	compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
-	err := compiler.validateRunInstallScripts(&WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}})
+	err := validateRunInstallScripts(&compiler.report, compiler.effectiveStrictMode(), true)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "strict mode")
 }
@@ -236,13 +235,13 @@ func TestFormal_CTR014_StrictModeEnabledRejected(t *testing.T) {
 func TestFormal_CTR014_DisabledAlwaysAllowed(t *testing.T) {
 	t.Run("strict mode", func(t *testing.T) {
 		compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
-		err := compiler.validateRunInstallScripts(&WorkflowData{})
+		err := validateRunInstallScripts(&compiler.report, compiler.effectiveStrictMode(), false)
 		require.NoError(t, err)
 	})
 
 	t.Run("non-strict mode", func(t *testing.T) {
 		compiler := NewCompiler()
-		err := compiler.validateRunInstallScripts(&WorkflowData{})
+		err := validateRunInstallScripts(&compiler.report, compiler.effectiveStrictMode(), false)
 		require.NoError(t, err)
 	})
 }

@@ -1712,7 +1712,10 @@ func TestAssetPublicationWithoutCompiler(t *testing.T) {
 	require.False(t, brokered)
 	require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
 	parts.script = []actions.Step{actions.RunStep{StepOptions: actions.StepOptions{Name: "Publish"}, Run: "true"}}
-	setup := setupResult{steps: []string{"      - name: Setup\n"}, requirements: setupRequirements{actionsCheckout: true}}
+	setup := setupResult{
+		stepSlots:    []jobsteps.Slot{generatedAt(0, actions.RunStep{StepOptions: actions.StepOptions{Name: "Setup"}, Run: "true"})},
+		requirements: setupRequirements{actionsCheckout: true},
+	}
 	job := buildSafeOutputJob(setup, stateJobPlacement{}, config, parts, nil)
 	require.True(t, job.setup.actionsCheckout)
 	require.True(t, job.appTokens[appTokenStepKey{jobName: "upload_assets", id: "safe-outputs-app-token", clientID: app.AppID, privateKey: app.PrivateKey}])
