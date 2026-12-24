@@ -156,7 +156,7 @@ func TestBuildCopilotMCPConfigExport_WithMCPServers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.True(t, HasMCPServers(tt.wd), "test precondition: HasMCPServers should be true")
+			require.True(t, HasMCPServers(workflowEngineSettings(tt.wd)), "test precondition: HasMCPServers should be true")
 
 			got := buildCopilotMCPConfigExport(NewMainEngineRun(tt.wd))
 			assert.Contains(t, got, `export XDG_CONFIG_HOME="$HOME"`,

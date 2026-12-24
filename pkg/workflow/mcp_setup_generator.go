@@ -92,7 +92,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	mcpTools := setup.names
 	tools := toolsWithEnclaveGitHubIssues(setup.tools, run)
 	if settings := workflowData.EffectiveTools().LSP; settings.MCPEnabled() {
-		step, err := lspMCPSnapshotStep(c.getActionPin("actions/github-script"), settings.MCPExtensions, workflowData.Checkout.Merge().Workspace().CurrentPath, engine, lspMCPMutationsAllowed(workflowData))
+		step, err := lspMCPSnapshotStep(c.getActionPin("actions/github-script"), settings.MCPExtensions, workflowData.Checkout.Merge().Workspace().CurrentPath, engine, lspMCPMutationsAllowed(run))
 		if err != nil {
 			return nil, err
 		}
@@ -122,7 +122,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy
 	// provider, even when the main workflow configures no MCP tools.
 	// A cache share still triggers bootstrap, but is never a gateway backend.
-	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
+	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(run)
 	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && workflowFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
 		step, err := codex.renderConfigurationStep(run, mcpTools, noServers && !needsSetupWithoutMCPTools)
@@ -131,7 +131,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 		}
 		emitRuntimeSetupSteps(result, yaml, installation{step}, false)
 	}
-	if noServers && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, workflowData) {
+	if noServers && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, run) {
 		mcpSetupGeneratorLog.Print("No MCP tools configured, skipping MCP setup")
 		return nil, nil
 	}
@@ -140,7 +140,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	if hasAgenticWorkflows {
 		result.addGenerated(yaml, agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
 			actionMode: c.settings.GetActionMode(),
-			cliVersion: resolveAgenticWorkflowsCLIVersion(c.settings.actionTag, getActionTagFromFeatures(run), c.settings.version),
+			cliVersion: resolveAgenticWorkflowsCLIVersion(c.settings.actionTag, getActionTagFromFeatures(run.Features()), c.settings.version),
 			actionRepo: GitHubActionsOrgRepo + "/setup-cli",
 			pinContext: pins.pinContext(workflowData),
 			withFields: map[string]actions.Expression{"github-token": actions.Literal(resolveGitHubToken(""))},
@@ -161,8 +161,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	return inputs, nil
 }
 
-func toolsWithEnclaveGitHubIssues(tools map[string]any, input engineInput) map[string]any {
-	run := engineSettings(input)
+func toolsWithEnclaveGitHubIssues(tools map[string]any, run *EngineRun) map[string]any {
 	if run == nil || !run.Enclaves().GitHubDelegationEnabled() {
 		return tools
 	}
@@ -220,8 +219,7 @@ type gatewayServers struct {
 
 // gatewaySetupServers includes CLI-mounted backends. The mount step needs the
 // complete server list before the runtime can filter the agent's MCP config.
-func gatewaySetupServers(input engineInput) gatewayServers {
-	run := engineSettings(input)
+func gatewaySetupServers(run *EngineRun) gatewayServers {
 	settings := run.EffectiveTools()
 	tools := settings.ToMap()
 	var mcpTools []string
@@ -232,7 +230,7 @@ func gatewaySetupServers(input engineInput) gatewayServers {
 		if toolValue == false || toolName == "cache-memory" || toolName == "work-queue" {
 			continue
 		}
-		if toolName == "github" && isGitHubCLIModeEnabled(run) {
+		if toolName == "github" && isGitHubCLIModeEnabled(run.EffectiveTools()) {
 			mcpSetupGeneratorLog.Print("Skipping GitHub MCP server registration: tools.github.mode is gh-proxy")
 			continue
 		}
@@ -240,7 +238,7 @@ func gatewaySetupServers(input engineInput) gatewayServers {
 			mcpTools = append(mcpTools, toolName)
 		}
 	}
-	if isWorkQueueEnabled(run) {
+	if run.WorkQueue().Enabled() {
 		mcpTools = append(mcpTools, "work-queue")
 	}
 	if run.SafeOutputsEnabled() {

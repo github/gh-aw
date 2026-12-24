@@ -88,7 +88,7 @@ func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *actioncach
 	default:
 		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.Engine.ID)
 	}
-	if isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.IsWorker() {
 		return "work-queue workers are not supported"
 	}
 	if len(data.Experiments.Experiments) > 0 {
@@ -285,7 +285,7 @@ func adaptiveRoutingConcurrencyMode(data *WorkflowData) string {
 		return "queued"
 	}
 	if data.Engine != nil && data.Engine.Durable != nil &&
-		group == "gh-aw-durable-"+durableWorkflowID(data) {
+		group == "gh-aw-durable-"+durableWorkflowID(data.WorkflowID, data.Name) {
 		return "queued"
 	}
 	return "overlapping"

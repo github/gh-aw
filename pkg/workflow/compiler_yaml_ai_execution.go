@@ -335,7 +335,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 	// minutes."), which kills the engine without leaving a timeout signature in the agent log.
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_AGENTIC_EXECUTION_OUTCOME: ${{ steps.agentic_execution.outcome }}\n")
-	fmt.Fprintf(yaml, "          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: %s\n", resolveStepTimeoutValue(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: %s\n", resolveStepTimeoutValue(data.TimeoutMinutes)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	// Engines that write their own internal tracing/diagnostic logs to files (rather than
 	// stdout/stderr) can surface a directory here; the detection script tails the most recently
 	// modified log file under it into the step log when the execution step failed, so a bare
@@ -382,7 +382,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServicesFor(in.engineBinding)
 	installRun := pins.settings(data)
-	if HasMCPServers(data) {
+	if HasMCPServers(workflowEngineSettings(data)) {
 		installRun = installRun.WithGatewaySandbox(resolvedMCPGatewaySandbox(data))
 	}
 	if _, gemini := engine.(*GeminiEngine); gemini {
@@ -424,7 +424,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	for i, step := range buildLSPAgentSteps(data.EffectiveTools().LSP, lspInstallOptions{
 		windows:           isWindowsWSLRunner(data.RunsOn),
 		runInstallScripts: data.Runtimes.RunInstallScripts,
-		disableCooldown:   !resolveRuntimeCooldown(data, "node"),
+		disableCooldown:   !resolveRuntimeCooldown(data.Runtimes, "node"),
 	}) {
 		result.insert(yaml, fmt.Sprintf("lsp-install-%d", i), step)
 	}
@@ -439,7 +439,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// A custom engine command skips the engine's own Node.js setup.
 	result.addGenerated(yaml, buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
-		cooldownEnabled: resolveRuntimeCooldown(data, "node"),
+		cooldownEnabled: resolveRuntimeCooldown(data.Runtimes, "node"),
 	}))
 
 	// GH_AW_SAFE_OUTPUTS is now set at job level, no setup step needed
@@ -487,12 +487,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// Restore inline sub-agents written during the activation job.
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), workflowFeatures(data)) {
 		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, ResolveEngineID(data), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Skills.Enabled() {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), workflowFeatures(data)) || data.Skills.Enabled() {
 		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(ResolveEngineID(data)))
 	}
 
@@ -523,7 +523,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 
 	// Mount MCP servers as CLI tools (runs after gateway is started)
-	generateMCPCLIMountStep(yaml, data, c.getActionPin)
+	generateMCPCLIMountStep(yaml, workflowEngineSettings(data), c.getActionPin)
 
 	return &preparedAgent{
 		installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
@@ -546,7 +546,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 
 	logFileFull := constants.AgentStdioLogPath
 	if plan := agent.durablePlan; plan != nil {
-		result.insert(yaml, "durable-restore", plan.restoreStep(c.getActionPin("actions/github-script"), durableWorkflowID(data), data.Engine.ID))
+		result.insert(yaml, "durable-restore", plan.restoreStep(c.getActionPin("actions/github-script"), durableWorkflowID(data.WorkflowID, data.Name), data.Engine.ID))
 		result.storage.durableRestore = true
 	}
 
@@ -617,7 +617,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	useSamples := c.settings.effectiveUseSamples(data)
 	var install, cleanupSkills actions.RunStep
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
+	if systemPromptMode(workflowFeatures(data)) != "" && lazySystemPromptSupported(data, useSamples) {
 		install, cleanupSkills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
 		result.insert(yaml, "install-system-prompt-skills", install)
 	}
@@ -694,7 +694,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 		c.generateLogParsing(yaml, data, engine, result)
 	}
 
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		result.insert(yaml, "work-queue-intents", workQueueStep{
 			Name: "Collect work queue intents", If: "always()", Uses: c.getCachedActionPin("actions/github-script"),
 			Token: workQueueDefaultToken, Step: "collect-intents",
@@ -736,7 +736,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if data.SafeOutputs != nil {
 		// Merge redacted ledger audit entries before the safe-output file is copied and ingested.
 		result.addGenerated(yaml, ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin))
-		result.addGenerated(yaml, outputCopySteps(isWorkQueueEnabled(data)))
+		result.addGenerated(yaml, outputCopySteps(data.EffectiveTools().WorkQueue.Enabled()))
 		if err := c.generateOutputCollectionStep(yaml, data, protectedSessionCapture); err != nil {
 			return nil, "", err
 		}

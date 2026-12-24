@@ -43,18 +43,16 @@ func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionP
 	return result, nil
 }
 
-func durableWorkflowID(input engineInput) string {
-	data := engineSettings(input)
-	id := data.WorkflowID()
+func durableWorkflowID(id, name string) string {
 	if id == "" {
-		id = data.Name()
+		id = name
 	}
 	return strings.ReplaceAll(stringutil.SanitizeForFilename(id), ".", "-")
 }
 
 func durableCheckpointName(data *EngineRun) string {
 	// Preserve the checkpoint path contract used by imported native engines.
-	return "pi-durable-" + durableWorkflowID(data) + ".json"
+	return "pi-durable-" + durableWorkflowID(data.WorkflowID(), data.Name()) + ".json"
 }
 
 func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
@@ -86,7 +84,7 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 		return err
 	}
 	if _, builtin := engine.(actionPinDurableEngine); builtin {
-		return validateSessionDurable(engine.GetID(), data)
+		return validateSessionDurable(engine.GetID(), workflowEngineSettings(data))
 	}
 	// Registered engines own their validation through the public plan hook.
 	_, err = validatedDurablePlan(engine, data, c.enginePins())
@@ -126,8 +124,7 @@ func validateDurableFiles(files []string) error {
 	return nil
 }
 
-func durableExecutionEnv(input engineInput) (map[string]string, error) {
-	data := engineSettings(input)
+func durableExecutionEnv(data *EngineRun) (map[string]string, error) {
 	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}

@@ -47,11 +47,11 @@ func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, lo
 	return plan, nil
 }
 
-func validateSessionDurable(id string, input engineInput) error {
+func validateSessionDurable(id string, input *EngineRun) error {
 	if id == "pi" && piSessionSettings(input).Enabled {
 		return errors.New("pi durable execution owns session selection; remove engine.config.session")
 	}
-	config := engineSettings(input).EngineConfig()
+	config := input.EngineConfig()
 	if config == nil || config.Durable == nil {
 		return fmt.Errorf("engine %q durable execution requires engine.durable", id)
 	}

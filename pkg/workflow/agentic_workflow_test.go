@@ -245,7 +245,7 @@ func TestAgenticWorkflowsHasMCPServers(t *testing.T) {
 	// Create workflow data using helper
 	workflowData := workflowDataWithAgenticWorkflows()
 
-	assert.True(t, HasMCPServers(workflowData),
+	assert.True(t, HasMCPServers(workflowEngineSettings(workflowData)),
 		"HasMCPServers should return true when agentic-workflows tool is configured")
 }
 
@@ -461,7 +461,7 @@ func TestAgenticWorkflowsNilSafety(t *testing.T) {
 			// Test that HasMCPServers doesn't panic
 			var result bool
 			assert.NotPanics(t, func() {
-				result = HasMCPServers(tt.workflowData)
+				result = HasMCPServers(workflowEngineSettings(tt.workflowData))
 			}, "HasMCPServers should handle nil/empty data gracefully without panicking")
 
 			// Verify the expected result

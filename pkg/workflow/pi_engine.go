@@ -443,7 +443,7 @@ func (e *PiEngine) buildPiArgs(workflowData *EngineRun) []string {
 	}
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Bare {
 		piArgs = append(piArgs, "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-extensions", "--no-themes")
-	} else if systemPromptMode(workflowData) == "lazy" && workflowData.PromptIsolation() == piLazyNativeSkillsIsolation {
+	} else if systemPromptMode(workflowData.Features()) == "lazy" && workflowData.PromptIsolation() == piLazyNativeSkillsIsolation {
 		piArgs = append(piArgs, piLazyNativeSkillArgs()...)
 	}
 	if workflowData.EngineConfig() != nil {
@@ -459,7 +459,7 @@ func piLazyNativeSkillArgs() []string {
 
 // piWorkflowSkillArgs expands the verified lazy list or the legacy bare-mode list.
 func piWorkflowSkillArgs(workflowData *EngineRun) string {
-	if systemPromptMode(workflowData) != "" && workflowData.PromptIsolation() != "" {
+	if systemPromptMode(workflowData.Features()) != "" && workflowData.PromptIsolation() != "" {
 		return ` ${GH_AW_PI_WORKFLOW_SKILL_ARGS}`
 	}
 	if workflowData.EngineConfig() == nil || !workflowData.EngineConfig().Bare {
@@ -578,9 +578,9 @@ func (e *PiEngine) buildPiModelsJSONSetup(workflowData *EngineRun, profile unive
 
 func (e *PiEngine) buildPiCommand(workflowData *EngineRun, commandName string, piArgs []string, piModelsJSONSetup string, driverConfigured bool) string {
 	var piCommand string
-	configuredPrompt := systemPromptMode(workflowData) != "" && workflowData.PromptIsolation() != ""
+	configuredPrompt := systemPromptMode(workflowData.Features()) != "" && workflowData.PromptIsolation() != ""
 	nativeSkills := configuredPrompt && workflowData.PromptIsolation() == piLazyNativeSkillsIsolation
-	dynamicNativeSkills := nativeSkills && conditions.IsExpression(systemPromptMode(workflowData))
+	dynamicNativeSkills := nativeSkills && conditions.IsExpression(systemPromptMode(workflowData.Features()))
 	if driverConfigured {
 		piCommand = buildPiDriverCommand(workflowData.EngineConfig().Driver)
 		if piModelsJSONSetup != "" && !isModelRoutingEnabled(workflowData) && piModelRequiresRuntimeResolution(workflowData) {
@@ -660,7 +660,7 @@ func (e *PiEngine) buildPiExecutionCommand(workflowData *EngineRun, logFile, piC
 		if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
 			piCommandWithPath = fmt.Sprintf("%s && %s", microVMCLIPath, piCommandWithPath)
 		}
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			piCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, piCommandWithPath)
 		}
 		pathSetup := "touch " + AgentStepSummaryPath + "\n" +
@@ -714,7 +714,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *EngineRun, profile universa
 		"GITHUB_AW":              "true",
 		"GITHUB_STEP_SUMMARY":    AgentStepSummaryPath,
 		"GITHUB_WORKSPACE":       "${{ github.workspace }}",
-		"GH_AW_TIMEOUT_MINUTES":  resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES":  resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"PI_OFFLINE":             "1",
 		"PI_CODING_AGENT_DIR":    constants.TmpPiAgentDir,
 		"RUNNER_TEMP":            "${{ runner.temp }}",
@@ -749,7 +749,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *EngineRun, profile universa
 	applyEngineAndAgentEnv(env, workflowData, piLog)
 	applyPiToolPolicyEnv(env, workflowData)
 	applyModelRoutingEnv(env, workflowData)
-	if systemPromptMode(workflowData) != "" {
+	if systemPromptMode(workflowData.Features()) != "" {
 		env["GH_AW_SYSTEM_PROMPT_OPT_IN"] = "true"
 	}
 	return env

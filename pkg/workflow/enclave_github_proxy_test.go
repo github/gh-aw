@@ -119,7 +119,7 @@ func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	// The GitHub backend stays registered so mcpg's delegation controller can
 	// issue delegated identities for it, but the primary agent identity must
 	// not gain GitHub MCP access merely because a dynamic enclave is enabled.
-	assert.Contains(t, gatewaySetupServers(data).names, "github")
+	assert.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, "github")
 	assert.NotContains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
 }
 

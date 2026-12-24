@@ -564,9 +564,9 @@ func resolveAWFAgentTimeoutMinutes(workflowData *EngineRun, firewallConfig *Fire
 	// AWF stops the agent (exit code 124) once agentTimeout elapses, counted from
 	// container start. For non-detection agent steps, resolveExecutionStepTimeoutValue
 	// adds teardown headroom to the Actions step timeout so AWF's timer fires first.
-	stepMinutes, ok := literalStepTimeoutMinutes(workflowData)
+	stepMinutes, ok := literalStepTimeoutMinutes(workflowData.TimeoutMinutes())
 	if !ok {
-		awfConfigLog.Printf("Container section: step timeout %q is not a literal number; omitting integer agentTimeout", resolveStepTimeoutValue(workflowData))
+		awfConfigLog.Printf("Container section: step timeout %q is not a literal number; omitting integer agentTimeout", resolveStepTimeoutValue(workflowData.TimeoutMinutes()))
 		return 0
 	}
 	return stepMinutes
@@ -587,7 +587,7 @@ func awfRuntimeAgentTimeoutExpression(workflowData *EngineRun) string {
 	if resolveAWFAgentTimeoutMinutes(workflowData, firewallConfig) > 0 {
 		return ""
 	}
-	stepTimeout := strings.TrimSpace(resolveStepTimeoutValue(workflowData))
+	stepTimeout := strings.TrimSpace(resolveStepTimeoutValue(workflowData.TimeoutMinutes()))
 	if !conditions.IsExpression(stepTimeout) {
 		return ""
 	}

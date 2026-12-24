@@ -423,7 +423,7 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			if strings.Count(tt.version, ".") > 1 {
 				expectedVersion = "node-version: " + tt.version
 			}
-			agentStep := strings.Join(generateNodeJsSetupStep(tt.data), "\n")
+			agentStep := strings.Join(generateNodeJsSetupStep(workflowEngineSettings(tt.data)), "\n")
 			if !strings.Contains(agentStep, expectedVersion) {
 				t.Errorf("expected Node version %q in agent setup step:\n%s", tt.version, agentStep)
 			}

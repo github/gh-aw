@@ -109,7 +109,7 @@ func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding
 	// hasRuntimeImports is true when the compiled prompt contains {{#runtime-import}} macros that
 	// must be resolved by interpolate_prompt.cjs. The compiler always emits a self-import macro in
 	// non-inline mode, so this is true even when the markdown source contains no explicit macros.
-	hasTemplates := hasTemplatePattern || hasGitHubContext || hasInlineSubAgents || hasRuntimeImports || systemPromptMode(data) != ""
+	hasTemplates := hasTemplatePattern || hasGitHubContext || hasInlineSubAgents || hasRuntimeImports || systemPromptMode(workflowFeatures(data)) != ""
 
 	// Skip if neither interpolation nor template rendering is needed
 	if !hasExpressions && !hasTemplates {
@@ -122,7 +122,7 @@ func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding
 
 	step := &WorkflowStep{Name: "Interpolate variables and render templates", Uses: c.getCachedActionPin("actions/github-script")}
 	env := map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(workflowFeatures(data)) != "" {
 		env["GH_AW_SYSTEM_PROMPT_MODE"] = "${{ steps.create-system-prompt.outputs.mode }}"
 		env["GH_AW_SYSTEM_PROMPT_OPT_IN"] = "true"
 	}
@@ -145,7 +145,7 @@ func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding
 		"setupGlobals(core, github, context, exec, io, getOctokit);\n" +
 		"const { main } = require('" + SetupActionDestination + "/interpolate_prompt.cjs');\n"
 	options := promptInterpolationOptions(expressionMappings)
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(workflowFeatures(data)) != "" {
 		if options != "" {
 			options += ", "
 		}

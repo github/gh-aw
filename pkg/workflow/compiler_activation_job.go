@@ -313,7 +313,7 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 	if err != nil {
 		return nil, fmt.Errorf("generate credential-free prompt steps: %w", err)
 	}
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(workflowFeatures(data)) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
 		if lazySystemPromptSupported(data, c.settings.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
@@ -423,7 +423,7 @@ func needsActivationHostRepoCheckout(data *WorkflowData) bool {
 // activationCheckoutDisabledByActionTag reports whether action-tag supplies setup
 // assets outside the workspace, making the activation checkout unnecessary.
 func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
-	return getActionTagFromFeatures(data) != ""
+	return getActionTagFromFeatures(workflowFeatures(data)) != ""
 }
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout

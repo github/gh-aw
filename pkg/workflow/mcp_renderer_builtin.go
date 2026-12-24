@@ -155,7 +155,7 @@ func safeOutputsMCPMounts(data *WorkflowData) []string {
 	if usesArcDindSafeOutputsExchange(data) {
 		mounts = append(mounts, arcDindSafeOutputsExchangeDir+":/tmp/gh-aw-safeoutputs-exchange:rw")
 	}
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		mounts = append(mounts, constants.WorkQueueSnapshotMount)
 	}
 	return mounts
@@ -177,7 +177,7 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, 
 	yaml.WriteString("          \n")
 	yaml.WriteString("          [mcp_servers." + constants.SafeOutputsMCPServerID.String() + "]\n")
 	yaml.WriteString("          container = \"" + containerImage + "\"\n")
-	if isWorkQueueEnabled(workflowData) {
+	if workflowData.EffectiveTools().WorkQueue.Enabled() {
 		fmt.Fprintf(yaml, "          env = { GH_AW_WORK_QUEUE_ENABLED = \"true\", GH_AW_WORK_QUEUE_ROLE = %q }\n", workQueueRuntimeRole(workflowData)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	yaml.WriteString("          mounts = [\"" + strings.Join(safeOutputsMCPMounts(workflowData), "\", \"") + "\"]\n")
@@ -396,7 +396,7 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsJSON(yaml *strings.Builder, 
 			isLiteral bool
 		}{name, name, false})
 	}
-	if isWorkQueueEnabled(workflowData) {
+	if workflowData.EffectiveTools().WorkQueue.Enabled() {
 		envVars = append(envVars, struct {
 			name      string
 			value     string

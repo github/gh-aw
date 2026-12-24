@@ -44,7 +44,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engi
 	if cliPath := GetMicroVMNpmCLIPathSetup(workflowData); cliPath != "" {
 		engineCommand = fmt.Sprintf("%s && %s", cliPath, engineCommand)
 	}
-	if cliPath := GetMCPCLIPathSetup(workflowData); cliPath != "" {
+	if cliPath := mcpCLIPathSetup(workflowData, false); cliPath != "" {
 		engineCommand = fmt.Sprintf("%s && %s", cliPath, engineCommand)
 	}
 	allowedDomains := e.allowedDomains(workflowData)
@@ -71,7 +71,7 @@ func (e *AgyEngine) buildExecutionEnv(workflowData *EngineRun, firewallEnabled b
 		"GH_AW_PROMPT":          constants.AwPromptsFile,
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
 		"GITHUB_STEP_SUMMARY":   AgentStepSummaryPath,
-		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"NO_PROXY":              constants.AWFNoProxyHosts,
 		"RUNNER_TEMP":           "${{ runner.temp }}",
 		"GH_AW_AGY_MODEL":       constants.AgyDefaultModel,

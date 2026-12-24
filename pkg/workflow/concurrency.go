@@ -44,7 +44,7 @@ func serializedJobGroup(group string, queue bool) JobConcurrency {
 func GenerateConcurrencyConfig(workflowData *WorkflowData, isCommandTrigger bool) string {
 	concurrencyLog.Printf("Generating concurrency config: isCommandTrigger=%v", isCommandTrigger)
 	if workflowData.Engine != nil && workflowData.Engine.Durable != nil {
-		concurrencyConfig := fmt.Sprintf("concurrency:\n  group: \"gh-aw-durable-%s\"\n  cancel-in-progress: false", durableWorkflowID(workflowData))
+		concurrencyConfig := fmt.Sprintf("concurrency:\n  group: \"gh-aw-durable-%s\"\n  cancel-in-progress: false", durableWorkflowID(workflowData.WorkflowID, workflowData.Name))
 		if isGroupConcurrencyQueueEnabled(workflowData.WorkflowPolicy.Features) {
 			concurrencyConfig += "\n  queue: max"
 		}
@@ -57,7 +57,7 @@ func GenerateConcurrencyConfig(workflowData *WorkflowData, isCommandTrigger bool
 		return workflowData.Concurrency
 	}
 
-	if isWorkQueueWorker(workflowData) {
+	if workflowData.EffectiveTools().WorkQueue.IsWorker() {
 		return fmt.Sprintf("concurrency:\n  group: \"gh-aw-%s-${{ github.run_id }}\"", workflowCallBaseKey(workflowData.WorkflowID))
 	}
 
@@ -107,7 +107,7 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) any {
 		return workflowData.Engine.Concurrency
 	}
 
-	if isWorkQueueWorker(workflowData) {
+	if workflowData.EffectiveTools().WorkQueue.IsWorker() {
 		return nil
 	}
 

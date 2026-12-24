@@ -154,7 +154,7 @@ func generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory
 	manifest := lockmanifest.New(inventory.secrets, inventory.actions, inventory.resolutionFailures, inventory.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
 	manifest.DynamicSecretReferences = lockmanifest.NormalizeDynamicSecretReferences(inventory.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data.Connectors)
-	if isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.IsWorker() {
 		manifest.WorkQueue = &lockmanifest.WorkQueue{Worker: true}
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions

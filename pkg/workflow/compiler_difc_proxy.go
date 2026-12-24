@@ -136,7 +136,7 @@ func hasPreAgentStepsWithGHToken(customSteps stepList) bool {
 // endorser-min-integrity) are also included in the proxy policy.
 //
 // Returns an empty string if no guard policy fields are found.
-func getDIFCProxyPolicyJSON(githubTool map[string]any, data engineInput, gatewayConfig *sandbox.MCPConfig) string {
+func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) string {
 	policy := make(map[string]any)
 
 	repos, hasRepos := githubGuardRepositoryScope(githubTool)
@@ -158,7 +158,7 @@ func getDIFCProxyPolicyJSON(githubTool map[string]any, data engineInput, gateway
 	}
 
 	// Inject reaction fields when the feature flag is enabled and MCPG supports it.
-	injectIntegrityReactionFields(policy, githubTool, data, gatewayConfig)
+	injectIntegrityReactionFields(policy, githubTool, workflowFeatures(data), gatewayConfig)
 
 	guardPolicy := map[string]any{
 		"allow-only": policy,
@@ -182,7 +182,7 @@ func resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data engineInp
 func resolveProxyContainerImageWithPins(gatewayConfig *sandbox.MCPConfig, data engineInput, pins actionPinServices) string {
 	version := gatewayConfig.Version
 	if version == "" {
-		version = effectiveMCPGatewayVersion(data)
+		version = runMCPGatewayVersion(engineSettings(data))
 	}
 	return resolveContainerImageWithPins(gatewayConfig.Container+":"+version, data, pins)
 }
@@ -312,8 +312,11 @@ func stopProxyStep(kind string) actions.RunStep {
 // because reaction-based integrity decisions require the proxy to identify reaction authors.
 func isCliProxyNeeded(input engineInput) bool {
 	data := engineSettings(input)
-	cliProxyEnabled := isGitHubCLIModeEnabled(data)
-	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data)
+	if data == nil {
+		return isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, nil)
+	}
+	cliProxyEnabled := isGitHubCLIModeEnabled(data.EffectiveTools())
+	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data.Features())
 
 	if !cliProxyEnabled && !integrityReactionsEnabled {
 		return false
@@ -349,7 +352,7 @@ const defaultMinIntegrityStepOutputTemplate = "${{ steps.determine-automatic-loc
 
 // buildCLIProxyPolicyJSON applies runtime defaults for any guard-policy fields omitted
 // in workflow frontmatter while preserving explicitly configured fields.
-func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data engineInput, gatewayConfig *sandbox.MCPConfig) string {
+func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) string {
 	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, gatewayConfig)
 	if policyJSON == "" {
 		return defaultCliProxyPolicyJSONTemplate

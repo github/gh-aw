@@ -94,10 +94,8 @@ func TestGHAWDetectionFeatureDefaultsToEnabled(t *testing.T) {
 		t.Fatal("gh-aw-detection should be enabled by default")
 	}
 
-	if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, &WorkflowData{
-		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-			string(constants.GHAWDetectionFeatureFlag): false,
-		}},
+	if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, map[string]any{
+		string(constants.GHAWDetectionFeatureFlag): false,
 	}) {
 		t.Fatal("deprecated gh-aw-detection: false must still use bundled detection")
 	}
@@ -199,7 +197,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 				}
 			}
 
-			result := isFeatureEnabled(tt.flag, workflowData)
+			result := isFeatureEnabled(tt.flag, workflowFeatures(workflowData))
 			if result != tt.expected {
 				t.Errorf("%s: isFeatureEnabled(%q, %+v) with env=%q = %v, want %v",
 					tt.description, tt.flag, tt.frontmatter, tt.envValue, result, tt.expected)
@@ -267,7 +265,7 @@ func TestMergedFeaturesAreUsedByIsFeatureEnabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := isFeatureEnabled(tt.flag, workflowData)
+			result := isFeatureEnabled(tt.flag, workflowFeatures(workflowData))
 			if result != tt.expected {
 				t.Errorf("isFeatureEnabled(%q) = %v, want %v", tt.flag, result, tt.expected)
 			}
@@ -290,13 +288,13 @@ func TestMergedFeaturesTopLevelPrecedence(t *testing.T) {
 	}
 
 	// Verify that the overridden value is what isFeatureEnabled sees
-	overrideResult := isFeatureEnabled(constants.FeatureFlag("override-feature"), workflowData)
+	overrideResult := isFeatureEnabled(constants.FeatureFlag("override-feature"), workflowFeatures(workflowData))
 	if overrideResult != false {
 		t.Errorf("isFeatureEnabled(\"override-feature\") = %v, want false (top-level override)", overrideResult)
 	}
 
 	// Verify that import-only feature is still accessible
-	importOnlyResult := isFeatureEnabled(constants.FeatureFlag("import-only"), workflowData)
+	importOnlyResult := isFeatureEnabled(constants.FeatureFlag("import-only"), workflowFeatures(workflowData))
 	if importOnlyResult != true {
 		t.Errorf("isFeatureEnabled(\"import-only\") = %v, want true (from import)", importOnlyResult)
 	}
@@ -330,7 +328,7 @@ func TestInlineAgentsFeatureAlwaysEnabled(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}}
-			result := isFeatureEnabled("inline-agents", workflowData)
+			result := isFeatureEnabled("inline-agents", workflowFeatures(workflowData))
 			if !result {
 				t.Errorf("isFeatureEnabled(%q, %+v) = %v, want true", "inline-agents", tt.features, result)
 			}

@@ -300,7 +300,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,
-		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
+		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data.Jobs),
 	}
 
 	if err := custom.fill(&job.steps); err != nil {

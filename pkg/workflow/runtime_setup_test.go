@@ -652,7 +652,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			return steps[0]
 		}},
 		{name: "existing installation step", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			step := rewriteNodeSetupStep(nodeInstallation(nil, actionPinServices{}), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
+			step := rewriteNodeSetupStep(nodeInstallation(nil, actionPinServices{}), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(workflowEngineSettings(data)))
 			return installation{step}.actions()[0]
 		}},
 		{name: "runtime action override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {

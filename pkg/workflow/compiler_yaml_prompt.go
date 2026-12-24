@@ -92,7 +92,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		return nil, err
 	}
 	var builtinSections []PromptSection
-	if systemPromptMode(data) == "" {
+	if systemPromptMode(workflowFeatures(data)) == "" {
 		builtinSections = c.collectBoundPromptSections(in.engineCatalog, data)
 	}
 	compilerYamlPromptLog.Printf("Collected %d built-in prompt sections", len(builtinSections))

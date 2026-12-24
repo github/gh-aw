@@ -557,7 +557,7 @@ Test that DIFC proxy is injected by default when min-integrity is set with custo
 	data, err := compiler.ParseWorkflowString(workflow, "test-workflow.md")
 	require.NoError(t, err, "parsing should succeed")
 
-	image := constants.DefaultMCPGatewayContainer + ":" + effectiveMCPGatewayVersion(data)
+	image := constants.DefaultMCPGatewayContainer + ":" + effectiveMCPGatewayVersion(data.Sandbox.MCP, data.Enclaves.DynamicPolicyEnabled())
 	digest := "sha256:" + strings.Repeat("a", 64)
 	pinnedImage := image + "@" + digest
 	compiler.actionCache = &actioncache.ActionCache{ContainerPins: make(map[string]ContainerPin)}

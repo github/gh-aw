@@ -258,7 +258,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 		// Claim outcome natively unless cli-proxy removes the native server; the
 		// grant authorizes neither an assignment nor publication.
 		if toolName == "work-queue" {
-			if isWorkQueueWorker(workflowData) && !slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowData), toolName) {
+			if workflowData.WorkQueue().IsWorker() && !slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowData), toolName) {
 				args = append(args, "--allow-tool", "work-queue(work_queue_claim_finish)")
 			}
 			continue

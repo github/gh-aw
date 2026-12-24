@@ -12,13 +12,19 @@ var featuresLog = logger.New("workflow:features")
 // DetectionFlagDeprecationWarning is shared by individual and batch compilation diagnostics.
 const DetectionFlagDeprecationWarning = "features.gh-aw-detection is deprecated and ignored: omitted, true, and false all select bundled threat detection after recompilation. Remove this flag; a future compiler version may reject it. To disable detection, use safe-outputs.threat-detection: false."
 
+func workflowFeatures(data *WorkflowData) map[string]any {
+	if data == nil {
+		return nil
+	}
+	return data.WorkflowPolicy.Features
+}
+
 // isFeatureEnabled checks if a feature flag is enabled by merging information from
 // the frontmatter features field and the GH_AW_FEATURES environment variable.
 // Features from frontmatter take precedence over environment variables.
 //
-// If workflowData is nil or has no features, it falls back to checking the environment variable only.
-func isFeatureEnabled(flag constants.FeatureFlag, input engineInput) bool {
-	workflowData := engineSettings(input)
+// If features is nil, it falls back to checking the environment variable only.
+func isFeatureEnabled(flag constants.FeatureFlag, features map[string]any) bool {
 	flagLower := strings.ToLower(strings.TrimSpace(string(flag)))
 	logEnabled := featuresLog.Enabled()
 	if logEnabled {
@@ -42,7 +48,7 @@ func isFeatureEnabled(flag constants.FeatureFlag, input engineInput) bool {
 
 	// First, check if the feature is explicitly set in frontmatter.
 	// Frontmatter values always take precedence.
-	if enabled, found := getFeatureValueFromFrontmatter(flagLower, workflowData, logEnabled); found {
+	if enabled, found := getFeatureValueFromFrontmatter(flagLower, features, logEnabled); found {
 		return enabled
 	}
 
@@ -60,12 +66,11 @@ func isFeatureEnabled(flag constants.FeatureFlag, input engineInput) bool {
 	return false
 }
 
-func getFeatureValueFromFrontmatter(flagLower string, workflowData *EngineRun, logEnabled bool) (bool, bool) {
-	if workflowData == nil || workflowData.Features() == nil {
+func getFeatureValueFromFrontmatter(flagLower string, features map[string]any, logEnabled bool) (bool, bool) {
+	if features == nil {
 		return false, false
 	}
 
-	features := workflowData.Features()
 	if value, exists := features[flagLower]; exists {
 		if enabled, found := parseFeatureValue(value); found {
 			if logEnabled {

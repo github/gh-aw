@@ -211,28 +211,27 @@ func (pins actionReferences) context() *actionpins.PinContext {
 
 // Public engine calls can carry their own policy, including the narrower
 // detector policy. Authored SHA labels belong only to the source step.
-func (p actionPinServices) pinContext(input engineInput) *actionpins.PinContext {
-	refs := p.actionReferences
-	refs.ctx = ctxutil.OrBackground(refs.ctx)
-	var sources map[string]string
-	switch data := input.(type) {
-	case *WorkflowData:
-		if data == nil {
-			return nil
-		}
-		sources = data.Document.ActionPinSourceVersions
-	case *EngineRun:
-		if data == nil {
-			return nil
-		}
-		refs.strict, refs.allowRefs, refs.ghes = data.StrictMode(), data.AllowActionRefs(), data.GHES()
-		refs.actions, refs.prefixes = data.ActionPinMappings(), data.ActionPinPrefixes()
-		sources, p.containers = data.ActionPinSourceVersions(), data.ContainerPinMappings()
-	default:
+func (p actionPinServices) pinContext(data *WorkflowData) *actionpins.PinContext {
+	if data == nil {
 		return nil
 	}
-	ctx := refs.context()
-	ctx.Mappings, ctx.PrefixMappings = refs.actions, refs.prefixes
+	return p.contextWithSources(data.Document.ActionPinSourceVersions)
+}
+
+func (p actionPinServices) runPinContext(run *EngineRun) *actionpins.PinContext {
+	if run == nil {
+		return nil
+	}
+	p.strict, p.allowRefs, p.ghes = run.StrictMode(), run.AllowActionRefs(), run.GHES()
+	p.actions, p.prefixes = run.ActionPinMappings(), run.ActionPinPrefixes()
+	p.containers = run.ContainerPinMappings()
+	return p.contextWithSources(run.ActionPinSourceVersions())
+}
+
+func (p actionPinServices) contextWithSources(sources map[string]string) *actionpins.PinContext {
+	p.ctx = ctxutil.OrBackground(p.ctx)
+	ctx := p.context()
+	ctx.Mappings, ctx.PrefixMappings = p.actions, p.prefixes
 	ctx.SourceVersions, ctx.ContainerMappings = sources, p.containers
 	return ctx
 }
@@ -284,7 +283,7 @@ func resolveContainerImage(image string, data *WorkflowData) string {
 func resolveContainerImageWithPins(image string, input engineInput, pins actionPinServices) string {
 	data := pins.settings(input)
 	if data != nil && len(data.ContainerPinMappings()) > 0 {
-		pinCtx := pins.pinContext(data)
+		pinCtx := pins.runPinContext(data)
 		image = actionpins.ApplyContainerPinMapping(image, pinCtx)
 	}
 	if pin, ok := lookupContainerPin(image, pins.effectiveCache()); ok && pin.PinnedImage != "" {
@@ -327,7 +326,7 @@ func applyContainerPinMappingWithPins(image string, input engineInput, pins acti
 	if data == nil || len(data.ContainerPinMappings()) == 0 {
 		return image
 	}
-	return actionpins.ApplyContainerPinMapping(image, pins.pinContext(data))
+	return actionpins.ApplyContainerPinMapping(image, pins.runPinContext(data))
 }
 
 // getActionPinWithData returns the pinned action reference for a given action@version,
@@ -348,7 +347,7 @@ func (c *compilation) getGeneratedActionPin(actionRepo, version string, sourceVe
 	return resolveVersion(actionRepo, version, ctx, true, refs)
 }
 
-func resolveActionPinWithPins(actionRepo, version string, input engineInput, generated bool, pins actionPinServices) (string, error) {
+func resolveActionPinWithPins(actionRepo, version string, input *WorkflowData, generated bool, pins actionPinServices) (string, error) {
 	return resolveVersion(actionRepo, version, pins.pinContext(input), generated, pins.actionReferences)
 }
 
@@ -379,7 +378,7 @@ func resolveVersion(actionRepo, version string, pinCtx *actionpins.PinContext, g
 
 // getCachedActionPin returns the pinned action reference for a given repository
 // using workflow-level settings without compiler pin services.
-func getCachedActionPin(repo string, input engineInput) string {
+func getCachedActionPin(repo string, input *WorkflowData) string {
 	return getCachedActionPinWithPins(repo, input, actionPinServices{})
 }
 
@@ -389,13 +388,17 @@ func (c *compilation) getCachedActionPin(repo string) string {
 
 // getCachedActionPinWithPins returns the pinned action reference for a given repository,
 // preferring the compiler's shared cache and resolver over embedded pins.
-func getCachedActionPinWithPins(repo string, input engineInput, pins actionPinServices) string {
-	ctx := pins.pinContext(input)
+func getCachedActionPinWithPins(repo string, input *WorkflowData, pins actionPinServices) string {
+	return pins.cachedActionPin(repo, pins.pinContext(input))
+}
+
+func (pins actionPinServices) cachedActionPin(repo string, ctx *actionpins.PinContext) string {
 	if ctx == nil {
 		return getActionPin(repo)
 	}
-	ctx.Mappings, ctx.PrefixMappings = nil, nil
-	return actionrefs.Resolve(repo, ctx, pins.effectiveCache())
+	cached := *ctx
+	cached.Mappings, cached.PrefixMappings = nil, nil
+	return actionrefs.Resolve(repo, &cached, pins.effectiveCache())
 }
 
 // --------------------------------------------------------------------------

@@ -129,7 +129,7 @@ func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
 	mount, err := lspMCPWorkspaceMount(data)
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
-	assert.False(t, lspMCPMutationsAllowed(data))
+	assert.False(t, lspMCPMutationsAllowed(workflowEngineSettings(data)))
 	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}}))
 }
 

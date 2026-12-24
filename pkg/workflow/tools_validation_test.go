@@ -1146,7 +1146,7 @@ func TestValidateIntegrityReactions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateIntegrityReactions(tt.tools, "test-workflow", tt.data, tt.gatewayConfig)
+			err := validateIntegrityReactions(tt.tools, "test-workflow", workflowFeatures(tt.data), tt.gatewayConfig)
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected error for: %s", tt.name)

@@ -14,7 +14,7 @@ import (
 )
 
 func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
-	setup := gatewaySetupServers(data)
+	setup := gatewaySetupServers(workflowEngineSettings(data))
 	if !slices.Contains(setup.names, "github") {
 		return executionStepPair{}
 	}

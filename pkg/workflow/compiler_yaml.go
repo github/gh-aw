@@ -193,7 +193,7 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	// can receive caller metadata (repo, run_id, actor, etc.) from dispatch_workflow.
 	// String-based injection preserves existing YAML comments and formatting.
 	onSection = injectAwContextIntoOnYAML(onSection)
-	if isWorkQueueEnabled(data) && isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() && data.EffectiveTools().WorkQueue.IsWorker() {
 		onSection = injectWorkQueueClaimIntoOnYAML(onSection)
 	}
 	onSection = injectNetworkAllowedIntoOnYAML(onSection, data.Network)

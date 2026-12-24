@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/actionpins"
 	"strconv"
 	"strings"
 
@@ -27,11 +28,11 @@ func (c *Compiler) GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, 
 	return generateRuntimeSetupStepsWithPins(requirements, data, c.pinServices())
 }
 
-func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data engineInput, pins actionPinServices) []GitHubActionStep {
-	return runtimeInstallation(requirements, data, pins, "").actions()
+func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	return runtimeInstallation(requirements, pins.pinContext(data), pins, "").actions()
 }
 
-func runtimeInstallation(requirements []RuntimeRequirement, data engineInput, pins actionPinServices, gate string) installation {
+func runtimeInstallation(requirements []RuntimeRequirement, ctx *actionpins.PinContext, pins actionPinServices, gate string) installation {
 	runtimeStepGeneratorLog.Printf("Generating runtime setup steps: requirement_count=%d", len(requirements))
 	runtimeSetupLog.Printf("Generating runtime setup steps for %d requirements", len(requirements))
 	var steps installation
@@ -40,7 +41,7 @@ func runtimeInstallation(requirements []RuntimeRequirement, data engineInput, pi
 		if gate != "" {
 			req.IfCondition = combineInstallCondition(gate, req.IfCondition)
 		}
-		step := installStep{typed: generateSetupStepWithPins(&req, data, pins), condition: req.IfCondition}
+		step := installStep{typed: generateSetupStepWithPins(&req, ctx, pins), condition: req.IfCondition}
 		if req.Runtime.ID == "node" {
 			step.kind = installNode
 		}
@@ -152,12 +153,12 @@ func setRuntimeInputs(step *actions.ActionStep, fields map[string]actions.Expres
 	}
 }
 
-func generateSetupStepWithPins(req *RuntimeRequirement, data engineInput, pins actionPinServices) actions.Step {
+func generateSetupStepWithPins(req *RuntimeRequirement, ctx *actionpins.PinContext, pins actionPinServices) actions.Step {
 	runtime := req.Runtime
 	if runtime.ID == "gh-aw" {
-		return generateGhAWRuntimeSetupStepWithPins(req, data, pins)
+		return generateGhAWRuntimeSetupStepWithPins(req, ctx, pins)
 	}
-	step := actions.ActionStep{StepOptions: installHeader("Setup "+runtime.Name, req.IfCondition), Uses: resolveRuntimeSetupActionRefWithPins(runtime, data, pins)}
+	step := actions.ActionStep{StepOptions: installHeader("Setup "+runtime.Name, req.IfCondition), Uses: resolveRuntimeSetupActionRefWithPins(runtime, ctx, pins)}
 	if runtime.UnverifiedCreator {
 		step.Before = map[string]string{"uses": "zizmor: ignore[github_action_from_unverified_creator_used]"}
 	}
@@ -178,14 +179,14 @@ func generateSetupStepWithPins(req *RuntimeRequirement, data engineInput, pins a
 	return step
 }
 
-func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, input engineInput, pins actionPinServices) string {
+func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, ctx *actionpins.PinContext, pins actionPinServices) string {
 	if runtime.actionVersionExplicit {
-		if ref, err := resolveActionPinWithPins(runtime.ActionRepo, runtime.ActionVersion, input, false, pins); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
+		if ref, err := resolveVersion(runtime.ActionRepo, runtime.ActionVersion, ctx, false, pins.actionReferences); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
 			return ref
 		}
 		return fmt.Sprintf("%s@%s", runtime.ActionRepo, runtime.ActionVersion)
 	}
-	if ref := getCachedActionPinWithPins(runtime.ActionRepo, input, pins); ref != "" {
+	if ref := pins.cachedActionPin(runtime.ActionRepo, ctx); ref != "" {
 		return ref
 	}
 	if runtime.ActionVersion != "" {
@@ -202,7 +203,7 @@ func actionRefMatchesVersion(ref, version string) bool {
 	return resolvedVersion == version || semverutil.IsActionVersionTag(version) && strings.HasPrefix(resolvedVersion, version+".")
 }
 
-func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, data engineInput, pins actionPinServices) actions.Step {
+func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, ctx *actionpins.PinContext, pins actionPinServices) actions.Step {
 	build := pins.build
 	if build == nil {
 		defaults := defaultCompilerBuild()
@@ -217,7 +218,7 @@ func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, data engineIn
 		ifCondition: req.IfCondition,
 		cliVersion:  version,
 		actionRepo:  req.Runtime.ActionRepo,
-		pinContext:  pins.pinContext(data),
+		pinContext:  ctx,
 		withFields:  mergeRuntimeWithFields(req),
 		actionPins:  pins.actionReferences,
 	})

@@ -182,7 +182,7 @@ func TestHasMCPServers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := HasMCPServers(tt.workflowData)
+			result := HasMCPServers(workflowEngineSettings(tt.workflowData))
 			assert.Equal(t, tt.expected, result, "HasMCPServers result should match expected")
 		})
 	}
@@ -193,7 +193,7 @@ func TestHasMCPServers_EdgeCases(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools: NewTools(make(map[string]any)),
 		}
-		result := HasMCPServers(workflowData)
+		result := HasMCPServers(workflowEngineSettings(workflowData))
 		assert.False(t, result, "Empty tools map should return false")
 	})
 
@@ -204,7 +204,7 @@ func TestHasMCPServers_EdgeCases(t *testing.T) {
 				"python": true,
 			}),
 		}
-		result := HasMCPServers(workflowData)
+		result := HasMCPServers(workflowEngineSettings(workflowData))
 		assert.False(t, result, "Non-MCP tools should return false")
 	})
 
@@ -213,7 +213,7 @@ func TestHasMCPServers_EdgeCases(t *testing.T) {
 			Tools:       NewTools(map[string]any{}),
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		result := HasMCPServers(workflowData)
+		result := HasMCPServers(workflowEngineSettings(workflowData))
 		assert.False(t, result, "Safe-outputs with no fields should return false")
 	})
 
@@ -230,7 +230,7 @@ func TestHasMCPServers_EdgeCases(t *testing.T) {
 				},
 			},
 		}
-		result := HasMCPServers(workflowData)
+		result := HasMCPServers(workflowEngineSettings(workflowData))
 		// MCP Scripts feature flag is optional now, so this should return true
 		assert.True(t, result, "MCP Scripts without feature flag should still return true")
 	})

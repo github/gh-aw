@@ -368,7 +368,7 @@ func TestEnclaveFiniteSchemaPromptWithoutGitHubTools(t *testing.T) {
 		{Repo: "example-org/trusted-target", Sensitivity: "trusted"},
 		{Repo: "example-org/sealed-target", Sensitivity: "sealed"},
 	}
-	prompt := strings.Join(staticEnclaveInformationBudgetPromptLines(data), "\n")
+	prompt := strings.Join(staticEnclaveInformationBudgetPromptLines(workflowEngineSettings(data)), "\n")
 	assert.Contains(t, prompt, "example-org/public-target")
 	assert.NotContains(t, prompt, "example-org/confidential-target")
 	assert.NotContains(t, prompt, "example-org/internal-target")

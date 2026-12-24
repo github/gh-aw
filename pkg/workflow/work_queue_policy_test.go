@@ -417,14 +417,14 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *tes
 
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.True(t, isWorkQueueEnabled(data))
+	require.True(t, data.EffectiveTools().WorkQueue.Enabled())
 	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
 	compiler.dryRun = true
 	dryData := compiler.standaloneSteps().dryRunWorkflowData(data)
-	require.False(t, isWorkQueueEnabled(dryData))
-	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
-	require.NotContains(t, gatewaySetupServers(dryData).names, "work-queue")
+	require.False(t, dryData.EffectiveTools().WorkQueue.Enabled())
+	require.True(t, data.EffectiveTools().WorkQueue.Enabled(), "dry-run must not mutate the source queue")
+	require.NotContains(t, gatewaySetupServers(workflowEngineSettings(dryData)).names, "work-queue")
 
 	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(NewMainEngineRun(dryData), "/tmp/claude.log")
 	require.NotContains(t, allowedTools, "mcp__work-queue")

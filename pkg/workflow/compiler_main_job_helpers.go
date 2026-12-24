@@ -314,7 +314,7 @@ func buildMainJobEnv(engines engineBinding, utcOffset string, data *WorkflowData
 		env = make(map[string]string)
 		env["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", engines.installedConfig(data.Engine).Version)
 	}
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		if env == nil {
 			env = make(map[string]string)
 		}

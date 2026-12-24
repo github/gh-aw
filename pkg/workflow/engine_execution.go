@@ -58,7 +58,7 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 	for i, secret := range connectorAzureReaderSecrets(data) {
 		main.bindings = append(main.bindings, launchBinding{connectorAzurePrivateDirEnv(i), "${{ " + connectorAzureDirectory(secret) + " }}"})
 	}
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, false) {
+	if systemPromptMode(workflowFeatures(data)) != "" && lazySystemPromptSupported(data, false) {
 		main.bindings = append(main.bindings,
 			launchBinding{"GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode},
 			launchBinding{"GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest},

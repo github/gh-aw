@@ -442,7 +442,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCom
 			claudeCommandWithPath = fmt.Sprintf("%s && %s", microVMCLIPath, claudeCommandWithPath)
 		}
 		// Add MCP CLI bin directory to PATH when cli-proxy is enabled.
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			claudeCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, claudeCommandWithPath)
 		}
 
@@ -565,7 +565,7 @@ func buildClaudeBaseEnvMap(provider LLMProvider, workflowData *EngineRun) map[st
 		// in Agent SDK contexts; without this Claude Code 2.1.120+ crashes mid-session.
 		"CLAUDE_CODE_DISABLE_FAST_MODE": "1",
 		"GH_AW_PROMPT":                  constants.AwPromptsFile,
-		"GH_AW_TIMEOUT_MINUTES":         resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES":         resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"GITHUB_AW":                     "true",
 		// Override GITHUB_STEP_SUMMARY with a sandbox-visible path; the real runner path is
 		// unreachable inside AWF. The file is created before the agent starts and appended

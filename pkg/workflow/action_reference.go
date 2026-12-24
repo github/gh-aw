@@ -96,7 +96,7 @@ func (p *pinEvidence) recordGeneratedActionRef(reference string) {
 }
 
 func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
-	if tag := getActionTagFromFeatures(data); tag != "" {
+	if tag := getActionTagFromFeatures(workflowFeatures(data)); tag != "" {
 		actionRefLog.Printf("action-tag feature detected: %s - using action mode behavior", tag)
 		return true, tag
 	}
@@ -104,7 +104,7 @@ func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
 }
 
 func (c *compilation) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {
-	remoteRef := c.settings.convertToRemoteActionRef(localActionPath, getActionTagFromFeatures(data))
+	remoteRef := c.settings.convertToRemoteActionRef(localActionPath, getActionTagFromFeatures(workflowFeatures(data)))
 	if remoteRef == "" {
 		actionRefLog.Printf("WARNING: Could not resolve remote reference for %s", localActionPath)
 		return ""
@@ -191,7 +191,7 @@ func (c *compilation) convertToExternalActionsRef(localPath string, data *Workfl
 	// Determine tag: use compiler actionTag or version
 	tag := c.settings.actionTag
 	if tag == "" {
-		tag = getActionTagFromFeatures(data)
+		tag = getActionTagFromFeatures(workflowFeatures(data))
 	}
 	if tag == "" {
 		tag = c.settings.version

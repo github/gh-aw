@@ -441,7 +441,7 @@ func TestBuildExternalDetectorExecutionStepEmitsTimeoutMinutes(t *testing.T) {
 	}
 	joined := strings.Join(steps, "")
 
-	expectedTimeout := resolveDetectionJobTimeoutValue(data)
+	expectedTimeout := resolveDetectionJobTimeoutValue(data.Jobs)
 	if !strings.Contains(joined, "        timeout-minutes: "+expectedTimeout+"\n") {
 		t.Errorf("expected external detector execution step to declare timeout-minutes: %s;\ngot:\n%s", expectedTimeout, joined)
 	}

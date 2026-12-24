@@ -37,7 +37,7 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 	if !ok {
 		return nil, fmt.Errorf("%s YAML is not recognized, expected a valid list of GitHub Actions steps", name)
 	}
-	expanded, pending, err := ctx.sandboxedSteps.prepareSandboxedSteps(steps, name, ctx.workflowData, c.actionCache)
+	expanded, pending, err := ctx.sandboxedSteps.prepareSandboxedSteps(steps, name, workflowEngineSettings(ctx.workflowData), c.actionCache)
 	if err != nil {
 		return nil, err
 	}

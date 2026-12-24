@@ -312,8 +312,8 @@ func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath stri
 		return fmt.Errorf("%s requires AWF %s or newer, but the effective version is %s", fieldPath, awfMinVersion, effectiveVersion)
 	}
 
-	effectiveVersion := effectiveMCPGatewayVersion(workflowData)
-	if !versionAtLeast(effectiveVersion, defaultMCPGatewayVersionForWorkflow(workflowData), string(mcpgMinVersion)) {
+	effectiveVersion := effectiveMCPGatewayVersion(workflowData.Sandbox.MCP, workflowData.Enclaves.DynamicPolicyEnabled())
+	if !versionAtLeast(effectiveVersion, defaultMCPGatewayVersion(workflowData.Enclaves.DynamicPolicyEnabled()), string(mcpgMinVersion)) {
 		return fmt.Errorf("%s requires MCPG %s or newer, but the effective version is %s; set sandbox.mcp.version to %s or newer", fieldPath, mcpgMinVersion, effectiveVersion, mcpgMinVersion)
 	}
 	return nil
@@ -494,7 +494,7 @@ func buildDynamicEnclaveExpiryScript(workflowData *WorkflowData, enclave *Enclav
 	expiresAt := parsed.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	escapedExpiresAt := shellEscapeArg(expiresAt)
 	fallbackTimeoutMinutes := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-	if timeoutValue := strings.TrimSpace(resolveStepTimeoutValue(workflowData)); timeoutValue != "" {
+	if timeoutValue := strings.TrimSpace(resolveStepTimeoutValue(workflowData.TimeoutMinutes)); timeoutValue != "" {
 		if timeoutMinutes, err := strconv.Atoi(timeoutValue); err == nil && timeoutMinutes > 0 {
 			fallbackTimeoutMinutes = timeoutMinutes
 		}
