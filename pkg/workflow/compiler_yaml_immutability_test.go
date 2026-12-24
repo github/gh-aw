@@ -427,8 +427,8 @@ func TestWorkflowChecksAreReadOnly(t *testing.T) {
 	data.Plugins = testPlugins(plugin, plugin)
 	before := snapshotWorkflowData(data)
 	build := compiler.testBuild(t, data, compiler.inputsFor(path))
- working,err := bindWorkflow(build,data,path,buildBinding)
- require.NoError(t,err)
+	working, err := bindWorkflow(build, data, path, buildBinding)
+	require.NoError(t, err)
 	require.Equal(t, workQueueWorkerRunName, working.RunName)
 	require.Equal(t, "side-repo", working.Checkout.Entries[0].Path)
 	require.Equal(t, []string{plugin}, working.Plugins.Strings())
@@ -510,7 +510,6 @@ Inspect the repository and report findings.
 
 	require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
-
 	before := snapshotWorkflowData(data)
 	var out memoryWorkflowOutput
 	yamlContent, secrets, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
@@ -558,7 +557,6 @@ Check dynamic secret handling.
 		require.NoError(t, err)
 		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
-
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
 		_, _, _, err = run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
@@ -595,7 +593,6 @@ Check dynamic secret handling.
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
 		run := compiler.testBuild(t, data, compiler.inputsFor(path))
-
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -684,7 +681,6 @@ Run checks and open a pull request.
 
 				require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
-
 				before := snapshotWorkflowData(data)
 				var out memoryWorkflowOutput
 				yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
@@ -704,7 +700,6 @@ Run checks and open a pull request.
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			run := compiler.testBuild(t, data, compiler.inputsFor(path))
-
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput
@@ -739,7 +734,6 @@ Diagnose issue.
 		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
-
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -785,7 +779,6 @@ Update repository and create a pull request.
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
-
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
 		yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
@@ -830,7 +823,6 @@ Test failure immutability.
 		t.Run("missing dependency", func(t *testing.T) {
 
 			run := compiler.testBuild(t, data, compiler.inputsFor(path))
-
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput

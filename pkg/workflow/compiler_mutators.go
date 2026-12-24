@@ -272,7 +272,7 @@ func (c *compilation) pinServices() actionPinServices {
 
 func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 	services := c.settings.engineServices(engines, c.references())
- services.installedVersion = engines.installedVersion
+	services.installedVersion = engines.installedVersion
 	services.recordDockerImages = c.compileState.pins.recordDockerImages
 	if cache := c.compileState.cache; cache != nil {
 		services.allowedDomains = cache.agentDomains

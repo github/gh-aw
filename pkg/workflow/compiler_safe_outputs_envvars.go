@@ -1,7 +1,7 @@
 package workflow
 
 import (
- "cmp"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"

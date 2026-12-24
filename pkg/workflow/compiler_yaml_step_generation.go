@@ -1,7 +1,7 @@
 package workflow
 
 import (
- "cmp"
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -148,7 +148,7 @@ func (c *compilation) setupSource(data *WorkflowData) setupSource {
 }
 
 type jobSetup struct {
- suppressTelemetry bool
+	suppressTelemetry       bool
 	jobName                 string
 	traceFrom               constants.JobName
 	enableArtifactClient    bool
@@ -174,8 +174,10 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 		jobName: request.jobName, telemetry: resolvedObservability(data),
 		enableArtifactClient: request.enableArtifactClient, artifactClientCondition: request.artifactClientCondition,
 	}
-	if request.suppressTelemetry {setup.telemetry = setup.telemetry.DryRun()}
- if request.traceFrom != "" {
+	if request.suppressTelemetry {
+		setup.telemetry = setup.telemetry.DryRun()
+	}
+	if request.traceFrom != "" {
 		setup.traceID = fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", request.traceFrom)
 		setup.parentSpanID = setupParentSpanNeedsExpr(request.traceFrom)
 	}

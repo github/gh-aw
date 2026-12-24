@@ -37,7 +37,7 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 
 // Installation can select a version that earlier steps must not see.
 type preparedAgent struct {
- installedVersion string
+	installedVersion string
 	data             *WorkflowData
 	engine           CodingAgentEngine
 	durablePlan      *DurableExecutionPlan
@@ -48,7 +48,7 @@ type preparedAgent struct {
 }
 
 type agentResult struct {
- installedVersion string
+	installedVersion         string
 	insertions               []agentInsertion
 	storage                  storageRequirements
 	data                     *WorkflowData
@@ -164,7 +164,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 		return nil, err
 	}
 	result.installedVersion = agent.installedVersion
- c.engines.installedVersion = agent.installedVersion
+	c.engines.installedVersion = agent.installedVersion
 
 	// Pre-warm the allowed domains cache so that engine execution steps (GetExecutionSteps)
 	// can reuse the pre-computed value instead of re-running the expensive map+sort

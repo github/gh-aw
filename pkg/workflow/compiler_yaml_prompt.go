@@ -477,8 +477,8 @@ func (c *compilation) collectRuntimeImportMarkdownForPromptExpressions(markdownP
 		return ""
 	}
 	prompt := data.Prompt
- prompt.MainWorkflowMarkdown += "\n" + prompt.PromptMarkdown
- return collectRuntimePrompt(&c.settings.workflowReads, markdownPath, prompt)
+	prompt.MainWorkflowMarkdown += "\n" + prompt.PromptMarkdown
+	return collectRuntimePrompt(&c.settings.workflowReads, markdownPath, prompt)
 }
 
 func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(markdownPath string, data *WorkflowData) string {
@@ -489,9 +489,11 @@ func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(markdownPa
 }
 
 func collectRuntimePrompt(reads *workflowReadRecorder, markdownPath string, prompt PromptConfig) string {
- if markdownPath == "" { return "" }
- workspaceRoot := resolveWorkspaceRoot(markdownPath)
- var seed strings.Builder
+	if markdownPath == "" {
+		return ""
+	}
+	workspaceRoot := resolveWorkspaceRoot(markdownPath)
+	var seed strings.Builder
 	seed.WriteString(prompt.MarkdownContent)
 	if prompt.ImportedMarkdown != "" {
 		seed.WriteByte('\n')

@@ -482,7 +482,7 @@ func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobNa
 }
 
 func (c *compilation) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) scriptEnv {
- so := conclusionOutputs(data)
+	so := conclusionOutputs(data)
 	staged := resolveSafeOutputsStagedValue(c.settings.trialMode, so.Staged)
 	if staged == nil {
 		staged = new("false")

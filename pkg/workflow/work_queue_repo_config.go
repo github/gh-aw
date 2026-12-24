@@ -33,38 +33,38 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 	return build.compileState.features.queue, err
 }
 
-func (c *compilation) workQueueDefaults(data *WorkflowData) (workqueue.Settings,workqueueslice.Bound, error) {
+func (c *compilation) workQueueDefaults(data *WorkflowData) (workqueue.Settings, workqueueslice.Bound, error) {
 	var bound workqueueslice.Bound
 	var settings workqueue.Settings
 	if isWorkQueueEnabled(data) {
 		config, err := c.settings.loadRepoConfig()
 		if err != nil {
-			return settings,bound, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
+			return settings, bound, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
 		}
 		settings, err = workqueue.ParseSettings(config.WorkQueue)
 		if err != nil {
-			return settings,bound, fmt.Errorf("%s: %w", RepoConfigFileName, err)
+			return settings, bound, fmt.Errorf("%s: %w", RepoConfigFileName, err)
 		}
 		var fields struct {
 			Issues any `json:"issues"`
 		}
 		if len(config.WorkQueue) != 0 {
 			if err := json.Unmarshal(config.WorkQueue, &fields); err != nil {
-				return settings,bound, fmt.Errorf("%s work_queue: %w", RepoConfigFileName, err)
+				return settings, bound, fmt.Errorf("%s work_queue: %w", RepoConfigFileName, err)
 			}
 		}
 		bound, err = workqueueslice.Bind(data.EffectiveTools().WorkQueue, fields.Issues, RepoConfigFileName)
 		if err != nil {
-			return settings,bound, err
+			return settings, bound, err
 		}
 		if fields.Issues == nil {
 			c.warnLegacyWorkQueueIssues(data)
 		}
 	}
-	return settings,bound,nil
+	return settings, bound, nil
 }
 
-func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound,error) {
+func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound, error) {
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}

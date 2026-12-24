@@ -903,4 +903,3 @@ func (r postLintReport) publish(c *operation) {
 		markCompilerGeneratedActionsAsUsed(resolver)
 	}
 }
-

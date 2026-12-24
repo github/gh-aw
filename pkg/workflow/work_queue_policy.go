@@ -160,5 +160,5 @@ func resolveWorkQueueConfiguration(data *WorkflowData) (workqueueslice.Resolved,
 		return workqueueslice.Resolved{}, err
 	}
 
-	return resolved,nil
+	return resolved, nil
 }

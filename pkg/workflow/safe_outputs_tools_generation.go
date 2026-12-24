@@ -81,8 +81,10 @@ func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markd
 		}
 	}
 
-	if data.SafeOutputs == nil { return dynamicTools, nil }
- // Add custom job tools from SafeOutputs.Jobs
+	if data.SafeOutputs == nil {
+		return dynamicTools, nil
+	}
+	// Add custom job tools from SafeOutputs.Jobs
 	if isWorkQueueParticipant(data) && len(data.SafeOutputs.Steps) > 0 {
 		dynamicTools = append(dynamicTools, generateCustomJobToolDefinition("raw_steps", &SafeJobConfig{
 			Description: "Prepare the configured trusted custom steps for one immutable Claim; effects require independent declared delivery verification.",
@@ -313,7 +315,9 @@ func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, mark
 		return string(result), nil
 	}
 	outputs := data.SafeOutputs
-	if outputs == nil { outputs = &SafeOutputsConfig{} }
+	if outputs == nil {
+		outputs = &SafeOutputsConfig{}
+	}
 	safeOutputsConfigLog.Print("Generating tools meta JSON for workflow")
 
 	enabledTools := computeEnabledToolNames(data)

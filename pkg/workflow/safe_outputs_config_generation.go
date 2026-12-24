@@ -34,7 +34,9 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 		}
 	}
 	outputs := data.SafeOutputs
-	if outputs == nil { outputs = &SafeOutputsConfig{} }
+	if outputs == nil {
+		outputs = &SafeOutputsConfig{}
+	}
 	safeOutputsConfigLog.Print("Generating safe outputs configuration for workflow")
 
 	safeOutputsConfig := make(map[string]any)

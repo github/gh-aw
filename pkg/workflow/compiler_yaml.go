@@ -350,7 +350,7 @@ func cloneRenderSafeOutputs(outputs *SafeOutputsConfig, approvalReads bool) *Saf
 	if len(outputs.Actions) == 0 && outputs.DispatchWorkflow == nil && outputs.CallWorkflow == nil {
 		return outputs
 	}
-	
+
 	working := *outputs
 	if len(outputs.Actions) > 0 {
 		working.Actions = make(map[string]*SafeOutputActionConfig, len(outputs.Actions))
@@ -401,7 +401,9 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}
 
 	renderData, err := bindWorkflow(c, data, markdownPath, buildBinding)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	jobs := NewJobManager()
 	err = c.buildJobsAndValidate(jobs, renderData, in)
 	if err != nil {

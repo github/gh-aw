@@ -159,7 +159,10 @@ func (setup setupResult) fragments() []string {
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
- if data.SafeOutputs == nil && isWorkQueueParticipant(data) { data = new(*data); data.SafeOutputs = &SafeOutputsConfig{} }
+	if data.SafeOutputs == nil && isWorkQueueParticipant(data) {
+		data = new(*data)
+		data.SafeOutputs = &SafeOutputsConfig{}
+	}
 	in := c.outputInputs(path)
 	in.routes = c.bindConnectorRoutes(data)
 	return c.assembleConsolidatedSafeOutputsJob(in, data, name)
@@ -518,23 +521,29 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 }
 
 func prepareWorkQueueConfiguration(data *WorkflowData) error {
-	_, err := bindWorkflow(NewCompiler().standaloneSteps(),data,"",queueBinding)
+	_, err := bindWorkflow(NewCompiler().standaloneSteps(), data, "", queueBinding)
 	return err
 }
 
 func configureWorkQueueMemory(data *WorkflowData) error {
 	outputs, err := workQueueMemoryOutputs(data)
-	if err == nil { data.SafeOutputs = outputs }
+	if err == nil {
+		data.SafeOutputs = outputs
+	}
 	return err
 }
 
-func (c *compilation) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,error) {
-	if !c.settings.dryRun {return data,nil}
-	return bindWorkflow(c,data,"",policyBinding)
+func (c *compilation) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
+	if !c.settings.dryRun {
+		return data, nil
+	}
+	return bindWorkflow(c, data, "", policyBinding)
 }
 
 func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
-	result,err := c.prepareDryRunWorkflowData(data)
-	if err != nil {panic(err)}
+	result, err := c.prepareDryRunWorkflowData(data)
+	if err != nil {
+		panic(err)
+	}
 	return result
 }

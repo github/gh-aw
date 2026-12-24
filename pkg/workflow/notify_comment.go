@@ -342,8 +342,10 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 }
 
 func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
- conclusionPerms := safeoutputs.ComputePermissionsForSafeOutputs(conclusionOutputs(data))
-	if reaction { addReactionCleanupJobPermissions(data, conclusionPerms) }
+	conclusionPerms := safeoutputs.ComputePermissionsForSafeOutputs(conclusionOutputs(data))
+	if reaction {
+		addReactionCleanupJobPermissions(data, conclusionPerms)
+	}
 	// Session job-duration collection is always enabled, independently of failure
 	// reporting, and reads the current run attempt's Actions jobs.
 	if level, ok := conclusionPerms.Get(PermissionActions); !ok || level == PermissionNone {
@@ -366,7 +368,9 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-		if reaction { addReactionCleanupJobPermissions(data, conclusionPerms) }
+		if reaction {
+			addReactionCleanupJobPermissions(data, conclusionPerms)
+		}
 		limitConclusionIssuePermissions(data, conclusionPerms)
 		return conclusionPerms
 	}
@@ -439,14 +443,18 @@ func addAgentFailureChecksPermission(data *WorkflowData, permissions *Permission
 // conclusionReportFailedJobsEnabled returns true unless safe-outputs.report-failed-jobs is
 // explicitly set to false. Defaults to true.
 func conclusionReportFailedJobsEnabled(data *WorkflowData) bool {
- if conclusionIssueReportingDisabled(data) { return false }
+	if conclusionIssueReportingDisabled(data) {
+		return false
+	}
 	return data.SafeOutputs == nil || data.SafeOutputs.ReportFailedJobs == nil || !strings.EqualFold(strings.TrimSpace(data.SafeOutputs.ReportFailedJobs.String()), "false")
 }
 
 // conclusionReportFailureAsIssueEnabled returns true unless safe-outputs.report-failure-as-issue
 // is explicitly set to false. Defaults to true.
 func conclusionReportFailureAsIssueEnabled(data *WorkflowData) bool {
- if conclusionIssueReportingDisabled(data) { return false }
+	if conclusionIssueReportingDisabled(data) {
+		return false
+	}
 	if data.SafeOutputs == nil || data.SafeOutputs.ReportFailureAsIssue == nil {
 		return true
 	}
@@ -456,7 +464,9 @@ func conclusionReportFailureAsIssueEnabled(data *WorkflowData) bool {
 // conclusionMissingToolCreateIssueEnabled returns true unless
 // safe-outputs.missing-tool.create-issue is explicitly set to false.
 func conclusionMissingToolCreateIssueEnabled(data *WorkflowData) bool {
- if conclusionIssueReportingDisabled(data) { return false }
+	if conclusionIssueReportingDisabled(data) {
+		return false
+	}
 	return data.SafeOutputs != nil && issueReportingCreateIssueEnabled(data.SafeOutputs.MissingTool)
 }
 
@@ -465,7 +475,9 @@ func issueReportingCreateIssueEnabled(config *IssueReportingConfig) bool {
 }
 
 func conclusionDetectionMayCreateIssue(data *WorkflowData) bool {
- if conclusionIssueReportingDisabled(data) { return false }
+	if conclusionIssueReportingDisabled(data) {
+		return false
+	}
 	return IsDetectionJobEnabled(data.SafeOutputs) && data.SafeOutputs.ThreatDetection.IsReportAsIssueEnabled()
 }
 
@@ -475,7 +487,9 @@ func conclusionDetectionMayCreateIssue(data *WorkflowData) bool {
 // configuration so that disabling every issue-creating path removes issues: write from the
 // compiled conclusion job's permissions.
 func conclusionMayCreateIssue(data *WorkflowData) bool {
- if conclusionIssueReportingDisabled(data) { return false }
+	if conclusionIssueReportingDisabled(data) {
+		return false
+	}
 	if conclusionReportFailedJobsEnabled(data) {
 		return true
 	}

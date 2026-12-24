@@ -564,8 +564,7 @@ func externalEngineWorkflow(data *WorkflowData, version string) *WorkflowData {
 }
 
 func (e engineBinding) callbackWorkflow(engine CodingAgentEngine, data *WorkflowData) *WorkflowData {
-	switch engine.(type) {
- case actionPinInstallEngine, *UniversalLLMConsumerEngine:
+	if _, builtin := engine.(actionPinInstallEngine); builtin {
 		return data
 	}
 	return externalEngineWorkflow(data, e.installedVersion)
@@ -592,7 +591,7 @@ func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tool
 		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, inputs)
 	}
 	binding := engineBinding{installedVersion: inputs.pins.installedVersion}
- return engine.RenderMCPConfig(yaml, tools, mcpTools, binding.callbackWorkflow(engine, workflowData))
+	return engine.RenderMCPConfig(yaml, tools, mcpTools, binding.callbackWorkflow(engine, workflowData))
 }
 
 func getEnginePluginInstallationStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {

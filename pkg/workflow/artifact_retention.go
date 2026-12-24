@@ -16,7 +16,7 @@ func withArtifactRetention(outputs *SafeOutputsConfig, config *RepoConfig) *Safe
 	if outputs == nil || outputs.UploadArtifact == nil {
 		return outputs
 	}
-	
+
 	safeOutputs := *outputs
 	upload := *safeOutputs.UploadArtifact
 	fallback := "30"

@@ -39,4 +39,3 @@ func dailyAICLimitPtr(data *WorkflowData) *string {
 	limit := strings.TrimSpace(data.DailyAICredits.Limit)
 	return &limit
 }
-

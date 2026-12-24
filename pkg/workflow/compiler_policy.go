@@ -1,15 +1,15 @@
 package workflow
 
 import (
- "maps"
- "slices"
- "fmt"
- "errors"
- "github.com/github/gh-aw/pkg/workflow/feature/budgets"
- "github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
+	"errors"
+	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"maps"
+	"slices"
 )
 
 // Only decisions needed across phases survive on the build. Routing is bound
@@ -172,172 +172,215 @@ func effectiveSamplesFlag(data *WorkflowData, useSamples ...bool) bool {
 	return data != nil && data.WorkflowPolicy.SamplesEnabled()
 }
 
-
 type bindingScope uint8
 
 const (
 	buildBinding bindingScope = iota
 	queueBinding
- policyBinding
+	policyBinding
 )
 
 // bindWorkflow is the only owner of build-time workflow writes. Init also
 // needs the queue projection, but owns its input and never renders jobs.
 func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bindingScope) (*WorkflowData, error) {
 	data := authored
-	if scope != queueBinding { data = new(*authored) }
+	if scope != queueBinding {
+		data = new(*authored)
+	}
 	if scope != policyBinding {
 		settings, bound, err := c.workQueueDefaults(data)
-		if err != nil {return nil,err}
-		if data == nil { return nil, nil }
-		if err := data.EffectiveTools().WorkQueue.DecodeError(); err != nil {return nil, err}
+		if err != nil {
+			return nil, err
+		}
+		if data == nil {
+			return nil, nil
+		}
+		if err := data.EffectiveTools().WorkQueue.DecodeError(); err != nil {
+			return nil, err
+		}
 		outputs, err := workQueueMemoryOutputs(data)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		data.SafeOutputs = outputs
 		queue, err := resolveWorkQueueConfiguration(data)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		tools := *data.EffectiveTools()
-	tools.WorkQueue = queue
-	data.Tools = &tools
-	if queue.IsWorker() {
-		data.RunName = workQueueWorkerRunName
-	}
-	if safeoutputs.RequestContinuationRoute(data.SafeOutputs) == safeoutputs.RequestContinuationRouteDispatch {
-		outputs := *data.SafeOutputs
-		outputs.RequestContinuation = new(*outputs.RequestContinuation)
-		data.SafeOutputs = &outputs
-	}
+		tools.WorkQueue = queue
+		data.Tools = &tools
+		if queue.IsWorker() {
+			data.RunName = workQueueWorkerRunName
+		}
+		if safeoutputs.RequestContinuationRoute(data.SafeOutputs) == safeoutputs.RequestContinuationRouteDispatch {
+			outputs := *data.SafeOutputs
+			outputs.RequestContinuation = new(*outputs.RequestContinuation)
+			data.SafeOutputs = &outputs
+		}
 
 		if queue.Enabled() && queue.IsParticipant(hasWorkQueueDispatchTargets(data)) {
-			if err := validateWorkQueueSafeOutputs(data); err != nil {return nil, err}
+			if err := validateWorkQueueSafeOutputs(data); err != nil {
+				return nil, err
+			}
 		}
-		c.compileState.features.queue, err = c.finishWorkQueuePolicy(data,path,settings,bound)
-		if err != nil {return nil,err}
-		if scope == queueBinding {return data,nil}
-	// Source hashes and direct-caller runner metadata belong to this attempt.
-	// Parsed workflows already distinguish explicit runners from defaults.
-	
-	// Build preparation derives missing paths before later checks can fail.
-	data.Checkout.Entries = slices.Clone(data.Checkout.Entries)
-	for i, entry := range data.Checkout.Entries {
-		if entry != nil {
-			local := *entry
-			data.Checkout.Entries[i] = &local
+		c.compileState.features.queue, err = c.finishWorkQueuePolicy(data, path, settings, bound)
+		if err != nil {
+			return nil, err
 		}
-	}
-	if data.Document.Source == nil {
-		data.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(data.RunsOn))
-	}
+		if scope == queueBinding {
+			return data, nil
+		}
+		// Source hashes and direct-caller runner metadata belong to this attempt.
+		// Parsed workflows already distinguish explicit runners from defaults.
 
-	if data.EngineDefinitions.ByID == nil && c.engines.engineCatalog != nil {
-		data.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
+		// Build preparation derives missing paths before later checks can fail.
+		data.Checkout.Entries = slices.Clone(data.Checkout.Entries)
+		for i, entry := range data.Checkout.Entries {
+			if entry != nil {
+				local := *entry
+				data.Checkout.Entries[i] = &local
+			}
+		}
+		if data.Document.Source == nil {
+			data.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(data.RunsOn))
+		}
+
+		if data.EngineDefinitions.ByID == nil && c.engines.engineCatalog != nil {
+			data.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
+		}
+		if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
+			return nil, formatCompilerError(path, "error", err.Error(), err)
+		}
+		if err := c.prepareWorkflow(data, path); err != nil {
+			return nil, err
+		}
 	}
-	if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
-		return nil, formatCompilerError(path,"error",err.Error(),err)
-	}
-	if err := c.prepareWorkflow(data,path); err != nil {return nil,err}
-	}
- if c.settings.effectiveUseSamples(data) && data.SafeOutputs != nil {
+	if c.settings.effectiveUseSamples(data) && data.SafeOutputs != nil {
 		outputs := *data.SafeOutputs
 		outputs.ThreatDetection = nil
 		data.SafeOutputs = &outputs
 	}
 	if scope == buildBinding {
- if err := c.validateWorkflowData(c.engines,data,path); err != nil {
-		if isFormattedCompilerError(err) {return nil,err}
-		return nil, formatCompilerError(path,"error","workflow validation: "+err.Error(),err)
-	}
-	hashes, err := c.computeWorkflowHashes(data,path)
-	if err != nil {return nil,err}
-	c.compileState.hashes = &hashes
-	data.Document.FrontmatterHash = hashes.frontmatter
-	data.Document.RoutingFrontmatterHash = hashes.routingFrontmatter
-	data.Document.BodyHash = hashes.body
-	if c.needsRoutingHash() && routingGenerationHash(data) == "" {
-		return nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
-	}
-	gates, _, err := c.settings.bindRunGating(data.Triggers.RunGating,path)
-	if err != nil { return nil,err }
-	features := &c.compileState.features
-	features.admission = gates.Admission
-	data.Triggers.RunGating.Admission = gates.Admission
-	data.Triggers.RunGating.StopAfter = gates.StopTime
-	data.ModelPolicy.AdaptiveSetting = features.adaptive
-	if features.queue.Issues != nil {data.Tools.WorkQueue.Config.Issues = features.queue.Issues}
-	repo, err := c.settings.loadRepoConfig()
-	if err != nil {return nil,err}
-	data.SafeOutputs = withArtifactRetention(data.SafeOutputs,repo)
-	if err := c.validateDryRunEffects(data); err != nil {
-		return nil,fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w",err)
-	}
-	}
- var err error
- if c.settings.dryRun {
-		data.Triggers.TriggerAccess = data.Triggers.TriggerAccess.DryRun()
-	data.Triggers.Commands = data.Triggers.Commands.DryRun()
-	data.Triggers.ActivationChecks = data.Triggers.ActivationChecks.DryRun()
-	data.ModelPolicy.AdaptiveSetting.Enabled = false
-	tools := *data.EffectiveTools()
-	tools.Memory = tools.Memory.DryRun()
-	data.Tools = &tools
-	data.Experiments = data.Experiments.DryRun()
-	tools.WorkQueue = tools.WorkQueue.DryRun()
- data.RunName = workqueueslice.SuppressWorkerRunName(data.RunName)
-	// Suppress telemetry generation here; final YAML filtering also covers
-	// environment entries introduced by job builders.
-	data.Observability = data.Observability.DryRun()
-	data.Triggers.ActivationFeedback = data.Triggers.ActivationFeedback.DryRun()
-	data.Triggers.RunGating = data.Triggers.RunGating.DryRun()
-	data.Budgets, _ = data.Budgets.DryRun(budgets.DailyCreditFallback{Limit:data.DailyAICredits.Limit, Explicit:data.DailyAICredits.Explicit})
- data.DailyAICredits = data.DailyAICredits.DryRun()
-	if tools.GitHub != nil {
-		github := *tools.GitHub
-		github.ReadOnly = true
-		tools.GitHub = &github
-	}
-	if data.SafeOutputs != nil {
-		outputs := *data.SafeOutputs
-		staged := TemplatableBool("true")
-		outputs.Staged = &staged
-		outputs.AuthorizationCoverage = maps.Clone(outputs.AuthorizationCoverage)
-		for name, coverage := range outputs.AuthorizationCoverage {
-			switch coverage {
-			case "", "unconfigured", "builtin-exempt", "staged":
-			default:
-				outputs.AuthorizationCoverage[name] = "staged"
+		if err := c.validateWorkflowData(c.engines, data, path); err != nil {
+			if isFormattedCompilerError(err) {
+				return nil, err
 			}
+			return nil, formatCompilerError(path, "error", "workflow validation: "+err.Error(), err)
 		}
-		disableConclusionIssueReporting(&outputs)
-		data.SafeOutputs = &outputs
+		hashes, err := c.computeWorkflowHashes(data, path)
+		if err != nil {
+			return nil, err
+		}
+		c.compileState.hashes = &hashes
+		data.Document.FrontmatterHash = hashes.frontmatter
+		data.Document.RoutingFrontmatterHash = hashes.routingFrontmatter
+		data.Document.BodyHash = hashes.body
+		if c.needsRoutingHash() && routingGenerationHash(data) == "" {
+			return nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
+		}
+		gates, _, err := c.settings.bindRunGating(data.Triggers.RunGating, path)
+		if err != nil {
+			return nil, err
+		}
+		features := &c.compileState.features
+		features.admission = gates.Admission
+		data.Triggers.RunGating.Admission = gates.Admission
+		data.Triggers.RunGating.StopAfter = gates.StopTime
+		data.ModelPolicy.AdaptiveSetting = features.adaptive
+		if features.queue.Issues != nil {
+			data.Tools.WorkQueue.Config.Issues = features.queue.Issues
+		}
+		repo, err := c.settings.loadRepoConfig()
+		if err != nil {
+			return nil, err
+		}
+		data.SafeOutputs = withArtifactRetention(data.SafeOutputs, repo)
+		if err := c.validateDryRunEffects(data); err != nil {
+			return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
+		}
 	}
+	var err error
+	if c.settings.dryRun {
+		data.Triggers.TriggerAccess = data.Triggers.TriggerAccess.DryRun()
+		data.Triggers.Commands = data.Triggers.Commands.DryRun()
+		data.Triggers.ActivationChecks = data.Triggers.ActivationChecks.DryRun()
+		data.ModelPolicy.AdaptiveSetting.Enabled = false
+		tools := *data.EffectiveTools()
+		tools.Memory = tools.Memory.DryRun()
+		data.Tools = &tools
+		data.Experiments = data.Experiments.DryRun()
+		tools.WorkQueue = tools.WorkQueue.DryRun()
+		data.RunName = workqueueslice.SuppressWorkerRunName(data.RunName)
+		// Suppress telemetry generation here; final YAML filtering also covers
+		// environment entries introduced by job builders.
+		data.Observability = data.Observability.DryRun()
+		data.Triggers.ActivationFeedback = data.Triggers.ActivationFeedback.DryRun()
+		data.Triggers.RunGating = data.Triggers.RunGating.DryRun()
+		data.Budgets, _ = data.Budgets.DryRun(budgets.DailyCreditFallback{Limit: data.DailyAICredits.Limit, Explicit: data.DailyAICredits.Explicit})
+		data.DailyAICredits = data.DailyAICredits.DryRun()
+		if tools.GitHub != nil {
+			github := *tools.GitHub
+			github.ReadOnly = true
+			tools.GitHub = &github
+		}
+		if data.SafeOutputs != nil {
+			outputs := *data.SafeOutputs
+			staged := TemplatableBool("true")
+			outputs.Staged = &staged
+			outputs.AuthorizationCoverage = maps.Clone(outputs.AuthorizationCoverage)
+			for name, coverage := range outputs.AuthorizationCoverage {
+				switch coverage {
+				case "", "unconfigured", "builtin-exempt", "staged":
+				default:
+					outputs.AuthorizationCoverage[name] = "staged"
+				}
+			}
+			disableConclusionIssueReporting(&outputs)
+			data.SafeOutputs = &outputs
+		}
 
 		data.Steps = nil
 		data.PostSteps = nil
 		data.SandboxedInstallSection = ""
-		if err := prepareDryRunWorkflowDispatch(&data.Triggers); err != nil {return nil,err}
+		if err := prepareDryRunWorkflowDispatch(&data.Triggers); err != nil {
+			return nil, err
+		}
 		data.Env, err = filterDryRunWorkflowEnv(data.Env)
-		if err != nil {return nil,err}
+		if err != nil {
+			return nil, err
+		}
 		if data.Engine != nil {
 			engine := *data.Engine
 			engine.Env = maps.Clone(engine.Env)
-			maps.DeleteFunc(engine.Env,func(name,_ string) bool {return isDryRunTelemetryEnv(name)})
+			maps.DeleteFunc(engine.Env, func(name, _ string) bool { return isDryRunTelemetryEnv(name) })
 			data.Engine = &engine
 		}
-		logDryRunWorkflowChanges(authored,data)
+		logDryRunWorkflowChanges(authored, data)
 	}
-	if scope == policyBinding {return data,nil}
- if c.settings.split {
+	if scope == policyBinding {
+		return data, nil
+	}
+	if c.settings.split {
 		if c.settings.ghesArtifactCompat {
 			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); remove split: true from the workflow frontmatter")
 		}
-		if err := validateSplitWorkflow(data); err != nil {return nil,err}
+		if err := validateSplitWorkflow(data); err != nil {
+			return nil, err
+		}
 		data.Triggers.ActivationChecks.StaleCheck = activationchecks.StaleCheckDisabled
-		c.settings.warnSplitPortability(data,path)
+		c.settings.warnSplitPortability(data, path)
 	}
-	data.SafeOutputs = cloneRenderSafeOutputs(data.SafeOutputs,c.compileState.features.queue.ApprovalReads)
-	if data.SafeOutputs == nil && isWorkQueueParticipant(data) {data.SafeOutputs = &SafeOutputsConfig{}}
-	if err := c.resolveSafeOutputActionSchemas(data,path); err != nil {return nil,fmt.Errorf("failed to resolve safe-output action schemas: %w",err)}
-	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads,data.SafeOutputs,isWorkQueueParticipant(data),path,c.settings.getSharedImportCache()); err != nil {return nil,err}
-	populateCallWorkflowFiles(&c.settings.workflowReads,data.SafeOutputs,path)
-	return data,nil
+	data.SafeOutputs = cloneRenderSafeOutputs(data.SafeOutputs, c.compileState.features.queue.ApprovalReads)
+	if data.SafeOutputs == nil && isWorkQueueParticipant(data) {
+		data.SafeOutputs = &SafeOutputsConfig{}
+	}
+	if err := c.resolveSafeOutputActionSchemas(data, path); err != nil {
+		return nil, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
+	}
+	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, data.SafeOutputs, isWorkQueueParticipant(data), path, c.settings.getSharedImportCache()); err != nil {
+		return nil, err
+	}
+	populateCallWorkflowFiles(&c.settings.workflowReads, data.SafeOutputs, path)
+	return data, nil
 }

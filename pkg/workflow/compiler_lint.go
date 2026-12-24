@@ -139,8 +139,10 @@ func omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[s
 }
 
 func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
- access := data.Triggers.TriggerAccess
- if c.settings.dryRun { access = access.DryRun() }
+	access := data.Triggers.TriggerAccess
+	if c.settings.dryRun {
+		access = access.DryRun()
+	}
 	resolvedTools := data.Tools.ToMap()
 	if _, disabled := data.EffectiveTools().ExplicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false

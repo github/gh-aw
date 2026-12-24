@@ -690,7 +690,6 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 
 			run := compiler.testBuild(t, data, compiler.inputsFor(markdownPath))
 
-
 			yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: markdownPath}, lockFile, compiler.workflowOutput())
 			require.NoError(t, err)
 			assert.Contains(t, yamlContent, tt.title)

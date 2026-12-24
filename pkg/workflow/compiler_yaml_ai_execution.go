@@ -88,7 +88,9 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *
 		pins := c.pinServicesFor(engines)
 		pins.inlineRouting = agent.inlineRouting
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
- if agent.installedVersion != "" { run = run.WithVersion(agent.installedVersion) }
+		if agent.installedVersion != "" {
+			run = run.WithVersion(agent.installedVersion)
+		}
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
 			steps = p.prepareExecution(run, logFile, pins).steps(main)
@@ -592,8 +594,8 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// These steps write runtime config files to disk (e.g. provider/model config files).
 	// Most engines return no steps here; only engines that require config files use this.
 	engines.installedVersion = agent.installedVersion
- callback := engines.callbackWorkflow(engine, data)
- configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: engines.installedConfig(data.Engine), Runtime: engine})
+	callback := engines.callbackWorkflow(engine, data)
+	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: engines.installedConfig(data.Engine), Runtime: engine})
 	if err != nil {
 		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
 	}

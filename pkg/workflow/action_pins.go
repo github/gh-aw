@@ -151,7 +151,7 @@ type actionReferences struct {
 }
 
 type actionPinServices struct {
- installedVersion string
+	installedVersion string
 	diagnosticSink
 	actionReferences
 	containers              map[string]string
