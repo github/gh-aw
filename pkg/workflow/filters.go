@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
@@ -191,29 +193,20 @@ func pullRequestStackFilter(frontmatter map[string]any) (string, int) {
 	return "", maxStack
 }
 
-// generatedPreSteps builds compiler-owned pre-steps for the current workflow during
-// emission so WorkflowData carries only resolved trigger settings, never generated YAML.
-func generatedPreSteps(data *WorkflowData) string {
-	if data == nil || data.Triggers.PullRequestMaxStack <= 1 {
-		return ""
-	}
-	maxStack := data.Triggers.PullRequestMaxStack
-	stackGateStep := fmt.Sprintf(
-		"- name: \"Stack position gate (max-stack: %d)\"\n"+
-			"  if: (github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.stack != null\n"+
-			"  env:\n"+
-			"    STACK_POSITION: ${{ github.event.pull_request.stack.position }}\n"+
-			"    STACK_SIZE: ${{ github.event.pull_request.stack.size }}\n"+
-			"  run: |\n"+
-			"    max_stack=%d\n"+
-			"    if (( STACK_POSITION + max_stack <= STACK_SIZE )); then\n"+
-			"      printf '## Stack gate\\n\\nRun skipped: stack position %%s is not in the top %%s of %%s.\\n' \\\n"+
-			"        \"$STACK_POSITION\" \"$max_stack\" \"$STACK_SIZE\" >> \"$GITHUB_STEP_SUMMARY\"\n"+
-			"      exit 1\n"+
-			"    fi\n",
-		maxStack, maxStack,
-	)
-	return "pre-steps:\n" + stackGateStep
+func stackGateStep(maxStack int) actions.RunStep {
+	var step actions.RunStep
+	step.Name = fmt.Sprintf("Stack position gate (max-stack: %d)", maxStack)
+	step.If = actions.Context("(github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.stack != null")
+	step.SetEnv("STACK_POSITION", actions.Context("github.event.pull_request.stack.position"))
+	step.SetEnv("STACK_SIZE", actions.Context("github.event.pull_request.stack.size"))
+	step.Run = fmt.Sprintf(`max_stack=%d
+if (( STACK_POSITION + max_stack <= STACK_SIZE )); then
+  printf '## Stack gate\n\nRun skipped: stack position %%s is not in the top %%s of %%s.\n' \
+    "$STACK_POSITION" "$max_stack" "$STACK_SIZE" >> "$GITHUB_STEP_SUMMARY"
+  exit 1
+fi
+`, maxStack)
+	return step
 }
 
 func hasStackFilterTrigger(onValue any) bool {

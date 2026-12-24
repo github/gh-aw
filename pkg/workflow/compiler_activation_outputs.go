@@ -27,7 +27,16 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJob
 		if app := data.DailyAICredits.GitHubApp; app != nil {
 			ctx.addGenerated(c.jobRefs().buildDailyAICAppTokenMintStep(app))
 		}
-		ctx.steps = append(ctx.steps, c.buildActivationDailyAICGuardrailStep(ctx, data)...)
+		input := dailyAICGuardrail{
+			daily: data.DailyAICredits, name: data.DisplayName, id: data.WorkflowID,
+			fallback: resolveActivationToken(data), limit: dailyAICLimitPtr(data),
+			slash: data.Triggers.Commands.Slash.Enabled(), label: data.Triggers.Commands.Label.Enabled(),
+			maxCredits: data.Budgets.MaxAICredits.Numeric,
+		}
+		if entry, ok := dailyAICRepoMemoryEntry(data); ok {
+			input.memory = &entry
+		}
+		ctx.addGenerated(c.jobRefs().dailyAICGuardrailSteps(input, &ctx.appTokens)...)
 		ctx.outputs["daily_ai_credits_exceeded"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded == 'true' }}"
 		ctx.outputs["daily_ai_credits_guardrail_status"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status || '' }}"
 		ctx.outputs["daily_ai_credits_guardrail_error"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_error || '' }}"

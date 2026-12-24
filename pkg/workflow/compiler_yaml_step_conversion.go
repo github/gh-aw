@@ -6,13 +6,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/goccy/go-yaml"
 )
 
 var stepConversionLog = logger.New("workflow:compiler_yaml_step_conversion")
@@ -67,7 +68,7 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 }
 
 func renderDetectionStep(step actions.Step, fields map[string]any) (string, error) {
-	if raw, authored := step.(actions.RawStep); authored && !raw.JobFields {
+	if _, authored := step.(actions.RawStep); authored {
 		// Detection historically emits multiline custom scripts as literal blocks.
 		return renderAuthoredStep(fields, DefaultMarshalOptions...)
 	}
@@ -85,10 +86,7 @@ func renderAuthoredStep(fields map[string]any, options ...yaml.EncodeOption) (st
 }
 
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
-	if raw, authored := step.(actions.RawStep); authored {
-		if raw.JobFields {
-			return ConvertStepToYAML(fields)
-		}
+	if _, authored := step.(actions.RawStep); authored {
 		return renderAuthoredStep(fields)
 	}
 	if action, ok := step.(actions.ActionStep); ok {
@@ -124,6 +122,12 @@ func renderGeneratedStep(step actions.Step, fields map[string]any) (string, erro
 		}
 	}
 	return text, nil
+}
+
+func authoredStep(fields map[string]any) jobsteps.List {
+	return jobsteps.AuthoredWithRenderer(actions.AuthoredStep(fields), func(_ actions.Step, fields map[string]any) (string, error) {
+		return ConvertStepToYAML(fields)
+	})
 }
 
 // ConvertStepToYAML converts a step map to YAML string with proper indentation.

@@ -95,7 +95,7 @@ func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, co
 		for _, w := range warnings {
 			compilerJobsLog.Printf("sanitized run: expression in job '%s' step: %s", jobName, w)
 		}
-		pinnedSteps.Append(jobsteps.AuthoredJobStep(sanitizedMap))
+		pinnedSteps.Append(authoredStep(sanitizedMap))
 	}
 
 	return pinnedSteps, nil

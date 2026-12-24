@@ -132,8 +132,6 @@ func GitHubScript(ref, script string) ActionStep {
 // references inside arbitrary scripts/expressions. Use typed steps for those.
 type RawStep struct {
 	Fields map[string]any
-	// Job fields use priority ordering and literal blocks, even in agent hooks.
-	JobFields bool
 }
 
 // IndexedStep contributes only an ID to the compiler's reference graph.

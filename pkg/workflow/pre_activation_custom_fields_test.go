@@ -320,7 +320,6 @@ Test that both pre-activation and pre_activation are imported
 
 // TestExtractPreActivationCustomFields tests the extractPreActivationCustomFields method directly
 func TestExtractPreActivationCustomFields(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name          string
@@ -457,7 +456,7 @@ func TestExtractPreActivationCustomFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps, outputs, err := compiler.standaloneSteps().extractPreActivationCustomFields(tt.jobs)
+			steps, outputs, err := extractPreActivationCustomFields(tt.jobs)
 
 			if tt.expectError {
 				if err == nil {
@@ -473,8 +472,8 @@ func TestExtractPreActivationCustomFields(t *testing.T) {
 				t.Fatalf("Unexpected error: %v", err)
 			}
 
-			if len(steps) != tt.expectSteps {
-				t.Errorf("Expected %d steps, got %d", tt.expectSteps, len(steps))
+			if steps.Len() != tt.expectSteps {
+				t.Errorf("Expected %d steps, got %d", tt.expectSteps, steps.Len())
 			}
 
 			if len(outputs) != tt.expectOutputs {

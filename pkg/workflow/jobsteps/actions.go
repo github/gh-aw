@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
-
-	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 func (list *List) Index(job *actions.Job) error {
@@ -56,17 +55,7 @@ func (job *List) HasTypedSteps() bool {
 
 // Authored keeps author and external engine mappings intact, including parallel steps.
 func Authored(fields map[string]any) List {
-	return authored(fields, false)
-}
-
-func AuthoredJobStep(fields map[string]any) List {
-	return authored(fields, true)
-}
-
-func authored(fields map[string]any, jobFields bool) List {
-	input := actions.AuthoredStep(fields)
-	input.JobFields = jobFields
-	return List{steps: []step{{typed: input, fields: fields}}}
+	return List{steps: []step{{typed: actions.AuthoredStep(fields), fields: fields}}}
 }
 
 func AuthoredSection(mappings []map[string]any) List {
@@ -83,6 +72,16 @@ func AuthoredSection(mappings []map[string]any) List {
 type GeneratedOptions struct {
 	Checkout bool
 	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
+}
+
+// AuthoredWithRenderer keeps user fields intact for the authored renderer. Only the ID
+// participates in the graph, just as it does for an authored YAML block.
+func AuthoredWithRenderer(input actions.RawStep, render Renderer) List {
+	id, ok := input.Fields["id"]
+	return List{steps: []step{{
+		typed:  actions.IndexedStep{ID: id, HasID: ok},
+		fields: input.Fields, render: render,
+	}}}
 }
 
 func Generated(input actions.Step, opts *GeneratedOptions) List {

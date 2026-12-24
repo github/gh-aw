@@ -2,8 +2,11 @@ package workflow
 
 import (
 	"encoding/json"
-	"fmt"
+	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/model"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -133,117 +136,64 @@ func appendSkipConditionsActivatedConditions(conditions []cond.ConditionNode, da
 	return appendPreActivationCondition(conditions, len(s.Bots) > 0, constants.CheckSkipBotsStepID, constants.SkipBotsOkOutput)
 }
 
-func (c *compilation) appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
-	s := data.Triggers.SkipConditions
-	if s.IfMatch != nil {
-		compilerActivationJobsLog.Printf("Adding skip-if-match check step: query=%s, max=%d", s.IfMatch.Query, s.IfMatch.Max)
-		steps = c.appendSkipIfMatchStep(data, s.IfMatch, steps, skipIfToken)
+func skipConditionSteps(pin, name, token string, triggers model.TriggerSummary) []actions.Step {
+	s := triggers.SkipConditions
+	var steps []actions.Step
+	if cfg := s.IfMatch; cfg != nil {
+		step := activationScript(pin, "Check skip-if-match query", actions.StepID(constants.CheckSkipIfMatchStepID), "check_skip_if_match.cjs", token)
+		step.SetEnv("GH_AW_SKIP_QUERY", actions.Literal(cfg.Query))
+		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
+		step.SetEnv("GH_AW_SKIP_MAX_MATCHES", actions.Literal(strconv.Itoa(cfg.Max)))
+		if cfg.Scope != "" {
+			step.SetEnv("GH_AW_SKIP_SCOPE", actions.Literal(cfg.Scope))
+		}
+		steps = append(steps, step)
 	}
-	if s.IfNoMatch != nil {
-		compilerActivationJobsLog.Printf("Adding skip-if-no-match check step: query=%s, min=%d", s.IfNoMatch.Query, s.IfNoMatch.Min)
-		steps = c.appendSkipIfNoMatchStep(data, s.IfNoMatch, steps, skipIfToken)
+	if cfg := s.IfNoMatch; cfg != nil {
+		step := activationScript(pin, "Check skip-if-no-match query", actions.StepID(constants.CheckSkipIfNoMatchStepID), "check_skip_if_no_match.cjs", token)
+		step.SetEnv("GH_AW_SKIP_QUERY", actions.Literal(cfg.Query))
+		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
+		step.SetEnv("GH_AW_SKIP_MIN_MATCHES", actions.Literal(strconv.Itoa(cfg.Min)))
+		if cfg.Scope != "" {
+			step.SetEnv("GH_AW_SKIP_SCOPE", actions.Literal(cfg.Scope))
+		}
+		steps = append(steps, step)
 	}
-	if s.IfCheckFailing != nil {
-		steps = c.appendSkipIfCheckFailingStep(data, s.IfCheckFailing, steps)
+	if cfg := s.IfCheckFailing; cfg != nil {
+		step := activationScript(pin, "Check skip-if-check-failing", actions.StepID(constants.CheckSkipIfCheckFailingStepID), "check_skip_if_check_failing.cjs", "")
+		if len(cfg.Include) > 0 {
+			step.SetEnv("GH_AW_SKIP_CHECK_INCLUDE", stringListEnv(cfg.Include))
+		}
+		if len(cfg.Exclude) > 0 {
+			step.SetEnv("GH_AW_SKIP_CHECK_EXCLUDE", stringListEnv(cfg.Exclude))
+		}
+		if cfg.Branch != "" {
+			step.SetEnv("GH_AW_SKIP_BRANCH", actions.Literal(cfg.Branch))
+		}
+		if cfg.AllowPending {
+			step.SetEnv("GH_AW_SKIP_CHECK_ALLOW_PENDING", actions.Literal("true"))
+		}
+		steps = append(steps, step)
 	}
 	if len(s.Roles) > 0 {
-		steps = c.appendSkipRolesStep(data, s.Roles, steps)
+		step := activationScript(pin, "Check skip-roles", actions.StepID(constants.CheckSkipRolesStepID), "check_skip_roles.cjs", "${{ secrets.GITHUB_TOKEN }}")
+		step.SetEnv("GH_AW_SKIP_ROLES", actions.Literal(strings.Join(s.Roles, ",")))
+		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
+		steps = append(steps, step)
 	}
 	if len(s.Bots) > 0 {
-		steps = c.appendSkipBotsStep(data, s.Bots, steps)
+		step := activationScript(pin, "Check skip-bots", actions.StepID(constants.CheckSkipBotsStepID), "check_skip_bots.cjs", "")
+		step.SetEnv("GH_AW_SKIP_BOTS", actions.Literal(strings.Join(s.Bots, ",")))
+		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
+		if triggers.TriggerAccess.AllowBotAuthoredTriggerComment {
+			step.SetEnv("GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT", actions.Literal("true"))
+		}
+		steps = append(steps, step)
 	}
 	return steps
 }
 
-func (c *compilation) appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, steps []string, skipIfToken string) []string {
-	steps = append(steps, "      - name: Check skip-if-match query\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_MAX_MATCHES: \"%d\"\n", cfg.Max))
-	if cfg.Scope != "" {
-		steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_SCOPE: %q\n", cfg.Scope))
-	}
-	steps = append(steps, "        with:\n")
-	if skipIfToken != "" {
-		steps = append(steps, fmt.Sprintf("          github-token: %s\n", skipIfToken))
-	}
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_if_match.cjs"))
-}
-
-func (c *compilation) appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConfig, steps []string, skipIfToken string) []string {
-	steps = append(steps, "      - name: Check skip-if-no-match query\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfNoMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_MIN_MATCHES: \"%d\"\n", cfg.Min))
-	if cfg.Scope != "" {
-		steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_SCOPE: %q\n", cfg.Scope))
-	}
-	steps = append(steps, "        with:\n")
-	if skipIfToken != "" {
-		steps = append(steps, fmt.Sprintf("          github-token: %s\n", skipIfToken))
-	}
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_if_no_match.cjs"))
-}
-
-func (c *compilation) appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckFailingConfig, steps []string) []string {
-	compilerActivationJobsLog.Printf("Adding skip-if-check-failing check step: include=%v, exclude=%v", cfg.Include, cfg.Exclude)
-	steps = append(steps, "      - name: Check skip-if-check-failing\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfCheckFailingStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	if len(cfg.Include) > 0 || len(cfg.Exclude) > 0 || cfg.Branch != "" || cfg.AllowPending {
-		steps = append(steps, "        env:\n")
-		if len(cfg.Include) > 0 {
-			includeJSON, _ := json.Marshal(cfg.Include) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
-			steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_CHECK_INCLUDE: %q\n", string(includeJSON)))
-		}
-		if len(cfg.Exclude) > 0 {
-			excludeJSON, _ := json.Marshal(cfg.Exclude) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
-			steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_CHECK_EXCLUDE: %q\n", string(excludeJSON)))
-		}
-		if cfg.Branch != "" {
-			steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BRANCH: %q\n", cfg.Branch))
-		}
-		if cfg.AllowPending {
-			steps = append(steps, "          GH_AW_SKIP_CHECK_ALLOW_PENDING: \"true\"\n")
-		}
-	}
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_if_check_failing.cjs"))
-}
-
-func (c *compilation) appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []string {
-	steps = append(steps, "      - name: Check skip-roles\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipRolesStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_ROLES: %q\n", strings.Join(roles, ",")))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_roles.cjs"))
-}
-
-func (c *compilation) appendSkipBotsStep(data *WorkflowData, bots []string, steps []string) []string {
-	steps = append(steps, "      - name: Check skip-bots\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipBotsStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BOTS: %q\n", strings.Join(bots, ",")))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
-	if data.Triggers.TriggerAccess.AllowBotAuthoredTriggerComment {
-		steps = append(steps, "          GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT: \"true\"\n")
-	}
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_bots.cjs"))
+func stringListEnv(values []string) actions.Literal {
+	b, _ := json.Marshal(values) //nolint:jsonmarshalignoredeerror // A string slice cannot fail to marshal.
+	return actions.Literal(b)
 }

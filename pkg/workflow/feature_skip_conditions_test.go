@@ -5,7 +5,10 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -15,6 +18,29 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPreActivationSkipValuesAndOrder(t *testing.T) {
+	const query = `is:issue label:"a: b #2"`
+	var data WorkflowData
+	data.Triggers.SkipConditions = skipconditions.Config{
+		IfMatch: &skipconditions.MatchConfig{Query: query, Max: 2},
+		Roles:   []string{"admin", "write"},
+	}
+	steps := skipConditionSteps("actions/github-script@v8", "1.10", "${{ secrets.SEARCH }}", data.Triggers)
+	text := strings.Join(testRenderedList(generatedSteps(steps)), "")
+	var decoded []struct {
+		Env  map[string]string `yaml:"env"`
+		With map[string]string `yaml:"with"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(text), &decoded))
+	require.Len(t, decoded, 2)
+	assert.Equal(t, query, decoded[0].Env["GH_AW_SKIP_QUERY"])
+	assert.Equal(t, "1.10", decoded[0].Env["GH_AW_WORKFLOW_NAME"])
+	assert.Equal(t, "2", decoded[0].Env["GH_AW_SKIP_MAX_MATCHES"])
+	assert.Equal(t, "${{ secrets.SEARCH }}", decoded[0].With["github-token"])
+	assert.Equal(t, "admin,write", decoded[1].Env["GH_AW_SKIP_ROLES"])
+	assert.Equal(t, "${{ secrets.GITHUB_TOKEN }}", decoded[1].With["github-token"])
+}
 
 func TestResolveSkipConditions(t *testing.T) {
 	t.Run("merges parse-time settings with ordered imports", func(t *testing.T) {
