@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
-func TestBuiltinPreStepsSetupPacking(t *testing.T) {
+func TestBuiltinPreStepsAfterGeneratedSetup(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeDev, ActionModeScript, ActionModeAction} {
 		t.Run(string(mode), func(t *testing.T) {
 			c := newJobBuilderCompiler(WithVersion("1.0.0"))
@@ -26,25 +27,17 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 			setup := c.buildSafeOutputsSetupSteps(c.engines, data)
 			job := &Job{Name: "safe_outputs"}
 			require.NoError(t, c.jobManager.AddJob(job))
-			var baseline string
-			for _, fragments := range [][]string{setup.steps, {strings.Join(setup.steps, "")}} {
-				setup.steps = fragments
-				job.steps = jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: setup.preStepSlots()})
-				job.steps.Append(jobsteps.LegacyText([]string{"      - name: Work\n        run: echo work\n"}, nil))
-
-				require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
-				output := strings.Join(job.stepFragments(), "")
-				var steps []map[string]any
-				require.NoError(t, yaml.Unmarshal([]byte(output), &steps))
-				require.Equal(t, "First", steps[0]["name"])
-				require.Equal(t, "setup", steps[len(steps)-3]["id"])
-				require.Equal(t, "Prepare", steps[len(steps)-2]["name"])
-				require.Equal(t, "Work", steps[len(steps)-1]["name"])
-				if baseline != "" {
-					require.Equal(t, baseline, output)
-				}
-				baseline = output
-			}
+			job.addSetup(setup)
+			job.steps.Reserve(preStepsAt(job.steps.Len())...)
+			job.steps.Append(jobsteps.Generated(actions.RunStep{StepOptions: actions.StepOptions{Name: "Work"}, Run: "echo work"}, nil))
+			require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+			output := strings.Join(job.stepFragments(), "")
+			var steps []map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(output), &steps))
+			require.Equal(t, "First", steps[0]["name"])
+			require.Equal(t, "setup", steps[len(steps)-3]["id"])
+			require.Equal(t, "Prepare", steps[len(steps)-2]["name"])
+			require.Equal(t, "Work", steps[len(steps)-1]["name"])
 			job.steps = jobsteps.LegacyText(job.stepFragments(), nil)
 			require.ErrorContains(t, c.applyBuiltinJobPreSteps(c.jobManager, data), "missing step slot")
 		})

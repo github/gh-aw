@@ -112,7 +112,7 @@ func TestBuildCustomSafeOutputJobsJSON(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			jsonStr := buildCustomSafeOutputJobsJSON(tt.data)
+			jsonStr := buildCustomSafeOutputJobsJSON(tt.data.SafeOutputs)
 			assert.Equal(t, tt.expected, jsonStr) //nolint:testifylint // Compare serialized JSON bytes, including object-key order.
 		})
 	}

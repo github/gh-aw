@@ -125,9 +125,9 @@ func TestAuthorizationManifestCollectsEvidenceWithoutChangingLayout(t *testing.T
 			config := authorizationTestConfig(t, map[string]any{
 				"create-issue": map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
 			})
-			steps := authorizationExecutorSteps(t, buildSafeOutputManifestUploadStep(
+			steps := authorizationExecutorSteps(t, testRenderedList(generatedSteps(buildSafeOutputManifestUploadStep(
 				"", NewCompiler().getActionPin, claims, &WorkflowData{SafeOutputs: config}, includeItems,
-			))
+			))))
 			collect := authorizationExecutorStepIndex(t, steps, "name", "Collect safe-output authorization evidence")
 			upload := authorizationExecutorStepIndex(t, steps, "name", "Upload Safe Outputs Items")
 			require.Equal(t, collect+1, upload)

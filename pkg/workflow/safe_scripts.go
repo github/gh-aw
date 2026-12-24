@@ -83,14 +83,14 @@ func isSafeScriptName(name string) bool {
 // buildCustomSafeOutputScriptsJSON builds a JSON mapping of custom safe output script names to their
 // .cjs filenames, for use in the GH_AW_SAFE_OUTPUT_SCRIPTS env var of the handler manager step.
 // This allows the handler manager to load and dispatch messages to inline script handlers.
-func buildCustomSafeOutputScriptsJSON(data *WorkflowData) string {
-	if data.SafeOutputs == nil || len(data.SafeOutputs.Scripts) == 0 {
+func buildCustomSafeOutputScriptsJSON(so *SafeOutputsConfig) string {
+	if so == nil || len(so.Scripts) == 0 {
 		return ""
 	}
 
 	// Build mapping of normalized script names to their .cjs filenames
-	scriptMapping := make(map[string]string, len(data.SafeOutputs.Scripts))
-	for scriptName := range data.SafeOutputs.Scripts {
+	scriptMapping := make(map[string]string, len(so.Scripts))
+	for scriptName := range so.Scripts {
 		normalizedName := stringutil.NormalizeSafeOutputIdentifier(scriptName)
 		// Reject names that could cause path traversal when the filename is passed to require()
 		if !isSafeScriptName(normalizedName) {

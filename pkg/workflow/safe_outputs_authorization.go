@@ -129,6 +129,12 @@ func IsRecognizedAuthorizationCoverage(coverage, executor string) bool {
 	}
 }
 
+// Authorization binds one complete rendered fragment per pinned authored step,
+// including its indentation and final newline. Jobs retain the fields instead.
+func authorizationStepFragment(fields map[string]any) (string, error) {
+	return ConvertStepToYAML(fields)
+}
+
 // authorizationImplementationDigest fingerprints compiler-time configuration for authorization binding. Inputs must never contain resolved secret values or other low-entropy secrets: this unsalted SHA-256 digest provides no confidentiality. The fingerprint supports correlation, not proof of integrity.
 func authorizationImplementationDigest(value any) (string, error) {
 	data, err := json.Marshal(value)
