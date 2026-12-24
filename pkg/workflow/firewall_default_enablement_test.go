@@ -309,7 +309,7 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
 
-		sandboxSlice, err := c.resolveSandbox(frontmatter, nil)
+		sandboxSlice, err := resolveSandbox(frontmatter, nil)
 		if err != nil {
 			t.Fatalf("Unexpected error resolving sandbox config: %v", err)
 		}

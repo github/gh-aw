@@ -1,10 +1,12 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 )
 
@@ -38,11 +40,11 @@ func resolvePlugins(
 }
 
 // CompileToYAML callers can supply or change plugins after parsing.
-func (c *compilation) resolveFrontmatterPluginRefs(cfg plugins.Config, engineID string) (plugins.Config, error) {
+func (engines engineBinding) resolveFrontmatterPluginRefs(ctx context.Context, lookup *actioncache.ActionResolver, cfg plugins.Config, engineID string) (plugins.Config, error) {
 	if !cfg.Enabled() {
 		return cfg, nil
 	}
-	engine, err := c.engines.getAgenticEngine(engineID)
+	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		return cfg, err
 	}
@@ -67,12 +69,12 @@ func (c *compilation) resolveFrontmatterPluginRefs(cfg plugins.Config, engineID 
 		if parsed.IsFullSHA {
 			continue
 		}
-		if c.settings.actionResolver == nil {
+		if lookup == nil {
 			return cfg, fmt.Errorf("plugins[%d]: %q cannot be resolved to a commit SHA because no GitHub reference resolver is available; expected an ActionResolver to be configured", i, ref.Plugin)
 		}
 
-		sha, err := c.settings.actionResolver.ResolveSHA(
-			c.settings.requestContext(),
+		sha, err := lookup.ResolveSHA(
+			ctx,
 			parsed.RepoPath,
 			parsed.Ref,
 		)

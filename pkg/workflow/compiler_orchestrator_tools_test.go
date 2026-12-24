@@ -1039,7 +1039,7 @@ func TestWarnDeprecatedFrontmatterFields_ToolsGrep(t *testing.T) {
 		},
 	}
 	stderr := captureStderr(func() {
-		compiler.warnDeprecatedFrontmatterFields(frontmatter)
+		warnDeprecatedFrontmatterFields(&compiler.report, frontmatter)
 	})
 
 	assert.Contains(t, stderr, "grep", "warning should mention grep")
@@ -1055,7 +1055,7 @@ func TestWarnDeprecatedFrontmatterFields_NoDeprecatedFields(t *testing.T) {
 		"tools":  map[string]any{"bash": true},
 	}
 	stderr := captureStderr(func() {
-		compiler.warnDeprecatedFrontmatterFields(frontmatter)
+		warnDeprecatedFrontmatterFields(&compiler.report, frontmatter)
 	})
 
 	assert.Empty(t, strings.TrimSpace(stderr), "no warning should be emitted for non-deprecated fields")
@@ -1074,7 +1074,7 @@ func TestWarnDeprecatedFrontmatterFields_MessagePriority(t *testing.T) {
 		"tools": map[string]any{"grep": true},
 	}
 	stderr := captureStderr(func() {
-		compiler.warnDeprecatedFrontmatterFields(frontmatter)
+		warnDeprecatedFrontmatterFields(&compiler.report, frontmatter)
 	})
 
 	// x-deprecation-message for tools.grep starts with "grep is always available"
@@ -1093,7 +1093,7 @@ func TestWarnDeprecatedFrontmatterFields_ToolsGitHubRepos(t *testing.T) {
 		},
 	}
 	stderr := captureStderr(func() {
-		compiler.warnDeprecatedFrontmatterFields(frontmatter)
+		warnDeprecatedFrontmatterFields(&compiler.report, frontmatter)
 	})
 
 	assert.Contains(t, stderr, "allowed-repos", "warning should mention the replacement field")
@@ -1111,7 +1111,7 @@ func TestWarnDeprecatedFrontmatterFields_MultipleFields(t *testing.T) {
 		},
 	}
 	stderr := captureStderr(func() {
-		compiler.warnDeprecatedFrontmatterFields(frontmatter)
+		warnDeprecatedFrontmatterFields(&compiler.report, frontmatter)
 	})
 
 	assert.Contains(t, stderr, "grep", "warning should mention grep")
@@ -1131,7 +1131,7 @@ func TestWarnDeprecatedFrontmatterFields_SafeOutputsDeprecatedAliases(t *testing
 		},
 	}
 	stderr := captureStderr(func() {
-		compiler.warnDeprecatedFrontmatterFields(frontmatter)
+		warnDeprecatedFrontmatterFields(&compiler.report, frontmatter)
 	})
 
 	assert.Contains(t, stderr, "required-title-prefix", "warning should mention required-title-prefix replacement")

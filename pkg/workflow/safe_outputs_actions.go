@@ -285,7 +285,7 @@ func (c *compilation) fetchActionYAMLFromCacheOrRemote(actionName string, config
 		return nil
 	}
 
-	actionYAML, err := fetchRemoteActionYAML(c.settings.requestContext(), metadataRef.Repo, metadataRef.Subdir, fetchRef)
+	actionYAML, err := fetchRemoteActionYAML(c.settings.requestContext(c.settings.ctx), metadataRef.Repo, metadataRef.Subdir, fetchRef)
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to fetch action.yml for %q (%s): %v", actionName, config.Uses, err)
 	}

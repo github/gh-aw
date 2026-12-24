@@ -8,7 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
-func (c *resolver) resolveSandbox(
+func resolveSandbox(
 	frontmatter map[string]any,
 	importsResult *parser.ImportsResult,
 ) (sandbox.Config, error) {

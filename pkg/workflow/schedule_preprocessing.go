@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
@@ -25,7 +26,17 @@ type scheduleAnnotations struct {
 	friendly map[int]string
 }
 
-func (c *resolver) normalizeScheduleString(scheduleStr string, itemIndex int, schedules *scheduleAnnotations) (string, error) {
+type scheduleIdentity struct {
+	workflowIdentifier string
+	repositorySlug     string
+	release            bool
+}
+
+func (f fileContext) scheduleIdentity(release bool) scheduleIdentity {
+	return scheduleIdentity{workflowIdentifier: f.workflowIdentifier, repositorySlug: f.repositorySlug, release: release}
+}
+
+func normalizeScheduleString(report *diagnostics.Reporter, file scheduleIdentity, scheduleStr string, itemIndex int, schedules *scheduleAnnotations) (string, error) {
 	// Try to parse as a schedule expression
 	parsedCron, original, err := parser.ParseSchedule(scheduleStr)
 	if err != nil {
@@ -37,43 +48,41 @@ func (c *resolver) normalizeScheduleString(scheduleStr string, itemIndex int, sc
 
 	// Warn if using explicit daily cron pattern
 	if parser.IsDailyCron(parsedCron) && !parser.IsFuzzyCron(parsedCron) {
-		c.addDailyCronWarning(parsedCron)
+		addDailyCronWarning(report, parsedCron)
 	}
 
 	// Warn if using hourly interval with fixed minute
 	if parser.IsHourlyCron(parsedCron) && !parser.IsFuzzyCron(parsedCron) {
-		c.addHourlyCronWarning(parsedCron)
+		addHourlyCronWarning(report, parsedCron)
 	}
 
 	// Warn if using explicit weekly cron pattern with fixed time
 	if parser.IsWeeklyCron(parsedCron) && !parser.IsFuzzyCron(parsedCron) {
-		c.addWeeklyCronWarning(parsedCron)
+		addWeeklyCronWarning(report, parsedCron)
 	}
 
 	var source scheduleSource
-	file := c.inputsFor(c.split, c.markdownPath)
 	// Scatter fuzzy schedules if workflow identifier is set
-	if parser.IsFuzzyCron(parsedCron) && file.identifier != "" {
+	if parser.IsFuzzyCron(parsedCron) && file.workflowIdentifier != "" {
 		// Combine repo slug/dev prefix and workflow identifier for scattering seed
 		// This ensures workflows with the same name in different repositories
 		// get different execution times, distributing load across an organization.
 		// Format:
 		// - Dev mode: "dev/workflow-path"
 		// - Release mode: "owner/repo/workflow-path" or just "workflow-path" if no repo slug
-		seed := file.identifier
-		if c.release {
+		seed := file.workflowIdentifier
+		if file.release {
 			// Release mode: use repository slug if available
 			if file.repositorySlug != "" {
-				seed = file.repositorySlug + "/" + file.identifier
+				seed = file.repositorySlug + "/" + file.workflowIdentifier
 			} else {
 				// Warn if repository slug is not available - scattering will not be org-aware
 				schedulePreprocessingLog.Printf("Warning: repository slug not available for fuzzy schedule scattering")
-				c.report.IncrementWarningCount()
-				c.addScheduleWarning("Fuzzy schedule scattering without repository context. Workflows with the same name in different repositories may collide. Ensure you are in a git repository with a configured remote.")
+				emitScheduleWarning(report, "Fuzzy schedule scattering without repository context. Workflows with the same name in different repositories may collide. Ensure you are in a git repository with a configured remote.")
 			}
 		} else {
 			// Dev mode: use "dev" prefix for consistent scattering across all workflows
-			seed = "dev/" + file.identifier
+			seed = "dev/" + file.workflowIdentifier
 			schedulePreprocessingLog.Printf("Using dev mode seed for fuzzy schedule scattering: %s", seed)
 		}
 		scatteredCron, err := parser.ScatterSchedule(parsedCron, seed)
@@ -81,7 +90,7 @@ func (c *resolver) normalizeScheduleString(scheduleStr string, itemIndex int, sc
 			schedulePreprocessingLog.Printf("Warning: failed to scatter fuzzy schedule: %v", err)
 			// Keep the original fuzzy schedule as fallback
 		} else {
-			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, file.identifier)
+			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, file.workflowIdentifier)
 			source = scheduleSource{FuzzyCron: parsedCron, Seed: seed}
 			parsedCron = scatteredCron
 			// Update the friendly format to show the scattering
@@ -119,7 +128,7 @@ func (c *resolver) normalizeScheduleString(scheduleStr string, itemIndex int, sc
 
 // preprocessScheduleFields converts human-friendly schedule expressions to cron expressions
 // in the frontmatter's "on" section. It modifies the frontmatter map in place.
-func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdownPath string, content string) (scheduleAnnotations, error) {
+func preprocessScheduleFields(report *diagnostics.Reporter, file scheduleIdentity, frontmatter map[string]any, markdownPath string, content string) (scheduleAnnotations, error) {
 	var schedules scheduleAnnotations
 	schedulePreprocessingLog.Print("Preprocessing schedule fields in frontmatter")
 
@@ -133,7 +142,7 @@ func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdown
 	if onStr, ok := onValue.(string); ok {
 		schedulePreprocessingLog.Printf("Processing on field as string: %s", onStr)
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(onStr)), "schedule ") {
-			return scheduleAnnotations{}, c.createMissingScheduleColonError(markdownPath, content)
+			return scheduleAnnotations{}, createMissingScheduleColonError(markdownPath, content)
 		}
 
 		special, err := triggers.ExpandSpecialShorthand(onStr)
@@ -148,7 +157,7 @@ func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdown
 		triggerIR, err := triggers.ParseShorthand(onStr)
 		if err != nil {
 			// Wrap the error with source location information
-			return scheduleAnnotations{}, c.createTriggerParseError(markdownPath, content, onStr, err)
+			return scheduleAnnotations{}, createTriggerParseError(markdownPath, content, onStr, err)
 		}
 		if triggerIR != nil {
 			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to structured trigger", onStr)
@@ -174,7 +183,7 @@ func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdown
 		}
 
 		// Try to parse as a schedule expression (only if not already recognized as another trigger type)
-		parsedCron, err := c.normalizeScheduleString(onStr, -1, &schedules)
+		parsedCron, err := normalizeScheduleString(report, file, onStr, -1, &schedules)
 		if err != nil {
 			// Check if this is an explicit rejection of unsupported syntax
 			// vs. just not being a valid schedule at all
@@ -224,7 +233,7 @@ func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdown
 	if scheduleStr, ok := scheduleValue.(string); ok {
 		schedulePreprocessingLog.Printf("Converting shorthand schedule string to array format: %s", scheduleStr)
 		// Convert string to array format with single item
-		parsedCron, err := c.normalizeScheduleString(scheduleStr, -1, &schedules)
+		parsedCron, err := normalizeScheduleString(report, file, scheduleStr, -1, &schedules)
 		if err != nil {
 			return scheduleAnnotations{}, fmt.Errorf("schedule expression is not recognized (expected a cron string or friendly format like 'daily at 09:00'): %w", err)
 		}
@@ -278,7 +287,7 @@ func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdown
 		}
 
 		// Try to parse as human-friendly schedule
-		parsedCron, err := c.normalizeScheduleString(cronStr, i, &schedules)
+		parsedCron, err := normalizeScheduleString(report, file, cronStr, i, &schedules)
 		if err != nil {
 			// Error already includes item index from normalizeScheduleString
 			return scheduleAnnotations{}, err
@@ -297,7 +306,7 @@ func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdown
 	return schedules, nil
 }
 
-func (c *resolver) createMissingScheduleColonError(filePath, content string) error {
+func createMissingScheduleColonError(filePath, content string) error {
 	message := "YAML syntax error: expected 'schedule:' under 'on:'. Example:\non:\n  schedule: daily on weekdays"
 	lines := strings.Split(content, "\n")
 	onIndent := -1
@@ -340,7 +349,7 @@ func (c *resolver) createMissingScheduleColonError(filePath, content string) err
 }
 
 // createTriggerParseError creates a detailed error for trigger parsing issues with source location
-func (c *resolver) createTriggerParseError(filePath, content, triggerStr string, err error) error {
+func createTriggerParseError(filePath, content, triggerStr string, err error) error {
 	schedulePreprocessingLog.Printf("Creating trigger parse error for: %s", triggerStr)
 
 	lines := strings.Split(content, "\n")
@@ -460,7 +469,7 @@ func (s scheduleAnnotations) addFriendlyScheduleComments(yamlStr string) string 
 }
 
 // addDailyCronWarning emits a warning when a daily cron pattern with fixed time is detected
-func (c *resolver) addDailyCronWarning(cronExpr string) {
+func addDailyCronWarning(report *diagnostics.Reporter, cronExpr string) {
 	// Extract hour and minute from the cron expression
 	fields := strings.Fields(cronExpr)
 	if len(fields) >= 2 {
@@ -474,12 +483,12 @@ func (c *resolver) addDailyCronWarning(cronExpr string) {
 			formatCronTime(hour, minute),
 		)
 
-		c.emitScheduleWarning(warningMsg)
+		emitScheduleWarning(report, warningMsg)
 	}
 }
 
 // addHourlyCronWarning emits a warning when an hourly interval with fixed minute is detected
-func (c *resolver) addHourlyCronWarning(cronExpr string) {
+func addHourlyCronWarning(report *diagnostics.Reporter, cronExpr string) {
 	// Extract minute and interval from the cron expression
 	fields := strings.Fields(cronExpr)
 	if len(fields) >= 2 {
@@ -496,12 +505,12 @@ func (c *resolver) addHourlyCronWarning(cronExpr string) {
 			minute, interval,
 		)
 
-		c.emitScheduleWarning(warningMsg)
+		emitScheduleWarning(report, warningMsg)
 	}
 }
 
 // addWeeklyCronWarning emits a warning when a weekly cron pattern with fixed time is detected
-func (c *resolver) addWeeklyCronWarning(cronExpr string) {
+func addWeeklyCronWarning(report *diagnostics.Reporter, cronExpr string) {
 	// Extract minute, hour, and weekday from the cron expression
 	fields := strings.Fields(cronExpr)
 	if len(fields) >= 5 {
@@ -531,7 +540,7 @@ func (c *resolver) addWeeklyCronWarning(cronExpr string) {
 			weekdayName, formatCronTime(hour, minute), strings.ToLower(weekdayName),
 		)
 
-		c.emitScheduleWarning(warningMsg)
+		emitScheduleWarning(report, warningMsg)
 	}
 }
 
@@ -545,17 +554,17 @@ func formatCronTime(hour, minute string) string {
 	return hour + ":" + minute
 }
 
-func (c *resolver) emitScheduleWarning(warning string) {
+func emitScheduleWarning(report *diagnostics.Reporter, warning string) {
 	// This warning is added to the warning count.
 	// It will be collected and displayed by the compilation process.
-	c.report.IncrementWarningCount()
+	report.IncrementWarningCount()
 
 	// Store the warning for later display.
-	c.addScheduleWarning(warning)
+	addScheduleWarning(report, warning)
 }
 
 // addScheduleWarning adds a warning to the compiler's schedule warnings list
-func (c *resolver) addScheduleWarning(warning string) {
-	report := c.report.Totals()
-	report.ScheduleWarnings = append(report.ScheduleWarnings, warning)
+func addScheduleWarning(report *diagnostics.Reporter, warning string) {
+	totals := report.Totals()
+	totals.ScheduleWarnings = append(totals.ScheduleWarnings, warning)
 }

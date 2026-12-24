@@ -11,10 +11,9 @@ import (
 )
 
 func TestWorkflowBuilderExtractConcurrencySection(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("strips job-discriminator from rendered concurrency", func(t *testing.T) {
-		got := compiler.extractConcurrencySection(map[string]any{
+		got := extractConcurrencySection(map[string]any{
 			"concurrency": map[string]any{
 				"group":              "workflow-${{ github.ref }}",
 				"cancel-in-progress": true,
@@ -27,7 +26,7 @@ func TestWorkflowBuilderExtractConcurrencySection(t *testing.T) {
 	})
 
 	t.Run("returns empty when discriminator is the only field", func(t *testing.T) {
-		got := compiler.extractConcurrencySection(map[string]any{
+		got := extractConcurrencySection(map[string]any{
 			"concurrency": map[string]any{"job-discriminator": "x"},
 		})
 		assert.Empty(t, got)

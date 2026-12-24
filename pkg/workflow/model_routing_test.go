@@ -1063,23 +1063,23 @@ func TestCompileDefaultModelRouting_ExplicitFalse(t *testing.T) {
 	})
 
 	t.Run("import merge keeps false distinct from absent", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		routed := `{"id":"copilot","model-routing":{"goal":"cost","mode":"economy"}}`
 		disabled := `{"id":"copilot","model-routing":false}`
 
-		merged := compiler.mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot"}, []string{disabled}, false)
+		merged := mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot"}, []string{disabled}, false)
 		require.True(t, merged.ModelRoutingDisabled)
 		require.Nil(t, merged.ModelRouting)
 
-		merged = compiler.mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot"}, []string{disabled, routed}, false)
+		merged = mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot"}, []string{disabled, routed}, false)
 		require.False(t, merged.ModelRoutingDisabled, "an imported routing object wins over an imported opt-out")
 		require.Equal(t, "economy", merged.ModelRouting.Mode)
 
-		merged = compiler.mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot", ModelRoutingDisabled: true}, []string{routed}, true)
+		merged = mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot", ModelRoutingDisabled: true}, []string{routed}, true)
 		require.True(t, merged.ModelRoutingDisabled, "the main workflow's opt-out wins over imported routing")
 		require.Nil(t, merged.ModelRouting)
 
-		merged = compiler.mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot"}, nil, false)
+		merged = mergeImportedModelRoutingConfigs(&EngineConfig{ID: "copilot"}, nil, false)
 		require.False(t, merged.ModelRoutingDisabled)
 	})
 
@@ -1286,7 +1286,7 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		require.NoError(t, mainPolicy.Validate())
 		resolvedPolicy, _, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
 		require.NoError(t, err)
-		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model)
+		mainEngine := decodeMainEngine(result.Frontmatter, mainPolicy.Model)
 		explicitChoice := declaresModelOrRoutingChoice(mainEngine.DeclaresModelChoice, "", nil, "", false, resolvedPolicy)
 		guarded := strings.Contains(lock, "id: "+modelRoutingDecisionStepID)
 		// The dynamic decision step resolves a model expression the workflow declares.

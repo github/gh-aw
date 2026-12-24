@@ -55,7 +55,7 @@ func durableCheckpointName(data *EngineRun) string {
 	return "pi-durable-" + durableWorkflowID(data.WorkflowID(), data.Name()) + ".json"
 }
 
-func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
+func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins actionPinServices) error {
 	if data.Engine == nil {
 		return nil
 	}
@@ -74,12 +74,11 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := c.engines.getAgenticEngine(ResolveEngineID(data))
+	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return err
 	}
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
-		pins := c.enginePins()
 		_, _, err := imported.durableInputs(pins.settings(data), pins)
 		return err
 	}
@@ -87,7 +86,7 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 		return validateSessionDurable(engine.GetID(), workflowEngineSettings(data))
 	}
 	// Registered engines own their validation through the public plan hook.
-	_, err = validatedDurablePlan(engine, data, c.enginePins())
+	_, err = validatedDurablePlan(engine, data, pins)
 	return err
 }
 

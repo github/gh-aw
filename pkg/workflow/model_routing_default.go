@@ -198,8 +198,7 @@ func authoredChoice(data *WorkflowData) modelChoice {
 	return choice
 }
 
-func (c *resolver) chooseModel(ctx *workflowBuildContext) modelChoice {
-	data := ctx.workflowData
+func (c *resolver) chooseModel(ctx *workflowBuildContext, data *WorkflowData) modelChoice {
 	choice := authoredChoice(data)
 	if !ctx.engineSetup.modelChoiceDeclared {
 		if reason := defaultModelRoutingIneligibility(data); reason == "" {
@@ -230,7 +229,7 @@ func (c *resolver) chooseModel(ctx *workflowBuildContext) modelChoice {
 		}
 		return choice
 	}
-	return c.dynamicModelChoice(ctx, choice)
+	return c.dynamicModelChoice(ctx, data, choice)
 }
 
 // reportDefaultModelRouting emits the informational notice for a workflow that

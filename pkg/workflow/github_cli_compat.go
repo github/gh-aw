@@ -11,9 +11,9 @@ import (
 // Workers share a terminal. Suppress only the spinner, not timing or stderr details.
 func (c *compilation) runMetadataGH(message string, args ...string) ([]byte, error) {
 	if c.worker != nil {
-		return ghcli.RunGHContextNoSpinner(c.settings.requestContext(), message, args...)
+		return ghcli.RunGHContextNoSpinner(c.settings.requestContext(c.settings.ctx), message, args...)
 	}
-	return ghcli.RunGHContext(c.settings.requestContext(), message, args...)
+	return ghcli.RunGHContext(c.settings.requestContext(c.settings.ctx), message, args...)
 }
 
 // Keep the workflow API for existing CLI callers.

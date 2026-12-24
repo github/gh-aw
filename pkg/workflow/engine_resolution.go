@@ -53,7 +53,7 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 // Inspection follows the active request even if the host has moved on. It
 // writes to the same destination without scheduling worker effects.
 func (c *resolver) inspectionResolver(path string, cache *parser.ImportCache) *resolver {
-	r := c.newResolver(fileInputs{path: path, ctx: cache.Context()}, cache)
+	r := newResolver(fileInputs{path: path, ctx: cache.Context()}, cache, c.buildSettings, c.compilerServices, c.engineBinding, c.report.Sink, c.stringInput)
 	r.forceStaged = false
 	r.configuredModelValidator = nil
 	return r
@@ -66,7 +66,7 @@ func (c *resolver) resolveWorkflowEngine(source *parser.FrontmatterResult, path 
 	if local && parser.LegacyModelRoutingWarning(source.Frontmatter) != "" {
 		return nil, NewValidationError("model-routing", "false", "both top-level and nested routing are configured", "Keep top-level model-routing: false and remove engine.model-routing to opt out.")
 	}
-	setup, err := c.newEngineResolution().setupEngineAndImportsWithConnectors(source, path, content, dir, connectorConfigs)
+	setup, err := c.setupEngineAndImportsWithConnectors(source, path, content, dir, connectorConfigs)
 	if err != nil {
 		return nil, err
 	}

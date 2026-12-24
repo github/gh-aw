@@ -368,7 +368,6 @@ func TestParseWorkflowFile_StrictMode(t *testing.T) {
 
 // TestCopyFrontmatterWithoutInternalMarkers tests internal marker removal
 func TestCopyFrontmatterWithoutInternalMarkers(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name     string
@@ -410,7 +409,7 @@ func TestCopyFrontmatterWithoutInternalMarkers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.copyFrontmatterWithoutInternalMarkers(tt.input)
+			result := copyFrontmatterWithoutInternalMarkers(tt.input)
 
 			// Check all expected keys exist
 			for key, expectedVal := range tt.expected {
@@ -441,7 +440,6 @@ func TestCopyFrontmatterWithoutInternalMarkers(t *testing.T) {
 
 // TestDetectTextOutputUsageInOrchestrator tests text output detection in markdown
 func TestDetectTextOutputUsageInOrchestrator(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name           string
@@ -487,7 +485,7 @@ func TestDetectTextOutputUsageInOrchestrator(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.detectTextOutputUsage(tt.markdown)
+			result := detectTextOutputUsage(tt.markdown)
 			assert.Equal(t, tt.expectedOutput, result,
 				"Text output detection should return %v for test %s", tt.expectedOutput, tt.name)
 		})

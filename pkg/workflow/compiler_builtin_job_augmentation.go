@@ -358,7 +358,7 @@ func (c *compilation) applyBuiltinJobNeedsAndIf(jobName, targetJobName string, t
 	compilerOwnedNeeds := selectCompilerOwnedNeeds(targetJob.Needs, customJobs)
 	targetJob.Needs = mergeJobNeeds(targetJob.Needs, normalizedNeeds)
 	if augmentation.ifCondition != "" {
-		targetJob.If = c.combineJobIfConditions(targetJob.If, guardIfAgainstStatusFuncBypass(augmentation.ifCondition, compilerOwnedNeeds))
+		targetJob.If = combineJobIfConditions(targetJob.If, guardIfAgainstStatusFuncBypass(augmentation.ifCondition, compilerOwnedNeeds))
 		compilerJobsLog.Printf("Applied jobs.%s.if augmentation to %q", jobName, targetJobName)
 	}
 	if len(normalizedNeeds) > 0 {

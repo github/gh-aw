@@ -61,7 +61,6 @@ func TestIsValidWorkflowRunConclusion(t *testing.T) {
 }
 
 func TestIndentYAMLLines(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name    string
@@ -97,7 +96,7 @@ func TestIndentYAMLLines(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := compiler.standaloneSteps().indentYAMLLines(tt.input, tt.indent)
+			got := indentYAMLLines(tt.input, tt.indent)
 			assert.Equal(t, tt.wantOut, got, "indentYAMLLines should preserve formatting for %q", tt.name)
 		})
 	}
@@ -186,7 +185,6 @@ func TestExtractDeploymentStatusStateCondition(t *testing.T) {
 }
 
 func TestExtractIfCondition_InvalidDeploymentStatusStateReturnsError(t *testing.T) {
-	c := &Compiler{}
 	frontmatter := map[string]any{
 		"on": map[string]any{
 			"deployment_status": map[string]any{
@@ -195,7 +193,7 @@ func TestExtractIfCondition_InvalidDeploymentStatusStateReturnsError(t *testing.
 		},
 	}
 
-	got, _, err := c.extractIfCondition(frontmatter)
+	got, _, err := extractIfCondition(frontmatter)
 	require.Error(t, err)
 	assert.Empty(t, got)
 	require.ErrorContains(t, err, `invalid on.deployment_status.state value "unknown_state"`)

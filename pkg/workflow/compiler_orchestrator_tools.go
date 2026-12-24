@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
@@ -63,11 +64,11 @@ func (c *resolver) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	if err := validateUnsupportedSandboxedRunSteps(result.Frontmatter, importsResult); err != nil {
 		return nil, err
 	}
-	effectiveMarkdown, subAgents, err := c.extractEffectiveMarkdown(importsResult, result.Markdown)
+	effectiveMarkdown, subAgents, err := extractEffectiveMarkdown(&c.report, importsResult, result.Markdown)
 	if err != nil {
 		return nil, err
 	}
-	c.warnDeprecatedFrontmatterFields(result.Frontmatter)
+	warnDeprecatedFrontmatterFields(&c.report, result.Frontmatter)
 	safeOutputs := c.extractSafeOutputsConfig(result.Frontmatter)
 	if safeOutputs != nil && safeOutputs.ClaimAdaptersParseError != nil {
 		return nil, safeOutputs.ClaimAdaptersParseError
@@ -126,7 +127,7 @@ func (c *resolver) processToolsAndMarkdownWithFrontmatter(result *parser.Frontma
 	if err != nil {
 		return nil, err
 	}
-	needsTextOutput := c.logAndDetectTextOutput(markdownData.markdownContent, result.Frontmatter)
+	needsTextOutput := logAndDetectTextOutput(markdownData.markdownContent, result.Frontmatter)
 
 	return &toolsProcessingResult{
 		lsp:                     config.toolsData.lsp,
@@ -182,7 +183,7 @@ type markdownArtifacts struct {
 	workflowName         string
 }
 
-func (c *resolver) extractEffectiveMarkdown(importsResult *parser.ImportsResult, markdown string) (string, []parser.InlineSubAgent, error) {
+func extractEffectiveMarkdown(report *diagnostics.Reporter, importsResult *parser.ImportsResult, markdown string) (string, []parser.InlineSubAgent, error) {
 	effectiveMarkdown, subAgents, err := parser.ExtractInlineSubAgents(markdown)
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to extract inline sub-agents: %w", err)
@@ -196,7 +197,7 @@ func (c *resolver) extractEffectiveMarkdown(importsResult *parser.ImportsResult,
 	orchestratorToolsLog.Printf("Extracted inline skills: count=%d", len(inlineSkills))
 	// Unlike once-per-batch notices, every import warning counts, even repeated messages.
 	for _, w := range importsResult.Warnings {
-		c.report.Warning(console.FormatWarningMessage(w))
+		report.Warning(console.FormatWarningMessage(w))
 	}
 	return effectiveMarkdown, subAgents, nil
 }
@@ -219,7 +220,7 @@ func (c *resolver) resolveToolsConfiguration(
 		return nil, fmt.Errorf("failed to expand includes for tools: %w", err)
 	}
 	mcpServers := extractMCPServersMapFromFrontmatter(result.Frontmatter)
-	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, importsResult.Frontmatters, includedMCPServers)
+	resolvedMCPServers, err := mergeImportedMCPServers(mcpServers, importsResult.Frontmatters, includedMCPServers)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +233,7 @@ func (c *resolver) resolveToolsConfiguration(
 		mcpTools = maps.Clone(mcpTools)
 		delete(mcpTools, "lsp")
 	}
-	tools, err := c.mergeImportedTools(topTools, mcpTools, importsResult.Frontmatters, includedTools)
+	tools, err := mergeImportedTools(topTools, mcpTools, importsResult.Frontmatters, includedTools)
 	if err != nil {
 		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge tools: %w", err)
@@ -261,11 +262,11 @@ func (c *resolver) resolveToolsConfiguration(
 		return nil, wrapMCPValidationError(err)
 	}
 	githubToolExplicit := hasExplicitGitHubTool(tools, topTools)
-	toolsTimeout, toolsStartupTimeout, err := c.extractToolTimeouts(tools)
+	toolsTimeout, toolsStartupTimeout, err := extractToolTimeouts(tools)
 	if err != nil {
 		return nil, err
 	}
-	c.warnDeprecatedAPMImports(result.Frontmatter)
+	warnDeprecatedAPMImports(&c.report, result.Frontmatter)
 	mcpWarnings, err := validateMCPConfigsWithWarnings(tools)
 	if err != nil {
 		orchestratorToolsLog.Printf("MCP configuration validation failed: %v", err)
@@ -282,7 +283,7 @@ func (c *resolver) resolveToolsConfiguration(
 	if err := c.validateEngineToolRequirements(setup.mainEngine.Config, setup.engineConfig != nil && setup.engineConfig.CopilotSDK, agenticEngine, tools); err != nil {
 		return nil, err
 	}
-	tools = c.adjustToolsForEngineCapabilities(hasTools, agenticEngine, tools)
+	tools = adjustToolsForEngineCapabilities(&c.report, hasTools, agenticEngine, tools)
 	tools, err = enforceMCPProxyTools(agenticEngine, tools)
 	if err != nil {
 		return nil, err
@@ -339,7 +340,7 @@ func enforceMCPProxyTools(engine MCPProxyEngine, tools map[string]any) (map[stri
 	return tools, nil
 }
 
-func (c *resolver) mergeImportedMCPServers(mcpServers map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedMCPServers string) (map[string]any, error) {
+func mergeImportedMCPServers(mcpServers map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedMCPServers string) (map[string]any, error) {
 	resolved := make(map[string]any, len(mcpServers))
 	maps.Copy(resolved, mcpServers)
 	for _, imported := range importedFrontmatters {
@@ -355,7 +356,7 @@ func (c *resolver) mergeImportedMCPServers(mcpServers map[string]any, importedFr
 		return resolved, nil
 	}
 	orchestratorToolsLog.Printf("Merging included mcp-servers")
-	mergedMCPServers, err := c.MergeMCPServers(resolved, includedMCPServers)
+	mergedMCPServers, err := mergeMCPServers(resolved, includedMCPServers)
 	if err != nil {
 		orchestratorToolsLog.Printf("MCP servers merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge imported mcp-servers: %w", err)
@@ -409,7 +410,7 @@ func projectImportedToolsAndMCPServers(imported parser.ImportedFrontmatter) map[
 	return projected
 }
 
-func (c *resolver) mergeImportedTools(topTools, mcpTools map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedTools string) (map[string]any, error) {
+func mergeImportedTools(topTools, mcpTools map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedTools string) (map[string]any, error) {
 	base := make(map[string]any, len(topTools))
 	maps.Copy(base, topTools)
 	maps.Copy(base, mcpTools)
@@ -420,7 +421,7 @@ func (c *resolver) mergeImportedTools(topTools, mcpTools map[string]any, importe
 	if includedTools == "" {
 		return merged, nil
 	}
-	return c.MergeTools(merged, includedTools)
+	return mergeTools(merged, includedTools)
 }
 
 func hasExplicitGitHubTool(tools map[string]any, topTools map[string]any) bool {
@@ -429,12 +430,12 @@ func hasExplicitGitHubTool(tools map[string]any, topTools map[string]any) bool {
 	return inMergedTools && inTopTools
 }
 
-func (c *resolver) extractToolTimeouts(tools map[string]any) (string, string, error) {
-	toolsTimeout, err := c.extractToolsTimeout(tools)
+func extractToolTimeouts(tools map[string]any) (string, string, error) {
+	toolsTimeout, err := extractToolsTimeout(tools)
 	if err != nil {
 		return "", "", fmt.Errorf("invalid tools timeout configuration: %w", err)
 	}
-	toolsStartupTimeout, err := c.extractToolsStartupTimeout(tools)
+	toolsStartupTimeout, err := extractToolsStartupTimeout(tools)
 	if err != nil {
 		return "", "", fmt.Errorf("invalid tools startup timeout configuration: %w", err)
 	}
@@ -443,7 +444,7 @@ func (c *resolver) extractToolTimeouts(tools map[string]any) (string, string, er
 	return toolsTimeout, toolsStartupTimeout, nil
 }
 
-func (c *resolver) warnDeprecatedAPMImports(frontmatter map[string]any) {
+func warnDeprecatedAPMImports(report *diagnostics.Reporter, frontmatter map[string]any) {
 	importsVal, hasImports := frontmatter["imports"]
 	if !hasImports {
 		return
@@ -453,11 +454,11 @@ func (c *resolver) warnDeprecatedAPMImports(frontmatter map[string]any) {
 		return
 	}
 	if _, hasAPMPackages := importsMap["apm-packages"]; hasAPMPackages {
-		c.report.Warning(console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
+		report.Warning(console.FormatWarningMessage("The 'imports.apm-packages' field is deprecated and no longer supported. Migrate to 'imports: - uses: shared/apm.md' to configure APM packages."))
 	}
 }
 
-func (c *resolver) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine CodingAgentEngine, tools map[string]any) map[string]any {
+func adjustToolsForEngineCapabilities(report *diagnostics.Reporter, hasTools bool, agenticEngine CodingAgentEngine, tools map[string]any) map[string]any {
 	capabilities := agenticEngine.GetCapabilities()
 	// Engines without native MCP use CLI proxies, which retain their own tool configuration.
 	if capabilities.ToolsAllowlist || !capabilities.MCP {
@@ -468,14 +469,14 @@ func (c *resolver) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		return tools
 	}
-	c.report.Notice(console.FormatWarningMessageStderr(fmt.Sprintf("Using experimental %s support (engine: %s)", agenticEngine.GetDisplayName(), agenticEngine.GetID())))
-	c.report.IncrementExperimentalWarningCount()
+	report.Notice(console.FormatWarningMessageStderr(fmt.Sprintf("Using experimental %s support (engine: %s)", agenticEngine.GetDisplayName(), agenticEngine.GetID())))
+	report.IncrementExperimentalWarningCount()
 	if hasTools {
 		message := fmt.Sprintf("'tools' section ignored when using engine: %s (%s doesn't support MCP tool allow-listing)", agenticEngine.GetID(), agenticEngine.GetDisplayName())
 		if _, hasQueue := tools["work-queue"]; hasQueue {
 			message = fmt.Sprintf("Native tool allow-list ignored for engine: %s; work-queue controls and CLI transport remain enabled", agenticEngine.GetID())
 		}
-		c.report.Warning(console.FormatWarningMessageStderr(message))
+		report.Warning(console.FormatWarningMessageStderr(message))
 	}
 	// Queue assignment and CLI transport are framework controls, not native
 	// engine tool allow-list entries. Preserve them for dispatch-only workers.
@@ -577,7 +578,7 @@ func (c *resolver) resolveMarkdownArtifacts(
 	workflowName := parsedFrontmatter.Name
 	if workflowName == "" {
 		var err error
-		workflowName, err = c.extractWorkflowName(cleanPath, effectiveMarkdown)
+		workflowName, err = extractWorkflowName(cleanPath, effectiveMarkdown)
 		if err != nil {
 			return nil, err
 		}
@@ -610,7 +611,7 @@ func mergeAndSortIncludedFiles(files1 []string, files2 []string) []string {
 	return allIncludedFiles
 }
 
-func (c *resolver) extractWorkflowName(cleanPath string, effectiveMarkdown string) (string, error) {
+func extractWorkflowName(cleanPath string, effectiveMarkdown string) (string, error) {
 	workflowName, err := parser.ExtractWorkflowNameFromMarkdownBody(effectiveMarkdown, cleanPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to extract workflow name: %w", err)
@@ -618,9 +619,9 @@ func (c *resolver) extractWorkflowName(cleanPath string, effectiveMarkdown strin
 	return workflowName, nil
 }
 
-func (c *resolver) logAndDetectTextOutput(markdownContent string, frontmatter map[string]any) bool {
-	explicitUsage := c.detectTextOutputUsage(markdownContent)
-	hasContext := c.hasContentContext(frontmatter)
+func logAndDetectTextOutput(markdownContent string, frontmatter map[string]any) bool {
+	explicitUsage := detectTextOutputUsage(markdownContent)
+	hasContext := hasContentContext(frontmatter)
 	needsTextOutput := explicitUsage || hasContext
 	orchestratorToolsLog.Printf("Text output needed: explicit=%v, context=%v, final=%v", explicitUsage, hasContext, needsTextOutput)
 	return needsTextOutput
@@ -630,7 +631,7 @@ func (c *resolver) logAndDetectTextOutput(markdownContent string, frontmatter ma
 // ${{ steps.sanitized.outputs.title }}, or ${{ steps.sanitized.outputs.body }}.
 // It also recognises the deprecated ${{ needs.activation.outputs.{text,title,body} }} forms so
 // that workflows that have not yet been migrated still compile correctly.
-func (c *resolver) detectTextOutputUsage(markdownContent string) bool {
+func detectTextOutputUsage(markdownContent string) bool {
 	// Check for any of the text-related output expressions (modern form)
 	hasTextUsage := strings.Contains(markdownContent, "${{ steps.sanitized.outputs.text }}")
 	hasTitleUsage := strings.Contains(markdownContent, "${{ steps.sanitized.outputs.title }}")
@@ -657,7 +658,7 @@ func (c *resolver) detectTextOutputUsage(markdownContent string) bool {
 // hasContentContext checks if the workflow is triggered by events that have text content
 // (issues, discussions, pull requests, or comments). These events can provide sanitized
 // text/title/body outputs via the sanitized step, even if not explicitly referenced.
-func (c *resolver) hasContentContext(frontmatter map[string]any) bool {
+func hasContentContext(frontmatter map[string]any) bool {
 	// Check if "on" field exists
 	onField, exists := frontmatter["on"]
 	if !exists || onField == nil {
@@ -707,9 +708,9 @@ func (c *resolver) hasContentContext(frontmatter map[string]any) bool {
 // field found in the frontmatter by walking the JSON schema hierarchy.
 // The schema's x-deprecation-message (falling back to description) is used as
 // the warning text so deprecations self-document without per-field plumbing.
-func (c *resolver) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
+func warnDeprecatedFrontmatterFields(report *diagnostics.Reporter, frontmatter map[string]any) {
 	if warning := parser.LegacyModelRoutingWarning(frontmatter); warning != "" {
-		c.report.Warning(console.FormatWarningMessage(warning))
+		report.Warning(console.FormatWarningMessage(warning))
 	}
 	deprecatedFields, err := parser.GetMainWorkflowDeprecatedFieldsDeep()
 	if err != nil {
@@ -731,6 +732,6 @@ func (c *resolver) warnDeprecatedFrontmatterFields(frontmatter map[string]any) {
 		if msg == "" {
 			msg = fmt.Sprintf("'%s' is deprecated", f.Path)
 		}
-		c.report.Warning(console.FormatWarningMessage(msg))
+		report.Warning(console.FormatWarningMessage(msg))
 	}
 }

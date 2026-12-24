@@ -459,21 +459,19 @@ func TestParseFrontmatterSection_FileReadError(t *testing.T) {
 
 // TestCopyFrontmatterWithoutInternalMarkers_SimpleMap tests basic marker removal
 func TestCopyFrontmatterWithoutInternalMarkers_SimpleMap(t *testing.T) {
-	compiler := NewCompiler()
 
 	input := map[string]any{
 		"on":     "push",
 		"engine": "copilot",
 	}
 
-	result := compiler.copyFrontmatterWithoutInternalMarkers(input)
+	result := copyFrontmatterWithoutInternalMarkers(input)
 
 	assert.Equal(t, input, result, "Simple map should be unchanged")
 }
 
 // TestCopyFrontmatterWithoutInternalMarkers_LabelFilterMarker tests label filter marker removal
 func TestCopyFrontmatterWithoutInternalMarkers_LabelFilterMarker(t *testing.T) {
-	compiler := NewCompiler()
 
 	input := map[string]any{
 		"on": map[string]any{
@@ -485,7 +483,7 @@ func TestCopyFrontmatterWithoutInternalMarkers_LabelFilterMarker(t *testing.T) {
 		"engine": "copilot",
 	}
 
-	result := compiler.copyFrontmatterWithoutInternalMarkers(input)
+	result := copyFrontmatterWithoutInternalMarkers(input)
 
 	// Check marker was removed
 	onMap, ok := result["on"].(map[string]any)
@@ -503,7 +501,6 @@ func TestCopyFrontmatterWithoutInternalMarkers_LabelFilterMarker(t *testing.T) {
 
 // TestCopyFrontmatterWithoutInternalMarkers_MultipleMarkers tests multiple event markers
 func TestCopyFrontmatterWithoutInternalMarkers_MultipleMarkers(t *testing.T) {
-	compiler := NewCompiler()
 
 	input := map[string]any{
 		"on": map[string]any{
@@ -522,7 +519,7 @@ func TestCopyFrontmatterWithoutInternalMarkers_MultipleMarkers(t *testing.T) {
 		},
 	}
 
-	result := compiler.copyFrontmatterWithoutInternalMarkers(input)
+	result := copyFrontmatterWithoutInternalMarkers(input)
 
 	onMap, ok := result["on"].(map[string]any)
 	require.True(t, ok)
@@ -539,7 +536,6 @@ func TestCopyFrontmatterWithoutInternalMarkers_MultipleMarkers(t *testing.T) {
 
 // TestCopyFrontmatterWithoutInternalMarkers_PreservesOtherFields tests field preservation
 func TestCopyFrontmatterWithoutInternalMarkers_PreservesOtherFields(t *testing.T) {
-	compiler := NewCompiler()
 
 	input := map[string]any{
 		"on": map[string]any{
@@ -555,7 +551,7 @@ func TestCopyFrontmatterWithoutInternalMarkers_PreservesOtherFields(t *testing.T
 		},
 	}
 
-	result := compiler.copyFrontmatterWithoutInternalMarkers(input)
+	result := copyFrontmatterWithoutInternalMarkers(input)
 
 	// Verify all non-marker fields are preserved
 	assert.Equal(t, "copilot", result["engine"])
@@ -574,14 +570,13 @@ func TestCopyFrontmatterWithoutInternalMarkers_PreservesOtherFields(t *testing.T
 
 // TestCopyFrontmatterWithoutInternalMarkers_NonMapOnValue tests non-map on values
 func TestCopyFrontmatterWithoutInternalMarkers_NonMapOnValue(t *testing.T) {
-	compiler := NewCompiler()
 
 	input := map[string]any{
 		"on":     "push", // String value, not a map
 		"engine": "copilot",
 	}
 
-	result := compiler.copyFrontmatterWithoutInternalMarkers(input)
+	result := copyFrontmatterWithoutInternalMarkers(input)
 
 	assert.Equal(t, "push", result["on"], "String on value should be preserved")
 }

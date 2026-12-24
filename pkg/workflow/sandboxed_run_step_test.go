@@ -55,7 +55,7 @@ func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, s
 func TestSandboxedRunStepBuildSettings(t *testing.T) {
 	source := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
 	c := NewCompiler()
-	section, err := c.prepareAgentSteps(stepBuildContext(nil, source, nil), "steps", []any{
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, nil), source, "steps", []any{
 		map[string]any{"run": "echo hi", "network": map[string]any{}},
 	})
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestSandboxedRunStepKeepsEnclaveDigestsWithDefaultRouting(t *testing.T) {
 	data := enclaveWorkflowData(true, false, 30, 30)
 	data.Engine = &EngineConfig{ID: "copilot"}
 	c := NewCompiler()
-	section, err := c.prepareAgentSteps(stepBuildContext(nil, data, nil), "steps", []any{
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, nil), data, "steps", []any{
 		map[string]any{"run": "echo hi", "network": map[string]any{}},
 	})
 	require.NoError(t, err)
