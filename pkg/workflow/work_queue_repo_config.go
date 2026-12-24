@@ -33,10 +33,10 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 	return build.compileState.features.queue, err
 }
 
-func (c *compilation) workQueueDefaults(data *WorkflowData) (workqueue.Settings, workqueueslice.Bound, error) {
+func (c *compilation) workQueueDefaults(data *WorkflowData, repository bool) (workqueue.Settings, workqueueslice.Bound, error) {
 	var bound workqueueslice.Bound
 	var settings workqueue.Settings
-	if isWorkQueueEnabled(data) {
+	if repository && isWorkQueueEnabled(data) {
 		config, err := c.settings.loadRepoConfig()
 		if err != nil {
 			return settings, bound, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)

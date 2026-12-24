@@ -613,7 +613,8 @@ func conclusionCommentStepCondition(condition string, hasAddCommentJob bool) str
 }
 
 func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *WorkflowData, mainJobName string) conditions.ConditionNode {
-	if !conclusionReportFailedJobsEnabled(data) || isWorkQueueParticipant(data) {
+	// Prerequisite diagnostics use the declaration even when issue creation is disabled.
+	if !reportFailedJobsEnabled(data.SafeOutputs) || isWorkQueueParticipant(data) {
 		return nil
 	}
 	// Conclusion is built before custom jobs and built-in needs augmentations.

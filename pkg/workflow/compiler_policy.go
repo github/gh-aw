@@ -177,6 +177,7 @@ type bindingScope uint8
 const (
 	buildBinding bindingScope = iota
 	queueBinding
+	queueDeclaration
 	policyBinding
 )
 
@@ -184,11 +185,11 @@ const (
 // needs the queue projection, but owns its input and never renders jobs.
 func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bindingScope) (*WorkflowData, error) {
 	data := authored
-	if scope != queueBinding {
+	if scope == buildBinding || scope == policyBinding {
 		data = new(*authored)
 	}
 	if scope != policyBinding {
-		settings, bound, err := c.workQueueDefaults(data)
+		settings, bound, err := c.workQueueDefaults(data, scope != queueDeclaration)
 		if err != nil {
 			return nil, err
 		}
@@ -223,6 +224,9 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			if err := validateWorkQueueSafeOutputs(data); err != nil {
 				return nil, err
 			}
+		}
+		if scope == queueDeclaration {
+			return data, nil
 		}
 		c.compileState.features.queue, err = c.finishWorkQueuePolicy(data, path, settings, bound)
 		if err != nil {

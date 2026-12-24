@@ -521,7 +521,7 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 }
 
 func prepareWorkQueueConfiguration(data *WorkflowData) error {
-	_, err := bindWorkflow(NewCompiler().standaloneSteps(), data, "", queueBinding)
+	_, err := bindWorkflow(NewCompiler().standaloneSteps(), data, "", queueDeclaration)
 	return err
 }
 

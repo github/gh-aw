@@ -155,7 +155,10 @@ func TestSamplesSkipUnusedDetectorReleasePin(t *testing.T) {
 	require.ErrorContains(t, live.standaloneSteps().validateToolConfiguration(live.engineBinding, data, "pin.md", &Permissions{}), "safe-outputs.threat-detection.engine.version")
 
 	samples := NewFileCompiler(CompilerOptions{UseSamples: true})
-	require.NoError(t, samples.standaloneSteps().validateToolConfiguration(samples.engineBinding, data, "pin.md", &Permissions{}))
+	build := samples.standaloneSteps()
+	effective, err := bindWorkflow(build, data, "pin.md", policyBinding)
+	require.NoError(t, err)
+	require.NoError(t, build.validateToolConfiguration(samples.engineBinding, effective, "pin.md", &Permissions{}))
 	require.NotNil(t, data.SafeOutputs.ThreatDetection)
 }
 

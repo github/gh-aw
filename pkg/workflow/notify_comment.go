@@ -41,7 +41,6 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	if err := validateConclusionIssueReporting(data); err != nil {
 		return nil, err
 	}
-	conditionData := data
 	job, err := c.buildConclusionContent(in, data, mainJobName, safeOutputJobNames)
 	if err != nil {
 		return nil, err
@@ -65,7 +64,7 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 		job.steps.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(data)))
 	}
 	job.Name = "conclusion"
-	job.If = RenderCondition(in.buildConclusionJobCondition(conditionData, mainJobName, safeOutputJobNames))
+	job.If = RenderCondition(in.buildConclusionJobCondition(data, mainJobName, safeOutputJobNames))
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
 	job.Environment = c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
 	job.Permissions = conclusionPerms
@@ -443,10 +442,11 @@ func addAgentFailureChecksPermission(data *WorkflowData, permissions *Permission
 // conclusionReportFailedJobsEnabled returns true unless safe-outputs.report-failed-jobs is
 // explicitly set to false. Defaults to true.
 func conclusionReportFailedJobsEnabled(data *WorkflowData) bool {
-	if conclusionIssueReportingDisabled(data) {
-		return false
-	}
-	return data.SafeOutputs == nil || data.SafeOutputs.ReportFailedJobs == nil || !strings.EqualFold(strings.TrimSpace(data.SafeOutputs.ReportFailedJobs.String()), "false")
+	return !conclusionIssueReportingDisabled(data) && reportFailedJobsEnabled(data.SafeOutputs)
+}
+
+func reportFailedJobsEnabled(outputs *SafeOutputsConfig) bool {
+	return outputs == nil || outputs.ReportFailedJobs == nil || !strings.EqualFold(strings.TrimSpace(outputs.ReportFailedJobs.String()), "false")
 }
 
 // conclusionReportFailureAsIssueEnabled returns true unless safe-outputs.report-failure-as-issue
