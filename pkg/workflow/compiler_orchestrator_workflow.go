@@ -141,6 +141,9 @@ func (c *Compiler) resolveWorkflow(resolver *resolver, content *string) (*Workfl
 			return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
 		}
 	}
+	if err := validatePiSubagents(run); err != nil {
+		return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	}
 	if source.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
 		return nil, formatCompilerError(ctx.cleanPath, "error",
 			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
@@ -486,9 +489,6 @@ func (c *resolver) validateAuthoredEngine(ctx *workflowBuildContext, run *Engine
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	if err := c.validateEngineVersion(run); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
-	}
-	if err := validatePiSubagents(run); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	return nil
