@@ -94,8 +94,8 @@ func (result *agentResult) writeAgentSection(out *strings.Builder, data *Workflo
 		return err
 	}
 	writeStepsSection(out, text)
-	if name == "pre-steps" {
-		writeStepsSection(out, generatedPreSteps(data))
+	if name == "pre-steps" && data.Triggers.PullRequestMaxStack > 1 {
+		result.addGenerated(out, []actions.Step{stackGateStep(data.Triggers.PullRequestMaxStack)})
 	}
 	return nil
 }

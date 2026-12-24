@@ -86,11 +86,11 @@ func (c *compilation) newActivationJobBuildContext(
 	if err := c.addActivationSetupAndWorkflowCallSteps(ctx); err != nil {
 		return nil, err
 	}
-	webhookSteps, err := c.buildWebhookValidationStep(data)
+	webhookSteps, err := buildWebhookValidationStep(c.getCachedActionPin("actions/github-script"), webhookTriggerExpression(data), data.Connectors.WebhookSubscriptions)
 	if err != nil {
 		return nil, err
 	}
-	ctx.steps = append(ctx.steps, webhookSteps...)
+	ctx.addGenerated(webhookSteps...)
 	// Experiment variants must be selected before the aw_info step, which reads
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(ctx)
@@ -182,7 +182,7 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 	}
 	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		compilerActivationJobLog.Print("Adding artifact prefix computation step for workflow_call trigger")
-		ctx.steps = append(ctx.steps, generateArtifactPrefixStep()...)
+		ctx.addGenerated(generateArtifactPrefixStep())
 		ctx.outputs[constants.ArtifactPrefixOutputName] = "${{ steps.artifact-prefix.outputs.prefix }}"
 	}
 }

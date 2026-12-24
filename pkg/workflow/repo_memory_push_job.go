@@ -64,11 +64,8 @@ type memoryUpstream struct {
 func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) *Job {
 	steps := setup.steps
 	setup.slots = append(setup.slots, generatedAt(len(steps), buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...))
-	if len(ledger.downloads.Steps) != 0 {
-		ledger.downloads.Before += len(steps)
-		setup.slots = append(setup.slots, ledger.downloads)
-	}
-	steps = append(steps, ledger.steps...)
+	setup.slots = append(setup.slots, generatedAt(len(steps), ledger.steps...))
+
 	tokens := ledger.tokens
 	permissions := tokenperms.NewContentsRead()
 	environment := ""
