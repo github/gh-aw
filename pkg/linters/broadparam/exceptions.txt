@@ -1106,7 +1106,6 @@ imports.go mergeSafeOutputConfig
 imports.go resolver.MergeMCPServers
 imports.go resolver.MergeSafeOutputs
 imports.go resolver.MergeTools
-inline_skill_step.go engineBinding.generateRestoreInlineSkillsStep
 issue_status_filter.go compilation.appendIssueStatusFilterStep
 job_timeouts.go builtinJobTimeoutOverride
 job_timeouts.go builtinJobTimeoutOverrideMinutes
@@ -1566,7 +1565,6 @@ strict_mode_private_to_public_flows_validation.go compilation.validatePrivateToP
 strict_mode_steps_validation.go resolver.validateAgentSteps
 strict_mode_steps_validation.go resolver.validateStepsSectionSecrets
 strict_mode_validation.go resolver.validateStrictMode
-sub_agent_step.go generateRestoreInlineSubAgentsStep
 system_prompt_features.go compilation.emitSystemPromptFeatures
 system_prompt_features.go compilation.systemPromptFeatures
 system_prompt_features.go lazySystemPromptSupported

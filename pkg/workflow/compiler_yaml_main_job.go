@@ -136,7 +136,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	if needsGitConfig {
 		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
 	}
-	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, agentJobNeeds)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(result, appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const (
@@ -394,7 +395,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult, appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Add step to checkout PR branch if the event is pull_request
 	c.generatePRReadyForReviewCheckout(yaml, data)
 
@@ -500,12 +501,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenO
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
-		generateRestoreInlineSubAgentsStep(in.engineBinding, yaml, data, routing)
+		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, ResolveEngineID(data), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Skills.Enabled() {
-		in.generateRestoreInlineSkillsStep(yaml, data)
+		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(ResolveEngineID(data)))
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.
@@ -614,13 +615,15 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	useSamples := c.settings.effectiveUseSamples(data)
-	var skills executionStepPair
+	var install, cleanupSkills actions.RunStep
 	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
-		skills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
+		install, cleanupSkills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
+		result.insert(yaml, "install-system-prompt-skills", install)
 	}
-	yaml.WriteString(skills.before)
 	c.generateEngineExecutionSteps(engines, yaml, agent, logFileFull)
-	yaml.WriteString(skills.after)
+	if cleanupSkills.Run != "" {
+		result.insert(yaml, "cleanup-system-prompt-skills", cleanupSkills)
+	}
 	yaml.WriteString(rateLimits.after)
 
 	agent.afterAgent.writeTo(yaml)
