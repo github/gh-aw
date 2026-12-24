@@ -231,7 +231,7 @@ func TestBuildDetectionEngineExecutionStepDefaultsHarnessMaxRetriesToZero(t *tes
 	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
-	if !strings.Contains(allSteps, `GH_AW_HARNESS_MAX_RETRIES: "0"`) {
+	if detectorEnv(t, allSteps)["GH_AW_HARNESS_MAX_RETRIES"] != "0" {
 		t.Fatalf("expected detection steps to default GH_AW_HARNESS_MAX_RETRIES to 0, got:\n%s", allSteps)
 	}
 }
@@ -255,7 +255,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
-	if !strings.Contains(allSteps, `GH_AW_HARNESS_MAX_RETRIES: "5"`) {
+	if detectorEnv(t, allSteps)["GH_AW_HARNESS_MAX_RETRIES"] != "5" {
 		t.Fatalf("expected detection steps to honor explicit GH_AW_HARNESS_MAX_RETRIES=5, got:\n%s", allSteps)
 	}
 }
@@ -278,7 +278,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitThreatDetectionHarness
 	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
-	if !strings.Contains(allSteps, `GH_AW_HARNESS_MAX_RETRIES: "2"`) {
+	if detectorEnv(t, allSteps)["GH_AW_HARNESS_MAX_RETRIES"] != "2" {
 		t.Fatalf("expected detection steps to honor threat-detection GH_AW_HARNESS_MAX_RETRIES=2, got:\n%s", allSteps)
 	}
 }

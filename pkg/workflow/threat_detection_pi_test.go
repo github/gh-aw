@@ -116,7 +116,7 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	content := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}, SafeOutputs: &SafeOutputsConfig{
 		ThreatDetection: &ThreatDetectionConfig{Model: "openrouter/vendor/model", EngineConfig: data.Engine},
 	}}), "")
-	require.Contains(t, content, `GH_AW_PI_MODEL: "openrouter/vendor/model"`)
+	require.Equal(t, "openrouter/vendor/model", detectorEnv(t, content)["GH_AW_PI_MODEL"])
 	require.NotContains(t, content, "secrets.COPILOT_GITHUB_TOKEN")
 	require.NotContains(t, data.Engine.Env, "GH_AW_PI_GATEWAY_SECRET_ENV", "cross-engine overrides must not mutate the source")
 }

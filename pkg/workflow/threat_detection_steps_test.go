@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -48,7 +49,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 			job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
 			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
-			assert.Equal(t, tt.requests, strings.Contains(job, `NPM_METADATA_ALLOWED: "true"`))
+
 			execution := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
 			if strings.Contains(execution, "allowDomains") {
 				for _, rule := range firewallDomainRules(t, execution, "allowDomains") {
@@ -56,9 +57,10 @@ func TestNpmLockfileEvidence(t *testing.T) {
 				}
 			}
 			if tt.step {
-				assert.Contains(t, job, "NPM_LOCKFILE_PACKAGES: \"semver\"")
-				step := extractWorkflowStepByName(t, job, "Stage public npm metadata for lockfile verification")
-				assert.Contains(t, step, "continue-on-error: true")
+				step := buildNpmLockfileMetadataStep(networkCfg, getFirewallConfig(data), false, config.NpmLockfilePackages)
+				assert.Equal(t, actions.Literal("semver"), step.Env["NPM_LOCKFILE_PACKAGES"])
+				assert.Equal(t, actions.Literal(strconv.FormatBool(tt.requests)), step.Env["NPM_METADATA_ALLOWED"])
+				assert.Equal(t, actions.Boolean(true), step.ContinueOnError)
 			}
 		})
 	}
@@ -70,7 +72,13 @@ func TestNpmLockfileEvidence(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
 	job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
-	assert.Contains(t, job, `NPM_METADATA_ALLOWED: "false"`)
+	var allowed any
+	for _, step := range detectionReviewSteps(t, job) {
+		if step["name"] == "Stage public npm metadata for lockfile verification" {
+			allowed = findCompiledEnvValue(t, step, "NPM_METADATA_ALLOWED")
+		}
+	}
+	assert.Equal(t, "false", allowed)
 }
 
 func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
@@ -416,41 +424,19 @@ func TestBuildWorkflowContextEnvVarsExcludesMarkdown(t *testing.T) {
 // has the correct conditional logic to skip when there are no safe outputs and no patches
 func TestDetectionGuardStepCondition(t *testing.T) {
 
-	// Build the detection guard step
-	steps := detectionTestSteps(buildDetectionGuardStep(false))
-
-	if len(steps) == 0 {
-		t.Fatal("Expected non-empty guard steps")
-	}
-
-	joined := strings.Join(steps, "")
-
-	// Verify the guard step has the detection_guard ID
-	if !strings.Contains(joined, "id: detection_guard") {
-		t.Error("Expected guard step to have id 'detection_guard'")
-	}
-
-	// Verify the condition checks for output types
-	if !strings.Contains(joined, "OUTPUT_TYPES") {
-		t.Error("Expected guard step to check OUTPUT_TYPES")
-	}
-
-	// Verify the condition checks for has_patch
-	if !strings.Contains(joined, "HAS_PATCH") {
-		t.Error("Expected guard step to check HAS_PATCH")
-	}
-
-	// Verify it uses always() to run even after agent failure
-	if !strings.Contains(joined, "if: always()\n") {
-		t.Error("Expected guard step to use always() condition")
-	}
-
-	// Verify it sets run_detection output
-	if !strings.Contains(joined, "run_detection=true") {
-		t.Error("Expected guard step to set run_detection=true")
-	}
-	if !strings.Contains(joined, "run_detection=false") {
-		t.Error("Expected guard step to set run_detection=false")
+	step := buildDetectionGuardStep(false)
+	require.Equal(t, actions.StepID("detection_guard"), step.ID)
+	require.Equal(t, actions.Context("always()"), step.If)
+	require.Equal(t, actions.Literal("${{ needs.agent.outputs.output_types }}"), step.Env["OUTPUT_TYPES"])
+	require.Equal(t, actions.Literal("${{ needs.agent.outputs.has_patch }}"), step.Env["HAS_PATCH"])
+	for _, tc := range []struct{ outputs, patch, want string }{{"", "false", "false"}, {"", "true", "true"}, {"create_issue", "false", "true"}} {
+		output := filepath.Join(t.TempDir(), "output")
+		cmd := exec.Command("bash", "-ec", step.Run)
+		cmd.Env = []string{"GITHUB_OUTPUT=" + output, "HAS_PATCH=" + tc.patch, "OUTPUT_TYPES=" + tc.outputs}
+		require.NoError(t, cmd.Run())
+		result, err := os.ReadFile(output)
+		require.NoError(t, err)
+		require.Equal(t, "run_detection="+tc.want+"\n", string(result))
 	}
 }
 

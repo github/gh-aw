@@ -123,7 +123,7 @@ func TestBuiltinDetectorUsesRegisteredReplacement(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, detector, `          ADAPTER: "replacement"`)
+	require.Equal(t, "replacement", detectorEnv(t, detector)["ADAPTER"])
 	require.Contains(t, detector, "GH_AW_DETECTION_INPUT_DIR:")
 }
 
