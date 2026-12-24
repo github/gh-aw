@@ -123,8 +123,9 @@ func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")
-	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
-	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
+	env := renderedStepEnvByID(t, execStep, "agentic_execution")
+	assert.Equal(t, "false", env["GH_AW_MODEL_CATALOG"])
+	assert.JSONEq(t, `{"auto":["copilot/claude-haiku-5.5"]}`, env["GH_AW_MODEL_ALIASES"])
 
 	compiler := newJobBuilderCompiler()
 	artifacts := compiler.collectPostAgentOutputs(data, engine, "/tmp/gh-aw/agent-stdio.log", nil).artifactPaths

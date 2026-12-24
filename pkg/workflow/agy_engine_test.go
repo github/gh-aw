@@ -165,7 +165,7 @@ func TestAgyStepSummaryIsolation(t *testing.T) {
 			steps := NewAgyEngine().GetExecutionSteps(NewMainEngineRun(data), "agent-stdio.log")
 			require.Len(t, steps, 1)
 			content := strings.Join(steps[0], "\n")
-			assert.Contains(t, content, "GITHUB_STEP_SUMMARY: "+AgentStepSummaryPath)
+			assert.Equal(t, AgentStepSummaryPath, renderedStepEnvByID(t, content, "agentic_execution")["GITHUB_STEP_SUMMARY"])
 			assert.Contains(t, content, "touch "+AgentStepSummaryPath)
 			assert.Less(t, strings.Index(content, "touch "+AgentStepSummaryPath), strings.Index(content, "agy_harness.cjs"))
 		})

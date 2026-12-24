@@ -341,8 +341,9 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 	}
 	aiderSteps := aiderEngine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	aiderExec := strings.Join(aiderSteps[len(aiderSteps)-1], "\n")
-	assert.Contains(t, aiderExec, "GH_AW_MODEL_CATALOG: false")
-	assert.Contains(t, aiderExec, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
+	env := renderedStepEnvByID(t, aiderExec, "agentic_execution")
+	assert.Equal(t, "false", env["GH_AW_MODEL_CATALOG"])
+	assert.JSONEq(t, `{"auto":["copilot/claude-haiku-5.5"]}`, env["GH_AW_MODEL_ALIASES"])
 
 	// Non-opted-in declarative engines remain unchanged.
 	otherData := &WorkflowData{

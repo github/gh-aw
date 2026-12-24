@@ -181,7 +181,7 @@ func TestPipInstallationRendering(t *testing.T) {
 	assert.Empty(t, engine.GetSecretValidationStep(data))
 
 	execution := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{DisplayName: "py"}), "/tmp/log")[0], "\n")
-	assert.Contains(t, execution, "GH_AW_PYTHON_PACKAGES: /tmp/gh-aw/agent/py-agent-python/site-packages")
+	assert.Equal(t, "/tmp/gh-aw/agent/py-agent-python/site-packages", renderedStepEnvByID(t, execution, "agentic_execution")["GH_AW_PYTHON_PACKAGES"])
 	assert.NotContains(t, execution, "PYTHONPATH")
 }
 

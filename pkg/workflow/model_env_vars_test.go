@@ -281,9 +281,8 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 	}
 
 	// The model should be passed via the native COPILOT_MODEL env var (not via --model flag)
-	expectedEnvLine := constants.CopilotCLIModelEnvVar + ": gpt-4"
-	if !strings.Contains(stepsContent, expectedEnvLine) {
-		t.Errorf("Expected native env var line '%s' not found in steps:\n%s", expectedEnvLine, stepsContent)
+	if !containsEnvValue(stepsContent, constants.CopilotCLIModelEnvVar, "gpt-4") {
+		t.Errorf("Expected native model gpt-4 not found in steps:\n%s", stepsContent)
 	}
 
 	// The --model flag should NOT appear in the shell command (model is via env var)
