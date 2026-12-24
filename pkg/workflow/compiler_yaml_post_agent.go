@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var (
@@ -357,7 +358,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	compilerYamlLog.Printf("Emitting unified agent artifact upload with %d path(s)", len(artifactPaths))
 	behaviorEngine, protectedSessionCapture := engine.(*BehaviorDefinedEngine)
 	protectedSessionCapture = protectedSessionCapture && behaviorEngine.protectedSessionCaptureEnabled()
-	c.generateContinuationEvidenceStep(yaml, data, protectedSessionCapture)
+	if data.SafeOutputs != nil && safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
+		result.insert(yaml, "continuation-evidence", generateContinuationEvidenceStep(c.getActionPin("actions/github-script"), secretRedactionSuccessCondition(data), isArcDindTopology(data), protectedSessionCapture))
+	}
 	upload := agentUpload{order: order, pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)}
 	if (data.SafeOutputs != nil && !data.SafeOutputs.AutoInjectedCreateIssue) || c.adaptiveRoutingActive(data) {
 		result.insert(yaml, "fallback-upload", upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data)))

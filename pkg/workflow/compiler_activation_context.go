@@ -178,7 +178,7 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 	}
 	if needsActivationHostRepoCheckout(ctx.data) {
 		compilerActivationJobLog.Print("Adding resolve-host-repo step for workflow_call trigger")
-		ctx.steps = append(ctx.steps, c.generateResolveHostRepoStep(ctx.data))
+		ctx.addGenerated(generateResolveHostRepoStep(c.getCachedActionPin("actions/github-script")))
 	}
 	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		compilerActivationJobLog.Print("Adding artifact prefix computation step for workflow_call trigger")
