@@ -125,13 +125,8 @@ func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, 
 	return append(mint, step)
 }
 
-func resolveCentralizedEventFeedback(wd *WorkflowData, eventName string) (reaction string, statusComment bool) {
-	if wd == nil {
-		return "", false
-	}
-	r := wd.Triggers.ActivationFeedback.Reaction
-	sc := wd.Triggers.ActivationFeedback.StatusComment
-
+func resolveCentralizedEventFeedback(feedback activationfeedback.Config, eventName string) (reaction string, statusComment bool) {
+	r, sc := feedback.Reaction, feedback.StatusComment
 	switch eventName {
 	case "issues", "issue_comment":
 		if r.Active() && r.IncludesIssues() {

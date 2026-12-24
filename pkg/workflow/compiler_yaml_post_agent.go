@@ -32,7 +32,7 @@ func buildConditionalAWFReflectArtifactPath(arcDind bool) string {
 
 type postAgentOutputs struct {
 	artifactPaths []string
-	summaryStep   string
+	summaryStep   actions.Step
 }
 
 // collectPostAgentOutputs gathers paths for the unified upload and the associated summary.
@@ -201,14 +201,16 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 // generateSummarySteps emits all GITHUB_STEP_SUMMARY log-parsing steps for the agent job.
 // It covers agent log parsing, MCP scripts, MCP gateway, firewall logs, token usage,
 // AWF reflect summary, and observability summary.
-func (c *compilation) generateSummarySteps(yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, scriptsSummary string) {
+func (c *compilation) generateSummarySteps(yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, scriptsSummary actions.Step) {
 	data := result.data
 	// Parse agent logs for GITHUB_STEP_SUMMARY
 	if protectedSessionCaptureParserID(engine) == "" {
 		c.generateLogParsing(yaml, data, engine, nil)
 	}
 
-	yaml.WriteString(scriptsSummary)
+	if scriptsSummary != nil {
+		result.insert(yaml, "mcp-scripts-summary", scriptsSummary)
+	}
 
 	// Parse MCP gateway logs for GITHUB_STEP_SUMMARY.
 	// The MCP gateway is always enabled, even when agent sandbox is disabled.

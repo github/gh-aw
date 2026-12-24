@@ -144,7 +144,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	ledger := data.EffectiveTools().Memory.Ledger
 	var credentials scriptEnv
 	if ledger.HasCommentStorage() {
-		c.generateCommentMemoryEarlyConfigStep(yaml, data)
+		result.addGenerated(yaml, commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin))
 		credentials = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryAgentAppTokenStepID))
 	}
 	projection, err := ledgerProjectionSteps(ledger, c.getActionPin, credentials)
