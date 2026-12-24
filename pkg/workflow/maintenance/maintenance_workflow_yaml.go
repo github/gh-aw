@@ -134,7 +134,7 @@ func buildMaintenanceWorkflowTriggerYAML(
 	var yaml strings.Builder
 	if opts.actionMode == actionrefs.ActionModeDev {
 		maintenanceWorkflowYAMLLog.Printf("Adding dev-mode push trigger for branch %q", opts.defaultBranch)
-		yaml.WriteString("  push:\n    branches:\n      - " + maintenanceScalar(opts.defaultBranch) + "\n    paths:\n      - '.github/workflows/*.md'\n")
+		yaml.WriteString("  push:\n    branches:\n      - " + workflowyaml.CompanionScalar(opts.defaultBranch) + "\n    paths:\n      - '.github/workflows/*.md'\n")
 	}
 	if labelDisableJobEnabled || labelApplySafeOutputsJobEnabled {
 		types := ""
@@ -145,7 +145,11 @@ func buildMaintenanceWorkflowTriggerYAML(
 	}
 	hasLedgers := len(opts.compactionLedgers) > 0
 	yaml.WriteString(buildMaintenanceDispatchInputsYAML(hasLedgers, opts.hasCacheMemory))
-	yaml.WriteString(buildMaintenanceWorkflowCallYAML(appliedRunURLDescription, appliedRunURLValue, hasLedgers, opts.hasCacheMemory, opts.maintenanceConfig))
+	yaml.WriteString(buildMaintenanceWorkflowCallYAML(maintenanceCall{
+		operations:         strings.Join(maintenanceOperationNames(opts.hasCacheMemory, hasLedgers), ", "),
+		completedOperation: maintenanceCompletedOperationExpression(hasLedgers, opts.hasCacheMemory, opts.maintenanceConfig),
+		hasLedgers:         hasLedgers, description: appliedRunURLDescription, value: appliedRunURLValue,
+	}))
 	if opts.issueLabel != "" {
 		yaml.WriteString("\nenv:\n  GH_AW_ISSUE_LABEL: " + strconv.Quote(opts.issueLabel) + "\n")
 	}
@@ -189,12 +193,15 @@ func buildMaintenanceDispatchInputsYAML(hasLedgers, hasCacheMemory bool) string 
 %[3]s`, maintenanceNoOperationValue, operationOptions.String(), ledgerInput)
 }
 
-// buildMaintenanceWorkflowCallYAML returns the workflow_call trigger block.
-func buildMaintenanceWorkflowCallYAML(appliedRunURLDescription, appliedRunURLValue string, hasLedgers, hasCacheMemory bool, config *repoconfig.MaintenanceConfig) string {
-	operations := strings.Join(maintenanceOperationNames(hasCacheMemory, hasLedgers), ", ")
-	completedOperation := maintenanceCompletedOperationExpression(hasLedgers, hasCacheMemory, config)
+type maintenanceCall struct {
+	operations, completedOperation string
+	description, value             string
+	hasLedgers                     bool
+}
+
+func buildMaintenanceWorkflowCallYAML(call maintenanceCall) string {
 	ledgerInput := ""
-	if hasLedgers {
+	if call.hasLedgers {
 		ledgerInput = `      ledger:
         description: '` + maintenanceLedgerInputDescription + `'
         required: false
@@ -202,10 +209,10 @@ func buildMaintenanceWorkflowCallYAML(appliedRunURLDescription, appliedRunURLVal
         default: ''
 `
 	}
-	return `  workflow_call:
+	section := `  workflow_call:
     inputs:
       operation:
-        description: 'Optional maintenance operation to run (` + operations + `)'
+        description: 'Optional maintenance operation to run (` + call.operations + `)'
         required: false
         type: string
         default: ''
@@ -215,12 +222,16 @@ func buildMaintenanceWorkflowCallYAML(appliedRunURLDescription, appliedRunURLVal
         type: string
         default: ''
 ` + ledgerInput + `    outputs:
-      operation_completed:
+`
+	if call.completedOperation != "" {
+		section += `      operation_completed:
         description: 'The maintenance operation that was completed (empty when none ran or a scheduled job ran)'
-        value: ` + completedOperation + `
-      applied_run_url:
-        description: '` + appliedRunURLDescription + `'
-        value: ` + appliedRunURLValue + `
+        value: ` + call.completedOperation + `
+`
+	}
+	return section + `      applied_run_url:
+        description: '` + call.description + `'
+        value: ` + call.value + `
 `
 }
 

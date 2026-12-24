@@ -44,10 +44,10 @@ tools:
 	require.NotContains(t, string(lockContent), "queue: ${{")
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{workflowData},
-		WorkflowDir:      tmpDir,
-		Resolver:         compiler.GetSharedActionResolver(),
-		PinWarnings:      compiler.GetSharedActionPinWarnings(),
+		Inputs:      CommandWorkflowInputs([]*WorkflowData{workflowData}),
+		WorkflowDir: tmpDir,
+		Resolver:    compiler.GetSharedActionResolver(),
+		PinWarnings: compiler.GetSharedActionPinWarnings(),
 	}))
 	routerContent, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)

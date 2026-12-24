@@ -48,11 +48,7 @@ func TestSharedGitHubQueryRepositoryBindings(t *testing.T) {
 	if err := json.Unmarshal([]byte(GenerateMCPScriptsToolsConfig(config)), &manifest); err != nil {
 		t.Fatal(err)
 	}
-	var setup strings.Builder
-	if err := generateMCPScriptsSetup(&setup, &WorkflowData{MCPScripts: *config}); err != nil {
-		t.Fatal(err)
-	}
-	startup := strings.Split(setup.String(), "      - name: Start MCP Scripts HTTP Server\n")[1]
+	startup := renderedSharedSteps(mcpScriptsServerSteps(config))
 	if len(manifest.Tools) != 3 {
 		t.Fatalf("expected three GitHub query tools, got %d", len(manifest.Tools))
 	}

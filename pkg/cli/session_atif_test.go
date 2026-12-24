@@ -292,13 +292,18 @@ func TestLogsATIFStdinCachedRuns(t *testing.T) {
 	}
 }
 
-func writeATIFCachedRun(t *testing.T, root string, runID int64) {
+func writeATIFCachedRun(t *testing.T, root string, runID int64, attemptScoped ...bool) {
 	t.Helper()
 	runDir := resolveAuditOutputDir(root, runID)
+	attempt := 0
+	if len(attemptScoped) > 0 && attemptScoped[0] {
+		runDir = filepath.Join(runDir, "attempt-1")
+		attempt = 1
+	}
 	summary := RunSummary{
 		SchemaVersion: runSummarySchemaVersion, CLIVersion: GetVersion(), RunID: runID,
 		RunAnalysis: RunAnalysis{Run: WorkflowRun{
-			DatabaseID: runID, Status: "completed", Conclusion: "success",
+			DatabaseID: runID, Attempt: attempt, Status: "completed", Conclusion: "success",
 			WorkflowPath: ".github/workflows/test.lock.yml", LogsPath: runDir,
 		}},
 	}
@@ -313,19 +318,28 @@ func TestAuditATIFCachedRuns(t *testing.T) {
 		for _, available := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/session=%t", mode, available), func(t *testing.T) {
 				root := t.TempDir()
-				writeATIFCachedRun(t, root, 123)
+				writeATIFCachedRun(t, root, 123, mode == "single")
 				writeATIFCachedRun(t, root, 124)
 				if !available {
 					for _, id := range []int64{123, 124} {
-						require.NoError(t, os.Remove(filepath.Join(resolveAuditOutputDir(root, id), "usage", "aw_session.jsonl")))
+						runDir := resolveAuditOutputDir(root, id)
+						if mode == "single" && id == 123 {
+							runDir = filepath.Join(runDir, "attempt-1")
+						}
+						require.NoError(t, os.Remove(filepath.Join(runDir, "usage", "aw_session.jsonl")))
 					}
 				}
-				calls := installSessionTestGH(t, map[string]map[string]string{})
+				var calls string
+				if mode == "single" {
+					calls = installAuditEvidenceFakeGH(t, 123, "owner", "repo")
+				} else {
+					calls = installSessionTestGH(t, map[string]map[string]string{})
+				}
 				_, _ = captureOutput(t, func() error {
 					switch mode {
 					case "single":
 						_, err := AuditWorkflowRun(t.Context(), 123, AuditOptions{
-							OutputDir: root, Hostname: "github.com",
+							OutputDir: root, Hostname: "github.com", Owner: "owner", Repo: "repo",
 							NoBaseline: true, JSONOutput: true, ArtifactSets: []string{"usage"},
 						})
 						require.NoError(t, err)
@@ -349,7 +363,11 @@ func TestAuditATIFCachedRuns(t *testing.T) {
 					if mode == "single" && id == 124 {
 						continue
 					}
-					path := filepath.Join(resolveAuditOutputDir(root, id), "usage", "aw_session.atif")
+					runDir := resolveAuditOutputDir(root, id)
+					if mode == "single" {
+						runDir = filepath.Join(runDir, "attempt-1")
+					}
+					path := filepath.Join(runDir, "usage", "aw_session.atif")
 					if available {
 						assertATIFFile(t, path)
 					} else {

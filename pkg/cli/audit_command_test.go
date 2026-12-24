@@ -283,4 +283,19 @@ func TestRegisterAuditCommandFlags(t *testing.T) {
 	for _, name := range []string{"output", "json", "repo", "parse", "format", "artifacts", "stdin", "experiment", "variant", "runtime", "evals", "group", "no-baseline"} {
 		assert.NotNil(t, cmd.Flags().Lookup(name), "expected flag %q to be registered", name)
 	}
+	assert.Nil(t, cmd.Flags().Lookup("dependency-evidence"))
+}
+
+func TestSingleAuditOptionsPreserveScope(t *testing.T) {
+	for _, input := range []string{
+		"https://github.com/owner/repo/actions/runs/123",
+		"https://github.com/owner/repo/actions/runs/123/job/456",
+		"https://github.com/owner/repo/actions/runs/123/job/456#step:7:1",
+	} {
+		components, err := parser.ParseRunURLExtended(input)
+		require.NoError(t, err)
+		opts := singleAuditOptions(components, auditCommandOptions{})
+		assert.Equal(t, components.JobID, opts.JobID)
+		assert.Equal(t, components.StepNumber, opts.StepNumber)
+	}
 }
