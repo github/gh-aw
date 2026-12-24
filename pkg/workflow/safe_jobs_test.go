@@ -599,7 +599,7 @@ func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
 		},
 	})
 
-	require.Equal(t, "runs-on:\n      - self-hosted\n      - linux", safeJobs["deploy"].RunsOn)
+	require.Equal(t, []any{"self-hosted", "linux"}, safeJobs["deploy"].RunsOn)
 
 	workflowData := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -619,7 +619,7 @@ func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
 	}
 
 	// Multiple labels parsed as a list are rendered as a YAML list.
-	require.Equal(t, "runs-on:\n      - self-hosted\n      - linux", job.RunsOn)
+	require.Equal(t, []any{"self-hosted", "linux"}, job.RunsOn)
 }
 
 func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
@@ -663,7 +663,7 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 			jobs := c.jobManager.GetAllJobs()
 			require.Len(t, jobs, 1)
 			for _, job := range jobs {
-				require.Equal(t, tt.expected, job.RunsOn)
+				require.Equal(t, tt.expected, renderedSetting(t, "runs-on", job.RunsOn))
 			}
 		})
 	}
@@ -733,7 +733,7 @@ func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
 		},
 	})
 
-	require.Equal(t, "runs-on:\n      - self-hosted", safeJobs["deploy"].RunsOn)
+	require.Equal(t, []any{"self-hosted"}, safeJobs["deploy"].RunsOn)
 
 	workflowData := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -752,7 +752,7 @@ func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
 		break
 	}
 
-	require.Equal(t, "runs-on:\n      - self-hosted", job.RunsOn)
+	require.Equal(t, []any{"self-hosted"}, job.RunsOn)
 }
 
 func TestBuildSafeJobsWithNoConfiguration(t *testing.T) {

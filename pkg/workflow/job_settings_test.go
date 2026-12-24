@@ -25,7 +25,7 @@ func TestJobSettingsRemainValuesUntilRendering(t *testing.T) {
 		"defaults":               map[string]any{"run": map[string]any{"shell": "bash"}},
 		"snapshot":               "snapshot #1",
 		"concurrency":            "group: blue",
-		"cancel-timeout-minutes": 2,
+		"cancel-timeout-minutes": uint64(2),
 		"timeout-minutes":        "${{ inputs.timeout }}",
 	}
 	job := &Job{Name: "example"}

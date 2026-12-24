@@ -1503,7 +1503,7 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 			}
 
 			if tt.expectConcurrency {
-				if job.Concurrency == "" {
+				if job.Concurrency == nil {
 					t.Error("Expected conclusion job to have a concurrency group, but it was empty")
 				}
 				if !strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), fmt.Sprintf("group: %q\n", tt.expectedGroup)) {
@@ -1519,7 +1519,7 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 					t.Errorf("Expected concurrency group to not include queue: max, got: %s", job.Concurrency)
 				}
 			} else {
-				if job.Concurrency != "" {
+				if job.Concurrency != nil {
 					t.Errorf("Expected no concurrency group, but got: %s", job.Concurrency)
 				}
 			}

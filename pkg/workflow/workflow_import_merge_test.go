@@ -600,11 +600,11 @@ func TestProcessAndMergeServices_CrossFormatAndDuplicateHandling(t *testing.T) {
 		}
 
 		services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
-		require.Contains(t, services, "postgres:16")
-		require.Contains(t, services, "opensearch:2")
-		require.Contains(t, services, "redis:7")
-		require.NotContains(t, services, "redis:5")
-		require.Contains(t, services, "nginx:1.27")
+		require.Contains(t, renderedSetting(t, "services", services), "postgres:16")
+		require.Contains(t, renderedSetting(t, "services", services), "opensearch:2")
+		require.Contains(t, renderedSetting(t, "services", services), "redis:7")
+		require.NotContains(t, renderedSetting(t, "services", services), "redis:5")
+		require.Contains(t, renderedSetting(t, "services", services), "nginx:1.27")
 		// Main frontmatter services map must not be mutated.
 		require.Len(t, frontmatter["services"].(map[string]any), 2)
 	})
@@ -641,10 +641,10 @@ func TestProcessAndMergeServices_CrossFormatAndDuplicateHandling(t *testing.T) {
 		}
 
 		services, _ := processAndMergeServices(&compiler.report, frontmatter, importsResult)
-		require.Contains(t, services, "nginx:1.27")
-		require.NotContains(t, services, "postgres:14")
-		require.NotContains(t, services, "postgres:16")
-		require.NotContains(t, services, "redis:6")
+		require.Contains(t, renderedSetting(t, "services", services), "nginx:1.27")
+		require.NotContains(t, renderedSetting(t, "services", services), "postgres:14")
+		require.NotContains(t, renderedSetting(t, "services", services), "postgres:16")
+		require.NotContains(t, renderedSetting(t, "services", services), "redis:6")
 	})
 
 	t.Run("duplicate service ID across Markdown and YAML imports preserves legacy conflict handling", func(t *testing.T) {

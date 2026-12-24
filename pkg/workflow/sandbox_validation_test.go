@@ -33,7 +33,7 @@ func TestMicroVMRunnerValidation(t *testing.T) {
 		} {
 			t.Run(string(runtime)+"/"+tc.name, func(t *testing.T) {
 				data := &WorkflowData{
-					RunsOn:  renderRunsOnSnippet(tc.runner),
+					RunsOn:  tc.runner,
 					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: floor}},
 					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: tc.version, Command: tc.command}},
 					Tools:   NewTools(map[string]any{"github": map[string]any{"mode": "remote"}}),

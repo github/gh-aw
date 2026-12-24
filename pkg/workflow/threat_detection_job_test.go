@@ -664,27 +664,27 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 	tests := []struct {
 		name            string
-		topLevelEnv     string
+		topLevelEnv     any
 		detectionEnv    string
 		wantContains    []string
 		wantNotContains []string
 	}{
 		{
 			name:            "no environment configured",
-			topLevelEnv:     "",
+			topLevelEnv:     nil,
 			detectionEnv:    "",
 			wantNotContains: []string{"environment:"},
 		},
 		{
 			name:            "inherits top-level simple environment",
-			topLevelEnv:     "environment: production",
+			topLevelEnv:     "production",
 			detectionEnv:    "",
 			wantContains:    []string{"    environment: production"},
 			wantNotContains: []string{},
 		},
 		{
 			name:         "inherits top-level multi-line environment and indents correctly",
-			topLevelEnv:  "environment:\n  name: production\n  url: https://example.com",
+			topLevelEnv:  map[string]any{"name": "production", "url": "https://example.com"},
 			detectionEnv: "",
 			// After indentYAMLLines("    "), lines 2+ gain 4 extra spaces.
 			wantContains: []string{
@@ -696,14 +696,14 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 		},
 		{
 			name:            "threat-detection environment override normalises raw name",
-			topLevelEnv:     "",
+			topLevelEnv:     nil,
 			detectionEnv:    "aoai-model",
 			wantContains:    []string{"    environment: aoai-model"},
 			wantNotContains: []string{},
 		},
 		{
 			name:            "threat-detection environment override takes precedence over top-level",
-			topLevelEnv:     "environment: production",
+			topLevelEnv:     "production",
 			detectionEnv:    "aoai-model",
 			wantContains:    []string{"    environment: aoai-model"},
 			wantNotContains: []string{"environment: production"},

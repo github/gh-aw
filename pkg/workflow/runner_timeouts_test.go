@@ -83,8 +83,8 @@ func TestResolveJobRunnerTimeouts(t *testing.T) {
 			wantError: true,
 		},
 		{
-			name:      "quoted label is checked",
-			job:       Job{Name: "custom", RunsOn: "'ubuntu-slim'", TimeoutMinutes: 16},
+			name:      "decoded slim label is checked",
+			job:       Job{Name: "custom", RunsOn: "ubuntu-slim", TimeoutMinutes: 16},
 			wantError: true,
 		},
 		{

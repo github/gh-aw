@@ -229,7 +229,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 				return &WorkflowData{
 					DisplayName:    "literal-timeout-" + engineID,
 					Engine:         &EngineConfig{ID: engineID},
-					TimeoutMinutes: "timeout-minutes: " + literalTimeout.String(),
+					TimeoutMinutes: literalTimeout.String(),
 				}
 			},
 			expected: "35",
@@ -240,7 +240,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 				return &WorkflowData{
 					DisplayName:    "expr-timeout-" + engineID,
 					Engine:         &EngineConfig{ID: engineID},
-					TimeoutMinutes: "timeout-minutes: " + exprTimeout.String(),
+					TimeoutMinutes: exprTimeout.String(),
 				}
 			},
 			expected: "${{ inputs.timeout }}",
@@ -511,7 +511,7 @@ func TestEngineLaunchTimeout(t *testing.T) {
 			t.Run(id+"/"+tc.name, func(t *testing.T) {
 				data := &WorkflowData{
 					Engine:         &EngineConfig{ID: id},
-					TimeoutMinutes: "timeout-minutes: " + tc.budget,
+					TimeoutMinutes: tc.budget,
 					Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: !tc.disabled, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}},
 					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: tc.disabled}},
 				}

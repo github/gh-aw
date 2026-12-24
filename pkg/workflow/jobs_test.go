@@ -326,7 +326,7 @@ func TestReportExperimentsJobRendering(t *testing.T) {
 
 func TestRenderStepForRunner(t *testing.T) {
 	windowsStep := "    steps:\n      - name: Run script\n        run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\" --verbose\n"
-	got := renderStepForRunner(windowsStep, "runs-on: windows-latest", "agent")
+	got := renderStepForRunner(windowsStep, "windows-latest", "agent")
 	if !strings.Contains(got, "        run: |\n") || !strings.Contains(got, "wsl.exe --distribution Ubuntu --user root --exec bash --noprofile --norc -e -o pipefail") {
 		t.Fatalf("Windows step did not invoke the POSIX script through WSL:\n%s", got)
 	}
@@ -381,7 +381,7 @@ func TestRenderStepForRunner(t *testing.T) {
 	}
 
 	withShell := "    steps:\n      - name: Run script\n        run: ./script.ps1\n        shell: pwsh\n"
-	got = renderStepForRunner(withShell, "runs-on: windows-latest", "agent")
+	got = renderStepForRunner(withShell, "windows-latest", "agent")
 	if got != withShell {
 		t.Fatalf("Windows step changed its explicit shell:\n%s", got)
 	}
@@ -394,7 +394,7 @@ func TestRenderStepForRunner(t *testing.T) {
       - name: Install runtime
         run: npm install -g example
 `
-	got = renderStepForRunner(nodeSetup, "runs-on: windows-latest", "agent")
+	got = renderStepForRunner(nodeSetup, "windows-latest", "agent")
 	for _, expected := range []string{
 		"id: wsl_setup_node",
 		"name: Setup Node.js in WSL",
@@ -418,11 +418,11 @@ func TestRenderStepForRunner(t *testing.T) {
 	}
 
 	ubuntuStep := "    steps:\n      - name: Run script\n        run: ./script.sh\n"
-	if got = renderStepForRunner(ubuntuStep, "runs-on: ubuntu-latest", "agent"); got != ubuntuStep {
+	if got = renderStepForRunner(ubuntuStep, "ubuntu-latest", "agent"); got != ubuntuStep {
 		t.Fatalf("Non-Windows step changed:\n%s", got)
 	}
 
-	if got = renderStepForRunner(windowsStep, "runs-on: windows-latest", "release"); got != windowsStep {
+	if got = renderStepForRunner(windowsStep, "windows-latest", "release"); got != windowsStep {
 		t.Fatalf("Unrelated Windows job changed:\n%s", got)
 	}
 }
@@ -438,7 +438,7 @@ func TestRenderStepForRunnerPreservesWorkingDirectoryAndExplicitEnvironment(t *t
           FRAMEWORK_TOKEN: ${{ secrets.FRAMEWORK_TOKEN }}
         run: pwd
 `
-	got := renderStepForRunner(job, "runs-on: windows-latest", "agent")
+	got := renderStepForRunner(job, "windows-latest", "agent")
 	for _, expected := range []string{
 		"'JOB_SETTING'",
 		"'FRAMEWORK_TOKEN'",
@@ -648,7 +648,7 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
         run: |
           mkdir -p /tmp/gh-aw
 `
-	got := renderStepForRunner(job, "runs-on: windows-latest", "agent")
+	got := renderStepForRunner(job, "windows-latest", "agent")
 	if !strings.Contains(got, "path: ${{ runner.temp }}/gh-aw/agent_output.json") {
 		t.Fatalf("Windows artifact path was not mapped to runner temp:\n%s", got)
 	}
@@ -751,7 +751,7 @@ func TestRenderStepForRunnerGivesSafeCopyRunnerTempPaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := renderStepForRunner("    steps:\n"+tt.step, "runs-on: windows-latest", "agent")
+			got := renderStepForRunner("    steps:\n"+tt.step, "windows-latest", "agent")
 			script := decodeWindowsWSLRunScript(t, got)
 			for _, want := range tt.want {
 				if !strings.Contains(script, want) {

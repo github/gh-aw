@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/goccy/go-yaml"
 	"os"
 	"path/filepath"
 	"strings"
@@ -165,7 +166,9 @@ func TestNativeNonLinuxRunsOnLabels(t *testing.T) {
 		"runs-on: windows-builders":                                      false,
 	} {
 		t.Run(runsOn, func(t *testing.T) {
-			_, got := nativeNonLinuxRunsOnLabels(runsOn)
+			var fields map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(runsOn), &fields))
+			_, got := nativeNonLinuxRunsOnLabels(fields["runs-on"])
 			require.Equal(t, native, got)
 		})
 	}

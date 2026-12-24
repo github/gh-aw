@@ -317,7 +317,7 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 func TestBuildActivationJob_Environment(t *testing.T) {
 	tests := []struct {
 		name        string
-		environment string
+		environment any
 		approval    string
 		want        string
 	}{
@@ -326,17 +326,17 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 		},
 		{
 			name:        "inherits workflow environment",
-			environment: "environment: production",
+			environment: "production",
 			want:        "environment: production",
 		},
 		{
 			name:        "indents workflow environment object",
-			environment: "environment:\n  name: production\n  url: https://example.com",
+			environment: map[string]any{"name": "production", "url": "https://example.com"},
 			want:        "environment:\n      name: production\n      url: https://example.com",
 		},
 		{
 			name:        "manual approval environment takes precedence",
-			environment: "environment: production",
+			environment: "production",
 			approval:    "approval",
 			want:        "environment: approval",
 		},
@@ -350,7 +350,7 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 			}
 			job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, job.Environment)
+			assert.Equal(t, tt.want, renderedSetting(t, "environment", job.Environment))
 		})
 	}
 }

@@ -1166,7 +1166,7 @@ func TestGenerateRuntimeSetupStepsWithIfCondition(t *testing.T) {
 func TestIsCustomImageRunner(t *testing.T) {
 	tests := []struct {
 		name     string
-		runsOn   string
+		runsOn   any
 		expected bool
 	}{
 		{
@@ -1221,12 +1221,12 @@ func TestIsCustomImageRunner(t *testing.T) {
 		},
 		{
 			name:     "array form is custom",
-			runsOn:   "runs-on:\n- self-hosted\n- linux\n",
+			runsOn:   []any{"self-hosted", "linux"},
 			expected: true,
 		},
 		{
 			name:     "object form (group/labels) is custom",
-			runsOn:   "runs-on:\n  group: larger-runners\n  labels:\n  - ubuntu-latest-8-cores\n",
+			runsOn:   map[string]any{"group": "larger-runners", "labels": []any{"ubuntu-latest-8-cores"}},
 			expected: true,
 		},
 	}
@@ -1244,7 +1244,7 @@ func TestIsCustomImageRunner(t *testing.T) {
 func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 	tests := []struct {
 		name        string
-		runsOn      string
+		runsOn      any
 		customSteps string
 		expectNode  bool
 		description string
@@ -1282,7 +1282,7 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 		},
 		{
 			name:        "array runs-on adds node requirement",
-			runsOn:      "runs-on:\n- self-hosted\n- linux\n",
+			runsOn:      []any{"self-hosted", "linux"},
 			expectNode:  true,
 			description: "array form runner should trigger Node.js setup",
 		},

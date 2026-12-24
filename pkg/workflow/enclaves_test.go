@@ -1012,7 +1012,7 @@ func TestServerEnclavePolicy(t *testing.T) {
 	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	require.NoError(t, validateEnclavesConfig(data))
 	for _, label := range []string{"ubuntu-latest-8-cores", "githubnext-ace-ubuntu-24.04-xl"} {
-		data.RunsOn = "runs-on: " + label
+		data.RunsOn = label
 		require.NoError(t, validateCloudHypervisorEnclaves(data), label)
 	}
 	data.RunsOn = "self-hosted"

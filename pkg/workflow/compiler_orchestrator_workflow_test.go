@@ -288,56 +288,12 @@ func TestExtractYAMLSections_EmptyRunsOnSlimTreatedAsUnset(t *testing.T) {
 	}
 }
 
-// TestExtractYAMLSections_NonEmptyRunsOnSlimRenderedSnippet pins the rendered
-// snippet format that extractYAMLSections stores in WorkflowData.RunsOnSlim for
-// non-empty values. Downstream helpers (indentYAMLLines, formatRunsOnSnippetForInlineValue)
-// depend on these exact forms, so changes to the rendering path are intentional.
-func TestExtractYAMLSections_NonEmptyRunsOnSlimRenderedSnippet(t *testing.T) {
+func TestResolveJobSettingsPreservesRunnerForms(t *testing.T) {
 	compiler := NewCompiler()
-
-	tests := []struct {
-		name            string
-		value           any
-		expectedSnippet string
-	}{
-		{
-			name:            "string value produces plain string snippet",
-			value:           "self-hosted",
-			expectedSnippet: "runs-on: self-hosted",
-		},
-		{
-			// Array branch uses standard yaml.Marshal (no DefaultMarshalOptions),
-			// which produces zero-indented list items.
-			name:            "array value produces zero-indented list snippet",
-			value:           []any{"self-hosted", "ubuntu2404"},
-			expectedSnippet: "runs-on:\n- self-hosted\n- ubuntu2404",
-		},
-		{
-			// Object branch uses DefaultMarshalOptions (yaml.Indent(2)), so
-			// map continuation lines carry exactly 2-space indentation.
-			// formatRunsOnSnippetForInlineValue's TrimPrefix("  ") and
-			// indentYAMLLines rely on this exact form.
-			name: "group+labels object produces 2-space-indented map snippet",
-			value: map[string]any{
-				"group":  "runner-group",
-				"labels": []any{"ubuntu2404", "x64"},
-			},
-			expectedSnippet: "runs-on:\n  group: runner-group\n  labels:\n  - ubuntu2404\n  - x64",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-
-			frontmatter := map[string]any{
-				"runs-on-slim": tt.value,
-			}
-
-			jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
-			require.NoError(t, err)
-
-			assert.Equal(t, tt.expectedSnippet, jobs.RunsOnSlim)
-		})
+	for _, runner := range []any{"self-hosted", []any{"self-hosted", "ubuntu2404"}, map[string]any{"group": "runner-group", "labels": []any{"ubuntu2404", "x64"}}} {
+		jobs, err := resolveJobSettings(&compiler.report, map[string]any{"runs-on-slim": runner}, &parser.ImportsResult{})
+		require.NoError(t, err)
+		assert.Equal(t, runner, jobs.RunsOnSlim)
 	}
 }
 
@@ -918,7 +874,7 @@ func TestProcessAndMergeServices_MainServicesOnly(t *testing.T) {
 
 	assert.NotEmpty(t, services)
 	assert.Contains(t, services, "postgres")
-	assert.Contains(t, services, "postgres:14")
+	assert.Contains(t, renderedSetting(t, "services", services), "postgres:14")
 }
 
 // TestProcessAndMergeServices_WithImportedServices tests service merging with imported services
@@ -956,8 +912,8 @@ func TestProcessAndMergeServices_WithImportedServices(t *testing.T) {
 
 	assert.NotEmpty(t, services)
 	// Main workflow postgres should take precedence
-	assert.Contains(t, services, "postgres:14")
-	assert.NotContains(t, services, "postgres:13")
+	assert.Contains(t, renderedSetting(t, "services", services), "postgres:14")
+	assert.NotContains(t, renderedSetting(t, "services", services), "postgres:13")
 	// Imported redis should be included
 	assert.Contains(t, services, "redis")
 }
@@ -985,7 +941,7 @@ func TestProcessAndMergeServices_ImportedServicesOnly(t *testing.T) {
 
 	assert.NotEmpty(t, services)
 	assert.Contains(t, services, "redis")
-	assert.Contains(t, services, "redis:7")
+	assert.Contains(t, renderedSetting(t, "services", services), "redis:7")
 }
 
 // TestMergeJobsFromImports_NoImportedJobs tests mergeJobsFromImports with no imported jobs
