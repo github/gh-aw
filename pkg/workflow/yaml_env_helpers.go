@@ -54,7 +54,7 @@ func writeYAMLEnv(b *strings.Builder, indent, key, value string) {
 }
 
 // formatYAMLEnv returns a properly escaped YAML env variable string.
-// Uses %q to produce a valid YAML double-quoted scalar — safe for use anywhere a string is needed.
+// Uses %q to produce a valid YAML double-quoted scalar â€” safe for use anywhere a string is needed.
 func formatYAMLEnv(indent, key, value string) string {
 	return fmt.Sprintf("%s%s: %q\n", indent, key, value)
 }
