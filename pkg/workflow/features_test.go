@@ -182,7 +182,6 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			// flakiness from inherited outer process environment.
 			t.Setenv("GH_AW_FEATURES", tt.envValue)
 
-			// Create WorkflowData with features
 			result := isFeatureEnabled(tt.flag, tt.frontmatter)
 			if result != tt.expected {
 				t.Errorf("%s: isFeatureEnabled(%q, %+v) with env=%q = %v, want %v",

@@ -153,8 +153,9 @@ func TestDurableWorkflowID(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{WorkflowID: test.workflowID, DisplayName: test.workflowName}
-			require.Equal(t, test.want, durableWorkflowID(data.WorkflowID, data.Name))
-			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, durableWorkflowID(data.WorkflowID, data.Name))
+			id := durableWorkflowID(data.WorkflowID, data.DisplayName)
+			require.Equal(t, test.want, id)
+			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, id)
 			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(NewMainEngineRun(data)))
 		})
 	}

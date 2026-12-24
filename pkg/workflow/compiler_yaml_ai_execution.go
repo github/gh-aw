@@ -546,7 +546,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 
 	logFileFull := constants.AgentStdioLogPath
 	if plan := agent.durablePlan; plan != nil {
-		result.insert(yaml, "durable-restore", plan.restoreStep(c.getActionPin("actions/github-script"), durableWorkflowID(data.WorkflowID, data.Name), data.Engine.ID))
+		result.insert(yaml, "durable-restore", plan.restoreStep(c.getActionPin("actions/github-script"), durableWorkflowID(data.WorkflowID, data.DisplayName), data.Engine.ID))
 		result.storage.durableRestore = true
 	}
 

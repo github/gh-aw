@@ -561,9 +561,9 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				t.Setenv("GH_HOST", "github.example.com")
 				resolver.MarkFailedForTesting(formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion), errors.New("missing version"))
 			}
-			data := &WorkflowData{}
+			document := &WorkflowDocument{}
 			if tt.nilData {
-				data = nil
+				document = nil
 			}
 			var failures []pinFailure
 			pins := actionPinServices{actionReferences: actionReferences{allowRefs: tt.allowRefs,
@@ -577,7 +577,7 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 				Runtime: runtime,
 				Version: "3.12",
-			}}, &data.Document, pins)
+			}}, document, pins)
 			require.Len(t, steps, 1)
 
 			wantPin := getActionPin(runtime.ActionRepo)

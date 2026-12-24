@@ -285,7 +285,7 @@ func adaptiveRoutingConcurrencyMode(data *WorkflowData) string {
 		return "queued"
 	}
 	if data.Engine != nil && data.Engine.Durable != nil &&
-		group == "gh-aw-durable-"+durableWorkflowID(data.WorkflowID, data.Name) {
+		group == "gh-aw-durable-"+durableWorkflowID(data.WorkflowID, data.DisplayName) {
 		return "queued"
 	}
 	return "overlapping"
