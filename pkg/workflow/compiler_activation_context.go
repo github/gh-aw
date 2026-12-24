@@ -231,10 +231,11 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 			ctx.outputs[modelSelectorOutput] = "${{ " + modelSelectorInActivation + " }}"
 		}
 	}
-	var awInfoYAML strings.Builder
-	c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.reserve(activationRunInfoSlot)
-	ctx.steps = append(ctx.steps, awInfoYAML.String())
+	ctx.addGenerated(ctx.awInfoStep(awInfoSettings{
+		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
+		workflowContext: c.settings.executingWorkflowContext(ctx.data.Triggers.YAML),
+		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(ctx.data), dryRun: c.settings.dryRun,
+	}))
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"

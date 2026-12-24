@@ -80,23 +80,17 @@ import (
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
-func (c *compilation) prepareSafeOutputsConfig(workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
-	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
-	if err != nil {
-		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
-	}
-	return safeOutputConfig, nil
-}
-
 func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
 		return nil, nil
 	}
 
-	setup := gatewaySetupServers(workflowData)
+	pins := c.pinServicesFor(in.engineBinding)
+	run := pins.settings(workflowData)
+	setup := gatewaySetupServers(run)
 	mcpTools := setup.names
-	tools := toolsWithEnclaveGitHubIssues(setup.tools, workflowData)
+	tools := toolsWithEnclaveGitHubIssues(setup.tools, run)
 	if settings := workflowData.EffectiveTools().LSP; settings.MCPEnabled() {
 		step, err := lspMCPSnapshotStep(c.getActionPin("actions/github-script"), settings.MCPExtensions, workflowData.Checkout.Merge().Workspace().CurrentPath, engine, lspMCPMutationsAllowed(workflowData))
 		if err != nil {
@@ -105,9 +99,9 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 		result.insert(yaml, "lsp-snapshot", step)
 	}
 
-	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData, agentJobNeeds)
+	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("safe outputs setup preparation failed: %w", err)
 	}
 
 	if mcpSetupGeneratorLog.Enabled() {
@@ -116,8 +110,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 
 	// Resolve MCP gateway defaults on a local EngineRun before collecting Docker images
 	// without mutating workflowData.Slices.Sandbox.
-	pins := c.pinServicesFor(in.engineBinding)
-	dockerRun := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
+	dockerRun := run.WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
 	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.settings.GetActionMode(), pins)
@@ -132,11 +125,11 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
 	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && workflowFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
-		step, err := codex.renderConfigurationStep(pins.settings(workflowData), mcpTools, noServers && !needsSetupWithoutMCPTools)
+		step, err := codex.renderConfigurationStep(run, mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {
 			return nil, err
 		}
-		c.emitRuntimeSetupSteps(result, yaml, installation{step}, false)
+		emitRuntimeSetupSteps(result, yaml, installation{step}, false)
 	}
 	if noServers && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, workflowData) {
 		mcpSetupGeneratorLog.Print("No MCP tools configured, skipping MCP setup")
@@ -147,7 +140,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	if hasAgenticWorkflows {
 		result.addGenerated(yaml, agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
 			actionMode: c.settings.GetActionMode(),
-			cliVersion: resolveAgenticWorkflowsCLIVersion(c.settings.actionTag, getActionTagFromFeatures(workflowData), c.settings.version),
+			cliVersion: resolveAgenticWorkflowsCLIVersion(c.settings.actionTag, getActionTagFromFeatures(run), c.settings.version),
 			actionRepo: GitHubActionsOrgRepo + "/setup-cli",
 			pinContext: pins.pinContext(workflowData),
 			withFields: map[string]actions.Expression{"github-token": actions.Literal(resolveGitHubToken(""))},
@@ -159,7 +152,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	if err != nil {
 		return nil, err
 	}
-	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
+	if err := generateMCPScriptsSetup(result, yaml, &workflowData.MCPScripts); err != nil {
 		return nil, fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
 	if err := c.compileState.agentTokenFields.generateMCPGatewaySetupWithPins(result, yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, inputs, pins); err != nil {
@@ -168,8 +161,9 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	return inputs, nil
 }
 
-func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {
-	if !enclaveGitHubDelegationEnabled(workflowData) {
+func toolsWithEnclaveGitHubIssues(tools map[string]any, input engineInput) map[string]any {
+	run := engineSettings(input)
+	if run == nil || !run.Enclaves().GitHubDelegationEnabled() {
 		return tools
 	}
 	updated := make(map[string]any, typeutil.SafeAllocationCapacity(len(tools), 1))
@@ -226,17 +220,19 @@ type gatewayServers struct {
 
 // gatewaySetupServers includes CLI-mounted backends. The mount step needs the
 // complete server list before the runtime can filter the agent's MCP config.
-func gatewaySetupServers(workflowData *WorkflowData) gatewayServers {
-	tools := workflowData.EffectiveTools().ToMap()
+func gatewaySetupServers(input engineInput) gatewayServers {
+	run := engineSettings(input)
+	settings := run.EffectiveTools()
+	tools := settings.ToMap()
 	var mcpTools []string
-	if workflowData.EffectiveTools().LSP.MCPEnabled() {
+	if settings.LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
 	for toolName, toolValue := range tools {
 		if toolValue == false || toolName == "cache-memory" || toolName == "work-queue" {
 			continue
 		}
-		if toolName == "github" && isGitHubCLIModeEnabled(workflowData) {
+		if toolName == "github" && isGitHubCLIModeEnabled(run) {
 			mcpSetupGeneratorLog.Print("Skipping GitHub MCP server registration: tools.github.mode is gh-proxy")
 			continue
 		}
@@ -244,22 +240,22 @@ func gatewaySetupServers(workflowData *WorkflowData) gatewayServers {
 			mcpTools = append(mcpTools, toolName)
 		}
 	}
-	if isWorkQueueEnabled(workflowData) {
+	if isWorkQueueEnabled(run) {
 		mcpTools = append(mcpTools, "work-queue")
 	}
-	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
+	if run.SafeOutputsEnabled() {
 		mcpTools = append(mcpTools, "safe-outputs")
 	}
-	if workflowData.EffectiveTools().Memory.Repo.LedgerEntry() != nil {
+	if settings.Memory.Repo.LedgerEntry() != nil {
 		mcpTools = append(mcpTools, "ledger")
 	}
-	if workflowData.MCPScripts.Enabled() {
+	if run.MCPScripts().Enabled() {
 		mcpTools = append(mcpTools, "mcp-scripts")
 	}
-	if enclavesEnabled(workflowData) {
+	if enclavesEnabled(run) {
 		mcpTools = append(mcpTools, enclaveMCPServerName)
 	}
-	if enclaveGitHubDelegationEnabled(workflowData) && !slices.Contains(mcpTools, "github") {
+	if run.Enclaves().GitHubDelegationEnabled() && !slices.Contains(mcpTools, "github") {
 		mcpTools = append(mcpTools, "github")
 	}
 	slices.Sort(mcpTools)

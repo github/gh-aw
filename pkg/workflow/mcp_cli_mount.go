@@ -258,7 +258,7 @@ func getMCPCLIExcludeFromAgentConfig(input engineInput) []string {
 // generateMCPCLIMountStep generates the "Mount MCP servers as CLIs" workflow step.
 // This step runs after the MCP gateway is started and creates executable CLI wrapper
 // scripts for each MCP server in a read-only directory on $PATH.
-func (c *compilation) generateMCPCLIMountStep(yaml *strings.Builder, data *WorkflowData) {
+func generateMCPCLIMountStep(yaml *strings.Builder, data engineInput, pin func(string) string) {
 	servers := getMCPCLIServerNames(data)
 	if len(servers) == 0 {
 		return
@@ -276,7 +276,7 @@ func (c *compilation) generateMCPCLIMountStep(yaml *strings.Builder, data *Workf
 	}
 	yaml.WriteString("          MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}\n")
 	yaml.WriteString("          MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
+	yaml.WriteString("        uses: " + pin("actions/github-script") + "\n")
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
@@ -312,8 +312,8 @@ func GetMCPCLIPathSetup(input engineInput) string {
 // tools.bash: []): the agent has no way to invoke the CLI wrappers, so advertising them
 // would steer the model towards an unusable tool path (for example telling it to call the
 // safeoutputs CLI from bash when only the safeoutputs MCP tools are reachable).
-func buildMCPCLIPromptSection(data *WorkflowData) *PromptSection {
-	if data != nil && data.EffectiveTools().BashDisabled {
+func buildMCPCLIPromptSection(data engineInput) *PromptSection {
+	if run := engineSettings(data); run != nil && run.EffectiveTools().BashDisabled {
 		mcpCLIMountLog.Print("Skipping MCP CLI tools prompt section: bash is fully disabled")
 		return nil
 	}
@@ -362,12 +362,12 @@ func sanitizePromptRepoIdentifier(repo string) string {
 	return repo
 }
 
-func staticEnclaveInformationBudgetPromptLines(data *WorkflowData) []string {
+func staticEnclaveInformationBudgetPromptLines(data engineInput) []string {
 	if !enclavesEnabled(data) {
 		return nil
 	}
 	var repoLines []string
-	for _, enclave := range data.Enclaves.Entries {
+	for _, enclave := range engineSettings(data).Enclaves().Entries {
 		if enclave == nil || enclave.Agent == nil {
 			continue
 		}

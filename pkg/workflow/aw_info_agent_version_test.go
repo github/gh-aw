@@ -111,9 +111,7 @@ func TestAgentVersionInAwInfo(t *testing.T) {
 			}
 
 			// Generate aw-info
-			var yaml strings.Builder
-			compiler.generateCreateAwInfo(compiler.engines.engineRegistry, &yaml, workflowData, engine)
-			output := yaml.String()
+			output := compiler.renderAwInfo(workflowData, engine)
 
 			// Check that GH_AW_INFO_AGENT_VERSION is set correctly
 			expectedLine := `GH_AW_INFO_AGENT_VERSION: "` + tt.expectedAgentVersion + `"`

@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -29,7 +31,6 @@ import (
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/goccy/go-yaml"
 )
 
 var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
@@ -469,7 +470,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	history := routingHistoryInput{
 		verifyPR: verifyPR, guarded: input.guarded,
 		artifact: artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
-		env:      input.historyEnv(verifyPR, subagentModelDeclarations(data, input.engineID, false, c.settings.actionCache)),
+		env:      input.historyEnv(verifyPR, subagentModelDeclarations(engineSettings(data), data.SubAgentModels, input.engineID, false, c.settings.actionCache)),
 	}
 	return jobs.AddJob(buildPushRoutingHistoryJob(c.references().generated, setup, history, c.formatFrameworkJobRunsOn(data), RenderCondition(jobCond)))
 }
