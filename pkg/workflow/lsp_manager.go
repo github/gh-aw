@@ -1,14 +1,15 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var lspManagerLog = logger.New("workflow:lsp_manager")
@@ -53,6 +54,23 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 type lspInstallOptions struct {
 	pins                                                  LSPInstallPins
 	isolated, windows, runInstallScripts, disableCooldown bool
+}
+
+// GenerateInstallSteps returns install steps for external callers. A nil workflow
+// keeps npm install scripts disabled and cooldown enabled.
+func (m *LSPManager) GenerateInstallSteps(data *WorkflowData) []GitHubActionStep {
+	var opts lspInstallOptions
+	if data != nil {
+		opts.pins = data.EffectiveTools().LSP.Pins
+		opts.windows = isWindowsWSLRunner(data.RunsOn)
+		opts.runInstallScripts = data.Runtimes.RunInstallScripts
+		opts.disableCooldown = !resolveRuntimeCooldown(data, "node")
+	}
+	var steps []GitHubActionStep
+	for _, step := range m.generateInstallSteps(opts) {
+		steps = append(steps, workflowyaml.EngineStep(step))
+	}
+	return steps
 }
 
 func pinnedLSPInstall(name, command string, timeout int) actions.RunStep {
