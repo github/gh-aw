@@ -53,6 +53,21 @@ func TestAuditDTWCachedDiff(t *testing.T) {
 	require.NotContains(t, missing, `"distance":`)
 }
 
+func TestAuditDTWOptionalRunIdentity(t *testing.T) {
+	root := t.TempDir()
+	const info = `{"type":"workflow.info","data":{"engineId":"copilot"},"provenance":{"component":"workflow","phase":"activation","path":"aw_info.json"}}` + "\n"
+	const mismatch = `{"type":"workflow.info","data":{"runId":"124"},"provenance":{"component":"workflow","phase":"activation","path":"aw_info.json"}}` + "\n"
+	dir := resolveAuditOutputDir(root, 123)
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+info+sessionTestAgentEvent))
+	trace, err := loadAuditTrace(t.Context(), 123, root)
+	require.NoError(t, err)
+	require.Len(t, trace.events, 4)
+	require.Empty(t, trace.inventory)
+	writeSessionTestFile(t, dir, "usage/aw_session.jsonl", checkpointSessionForTest(sessionTestHeader+info+mismatch))
+	_, err = loadAuditTrace(t.Context(), 123, root)
+	require.ErrorContains(t, err, "session run identity mismatch")
+}
+
 func TestAuditDTWPolicyChanges(t *testing.T) {
 	summary := func(domain string, hits int) *RunSummary {
 		return &RunSummary{PolicyAnalysis: &PolicyAnalysis{PolicySummary: "1 rule", RuleHits: []RuleHitStats{{Rule: FirewallPolicyRule{Action: "allow", Domains: []string{domain}}, Hits: hits}}}}

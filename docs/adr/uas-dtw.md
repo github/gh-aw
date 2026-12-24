@@ -20,7 +20,11 @@ Reuse only the raw recurrence in `trajectory-ndtw`. Keep state selection, exact 
 
 ## Alternatives considered
 
-Per-call embeddings as in ETHOGRAM would require a pinned inference implementation and additional handling of argument and result text. Symbolic projections need neither, at the cost of weaker interpretation of generic shell operations. Flattening children or joining by timestamp would invent order. One composite distance would obscure missing channels and confound independent changes. An approximate fallback would make scores depend on machine resources.
+Audit already uses local BM25 for [single-run evidence search](../src/content/docs/reference/audit.md#searching-session-evidence). Reuse that search to investigate a divergence, not as the local cost. It ranks events against a query using term frequencies from one run. The same event can score differently in another run, and exact repeats share one ranking document. Alignment needs comparable observations in execution order, including repeats.
+
+Per-call embeddings as in [ETHOGRAM](https://arxiv.org/abs/2612.35583v1) would require a pinned inference implementation and additional handling of argument and result text. The authors also report weak discrimination on a software-engineering agent with few tools. Symbolic shell operations, argument shapes and result classes avoid inference but can still conflate distinct tasks. The paper's symbolic baseline merged 432 of 496 IT-Agent traces into one cluster despite strong tool-name metrics. Evaluate future catalogs against independent judgments, not just the features used for alignment.
+
+Flattening children or joining by timestamp would invent order. One composite distance would obscure missing channels and confound independent changes. An approximate fallback would make scores depend on machine resources.
 
 ## Consequences
 

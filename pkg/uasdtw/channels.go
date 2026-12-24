@@ -127,19 +127,22 @@ func shellOperation(command string) (string, string, string) {
 	}
 }
 
+func modelIDs(d map[string]any) (resolved, requested string) {
+	return field(d, "resolved_model", "selectedModel", "selected_model", "selectedId", "wireModel", "model", "resolvedModel"), field(d, "configured_model", "requestedModel")
+}
+
 func model(e uas.Event, s scope) []step {
 	if s.phase != "agent" {
 		return nil
 	}
 	d := e.Data
 	switch s.component + ":" + e.Type {
-	case "model_resolution:model.resolution", "firewall:firewall.model_routing", "firewall:firewall.token_usage", "usage:usage.report",
+	case "model_resolution:model.resolution", "firewall:firewall.model_routing", "firewall:firewall.token_usage", "usage:usage.report", "agent:usage.report",
 		"agent:subagent.configured", "agent:subagent.request", "agent:assistant.message", "agent:context.inference", "agent:tool.execution_start":
 	default:
 		return nil
 	}
-	id := field(d, "resolved_model", "selectedModel", "selected_model", "selectedId", "wireModel", "model", "resolvedModel")
-	requested := field(d, "configured_model", "requestedModel")
+	id, requested := modelIDs(d)
 	source := field(d, "selectionSource", "selection_source")
 	if id == "" && requested == "" && d["modelFallback"] == nil && source == "" {
 		return nil
@@ -153,13 +156,20 @@ func model(e uas.Event, s scope) []step {
 	return items
 }
 
+func upstreamStatus(d map[string]any) any {
+	if status := d["httpStatus"]; status != nil {
+		return status
+	}
+	return d["status"]
+}
+
 func network(e uas.Event, s scope) []step {
 	if s.component != "firewall" || s.phase != "agent" {
 		return nil
 	}
 	d := e.Data
 	if e.Type == "firewall.upstream_error" {
-		return observation("network.failure", d["status"], d["errorCode"], d["provider"])
+		return observation("network.failure", upstreamStatus(d), d["errorCode"], d["provider"])
 	}
 	if e.Type != "firewall.http_access" {
 		return nil
@@ -212,11 +222,24 @@ func security(e uas.Event, s scope) []step {
 	}
 }
 
+// Producers also emit session.result for accounting snapshots and turn counts.
+// Keep the presence of errors, never their free-form contents.
+func sessionDisposition(e uas.Event, s scope) []step {
+	d := e.Data
+	errors, _ := d["errors"].([]any)
+	if field(d, "status", "outcome", "result", "conclusion", "errorCode") == "" && d["success"] == nil && d["exitCode"] == nil && len(errors) == 0 {
+		return nil
+	}
+	return observation(e.Type, s.phase, d["status"], d["outcome"], d["result"], d["conclusion"], d["errorCode"], d["success"], d["exitCode"], len(errors) > 0)
+}
+
 func execution(e uas.Event, s scope) []step {
 	switch s.component + ":" + e.Type {
+	case "agent:session.result":
+		return sessionDisposition(e, s)
 	case "agent:session.init", "agent:assistant.message", "agent:assistant.turn_start", "agent:assistant.turn_end",
 		"durable:durable.restore", "durable:durable.session", "execution:agent.execution",
-		"agent:engine.retry", "agent:session.result", "agent:subagent.started", "agent:subagent.completed", "agent:subagent.failed",
+		"agent:engine.retry", "agent:subagent.started", "agent:subagent.completed", "agent:subagent.failed",
 		"agent:dynamicWorkflows.task_started", "agent:dynamicWorkflows.task_notification", "agent:session.compaction_start", "agent:session.compaction_end",
 		"harness:harness.attempt", "harness:harness.decision", "harness:harness.retry", "execution:execution.result", "workflow:workflow.job_result", "workflow:execution.result":
 		return observation(e.Type, s.phase, e.Data["status"], e.Data["outcome"], e.Data["result"], e.Data["exitCode"], e.Data["errorCode"], e.Data["categories"], e.Data["errorCodes"], e.Data["attempts"])
@@ -231,10 +254,12 @@ func execution(e uas.Event, s scope) []step {
 func outcome(e uas.Event, s scope) []step {
 	d := e.Data
 	switch s.component + ":" + e.Type {
+	case "agent:session.result":
+		return sessionDisposition(e, s)
 	case "execution:agent.execution":
 		return observation(e.Type, s.phase, d["categories"], d["errorCodes"], d["errorTypes"], d["exitCode"])
 	case "safe_output:safe_output.request", "safe_output:safe_output.result", "safe_output:safe_output.error", "safe_output:safe_output.execution",
-		"agent:session.result", "agent:session.task_complete", "execution:execution.result", "workflow:workflow.job_result":
+		"agent:session.task_complete", "execution:execution.result", "workflow:workflow.job_result":
 		return observation(e.Type, s.phase, d["type"], d["jobId"], d["status"], d["errorCode"], d["staged"], d["success"], d["outcome"], d["result"], d["conclusion"], d["exitCode"], d["artifact"], d["artifacts"], d["revisionStatus"], d["operation_outcome"], d["commitSha"], d["headSha"])
 	}
 	return nil

@@ -14,7 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/uas"
 )
 
-type branchKey struct{ agent, parent string }
+type branchKey struct{ agent, parent, unlinked string }
 type scope struct{ component, phase, path, session, conversation, attempt, startup string }
 type link struct {
 	scope
@@ -103,11 +103,14 @@ func eventScope(e uas.Event) scope {
 	return scope{text(e.Provenance["component"]), text(e.Provenance["phase"]), text(e.Provenance["path"]), text(e.Data["sessionId"]), text(e.Data["conversationId"]), text(e.Provenance["attemptId"]), text(e.Provenance["startupAttemptId"])}
 }
 
-func links(e uas.Event, primary bool) []link {
-	s := eventScope(e)
+func (s scope) masked() bool {
+	return maskedID(s.path) || maskedID(s.session) || maskedID(s.conversation) || maskedID(s.attempt) || maskedID(s.startup)
+}
+
+func links(e uas.Event, s scope, primary bool) []link {
 	var result []link
 	add := func(kind, id string) {
-		if id != "" {
+		if id != "" && !maskedID(id) {
 			result = append(result, link{s, kind, id})
 		}
 	}
@@ -122,7 +125,26 @@ func links(e uas.Event, primary bool) []link {
 	return result
 }
 
-func project(ctx context.Context, events []uas.Event, coverage map[string]Status, names []string, shared bool) (projected, error) {
+func agentBranch(e uas.Event, parents map[string]string, side string, index int) branchKey {
+	agent := text(e.AgentID)
+	if agent == "" {
+		agent = text(e.Data["agentId"])
+		if _, child := parents[agent]; agent == "main" && !child {
+			agent = ""
+		}
+	}
+	parent := parents[agent]
+	if agent == "" {
+		parent = field(e.Data, "parentToolCallId", "parentToolUseId")
+	}
+	if maskedID(agent) || maskedID(parent) {
+		// A masked branch is neither the root nor a match for another mask.
+		return branchKey{unlinked: side + strconv.Itoa(index)}
+	}
+	return branchKey{agent: agent, parent: parent}
+}
+
+func project(ctx context.Context, events []uas.Event, coverage map[string]Status, names []string, shared bool, side string) (projected, error) {
 	out := projected{branches: make(map[branchKey]*projection), static: make(map[string][]string)}
 	out.trace.Events = len(events)
 	out.trace.Totals = make(map[string]float64)
@@ -158,14 +180,7 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 		d := e.Data
 		key := branchKey{}
 		if s.component == "agent" {
-			key.agent = field(d, "agentId")
-			if id := text(e.AgentID); id != "" {
-				key.agent = id
-			}
-			key.parent = parents[key.agent]
-			if key.agent == "" {
-				key.parent = field(d, "parentToolCallId", "parentToolUseId")
-			}
+			key = agentBranch(e, parents, side, i)
 		}
 		p := branch(key, i)
 		if err := out.recordStatic(e, s, coverage); err != nil {
@@ -180,8 +195,9 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 				*out.trace.Retries += count
 			}
 		}
-		if s.component == "agent" && e.Type == "tool.execution_complete" {
-			p.complete(e)
+		canLink := !s.masked() && key.unlinked == ""
+		if canLink && s.component == "agent" && e.Type == "tool.execution_complete" {
+			p.complete(e, s)
 		}
 		for _, name := range profiles["full"] {
 			if name != "security" && name != "network" && !slices.Contains(names, name) {
@@ -209,11 +225,11 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 				if p.coverage[name] == Redacted {
 					p.coverage[name] = Partial
 				}
-				if shared {
-					item.links = links(e, name == "behavior")
+				if shared && canLink {
+					item.links = links(e, s, name == "behavior")
 				}
 				if name == "behavior" {
-					if id := text(d["toolCallId"]); id != "" {
+					if id := text(d["toolCallId"]); canLink && id != "" && !maskedID(id) {
 						k := link{s, "tool", id}
 						p.pending[k] = append(p.pending[k], len(p.steps[name]))
 					}
@@ -280,8 +296,11 @@ func project(ctx context.Context, events []uas.Event, coverage map[string]Status
 	return out, nil
 }
 
-func (p *projection) complete(e uas.Event) {
-	k := link{eventScope(e), "tool", text(e.Data["toolCallId"])}
+func (p *projection) complete(e uas.Event, s scope) {
+	k := link{s, "tool", text(e.Data["toolCallId"])}
+	if maskedID(k.id) {
+		return
+	}
 	queue := p.pending[k]
 	if len(queue) == 0 {
 		return

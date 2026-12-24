@@ -133,11 +133,11 @@ func Compare(ctx context.Context, left, right []uas.Event, profile string, opts 
 	if err := limits.Validate(); err != nil {
 		return Result{}, err
 	}
-	a, err := project(ctx, left, opts.LeftEvidence, names, opts.Shared)
+	a, err := project(ctx, left, opts.LeftEvidence, names, opts.Shared, "left")
 	if err != nil {
 		return Result{}, err
 	}
-	b, err := project(ctx, right, opts.RightEvidence, names, opts.Shared)
+	b, err := project(ctx, right, opts.RightEvidence, names, opts.Shared, "right")
 	if err != nil {
 		return Result{}, err
 	}

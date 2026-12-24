@@ -52,6 +52,8 @@ The full profile independently aligns behavior, model decisions, network traffic
 
 In JSON, each diff's optional `dtw` object includes divergence regions, configuration changes, side summaries and separately matched child branches. Paths refer to records in the original UAS arrays, not log line numbers or inferred edits. The default budget is four million cells per comparison. A `budget-exceeded` channel has no approximate score. See the [UAS DTW specification](/gh-aw/specs/uas-dtw-specification/) for costs, coverage and limitations.
 
+To investigate a network divergence, [search each run separately](#searching-session-evidence) for the event type, for example `gh aw audit 12346 --search "firewall.upstream_error"`. BM25 ranks matching evidence within that run. Compare the events, not their BM25 scores across runs.
+
 ### Operational inventories
 
 Full single-run audits write `run.obom.agbom.json`, an operational bill of

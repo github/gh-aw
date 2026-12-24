@@ -29,12 +29,34 @@ func numeric(v any) (float64, bool) {
 	return n, n >= 0 && n <= 1<<53-1
 }
 
-func resourceRequest(component, kind string) bool {
-	switch component + ":" + kind {
-	case "agent:context.inference", "firewall:firewall.token_usage", "usage:usage.report", "agent:subagent.request":
-		return true
+// Select one accounting stream, even when the collector and native agent
+// both report the same requests.
+var priority = map[string]int{
+	"firewall:firewall.token_usage": 5,
+	"agent:context.inference":       4,
+	"usage:usage.report":            3,
+	"agent:usage.report":            2,
+	"agent:subagent.request":        1,
+}
+
+func tokenValues(e uas.Event) ([4]any, any) {
+	usage, _ := e.Data["usage"].(map[string]any)
+	if e.Type == "subagent.request" {
+		usage = e.Data
 	}
-	return false
+	var tokens [4]any
+	for i, key := range units[:4] {
+		tokens[i] = usage[key]
+	}
+	if e.Type == "subagent.request" {
+		if tokens[2] == nil {
+			tokens[2] = usage["cacheReadTokens"]
+		}
+		if tokens[3] == nil {
+			tokens[3] = usage["cacheWriteTokens"]
+		}
+	}
+	return tokens, usage["inputTokensIncludeCache"]
 }
 
 func resources(e uas.Event, s scope) []step {
@@ -49,22 +71,20 @@ func resources(e uas.Event, s scope) []step {
 		}
 	}
 	label := "request"
+	source := s.component + ":" + e.Type
 	switch {
 	case s.component == "agent" && e.Type == "tool.execution_complete":
 		put(6, e.Data["durationMs"])
 		label = "tool"
-	case resourceRequest(s.component, e.Type):
-		usage, _ := e.Data["usage"].(map[string]any)
-		if e.Type == "subagent.request" {
-			usage = e.Data
-		}
-		for i, key := range units[:4] {
-			put(i, usage[key])
+	case priority[source] != 0:
+		tokens, inclusive := tokenValues(e)
+		for i, v := range tokens {
+			put(i, v)
 		}
 		put(4, e.Data["aic"])
 		put(5, e.Data["durationMs"])
-		m.inclusive = tuple(usage["inputTokensIncludeCache"])
-		if window, ok := numeric(e.Data["contextWindowTokens"]); ok && window > 0 && m.mask&1 != 0 && usage["inputTokensIncludeCache"] == true {
+		m.inclusive = tuple(inclusive)
+		if window, ok := numeric(e.Data["contextWindowTokens"]); ok && window > 0 && m.mask&1 != 0 && inclusive == true {
 			put(7, m.value[0]/window)
 		}
 	default:
@@ -73,10 +93,8 @@ func resources(e uas.Event, s scope) []step {
 	if m.mask == 0 {
 		return nil
 	}
-	return []step{{label: label, identity: e.Type, values: m}}
+	return []step{{label: label, identity: source, values: m}}
 }
-
-var priority = map[string]int{"firewall.token_usage": 4, "context.inference": 3, "usage.report": 2, "subagent.request": 1}
 
 func (p *projection) finishResources(totals map[string]float64, best int) {
 	seq := p.steps["resources"]

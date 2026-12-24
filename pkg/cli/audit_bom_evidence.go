@@ -170,6 +170,10 @@ func auditBOMRunMatches(info map[string]any, runID int64) bool {
 	if !ok {
 		value = info["runId"]
 	}
+	return auditBOMRunIDMatches(value, runID)
+}
+
+func auditBOMRunIDMatches(value any, runID int64) bool {
 	switch id := value.(type) {
 	case string:
 		return id == fmtRunID(runID)

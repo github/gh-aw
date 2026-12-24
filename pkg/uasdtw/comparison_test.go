@@ -273,6 +273,147 @@ func TestRoutingAndDisposition(t *testing.T) {
 	require.Empty(t, r.Channels["outcome"].Path)
 }
 
+func TestAccountingIsNotAnOutcome(t *testing.T) {
+	usage := agent("session.result", map[string]any{"usage": map[string]any{"inputTokens": 120}})
+	turns := agent("session.result", map[string]any{"numTurns": 4, "durationMs": 480, "errors": []any{}})
+	ok := agent("session.result", map[string]any{"status": "success"})
+	failure := agent("session.result", map[string]any{"errors": []any{"failed"}})
+	r, err := Compare(t.Context(), []uas.Event{usage}, []uas.Event{usage, turns}, "full", Options{})
+	require.NoError(t, err)
+	require.Equal(t, Missing, r.Channels["outcome"].Status)
+	require.Nil(t, r.Channels["outcome"].Distance)
+	require.InDelta(t, 480, r.Right.Totals["durationMs"], 1e-12)
+	r, err = Compare(t.Context(), []uas.Event{ok}, []uas.Event{usage, turns, ok}, "full", Options{})
+	require.NoError(t, err)
+	require.Zero(t, *r.Channels["outcome"].Distance)
+	r, err = Compare(t.Context(), []uas.Event{ok}, []uas.Event{failure}, "full", Options{})
+	require.NoError(t, err)
+	require.Positive(t, *r.Channels["outcome"].Distance)
+}
+
+func TestNativeUsageReports(t *testing.T) {
+	report := agent("usage.report", map[string]any{"model": "gpt-a", "usage": map[string]any{"inputTokens": 120, "outputTokens": 24}, "durationMs": 480})
+	receipt := uas.Event{Type: "usage.report", Provenance: map[string]any{"component": "usage", "phase": "agent"}, Data: map[string]any{"model": "gpt-b", "usage": map[string]any{"inputTokens": 140}}}
+	r, err := Compare(t.Context(), []uas.Event{report}, []uas.Event{receipt}, "full", Options{})
+	require.NoError(t, err)
+	require.InDelta(t, 120, r.Left.Totals["inputTokens"], 1e-12)
+	require.InDelta(t, 480, r.Left.Totals["requestMs"], 1e-12)
+	require.Positive(t, *r.Channels["resources"].Distance)
+	require.Positive(t, *r.Channels["model"].Distance)
+	r, err = Compare(t.Context(), []uas.Event{report, receipt}, []uas.Event{receipt}, "efficiency", Options{})
+	require.NoError(t, err)
+	require.Equal(t, r.Right.Totals, r.Left.Totals)
+	require.Zero(t, *r.Channels["resources"].Distance)
+}
+
+func TestBranchParentEvidence(t *testing.T) {
+	start := func(parent, previous string) uas.Event {
+		e := agent("subagent.started", map[string]any{"parentId": parent})
+		e.AgentID, e.ParentID = "child", previous
+		return e
+	}
+	call := tool("read")
+	call.AgentID = "child"
+	left := []uas.Event{call, start("a", "previous")}
+	r, err := Compare(t.Context(), left, []uas.Event{start("b", "previous"), call}, "behavior", Options{})
+	require.NoError(t, err)
+	require.Len(t, r.Branches, 2)
+	require.Nil(t, r.Branches[0].RightEvent)
+	require.Nil(t, r.Branches[1].LeftEvent)
+	r, err = Compare(t.Context(), left, []uas.Event{start("a", "unrelated"), call}, "behavior", Options{})
+	require.NoError(t, err)
+	require.Len(t, r.Branches, 1)
+	require.Zero(t, *r.Branches[0].Channels["behavior"].Distance)
+	_, err = Compare(t.Context(), append(left, start("b", "other")), nil, "full", Options{})
+	require.ErrorContains(t, err, "ambiguous UAS parent")
+	conflict := start("a", "previous")
+	conflict.Data["agentId"] = "b"
+	_, err = Compare(t.Context(), []uas.Event{conflict}, nil, "full", Options{})
+	require.ErrorContains(t, err, "ambiguous UAS parent")
+}
+
+func TestMainInferenceIsRoot(t *testing.T) {
+	call := tool("read")
+	call.ID = "start"
+	inference := agent("context.inference", map[string]any{"agentId": "main", "model": "gpt-a", "usage": map[string]any{"inputTokens": 30}})
+	inference.ParentID = "start"
+	seq := []uas.Event{call, inference}
+	r, err := Compare(t.Context(), seq, seq, "full", Options{Shared: true, IncludePath: true})
+	require.NoError(t, err)
+	require.Empty(t, r.Branches)
+	require.Equal(t, []dtw.Pair{{Left: 1, Right: 1}}, r.Channels["resources"].Path)
+	inference.AgentID = "child"
+	r, err = Compare(t.Context(), seq, []uas.Event{call, inference}, "full", Options{})
+	require.NoError(t, err)
+	require.Len(t, r.Branches, 1)
+	require.Nil(t, r.Channels["resources"].Distance)
+}
+
+func TestPublishedRedactions(t *testing.T) {
+	const mask = "***REDACTED***"
+	msg := agent("assistant.message", map[string]any{"model": mask})
+	r, err := Compare(t.Context(), []uas.Event{msg}, []uas.Event{msg}, "model", Options{})
+	require.NoError(t, err)
+	require.Equal(t, Redacted, r.Channels["model"].Status)
+	require.Nil(t, r.Channels["model"].Distance)
+	for _, k := range []string{"toolCallId", "messageId", "turnId", "sessionId", "conversationId"} {
+		start := tool("read")
+		end := agent("tool.execution_complete", map[string]any{"durationMs": 10, "success": false})
+		start.ID, end.ParentID = mask, mask
+		start.Data[k], end.Data[k] = mask, mask
+		if k == "sessionId" || k == "conversationId" {
+			start.Data["toolCallId"], end.Data["toolCallId"] = "visible", "visible"
+		}
+		seq := []uas.Event{start, end}
+		r, err = Compare(t.Context(), seq, seq, "full", Options{Shared: true})
+		require.NoError(t, err)
+		require.Nil(t, r.Channels["resources"].Distance, k)
+		require.Equal(t, []int{1}, r.Channels["resources"].UnattributedLeft, k)
+		r, err = Compare(t.Context(), seq, []uas.Event{start}, "behavior", Options{})
+		require.NoError(t, err)
+		require.Zero(t, *r.Channels["behavior"].Distance, k)
+	}
+	child := tool("read")
+	child.AgentID = mask
+	r, err = Compare(t.Context(), []uas.Event{child}, []uas.Event{child}, "behavior", Options{})
+	require.NoError(t, err)
+	require.Len(t, r.Branches, 2)
+	require.Nil(t, r.Branches[0].RightEvent)
+}
+
+func TestUpstreamHTTPStatus(t *testing.T) {
+	failure := func(d map[string]any) []uas.Event {
+		return []uas.Event{{Type: "firewall.upstream_error", Provenance: map[string]any{"component": "firewall", "phase": "agent"}, Data: d}}
+	}
+	a := failure(map[string]any{"httpStatus": 401})
+	r, err := Compare(t.Context(), a, failure(map[string]any{"httpStatus": 503}), "network", Options{})
+	require.NoError(t, err)
+	require.Positive(t, *r.Channels["network"].Distance)
+	require.Len(t, r.Changes, 2)
+	a[0].Data["status"] = 503
+	r, err = Compare(t.Context(), a, failure(map[string]any{"status": 401}), "network", Options{})
+	require.NoError(t, err)
+	require.Zero(t, *r.Channels["network"].Distance)
+	require.Empty(t, r.Changes)
+}
+
+func TestSubagentCacheUnits(t *testing.T) {
+	request := func(read, write any) []uas.Event {
+		e := agent("subagent.request", map[string]any{"inputTokens": 10, "cacheReadTokens": read, "cacheWriteTokens": write})
+		e.AgentID = "reader"
+		return []uas.Event{e}
+	}
+	r, err := Compare(t.Context(), request(3, 4), request(6, 8), "efficiency", Options{})
+	require.NoError(t, err)
+	require.InDelta(t, 3, r.Left.Totals["cacheReadInputTokens"], 1e-12)
+	require.InDelta(t, 4, r.Left.Totals["cacheCreationInputTokens"], 1e-12)
+	require.Positive(t, *r.Branches[0].Channels["resources"].Distance)
+	r, err = Compare(t.Context(), request("***REDACTED***", 4), request(3, "***"), "efficiency", Options{})
+	require.NoError(t, err)
+	require.Equal(t, Redacted, r.Branches[0].Channels["resources"].Status)
+	require.Nil(t, r.Branches[0].Channels["resources"].Distance)
+}
+
 func BenchmarkCompare(b *testing.B) {
 	for _, n := range []int{10, 100, 1000, 10000} {
 		seq := make([]uas.Event, 0, n)

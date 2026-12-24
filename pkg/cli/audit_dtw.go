@@ -66,6 +66,7 @@ func loadAuditTrace(ctx context.Context, runID int64, output string) (auditTrace
 	if err != nil {
 		return trace, err
 	}
+	var bound, missingIdentity bool
 	for line := range bytes.Lines(content) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
@@ -80,7 +81,25 @@ func loadAuditTrace(ctx context.Context, runID int64, output string) (auditTrace
 		if json.Unmarshal(line, &e) != nil {
 			return trace, fmt.Errorf("invalid UAS record %d", len(trace.events)+1)
 		}
+		if e.Type == "workflow.info" && e.Provenance["component"] == "workflow" {
+			var identified bool
+			for _, key := range []string{"runId", "run_id"} {
+				if id, ok := e.Data[key]; ok {
+					if !auditBOMRunIDMatches(id, runID) {
+						return trace, fmt.Errorf("session run identity mismatch at record %d", len(trace.events)+1)
+					}
+					identified = true
+				}
+			}
+			bound = bound || identified
+			missingIdentity = missingIdentity || !identified
+		}
 		trace.events = append(trace.events, e)
+	}
+	// Run identity is optional for UAS but required for inventory attribution.
+	// Check every record for conflicts before skipping an unbound inventory.
+	if !bound || missingIdentity {
+		return trace, nil
 	}
 	// Use the same versioned declared/available inventory as single-run audit,
 	// not the run-specific document hash or the observed tool trajectory.

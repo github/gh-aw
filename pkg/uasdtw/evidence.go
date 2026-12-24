@@ -51,8 +51,12 @@ func inspect(ctx context.Context, events []uas.Event) (map[string]string, bool, 
 			}
 		}
 		if e.Type == "subagent.started" && e.Provenance["component"] == "agent" {
-			if id := text(e.AgentID); id != "" {
-				parent := field(e.Data, "agentId", "parentToolCallId", "parentToolUseId")
+			if id := text(e.AgentID); id != "" && !maskedID(id) {
+				// Payload parentId names an agent; envelope parentId names an event.
+				parent := field(e.Data, "parentId", "agentId", "parentToolCallId", "parentToolUseId")
+				if caller := text(e.Data["agentId"]); caller != "" && caller != parent && !maskedID(caller) && !maskedID(parent) {
+					return nil, false, fmt.Errorf("ambiguous UAS parent at index %d", i)
+				}
 				if prior, ok := parents[id]; ok && parent != prior {
 					return nil, false, fmt.Errorf("ambiguous UAS parent at index %d", i)
 				}
@@ -82,16 +86,21 @@ func retryCount(e uas.Event, s scope) int {
 	return 0
 }
 
+func mark(v any) bool {
+	switch text(v) {
+	case "***", "***REDACTED***", "[REDACTED]", "<redacted>":
+		return true
+	}
+	return false
+}
+
+func maskedID(id string) bool {
+	return mark(id) || strings.Contains(id, "***")
+}
+
 // Only inspect marks on fields used by this projection, never free text
 // results or messages. Caller evidence restrictions take precedence.
 func masked(name string, e uas.Event) bool {
-	mark := func(v any) bool {
-		switch text(v) {
-		case "***", "[REDACTED]", "<redacted>":
-			return true
-		}
-		return false
-	}
 	d := e.Data
 	switch name {
 	case "behavior":
@@ -100,26 +109,29 @@ func masked(name string, e uas.Event) bool {
 			return mark(d["toolName"]) || mark(d["command"]) || mark(d["input"]) || mark(input["command"]) || mark(input["cmd"])
 		}
 	case "network":
+		if e.Type == "firewall.upstream_error" {
+			return mark(upstreamStatus(d))
+		}
 		return e.Type == "firewall.http_access" && e.Provenance["component"] == "firewall" && mark(d["decision"])
 	case "model":
-		return mark(field(d, "model", "resolved_model", "selectedModel", "selected_model", "selectedId", "wireModel", "resolvedModel"))
+		id, requested := modelIDs(d)
+		return mark(id) || mark(requested)
 	case "resources":
 		s := eventScope(e)
-		if s.phase != "agent" || !resourceRequest(s.component, e.Type) {
+		if s.phase != "agent" || priority[s.component+":"+e.Type] == 0 {
 			return false
 		}
 		if mark(d["usage"]) {
 			return true
 		}
-		usage, _ := d["usage"].(map[string]any)
-		if e.Type == "subagent.request" {
-			usage = d
-		}
-		for _, k := range units[:4] {
-			if mark(usage[k]) {
+		tokens, _ := tokenValues(e)
+		for _, v := range tokens {
+			if mark(v) {
 				return true
 			}
 		}
+	case "outcome", "execution":
+		return e.Type == "session.result" && mark(d["status"])
 	case "security":
 		return strings.HasPrefix(e.Type, "detection.") && mark(d["conclusion"])
 	}
