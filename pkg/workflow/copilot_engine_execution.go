@@ -205,8 +205,13 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
 	comment := generateCopilotToolArgumentsComment(toolArgs, "")
+	header := executionHeader(workflowData, copilotExecutionStepName, comment)
+	if config := workflowData.EngineConfig(); config != nil && conditions.ContainsExpression(config.Command) {
+		// Preserve the exact ending: the wrapper appends "$@" to the final line.
+		header.SetEnv("GH_AW_COPILOT_COMMAND", actions.Literal(config.Command))
+	}
 	return engineExecution{
-		header:  executionHeader(workflowData, copilotExecutionStepName, comment),
+		header:  header,
 		command: command,
 		env:     env,
 	}
@@ -252,11 +257,7 @@ func (e *CopilotEngine) prepareCopilotExecution(workflowData *EngineRun, logFile
 		env["COPILOT_GITHUB_TOKEN"] = tokenBrokerCopilotRequestOutput
 	}
 
-	filtered := filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData))
-	if config := workflowData.EngineConfig(); config != nil && conditions.ContainsExpression(config.Command) {
-		filtered["GH_AW_COPILOT_COMMAND"] = config.Command
-	}
-	return command, filtered, copilotToolArgs
+	return command, filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData)), copilotToolArgs
 }
 
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.

@@ -358,16 +358,18 @@ set -o pipefail
 }
 
 func TestCopilotCommandExpressionForwardsArguments(t *testing.T) {
-	const expression = "${{ vars.COPILOT_COMMAND }}"
+	const expression = "export MODE=test\n${{ vars.COPILOT_COMMAND }}"
 	run := NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "copilot", Command: expression}})
-	launch := NewCopilotEngine().prepareExecution(run, "agent.log", actionPinServices{})
-	require.Equal(t, expression, launch.env["GH_AW_COPILOT_COMMAND"])
-	require.NotContains(t, launch.command, expression)
+	steps := NewCopilotEngine().GetExecutionSteps(run, "agent.log")
+	env := renderedStepEnvByID(t, stepsToString(steps), "agentic_execution")
+	require.Equal(t, expression, env["GH_AW_COPILOT_COMMAND"])
 	setup := strings.ReplaceAll(buildEngineCommandScriptSetup(expression), "/tmp/gh-aw", `"${TEST_DIR}"`)
+	require.NotContains(t, setup, "${{")
 	cmd := exec.Command("bash", "-ec", setup+`
 test -z "${GH_AW_COPILOT_COMMAND+x}"
 "$TEST_DIR/engine-command.sh" "driver argument"`)
-	cmd.Env = append(os.Environ(), "TEST_DIR="+t.TempDir(), `GH_AW_COPILOT_COMMAND=printf '<%s>\n' "quoted argument"`)
+	command := strings.ReplaceAll(env["GH_AW_COPILOT_COMMAND"], "${{ vars.COPILOT_COMMAND }}", `printf '<%s>\n' "quoted argument"`)
+	cmd.Env = append(os.Environ(), "TEST_DIR="+t.TempDir(), "GH_AW_COPILOT_COMMAND="+command)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	require.Equal(t, "<quoted argument>\n<driver argument>\n", string(out))

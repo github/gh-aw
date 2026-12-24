@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -30,6 +31,21 @@ func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	require.True(t, ok)
 	assert.Contains(t, continuation, `mkdir -p "$HOME/.copilot"`)
 	assert.NotContains(t, continuation, "\n      - name:")
+
+	const prefix = "export MCP_GATEWAY_DOCKER_COMMAND="
+	_, value, ok := strings.Cut(script, prefix)
+	require.True(t, ok)
+	value, _, _ = strings.Cut(value, "\n")
+	_, key, ok := strings.Cut(env, "GH_AW_MCP_EXPR_")
+	require.True(t, ok)
+	key, _, _ = strings.Cut(key, ":")
+	for _, workspace := range []string{"/work/repo", "/work/two words", `/work/a "quote"`} {
+		cmd := exec.Command("bash", "-ec", prefix+value+"\n"+`printf '%s' "$MCP_GATEWAY_DOCKER_COMMAND"`)
+		cmd.Env = []string{"GH_AW_MCP_EXPR_" + key + "=" + workspace, "GITHUB_WORKSPACE=/other"}
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(output))
+		require.Contains(t, string(output), " -v "+workspace+"/cache:/cache:ro ")
+	}
 }
 
 // TestBuildMCPGatewayAllowedMountRoots verifies that the gateway's
