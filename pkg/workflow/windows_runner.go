@@ -61,11 +61,11 @@ func (jm *JobManager) validateWindowsStepEnvironments() error {
 		if _, framework := runtimeFeaturesBuiltInJobNames[job.Name]; !framework || !isWindowsWSLRunner(job.RunsOn) {
 			continue
 		}
-		for i := range job.steps.Len() {
-			fields, err := job.steps.Fields(i)
-			if err != nil {
-				return fmt.Errorf("validating Windows step environments in job %q: %w", job.Name, err)
-			}
+		steps, err := job.steps.Fields()
+		if err != nil {
+			return fmt.Errorf("validating Windows step environments in job %q: %w", job.Name, err)
+		}
+		for i, fields := range steps {
 			step := aw.ExecutionStep{Path: fmt.Sprintf("jobs.%s.steps[%d]", job.Name, i), Fields: fields}
 			for child := range step.WithParallel() {
 				if _, opaque := child.Fields["env"].(string); opaque && isWindowsPOSIXRunStep(child.Fields) {
@@ -82,13 +82,9 @@ func windowsSteps(job *Job) (jobsteps.List, error) {
 		(job.Name == string(constants.ReportExperimentsJobName) && !job.experimentsBrokerReporter) {
 		return job.steps, nil
 	}
-	steps := make([]map[string]any, job.steps.Len())
-	for i := range steps {
-		fields, err := job.steps.Fields(i)
-		if err != nil {
-			return jobsteps.List{}, fmt.Errorf("adapting Windows job %q step %d: %w", job.Name, i, err)
-		}
-		steps[i] = fields
+	steps, err := job.steps.Fields()
+	if err != nil {
+		return jobsteps.List{}, fmt.Errorf("adapting Windows job %q: %w", job.Name, err)
 	}
 	if !slices.ContainsFunc(steps, isWindowsPOSIXRunStep) {
 		return job.steps, nil
@@ -104,7 +100,7 @@ func windowsSteps(job *Job) (jobsteps.List, error) {
 			id = "wsl_setup_node"
 			updated["id"] = id
 		}
-		out.Append(job.steps.WithFields(i, updated, renderGeneratedStep))
+		out.Append(job.steps.WithFields(i, fields, updated, renderGeneratedStep))
 		if node {
 			out.Append(jobsteps.Generated(windowsWSLNodeBootstrapStep(id), nil))
 		}
@@ -184,6 +180,12 @@ func windowsValue(value any) any {
 		return strings.ReplaceAll(v, "'gh-aw', 'actions'", "'gh-aw-setup', 'actions'")
 	case map[string]any:
 		return windowsMapping(v)
+	case map[string]string:
+		out := make(map[string]any, len(v))
+		for key, text := range v {
+			out[key] = windowsValue(text)
+		}
+		return out
 	case []any:
 		out := make([]any, len(v))
 		for i, child := range v {

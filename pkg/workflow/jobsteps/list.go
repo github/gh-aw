@@ -4,7 +4,9 @@ package jobsteps
 import (
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -201,25 +203,48 @@ func (job *List) insert(name string, at int, steps List, firstCoincident int) er
 
 // Fields exposes lowered values for a read-only runner pass. Only producers
 // still behind LegacyText need decoding during the migration.
-func (job *List) Fields(i int) (map[string]any, error) {
-	s := job.steps[i]
-	if s.legacy == nil {
-		return s.fields, nil
+func (job *List) Fields() ([]map[string]any, error) {
+	fields := make([]map[string]any, len(job.steps))
+	var source strings.Builder
+	var indexes []int
+	for i, s := range job.steps {
+		if s.legacy == nil {
+			fields[i] = s.fields
+			continue
+		}
+		// Aliases can reference anchors in an earlier contribution.
+		indexes = append(indexes, i)
+		text := s.legacy.yaml()
+		source.WriteString(text)
+		if !strings.HasSuffix(text, "\n") {
+			source.WriteByte('\n')
+		}
+	}
+	if len(indexes) == 0 {
+		return fields, nil
 	}
 	var steps []map[string]any
-	if err := yaml.Unmarshal([]byte(s.legacy.yaml()), &steps); err != nil {
+	if err := yaml.Unmarshal([]byte(source.String()), &steps); err != nil {
 		return nil, err
 	}
-	if len(steps) != 1 {
-		return nil, fmt.Errorf("expected one legacy step, got %d", len(steps))
+	if len(steps) != len(indexes) {
+		return nil, fmt.Errorf("expected %d legacy steps, got %d", len(indexes), len(steps))
 	}
-	return steps[0], nil
+	for i, index := range indexes {
+		fields[index] = steps[i]
+	}
+	return fields, nil
 }
 
 // WithFields preserves the step's renderer, spacing and checkout provenance.
-func (job *List) WithFields(i int, fields map[string]any, render Renderer) List {
+func (job *List) WithFields(i int, original, fields map[string]any, render Renderer) List {
 	s := job.steps[i]
 	if s.legacy != nil {
+		// Preserve comments and scalar layout unless an alias may depend on
+		// an anchor removed by another step's rewrite.
+		if s.legacy.node == nil && reflect.DeepEqual(original, fields) {
+			return List{steps: []step{s}}
+		}
 		_, opaqueEnv := fields["env"].(string)
 		if script, run := fields["run"].(string); run && !opaqueEnv {
 			s.typed = actions.RunStep{Run: script}

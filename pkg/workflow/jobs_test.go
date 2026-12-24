@@ -1090,6 +1090,33 @@ func TestWindowsAuthoredScriptPaths(t *testing.T) {
 
 }
 
+func TestWindowsLegacyAliasesAndPin(t *testing.T) {
+	const pin = "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4\n"
+	text := renderStepForRunner("  agent:\n    steps:\n"+pin+`      - name: First
+        env: &shared
+          EXAMPLE: shared-value
+        shell: pwsh
+        run: Write-Output $env:EXAMPLE
+      - name: Second
+        env: *shared
+        run: echo "$EXAMPLE"
+`, "windows-latest", "agent")
+	if !strings.Contains(text, pin) || strings.Count(text, "shared-value") != 2 || !strings.Contains(wslArray(text, "allowedEnvironmentVariables"), "EXAMPLE") {
+		t.Fatalf("lost action pin or shared environment:\n%s", text)
+	}
+}
+
+func TestWindowsHookStringEnvironment(t *testing.T) {
+	env := map[string]string{"HOOK_PATH": "/tmp/gh-aw/example"}
+	run := windowsStepFields(map[string]any{"run": "echo hello", "env": env}, nil)
+	action := windowsStepFields(map[string]any{"uses": "example/action@v1", "env": env}, nil)
+	script, _ := run["run"].(string)
+	host, _ := action["env"].(map[string]any)
+	if !strings.Contains(wslArray(script, "allowedEnvironmentVariables"), "HOOK_PATH") || host["HOOK_PATH"] != "${{ runner.temp }}/gh-aw/example" || env["HOOK_PATH"] != "/tmp/gh-aw/example" {
+		t.Fatalf("incorrect hook environment: %v, original %v", host, env)
+	}
+}
+
 func TestWindowsSetupActionAndParallelImports(t *testing.T) {
 	const script = `const path = require('path');
 const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
