@@ -63,9 +63,10 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	result := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(result, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
-	output := yaml.String()
+	output := renderAgentSteps(t, result, yaml.String())
 
 	// Find the MCP Scripts config generation section
 	configStart := strings.Index(output, "Generate MCP Scripts Server Config")
