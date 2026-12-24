@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
@@ -90,11 +89,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		}
 	}
 
-	uploadSteps, download := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
-	download.Before += len(tokenMintSteps)
-	steps := make([]string, 0, typeutil.SafeAllocationCapacity(len(tokenMintSteps), len(uploadSteps)))
-
-	steps = append(steps, uploadSteps...)
+	steps, download := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
 
 	// The job only runs when the safe_outputs job exported a non-empty SARIF file path.
 	jobCondition := fmt.Sprintf("needs.%s.outputs.sarif_file != ''", constants.SafeOutputsJobName)
