@@ -487,7 +487,7 @@ Run summary.
 	for _, workflow := range []*WorkflowData{data, compiler.standaloneSteps().dryRunWorkflowData(data)} {
 		assert.Equal(t, []string{"summary"}, workflow.Labels)
 		assert.Equal(t, []string{"shared/helper.md"}, workflow.Resources)
-		assert.Equal(t, "timeout-minutes: ${{ inputs.timeout }}", workflow.TimeoutMinutes)
+		assert.Equal(t, "${{ inputs.timeout }}", workflow.TimeoutMinutes)
 		assert.Equal(t, []ThreatDetectionSuppression{{Rule: "CTR-006", Reason: "Reviewed safe"}}, workflow.ThreatDetectionSuppressions)
 	}
 }
