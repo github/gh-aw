@@ -157,7 +157,7 @@ func renderGitHubBrokerTokenStep(pin, stepID string) []actions.Step {
 			"core.setOutput('token', await getBrokerToken('github-app', { mask: token => core.setSecret(token) }));\n")
 }
 
-func (c *compilation) validateTokenBrokerInference(data *WorkflowData) error {
+func validateTokenBrokerInference(data *WorkflowData) error {
 	if !tokenBrokerRequestEnabled(data) {
 		return nil
 	}

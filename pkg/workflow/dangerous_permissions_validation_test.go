@@ -103,7 +103,7 @@ func TestValidateDangerousPermissions(t *testing.T) {
 				SafeOutputs:    tt.safeOutputs,
 			}
 
-			err := validateDangerousPermissions(workflowData, workflowData.Permissions)
+			err := validateDangerousPermissions(workflowData.Permissions)
 
 			if tt.shouldError {
 				if err == nil {

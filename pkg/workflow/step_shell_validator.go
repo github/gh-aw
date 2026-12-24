@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 var stepShellValidatorLog = logger.New("workflow:step_shell_validator")
@@ -58,7 +59,7 @@ var runnerToolCacheInRunPattern = conditions.ExpressionReferenceAccessPattern([]
 // detected.
 //
 // In strict mode violations are errors; in non-strict mode they are warnings.
-func (c *resolver) validateStepShellScriptsSection(strict bool, steps []any, sectionName string, workflowHasGHToken bool) error {
+func validateStepShellScriptsSection(report *diagnostics.Reporter, strict bool, steps []any, sectionName string, workflowHasGHToken bool) error {
 	var violations []string
 	for _, raw := range steps {
 		fields, ok := raw.(map[string]any)
@@ -88,7 +89,7 @@ func (c *resolver) validateStepShellScriptsSection(strict bool, steps []any, sec
 		return fmt.Errorf("strict mode: %s", message)
 	}
 
-	c.emitCountedWarning(console.FormatWarningMessage(message))
+	report.Warning(console.FormatWarningMessage(message))
 	return nil
 }
 
