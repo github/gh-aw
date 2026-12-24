@@ -190,20 +190,22 @@ Say hello.
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
-func TestCompileEngineFallbackImportedProvider(t *testing.T) {
+func TestCompileEngineFallbackRegisteredProvider(t *testing.T) {
 	dir := t.TempDir()
-	writeWorkflowFile(t, dir, "engine.md", hostContractEngine)
+	compiler := NewCompiler()
+	engine := NewClaudeEngine()
+	engine.id = "registered-provider"
+	require.NoError(t, compiler.engineRegistry.Register(engine))
 	writeWorkflowFile(t, dir, "fallback.md", `---
 on: workflow_dispatch
-imports: [engine.md]
 engine:
-  id: harness-engine
+  id: registered-provider
   model: anthropic/claude-sonnet-4
   fallback-models: [anthropic/claude-haiku-4]
 ---
 Say hello.
 `)
-	require.NoError(t, NewCompiler().CompileWorkflow(filepath.Join(dir, "fallback.md")))
+	require.NoError(t, compiler.CompileWorkflow(filepath.Join(dir, "fallback.md")))
 }
 
 func TestCompileEngineFallbackNative(t *testing.T) {
