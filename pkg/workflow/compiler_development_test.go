@@ -27,7 +27,7 @@ func TestDevelopmentPushJobs(t *testing.T) {
 			job := &Job{Name: name, If: "${{ always() }}", Needs: []string{"agent"}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 		}
-		compiler.disableDryRunPushJobs(compiler.jobManager)
+		disableDryRunPushJobs(compiler.settings.dryRunEffects().DisablePushJobs, compiler.jobManager)
 		for name, job := range compiler.jobManager.GetAllJobs() {
 			if enabled && (strings.HasPrefix(name, "push_") || name == "update_cache_memory" || name == "update_drive_memory") {
 				assert.Equal(t, "${{ !always() }}", job.If, name)

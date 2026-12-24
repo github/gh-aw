@@ -15,8 +15,8 @@ import (
 
 const brokerReportSystemPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-func usesExperimentsBroker(data *WorkflowData) bool {
-	return data != nil && len(data.Experiments.Experiments) > 0 && data.Experiments.EffectiveStorage() == experiments.StorageBroker && !data.Experiments.DryRunSuppressed
+func usesExperimentsBroker(cfg experiments.Config) bool {
+	return len(cfg.Experiments) > 0 && cfg.EffectiveStorage() == experiments.StorageBroker && !cfg.DryRunSuppressed
 }
 
 func setExperimentBrokerEnv(step *actions.StepOptions, cfg experiments.Config, workflowID, invocationID string) {
@@ -42,7 +42,7 @@ func initializeBrokerExperimentStateStep(opts actions.StepOptions) actions.RunSt
 }
 
 func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowData) error {
-	if !usesExperimentsBroker(data) {
+	if !usesExperimentsBroker(data.Experiments) {
 		return nil
 	}
 	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
@@ -62,7 +62,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	// runner.temp is available in step contexts, not the job environment.
 	keys := []string{"HOME", "TMPDIR", "TMP", "TEMP"}
 	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", keys)
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	refs := c.references().generated
 	report := runnerTempScriptStep(refs.StrictPin("actions/github-script"), "const { report } = require('"+SetupActionDestination+"/experiments_broker.cjs');\nawait report({core});\n")
 	report.Name = "Report experiment results"

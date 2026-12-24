@@ -38,7 +38,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Compute artifact prefix once; it is referenced in all three phases.
-	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
 	// Phase 1: Setup action, artifact downloads, and user-provided steps
 	job := &Job{Name: "safe_outputs"}
@@ -124,7 +124,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
 	if workQueueProjectsIssues(data, c.settings.trialMode) {
-		job.steps.Append(generatedSteps(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs")))
+		job.steps.Append(generatedSteps(c.workQueueProjectorTokenSteps(&job.appTokens, data.SafeOutputs, "safe_outputs")))
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {

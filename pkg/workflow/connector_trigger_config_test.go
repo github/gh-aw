@@ -247,7 +247,7 @@ func TestCollectConnectorConfigsForManifest(t *testing.T) {
 	data, err := parseConnectorConfigWorkflow(t, "on:\n  tracker-issue-created:\n    project: ENG\n")
 	require.NoError(t, err)
 
-	configs := collectConnectorConfigsForManifest(data)
+	configs := collectConnectorConfigsForManifest(data.Connectors)
 	require.Equal(t, []lockmanifest.ConnectorConfig{{
 		Alias: "tracker", Trigger: "issue-created", Config: map[string]any{"project": "ENG"},
 	}}, configs)

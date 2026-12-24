@@ -86,7 +86,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		return nil, nil, fmt.Errorf("failed to build activation permissions: %w", err)
 	}
 
-	env := buildDailyAICActivationJobEnv(data)
+	env := buildDailyAICActivationJobEnv(data.DailyAICredits)
 	if env == nil {
 		env = map[string]string{}
 	}
@@ -97,7 +97,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		HasWorkflowRunSafetyChecks: workflowRunRepoSafety != "",
 		RunsOn:                     c.formatFrameworkJobRunsOn(data),
 		Permissions:                permissions,
-		Environment:                c.buildActivationEnvironment(ctx),
+		Environment:                buildActivationEnvironment(ctx),
 		Env:                        env,
 		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: ctx.stepSlots}),
 		setup:                      ctx.setup,
@@ -385,11 +385,11 @@ func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *Engine
 	// to stage repository agents from the workflow repository, not the caller.
 	var extraPaths []string
 	if !fullCheckout {
-		extraPaths = c.activationSparseCheckoutExtraPaths(registry, data)
+		extraPaths = activationSparseCheckoutExtraPaths(&c.settings.workflowReads, c.settings.gitRoot, c.settings.GetActionMode().IsDev(), registry, data)
 	}
 
 	cm := NewCheckoutManager(nil)
-	activationToken := c.resolveActivationToken(data)
+	activationToken := resolveActivationToken(data.Triggers.ActivationCredentials)
 	if needsActivationHostRepoCheckout(data) {
 		compilerActivationJobLog.Print("Adding cross-repo-aware .github checkout for workflow_call trigger")
 		cm.SetCrossRepoTargetRepo("${{ steps.resolve-host-repo.outputs.target_repo }}")
@@ -399,7 +399,7 @@ func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *Engine
 			if !data.Triggers.ActivationChecks.UsesCurrentActivationContext() {
 				checkoutRef = fmt.Sprintf("${{ (steps.resolve-host-repo.outputs.target_repo == github.repository && %s) || steps.resolve-host-repo.outputs.target_checkout_ref }}", pullRequestBaseSHAExpression)
 			}
-		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
+		} else if prCheckoutRef := activationCheckoutRef(data.Triggers, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
 			checkoutRef = prCheckoutRef
 		}
 		// GITHUB_TOKEN cannot read a private callee in a cross-repo invocation.
@@ -412,7 +412,7 @@ func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *Engine
 	}
 
 	compilerActivationJobLog.Printf("Adding activation checkout: full=%t", fullCheckout)
-	return cm.activationCheckoutSteps("", activationCheckoutRef(data, "github.sha"), activationToken, c.getActionPin, fullCheckout, "", extraPaths...)
+	return cm.activationCheckoutSteps("", activationCheckoutRef(data.Triggers, "github.sha"), activationToken, c.getActionPin, fullCheckout, "", extraPaths...)
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
@@ -427,9 +427,9 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout
 // paths beyond the default .github and .agents directories.
-func (c *compilation) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
+func activationSparseCheckoutExtraPaths(reads *workflowReadRecorder, repoRoot string, dev bool, registry *EngineRegistry, data *WorkflowData) []string {
 	var extraPaths []string
-	if c.settings.GetActionMode().IsDev() {
+	if dev {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
 	}
@@ -440,33 +440,32 @@ func (c *compilation) activationSparseCheckoutExtraPaths(registry *EngineRegistr
 			extraPaths = append(extraPaths, folder)
 		}
 	}
-	for _, folder := range localSkillSparseCheckoutTopLevelDirs(data) {
+	for _, folder := range localSkillSparseCheckoutTopLevelDirs(data.Skills) {
 		if !setutil.Contains(defaultSparseCheckoutDirs, folder) {
 			extraPaths = append(extraPaths, folder)
 		}
 	}
-	for _, folder := range ambientFolders(data) {
+	for _, folder := range data.AmbientFolders.Folders {
 		if !setutil.Contains(defaultSparseCheckoutDirs, folder) {
 			extraPaths = append(extraPaths, folder)
 		}
 	}
 	compilerActivationJobLog.Printf("Adding %d engine-specific dirs to sparse-checkout: %v", len(extraPaths), extraPaths)
 
-	repoRoot := c.settings.gitRoot
 	if repoRoot == "" {
 		if cwd, err := os.Getwd(); err == nil {
 			repoRoot = cwd
 		}
 	}
-	return resolveSymlinkExtraPathsWithReads(&c.settings.workflowReads, repoRoot, extraPaths)
+	return resolveSymlinkExtraPathsWithReads(reads, repoRoot, extraPaths)
 }
 
 // activationCheckoutRef returns the ref expression for activation checkout.
 // It returns an empty string when the workflow has no pull-request event whose payload
 // includes a pull request, or when on.activation-context: current opts out of the base
 // SHA pin. fallbackExpression must be a raw GitHub Actions expression without a ${{ }} wrapper.
-func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string {
-	if data == nil || data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
+func activationCheckoutRef(trigger TriggerSummary, fallbackExpression string) string {
+	if trigger.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(trigger.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return ""
 	}
 	return fmt.Sprintf("${{ %s || %s }}", pullRequestBaseSHAExpression, fallbackExpression)
@@ -474,15 +473,15 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
-func (c *compilation) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
-	if data == nil || !data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
+func warnActivationContextCurrentPullRequest(warn func(string), trigger TriggerSummary, markdownPath string) {
+	if !trigger.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(trigger.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}
 	compilerActivationJobLog.Print("on.activation-context: current disables the pull request base SHA activation pin")
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", msg))
+	warn(formatCompilerMessage(markdownPath, "warning", msg))
 }
 
 // onSectionHasAnyTrigger reports whether a rendered on: YAML section contains a trigger.
@@ -490,12 +489,12 @@ func onSectionHasAnyTrigger(onSection string, events ...string) bool {
 	return triggers.SectionHasAny(onSection, events...)
 }
 
-func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {
-	if data == nil || !data.Skills.Enabled() {
+func localSkillSparseCheckoutTopLevelDirs(cfg skills.Config) []string {
+	if !cfg.Enabled() {
 		return nil
 	}
 
-	refs := data.Skills.References
+	refs := cfg.References
 	seen := map[string]struct{}{}
 	result := make([]string, 0, len(refs))
 	for _, ref := range refs {

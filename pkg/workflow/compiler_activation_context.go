@@ -86,7 +86,7 @@ func (c *compilation) newActivationJobBuildContext(
 	if err := c.addActivationSetupAndWorkflowCallSteps(ctx); err != nil {
 		return nil, err
 	}
-	webhookSteps, err := buildWebhookValidationStep(c.getCachedActionPin("actions/github-script"), webhookTriggerExpression(data), data.Connectors.WebhookSubscriptions)
+	webhookSteps, err := buildWebhookValidationStep(c.getCachedActionPin("actions/github-script"), webhookTriggerExpression(data.WorkflowID), data.Connectors.WebhookSubscriptions)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 	if ctx.preActivationJob {
 		request.traceFrom = constants.PreActivationJobName
 	}
-	if hasMaxDailyAICGuardrail(ctx.data) {
+	if ctx.data.DailyAICredits.GuardrailEnabled() {
 		request.enableArtifactClient = true
 		request.artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
@@ -193,7 +193,7 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 func (c *compilation) addActivationExperimentSteps(ctx *activationJobBuildContext) {
 	data := ctx.data
 	experimentSteps := generateExperimentSteps(c.references().generated, data.Experiments, experimentSource{
-		workflowID: data.WorkflowID, prefix: artifactPrefixExprForActivationJob(data), version: experimentHarnessVersion(data.Document),
+		workflowID: data.WorkflowID, prefix: artifactPrefixExprForActivationJob(data.Triggers.YAML), version: experimentHarnessVersion(data.Document),
 	})
 	if len(experimentSteps) == 0 {
 		return

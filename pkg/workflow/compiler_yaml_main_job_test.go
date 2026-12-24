@@ -1523,7 +1523,7 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			}
 
 			data := tt.setupData()
-			result := compiler.standaloneSteps().shouldAddCheckoutStep(data)
+			result := shouldAddCheckoutStep(data)
 
 			assert.Equal(t, tt.expectCheckout, result, "checkout detection mismatch")
 		})

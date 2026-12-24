@@ -93,7 +93,7 @@ func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) (*trigge
 	if t.ActivationCredentials, err = resolveActivationCredentials(fm, imports); err != nil {
 		return nil, err
 	}
-	if t.ActivationChecks, err = c.resolveActivationChecks(fm, c.workflowStrict(ctx.workflowData)); err != nil {
+	if t.ActivationChecks, err = resolveActivationChecks(c.report.Warning, fm, c.workflowStrict(ctx.workflowData)); err != nil {
 		return nil, err
 	}
 	if t.RunGating, err = c.resolveRunGating(fm, ctx.cleanPath); err != nil {

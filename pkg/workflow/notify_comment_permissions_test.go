@@ -159,7 +159,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 			}
 			compiler := newJobBuilderCompiler()
 			env := map[string]string{}
-			compiler.addJobLevelSafeOutputConfig(env, data)
+			addJobLevelSafeOutputConfig(compiler.settings.trialMode, compiler.settings.trialLogicalRepoSlug, env, data)
 			_, issueOnly := env["GH_AW_ISSUE_ONLY"]
 			require.Equal(t, !withPROutput, issueOnly)
 			steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(compiler.settings.markdownPath), data, "agent", conclusionFailureInputs{})

@@ -1176,7 +1176,7 @@ func TestLocalSkillSparseCheckoutTopLevelDirs(t *testing.T) {
 		),
 	}
 
-	assert.Equal(t, []string{"skills", ".github", "team-skills"}, localSkillSparseCheckoutTopLevelDirs(data))
+	assert.Equal(t, []string{"skills", ".github", "team-skills"}, localSkillSparseCheckoutTopLevelDirs(data.Skills))
 }
 
 // TestGenerateGitHubFolderCheckoutStep_ExtraPaths verifies that extraPaths are

@@ -67,7 +67,7 @@ func activationScript(pin, name string, id actions.StepID, file, token string) a
 }
 
 func (ctx *activationJobBuildContext) customActivationToken() string {
-	token := resolveActivationToken(ctx.data)
+	token := resolveActivationToken(ctx.data.Triggers.ActivationCredentials)
 	if token == "${{ secrets.GITHUB_TOKEN }}" {
 		return ""
 	}
@@ -75,7 +75,7 @@ func (ctx *activationJobBuildContext) customActivationToken() string {
 }
 
 func (ctx *activationJobBuildContext) quotaCondition() actions.Expression {
-	if condition := dailyAICQuotaStepCondition(ctx.data, nil); condition != nil {
+	if condition := dailyAICQuotaStepCondition(ctx.data.DailyAICredits, nil); condition != nil {
 		return actions.Context(RenderCondition(condition))
 	}
 	return nil
@@ -265,7 +265,7 @@ func (refs jobActionRefs) activationSkillInstallSteps(ctx *activationJobBuildCon
 	if engine, err := ctx.inputs.engineRegistry.GetEngine(strings.ToLower(ctx.inputs.engineRuntimeID(engineID))); err == nil {
 		skillInstallAgentName = engine.GetGHSkillAgentName()
 	}
-	fallback := resolveActivationToken(ctx.data)
+	fallback := resolveActivationToken(ctx.data.Triggers.ActivationCredentials)
 	for i, ref := range skillRefs {
 		n := i + 1
 		step := activationScript(pin, frontmatterSkillStepName(ref.Skill, n), "", "install_frontmatter_skills.cjs", "")

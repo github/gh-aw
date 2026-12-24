@@ -570,7 +570,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 		t.Fatal("Expected agent usage cleanup to run with always(), independently of run_detection")
 	}
 
-	downloadSteps := renderedSharedSteps(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), compiler.getActionPin))
+	downloadSteps := renderedSharedSteps(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML), compiler.getActionPin))
 	if !strings.Contains(steps, downloadSteps+cleanup) {
 		t.Error("Agent usage cleanup should run immediately after the agent artifact download steps")
 	}

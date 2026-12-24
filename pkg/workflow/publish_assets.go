@@ -79,7 +79,7 @@ func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath strin
 	}
 	preSteps := append([]actions.Step{repo}, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		StepName:     "Download assets",
-		ArtifactName: artifactPrefixExprForAgentDownstreamJob(data) + "safe-outputs-assets",
+		ArtifactName: artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML) + "safe-outputs-assets",
 		DownloadPath: constants.TmpGhAwAssetsDirSlash,
 	}, refs.StrictPin)...)
 	list := actions.RunStep{Run: "echo \"Downloaded asset files:\"\nfind " + constants.TmpGhAwAssetsDirSlash + " -maxdepth 1 -ls\n"}
@@ -197,7 +197,7 @@ func prepareAssetCredentials(refs jobActionRefs, data *WorkflowData, trial trial
 
 func prepareAssetPublishing(refs jobActionRefs, data *WorkflowData, parts singleOutputSteps, script GitHubScriptStepConfig, brokered bool, actionRef string) singleOutputSteps {
 	asset := assetAction{
-		prefix: artifactPrefixExprForAgentDownstreamJob(data), ref: actionRef,
+		prefix: artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML), ref: actionRef,
 		env: safeOutputEnv(data.SafeOutputs, data.Connectors.Resolved),
 	}
 	if actionRef != "" {
@@ -252,7 +252,7 @@ func generateSafeOutputsAssetsArtifactUpload(data *WorkflowData, pinAction func(
 	publishAssetsLog.Print("Generating safe-outputs assets artifact upload step")
 
 	// In workflow_call context, apply the per-invocation prefix to avoid artifact name clashes.
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
 	step := stagingUpload(pinAction("actions/upload-artifact"), prefix+"safe-outputs-assets", "${{ runner.temp }}/gh-aw/safeoutputs/assets/", "always() && "+secretRedactionSuccessCondition(data))
 	step.Name = "Upload Safe Outputs Assets"

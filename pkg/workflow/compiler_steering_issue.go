@@ -10,27 +10,27 @@ import (
 
 const steeringIssueAppTokenStepID = "steering-issue-app-token"
 
-func isSteeringIssueEnabled(data *WorkflowData) bool {
-	return data != nil && safeoutputs.SteeringEnabled(data.SafeOutputs)
+func isSteeringIssueEnabled(outputs *SafeOutputsConfig) bool {
+	return safeoutputs.SteeringEnabled(outputs)
 }
 
-func isSteeringIssueStaged(data *WorkflowData) bool {
-	return safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
+func isSteeringIssueStaged(outputs *SafeOutputsConfig) bool {
+	return safeoutputs.TemplatableBoolIsTrue(outputs.Staged)
 }
 
-func steeringIssueApp(data *WorkflowData) *GitHubAppConfig {
-	if !isSteeringIssueEnabled(data) {
+func steeringIssueApp(outputs *SafeOutputsConfig) *GitHubAppConfig {
+	if !isSteeringIssueEnabled(outputs) {
 		return nil
 	}
-	return data.SafeOutputs.GitHubApp
+	return outputs.GitHubApp
 }
 
-func steeringIssueFallbackToken(data *WorkflowData) string {
-	return resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken)
+func steeringIssueFallbackToken(outputs *SafeOutputsConfig) string {
+	return resolveSafeOutputGitHubToken(outputs.GitHubToken)
 }
 
 func (refs jobActionRefs) buildSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]actions.Step, string) {
-	token := steeringIssueFallbackToken(data)
+	token := steeringIssueFallbackToken(data.SafeOutputs)
 	if app == nil {
 		return nil, token
 	}
@@ -47,20 +47,20 @@ func (refs jobActionRefs) buildSteeringIssueTokenSteps(appTokens *appTokenOrigin
 }
 
 func (refs jobActionRefs) activationSteeringIssueSteps(ctx *activationJobBuildContext) ([]actions.Step, error) {
-	if !isSteeringIssueEnabled(ctx.data) {
+	if !isSteeringIssueEnabled(ctx.data.SafeOutputs) {
 		return nil, nil
 	}
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
 	tokenSteps, token := refs.buildSteeringIssueTokenSteps(&ctx.appTokens,
 		ctx.data,
 		"activation",
-		steeringIssueApp(ctx.data),
+		steeringIssueApp(ctx.data.SafeOutputs),
 		permissions,
 		"Generate GitHub App token (create steering issue)",
 		steeringIssueAppTokenStepID,
 	)
 	step := activationScript(refs.Pin("actions/github-script"), "Create steering issue", "create-steering-issue", "create_steering_issue.cjs", token)
-	if hasMaxDailyAICGuardrail(ctx.data) {
+	if ctx.data.DailyAICredits.GuardrailEnabled() {
 		condition := "steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true'"
 		if !ctx.data.DailyAICredits.ContinueOnError {
 			condition += " && steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'"
@@ -89,18 +89,18 @@ func (refs jobActionRefs) activationSteeringIssueSteps(ctx *activationJobBuildCo
 }
 
 func (c *compilation) buildConclusionSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData) ([]actions.Step, string) {
-	if !isSteeringIssueEnabled(data) {
+	if !isSteeringIssueEnabled(data.SafeOutputs) {
 		return nil, ""
 	}
 
-	app := steeringIssueApp(data)
+	app := steeringIssueApp(data.SafeOutputs)
 	stepID := "safe-outputs-app-token"
 	stepName := ""
 	return c.jobRefs().buildSteeringIssueTokenSteps(appTokens, data, "conclusion", app, tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
 }
 
 func (c *compilation) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobName, token string) actions.Step {
-	if !isSteeringIssueEnabled(data) {
+	if !isSteeringIssueEnabled(data.SafeOutputs) {
 		return nil
 	}
 

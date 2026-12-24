@@ -8,8 +8,8 @@ import (
 
 var compilerDevelopmentLog = logger.New("workflow:compiler_development")
 
-func (c *compilation) disableDryRunPushJobs(jobs *JobManager) {
-	if !c.settings.dryRunEffects().DisablePushJobs {
+func disableDryRunPushJobs(disabled bool, jobs *JobManager) {
+	if !disabled {
 		return
 	}
 	for name, job := range jobs.ordered {

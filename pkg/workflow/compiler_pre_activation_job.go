@@ -49,7 +49,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	if app := triggers.ActivationCredentials.GitHubApp; app != nil && hasSkipConditionsSearchGate(triggers.SkipConditions) {
 		steps.Append(generatedSteps(c.jobRefs().buildPreActivationAppTokenMintStep(&appTokens, app)))
 	}
-	steps.Append(generatedSteps(skipConditionSteps(pin, data.DisplayName, c.resolvePreActivationSkipIfToken(data), triggers)))
+	steps.Append(generatedSteps(skipConditionSteps(pin, data.DisplayName, resolvePreActivationSkipIfToken(data.Triggers.ActivationCredentials), triggers)))
 	restore, driveAccess := c.buildActivationHooksMemoryRestoreSteps(&appTokens, data)
 	steps.Append(generatedSteps(restore))
 	steps.Append(customSteps)
@@ -67,7 +67,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		return nil, err
 	}
 
-	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
+	jobIfCondition := applyPreActivationIfConditionGuards(data, needsPermissionCheck, buildPreActivationBaseIfCondition(data))
 	if c.settings.GetActionMode().IsScript() {
 		steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
 	}
@@ -78,7 +78,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	}
 
 	access := preActivationAccess{permissions: permissions, drive: driveAccess}
-	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
+	outputs := buildPreActivationJobOutputs(data.Triggers, activatedExpression, onStepIDs, customOutputs)
 	job := newPreActivationJob(placement, access, steps, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs)
 	job.setup = setup.requirements
 	job.appTokens = appTokens
@@ -142,10 +142,10 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 		perms.Set(PermissionPullRequests, PermissionRead)
 	}
 	// Search gates need read access to issues and pull requests in private/internal repositories.
-	perms = applySkipConditionsPreActivationPermissions(data, perms)
+	perms = applySkipConditionsPreActivationPermissions(data.Triggers.SkipConditions, perms)
 	// Merge on.permissions into the pre-activation job permissions.
 	// on.permissions lets users declare extra scopes required by their on.steps steps.
-	perms = applyActivationHooksPreActivationPermissions(data, perms)
+	perms = applyActivationHooksPreActivationPermissions(data.Triggers.ActivationHooks, perms)
 	return setup, perms
 }
 
@@ -215,7 +215,7 @@ func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPerm
 }
 
 func buildPreActivationSkipAndCommandConditions(data *WorkflowData) []cond.ConditionNode {
-	conditions := appendSkipConditionsActivatedConditions(nil, data)
+	conditions := appendSkipConditionsActivatedConditions(nil, data.Triggers.SkipConditions)
 	return appendPreActivationCondition(conditions, data.Triggers.Commands.Slash.Enabled(), constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput)
 }
 
@@ -249,10 +249,10 @@ func buildPreActivationActivatedNode(data *WorkflowData, conditions []cond.Condi
 		// agent execution through their own if: condition referencing the
 		// on.steps outputs (e.g., needs.pre_activation.outputs.gate_result).
 		hooks := data.Triggers.ActivationHooks
-		if hooks.RequiresPreActivationJob() || hasSkipAuthorAssociations(data) {
+		if hooks.RequiresPreActivationJob() || hasSkipAuthorAssociations(data.Triggers.SkipConditions) {
 			compilerActivationJobsLog.Printf(
 				"Pre-activation created with no output checks (on.steps=%d, on.needs=%d, skip-author-associations=%v); activated output is unconditionally true",
-				len(hooks.Steps), len(hooks.Needs), hasSkipAuthorAssociations(data),
+				len(hooks.Steps), len(hooks.Needs), hasSkipAuthorAssociations(data.Triggers.SkipConditions),
 			)
 			return BuildStringLiteral("true"), nil
 		}
@@ -269,7 +269,7 @@ func buildPreActivationActivatedNode(data *WorkflowData, conditions []cond.Condi
 	return activatedNode, nil
 }
 
-func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string, onStepIDs []string, customOutputs map[string]string) map[string]string {
+func buildPreActivationJobOutputs(trigger TriggerSummary, activatedExpression string, onStepIDs []string, customOutputs map[string]string) map[string]string {
 	outputs := map[string]string{
 		"activated":            activatedExpression,
 		"setup-trace-id":       "${{ steps.setup.outputs.trace-id }}",
@@ -279,7 +279,7 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 	// Always declare matched_command output so actionlint can resolve the type.
 	// For command workflows, reference the check_command_position step output.
 	// For non-command workflows, emit an empty string so the output key is defined.
-	if data.Triggers.Commands.Slash.Enabled() {
+	if trigger.Commands.Slash.Enabled() {
 		outputs[constants.MatchedCommandOutput] = fmt.Sprintf("${{ steps.%s.outputs.%s }}", constants.CheckCommandPositionStepID, constants.MatchedCommandOutput)
 	} else {
 		outputs[constants.MatchedCommandOutput] = "''"
@@ -304,18 +304,18 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 	return outputs
 }
 
-func (c *compilation) buildPreActivationBaseIfCondition(data *WorkflowData) string {
+func buildPreActivationBaseIfCondition(data *WorkflowData) string {
 	// Only the independent trigger filter can run before this job produces its outputs.
 	if referencesPreActivationOutputs(data.If) {
 		return data.Triggers.WorkflowRunFilter
 	}
-	if c.referencesCustomJobOutputs(data.If, data.Jobs) {
+	if referencesCustomJobOutputs(data.If, data.Jobs) {
 		return ""
 	}
 	return data.If
 }
 
-func (c *compilation) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
+func applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
 	// When labels is specified, add a job-level if: condition to the pre-activation job.
 	// This causes the entire job to be skipped (gray ⊘) rather than failed (red ❌) when
 	// the triggering label does not match, keeping CI dashboards noise-free.
@@ -345,7 +345,7 @@ func (c *compilation) applyPreActivationIfConditionGuards(data *WorkflowData, ne
 	// Add optional skip-author-associations event guards as a job-level if condition.
 	// This compiles to a static expression so skipped runs exit early without pre-activation
 	// script execution cost for matching event/association combinations.
-	return applySkipConditionsIfGuard(data, jobIfCondition)
+	return applySkipConditionsIfGuard(data.Triggers.SkipConditions, jobIfCondition)
 }
 
 func combinePreActivationIfCondition(guard, jobIfCondition string) string {

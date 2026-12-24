@@ -83,8 +83,8 @@ func TestDryRunMutationLogging(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, prepared, repeated)
 		require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "push_custom", If: "true"}))
-		compiler.disableDryRunPushJobs(compiler.jobManager)
-		compiler.disableDryRunPushJobs(compiler.jobManager)
+		disableDryRunPushJobs(compiler.settings.dryRunEffects().DisablePushJobs, compiler.jobManager)
+		disableDryRunPushJobs(compiler.settings.dryRunEffects().DisablePushJobs, compiler.jobManager)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

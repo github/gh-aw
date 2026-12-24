@@ -95,8 +95,8 @@ func buildWebhookValidationStep(pin, trigger string, subscriptionsConfig []Webho
 	return []actions.Step{step}, nil
 }
 
-func webhookTriggerExpression(data *WorkflowData) string {
-	return "${{ github.event_name == 'repository_dispatch' && github.event.action == '" + WebhookDispatchEventType(data.WorkflowID) + "' }}"
+func webhookTriggerExpression(workflowID string) string {
+	return "${{ github.event_name == 'repository_dispatch' && github.event.action == '" + WebhookDispatchEventType(workflowID) + "' }}"
 }
 
 func buildWebhookEventStagingStep(trigger string) actions.RunStep {

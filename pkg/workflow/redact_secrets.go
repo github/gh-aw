@@ -178,7 +178,7 @@ func (c *compilation) writeSecretRedactionStep(order *StepOrderTracker, yaml *st
 	fields := writeSecretRedactionEnvironment(yaml, secretReferences, dynamicSecretReferences)
 
 	// Inject custom secret masking steps if configured
-	if steps := secretMaskingSteps(data); len(steps) > 0 {
+	if steps := data.SecretMasking.Steps; len(steps) > 0 {
 		secretMaskingLog.Printf("Injecting %d custom secret masking steps", len(steps))
 		for i, id := range customSecretMaskingStepIDs(data) {
 			if i >= 0 && i < len(steps) {
@@ -197,7 +197,7 @@ func writeSecretRedactionScript(yaml *strings.Builder, data *WorkflowData, durab
 	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/redact_secrets.cjs');\n")
 
 	var options []string
-	if hasSecretMaskingSteps(data) {
+	if len(data.SecretMasking.Steps) > 0 {
 		options = append(options, "prepareForCustomMasking: true")
 	}
 	if durableCopilot {
@@ -242,7 +242,7 @@ func writeSecretRedactionEnvironment(yaml *strings.Builder, secretReferences, dy
 // customSecretMaskingStepIDs preserves explicit IDs and assigns stable, non-conflicting
 // IDs to unnamed hooks so their actual outcomes can gate artifact uploads.
 func customSecretMaskingStepIDs(data *WorkflowData) []string {
-	steps := secretMaskingSteps(data)
+	steps := data.SecretMasking.Steps
 	if len(steps) == 0 {
 		return nil
 	}

@@ -14,7 +14,7 @@ import (
 // Standalone detector tests have no preceding agent build.
 func (c *compilation) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	sections := prepareDetectionCheckoutStepSections(data)
-	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: c.shouldAddCheckoutStep(data)}
+	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: shouldAddCheckoutStep(data)}
 	return selected.workspaceCheckouts(sections)
 }
 

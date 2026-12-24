@@ -83,7 +83,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 			sources := job.stepsForInspection()
 			fields := c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(), data, nil)
 			job.steps.Append(jobsteps.LegacyText([]string{redaction.String()}, &jobsteps.Legacy{Tokens: fields}))
-			hasMasks = hasSecretMaskingSteps(data)
+			hasMasks = len(data.SecretMasking.Steps) > 0
 		}
 		job.steps.Append(generatedSteps(buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)))
 	}

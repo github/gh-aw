@@ -101,7 +101,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 		return "requires the default managed Pi CLI without engine overrides"
 	case len(data.AgentStepSections()) > 0:
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
-	case data.Plugins.Enabled() || len(ambientFolders(data)) != 0 || data.Skills.Enabled():
+	case data.Plugins.Enabled() || len(data.AmbientFolders.Folders) != 0 || data.Skills.Enabled():
 		return "plugins, ambient folders, and external skills are unsupported"
 	case effectiveSamplesFlag(data, useSamples...):
 		return "sample and detection jobs are unsupported"
@@ -157,7 +157,7 @@ func (c *compilation) systemPromptFeatures(catalog *EngineCatalog, data *Workflo
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(catalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
 		"connectors":           len(data.Connectors.Resolved) > 0,
 		"comment-memory":       data.EffectiveTools().Memory.Comment != nil,
-		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
+		"pr-checkout":          c.hasCommentRelatedTriggers(data) && shouldAddCheckoutStep(data) && contentsRead,
 		"dispatch-item-number": data.Triggers.HasDispatchItemNumber,
 		"repo-memory-ledger":   data.EffectiveTools().Memory.Repo != nil && data.EffectiveTools().Memory.Repo.LedgerEntry() != nil,
 	}
@@ -311,7 +311,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 		"create-pull-request":         config.CreatePullRequests != nil,
 		"push-to-pull-request-branch": config.PushToPullRequestBranch != nil,
 		"auto-create-issue":           config.CreateIssues != nil && config.AutoInjectedCreateIssue,
-		"steer":                       isSteeringIssueEnabled(data),
+		"steer":                       isSteeringIssueEnabled(data.SafeOutputs),
 		"continuation-route":          safeoutputs.RequestContinuationRoute(config),
 	}
 }
@@ -327,9 +327,9 @@ func (c *compilation) emitSystemPromptFeatures(env map[string]string, data *Work
 		env["GH_AW_SYSTEM_PROMPT_ISOLATION"] = systemPromptIsolation(data, useSamples)
 	}
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
-		env["GH_AW_WEBHOOK_TRIGGER"] = webhookTriggerExpression(data)
+		env["GH_AW_WEBHOOK_TRIGGER"] = webhookTriggerExpression(data.WorkflowID)
 	}
-	if isSteeringIssueEnabled(data) {
+	if isSteeringIssueEnabled(data.SafeOutputs) {
 		env["GH_AW_SYSTEM_PROMPT_STEERING_ISSUE"] = "${{ steps.create-steering-issue.outputs.issue_number }}"
 	}
 	for _, key := range []string{"item_type", "item_number", "comment_id", "issue_status"} {

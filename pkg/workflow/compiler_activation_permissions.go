@@ -37,7 +37,7 @@ func activationJobNeedsAppToken(ctx *activationJobBuildContext) bool {
 		ctx.hasStatusComment ||
 		ctx.shouldRemoveLabel ||
 		ctx.needsAppTokenForAccess ||
-		hasMaxDailyAICGuardrail(ctx.data)
+		ctx.data.DailyAICredits.GuardrailEnabled()
 }
 
 // interactionPermissionsOptions builds the reaction/status-comment options for the
@@ -99,7 +99,7 @@ func addActivationAppLabelAndGuardrailPermissions(appPerms *Permissions, ctx *ac
 	if ctx.needsAppTokenForAccess {
 		appPerms.Set(PermissionContents, PermissionRead)
 	}
-	if hasMaxDailyAICGuardrail(ctx.data) {
+	if ctx.data.DailyAICredits.GuardrailEnabled() {
 		appPerms.Set(PermissionActions, PermissionRead)
 	}
 }
@@ -116,10 +116,10 @@ func addActivationAppInferredPermissions(appPerms *Permissions, ctx *activationJ
 // Returns an error if any activation job step section contains write gh CLI commands that would require write permissions.
 func (c *compilation) buildActivationPermissions(ctx *activationJobBuildContext) (*Permissions, error) {
 	permsMap := c.buildActivationBasePermissions(ctx)
-	c.addCentralizedCommandActivationPermissions(permsMap, ctx)
-	c.addWorkflowCallActivationPermissions(permsMap, ctx)
-	c.addActivationLabelPermissions(permsMap, ctx)
-	if err := c.addActivationScriptPermissions(permsMap, ctx); err != nil {
+	addCentralizedCommandActivationPermissions(permsMap, ctx)
+	addWorkflowCallActivationPermissions(permsMap, ctx)
+	addActivationLabelPermissions(permsMap, ctx)
+	if err := addActivationScriptPermissions(permsMap, ctx); err != nil {
 		return nil, err
 	}
 	compilerActivationJobLog.Printf("Computed activation job permissions across %d scope(s)", len(permsMap))
@@ -132,19 +132,19 @@ func (c *compilation) buildActivationBasePermissions(ctx *activationJobBuildCont
 	}
 	// Preserve existing activation permissions outside broker mode. Broker previews
 	// use only the local picker and must not receive broker OIDC credentials.
-	if ctx.data.Experiments.EffectiveStorage() != experiments.StorageBroker || usesExperimentsBroker(ctx.data) || c.compileState.features.admission || usesTokenBrokerSafeOutputs(ctx.data) {
+	if ctx.data.Experiments.EffectiveStorage() != experiments.StorageBroker || usesExperimentsBroker(ctx.data.Experiments) || c.compileState.features.admission || usesTokenBrokerSafeOutputs(ctx.data) {
 		permsMap[PermissionIdToken] = PermissionWrite
 	}
 	if workQueueRequiresAssignment(ctx.data) {
 		permsMap[PermissionContents] = PermissionWrite
 	}
-	if isWorkQueueEnabled(ctx.data) || ctx.data.Triggers.ActivationChecks.StaleCheckEnabled() || hasMaxDailyAICGuardrail(ctx.data) {
+	if isWorkQueueEnabled(ctx.data) || ctx.data.Triggers.ActivationChecks.StaleCheckEnabled() || ctx.data.DailyAICredits.GuardrailEnabled() {
 		permsMap[PermissionActions] = PermissionRead
 	}
-	if isSteeringIssueEnabled(ctx.data) {
+	if isSteeringIssueEnabled(ctx.data.SafeOutputs) {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
-	if c.activationBlockedVersionIssueEnabled(ctx) {
+	if activationBlockedVersionIssueEnabled(c.settings.release, ctx) {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
 	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.Triggers.YAML))
@@ -165,9 +165,9 @@ func (c *compilation) buildActivationBasePermissions(ctx *activationJobBuildCont
 // on.report-blocked-version: false, which is a narrower toggle that only
 // affects this notification and does not disable check-for-updates or its
 // hard failure.
-func (c *compilation) activationBlockedVersionIssueEnabled(ctx *activationJobBuildContext) bool {
+func activationBlockedVersionIssueEnabled(release bool, ctx *activationJobBuildContext) bool {
 	checks := ctx.data.Triggers.ActivationChecks
-	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && c.settings.release && conclusionReportFailureAsIssueEnabled(ctx.data.SafeOutputs)
+	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && release && conclusionReportFailureAsIssueEnabled(ctx.data.SafeOutputs)
 }
 
 // activationBlockedVersionReportAsIssueValue returns the templatable
@@ -191,7 +191,7 @@ func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) 
 	return ctx.data.SafeOutputs.ReportFailureAsIssue.String()
 }
 
-func (c *compilation) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
+func addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
 	slash := ctx.data.Triggers.Commands.Slash
 	if slash.Centralized && ctx.data.NeedsTextOutput {
 		for _, event := range FilterCommentEvents(slash.Events) {
@@ -234,7 +234,7 @@ func (c *compilation) addCentralizedCommandActivationPermissions(permsMap map[Pe
 //
 // Because the caller event type is unknown at compile time, this path always uses the broad
 // fallback (addBroadActivationInteractionPermissions) instead of event-aware trigger parsing.
-func (c *compilation) addWorkflowCallActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
+func addWorkflowCallActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
 	if !hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		return
 	}
@@ -245,7 +245,7 @@ func (c *compilation) addWorkflowCallActivationPermissions(permsMap map[Permissi
 	addBroadActivationInteractionPermissions(permsMap, ctx.interactionPermissionsOptions(""))
 }
 
-func (c *compilation) addActivationLabelPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
+func addActivationLabelPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
 	if ctx.data.Triggers.ActivationFeedback.LockForAgent {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
@@ -259,7 +259,7 @@ func (c *compilation) addActivationLabelPermissions(permsMap map[PermissionScope
 	}
 }
 
-func (c *compilation) addActivationScriptPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) error {
+func addActivationScriptPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) error {
 	// Infer permissions required by gh CLI calls in jobs.activation step sections
 	// (pre-steps, steps, post-steps). This ensures that user-defined steps that call
 	// `gh pr diff`, `gh issue view`, etc. get the permissions they need without requiring

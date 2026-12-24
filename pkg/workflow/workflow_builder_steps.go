@@ -178,7 +178,7 @@ type resolvedAgentSteps struct {
 }
 
 func (c *resolver) resolveAgentSteps(ctx *workflowBuildContext) (*resolvedAgentSteps, error) {
-	jobs, err := c.mergeJobsFromImports(c.extractJobsFromFrontmatter(ctx.frontmatter.Frontmatter), ctx.engineSetup.importsResult)
+	jobs, err := c.mergeJobsFromImports(extractJobsFromFrontmatter(ctx.frontmatter.Frontmatter), ctx.engineSetup.importsResult)
 	if err != nil {
 		return nil, err
 	}

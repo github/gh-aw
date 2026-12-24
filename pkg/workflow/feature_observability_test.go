@@ -314,11 +314,11 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 		}},
 	}})
 
-	resolved := resolvedObservability(data)
+	resolved := data.Observability
 	assert.False(t, resolved.IsResolved())
 	assert.Empty(t, resolved.Endpoints)
-	assert.False(t, resolvedObservability(data).HasGitHubOIDCAuth())
-	assert.False(t, requiresOTLPUserIDTokenPermission(data))
+	assert.False(t, data.Observability.HasGitHubOIDCAuth())
+	assert.False(t, requiresOTLPUserIDTokenPermission(data.Observability))
 	assert.Nil(t, resolved.ResourceAttributes)
 	assert.Empty(t, compiler.standaloneSteps().generateOTLPOIDCMintStep(data))
 

@@ -278,5 +278,5 @@ func TestSteeringIssueDisabledWhenStaged(t *testing.T) {
 	data := steeringTestData()
 	data.SafeOutputs.Staged = &staged
 
-	assert.False(t, isSteeringIssueEnabled(data))
+	assert.False(t, isSteeringIssueEnabled(data.SafeOutputs))
 }

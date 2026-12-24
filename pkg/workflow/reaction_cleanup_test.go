@@ -40,7 +40,7 @@ func TestReactionCleanupConfiguration(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tc.enabled, reactionCleanupEnabled(data))
+			assert.Equal(t, tc.enabled, reactionCleanupEnabled(data.Triggers))
 			yaml, _, _, err := c.generateYAML(data, file)
 			require.NoError(t, err)
 			assert.Equal(t, tc.enabled, strings.Contains(yaml, "Remove trigger reaction on completion"))

@@ -295,7 +295,7 @@ func experimentArtifactUploadName(prefix, sanitizedID string) string {
 // An empty sanitizedID falls back to the base name for defensive compatibility; in practice
 // the compiler always sets a non-empty WorkflowID before this function is called.
 func experimentArtifactDownloadName(data *WorkflowData) string {
-	return experimentArtifactUploadName(artifactPrefixExprForDownstreamJob(data), SanitizeWorkflowIDForCacheKey(data.WorkflowID))
+	return experimentArtifactUploadName(artifactPrefixExprForDownstreamJob(data.Triggers.YAML), SanitizeWorkflowIDForCacheKey(data.WorkflowID))
 }
 
 // usageExperimentArtifactName returns the experiment artifact name the conclusion job downloads

@@ -138,14 +138,14 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 				if tc.reusable {
 					artifact = experimentArtifactDownloadName(data)
 					assert.Contains(t, artifact, "needs.activation.outputs")
-					activationInvocation = artifactPrefixExprForActivationJob(data)
-					reportInvocation = artifactPrefixExprForDownstreamJob(data)
+					activationInvocation = artifactPrefixExprForActivationJob(data.Triggers.YAML)
+					reportInvocation = artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 					assert.Less(t, strings.Index(generated, "id: artifact-prefix"), strings.Index(generated, "id: pick-experiment"))
 				}
 				assert.Equal(t, activationInvocation, pickEnv["GH_AW_EXPERIMENT_INVOCATION_ID"])
 				assert.True(t, containsEnvValue(reportSection, "GH_AW_EXPERIMENT_INVOCATION_ID", reportInvocation))
 				assert.Contains(t, reportSection, "name: "+artifact)
-				assert.Contains(t, reportSection, "name: "+artifactPrefixExprForDownstreamJob(data)+"usage")
+				assert.Contains(t, reportSection, "name: "+artifactPrefixExprForDownstreamJob(data.Triggers.YAML)+"usage")
 				assert.Equal(t, 2, strings.Count(extractJobSection(generated, "conclusion"), "/tmp/gh-aw/usage/activity/experiment-results.json"))
 			} else {
 				assert.Contains(t, pickScript, "pick_experiment.cjs")
@@ -198,7 +198,7 @@ func TestExperimentsBrokerURLAndImports(t *testing.T) {
 			require.NoError(t, err)
 			generated, err := compiler.CompileToYAML(data, file)
 			require.NoError(t, err)
-			require.Equal(t, tc.broker, usesExperimentsBroker(data))
+			require.Equal(t, tc.broker, usesExperimentsBroker(data.Experiments))
 			if tc.broker {
 				for _, job := range []string{"activation", "report_experiments"} {
 					assert.Contains(t, extractJobSection(generated, job), `GH_AW_BROKER_EXPERIMENTS_URL: "`+tc.want+`"`)
@@ -261,7 +261,7 @@ func TestExperimentsBrokerNestedImportPrecedence(t *testing.T) {
 			require.NoError(t, err)
 			generated, err := compiler.CompileToYAML(data, file)
 			require.NoError(t, err)
-			require.Equal(t, tc.broker, usesExperimentsBroker(data))
+			require.Equal(t, tc.broker, usesExperimentsBroker(data.Experiments))
 			assert.NotContains(t, generated, "https://nested.example/assign")
 			if tc.broker {
 				assert.Contains(t, generated, "https://parent.example/assign")

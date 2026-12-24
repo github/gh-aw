@@ -128,7 +128,7 @@ func TestOptionalGeneratedJobAnnotations(t *testing.T) {
 	} {
 		require.NoError(t, jobs.AddJob(job))
 	}
-	jobs.annotateGeneratedJobs(&WorkflowData{})
+	jobs.annotateGeneratedJobs(TriggerSummary{})
 
 	require.Equal(t, "evals", jobs.jobs["evals"].DisplayName)
 	require.Equal(t, "update_cache_memory", jobs.jobs["update_cache_memory"].DisplayName)

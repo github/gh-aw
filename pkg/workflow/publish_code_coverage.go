@@ -47,7 +47,7 @@ func generateSafeOutputsCodeCoverageStagingUpload(data *WorkflowData, pinAction 
 	publishCodeCoverageLog.Print("Generating safe-outputs upload-code-coverage staging upload step")
 
 	// In workflow_call context, apply the per-invocation prefix to avoid artifact name clashes.
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
 	step := stagingUpload(pinAction("actions/upload-artifact"), prefix+SafeOutputsUploadCodeCoverageStagingArtifactName, codeCoverageStagingDirExpr, "always() && "+secretRedactionSuccessCondition(data))
 	step.Name = "Upload upload-code-coverage staging"
@@ -119,7 +119,7 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	// Artifact prefix for workflow_call context: this job depends directly on the agent job,
 	// so it must use the agent-job-relative prefix expression (mirrors upload_assets).
-	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
 
 	var steps jobsteps.List
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil

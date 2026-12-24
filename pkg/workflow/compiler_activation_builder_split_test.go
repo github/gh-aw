@@ -27,12 +27,12 @@ func TestBuildDailyAICActivationJobEnv(t *testing.T) {
 	data := &WorkflowData{
 		DailyAICredits: dailyaicredits.Resolved{Limit: "25"},
 	}
-	env := buildDailyAICActivationJobEnv(data)
+	env := buildDailyAICActivationJobEnv(data.DailyAICredits)
 	require.NotNil(t, env)
 	assert.Equal(t, `"25"`, env[maxDailyAICreditsEnvVar])
 
 	data.DailyAICredits.Limit = "${{ vars.MAX_DAILY_AICREDITS }}"
-	env = buildDailyAICActivationJobEnv(data)
+	env = buildDailyAICActivationJobEnv(data.DailyAICredits)
 	require.NotNil(t, env)
 	assert.Equal(t, "${{ vars.MAX_DAILY_AICREDITS }}", env[maxDailyAICreditsEnvVar])
 }

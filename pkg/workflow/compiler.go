@@ -281,7 +281,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 		useSamples:  c.settings.effectiveUseSamples(workflowData),
 	}
 	promptCheck.validatePromptTools(engines, workflowData, markdownPath)
-	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
+	if err := validateActivationChecksForCompile(c.settings.workflowStrict(workflowData), workflowData.Triggers.ActivationChecks, markdownPath); err != nil {
 		return err
 	}
 	if _, err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {

@@ -281,7 +281,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// Add repo-memory artifact upload to save state for push job
 	stores := data.EffectiveTools().Memory
 	uploads := memoryUploads{
-		prefix: artifactPrefixExprForDownstreamJob(data), redaction: secretRedactionSuccessCondition(data), pin: c.getActionPin,
+		prefix: artifactPrefixExprForDownstreamJob(data.Triggers.YAML), redaction: secretRedactionSuccessCondition(data), pin: c.getActionPin,
 		add: func(step actions.Step) { result.addGenerated(yaml, []actions.Step{step}) },
 		recovery: func(id, target, dir string) {
 			generateRecoveryEnvelopeValidationStep(yaml, id, target, data, c.getActionPin, dir)
@@ -360,7 +360,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Generate single unified artifact upload with all collected paths.
 	// In workflow_call context, apply the per-invocation prefix to avoid name clashes.
-	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	compilerYamlLog.Printf("Emitting unified agent artifact upload with %d path(s)", len(artifactPaths))
 	behaviorEngine, protectedSessionCapture := engine.(*BehaviorDefinedEngine)
 	protectedSessionCapture = protectedSessionCapture && behaviorEngine.protectedSessionCaptureEnabled()

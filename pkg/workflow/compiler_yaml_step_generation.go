@@ -174,7 +174,7 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 	source := c.setupSource(data)
 	setup := setupStep{
 		ref: source.ref, destination: SetupActionDestination, env: engines.setupJobEnv(data, c.settings.split),
-		jobName: request.jobName, telemetry: resolvedObservability(data),
+		jobName: request.jobName, telemetry: data.Observability,
 		enableArtifactClient: request.enableArtifactClient, artifactClientCondition: request.artifactClientCondition,
 	}
 	if request.suppressTelemetry {

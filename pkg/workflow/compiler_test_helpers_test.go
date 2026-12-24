@@ -155,7 +155,7 @@ func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef strin
 	setup := c.prepareSetup(setupStep{
 		ref: setupActionRef, destination: destination, env: c.engines.setupJobEnv(data, c.settings.split),
 		enableArtifactClient: enableArtifactClient, traceID: traceID, parentSpanID: parentSpanID,
-		telemetry: resolvedObservability(data),
+		telemetry: data.Observability,
 	}, nil)
 	return strings.SplitAfter(strings.Join(setup.fragments(), ""), "\n")
 }
@@ -268,7 +268,7 @@ func (c *compilation) lintCompiledWorkflow(data *WorkflowData, content, sourcePa
 
 // Standalone header fixtures bypass document preparation.
 func (c *compilation) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
-	return c.headerInputs(data).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
+	return c.settings.headerInputs(c.engines, c.settings.workflowStrict(data), c.settings.effectiveUseSamples(data)).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
 }
 
 func (c *compilation) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
@@ -426,7 +426,7 @@ func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowD
 	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
 }
 func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
-	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", resolvedObservability(data))
+	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", data.Observability)
 	return standaloneCheckoutMints(steps)
 }
 func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Builder, data *WorkflowData, job string) {
@@ -434,7 +434,7 @@ func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Bu
 }
 
 func testMemoryUploads(b *strings.Builder, data *WorkflowData, pin func(string) string) memoryUploads {
-	return memoryUploads{prefix: artifactPrefixExprForDownstreamJob(data), redaction: secretRedactionSuccessCondition(data), pin: pin,
+	return memoryUploads{prefix: artifactPrefixExprForDownstreamJob(data.Triggers.YAML), redaction: secretRedactionSuccessCondition(data), pin: pin,
 		add:      func(step actions.Step) { b.WriteString(renderedSharedStep(step)) },
 		recovery: func(id, target, dir string) { generateRecoveryEnvelopeValidationStep(b, id, target, data, pin, dir) }}
 }

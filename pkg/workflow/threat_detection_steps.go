@@ -127,7 +127,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 	scriptRef := c.getCachedActionPin("actions/github-script")
 	uploadRef := c.getActionPin("actions/upload-artifact")
-	artifact := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
+	artifact := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML) + constants.DetectionArtifactName.String()
 	var publication []actions.Step
 	if !engineEnabled {
 		// Custom-only scanners must not publish raw logs.

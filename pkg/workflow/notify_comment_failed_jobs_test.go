@@ -165,8 +165,8 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 			},
 		},
 	}
-	needs, _ := compiler.buildMainJobDependencies(data, true)
-	agent := &Job{Name: "agent", Needs: needs, If: compiler.buildMainJobCondition(data, true)}
+	needs, _ := buildMainJobDependencies(data, true)
+	agent := &Job{Name: "agent", Needs: needs, If: buildMainJobCondition(data, true)}
 	require.NoError(t, compiler.jobManager.AddJob(agent))
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "activation"}))
 	conclusion, err := compiler.buildConclusionJob(data, "agent", nil)

@@ -34,9 +34,9 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
 	var steps []string
-	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
-	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
-	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)
+	jobCondition := buildMainJobCondition(data, activation.hasActivation)
+	depends, engineEnvContent := buildMainJobDependencies(data, activation.hasActivation)
+	warnBuiltinJobEnvReferences(c.settings.report.Warning, depends, engineEnvContent)
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
@@ -60,7 +60,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	outputs := c.buildMainJobOutputs(in.engineBinding, data)
-	env := c.buildMainJobEnv(data)
+	env := buildMainJobEnv(c.engines, getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)), data)
 	agentConcurrency := GenerateJobConcurrencyConfig(data)
 	permissions, err := c.buildMainJobPermissions(data, setup.requirements.actionsCheckout)
 	if err != nil {
@@ -112,7 +112,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		steps:                 list,
 		setup:                 setup.requirements,
 		storage:               result.storage,
-		hasSecretMaskingSteps: hasSecretMaskingSteps(data),
+		hasSecretMaskingSteps: len(data.SecretMasking.Steps) > 0,
 
 		Needs:                    depends,
 		Outputs:                  outputs,

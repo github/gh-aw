@@ -56,7 +56,7 @@ func validateDryRunEffects(dryRun bool, data *WorkflowData) error {
 
 func dryRunResolvedOutputEffects(data *WorkflowData) []string {
 	var unsupported []string
-	if hasSecretMaskingSteps(data) {
+	if len(data.SecretMasking.Steps) > 0 {
 		unsupported = append(unsupported, "secret-masking.steps")
 	}
 	if outputs := data.SafeOutputs; outputs != nil {

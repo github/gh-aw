@@ -149,7 +149,7 @@ func TestObservabilityGitHubAppCredentials(t *testing.T) {
 			},
 		},
 	})
-	got := resolvedObservability(data).GitHubAppCredentials()
+	got := data.Observability.GitHubAppCredentials()
 	require.NotNil(t, got)
 	assert.Equal(t, "${{ vars.APP_ID }}", got.AppID)
 	assert.Equal(t, "${{ secrets.APP_PRIVATE_KEY }}", got.PrivateKey)
@@ -1177,7 +1177,7 @@ func TestValidateOTLPResourceAttributes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateOTLPResourceAttributes(tt.workflowData)
+			err := validateOTLPResourceAttributes(tt.workflowData.Observability)
 			if tt.errorContains == "" {
 				require.NoError(t, err)
 				return

@@ -109,7 +109,7 @@ func splitStepSections(data *WorkflowData) []string {
 			}
 		}
 	}
-	if hasSecretMaskingSteps(data) {
+	if len(data.SecretMasking.Steps) > 0 {
 		paths = append(paths, "secret-masking.steps")
 	}
 	if outputs := data.SafeOutputs; outputs != nil {

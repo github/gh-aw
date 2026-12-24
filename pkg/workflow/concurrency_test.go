@@ -1534,7 +1534,7 @@ func TestHasSpecialTriggers(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			wd := &WorkflowData{Triggers: TriggerSummary{YAML: tt.on}}
-			result := hasSpecialTriggers(wd)
+			result := hasSpecialTriggers(wd.Triggers)
 			if result != tt.expected {
 				t.Errorf("hasSpecialTriggers() for %q = %v, want %v: %s", tt.name, result, tt.expected, tt.desc)
 			}

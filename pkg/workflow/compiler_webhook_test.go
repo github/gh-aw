@@ -78,7 +78,7 @@ func TestCompileWebhookTriggers(t *testing.T) {
 	assert.Contains(t, extractJobSection(output, "gateway_provenance"), "check_gateway_provenance.cjs")
 	activation := extractJobSection(output, "activation")
 	assert.Contains(t, activation, "Validate webhook relay")
-	assert.Contains(t, activation, "if: "+conditions.StripExpressionWrapper(webhookTriggerExpression(data)))
+	assert.Contains(t, activation, "if: "+conditions.StripExpressionWrapper(webhookTriggerExpression(data.WorkflowID)))
 	assert.Contains(t, activation, "GH_AW_WEBHOOK_SUBSCRIPTIONS:")
 	assert.NotContains(t, activation, "GH_AW_WEBHOOK_ACTOR")
 	assert.NotContains(t, output, "trusted_actors")

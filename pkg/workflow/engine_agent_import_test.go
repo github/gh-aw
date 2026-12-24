@@ -574,7 +574,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added when agent file is specified")
 		}
@@ -590,7 +590,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added when agent file is specified, even without contents permission")
 		}
@@ -608,7 +608,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added (always needed unless already in custom steps)")
 		}
@@ -624,7 +624,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Steps:     testSteps(t, "steps:\n  - uses: actions/checkout@v4\n"),
 		}
 
-		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
+		shouldCheckout := shouldAddCheckoutStep(workflowData)
 		if shouldCheckout {
 			t.Error("Expected checkout NOT to be added when custom steps already contain checkout, even with agent file")
 		}
