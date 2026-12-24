@@ -80,6 +80,15 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	if err != nil {
 		return err
 	}
+	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
+		pins := c.enginePins()
+		_, _, err := imported.durableInputs(pins.settings(data), pins)
+		return err
+	}
+	if _, builtin := engine.(actionPinDurableEngine); builtin {
+		return validateSessionDurable(engine.GetID(), data)
+	}
+	// Registered engines own their validation through the public plan hook.
 	_, err = validatedDurablePlan(engine, data, c.enginePins())
 	return err
 }

@@ -50,7 +50,7 @@ func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
 
 func configureGeminiDetection(opts *detectorSettings, data *WorkflowData) {
 	opts.BashCommand = "threat_detection_result"
-	run := agentrun.NewDetection(data, *opts)
+	run := agentrun.DetectionSettings(data, *opts)
 	opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
 	// Preserve the upstream API target while forcing the CLI through AWF.
 	opts.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, run)

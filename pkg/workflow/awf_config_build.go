@@ -483,7 +483,9 @@ func resolveAWFContainerImages(workflowData *EngineRun, firewallConfig *Firewall
 	if len(containerImages) > 0 {
 		return "", containerImages
 	}
-	return buildAWFImageTagWithDigestsWithCache(getAWFImageTag(firewallConfig), workflowData, cache), nil
+	// The manifest decision above already accounts for this step's sidecar.
+	// Rechecking agent routing here would omit enclave digests on unrouted steps.
+	return awfImageTagWithRoles(getAWFImageTag(firewallConfig), workflowData, dockerEnclaveImageRoles(workflowData), cache), nil
 }
 
 // marshalAWFConfigJSON serializes an AWF config as compact JSON and, when the

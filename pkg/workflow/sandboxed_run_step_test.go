@@ -52,6 +52,47 @@ func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, s
 	return config, command
 }
 
+func TestSandboxedRunStepBuildSettings(t *testing.T) {
+	source := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+	c := NewCompiler()
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, source, nil), "steps", []any{
+		map[string]any{"run": "echo hi", "network": map[string]any{}},
+	})
+	require.NoError(t, err)
+	source.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
+	source.Network.Firewall = &FirewallConfig{Enabled: true, Version: "v0.29.25"}
+	settings := actionPinServices{validateAWF: true}.settings(source)
+	bound, err := bindSandboxedSteps(section, settings, nil)
+	require.NoError(t, err)
+	config, _ := decodeSandboxedRunStep(t, bound[0])
+	require.Contains(t, config.Schema, "/v0.29.25/")
+	require.Empty(t, config.Container.Images)
+	require.NotEmpty(t, config.Container.ImageTag)
+
+	// Simulate invalid compiler output, not an invalid author setting.
+	section[0]["sandbox"].(pendingSandbox).config.LogLevel = "invalid"
+	_, err = bindSandboxedSteps(section, settings, nil)
+	require.ErrorContains(t, err, "invalid generated AWF config")
+	_, err = bindSandboxedSteps(section, workflowEngineSettings(source), nil)
+	require.NoError(t, err)
+}
+
+func TestSandboxedRunStepKeepsEnclaveDigestsWithDefaultRouting(t *testing.T) {
+	data := enclaveWorkflowData(true, false, 30, 30)
+	data.Engine = &EngineConfig{ID: "copilot"}
+	c := NewCompiler()
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, data, nil), "steps", []any{
+		map[string]any{"run": "echo hi", "network": map[string]any{}},
+	})
+	require.NoError(t, err)
+	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
+	bound, err := bindSandboxedSteps(section, workflowEngineSettings(data), nil)
+	require.NoError(t, err)
+	config, _ := decodeSandboxedRunStep(t, bound[0])
+	require.Contains(t, config.Container.ImageTag, "enclave-script=")
+	require.Contains(t, config.Container.ImageTag, "enclave-mcp-server=")
+}
+
 func TestSandboxedRunStepShell(t *testing.T) {
 	shell := sandboxedRunStepShell()
 	withoutPlaceholder := strings.ReplaceAll(shell, "{0}", "")

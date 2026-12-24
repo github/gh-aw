@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
@@ -18,9 +19,8 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestDetectionExecutionDecisionCoverage(t *testing.T) {
@@ -80,7 +80,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			require.Contains(t, main.EngineVisibleTools(), "private")
 			require.Equal(t, data.Tools.LSP, main.Tools().LSP)
 			require.NotContains(t, main.EngineVisibleTools(), "lsp")
-			run := c.newDetectionEngineRun(data, engine, c.pinServices())
+			run := c.newDetectionEngineRun(data, engine, c.pinServices()).execution
 			assert.Equal(t, runPhaseDetection, run.Phase())
 			assert.Equal(t, "detector-model", run.Model())
 			assert.Equal(t, "0", run.EngineConfig().HarnessMaxRetries)

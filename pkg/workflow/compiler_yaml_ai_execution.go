@@ -75,6 +75,8 @@ func emitEngineExecutionSteps(result *agentResult, pins actionPinServices, yaml 
 	} else {
 		pins.installedVersion = agent.installedVersion
 		pins.inlineRouting = agent.inlineRouting
+		// The firewall setup between MCP preparation and execution finalizes the
+		// allowed domains, including custom provider hosts.
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {

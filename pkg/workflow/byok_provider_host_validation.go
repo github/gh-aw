@@ -27,10 +27,10 @@ func (c *compilation) validateBYOKProviderHostAllowlist(engines engineBinding, w
 	}
 	if target == "" && IsDetectionJobEnabled(workflowData.SafeOutputs) && !workflowData.SafeOutputs.ThreatDetection.EngineDisabled &&
 		engines.getThreatDetectionEngineID(workflowData) == "copilot" {
-		detector := newDetectionBase(workflowData, "copilot", c.detectorSetupPins())
+		firewall := getFirewallConfig(workflowData)
 		detectionConfig := resolveExternalDetectorEngineConfig(workflowData, "copilot", "")
 		env := mergeThreatDetectionEngineEnv(workflowData, "copilot", detectionConfig.Env)
-		if runFirewallEnabled(detector) && strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
+		if (firewall == nil || firewall.Enabled) && strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
 			target = "threat detection"
 		}
 	}

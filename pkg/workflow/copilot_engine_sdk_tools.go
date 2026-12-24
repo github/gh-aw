@@ -92,7 +92,7 @@ func validateCopilotSDKEngineArgs(workflowData *WorkflowData) error {
 		}
 	}
 	if workflowData.Engine.Driver == "" {
-		run := NewMainEngineRun(workflowData)
+		run := workflowEngineSettings(workflowData)
 		args, toolArgs := NewCopilotEngine().buildCopilotArgs(run)
 		for i, arg := range args {
 			if strings.Contains(arg, "${{") {
