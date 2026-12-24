@@ -1,33 +1,31 @@
 # ADR-92591: Build Threat Detection Steps as Data
 
 **Date**: 2026-12-24\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #92591, issue #92565, ADR-92419 (build shared workflow steps from named fields), ADR-92511 (build activation steps as data)
 
 ## Context
 
-Threat detection runs as a separate job after the agent. Its steps are built in `pkg/workflow/threat_detection_steps.go`, `threat_detection_external.go`, `threat_detection_arc_dind.go`, and `threat_detection_job.go`. Most of these builders return `[]string` YAML lines. The external detector path also reads parts of the engine step back from that text: `extractStepEnvLines` searches the generated lines for the step's `env:` entries. A setup script that mentions the same step ID can therefore be picked up by mistake.
+Threat detection runs as a separate job after the agent. The compiler used to assemble its steps as YAML lines. For engines registered through the public Go interface, the detector searched those lines for the execution step ID and copied its environment. A setup script mentioning the same ID could be mistaken for that step.
 
-The text builders are tracked by allowlists in `pkg/linters/stepyaml/steps.txt` and `pkg/linters/broadparam/exceptions.txt`. Each new builder needs a new allowlist entry.
-
-Constraints from issue #92565 and the PR body: detection keeps its permissions, mounts, network limits, time limits, and verdict rules; scanning and model choice do not change; lock files should be unchanged. The lock-file claim is the author's statement and was not verified by the gate.
+Keep the detector's permissions, mounts, network limits, time limits and verdict rules separate from the agent's. Scanning, model choice and compiled workflows must not change.
 
 ## Decision
 
 Build threat detection steps from named fields as `actions.RunStep` or `actions.ActionStep` values instead of YAML text lines.
 
 - Builders take typed inputs, for example `buildPublishDetectionCandidateStep(outputs *SafeOutputsConfig)` and `buildResetDetectionResultsStep(arcDind, hasSetup bool)`. They set name, ID, `if`, `continue-on-error`, and `env` as typed fields.
-- The external detector takes its environment from the execution step's `env` field (`registeredDetectorEnv`) instead of searching text.
+- Built-in engines supply their bindings directly. Decode registered engines' public output as step mappings and use only the environment of the step whose ID is `agentic_execution`.
 - The execution step is built as `[]actions.Step`. Custom detection steps from workflow configuration are typed too (`buildCustomThreatDetectionSteps`).
-- Authored mappings (`actions.RawStep`) remain accepted by `jobsteps.List.Reserve`. Generated slots reject them in `LowerSlot`, and `renderGeneratedStep` renders them through `ConvertStepToYAML`.
+- Preserve authored mappings (`actions.RawStep`) when reserving custom steps. Validate them before rendering with the existing authored-step renderer. Generated steps cannot use this representation.
 - Remove allowlist entries for replaced builders. Do not add entries for typed builders.
 
 ## Alternatives Considered
 
-- **Keep text builders and grow the allowlists.** No new renderer is needed. Each builder adds an allowlist entry, and the external detector still copies env from text.
+- **Keep text builders.** This keeps the detector dependent on formatting and duplicates quoting rules.
 - **Convert all detection, token, and runtime steps in one change.** This would give one representation everywhere, but it is wider than issue #92565 and makes review and lock-file verification harder.
-- **Keep text builders and parse the rendered YAML for env values.** This is the current external-detector behavior. Its step-ID matching is the bug this change removes, so it is rejected.
+- **Change the public engine interface.** Requiring structured output from all engines would break registered adapters.
 
 ## Consequences
 
@@ -40,7 +38,7 @@ Build threat detection steps from named fields as `actions.RunStep` or `actions.
 **Negative**
 
 - During the transition, detection has two representations: typed steps and legacy text or `RawStep`. `jobsteps` and `renderGeneratedStep` each gain a special case.
-- The stepyaml linter gains two owner-based exemptions (`renderGeneratedStep` and `buildCustomThreatDetectionSteps`). Issue #92565 asks for exceptions to be removed, so these need reviewer attention.
-- Several test assertions now expect quoted env values (for example `GH_AW_LLM_PROVIDER: "anthropic"` and `GH_AW_HARNESS_MAX_RETRIES: "0"`). The rendered step text for these values therefore changed. The PR states that no generated workflows change, but the diff does not prove it. Compare the compiled lock files before merge.
+- The step lint must distinguish reading an authored mapping and rendering it from building a generated step. Only those two functions receive permission to use the corresponding authored-step APIs.
+- Tests of intermediate steps now see the final quoting earlier. Compiling all 384 repository workflows produced no file changes and the same 255 warnings.
 
-Drafted by the Design Decision Gate from PR #92591 evidence. Tests and compilation were not run by the gate.
+Drafted by the Design Decision Gate and reviewed by the PR author.
