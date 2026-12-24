@@ -130,6 +130,12 @@ func (c *Compiler) resolveWorkflow(resolver *resolver, content *string) (*Workfl
 	if err := resolver.validateAuthoredEngine(ctx, run, source.Runtimes.RunInstallScripts); err != nil {
 		return nil, err
 	}
+	if source.Engine != nil && len(source.Engine.FallbackModels) > 0 {
+		pins := resolver.pinServicesFor(ctx.engineSetup.engines)
+		if err := validateEngineFallbackModelsWithPins(pins.settings(source), pins); err != nil {
+			return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
+		}
+	}
 	if source.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
 		return nil, formatCompilerError(ctx.cleanPath, "error",
 			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
@@ -475,9 +481,6 @@ func (c *resolver) validateAuthoredEngine(ctx *workflowBuildContext, run *Engine
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	if err := c.validateEngineVersion(run); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
-	}
-	if err := validateEngineFallbackModelsWithPins(run, c.pinServicesFor(ctx.engineSetup.engines)); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	if err := validatePiSubagents(run); err != nil {
