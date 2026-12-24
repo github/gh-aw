@@ -173,7 +173,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 			if tt.data != nil {
 				customSteps = tt.data.Steps
 			}
-			got := hasDIFCProxyNeeded(tt.data, customSteps)
+			got := hasDIFCProxyNeeded(tt.data.EffectiveTools().GitHub, customSteps)
 			assert.Equal(t, tt.expected, got, "hasDIFCProxyNeeded: %s", tt.desc)
 		})
 	}
@@ -416,7 +416,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
-		yaml.WriteString(renderedSharedSteps(startDIFCProxySteps(c.pinServices(), data, data.Steps)))
+		yaml.WriteString(renderedSharedSteps(startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), data.Steps)))
 		assert.Empty(t, yaml.String(), "should not generate proxy step without guard policy")
 	})
 
@@ -428,7 +428,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			}),
 			Sandbox: SandboxConfig{},
 		}
-		yaml.WriteString(renderedSharedSteps(startDIFCProxySteps(c.pinServices(), data, data.Steps)))
+		yaml.WriteString(renderedSharedSteps(startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), data.Steps)))
 		assert.Empty(t, yaml.String(), "should not generate proxy step without pre-agent GH_TOKEN steps")
 	})
 
@@ -444,7 +444,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Sandbox: SandboxConfig{},
 		}
 		ensureDefaultMCPGatewayConfig(data)
-		steps := startDIFCProxySteps(c.pinServices(), data, data.Steps)
+		steps := startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), data.Steps)
 		require.Len(t, steps, 1)
 		step := steps[0].(actions.RunStep)
 		yaml.WriteString(renderedSharedStep(step))
@@ -475,7 +475,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			}),
 			Sandbox: SandboxConfig{},
 		}
-		if hasDIFCProxyNeeded(data, data.Steps) {
+		if hasDIFCProxyNeeded(data.EffectiveTools().GitHub, data.Steps) {
 			yaml.WriteString(renderedSharedStep(stopProxyStep("DIFC")))
 		}
 		assert.Empty(t, yaml.String(), "should not generate stop step when proxy not needed")
@@ -490,7 +490,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
-		if hasDIFCProxyNeeded(data, data.Steps) {
+		if hasDIFCProxyNeeded(data.EffectiveTools().GitHub, data.Steps) {
 			yaml.WriteString(renderedSharedStep(stopProxyStep("DIFC")))
 		}
 
@@ -509,7 +509,7 @@ func TestDIFCProxyLogPaths(t *testing.T) {
 				"github": map[string]any{"toolsets": []string{"default"}},
 			}),
 		}
-		paths := difcProxyLogPaths(data)
+		paths := difcProxyLogPaths(data.EffectiveTools().GitHub)
 		assert.Empty(t, paths, "should return no log paths when proxy not needed")
 	})
 
@@ -520,7 +520,7 @@ func TestDIFCProxyLogPaths(t *testing.T) {
 			}),
 			Steps: testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 		}
-		paths := difcProxyLogPaths(data)
+		paths := difcProxyLogPaths(data.EffectiveTools().GitHub)
 		require.Len(t, paths, 2, "should return include path and exclusion path")
 		assert.Contains(t, paths[0], "proxy-logs", "first path should include proxy-logs directory")
 		assert.Contains(t, paths[1], "proxy-tls", "second path should exclude proxy-tls directory")
@@ -783,7 +783,7 @@ func TestHasDIFCGuardsConfigured(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := hasDIFCGuardsConfigured(tt.data)
+			got := hasDIFCGuardsConfigured(tt.data.EffectiveTools().GitHub)
 			assert.Equal(t, tt.expected, got, "hasDIFCGuardsConfigured: %s", tt.name)
 		})
 	}

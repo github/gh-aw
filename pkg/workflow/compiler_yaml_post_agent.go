@@ -65,7 +65,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	paths = append(paths, constants.TmpMcpLogsDir)
 
 	// Collect DIFC proxy logs (proxy-tls certs + container stderr) when proxy was injected
-	paths = append(paths, difcProxyLogPaths(data)...)
+	paths = append(paths, difcProxyLogPaths(data.EffectiveTools().GitHub)...)
 
 	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, c.getCachedActionPin)
 	paths = append(paths, scripts.artifactPaths...)

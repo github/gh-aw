@@ -67,7 +67,7 @@ func lazySystemPromptSupported(data *WorkflowData, useSamples ...bool) bool {
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0 ||
 		effectiveSamplesFlag(data, useSamples...) || data.Enclaves.Enabled() ||
 		!workflowFirewallEnabled(data) || data.Runner.IsArcDind() ||
-		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
+		resolveSandboxRuntimeProfile(data.Sandbox.Agent).Runtime != AgentRuntimeDocker ||
 		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.EffectiveTools().BashDisabled {
 		return false
 	}
@@ -108,7 +108,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data):
 		return "requires XPIA prompt protection"
 	case data.Enclaves.Enabled() || !workflowFirewallEnabled(data) || data.Runner.IsArcDind() ||
-		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker || !systemPromptSandboxSupported(data):
+		resolveSandboxRuntimeProfile(data.Sandbox.Agent).Runtime != AgentRuntimeDocker || !systemPromptSandboxSupported(data):
 		return "requires the standard AWF Docker sandbox without custom mounts, MCP scripts, or sandbox overrides"
 	}
 	return ""

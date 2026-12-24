@@ -74,12 +74,7 @@ var difcProxyLog = logger.New("workflow:difc_proxy")
 // (min-integrity is set) AND the DIFC proxy has not been explicitly disabled via
 // tools.github.integrity-proxy: false.
 // This is the base condition for DIFC proxy injection.
-func hasDIFCGuardsConfigured(data *WorkflowData) bool {
-	run := workflowEngineSettings(data)
-	if run == nil {
-		return false
-	}
-	github := run.EffectiveTools().GitHub
+func hasDIFCGuardsConfigured(github *GitHubToolConfig) bool {
 	if github != nil && github.IntegrityProxy != nil && !*github.IntegrityProxy {
 		difcProxyLog.Print("integrity-proxy disabled via tools.github.integrity-proxy: false, skipping DIFC proxy injection")
 		return false
@@ -94,8 +89,8 @@ func hasDIFCGuardsConfigured(data *WorkflowData) bool {
 //  2. There are pre-agent steps that may call the gh CLI (identified by GH_TOKEN use
 //     in custom steps, or by the presence of repo-memory configuration whose clone
 //     steps always set GH_TOKEN).
-func hasDIFCProxyNeeded(data *WorkflowData, customSteps stepList) bool {
-	if !hasDIFCGuardsConfigured(data) {
+func hasDIFCProxyNeeded(github *GitHubToolConfig, customSteps stepList) bool {
+	if !hasDIFCGuardsConfigured(github) {
 		difcProxyLog.Print("No explicit guard policies configured, skipping DIFC proxy injection")
 		return false
 	}
@@ -218,11 +213,11 @@ func startProxyStep(pins actionPinServices, run *EngineRun, kind string, appToke
 	return step
 }
 
-func startDIFCProxySteps(pins actionPinServices, data *WorkflowData, customSteps stepList) []actions.Step {
-	if !hasDIFCProxyNeeded(data, customSteps) {
+func startDIFCProxySteps(pins actionPinServices, data *EngineRun, customSteps stepList) []actions.Step {
+	if !hasDIFCProxyNeeded(data.EffectiveTools().GitHub, customSteps) {
 		return nil
 	}
-	step := startProxyStep(pins, pins.settings(data), "DIFC", false)
+	step := startProxyStep(pins, data, "DIFC", false)
 	if step.Run == "" {
 		return nil
 	}
@@ -385,10 +380,10 @@ func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *EngineRun, g
 
 // difcProxyLogPaths returns the artifact paths for DIFC proxy logs.
 // Returns an empty slice when no DIFC proxy is needed or configured.
-func difcProxyLogPaths(data *WorkflowData) []string {
+func difcProxyLogPaths(github *GitHubToolConfig) []string {
 	// Return proxy-logs path if proxy is needed in either the main job or the indexing job.
 	// hasDIFCGuardsConfigured covers the indexing job case (guard policies alone are sufficient).
-	if !hasDIFCGuardsConfigured(data) {
+	if !hasDIFCGuardsConfigured(github) {
 		return nil
 	}
 	// proxy-logs/ contains TLS certs and container stderr from the proxy.

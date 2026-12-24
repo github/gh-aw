@@ -62,7 +62,7 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
 	run := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 	var expiryScript string
-	if dynamic := enclaveDynamicRepositoryPolicyConfig(workflowData); dynamic != nil {
+	if dynamic := workflowData.Enclaves.DynamicPolicyEntry(); dynamic != nil {
 		var err error
 		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData, dynamic)
 		if err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
@@ -343,12 +344,16 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	// ── Models section (nested under apiProxy per AWF config schema) ──────────
 	// Keep engine.model-catalog: false self-contained on gh-aw by omitting apiProxy.models.
-	if config.Run != nil && len(config.Run.ModelPolicy().Aliases) > 0 &&
-		(config.Run.EngineConfig() == nil || !config.Run.EngineConfig().ModelCatalogDisabled) {
-		apiProxy.Models = config.Run.ModelPolicy().Aliases
-		awfConfigLog.Printf("Models section: %d alias entries", len(config.Run.ModelPolicy().Aliases))
+	var policy modelpolicy.Resolved
+	if config.Run != nil {
+		policy = config.Run.ModelPolicy()
 	}
-	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(config.Run.ModelPolicy())
+	if len(policy.Aliases) > 0 &&
+		(config.Run.EngineConfig() == nil || !config.Run.EngineConfig().ModelCatalogDisabled) {
+		apiProxy.Models = policy.Aliases
+		awfConfigLog.Printf("Models section: %d alias entries", len(policy.Aliases))
+	}
+	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(policy)
 	if isModelRoutingEnabled(config.Run) {
 		candidates, err := modelRoutingAWFCandidatesWithCache(config.Run, config.EngineName, allowedModels, disallowedModels, actionCache)
 		if err != nil {

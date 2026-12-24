@@ -394,7 +394,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		pins.installedVersion = cfg.Version
 	}
 	callback := in.callbackWorkflow(engine, data)
-	if guard := generateMicroVMRunnerGuard(workflowEngineSettings(data)); guard != nil {
+	if guard := generateMicroVMRunnerGuard(installRun); guard != nil {
 		result.insert(yaml, "microvm-guard", guard)
 	}
 	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
@@ -462,7 +462,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 
 	// Stop DIFC proxy before starting the MCP gateway. The proxy must be stopped first
 	// to avoid double-filtering: the gateway uses the same guard policy for the agent phase.
-	if hasDIFCProxyNeeded(data, customSteps) {
+	if hasDIFCProxyNeeded(data.EffectiveTools().GitHub, customSteps) {
 		result.insert(yaml, "stop-difc-proxy", stopProxyStep("DIFC"))
 	}
 
@@ -594,9 +594,11 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar
 	// connects to via host.docker.internal:18443.
-	cliProxy := isCliProxyNeeded(workflowEngineSettings(data))
+	pins := c.pinServices()
+	proxyRun := pins.settings(data)
+	cliProxy := isCliProxyNeeded(proxyRun)
 	if cliProxy {
-		result.insert(yaml, "start-cli-proxy", startProxyStep(c.pinServices(), c.pinServices().settings(data), "CLI", isGitHubAppTokenForCLIProxy(data)))
+		result.insert(yaml, "start-cli-proxy", startProxyStep(pins, proxyRun, "CLI", isGitHubAppTokenForCLIProxy(data)))
 	}
 
 	rateLimits := c.buildAgentRateLimitSteps(data)

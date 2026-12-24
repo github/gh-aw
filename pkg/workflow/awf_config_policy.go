@@ -4,7 +4,6 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"slices"
 	"strings"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 var awfConfigPolicyLog = logger.New("workflow:awf_config_policy")

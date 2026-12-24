@@ -206,7 +206,7 @@ func buildStandardJSONMCPRenderers(
 			createRenderer(isLast).RenderMCPScriptsMCP(yaml, mcpScripts, workflowData)
 		},
 		RenderEnclave: func(yaml *strings.Builder, workflowData *WorkflowData, isLast bool) {
-			writeEnclaveMCPJSON(yaml, workflowData, isLast)
+			writeEnclaveMCPJSON(yaml, workflowData.Enclaves, isLast)
 		},
 		RenderCustomMCPConfig: renderCustom,
 	}

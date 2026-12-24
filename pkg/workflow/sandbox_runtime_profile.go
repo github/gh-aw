@@ -82,11 +82,6 @@ func resolveSandboxRuntimeProfile(agentConfig *AgentSandboxConfig) sandboxRuntim
 	return sandboxRuntimeProfiles[AgentRuntimeDocker]
 }
 
-// getSandboxRuntimeProfile returns the effective sandbox runtime profile for a workflow.
-func getSandboxRuntimeProfile(workflowData *WorkflowData) sandboxRuntimeProfile {
-	return resolveSandboxRuntimeProfile(workflowData.Sandbox.Agent)
-}
-
 // isLegacySecurityRuntime returns true when the workflow uses the
 // docker-sudo-iptables profile (privileged AWF, iptables networking, host access).
 func isLegacySecurityRuntime(agent *AgentSandboxConfig) bool {

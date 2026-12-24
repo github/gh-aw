@@ -497,7 +497,7 @@ func validateWorkflowConcurrency(concurrency string, markdownPath string) error 
 // emitSandboxRuntimeWarnings warns about deprecated sandbox runtime choices or
 // configurations the compiler cannot honour.
 func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, workflowData *WorkflowData, markdownPath string) {
-	if declaresIgnoredFilesystemAllowWrite(workflowData) {
+	if declaresIgnoredFilesystemAllowWrite(workflowData.Sandbox.Agent) {
 		report.Warning(formatCompilerMessage(markdownPath, "warning",
 			"sandbox.agent.config.filesystem.allow-write is ignored for this runtime and was not written to the AWF config. "+
 				"Only sandbox.agent.runtime: cloud-hypervisor enforces the policy without breaking the agent container: "+

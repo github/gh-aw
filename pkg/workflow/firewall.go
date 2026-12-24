@@ -111,11 +111,10 @@ func isNVXRuntime(agent *AgentSandboxConfig) bool {
 // sandbox.agent.config.filesystem.allow-write on a runtime where the compiler drops
 // it (see awfEmitsFilesystemAllowWrite). Only explicit opt-ins are reported: the
 // implicit defaults are seeded for the Cloud Hypervisor runtime alone.
-func declaresIgnoredFilesystemAllowWrite(workflowData *WorkflowData) bool {
-	if isCloudHypervisorRuntime(workflowData.Sandbox.Agent) {
+func declaresIgnoredFilesystemAllowWrite(agentConfig *AgentSandboxConfig) bool {
+	if isCloudHypervisorRuntime(agentConfig) {
 		return false
 	}
-	agentConfig := workflowData.Sandbox.Agent
 	if agentConfig == nil || agentConfig.Disabled || agentConfig.Config == nil || agentConfig.Config.Filesystem == nil {
 		return false
 	}

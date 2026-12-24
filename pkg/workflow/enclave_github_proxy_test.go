@@ -56,7 +56,7 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			policy := enclaveGitHubMCPAgentPolicy(tt.data)
+			policy := enclaveGitHubMCPAgentPolicy(tt.data.Enclaves.StaticGitHubAgent())
 			assert.Equal(t, []string{"github"}, policy.Servers)
 			assert.Equal(t, map[string][]string{"github": tt.wantTools}, policy.Tools)
 			assert.Equal(t, map[string]any{
