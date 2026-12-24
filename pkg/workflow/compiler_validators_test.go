@@ -191,7 +191,7 @@ func TestValidateFeatureConfig(t *testing.T) {
 			before := compiler.GetActionMode()
 			mode, err := compiler.standaloneSteps().validateFeatureConfig(workflowData, markdownPath)
 			assert.Nil(t, compiler.repoConfig, "checking dry-run features should not load repository strictness")
-			assert.NoError(t, compiler.repoConfigErr)
+			require.NoError(t, compiler.repoConfigErr)
 			assert.Equal(t, before, compiler.GetActionMode(), "validation must not change the host mode")
 			if tt.shouldError {
 				assert.Empty(t, mode)
