@@ -159,10 +159,6 @@ func (setup setupResult) fragments() []string {
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
-	if data.SafeOutputs == nil && isWorkQueueParticipant(data) {
-		data = new(*data)
-		data.SafeOutputs = &SafeOutputsConfig{}
-	}
 	in := c.outputInputs(path)
 	in.routes = c.bindConnectorRoutes(data)
 	return c.assembleConsolidatedSafeOutputsJob(in, data, name)

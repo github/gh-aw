@@ -376,9 +376,6 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		c.settings.warnSplitPortability(data, path)
 	}
 	data.SafeOutputs = cloneRenderSafeOutputs(data.SafeOutputs, c.compileState.features.queue.ApprovalReads)
-	if data.SafeOutputs == nil && isWorkQueueParticipant(data) {
-		data.SafeOutputs = &SafeOutputsConfig{}
-	}
 	if err := c.resolveSafeOutputActionSchemas(data, path); err != nil {
 		return nil, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
 	}

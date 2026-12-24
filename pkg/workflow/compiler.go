@@ -328,6 +328,9 @@ func (c *compilation) generateAndValidateYAML(workflowData *WorkflowData, in job
 
 	doc, err := c.prepareWorkflowYAML(workflowData, in)
 	if err != nil {
+		if isFormattedCompilerError(err) {
+			return "", nil, nil, err
+		}
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)
 	}
 	content, secrets, actions, err := doc.finalize(markdownPath)

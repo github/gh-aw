@@ -415,6 +415,22 @@ func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
 	}
 }
 
+func TestWorkerWithoutSafeOutputsSkipsOutputJobs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "worker.md"
+	compiler := newHostContractCompiler(t, "string", path)
+	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nProcess work.\n", path)
+	require.NoError(t, err)
+	data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
+	data.SafeOutputs = nil
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	jobs := lockJobs(t, lock)
+	require.NotContains(t, jobs, "safe_outputs")
+	require.NotContains(t, jobs, "conclusion")
+	require.Nil(t, data.SafeOutputs)
+}
+
 func TestWorkflowChecksAreReadOnly(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "worker.md"
