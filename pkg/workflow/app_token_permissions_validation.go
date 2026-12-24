@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"maps"
 	"strconv"
 	"strings"
@@ -148,7 +149,7 @@ func hasAppTokenRevocation(with map[string]any) bool {
 
 // validateAppTokenPermissions checks the compiled jobs, including imported and
 // compiler-generated steps, for scope and mandatory gateway token cleanup.
-func (c *compilation) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
+func validateAppTokenPermissions(report *diagnostics.Reporter, workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
 	jobs, ok := workflow["jobs"].(map[string]any)
 	if !ok {
 		return nil
@@ -188,7 +189,7 @@ func (c *compilation) validateAppTokenPermissions(workflow map[string]any, stric
 				if strict {
 					return fmt.Errorf("strict mode: %s", msg)
 				}
-				c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
+				report.Warning(console.FormatWarningMessage(msg))
 			}
 			if hasExplicitAppTokenPermission(with) {
 				continue
@@ -201,7 +202,7 @@ func (c *compilation) validateAppTokenPermissions(workflow map[string]any, stric
 			if strict {
 				return fmt.Errorf("strict mode: %s", msg)
 			}
-			c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
+			report.Warning(console.FormatWarningMessage(msg))
 		}
 	}
 	return nil

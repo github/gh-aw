@@ -412,7 +412,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.settings.workflowStrictMode, len(workflowData.Connectors.WebhookSubscriptions) > 0, appSteps); err != nil {
+		if err := validateAppTokenPermissions(&c.settings.report, parsedWorkflow, c.settings.workflowStrictMode, len(workflowData.Connectors.WebhookSubscriptions) > 0, appSteps); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -488,7 +488,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 
 		// Validate firewall configuration (log-level enum)
 		workflowLog.Print("Validating firewall configuration")
-		if err := c.validateFirewallConfig(workflowData); err != nil {
+		if err := validateFirewallConfig(workflowData.Network.Firewall); err != nil {
 			return formatCompilerError(markdownPath, "error", fmt.Sprintf("firewall configuration validation failed: %v", err), err)
 		}
 

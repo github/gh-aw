@@ -194,16 +194,16 @@ func TestFormal_P3_NetworkDomainAllowlist(t *testing.T) {
 
 	// An explicit allowlist of valid domains must be accepted.
 	validNet := &NetworkPermissions{Allowed: []string{"github.com", "api.github.com"}}
-	require.NoError(t, compiler.standaloneSteps().validateNetworkAllowedDomains(validNet),
+	require.NoError(t, validateNetworkAllowedDomains(compiler.failFast, validNet),
 		"explicit allowlist of valid domains must be accepted")
 
 	// A wildcard-only allowlist must be rejected in strict mode (CTR-011).
-	err := compiler.validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
+	err := validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
 	require.Error(t, err, "wildcard-only allowlist must be rejected in strict mode")
 	require.ErrorContains(t, err, "wildcard")
 
 	// An empty network permission set must not cause a validation error.
-	require.NoError(t, compiler.standaloneSteps().validateNetworkAllowedDomains(nil),
+	require.NoError(t, validateNetworkAllowedDomains(compiler.failFast, nil),
 		"nil network permissions must not fail allowlist validation")
 }
 

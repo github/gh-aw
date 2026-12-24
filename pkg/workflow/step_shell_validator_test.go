@@ -325,7 +325,7 @@ func TestValidateStepShellScripts(t *testing.T) {
 			c := newTestCompiler(t)
 			c.strictMode = tt.strictMode
 
-			err := c.validateAgentSteps(c.effectiveStrictMode(), tt.frontmatter, nil)
+			err := validateAgentSteps(&c.report, c.effectiveStrictMode(), tt.frontmatter, nil)
 
 			if tt.expectError {
 				require.Error(t, err)

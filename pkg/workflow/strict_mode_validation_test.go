@@ -188,8 +188,7 @@ func TestValidateStrictPermissions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			err := compiler.validateStrictPermissions(tt.frontmatter)
+			err := validateStrictPermissions(tt.frontmatter)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -273,8 +272,7 @@ func TestValidateStrictNetwork(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			err := compiler.validateStrictNetwork(tt.networkPermissions)
+			err := validateStrictNetwork(tt.networkPermissions)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -290,8 +288,7 @@ func TestValidateStrictNetwork(t *testing.T) {
 }
 
 func TestValidateStrictNetwork_ReturnsValidationErrorWithSuggestion(t *testing.T) {
-	compiler := NewCompiler()
-	err := compiler.validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
+	err := validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
 	if err == nil {
 		t.Fatal("expected error for wildcard network permission")
 	}
@@ -489,7 +486,7 @@ func TestValidateStrictMode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strictMode})
 			features, _ := tt.frontmatter["features"].(map[string]any)
-			err := compiler.validateStrictMode(compiler.effectiveStrictMode(), tt.frontmatter, tt.networkPermissions, features)
+			err := validateStrictMode(compiler.failFast, compiler.effectiveStrictMode(), tt.frontmatter, tt.networkPermissions, features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -557,7 +554,7 @@ func TestValidateStrictModeEdgeCases(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			features, _ := tt.frontmatter["features"].(map[string]any)
-			err := compiler.validateStrictMode(compiler.effectiveStrictMode(), tt.frontmatter, tt.networkPermissions, features)
+			err := validateStrictMode(compiler.failFast, compiler.effectiveStrictMode(), tt.frontmatter, tt.networkPermissions, features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -665,10 +662,7 @@ func TestValidateStrictCacheMemoryScope(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.strictMode = true
-
-			err := compiler.validateStrictTools(tt.frontmatter)
+			err := validateStrictTools(tt.frontmatter)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -764,10 +758,7 @@ func TestValidateStrictMinIntegrityNoneBash(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.strictMode = true
-
-			err := compiler.validateStrictTools(tt.frontmatter)
+			err := validateStrictTools(tt.frontmatter)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -883,9 +874,8 @@ func TestValidateStrictDisableXPIA(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
 			features, _ := tt.frontmatter["features"].(map[string]any)
-			err := compiler.validateStrictDisableXPIA(features)
+			err := validateStrictDisableXPIA(features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -979,10 +969,7 @@ func TestValidateStrictBashDisabledRequiresExplicitCLIProxy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.strictMode = true
-
-			err := compiler.validateStrictTools(tt.frontmatter)
+			err := validateStrictTools(tt.frontmatter)
 
 			if tt.expectError {
 				if err == nil {

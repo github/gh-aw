@@ -254,7 +254,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if data.EngineDefinitions.ByID == nil && c.engines.engineCatalog != nil {
 			data.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
 		}
-		if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
+		if err := validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
 			return nil, formatCompilerError(path, "error", err.Error(), err)
 		}
 		if err := c.prepareWorkflow(data, path); err != nil {

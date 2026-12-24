@@ -374,7 +374,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 				},
 			}
 
-			err := compiler.standaloneSteps().validatePrivateToPublicFlowsPolicy(workflowData)
+			err := validatePrivateToPublicFlowsPolicy(&compiler.report, compiler.workflowStrict(workflowData), workflowData.Tools)
 			if tt.wantError {
 				require.Error(t, err)
 				require.ErrorContains(t, err, "tools.github.private-to-public-flows")
@@ -393,9 +393,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 	t.Run("absent setting has no warning", func(t *testing.T) {
 		compiler := NewCompiler()
 		initialWarnings := compiler.BatchReport().WarningCount
-		require.NoError(t, compiler.standaloneSteps().validatePrivateToPublicFlowsPolicy(&WorkflowData{
-			Tools: &Tools{GitHub: &GitHubToolConfig{}},
-		}))
+		require.NoError(t, validatePrivateToPublicFlowsPolicy(&compiler.report, false, &Tools{GitHub: &GitHubToolConfig{}}))
 		assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
 	})
 }
@@ -496,7 +494,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "allow"},
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd))
+		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd.Tools))
 	})
 
 	t.Run("invalid string rejected", func(t *testing.T) {
@@ -505,7 +503,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "Allow"},
 			},
 		}
-		err := validatePrivateToPublicFlowsStringValue(wd)
+		err := validatePrivateToPublicFlowsStringValue(wd.Tools)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "invalid value")
 		require.ErrorContains(t, err, "Allow")
@@ -517,7 +515,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github"}},
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd))
+		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd.Tools))
 	})
 }
 

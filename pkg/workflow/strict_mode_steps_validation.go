@@ -13,6 +13,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,7 +26,7 @@ import (
 )
 
 // Check merge inputs while the original scripts and import paths are still available.
-func (c *resolver) validateAgentSteps(strict bool, main map[string]any, imports *parser.ImportsResult) error {
+func validateAgentSteps(report *diagnostics.Reporter, strict bool, main map[string]any, imports *parser.ImportsResult) error {
 	hasToken := workflowEnvHasGHToken(main) || imports != nil && slices.ContainsFunc(imports.Frontmatters, func(imp parser.ImportedFrontmatter) bool {
 		return workflowEnvHasGHToken(imp.Frontmatter)
 	})
@@ -34,10 +35,10 @@ func (c *resolver) validateAgentSteps(strict bool, main map[string]any, imports 
 			if path != "" {
 				section = path + ": " + section
 			}
-			if err := c.validateStepsSectionSecrets(strict, steps, section); err != nil {
+			if err := validateStepsSectionSecrets(report, strict, steps, section); err != nil {
 				return err
 			}
-			if err := c.validateStepShellScriptsSection(strict, steps, section, hasToken); err != nil {
+			if err := validateStepShellScriptsSection(report, strict, steps, section, hasToken); err != nil {
 				return err
 			}
 		}
@@ -70,7 +71,7 @@ func (c *resolver) validateAgentSteps(strict bool, main map[string]any, imports 
 // uses: action steps are allowed because they are controlled bindings that are
 // automatically masked by GitHub Actions. Secrets in other step fields (run,
 // etc.) are still treated as errors.
-func (c *resolver) validateStepsSectionSecrets(strict bool, steps []any, sectionName string) error {
+func validateStepsSectionSecrets(report *diagnostics.Reporter, strict bool, steps []any, sectionName string) error {
 	// Separate secrets found in safe bindings (env: maps, with: maps in uses:
 	// action steps) from secrets found in other fields (unsafe, potential leak).
 	strictModeValidationLog.Printf("Classifying secrets in %s section: %d step(s)", sectionName, len(steps))
@@ -125,7 +126,7 @@ func (c *resolver) validateStepsSectionSecrets(strict bool, steps []any, section
 			"Consider moving operations requiring secrets to a separate job outside the agent job.",
 		sectionName, strings.Join(allSecretRefs, ", "),
 	)
-	c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+	report.Warning(console.FormatWarningMessage(warningMsg))
 
 	return nil
 }

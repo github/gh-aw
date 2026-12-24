@@ -142,7 +142,7 @@ func TestFormalSG03_NetworkAllowlistEnforcement(t *testing.T) {
 
 	// Validate that the allowed-domain validator does not strip the domain from the block list.
 	compiler := NewCompiler()
-	err := compiler.standaloneSteps().validateNetworkAllowedDomains(net)
+	err := validateNetworkAllowedDomains(compiler.failFast, net)
 	require.NoError(t, err,
 		"SG-03: allowed-domain validation must not fail when a blocked domain is also listed as allowed")
 
@@ -734,7 +734,7 @@ T-RS-005 runtime token validation.
 // T-RS-006: Verify AWF network enforcement.
 func TestFormalRS006_AWFNetworkPolicyValidation(t *testing.T) {
 	compiler := NewCompiler()
-	err := compiler.validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
+	err := validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
 	require.Error(t, err, "T-RS-006: wildcard network access must be rejected by strict network enforcement")
 	require.ErrorContains(t, err, "wildcard",
 		"T-RS-006: strict network enforcement must identify unrestricted wildcard access")
@@ -753,7 +753,7 @@ func TestFormalRS007_MCPNetworkPolicyValidation(t *testing.T) {
 			},
 		},
 	}
-	err := compiler.validateStrictMCPNetwork(frontmatter, nil)
+	err := validateStrictMCPNetwork(frontmatter, nil)
 	require.Error(t, err, "T-RS-007: strict mode must require top-level network rules for containerized MCP servers")
 	require.ErrorContains(t, err, "top-level network configuration",
 		"T-RS-007: MCP network enforcement error must explain the missing top-level network requirement")

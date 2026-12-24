@@ -187,8 +187,7 @@ func TestFormal_CTR011_AllowURLsWithSSLBumpAllowed(t *testing.T) {
 }
 
 func TestFormal_CTR011_WildcardOnlyDomainRejected(t *testing.T) {
-	compiler := NewCompiler()
-	err := compiler.validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
+	err := validateStrictNetwork(&NetworkPermissions{Allowed: []string{"*"}})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "wildcard '*' is not allowed")
 }

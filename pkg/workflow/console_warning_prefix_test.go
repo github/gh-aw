@@ -19,7 +19,7 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 		{
 			name: "serialized secrets",
 			validate: func(c *Compiler) error {
-				return c.standaloneSteps().validateSecretsSerializationExpressions(&WorkflowData{
+				return validateSecretsSerializationExpressions(&c.report, false, false, &WorkflowData{
 					Prompt:         PromptConfig{MarkdownContent: "${{ toJSON(secrets) }}"},
 					WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 				})
@@ -29,7 +29,7 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 		{
 			name: "shell validation",
 			validate: func(c *Compiler) error {
-				return c.validateAgentSteps(c.effectiveStrictMode(), map[string]any{
+				return validateAgentSteps(&c.report, c.effectiveStrictMode(), map[string]any{
 					"steps": []any{map[string]any{"name": "List issues", "run": "gh issue list"}},
 				}, nil)
 			},
@@ -38,7 +38,7 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 		{
 			name: "top-level secrets",
 			validate: func(c *Compiler) error {
-				return c.validateEnvSecretsSection(c.effectiveStrictMode(), map[string]any{
+				return validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), map[string]any{
 					"env": map[string]any{"TOKEN": "${{ secrets.MY_TOKEN }}"},
 				}, "env", nil)
 			},
@@ -47,7 +47,7 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 		{
 			name: "engine secrets",
 			validate: func(c *Compiler) error {
-				return c.validateEnvSecretsSection(c.effectiveStrictMode(), map[string]any{
+				return validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), map[string]any{
 					"env": map[string]any{"TOKEN": "${{ secrets.MY_TOKEN }}"},
 				}, "engine.env", nil)
 			},

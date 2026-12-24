@@ -277,7 +277,7 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 				WorkflowPolicy: policy,
 			}
 
-			err = compiler.standaloneSteps().validateSecretsSerializationExpressions(workflowData)
+			err = validateSecretsSerializationExpressions(&compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData), workflowData)
 
 			if tt.wantError {
 				require.Error(t, err, "expected an error but got none")
@@ -302,7 +302,7 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 func TestValidateSecretsSerializationDecodedFrontmatter(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.strictMode = true
-	err := compiler.standaloneSteps().validateSecretsSerializationExpressions(&WorkflowData{
+	err := validateSecretsSerializationExpressions(&compiler.report, true, true, &WorkflowData{
 		Document: WorkflowDocument{
 			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
 				"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},

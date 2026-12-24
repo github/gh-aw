@@ -91,10 +91,10 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 
 	// Validate tools.github.github-app.permissions does not use "write"
 	workflowLog.Printf("Validating GitHub MCP app permissions (no write)")
-	if err := validateGitHubMCPAppPermissionsNoWrite(workflowData); err != nil {
+	if err := validateGitHubMCPAppPermissionsNoWrite(workflowData.Tools); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateMentionGitHubAppPermissionsReadOnly(workflowData); err != nil {
+	if err := validateMentionGitHubAppPermissionsReadOnly(workflowData.SafeOutputs); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -175,7 +175,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	if err := validateTokenBrokerRequestPermissions(workflowData, workflowPermissions); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.validateTokenBrokerInference(workflowData); err != nil {
+	if err := validateTokenBrokerInference(workflowData); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateTokenBrokerGitHubConfig(workflowData); err != nil {
@@ -189,7 +189,7 @@ OIDC tokens can authenticate to cloud providers (AWS, Azure, GCP).
 Ensure proper audience validation and trust policies are configured.`
 		c.settings.emitDiagnostic(formatCompilerMessage(markdownPath, "info", infoMsg))
 	}
-	if (!c.settings.quiet || c.settings.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
+	if (!c.settings.quiet || c.settings.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData.Engine, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
 		if c.settings.batchMode {
 			c.settings.report.CopilotTipNeeded = true
 		} else {
@@ -266,11 +266,11 @@ func (c *compilation) repositoryOwnerIsIndividualUser() bool {
 	return ownerType == "User"
 }
 
-func shouldEmitCopilotRequestsEnableTip(workflowData *WorkflowData, workflowPermissions *Permissions) bool {
-	if workflowData == nil || workflowPermissions == nil {
+func shouldEmitCopilotRequestsEnableTip(engine *EngineConfig, workflowPermissions *Permissions) bool {
+	if workflowPermissions == nil {
 		return false
 	}
-	if workflowData.Engine == nil || workflowData.Engine.ID != "copilot" {
+	if engine == nil || engine.ID != "copilot" {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {

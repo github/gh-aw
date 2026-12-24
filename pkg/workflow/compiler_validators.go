@@ -45,7 +45,7 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	// In strict mode this returns an error that stops further validation.
 	// In non-strict mode it emits a warning and continues.
 	markdown := workflowData.Prompt.MarkdownContent + "\n" + workflowData.Prompt.PromptMarkdown
-	if err := c.validateSecretsSerializationExpressions(workflowData); err != nil {
+	if err := validateSecretsSerializationExpressions(&c.settings.report, c.settings.effectiveStrictMode(), c.settings.workflowStrict(workflowData), workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -296,7 +296,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := c.validateCoreToolConfiguration(engines, workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := c.validatePrivateToPublicFlowsPolicy(workflowData); err != nil {
+	if err := validatePrivateToPublicFlowsPolicy(&c.settings.report, c.settings.workflowStrict(workflowData), workflowData.Tools); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateSteeringIssuePermissions(workflowData, workflowPermissions); err != nil {
@@ -365,7 +365,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating on.needs declarations", validateFn: func() error { return c.validateOnNeeds(workflowData) }},
 		{logMessage: "Validating safe-job needs declarations", validateFn: func() error { return validateSafeJobNeeds(workflowData) }},
 		{logMessage: "Validating safe-outputs allowed-labels glob scope", validateFn: func() error { return validateSafeOutputsAllowedLabelsGlobScope(workflowData.SafeOutputs) }},
-		{logMessage: "Validating network allowed domains", validateFn: func() error { return c.validateNetworkAllowedDomains(&workflowData.Network) }},
+		{logMessage: "Validating network allowed domains", validateFn: func() error { return validateNetworkAllowedDomains(c.settings.failFast, &workflowData.Network) }},
 		{logMessage: "Validating hosted web policy", validateFn: func() error { return engines.validateHostedWebPolicy(workflowData) }},
 		{logMessage: "Validating network firewall configuration", validateFn: func() error { return validateNetworkFirewallConfig(&workflowData.Network) }},
 		{logMessage: "Validating safe-outputs allow-workflows", validateFn: func() error { return validateSafeOutputsAllowWorkflows(workflowData.SafeOutputs) }},
@@ -376,7 +376,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating labels", validateFn: func() error { return validateLabels(workflowData.Labels) }},
 		{logMessage: "Validating workflow_dispatch input requirements for command triggers", validateFn: func() error { return validateCommandWorkflowDispatchInputs(workflowData.Triggers) }},
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
-		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData) }},
+		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData.Tools) }},
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
 		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, workflowData) }},
 		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},

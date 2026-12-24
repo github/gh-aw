@@ -20,6 +20,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"slices"
 	"strings"
 
@@ -178,11 +179,10 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning to
 // stderr and increments the compiler warning count.
-func (c *compilation) validateSecretsSerializationExpressions(workflowData *WorkflowData) error {
-	effectiveStrict := c.settings.workflowStrict(workflowData)
+func validateSecretsSerializationExpressions(report *diagnostics.Reporter, strict, effectiveStrict bool, workflowData *WorkflowData) error {
 	expressionSecretsSerializationLog.Printf(
 		"Validating secrets serialization expressions (strictMode=%t, effectiveStrictMode=%t)",
-		c.settings.effectiveStrictMode(),
+		strict,
 		effectiveStrict,
 	)
 
@@ -216,6 +216,6 @@ func (c *compilation) validateSecretsSerializationExpressions(workflowData *Work
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 
-	c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
+	report.Warning(console.FormatWarningMessage(msg))
 	return nil
 }
