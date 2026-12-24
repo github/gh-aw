@@ -4,7 +4,11 @@ package jobsteps
 import (
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )
@@ -195,4 +199,68 @@ func (job *List) insert(name string, at int, steps List, firstCoincident int) er
 		}
 	}
 	return nil
+}
+
+// Fields exposes lowered values for a read-only runner pass. Only producers
+// still behind LegacyText need decoding during the migration.
+func (job *List) Fields() ([]map[string]any, error) {
+	fields := make([]map[string]any, len(job.steps))
+	var source strings.Builder
+	var indexes []int
+	for i, s := range job.steps {
+		if s.legacy == nil {
+			fields[i] = s.fields
+			continue
+		}
+		// Aliases can reference anchors in an earlier contribution.
+		indexes = append(indexes, i)
+		text := s.legacy.yaml()
+		source.WriteString(text)
+		if !strings.HasSuffix(text, "\n") {
+			source.WriteByte('\n')
+		}
+	}
+	if len(indexes) == 0 {
+		return fields, nil
+	}
+	var steps []map[string]any
+	if err := yaml.Unmarshal([]byte(source.String()), &steps); err != nil {
+		return nil, err
+	}
+	if len(steps) != len(indexes) {
+		return nil, fmt.Errorf("expected %d legacy steps, got %d", len(indexes), len(steps))
+	}
+	for i, index := range indexes {
+		fields[index] = steps[i]
+	}
+	return fields, nil
+}
+
+// WithFields preserves the step's renderer, spacing and checkout provenance.
+func (job *List) WithFields(i int, original, fields map[string]any, render Renderer) List {
+	s := job.steps[i]
+	if s.legacy != nil {
+		// Preserve comments and scalar layout unless an alias may depend on
+		// an anchor removed by another step's rewrite.
+		if s.legacy.node == nil && reflect.DeepEqual(original, fields) {
+			return List{steps: []step{s}}
+		}
+		env, present := fields["env"]
+		_, mapping := env.(map[string]any)
+		if script, run := fields["run"].(string); run && (!present || mapping) {
+			s.typed = actions.RunStep{Run: script}
+		} else {
+			adapted := Authored(fields)
+			adapted.steps[0].checkout = s.checkout
+			return adapted
+		}
+		s.legacy = nil
+		s.render = render
+	}
+	if run, ok := s.typed.(actions.RunStep); ok && fields["shell"] == "pwsh" && run.Shell != "pwsh" {
+		run.RunComment = ""
+		s.typed = run
+	}
+	s.fields = fields
+	return List{steps: []step{s}}
 }

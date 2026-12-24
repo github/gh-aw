@@ -17,8 +17,8 @@ type agentStepSlots struct {
 }
 
 type executionStepPair struct {
-	before string
-	after  string
+	before actions.Step
+	after  actions.Step
 }
 
 type agentSteps []GitHubActionStep
@@ -92,7 +92,9 @@ func (result *agentResult) insert(yaml *strings.Builder, name string, step actio
 func (result *agentResult) stepSlots(start int) []jobsteps.Slot {
 	var slots []jobsteps.Slot
 	for _, insertion := range result.insertions {
-		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: start, Offset: insertion.offset, Steps: insertion.generated, StartsFragment: insertion.name == "agent-evidence"})
+		// A pre-step or checkout can lead the agent fragment before evidence.
+		leader := len(insertion.generated) > 0 || insertion.steps.Len() > 0
+		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: start, Offset: insertion.offset, Steps: insertion.generated, StartsFragment: leader})
 	}
 	return slots
 }
@@ -180,7 +182,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 		if err != nil {
 			return nil, err
 		}
-		yaml.WriteString(captureCheckoutStateStep(c.getActionPin, result.checkouts))
+		result.insert(yaml, "checkout-state", captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(data, in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {

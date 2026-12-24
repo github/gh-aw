@@ -69,6 +69,9 @@ func RunnerTempScript(script string) string {
 	var out strings.Builder
 	header := false
 	for line := range strings.SplitAfterSeq(script, "\n") {
+		if strings.Contains(line, safeActionsDirLine) {
+			header = true
+		}
 		rewritten, changed := rewriteGitHubScriptActionRequire(strings.TrimSuffix(line, "\n"))
 		if changed && !header {
 			out.WriteString("const path = require('path');\n" + safeActionsDirLine + "\n")

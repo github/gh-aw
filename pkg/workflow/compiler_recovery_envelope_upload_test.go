@@ -31,7 +31,7 @@ func TestRecoveryEnvelopeValidationFollowsAllSecretMasks(t *testing.T) {
 	assert.Less(t, strings.Index(content, "id: redact_secrets_custom_1"), strings.Index(content, "id: validate_recovery_envelopes"))
 	assert.Contains(t, content, "if: always() && "+secretMaskingSuccessCondition(data))
 	assert.Contains(t, content, "validate_recovery_envelopes.cjs")
-	assert.Contains(t, content, "GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'")
+	assert.Contains(t, content, "GH_AW_RECOVERY_ADDITIONAL_ROOTS: \"[]\"")
 	assert.Contains(t, content, "main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });")
 	assert.Contains(t, secretRedactionSuccessCondition(data), "steps.validate_recovery_envelopes.outcome == 'success'")
 }
@@ -116,8 +116,8 @@ func TestRecoveryEnvelopeValidationDoesNotApproveConfiguredDriveAliases(t *testi
 		},
 	}
 	var output strings.Builder
-	generateRecoveryEnvelopeValidationStep(&output, "test_guard", "test upload", data, func(name string) string { return name + "@pin" })
-	assert.Contains(t, output.String(), "GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'")
+	output.WriteString(renderedSharedStep(generateRecoveryEnvelopeValidationStep("test_guard", "test upload", data, func(name string) string { return name + "@pin" })))
+	assert.Contains(t, output.String(), "GH_AW_RECOVERY_ADDITIONAL_ROOTS: \"[]\"")
 	assert.NotContains(t, output.String(), driveMemoryMountPathFor("notes"))
 }
 

@@ -139,7 +139,6 @@ type compileState struct {
 	jobEnv                  *workflowEnvView
 	hashes                  *workflowHashes // source fingerprints computed before rendering
 	pins                    *pinEvidence
-	agentTokenFields        tokenFields
 	compiledPromptMarkdown  []string // compiler-substituted prompt templates for runtime metadata provenance
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates
 	cache                   *buildCache

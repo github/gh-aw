@@ -7,10 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -189,7 +188,6 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, da
 	job := workQueueAdapterJob(name, access, threatDetectionEnabled, len(data.SecretMasking.Steps) > 0)
 	job.setup = parts.setup.requirements
 	job.steps.Reserve(parts.setup.stepSlots...)
-	legacy := func(lines []string) jobsteps.List { return jobsteps.LegacyText(lines, nil) }
 	if parts.scripts != nil {
 		job.steps.Append(jobsteps.Generated(parts.scripts, nil))
 	}
@@ -197,10 +195,8 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, da
 		job.steps.Append(jobsteps.Generated(parts.gate, nil))
 	}
 	job.steps.Append(parts.authored)
-	var redaction strings.Builder
 	sources := job.stepsForInspection()
-	c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(), data, nil)
-	job.steps.Append(legacy([]string{redaction.String()}))
+	job.steps.Append(c.writeTrackedSecretRedactionStep(order, sources.Secrets(), data, nil))
 	job.steps.Append(jobsteps.Generated(c.workQueueAdapterUploadStep(name, secretRedactionSuccessCondition(data)), nil))
 	if parts.gate != nil {
 		job.steps.Append(jobsteps.Generated(c.buildAuthorizationEvidenceUploadStep(data, job.Name), nil))

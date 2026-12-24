@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 // Unit and integration fixtures exercise defaults from YAML-shaped inputs.
@@ -163,8 +163,8 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 		want  string
 	}{
 		{"omitted", nil, ""},
-		{"scalar", githubRepositoryExpression, `'${{ github.repository }}'`},
-		{"list", []any{githubRepositoryExpression}, `'["${{ github.repository }}"]'`},
+		{"scalar", githubRepositoryExpression, githubRepositoryExpression},
+		{"list", []any{githubRepositoryExpression}, `["${{ github.repository }}"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			github := map[string]any{"min-integrity": "approved", "features": "", "version": "v1.7.0"}
@@ -177,11 +177,12 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 			data := &WorkflowData{Tools: tools}
 			require.Empty(t, getGitHubFeatures(data.Tools.ToMap()["github"].(map[string]any)))
 			var yaml strings.Builder
-			require.NoError(t, newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data))
+			require.NoError(t, newJobBuilderCompiler().testLockdown(&yaml, data))
+			env := renderedStepEnvByID(t, yaml.String(), "determine-automatic-lockdown")
 			if tc.want == "" {
-				require.NotContains(t, yaml.String(), "GH_AW_GITHUB_REPOS:")
+				require.NotContains(t, env, "GH_AW_GITHUB_REPOS")
 			} else {
-				require.Contains(t, yaml.String(), "GH_AW_GITHUB_REPOS: "+tc.want+"\n")
+				require.Equal(t, tc.want, env["GH_AW_GITHUB_REPOS"])
 			}
 		})
 	}

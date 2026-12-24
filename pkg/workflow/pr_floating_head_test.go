@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
-	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestCheckoutPullRequestFloatingHead(t *testing.T) {
@@ -42,7 +43,7 @@ func TestPRCheckoutFloatingHeadEnvironment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, useRequire := range []bool{false, true} {
 				var output strings.Builder
-				writePRReadyForReviewCheckoutAction(&output, &WorkflowData{Checkout: checkout.Resolved{Entries: tc.configs}}, useRequire)
+				testPRCheckoutAction(&output, &WorkflowData{Checkout: checkout.Resolved{Entries: tc.configs}}, useRequire)
 				assert.Equal(t, tc.enabled, strings.Contains(output.String(), `GH_AW_PULL_REQUEST_FLOATING_HEAD: "true"`))
 				assert.LessOrEqual(t, strings.Count(output.String(), "GH_AW_PULL_REQUEST_FLOATING_HEAD"), 1)
 			}

@@ -38,7 +38,7 @@ func TestObjectPackLimitRepositoryBindings(t *testing.T) {
 		}
 	}
 	var guard strings.Builder
-	generateRecoveryEnvelopeValidationStep(&guard, "test_guard", "test upload", data, func(name string) string { return name + "@pin" })
+	guard.WriteString(renderedSharedStep(generateRecoveryEnvelopeValidationStep("test_guard", "test upload", data, func(name string) string { return name + "@pin" })))
 	for _, name := range objectPackLimitEnvNames {
 		assert.Contains(t, guard.String(), name+": ${{ vars."+name+" }}")
 	}

@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // newHarnessEngineDefinition returns a minimal EngineDefinition with harness-script set.
@@ -284,9 +284,9 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 
 		var parserStep strings.Builder
 		parserStep.WriteString("      - name: Configure secret\n        env:\n          VALUE: ${{ secrets.CAPTURE_TEST_SECRET }}\n")
-		newJobBuilderCompiler().generateLogParsing(&parserStep, &WorkflowData{}, protectedEngine, &agentResult{})
+		newJobBuilderCompiler().testLogParsing(&parserStep, &WorkflowData{}, protectedEngine, &agentResult{})
 		assert.Contains(t, parserStep.String(), "GH_AW_AGENT_OUTPUT: "+protectedSessionCaptureLogPath)
-		assert.Contains(t, parserStep.String(), "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
+		assert.Contains(t, parserStep.String(), `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
 		assert.Contains(t, parserStep.String(), "id: parse_agent_logs")
 		newJobBuilderCompiler().generateTrackedSecretRedactionStep(NewStepOrderTracker(), &parserStep, parserStep.String(), &WorkflowData{}, nil)
 		parserStepYAML := parserStep.String()
@@ -294,7 +294,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		require.NotEqual(t, -1, redactionStepStart)
 		parserYAML := parserStepYAML[:redactionStepStart]
 		redactionYAML := parserStepYAML[redactionStepStart:]
-		assert.Contains(t, parserYAML, "GH_AW_SECRET_NAMES: 'CAPTURE_TEST_SECRET'")
+		assert.Contains(t, parserYAML, "GH_AW_SECRET_NAMES: \"CAPTURE_TEST_SECRET\"")
 		assert.Contains(t, parserYAML, "SECRET_CAPTURE_TEST_SECRET: ${{ secrets.CAPTURE_TEST_SECRET }}")
 		assert.Contains(t, redactionYAML, "SECRET_CAPTURE_TEST_SECRET: ${{ secrets.CAPTURE_TEST_SECRET }}")
 	})

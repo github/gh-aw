@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -17,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var jobLog = logger.New("workflow:jobs")
@@ -243,24 +242,19 @@ func (jm *JobManager) writeJobsYAML(b *strings.Builder) (checkoutPositions, erro
 
 	var positions checkoutPositions
 	for name, job := range jm.ordered {
-		var origins []int
-		hasCheckouts := job.steps.HasCheckouts()
-		if hasCheckouts {
-			origins = make([]int, job.steps.Len())
+		steps, err := windowsSteps(job)
+		if err != nil {
+			return nil, err
 		}
-		if isWindowsWSLRunner(job.RunsOn) &&
-			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
-			var jobYAML strings.Builder
-			if err := jm.renderJobWithOrigins(&jobYAML, job, origins); err != nil {
-				return nil, err
-			}
-			var rendered string
-			rendered, origins = renderStepForRunnerWithOrigins(jobYAML.String(), "windows-latest", job.Name, origins)
-			b.WriteString(rendered)
-		} else {
-			if err := jm.renderJobWithOrigins(b, job, origins); err != nil {
-				return nil, err
-			}
+		rendered := *job
+		rendered.steps = steps
+		var origins []int
+		hasCheckouts := steps.HasCheckouts()
+		if hasCheckouts {
+			origins = make([]int, steps.Len())
+		}
+		if err := jm.renderJobWithOrigins(b, &rendered, origins); err != nil {
+			return nil, err
 		}
 		if hasCheckouts {
 			if positions == nil {
