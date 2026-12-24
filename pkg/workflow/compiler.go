@@ -221,11 +221,7 @@ func (c *compilation) prepareWorkflow(data *WorkflowData, path string) error {
 		return formatCompilerError(path, "error", err.Error(), err)
 	}
 	c.deriveAndWarnCrossRepoCheckoutPaths(data.Checkout.Entries, path)
-	mode, err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(data), path)
-	if err != nil {
-		return err
-	}
-	if mode != "" {
+	if mode := actionModeOverride(data.WorkflowPolicy.Features); mode != "" {
 		c.settings.actionMode = mode
 		c.refs.actionMode = mode
 	}
@@ -285,6 +281,9 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	}
 	c.validatePromptTools(engines, workflowData, markdownPath)
 	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
+		return err
+	}
+	if _, err := c.validateFeatureConfig(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
 		return err
 	}
 
@@ -929,10 +928,6 @@ func workflowForCompile(data *WorkflowData) *WorkflowData {
 	// Source hashes and direct-caller runner metadata belong to this attempt.
 	// Parsed workflows already distinguish explicit runners from defaults.
 	working := *data
-	if data.SafeOutputs != nil && data.SafeOutputs.RequestContinuation != nil {
-		working.SafeOutputs = new(*data.SafeOutputs)
-		working.SafeOutputs.RequestContinuation = new(*data.SafeOutputs.RequestContinuation)
-	}
 	// Build preparation derives missing paths before later checks can fail.
 	working.Checkout.Entries = slices.Clone(data.Checkout.Entries)
 	for i, entry := range working.Checkout.Entries {

@@ -200,13 +200,12 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 		}
 	}
 
-	value, _ := features["action-mode"].(string)
-	if value == "" {
+	mode := actionModeOverride(features)
+	if mode == "" {
 		return "", nil
 	}
-	mode := ActionMode(value)
 	if !mode.IsValid() {
-		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", value), nil)
+		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("invalid action-mode feature flag '%s'. Must be 'dev', 'release', or 'script'", mode), nil)
 	}
 	workflowLog.Printf("Overriding action mode from feature flag: %s", mode)
 	return mode, nil

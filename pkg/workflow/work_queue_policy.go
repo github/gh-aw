@@ -109,15 +109,6 @@ func prepareWorkQueueConfiguration(data *WorkflowData) error {
 	return validateWorkQueueSafeOutputs(data)
 }
 
-func bindWorkflow(data *WorkflowData, queue workqueueslice.Resolved) {
-	tools := *data.EffectiveTools()
-	tools.WorkQueue = queue
-	data.Tools = &tools
-	if queue.IsWorker() {
-		data.RunName = workQueueWorkerRunName
-	}
-}
-
 func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 	// Delegated effects require explicit trusted per-Claim delivery adapters.
 	if data.SafeOutputs != nil {
