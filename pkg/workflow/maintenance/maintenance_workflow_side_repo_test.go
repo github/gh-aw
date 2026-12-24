@@ -67,20 +67,29 @@ func TestSideRepoMaintenanceFederatedMintPermissions(t *testing.T) {
 		WorkloadFederation: true,
 	}
 	renderCtx := sideRepoMaintenanceRenderContext{
-		repoSlug:           "org/repo",
+		repoSlug: "org/repo", hasExpires: true, token: sideRepoAppTokenRef, version: "v1.0.0",
 		runsOnValue:        "ubuntu-latest",
 		formattedRunsOn:    "ubuntu-latest",
-		mintStepYAML:       SideRepoAppTokenMintStepYAML(app, "org/repo", nil),
+		mintSteps:          SideRepoAppTokenMintSteps(app, "org/repo", nil),
 		workloadFederation: true,
 		setupActionRef:     "github/gh-aw/actions/setup@sha",
 	}
-	for _, build := range []func(sideRepoMaintenanceRenderContext) string{
-		buildCloseExpiredEntitiesJob,
-		buildApplySafeOutputsJob,
-		buildCreateLabelsJob,
-		buildActivityReportJob,
-	} {
-		generated := build(renderCtx)
+	jobs := sideRepoJobs(renderCtx)
+	if len(jobs) != 5 {
+		t.Fatalf("expected five jobs, got %d", len(jobs))
+	}
+	for _, job := range jobs {
+		var b strings.Builder
+		if err := job.Write(&b); err != nil {
+			t.Fatal(err)
+		}
+		generated := b.String()
+		if job.ID == "validate_workflows" {
+			if strings.Contains(generated, "id-token: write") || strings.Contains(generated, sideRepoAppTokenStepID) {
+				t.Error("validation must use source credentials only")
+			}
+			continue
+		}
 		if !strings.Contains(generated, "id-token: write") {
 			t.Errorf("federated mint job %s is missing id-token permission", generated)
 		}

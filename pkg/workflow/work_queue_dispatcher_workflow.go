@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -250,7 +252,7 @@ func workQueueDispatcherRunsOn(repoConfig *RepoConfig) (string, error) {
 	if len(section.RunsOn) == 0 && repoConfig.Maintenance != nil {
 		section.RunsOn = repoConfig.Maintenance.RunsOn
 	}
-	return FormatRunsOn(section.RunsOn, defaultRunsOn), nil
+	return workflowyaml.CompanionRunner(section.RunsOn, defaultRunsOn), nil
 }
 
 // isGeneratedWorkQueueDispatcherWorkflow reports whether the first line of path carries the
@@ -287,25 +289,18 @@ func buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID string) string {
 	return withWorkflowEnvDefaults(WorkflowEnv{}, otlpEnvDefaults(workflowID, workflowName, "", resolved)).YAML + "\n\n"
 }
 
-// writeWorkQueueDispatcherSetupSteps emits the setup step with the job name and workflow
-// identity that the setup and conclusion spans need, then masks the OTLP headers before
-// any later step can log them and checks the enterprise-default credentials.
-func writeWorkQueueDispatcherSetupSteps(b *strings.Builder, setupActionRef, workflowName, workflowID, version string) {
-	b.WriteString(`      - name: Setup Scripts
-        uses: ` + setupActionRef + `
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-        env:
-`)
-	fmt.Fprintf(b, "          GH_AW_SETUP_WORKFLOW_NAME: %q\n", workflowName)
-	fmt.Fprintf(b, "          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/%s.yml@${{ github.ref }}\n", workflowID)
+func dispatcherSetup(build workQueueDispatcherWorkflowBuild, workflowName, workflowID string) actions.ActionStep {
+	step := workflowyaml.SetupScriptsStep(build.setupActionRef)
+	step.SetWith("job-name", actions.Literal("${{ github.job }}"))
+	step.SetEnv("GH_AW_SETUP_WORKFLOW_NAME", actions.Literal(workflowName))
+	step.SetEnv("GH_AW_CURRENT_WORKFLOW_REF", actions.Literal("${{ github.repository }}/.github/workflows/"+workflowID+".yml@${{ github.ref }}"))
+	version := build.version
 	// Release builds stamp the compiler version, as compiled workflows do; the build ID of
 	// a development build would rewrite the generated file on every compile.
 	if version != "" && IsReleasedVersion(version) {
-		fmt.Fprintf(b, "          GH_AW_INFO_CLI_VERSION: %q\n", version)
+		step.SetEnv("GH_AW_INFO_CLI_VERSION", actions.Literal(version))
 	}
-	b.WriteString("\n" + workflowyaml.SharedSteps(generateOTLPHeadersMaskStep(), generateOTLPDefaultCredentialsCheckStep()) + "\n")
+	return step
 }
 
 // workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by the dispatch step (work_queue_step.cjs).
@@ -339,7 +334,7 @@ Set the schedule with work_queue.pools.`+dispatcher.pool+`.frequency in .github/
 
 on:
   schedule:
-    - cron: "` + dispatcher.cron + `"  # ` + dispatcher.frequency + `
+    - cron: ` + strconv.Quote(dispatcher.cron) + `  # ` + strings.NewReplacer("\n", " ", "\r", " ").Replace(dispatcher.frequency) + `
   workflow_dispatch:
 
 permissions: {}
@@ -350,37 +345,35 @@ concurrency:
   cancel-in-progress: false
 
 ` + buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID) + `jobs:
-  dispatch:
-    name: Dispatch work queue pool ` + dispatcher.pool + `
-    if: ${{ ` + RenderCondition(workflowyaml.NotForkCondition()) + ` }}
-    runs-on: ` + build.runsOn + `
-    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues
-    # and pull requests, and Issue mirroring rewrites task cards and boards (issues: write).
-    permissions:
-      actions: write
-      contents: write
-      issues: ` + issuesPermission + `
-      pull-requests: read
-    steps:
 `)
-	workflowyaml.WriteConditionalActionsCheckoutStep(&b, build.actionMode, build.resolver)
-	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
+	j := workflowyaml.CompanionJob{ID: "dispatch", Name: "Dispatch work queue pool " + dispatcher.pool, Condition: RenderCondition(workflowyaml.NotForkCondition()), Runner: build.runsOn,
+		Reason:      "Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues\nand pull requests, and Issue mirroring rewrites task cards and boards (issues: write).",
+		Permissions: []workflowyaml.JobEntry{{"actions", "write"}, {"contents", "write"}, {"issues", issuesPermission}, {"pull-requests", "read"}}}
+	if build.actionMode == ActionModeDev || build.actionMode == ActionModeScript {
+		j.Add(workflowyaml.ActionsFolderCheckoutStep(build.resolver))
+	}
+	j.Add(dispatcherSetup(build, workflowName, workflowID))
+	j.Add(generateOTLPHeadersMaskStep())
+	j.Add(generateOTLPDefaultCredentialsCheckStep())
 	env := []workQueueEnv{
 		{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
 		{Key: "GH_AW_WORKFLOW_ID", Value: workflowID},
 	}
 	env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(build.policy)...)
 	env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_DISPATCHER", Value: string(config)})
-	workQueueStep{
+	j.Add(workQueueStep{
 		Name:  "Dispatch work queue pool " + dispatcher.pool,
 		Uses:  build.githubScript,
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "dispatch",
-	}.WriteToWorkflow(&b)
+	}.Action())
+	if err := j.Write(&b); err != nil {
+		return "", err
+	}
 	finalized, err := finalizeRunnerTempSafety(b.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return formatWorkflow(finalized, "")
+	return workflowyaml.DocumentPermissionComments(finalized, "")
 }

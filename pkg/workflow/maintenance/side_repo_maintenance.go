@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -133,12 +134,12 @@ func effectiveSideRepoToken(checkout SideRepoTarget) string {
 	return "${{ secrets.GH_AW_GITHUB_TOKEN }}"
 }
 
-// SideRepoAppTokenMintStepYAML generates the YAML snippet for a
+// SideRepoAppTokenMintSteps builds the steps for a
 // create-github-app-token step to be inserted at the top of each cross-repo
 // maintenance job. The step ID is sideRepoAppTokenStepID so the minted token is
 // referenced via sideRepoAppTokenRef by subsequent steps in the same job.
-func SideRepoAppTokenMintStepYAML(app *githubapp.Config, targetRepo string, resolver actionpins.SHAResolver) string {
-	steps := apptoken.Build(
+func SideRepoAppTokenMintSteps(app *githubapp.Config, targetRepo string, resolver actionpins.SHAResolver) []actions.Step {
+	return apptoken.Build(
 		app,
 		permissions.NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
 			permission.PermissionActions:      permission.PermissionRead,
@@ -153,7 +154,6 @@ func SideRepoAppTokenMintStepYAML(app *githubapp.Config, targetRepo string, reso
 		},
 		func() string { return actionrefs.CachedPin(apptoken.Action, resolver) },
 	)
-	return workflowyaml.SharedSteps(steps...)
 }
 
 // generateAllSideRepoMaintenanceWorkflowsOptions configures side-repo maintenance workflow generation.
@@ -308,7 +308,7 @@ type sideRepoMaintenanceRenderContext struct {
 	resolver           actionpins.SHAResolver
 	hasExpires         bool
 	minExpiresDays     int
-	mintStepYAML       string
+	mintSteps          []actions.Step
 	workloadFederation bool
 	setupActionRef     string
 	cronSchedule       string
@@ -337,7 +337,7 @@ func newSideRepoMaintenanceRenderContext(ctx context.Context, opts generateSideR
 	}
 	maintenanceLog.Printf("Building side-repo workflow content: repo=%s, actionMode=%s, hasExpires=%t", renderCtx.repoSlug, renderCtx.actionMode, renderCtx.hasExpires)
 	if opts.target.GitHubApp != nil && opts.target.GitHubToken == "" {
-		renderCtx.mintStepYAML = SideRepoAppTokenMintStepYAML(opts.target.GitHubApp, opts.target.Repository, opts.resolver)
+		renderCtx.mintSteps = SideRepoAppTokenMintSteps(opts.target.GitHubApp, opts.target.Repository, opts.resolver)
 		renderCtx.workloadFederation = opts.target.GitHubApp.WorkloadFederation
 		maintenanceLog.Printf("GitHub App auth configured for %s; will emit mint step in cross-repo jobs", renderCtx.repoSlug)
 	} else if opts.target.GitHubApp != nil {
@@ -357,19 +357,19 @@ func buildSideRepoMaintenanceWorkflowYAML(renderCtx sideRepoMaintenanceRenderCon
 	var yaml strings.Builder
 	yaml.WriteString(buildSideRepoMaintenanceHeader(renderCtx.build, renderCtx.repoSlug, !renderCtx.noLogo))
 	yaml.WriteString(buildSideRepoMaintenanceOnSection(renderCtx))
-	if renderCtx.hasExpires {
-		maintenanceLog.Printf("Including close-expired-entities job for %s (cron=%s)", renderCtx.repoSlug, renderCtx.cronSchedule)
-		yaml.WriteString(buildCloseExpiredEntitiesJob(renderCtx))
+	for i, job := range sideRepoJobs(renderCtx) {
+		if i > 0 {
+			yaml.WriteByte('\n')
+		}
+		if err := job.Write(&yaml); err != nil {
+			return "", err
+		}
 	}
-	yaml.WriteString(buildApplySafeOutputsJob(renderCtx))
-	yaml.WriteString(buildCreateLabelsJob(renderCtx))
-	yaml.WriteString(buildActivityReportJob(renderCtx))
-	yaml.WriteString(buildValidateWorkflowsJob(renderCtx))
 	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return workflowyaml.FormatWorkflow(finalYAML, "")
+	return workflowyaml.DocumentPermissionComments(finalYAML, "")
 }
 
 func buildSideRepoMaintenanceHeader(build workflowyaml.Build, repoSlug string, logo bool) string {
@@ -378,7 +378,7 @@ func buildSideRepoMaintenanceHeader(build workflowyaml.Build, repoSlug string, l
 }
 
 func buildSideRepoMaintenanceOnSection(renderCtx sideRepoMaintenanceRenderContext) string {
-	onSection := `name: Agentic Maintenance (` + renderCtx.repoSlug + `)
+	onSection := `name: ` + workflowyaml.CompanionScalar("Agentic Maintenance ("+renderCtx.repoSlug+")") + `
 
 on:
   workflow_dispatch:
@@ -418,7 +418,7 @@ on:
 `
 	if renderCtx.hasExpires {
 		onSection += `  schedule:
-    - cron: "` + renderCtx.cronSchedule + `"  # ` + renderCtx.scheduleDesc + ` (based on minimum expires: ` + strconv.Itoa(renderCtx.minExpiresDays) + ` days)
+    - cron: ` + strconv.Quote(renderCtx.cronSchedule) + `  # ` + renderCtx.scheduleDesc + ` (based on minimum expires: ` + strconv.Itoa(renderCtx.minExpiresDays) + ` days)
 `
 	}
 	onSection += `
@@ -429,278 +429,105 @@ jobs:
 	return onSection
 }
 
-func buildCloseExpiredEntitiesJob(renderCtx sideRepoMaintenanceRenderContext) string {
-	closeExpiredCondition := buildNotForkAndScheduled()
-	var b strings.Builder
-	b.WriteString(`  close-expired-entities:
-    if: ${{ ` + conditions.RenderCondition(closeExpiredCondition) + ` }}
-    runs-on: ` + renderCtx.runsOnValue + `
-    permissions:
-`)
-	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
-	b.WriteString(`      discussions: write
-      issues: write
-      pull-requests: write
-    # Runs on schedule: ` + renderCtx.cronSchedule + ` (` + renderCtx.scheduleDesc + `)
-    steps:
-`)
-	b.WriteString(renderCtx.mintStepYAML)
-	workflowyaml.WriteConditionalActionsCheckoutStep(&b, renderCtx.actionMode, renderCtx.resolver)
-	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
-	b.WriteString(buildSideRepoTargetScriptStep("Close expired discussions", "close_expired_discussions.cjs", renderCtx))
-	b.WriteString(buildSideRepoTargetScriptStep("Close expired issues", "close_expired_issues.cjs", renderCtx))
-	b.WriteString(buildSideRepoTargetScriptStep("Close expired pull requests", "close_expired_pull_requests.cjs", renderCtx))
-	return b.String()
-}
-
-func buildApplySafeOutputsJob(renderCtx sideRepoMaintenanceRenderContext) string {
-	var b strings.Builder
-	b.WriteString(`
-  apply_safe_outputs:
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("safe_outputs")) + ` }}
-    runs-on: ` + renderCtx.runsOnValue + `
-    permissions:
-`)
-	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
-	b.WriteString(`      actions: read
-      contents: write
-      discussions: write
-      issues: write
-      pull-requests: write
-    outputs:
-      run_url: ${{ steps.record.outputs.run_url }}
-    steps:
-`)
-	b.WriteString(renderCtx.mintStepYAML)
-	workflowyaml.WriteConditionalActionsCheckoutStep(&b, renderCtx.actionMode, renderCtx.resolver)
-	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
-	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
-	b.WriteString(buildApplySafeOutputsStep(renderCtx))
-	b.WriteString(buildApplySafeOutputsRecordStep())
-	return b.String()
-}
-
-func buildCreateLabelsJob(renderCtx sideRepoMaintenanceRenderContext) string {
-	var b strings.Builder
-	b.WriteString(`
-  create_labels:
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("create_labels")) + ` }}
-    runs-on: ` + renderCtx.runsOnValue + `
-    permissions:
-`)
-	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
-	b.WriteString(`      contents: read
-      issues: write
-    steps:
-`)
-	b.WriteString(renderCtx.mintStepYAML)
-	workflowyaml.WriteRepositoryCheckoutStep(&b, renderCtx.resolver)
-	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
-	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
-	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
-	b.WriteString(buildCreateLabelsStep(renderCtx))
-	return b.String()
-}
-
-func buildActivityReportJob(renderCtx sideRepoMaintenanceRenderContext) string {
-	var b strings.Builder
-	b.WriteString(`
-  activity_report:
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("activity_report")) + ` }}
-    runs-on: ` + renderCtx.runsOnValue + `
-    timeout-minutes: 120
-    permissions:
-`)
-	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
-	b.WriteString(`      actions: read
-      contents: read
-      issues: write
-    steps:
-`)
-	b.WriteString(renderCtx.mintStepYAML)
-	workflowyaml.WriteRepositoryCheckoutStep(&b, renderCtx.resolver)
-	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
-	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
-	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
-	b.WriteString(buildActivityReportCacheSteps(renderCtx))
-	b.WriteString(buildActivityReportIssueStep(renderCtx))
-	return b.String()
-}
-
-func sideRepoMaintenanceOIDCPermission(renderCtx sideRepoMaintenanceRenderContext) string {
-	if renderCtx.workloadFederation {
-		return "      id-token: write\n"
+func sideRepoJobs(c sideRepoMaintenanceRenderContext) []workflowyaml.CompanionJob {
+	cli := installCLISteps(c.ctx, c.actionMode, c.version, c.actionTag, c.resolver)
+	s := maintenanceSteps{resolver: c.resolver, mode: c.actionMode, setup: workflowyaml.SetupScriptsStep(c.setupActionRef), cli: func() []actions.Step { return cli }}
+	target := func(id, operation string, permissions []jobEntry) maintenanceJob {
+		j := maintenanceJob{id: id, runner: c.runsOnValue, permissions: permissions}
+		if operation != "" {
+			j.condition = conditions.RenderCondition(buildDispatchOperationCondition(operation))
+		}
+		if c.workloadFederation {
+			j.permissions = append([]jobEntry{{"id-token", "write"}}, permissions...)
+		}
+		for _, step := range c.mintSteps {
+			j.add(step)
+		}
+		return j
 	}
-	return ""
+	var jobs []workflowyaml.CompanionJob
+	if c.hasExpires {
+		j := target("close-expired-entities", "", []jobEntry{{"discussions", "write"}, {"issues", "write"}, {"pull-requests", "write"}})
+		j.condition = conditions.RenderCondition(buildNotForkAndScheduled())
+		s.setupJob(&j)
+		for _, resource := range []string{"discussions", "issues", "pull_requests"} {
+			step := s.script("Close expired "+strings.ReplaceAll(resource, "_", " "), "close_expired_"+resource, c.token)
+			step.SetEnv("GH_AW_TARGET_REPO_SLUG", actions.Literal(c.repoSlug))
+			j.add(step)
+		}
+		job := j.companion()
+		job.Schedule = c.cronSchedule + " (" + c.scheduleDesc + ")"
+		jobs = append(jobs, job)
+	}
+	apply := target("apply_safe_outputs", "safe_outputs", replayPermissions)
+	apply.outputs = []jobEntry{{"run_url", "${{ steps.record.outputs.run_url }}"}}
+	s.setupJob(&apply)
+	apply.add(s.admin(""))
+	replay := s.script("Apply Safe Outputs", "apply_safe_outputs_replay", c.token)
+	replay.SetEnv("GH_AW_JOB_CHECK_RUN_ID", actions.Literal("${{ job.check_run_id }}"))
+	replay.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal("agentics-maintenance-"+stringutil.SanitizeForFilename(c.repoSlug)))
+	replay.SetEnv("GH_TOKEN", actions.Literal(c.token))
+	replay.SetEnv("GH_AW_REPLAY_SOURCE_TOKEN", actions.Literal(maintenanceToken))
+	replay.SetEnv("GH_AW_RUN_URL", actions.Literal("${{ inputs.run_url }}"))
+	replay.SetEnv("GH_AW_TARGET_REPO_SLUG", actions.Literal(c.repoSlug))
+	apply.add(replay)
+	apply.add(recordOutput("run_url"))
+	labels := target("create_labels", "create_labels", []jobEntry{{"contents", "read"}, {"issues", "write"}})
+	s.setupCLI(&labels)
+	create := s.script("Create missing labels in target repository", "create_labels", c.token)
+	create.SetEnv("GH_AW_CMD_PREFIX", actions.Literal(getCLICmdPrefix(s.mode)))
+	create.SetEnv("GH_AW_TARGET_REPO_SLUG", actions.Literal(c.repoSlug))
+	labels.add(create)
+	report := target("activity_report", "activity_report", []jobEntry{{"actions", "read"}, {"contents", "read"}, {"issues", "write"}})
+	report.timeout = 120
+	s.setupCLI(&report)
+	s.sideReport(&report, c.repoSlug, c.token)
+	// Validation operates on the source repository, never with target credentials.
+	validate := maintenanceJob{id: "validate_workflows", runner: c.formattedRunsOn, condition: conditions.RenderCondition(buildDispatchOperationCondition("validate")), permissions: []jobEntry{{"contents", "read"}, {"issues", "write"}}}
+	s.setupCLI(&validate)
+	check := s.script("Validate workflows and file issue on findings", "run_validate_workflows", maintenanceToken)
+	check.SetEnv("GH_AW_CMD_PREFIX", actions.Literal(getCLICmdPrefix(s.mode)))
+	validate.add(check)
+	return append(jobs, apply.companion(), labels.companion(), report.companion(), validate.companion())
 }
 
-func buildValidateWorkflowsJob(renderCtx sideRepoMaintenanceRenderContext) string {
-	var b strings.Builder
-	b.WriteString(`
-  validate_workflows:
-    if: ${{ ` + conditions.RenderCondition(buildDispatchOperationCondition("validate")) + ` }}
-    runs-on: ` + renderCtx.formattedRunsOn + `
-    permissions:
-      contents: read
-      issues: write
-    steps:
-`)
-	workflowyaml.WriteRepositoryCheckoutStep(&b, renderCtx.resolver)
-	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
-	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
-	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
-	b.WriteString(buildValidateWorkflowsStep(renderCtx))
-	return b.String()
+func (s maintenanceSteps) sideReport(j *maintenanceJob, repo, token string) {
+	const path = "./.cache/gh-aw/activity-report-logs"
+	const key = "${{ runner.os }}-activity-report-logs-"
+	restore := actions.ActionStep{Uses: s.pin("actions/cache/restore")}
+	restore.Name, restore.ID = "Restore activity report logs cache", "activity_report_logs_cache"
+	restore.SetWith("path", actions.Literal(path))
+	restore.SetWith("key", actions.Literal(key+repo+"-${{ github.ref_name }}-${{ github.run_id }}"))
+	restore.SetWith("restore-keys", actions.Literal(key+repo+"-\n"+key+"\n"))
+	run := actions.RunStep{Shell: "bash", Run: strings.Replace(activityDownload, "$GITHUB_REPOSITORY", repo, 1)}
+	run.Name, run.TimeoutMinutes = "Download activity report logs in target repository", 20
+	run.SetEnv("GH_TOKEN", actions.Literal(token))
+	run.SetEnv("GH_AW_CMD_PREFIX", actions.Literal(getCLICmdPrefix(s.mode)))
+	run.SetEnv("GH_AW_TARGET_REPO_SLUG", actions.Literal(repo))
+	j.add(restore, run)
+	save := actions.ActionStep{Uses: s.pin("actions/cache/save")}
+	save.Name, save.If = "Save activity report logs cache", actions.Context("always()")
+	save.SetWith("path", actions.Literal(path))
+	save.SetWith("key", actions.Literal("${{ steps.activity_report_logs_cache.outputs.cache-primary-key }}"))
+	issue := actions.ActionStep{Uses: s.pin("actions/github-script")}
+	issue.Name = "Generate activity report issue in target repository"
+	issue.SetWith("github-token", actions.Literal(token))
+	issue.SetWith("script", actions.Literal(sideReportScript))
+	j.add(save, issue)
 }
 
-func buildSideRepoSetupScriptsStep(setupActionRef string) string {
-	return `      - name: Setup Scripts
-        uses: ` + setupActionRef + `
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-
+const sideReportScript = activityReportReadScript + `const repoSlug = process.env.GH_AW_TARGET_REPO_SLUG || '';
+const [owner, repo] = repoSlug.split('/');
+if (!owner || !repo) {
+  core.setFailed('Invalid GH_AW_TARGET_REPO_SLUG: ' + repoSlug);
+  return;
+}
+` + activityReportBodyScript + `const createdIssue = await github.rest.issues.create({
+  owner,
+  repo,
+  title: '[aw] agentic status report',
+  body,
+  labels: [process.env.GH_AW_ISSUE_LABEL || 'agentic-workflows'],
+});
+core.info('Created issue #' + createdIssue.data.number + ': ' + createdIssue.data.html_url);
 `
-}
-
-func buildSideRepoCheckAdminPermissionsStep(resolver actionpins.SHAResolver) string {
-	return `      - name: Check admin/maintainer permissions
-        uses: ` + actionrefs.CachedPin("actions/github-script", resolver) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/check_team_member.cjs');
-            await main();
-
-`
-}
-
-func buildSideRepoTargetScriptStep(name, scriptFile string, renderCtx sideRepoMaintenanceRenderContext) string {
-	return `      - name: ` + name + `
-        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
-        env:
-          GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
-        with:
-          github-token: ` + renderCtx.token + `
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/` + scriptFile + `');
-            await main();
-
-`
-}
-
-func buildApplySafeOutputsStep(renderCtx sideRepoMaintenanceRenderContext) string {
-	return `      - name: Apply Safe Outputs
-        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
-        env:
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_AW_WORKFLOW_ID: "agentics-maintenance-` + stringutil.SanitizeForFilename(renderCtx.repoSlug) + `"
-          GH_TOKEN: ` + renderCtx.token + `
-          GH_AW_REPLAY_SOURCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_RUN_URL: ${{ inputs.run_url }}
-          GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
-        with:
-          github-token: ` + renderCtx.token + `
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/apply_safe_outputs_replay.cjs');
-            await main();
-
-`
-}
-
-func buildApplySafeOutputsRecordStep() string {
-	return `      - name: Record outputs
-        id: record
-        env:
-          GH_AW_RUN_URL: ${{ inputs.run_url }}
-        run: echo "run_url=$GH_AW_RUN_URL" >> "$GITHUB_OUTPUT"
-`
-}
-
-func buildCreateLabelsStep(renderCtx sideRepoMaintenanceRenderContext) string {
-	return `      - name: Create missing labels in target repository
-        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
-        env:
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(renderCtx.actionMode) + `
-          GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
-        with:
-          github-token: ` + renderCtx.token + `
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/create_labels.cjs');
-            await main();
-`
-}
-
-func buildActivityReportCacheSteps(renderCtx sideRepoMaintenanceRenderContext) string {
-	return `      - name: Restore activity report logs cache
-        id: activity_report_logs_cache
-        uses: ` + actionrefs.CachedPin("actions/cache/restore", renderCtx.resolver) + `
-        with:
-          path: ./.cache/gh-aw/activity-report-logs
-          key: ${{ runner.os }}-activity-report-logs-` + renderCtx.repoSlug + `-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            ${{ runner.os }}-activity-report-logs-` + renderCtx.repoSlug + `-
-            ${{ runner.os }}-activity-report-logs-
-      - name: Download activity report logs in target repository
-        timeout-minutes: 20
-        shell: bash
-        env:
-          GH_TOKEN: ` + renderCtx.token + `
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(renderCtx.actionMode) + `
-          GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
-        run: |
-          ${GH_AW_CMD_PREFIX} logs \
-            --repo "` + renderCtx.repoSlug + `" \
-            --start-date -1w \
-            --count 500 \
-            --output ./.cache/gh-aw/activity-report-logs \
-            --format markdown \
-            --report-file ./.cache/gh-aw/activity-report-logs/report.md
-
-` + activityReportSaveCacheStep(renderCtx.resolver)
-}
-
-func buildActivityReportIssueStep(renderCtx sideRepoMaintenanceRenderContext) string {
-	return `      - name: Generate activity report issue in target repository
-        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
-        with:
-          github-token: ` + renderCtx.token + `
-          script: |
-` + indentReportScript(activityReportReadScript) + `            const repoSlug = process.env.GH_AW_TARGET_REPO_SLUG || '';
-            const [owner, repo] = repoSlug.split('/');
-            if (!owner || !repo) {
-              core.setFailed('Invalid GH_AW_TARGET_REPO_SLUG: ' + repoSlug);
-              return;
-            }
-` + indentReportScript(activityReportBodyScript) + `            const createdIssue = await github.rest.issues.create({
-              owner,
-              repo,
-              title: '[aw] agentic status report',
-              body,
-              labels: [process.env.GH_AW_ISSUE_LABEL || 'agentic-workflows'],
-            });
-            core.info('Created issue #' + createdIssue.data.number + ': ' + createdIssue.data.html_url);
-`
-}
-
-func buildValidateWorkflowsStep(renderCtx sideRepoMaintenanceRenderContext) string {
-	return `      - name: Validate workflows and file issue on findings
-        uses: ` + actionrefs.CachedPin("actions/github-script", renderCtx.resolver) + `
-        env:
-          GH_AW_CMD_PREFIX: ` + getCLICmdPrefix(renderCtx.actionMode) + `
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require('${{ runner.temp }}/gh-aw/actions/run_validate_workflows.cjs');
-            await main();
-`
-}

@@ -134,7 +134,7 @@ func buildMaintenanceWorkflowTriggerYAML(
 	var yaml strings.Builder
 	if opts.actionMode == actionrefs.ActionModeDev {
 		maintenanceWorkflowYAMLLog.Printf("Adding dev-mode push trigger for branch %q", opts.defaultBranch)
-		yaml.WriteString("  push:\n    branches:\n      - " + maintenanceScalar(opts.defaultBranch) + "\n    paths:\n      - '.github/workflows/*.md'\n")
+		yaml.WriteString("  push:\n    branches:\n      - " + workflowyaml.CompanionScalar(opts.defaultBranch) + "\n    paths:\n      - '.github/workflows/*.md'\n")
 	}
 	if labelDisableJobEnabled || labelApplySafeOutputsJobEnabled {
 		types := ""
