@@ -12,13 +12,13 @@ import (
 	"strconv"
 	"strings"
 
+	yamlparser "github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-
-	yamlparser "github.com/goccy/go-yaml"
 )
 
 func (codexEngine *CodexEngine) detectorConfigurationStep(detectionData *EngineRun, candidateMode bool) actions.RunStep {
@@ -804,16 +804,11 @@ func registeredDetectorEnv(steps []GitHubActionStep) map[string]string {
 		Env map[string]string `yaml:"env"`
 	}
 	for _, lines := range steps {
-		text := strings.TrimRight(strings.Join(lines, "\n"), "\n")
+		text := []byte(strings.Join(lines, "\n") + "\n")
 		var entries []execution
-		if strings.HasPrefix(strings.TrimSpace(text), "-") || strings.HasPrefix(strings.TrimSpace(text), "#") {
-			if err := yamlparser.Unmarshal([]byte(text), &entries); err != nil {
-				threatLog.Printf("Reading registered detector steps: %v", err)
-				continue
-			}
-		} else {
+		if err := yamlparser.Unmarshal(text, &entries); err != nil {
 			var single execution
-			if err := yamlparser.Unmarshal([]byte(strings.Join(lines, "\n")), &single); err != nil {
+			if err := yamlparser.Unmarshal(text, &single); err != nil {
 				threatLog.Printf("Reading registered detector step: %v", err)
 				continue
 			}

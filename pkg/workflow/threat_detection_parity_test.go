@@ -110,8 +110,8 @@ type replacementDetector struct{ *CopilotEngine }
 
 func (e *replacementDetector) GetExecutionSteps(*EngineRun, string) []GitHubActionStep {
 	return []GitHubActionStep{
-		{"      - name: Setup", "        env:", "          ADAPTER: wrong", "        run: echo 'id: agentic_execution'"},
-		{"      - id: agentic_execution", "        env:", "          ADAPTER: replacement", "        run: adapter"},
+		{"      - name: Setup", "        env:", "          ADAPTER: wrong", "        run: |", "          echo 'id: agentic_execution'"},
+		{"        # Registered execution", "        id: agentic_execution", "        env:", "          ADAPTER: replacement", "        run: adapter"},
 	}
 }
 
