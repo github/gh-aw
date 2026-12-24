@@ -201,7 +201,8 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 // generateSummarySteps emits all GITHUB_STEP_SUMMARY log-parsing steps for the agent job.
 // It covers agent log parsing, MCP scripts, MCP gateway, firewall logs, token usage,
 // AWF reflect summary, and observability summary.
-func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, scriptsSummary string) {
+func (c *compilation) generateSummarySteps(yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, scriptsSummary string) {
+	data := result.data
 	// Parse agent logs for GITHUB_STEP_SUMMARY
 	if protectedSessionCaptureParserID(engine) == "" {
 		c.generateLogParsing(yaml, data, engine, nil)
@@ -217,11 +218,7 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 	// This replaces the previous per-engine blocks (Copilot, Codex, Claude) and extends
 	// support to all engines (including Gemini) so every agentic workflow uploads audit logs.
 	if workflowFirewallEnabled(data) {
-		firewallLogParsing := generateFirewallLogParsingStep(data.DisplayName, data)
-		for _, line := range firewallLogParsing {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		result.insert(yaml, "firewall-logs", generateFirewallLogParsingStep(data.Sandbox.Agent, isArcDindTopology(data), data.Enclaves.HasCloudHypervisor()))
 	}
 
 	// Parse token usage and append to the step summary. Copilot can fall back to
@@ -270,8 +267,8 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Generate engine output cleanup step so workspace files are removed after collection.
 	// The engine-declared output paths are gathered by collectPostAgentOutputs below.
-	if len(getEngineArtifactPaths(engine)) > 0 {
-		c.generateEngineOutputCleanup(yaml, engine)
+	if cleanup, ok := generateCleanupStep(engine.GetDeclaredOutputFiles()); ok {
+		installation{engineScriptStep(cleanup)}.emit(result, yaml)
 	}
 
 	// Collect all artifact paths for the unified upload.
@@ -279,7 +276,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	artifactPaths = outputs.artifactPaths
 
 	// Emit all GITHUB_STEP_SUMMARY log-parsing steps.
-	c.generateSummarySteps(yaml, data, engine, outputs.summaryStep)
+	c.generateSummarySteps(yaml, result, engine, outputs.summaryStep)
 
 	// Write a minimal agent_output.json placeholder when the engine fails before
 	// producing any safe outputs, so downstream safe_outputs and conclusion jobs
@@ -287,15 +284,6 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// The placeholder is only written if the engine did not already write the file.
 	if data.SafeOutputs != nil {
 		c.generateAgentOutputPlaceholderStep(yaml, data)
-	}
-
-	// Add post-execution cleanup step for Copilot engine
-	if copilotEngine, ok := engine.(*CopilotEngine); ok {
-		cleanupStep := copilotEngine.GetCleanupStep(data)
-		for _, line := range cleanupStep {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
 	}
 
 	// Add repo-memory artifact upload to save state for push job

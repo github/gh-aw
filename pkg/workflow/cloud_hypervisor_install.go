@@ -82,24 +82,25 @@ func appendCloudHypervisorSetupSteps(steps installation, workflowData *EngineRun
 	return steps
 }
 
-func generateAWFInstallationStepForWorkflow(version string, workflowData *EngineRun) GitHubActionStep {
+func generateAWFInstallationStepForWorkflow(version string, workflowData *EngineRun) installation {
 	agentConfig := getAgentConfig(workflowData)
-	if len(connectorAzureReaderSecrets(workflowData)) > 0 && agentConfig != nil {
-		privileged := *agentConfig
-		privileged.Runtime = AgentRuntimeCloudHypervisor
-		return generateAWFInstallationStep(version, &privileged)
-	}
-	if hasCloudHypervisorEnclaves(workflowData) && agentConfig != nil && agentConfig.Command == "" {
+	var steps installation
+	if agentConfig != nil && (len(connectorAzureReaderSecrets(workflowData)) > 0 || hasCloudHypervisorEnclaves(workflowData)) {
 		// Enclave VMs require a privileged host AWF, installed on sudo's secure_path.
 		// This does not change the primary agent's Docker runtime profile.
 		privileged := *agentConfig
 		privileged.Runtime = AgentRuntimeCloudHypervisor
-		return generateAWFInstallationStep(version, &privileged)
-	}
-	steps := generateAWFInstallationStep(version, agentConfig)
-	if enclavesEnabled(workflowData) && !hasCloudHypervisorEnclaves(workflowData) && !isCloudHypervisorRuntime(workflowData) &&
+		agentConfig = &privileged
+	} else if enclavesEnabled(workflowData) && !hasCloudHypervisorEnclaves(workflowData) && !isCloudHypervisorRuntime(workflowData) &&
 		awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFDockerEnclaveSetupMinVersion) {
-		steps = append(generateDockerEnclaveStorageHelperInstallStep(version, agentConfig), steps...)
+		if helper := generateDockerEnclaveStorageHelperInstallStep(version, agentConfig); helper != nil {
+			steps = append(steps, installStep{kind: installAWF, typed: helper})
+		}
+	}
+	if binary := generateAWFInstallationStep(version, agentConfig); binary != nil {
+		step := engineScriptStep(binary)
+		step.kind = installAWF
+		steps = append(steps, step)
 	}
 	return steps
 }

@@ -383,6 +383,24 @@ func testRenderedList(list jobsteps.List) []string {
 	}
 	return (&Job{steps: list}).stepFragments()
 }
+func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, data *WorkflowData, hasWorkflows bool, inputs map[string]string) error {
+	var mixed agentResult
+	var text strings.Builder
+	if err := (*tokenFields)(nil).generateMCPGatewaySetupWithPins(&mixed, &text, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
+		return err
+	}
+	out.WriteString(strings.Join(testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)}), ""))
+	return nil
+}
+
+func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
+	var mixed agentResult
+	var text strings.Builder
+	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
+	steps := testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)})
+	out.WriteString(strings.Join(steps, ""))
+}
+
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
 	var mixed agentResult
 	lines := c.installDetectorEngine(&mixed, engines, data, id)

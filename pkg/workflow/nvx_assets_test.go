@@ -45,7 +45,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 			for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
-			assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
+			assert.Contains(t, installation.String(), `GH_AW_COPILOT_GUEST_LIBC: "musl"`)
 		})
 	}
 }
@@ -56,7 +56,7 @@ func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
-	assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
+	assert.Contains(t, installation.String(), `GH_AW_COPILOT_GUEST_LIBC: "musl"`)
 
 	data = validNVXWorkflowData()
 	data.Sandbox.Agent.Runtime = AgentRuntimeDocker

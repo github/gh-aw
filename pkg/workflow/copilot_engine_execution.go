@@ -31,6 +31,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
@@ -831,13 +832,10 @@ umask "$GH_AW_PREV_UMASK"`, customEngineCommandScriptPath, heredocDelimiter, scr
 // This ensures all session files (events.jsonl, session.db, plan.md, checkpoints, etc.)
 // are in /tmp/gh-aw/ where secret redaction can scan them and they get uploaded as artifacts.
 // The logic is in actions/setup/sh/copy_copilot_session_state.sh.
-func generateCopilotSessionFileCopyStep() GitHubActionStep {
-	var step []string
-
-	step = append(step, "      - name: Copy Copilot session state files to logs")
-	step = append(step, "        if: always()")
-	step = append(step, "        continue-on-error: true")
-	step = append(step, "        run: bash \"${RUNNER_TEMP}/gh-aw/actions/copy_copilot_session_state.sh\"")
-
-	return GitHubActionStep(step)
+func generateCopilotSessionFileCopyStep() actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/copy_copilot_session_state.sh"`}
+	step.Name = "Copy Copilot session state files to logs"
+	step.If = actions.Context("always()")
+	step.ContinueOnError = actions.Boolean(true)
+	return step
 }

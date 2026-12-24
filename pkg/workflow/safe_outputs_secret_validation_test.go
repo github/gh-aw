@@ -23,7 +23,7 @@ func TestGetSafeOutputSecretRequirements(t *testing.T) {
 		{SafeOutputs: &SafeOutputsConfig{Environment: "production"}},
 	} {
 		assert.Empty(t, getSafeOutputSecretRequirements(data), "native provider secret checks must not be reintroduced")
-		assert.Empty(t, buildSafeOutputSecretValidationSteps(data))
+		assert.Empty(t, buildSafeOutputSecretValidationSteps(getSafeOutputSecretRequirements(data)))
 		assert.False(t, hasSafeOutputSecretValidationSteps(data))
 	}
 }

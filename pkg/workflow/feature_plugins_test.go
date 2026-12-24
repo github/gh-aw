@@ -184,8 +184,8 @@ Run workflow with main and imported plugins.
 	assert.Less(t, idxImp1Str, idxImp2Str, "imported string plugins must keep import order")
 	assert.Less(t, idxImp2Str, idxImp1Obj, "imported string plugins must precede imported object plugins")
 
-	assert.Regexp(t, `(?s)name: Checkout agent plugin org/main-plugin.*?ref: `+shaMain+`.*?token: \$\{\{ secrets\.MAIN_PLUGIN_TOKEN \}\}`, lockText)
-	assert.Regexp(t, `(?s)name: Checkout agent plugin org/imp1-obj.*?ref: `+shaImp1Obj+`.*?token: \$\{\{ secrets\.IMP1_OBJ_TOKEN \}\}`, lockText)
+	assert.Regexp(t, `(?s)name: Checkout agent plugin org/main-plugin.*?ref: "`+shaMain+`".*?token: \$\{\{ secrets\.MAIN_PLUGIN_TOKEN \}\}`, lockText)
+	assert.Regexp(t, `(?s)name: Checkout agent plugin org/imp1-obj.*?ref: "`+shaImp1Obj+`".*?token: \$\{\{ secrets\.IMP1_OBJ_TOKEN \}\}`, lockText)
 }
 
 func TestCompileToYAMLValidatesCallerSuppliedPlugins(t *testing.T) {

@@ -94,7 +94,7 @@ func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
 			agent := data.Sandbox.Agent
 			agent.Runtime = runtime
 			agent.ChecksumsSHA256 = strings.Repeat("a", 64)
-			step := strings.Join(generateAWFInstallationStepForWorkflow("v0.30.0", NewMainEngineRun(data)), "\n")
+			step := stepsToString(generateAWFInstallationStepForWorkflow("v0.30.0", NewMainEngineRun(data)).actions())
 			assert.Contains(t, step, `install_awf_binary.sh" v0.30.0 --checksums-sha256 `+agent.ChecksumsSHA256)
 			assert.NotContains(t, step, "--rootless")
 			assert.Equal(t, runtime, agent.Runtime)
@@ -564,8 +564,8 @@ func TestCloudHypervisorFirewallLogsUsePrivilegedMode(t *testing.T) {
 		}},
 	}
 
-	step := generateFirewallLogParsingStep("cloud-hypervisor", workflowData)
-	assert.NotContains(t, strings.Join(step, "\n"), "--rootless")
+	step := generateFirewallLogParsingStep(workflowData.Sandbox.Agent, false, false)
+	assert.NotContains(t, step.Run, "--rootless")
 }
 
 func TestCloudHypervisorAWFConfigJSON(t *testing.T) {

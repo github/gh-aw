@@ -42,14 +42,11 @@ func decodeCodexBootstrap(t *testing.T, output string) map[string]any {
 
 func renderCodexMCPConfigForTest(t *testing.T, engine *CodexEngine, output *strings.Builder, tools map[string]any, mcpTools []string, data *WorkflowData) error {
 	t.Helper()
-	step, err := engine.renderConfigurationStep(data, mcpTools, false)
+	step, err := engine.renderConfigurationStep(engineSettings(data), mcpTools, false)
 	if err != nil {
 		return err
 	}
-	for _, line := range step {
-		output.WriteString(line)
-		output.WriteByte('\n')
-	}
+	output.WriteString(renderedSharedStep(step.typed))
 	return engine.RenderMCPConfig(output, tools, mcpTools, data)
 }
 
@@ -327,7 +324,7 @@ func TestCodexGitHubDirectToolCatalogConfiguration(t *testing.T) {
 			Engine: &EngineConfig{ID: "codex", Env: map[string]string{"CODEX_HOME": home}},
 		}), nil, configOnly)
 		require.NoError(t, err)
-		rendered := strings.Join(step, "\n")
+		rendered := renderedSharedStep(step.typed)
 		assert.Less(t, strings.Index(rendered, "--direct-tools"), strings.Index(rendered, "--bootstrap"))
 		assert.Contains(t, decodeCodexBootstrap(t, rendered)["model_catalog_json"], home)
 		if configOnly {
@@ -558,6 +555,21 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 	}
 }
 
+func TestCodexCommandExpressionStaysInBootstrapAndPluginScripts(t *testing.T) {
+	const command = "${{ inputs.codex_command }}"
+	engine := NewCodexEngine()
+	run := engineSettings(&WorkflowData{
+		Engine:  &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub, Command: command},
+		Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
+	})
+	config, err := engine.renderConfigurationStep(run, nil, false)
+	require.NoError(t, err)
+	require.Contains(t, strings.Join(config.lines, "\n"), command+" debug models --bundled")
+	steps := engine.postConfigPluginInstallation(run).actions()
+	require.Len(t, steps, 1)
+	require.Contains(t, strings.Join(steps[0], "\n"), command+" plugin marketplace add")
+}
+
 func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
 	data := &WorkflowData{
@@ -566,9 +578,10 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Plugins:     testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
+	built := new(agentResult)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
-	output := generated.String()
+	output := renderAgentSteps(t, built, generated.String())
 	checkout := strings.Index(output, "name: Checkout agent plugin")
 	config := strings.Index(output, "name: Configure Codex")
 	registration := strings.Index(output, "name: Install agent plugin")
@@ -577,7 +590,7 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 	require.GreaterOrEqual(t, registration, 0)
 	assert.Less(t, checkout, config)
 	assert.Less(t, config, registration)
-	assert.Contains(t, output[registration:], "CODEX_HOME: /tmp/gh-aw/mcp-config")
+	assert.Contains(t, output[registration:], `CODEX_HOME: "/tmp/gh-aw/mcp-config"`)
 }
 
 func TestCodexAPITargetUsesEffectiveProvider(t *testing.T) {

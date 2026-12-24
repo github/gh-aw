@@ -221,13 +221,7 @@ func (c *compilation) generateArcDindNodePathStep(yaml *strings.Builder, ifCondi
 func (c *compilation) emitRuntimeSetupSteps(result *agentResult, yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	nodePathStepEmitted := false
 	for _, step := range runtimeSetupSteps {
-		if step.typed != nil {
-			result.addGenerated(yaml, []actions.Step{step.typed})
-		}
-		for _, line := range step.lines {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		installation{step}.emit(result, yaml)
 		if ensureArcDindNodePath && !nodePathStepEmitted && step.kind == installNode {
 			c.generateArcDindNodePathStep(yaml, step.condition)
 			nodePathStepEmitted = true

@@ -37,7 +37,7 @@ type preparedAgent struct {
 	installedVersion string
 	data             *WorkflowData
 	engine           CodingAgentEngine
-	durablePlan      *DurableExecutionPlan
+	durablePlan      *preparedDurablePlan
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
 	afterAgent       []actions.RunStep

@@ -51,7 +51,7 @@ func (e *BehaviorDefinedEngine) mcpConfigAdapterFilename() string {
 // ${RUNNER_TEMP}/gh-aw/actions/<filename> via a bash heredoc using delimiter. Returns
 // nil and logs a warning if script contains the delimiter, which would break the
 // generated shell command.
-func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script, delimiter, condition string) GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script, delimiter, condition string) actions.Step {
 	if script == "" {
 		return nil
 	}
@@ -72,7 +72,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 		script,
 		delimiter,
 	)
-	return workflowyaml.EngineStep(actions.RunStep{StepOptions: installHeader(stepName, condition), Run: command + "\n"})
+	return actions.RunStep{StepOptions: installHeader(stepName, condition), Run: command + "\n"}
 }
 
 // buildHarnessWriteStep generates a GitHub Actions step that writes the behavior-defined
@@ -80,7 +80,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 // so it can be executed as a Node.js harness during the engine execution step.
 // Returns nil and logs a warning if the harness script contains the heredoc delimiter,
 // which would break the generated shell command.
-func (e *BehaviorDefinedEngine) buildHarnessWriteStep(condition string) GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildHarnessWriteStep(condition string) actions.Step {
 	behavior := e.behavior()
 	if behavior == nil || behavior.HarnessScript == "" {
 		return nil
@@ -101,6 +101,13 @@ func (e *BehaviorDefinedEngine) buildHarnessWriteStep(condition string) GitHubAc
 // Returns nil (satisfying the MCPConfigAdapterProvider interface as a no-op) if the
 // engine's behaviors do not declare a config-adapter script.
 func (e *BehaviorDefinedEngine) GetMCPConfigAdapterWriteStep() GitHubActionStep {
+	if step := e.mcpConfigAdapterStep(); step != nil {
+		return workflowyaml.EngineStep(step)
+	}
+	return nil
+}
+
+func (e *BehaviorDefinedEngine) mcpConfigAdapterStep() actions.Step {
 	behavior := e.behavior()
 	if behavior == nil || behavior.MCP == nil || behavior.MCP.ConfigAdapter == "" {
 		return nil
@@ -211,22 +218,11 @@ func (e *BehaviorDefinedEngine) GetLogParserScriptSource() string {
 // The step runs with "if: always()" so the script is written even if an earlier
 // step in the job fails, ensuring the log-parsing step (which also runs always)
 // can always require() the file.
-func (e *BehaviorDefinedEngine) buildLogParserWriteStep() GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildLogParserWriteStep() actions.Step {
 	script := e.buildWrappedLogParserScript()
 	if script == "" {
 		return nil
 	}
-	stepLines := []string{
-		"      - name: Write " + e.GetDisplayName() + " log parser script",
-		"        if: always()",
-	}
-	command := fmt.Sprintf(
-		"mkdir -p \"%[1]s\"\ncat <<'%[4]s' > \"%[1]s/%[2]s\"\n%[3]s\n%[4]s\nchmod 755 \"%[1]s/%[2]s\"", //nolint:generatedyamlheredoc // Legacy log-parser rendering remains to be migrated.
-		SetupActionDestinationShell,
-		e.logParserScriptFilename()+".cjs",
-		script,
-		logParserHeredocDelimiter,
-	)
-	stepLines = FormatStepWithCommandAndEnv(stepLines, command, nil)
-	return GitHubActionStep(stepLines)
+	return e.buildScriptWriteStep("Write "+e.GetDisplayName()+" log parser script",
+		e.logParserScriptFilename()+".cjs", script, logParserHeredocDelimiter, "always()")
 }

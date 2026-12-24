@@ -179,6 +179,10 @@ func stepScalar(value any, env, run bool) (*yaml.Node, error) {
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
+	// Keep plain shell commands plain, including URLs with fragments.
+	if run && node.Style == 0 {
+		return &node, nil
+	}
 	if text, ok := value.(string); ok && (!strings.Contains(text, "\n") || env && !strings.HasPrefix(text, "\n")) {
 		// An internal "- " (such as the shell's -- separator) cannot start a YAML sequence.
 		check := text
