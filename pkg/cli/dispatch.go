@@ -508,17 +508,7 @@ func fetchAndSaveRemoteCallWorkflows(ctx context.Context, content string, spec *
 		return nil
 	}
 	owner, repo := parts[0], parts[1]
-	ref := spec.Version
-	if ref == "" {
-		defaultBranch, err := getRepoDefaultBranch(ctx, spec.RepoSlug)
-		if err != nil {
-			remoteWorkflowLog.Printf("Failed to resolve default branch for %s, falling back to 'main': %v", spec.RepoSlug, err)
-			ref = "main"
-		} else {
-			ref = defaultBranch
-		}
-		spec.Version = ref
-	}
+	ref := resolveRemoteWorkflowRef(ctx, spec)
 
 	workflowNames := extractCallWorkflowNames(content)
 	if len(workflowNames) == 0 {
