@@ -18,6 +18,7 @@ The method names mentioned in analyzer descriptions (such as `Err`, `Flush`, `Re
 - `bufioscannererunchecked` — reports `bufio.Scanner` loops that do not check `Err()` after scanning completes.
 - `bytescomparestring` — reports `string(a) == string(b)` and `string(a) != string(b)` comparisons where `a` and `b` are `[]byte` values; use `bytes.Equal(a, b)` for `==` and `!bytes.Equal(a, b)` for `!=`.
 - `bytesbufferstring` — reports `string(buf.Bytes())` calls where `buf` is a `bytes.Buffer` value receiver, suggesting `buf.String()` instead.
+- `bytesnewbufferstringreadonly` — reports `bytes.NewBufferString(x)` passed directly to an `io.Reader` parameter (including variadic and method parameters); use `strings.NewReader(x)` to avoid the mutable buffer and extra allocation. Only the direct-argument form is checked. The analyzer lives in `bytes-newbufferstring-read-only`.
 - `closeerrorunchecked` — reports `Close()` expression statements and assignments where the error return value is discarded, including inside deferred closures.
 - `consolestderr` — checks console formatter destinations in direct `fmt.Fprint*` stdout and stderr writes, with suggested fixes. Default names use stderr styling; intentional stdout output uses `*Stdout` variants. `RenderStructWithOptions` requires an option literal matching the destination; unknown option variables are reported without an automatic fix. It resolves imported packages and exempts stream-neutral helpers; indirect writer/formatter aliases are outside its scope.
 - `contextcancelnotdeferred` — reports context cancel functions that are called directly instead of deferred.
@@ -244,6 +245,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `bufioscannererunchecked` | Custom `go/analysis` analyzer that flags `bufio.Scanner` loops that do not check `Err()` after scanning completes |
 | `bytescomparestring` | Custom `go/analysis` analyzer that flags `string(a) == string(b)` / `!=` comparisons on `[]byte` values; use `bytes.Equal(a, b)` for `==` and `!bytes.Equal(a, b)` for `!=` |
 | `bytesbufferstring` | Custom `go/analysis` analyzer that flags `string(buf.Bytes())` calls where `buf` is a `bytes.Buffer` value and suggests `buf.String()` instead |
+| `bytesnewbufferstringreadonly` | Custom `go/analysis` analyzer that flags `bytes.NewBufferString` results passed directly to `io.Reader` parameters and recommends `strings.NewReader` |
 | `closeerrorunchecked` | Custom `go/analysis` analyzer that flags `Close()` method calls where the error return value is explicitly discarded |
 | `consolestderr` | Custom `go/analysis` analyzer that requires destination-aware console formatting for direct stderr writes |
 | `contextcancelnotdeferred` | Custom `go/analysis` analyzer that flags context cancel functions called directly instead of deferred |

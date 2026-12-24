@@ -27,6 +27,7 @@ var notYetEnforced = map[string]string{
 	"blankassigncomma":                 "existing production violations need remediation before enforcement; nolint suppression already works",
 	"blankassignedcleanuperror":        "existing discarded cleanup errors need remediation before CI enforcement",
 	"bufferresetbeforereuse":           "new correctness analyzer needs an enforcement-readiness audit before native CI enables it",
+	"bytesnewbufferstringreadonly":     "new analyzer needs an enforcement-readiness audit before CI enables it",
 	"bufioscannererunchecked":          "existing scanner loops need Err handling before native CI enables it",
 	"closeerrorunchecked":              "existing production violations need remediation before enforcement; nolint suppression already works",
 	"deferrerrorunchecked":             "new deferred-error analyzer needs an enforcement-readiness audit before native and WebAssembly CI enable it",

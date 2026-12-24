@@ -1,6 +1,6 @@
 // Package linters is a namespace for gh-aw's custom Go analysis linters.
 //
-// All 111 active analyzers:
+// All 112 active analyzers:
 //
 //   - appendbytestring — flags append(b, []byte(s)...) calls where s is a string that can be simplified to append(b, s...)
 //   - appendoneelement — flags append(s, []T{x}...) calls where a single-element slice literal is spread and can be simplified to append(s, x)
@@ -10,6 +10,7 @@
 //   - bufioscannererunchecked — flags bufio.Scanner loops that do not check Err after scanning completes
 //   - bytesbufferstring — reports string(buf.Bytes()) calls where buf is a bytes.Buffer value and suggests buf.String() instead
 //   - bytescomparestring — flags string(a) == string(b) and string(a) != string(b) comparisons where a and b are []byte values and recommends bytes.Equal for clearer intent
+//   - bytesnewbufferstringreadonly — flags bytes.NewBufferString values passed directly to io.Reader parameters; use strings.NewReader
 //   - closeerrorunchecked — reports Close() method calls where the error return value is explicitly discarded
 //   - consolestderr — flags stdout-aware console formatters and renderers written directly to stderr
 //   - contextcancelnotdeferred — flags context cancel functions called directly instead of deferred
