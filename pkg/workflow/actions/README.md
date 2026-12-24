@@ -44,6 +44,13 @@ Expression nodes also include `Binary`, `Boolean`, `Call`, `Context`, `Literal`,
 `VariableRef`. `Concat`, `Or`, `Secret`, and `Variable` construct expressions
 for those values.
 
+Other exported API includes `IndexedStep`, `JobID`, `OutputDecl`, `OutputRef`,
+`PendingStepFields`, `StepForInspection`, `WorkflowForInspection`,
+`ValidateRawStep`, and `ValidateStepEnv`. `EditSource`, `FormatStepSections`,
+and `FormatSteps` support source-preserving editing and step formatting.
+`ActionStep`, `RunStep`, and `RawStep` represent native Actions step forms;
+`AuthoredStep`, `GitHubScript`, and `InsertStepEnv` construct or update them.
+
 ## Dependencies
 
 The internal dependency is `pkg/workflow/actionslanguageservice`.

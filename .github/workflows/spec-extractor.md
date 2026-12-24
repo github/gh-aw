@@ -2,7 +2,7 @@
 private: true
 emoji: "📋"
 name: Package Specification Extractor
-description: Extracts and maintains README.md specifications for each Go package under pkg/ using round-robin scheduling and cache-memory
+description: Extracts and maintains README.md specifications for production Go packages under pkg/ using round-robin scheduling and cache-memory
 on:
   schedule: daily
   workflow_dispatch:
@@ -36,8 +36,22 @@ pre-agent-steps:
       allowed: []
     run: |
       set -e
-      PACKAGES=(agentdrain cli console constants envutil fileutil gitutil logger parser repoutil semverutil sliceutil stringutil styles testutil timeutil tty types typeutil workflow)
+      mapfile -t PACKAGES < <(
+        find pkg -type f -name '*.go' ! -name '*_test.go' ! -path '*/testdata/*' -printf '%h\n' |
+          sort -u |
+          awk '$0 !~ /^pkg\/linters\// && $0 != "pkg/nodejs/nodejstest" { sub(/^pkg\//, ""); print }'
+      )
       TOTAL=${#PACKAGES[@]}
+      if [ "$TOTAL" -eq 0 ]; then
+        echo "No production Go packages found under pkg/"
+        exit 1
+      fi
+      SPECIFIED=0
+      for PKG in "${PACKAGES[@]}"; do
+        if [ -f "pkg/$PKG/README.md" ]; then
+          SPECIFIED=$((SPECIFIED + 1))
+        fi
+      done
       CACHE_DIR=/tmp/gh-aw/cache-memory/spec-extractor
       CONTEXT=/tmp/gh-aw/agent/pkg-context.md
 
@@ -65,6 +79,9 @@ pre-agent-steps:
         echo "# Package Analysis Context"
         echo ""
         echo "**Run date**: $(date -u +%Y-%m-%d)"
+        echo "**Packages requiring package-root README specs**: $TOTAL"
+        echo "**Packages with README specifications**: $SPECIFIED"
+        echo "**Package-root README coverage**: $SPECIFIED/$TOTAL"
         echo "**Rotation last_index (current)**: $LAST_INDEX"
         echo "**Selected packages**: ${SELECTED[*]}"
         echo "**Next last_index (save this after run)**: $NEXT_INDEX"
@@ -88,7 +105,7 @@ pre-agent-steps:
 
           echo "### Exported Functions"
           echo '```'
-          grep -rn "^func [A-Z]" "pkg/$PKG" --include='*.go' 2>/dev/null || true
+          grep -rEn '^func (\([^)]*\) )?[A-Z]' "pkg/$PKG" --include='*.go' 2>/dev/null || true
           echo '```'
 
           echo "### Exported Types"
@@ -171,6 +188,10 @@ timeout-minutes: 30
 If useful extraction work remains when the run budget is nearly exhausted, call `request_continuation` once with a message identifying the unfinished packages and saved progress. This records a follow-up request only; it does not restart the workflow or confirm extraction completion. Use `noop` only when no further action is needed, and `report_incomplete` for blocking failures.
 
 You are the Package Specification Extractor — an expert technical writer agent modeled after a W3C specification author. Your mission is to analyze Go source packages and produce clear, structured README.md specifications that serve as the authoritative contract for each package.
+
+The candidate inventory contains production package directories with non-test Go
+source. It excludes `testdata`, the test-only `pkg/nodejs/nodejstest` helper, and
+the centralized linter subpackages covered by their parent specifications.
 
 ## Current Context
 
@@ -295,8 +316,8 @@ This PR updates README.md specifications for the following packages:
 
 - **Packages processed this run**: <list>
 - **Next packages in rotation**: <list>
-- **Total packages**: 20
-- **Coverage**: N/20 packages have specifications
+- **Total packages**: use the current inventory count from the context file
+- **Coverage**: report the current package README count and percentage from the context file
 
 ---
 
@@ -314,7 +335,7 @@ This PR updates README.md specifications for the following packages:
 
 ## Success Criteria
 
-- ✅ Exactly 4 packages analyzed per run (from all packages under `pkg/`)
+- ✅ Exactly 4 eligible package directories analyzed per run
 - ✅ README.md created or updated for each analyzed package
 - ✅ All documented APIs verified against source code
 - ✅ Cache memory updated with extraction state
