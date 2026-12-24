@@ -99,6 +99,23 @@ func generateEnvCaptureStep(envVar, captureCmd, gate string) actions.RunStep {
 		Run: fmt.Sprintf(`echo "%s=$(%s)" >> "$GITHUB_ENV"`, envVar, captureCmd)}
 }
 
+func actionInputScalar(v any) actions.Expression {
+	switch value := v.(type) {
+	case bool:
+		return actions.Boolean(value)
+	case int:
+		return actions.Number(value)
+	case int64:
+		return actions.Number(value)
+	case uint64:
+		return actions.Number(value)
+	case float64:
+		return actions.Number(value)
+	default:
+		return actions.Literal(fmt.Sprint(value))
+	}
+}
+
 func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]actions.Expression {
 	fields := make(map[string]actions.Expression)
 	for k, v := range req.Runtime.ExtraWithFields {
@@ -114,20 +131,7 @@ func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]actions.Expressi
 		}
 	}
 	for k, v := range req.ExtraFields {
-		switch value := v.(type) {
-		case bool:
-			fields[k] = actions.Boolean(value)
-		case int:
-			fields[k] = actions.Number(value)
-		case int64:
-			fields[k] = actions.Number(value)
-		case uint64:
-			fields[k] = actions.Number(value)
-		case float64:
-			fields[k] = actions.Number(value)
-		default:
-			fields[k] = actions.Literal(fmt.Sprint(value))
-		}
+		fields[k] = actionInputScalar(v)
 	}
 	if req.Runtime.ID == "uv" {
 		fields["enable-cache"] = actions.Boolean(false)
