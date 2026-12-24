@@ -193,7 +193,6 @@ func buildMaintenanceDispatchInputsYAML(hasLedgers, hasCacheMemory bool) string 
 %[3]s`, maintenanceNoOperationValue, operationOptions.String(), ledgerInput)
 }
 
-// buildMaintenanceWorkflowCallYAML returns the workflow_call trigger block.
 type maintenanceCall struct {
 	operations, completedOperation string
 	description, value             string

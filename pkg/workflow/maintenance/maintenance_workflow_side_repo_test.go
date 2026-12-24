@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestEffectiveSideRepoToken(t *testing.T) {
@@ -65,6 +67,30 @@ func TestSideRepoMaintenanceRejectsInvalidSlug(t *testing.T) {
 	for _, repo := range []string{"org/name\nother: value", `org/name"`, "org/$(name)"} {
 		if _, err := buildSideRepoMaintenanceWorkflowYAML(sideRepoMaintenanceRenderContext{repoSlug: repo}); err == nil {
 			t.Errorf("accepted invalid repository %q", repo)
+		}
+	}
+}
+
+func TestSideRepoMaintenanceJobSpacing(t *testing.T) {
+	for _, expires := range []bool{false, true} {
+		c := newSideRepoMaintenanceRenderContext(t.Context(), generateSideRepoMaintenanceWorkflowOptions{
+			target:     SideRepoTarget{Repository: "org/repo", GitHubApp: &githubapp.Config{AppID: "${{ vars.APP_ID }}", WorkloadFederation: true}},
+			actionMode: actionrefs.ActionModeDev, version: "dev", runsOnValue: "ubuntu-latest", hasExpires: expires, minExpiresDays: 7,
+		})
+		content, err := buildSideRepoMaintenanceWorkflowYAML(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := "jobs:\n\n"
+		if expires {
+			before = "await main();\n\n\n"
+		}
+		if !strings.Contains(content, before+"  apply_safe_outputs:\n") {
+			t.Errorf("unexpected replay job spacing (expires=%t)", expires)
+		}
+		mint := workflowyaml.SharedSteps(c.mintSteps...)
+		if mint == "" || !strings.Contains(content, mint+"      - name: Checkout actions folder\n") {
+			t.Errorf("mint and checkout should be adjacent (expires=%t)", expires)
 		}
 	}
 }
