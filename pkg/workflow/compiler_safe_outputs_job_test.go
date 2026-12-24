@@ -216,6 +216,8 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 }
 
 func TestSafeOutputsBindingActionResolutionError(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeWorkflowFile(t, ".", "workflow.md", "---\non: workflow_dispatch\n---\nRun the action.\n")
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
 			"source": {Uses: "actions/source@v1"},
