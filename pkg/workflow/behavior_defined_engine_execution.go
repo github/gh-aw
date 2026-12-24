@@ -49,7 +49,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() installation {
 		if step == nil {
 			continue
 		}
-		steps = append(steps, engineScriptStep(step))
+		steps = append(steps, installStep{typed: step})
 	}
 	return steps
 }
@@ -194,7 +194,7 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecuti
 
 func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *EngineRun, command string, env map[string]string, backend UniversalLLMBackend) engineExecution {
 	return engineExecution{
-		header:  executionHeader(workflowData, exec.StepName, ""),
+		header:  actions.WithAuthorText(executionHeader(workflowData, exec.StepName, "")),
 		command: wrapAgentExecutionCommand(command),
 		env:     filteredExecutionEnv(workflowData, env, e.getRequiredSecretNamesForBackend(workflowData, backend)),
 	}
@@ -335,5 +335,5 @@ EOF
 chmod 600 "$GITHUB_WORKSPACE/%s"`, config.Path, config.Path, config.Content, config.Path)
 	}
 
-	return actions.RunStep{StepOptions: actions.StepOptions{Name: config.StepName}, Run: command + "\n"}
+	return actions.WithAuthorText(actions.RunStep{StepOptions: actions.StepOptions{Name: config.StepName}, Run: command + "\n"})
 }

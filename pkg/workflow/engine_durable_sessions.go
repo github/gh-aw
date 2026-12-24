@@ -43,7 +43,7 @@ func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, lo
 	if engine.GetID() == "copilot" {
 		plan.capture = []actions.Step{durableSessionStep(engine.GetID(), "capture-copilot")}
 	}
-	plan.setup, plan.ExecutionSteps = engine.prepareExecution(data, logFile, pins).prepared(main)
+	plan.setExecution(engine.prepareExecution(data, logFile, pins), main)
 	return plan, nil
 }
 

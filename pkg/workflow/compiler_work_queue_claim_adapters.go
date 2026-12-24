@@ -68,7 +68,18 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 	if err != nil {
 		return nil, err
 	}
-	implementation := map[string]any{"adapter": string(configuration), "setup": scriptSetup, "steps": rendered}
+	// Authorization covers the historical newline-terminated fragments, including
+	// the indentation on empty script lines.
+	var setupLines []string
+	if scriptSetup != nil {
+		for line := range strings.Lines(workflowyaml.SharedSteps(scriptSetup)) {
+			if line == "\n" {
+				line = "          \n"
+			}
+			setupLines = append(setupLines, line)
+		}
+	}
+	implementation := map[string]any{"adapter": string(configuration), "setup": setupLines, "steps": rendered}
 	gate, err := c.buildWorkQueuePreparedAuthorization(data, name, &access, implementation)
 	if err != nil {
 		return nil, err
@@ -152,7 +163,7 @@ func workQueueAdapterAccess(runsOn any, names []string) adapterAccess {
 
 type adapterSteps struct {
 	setup    setupResult
-	scripts  []string
+	scripts  actions.Step
 	gate     actions.Step
 	authored jobsteps.List
 }
@@ -179,8 +190,8 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, da
 	job.setup = parts.setup.requirements
 	job.steps.Reserve(parts.setup.stepSlots...)
 	legacy := func(lines []string) jobsteps.List { return jobsteps.LegacyText(lines, nil) }
-	if len(parts.scripts) > 0 {
-		job.steps.Append(legacy(parts.scripts))
+	if parts.scripts != nil {
+		job.steps.Append(jobsteps.Generated(parts.scripts, nil))
 	}
 	if parts.gate != nil {
 		job.steps.Append(jobsteps.Generated(parts.gate, nil))
@@ -273,9 +284,9 @@ func workQueuePreparedCustomActionSteps(so *SafeOutputsConfig, name string) []an
 	return customSteps
 }
 
-func (c *compilation) buildWorkQueuePreparedCustomScriptSteps(so *SafeOutputsConfig, name string) ([]any, []string, error) {
+func (c *compilation) buildWorkQueuePreparedCustomScriptSteps(so *SafeOutputsConfig, name string) ([]any, actions.Step, error) {
 	var customSteps []any
-	var steps []string
+	var steps actions.Step
 	for rawName, config := range so.Scripts {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) != name {
 			continue
@@ -284,7 +295,7 @@ func (c *compilation) buildWorkQueuePreparedCustomScriptSteps(so *SafeOutputsCon
 		if err != nil {
 			return nil, nil, err
 		}
-		steps = append(steps, scriptSteps...)
+		steps = scriptSteps
 		customSteps = []any{map[string]any{
 			"name": "Prepare Claim script payload without write credentials",
 			"uses": c.getActionPin("actions/github-script"),
