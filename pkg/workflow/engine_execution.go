@@ -3,7 +3,14 @@ package workflow
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
@@ -13,6 +20,8 @@ type engineExecution struct {
 	header  []string
 	command string
 	env     map[string]string
+	values  *launchValues
+	wrapper *actions.RunStep
 }
 
 // Expression-bearing scripts still use the public text format. Only the
@@ -80,7 +89,159 @@ func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActio
 			}
 		}
 	}
-	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.command, e.env, first)}
+	if e.wrapper != nil {
+		step := *e.wrapper
+		for _, binding := range first {
+			setEngineStepEnv(&step, binding.key, binding.value)
+		}
+		for _, key := range sliceutil.SortedKeys(e.env) {
+			if step.Env[key] == nil {
+				value := e.env[key]
+				// The legacy asset producer quotes these for direct YAML insertion.
+				if key == "GH_AW_ASSETS_BRANCH" || key == "GH_AW_ASSETS_ALLOWED_EXTS" {
+					if decoded, err := strconv.Unquote(value); err == nil {
+						value = decoded
+					}
+				}
+				setEngineStepEnv(&step, key, value)
+			}
+		}
+		for _, binding := range e.values.bindings {
+			step.SetEnv(binding.key, actions.Literal(binding.value))
+		}
+		step.Run = e.values.finish(e.command, nil) + "\n"
+		return e.setup, []GitHubActionStep{workflowyaml.EngineStep(step)}
+	}
+	var last []launchBinding
+	if e.values != nil {
+		last = e.values.bindings
+	}
+	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.values.finish(e.command, nil), e.env, first, last...)}
+}
+
+// Bind only compiler-owned values. An env reference can read a sibling at
+// shell runtime, but a compound expression needs the original Actions context.
+func launchEnvReference(full string) (name string, compound bool) {
+	expr, ok := actionslanguageservice.WrappedExpression(full)
+	if !ok {
+		return "", false
+	}
+	if path, ok := actionslanguageservice.Reference(expr); ok && len(path) == 2 && path[0] == "env" && conditions.SecretIdentifier(path[1]) {
+		return path[1], false
+	}
+	for _, path := range actionslanguageservice.References(expr) {
+		if len(path) > 0 && path[0] == "env" {
+			return "", true
+		}
+	}
+	return "", false
+}
+
+type launchValues struct {
+	bindings []launchBinding
+	reserved map[string]bool
+	next     int
+}
+
+func newLaunchValues(run *EngineRun) *launchValues {
+	v := &launchValues{reserved: make(map[string]bool)}
+	if config := run.EngineConfig(); config != nil {
+		for key := range config.Env {
+			v.reserved[strings.ToUpper(key)] = true
+		}
+	}
+	return v
+}
+
+func (v *launchValues) bind(full string) string {
+	if name, compound := launchEnvReference(full); name != "" {
+		return "${" + name + "}"
+	} else if compound || v == nil {
+		return full
+	}
+	key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(v.next)
+	for v.reserved[key] {
+		v.next++
+		key = "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(v.next)
+	}
+	v.next++
+	v.bindings = append(v.bindings, launchBinding{key, full})
+	return "${" + key + "}"
+}
+
+func (v *launchValues) argument(value string) string {
+	if v == nil {
+		return shellEscapeArg(value)
+	}
+	return shellArgument(value, v.bind)
+}
+
+func (v *launchValues) interpolate(value string) (string, []string) {
+	var names []string
+	value = conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
+		ref := v.bind(full)
+		if ref != full {
+			names = append(names, ref[2:len(ref)-1])
+		}
+		return ref
+	})
+	return value, names
+}
+
+// Some engines supply a CLI fragment rather than argv. Only replace complete
+// plain or simply quoted arguments. Never interpret a script or heredoc.
+func simpleLaunchArgs(command string, bind func(string) string) string {
+	if !strings.Contains(command, "${{") || strings.Contains(command, "<<") {
+		return command
+	}
+	var out strings.Builder
+	last := 0
+	for _, match := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(command, -1) {
+		start, end := match[0], match[1]
+		full := command[start:end]
+		if start > 0 && end < len(command) && (command[start-1] == '"' || command[start-1] == '\'') && command[start-1] == command[end] {
+			start--
+			end++
+		}
+		if start > 0 && !strings.ContainsRune(" \t\n=", rune(command[start-1])) || end < len(command) && !strings.ContainsRune(" \t\n", rune(command[end])) {
+			continue
+		}
+		if _, compound := launchEnvReference(full); compound {
+			continue
+		}
+		out.WriteString(command[last:start])
+		out.WriteString(`"` + bind(full) + `"`)
+		last = end
+	}
+	out.WriteString(command[last:])
+	return out.String()
+}
+
+func childShellArguments(command string) (string, string) {
+	var args []string
+	command = simpleLaunchArgs(command, func(full string) string {
+		args = append(args, `"`+full+`"`)
+		return "${" + strconv.Itoa(len(args)) + "}"
+	})
+	if len(args) == 0 {
+		return command, ""
+	}
+	return command, " bash " + strings.Join(args, " ")
+}
+
+func (v *launchValues) finish(command string, env map[string]string) string {
+	if v == nil || len(v.bindings) == 0 {
+		return command
+	}
+	var names []string
+	for _, binding := range v.bindings {
+		if env != nil {
+			env[binding.key] = binding.value
+		}
+		names = append(names, binding.key)
+	}
+	// The host shell expands these values; do not export them to the agent.
+	return "export -n " + strings.Join(names, " ") + "\n" + command
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

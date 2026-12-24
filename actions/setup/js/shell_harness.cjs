@@ -9,7 +9,7 @@ const { openPiDurableSession, observeDurableSession } = require("./durable_nativ
 const path = require("node:path");
 
 async function main() {
-  const [engineName, command] = process.argv.slice(2);
+  const [engineName, command, ...shellArgs] = process.argv.slice(2);
   if (!engineName || !command) {
     process.stderr.write("shell-harness: Usage: node shell_harness.cjs <engine-name> <command>\n");
     process.exitCode = 2;
@@ -33,7 +33,7 @@ async function main() {
     runAttempt: attempt =>
       runProcess({
         command: "bash",
-        args: ["-o", "pipefail", "-c", command],
+        args: ["-o", "pipefail", "-c", command, ...shellArgs],
         logArgs: [engineName],
         attempt,
         log,

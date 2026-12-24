@@ -163,9 +163,9 @@ func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 	return conclusionPermissions(data, false)
 }
 
-func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) ([]actions.Step, []string) {
+func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []actions.Step {
 	if !isWorkQueueEnabled(data) {
-		return nil, nil
+		return nil
 	}
 	steps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String(),
@@ -173,15 +173,16 @@ func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) ([
 		StepName:     "Download activation artifact for work queue summary",
 		IfCondition:  conclusionActivationRanCondition,
 	}, c.getActionPin)
-	return steps, workQueueStep{
+	return append(steps, workQueueStep{
 		Name:            "Summarize work queue activity",
 		If:              conclusionActivationRanCondition,
 		ContinueOnError: true,
 		Uses:            c.getCachedActionPin("actions/github-script"),
 		Token:           workQueueDefaultToken,
 		Step:            "summary",
-		Options:         "{ snapshot: '" + conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json' }",
-	}.Lines()
+		Env:             []workQueueEnv{{Key: "GH_AW_WORK_QUEUE_SNAPSHOT", Value: conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json"}},
+		Options:         "{ snapshot: process.env.GH_AW_WORK_QUEUE_SNAPSHOT }",
+	}.Action())
 }
 
 // serializeConclusionMessagesJSON serializes safe-output messages once for reuse.

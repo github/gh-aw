@@ -283,6 +283,10 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 
 	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
+	values := newLaunchValues(workflowData)
+	if !firewallEnabled {
+		engineCommand = simpleLaunchArgs(engineCommand, values.bind)
+	}
 	var command string
 	if firewallEnabled {
 		model := ""
@@ -315,6 +319,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, profile.coreSecretNames)
 		}
 		command = BuildAWFCommand(AWFCommandConfig{
+			actionPins:         actionPinServices{launch: values},
 			ExcludeEnvVarNames: excludeEnv,
 			EngineName:         cfg.DefaultCommandName,
 			EngineCommand:      engineCommandWithPath,
@@ -382,7 +387,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	}
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
 	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
+	stepLines = FormatStepWithCommandAndEnv(stepLines, values.finish(wrapAgentExecutionCommand(command), filteredEnv), filteredEnv)
 
 	steps = append(steps, GitHubActionStep(stepLines))
 	return steps
