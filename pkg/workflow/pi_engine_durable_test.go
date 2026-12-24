@@ -73,7 +73,7 @@ func TestPiDurableRejectsConflictingNativeSessionSelection(t *testing.T) {
 	_, err := NewPiEngine().GetDurableExecutionPlan(data, "")
 	require.ErrorContains(t, err, "remove engine.config.session")
 	c := NewCompiler()
-	resolution := engineResolution{&c.resolver, c.engineBinding}
+	resolution := c.engineResolutionFor(c.engineBinding)
 	require.ErrorContains(t, resolution.validateEngineDurable(data), "remove engine.config.session")
 }
 
