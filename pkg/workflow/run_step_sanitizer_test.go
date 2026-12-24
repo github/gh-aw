@@ -1203,3 +1203,8 @@ func TestSanitizeRunStepExpressions_ExpressionInQuotedHeredocNotReplaced(t *test
 	assert.Len(t, warnings, 1)
 	assert.Error(t, validateRunScriptExpressions(map[string]any{"steps": []any{result}}, true))
 }
+
+func TestShellSafeReferenceDropsQuoteBreakingCharacters(t *testing.T) {
+	assert.Equal(t, "$GH_AW_VALUE_1", shellSafeReference("$GH_AW_VALUE_1"))
+	assert.Equal(t, "$GH_AW_X", shellSafeReference(`$GH_AW_X"'`))
+}

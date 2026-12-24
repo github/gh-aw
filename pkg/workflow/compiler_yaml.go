@@ -52,7 +52,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 	var chunks jobsteps.Slot
 	var env jobsteps.EnvEntry
 	if len(payload) <= activationMetadataChunkSize {
-		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: payload, LegacyValue: "'" + payload + "'"}
+		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: payload, LegacyValue: "'" + escapeYAMLSingleQuoted(payload) + "'"}
 	} else {
 		// Keep both run strings and environment entries below runner limits.
 		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA_FILE", Value: activationMetadataFile}

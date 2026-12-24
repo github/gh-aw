@@ -300,7 +300,7 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 			case bare:
 				// An unquoted expansion would be word-split and globbed, letting
 				// attacker-controlled data add arguments to the command.
-				reference = `"` + reference + `"`
+				reference = `"` + shellSafeReference(reference) + `"`
 			case !powershell && strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", first):
 				// Bash otherwise consumes the adjacent suffix as part of the name.
 				reference = "${" + expression.EnvVar + "}"
@@ -311,6 +311,18 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 		}
 		return result.String()
 	})
+}
+
+// shellSafeReference keeps only characters valid in a shell variable reference
+// so the value cannot terminate the enclosing double quotes.
+func shellSafeReference(reference string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '$', r == '_', r >= '0' && r <= '9', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+			return r
+		}
+		return -1
+	}, reference)
 }
 
 func sanitizeCustomSteps(steps stepList) (stepList, []string) {
