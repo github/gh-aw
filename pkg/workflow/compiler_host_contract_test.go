@@ -382,10 +382,10 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
 
 	next, order := NewJobManager(), NewStepOrderTracker()
-	installed, result, err := build.buildInitialJobs(in, data, next, order)
+	_, result, err := build.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
-	require.Equal(t, "local-alias", installed.data.Engine.ID)
+	require.Equal(t, "local-alias", data.Engine.ID)
 	require.Equal(t, firstOrder.steps, order.steps)
 	require.NoError(t, order.ValidateStepOrdering())
 	require.Same(t, existing, first.GetAllJobs()["agent"])

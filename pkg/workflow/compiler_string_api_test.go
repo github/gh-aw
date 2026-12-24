@@ -12,11 +12,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestParseWorkflowString_BasicParsing(t *testing.T) {

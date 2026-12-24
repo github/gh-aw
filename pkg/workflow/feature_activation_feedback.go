@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 

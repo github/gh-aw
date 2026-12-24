@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 func TestAgentExecutionExitCodeTrap_Shellcheck(t *testing.T) {

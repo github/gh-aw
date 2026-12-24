@@ -10,12 +10,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestActivationGitHubToken tests that on.github-token is extracted and used in the activation job
@@ -364,7 +365,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 		{
 			name: "no triggers with app",
 			ctx:  newCtx(app),
-			config: func(_ *activationJobBuildContext) {
+			config: func(_ fixture) {
 			},
 			want: false,
 		},

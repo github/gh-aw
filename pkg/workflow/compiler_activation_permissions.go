@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/ghaccess"
 	"github.com/github/gh-aw/pkg/workflow/permissions"

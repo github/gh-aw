@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
@@ -16,8 +19,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func newActivationStepsTestCompiler(version string) *jobBuilder {
@@ -772,7 +773,7 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 
 func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 	t.Run("adds missing outputs", func(t *testing.T) {
-		ctx, data := newActivationStepsTestContext(&WorkflowData{})
+		ctx, _ := newActivationStepsTestContext(&WorkflowData{})
 
 		ensureActivationCommentOutputs(ctx)
 
@@ -781,7 +782,7 @@ func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 	})
 
 	t.Run("preserves existing outputs", func(t *testing.T) {
-		ctx, data := newActivationStepsTestContext(&WorkflowData{})
+		ctx, _ := newActivationStepsTestContext(&WorkflowData{})
 		ctx.outputs["comment_id"] = "existing-id"
 		ctx.outputs["comment_repo"] = "existing-repo"
 
