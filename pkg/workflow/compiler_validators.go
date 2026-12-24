@@ -525,7 +525,7 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 	}
 	emitSandboxRuntimeWarnings(&c.settings.report, workflowData.Sandbox.Agent, markdownPath)
 	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
-	emitContextWindowSupportWarning(&c.settings.report, engines, workflowData)
+	emitContextWindowSupportWarning(&c.settings.report, engines, workflowData.Engine)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {
 		c.settings.report.Warning(console.FormatWarningMessageStderr(

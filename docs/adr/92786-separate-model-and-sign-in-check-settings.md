@@ -1,7 +1,7 @@
 # ADR-92786: Separate Workflow and Engine Run Settings for Model and Sign-In Checks
 
 **Date**: 2026-12-24\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #92786, issue #92781, ADR-92761 (firewall and sandbox checks), ADR-92765 (engine run and workflow settings)
 
@@ -25,7 +25,7 @@ Model, provider, fallback, API-target, and sign-in questions take exactly one su
 - **Questions about one engine run take that run** (`*EngineRun`). A check about the threat detector receives the detector's run, not the workflow.
 - **Questions about the workflow take only the section they read.** For example, a model catalogue check takes the engine section. Where a caller intends the main agent, it converts explicitly (`NewMainEngineRun`, `workflowEngineSettings`) so the choice is visible at the call site.
 - **Checks take only what they need.** Validation projects the main agent's run only when the check actually needs the main agent's settings.
-- **Exported extension points keep a compatibility layer.** Exported hooks accept either a workflow or a run (`engineInput`, `extensionSettings`) and resolve to a run at the boundary, so existing callers keep compiling and behaving as before.
+- **Exported extension points keep a compatibility layer.** Only existing public adapters accept both call forms. They resolve to a run at the boundary so existing callers keep working.
 - **Behaviour is unchanged.** Model routing rules, the generated workflow format, and warnings and errors are not changed by this decision.
 
 Engine-author guidance in `.github/agents/custom-engine-implementation.agent.md` and `pkg/workflow/README.md` is updated to say which subject to pass.
@@ -41,13 +41,10 @@ Engine-author guidance in `.github/agents/custom-engine-implementation.agent.md`
 
 - A detector question gets the detector's answer. Checks no longer accept a workflow while validating the main agent's provider, fallback, or sign-in state.
 - Each check's inputs are visible in its signature, and checks receive only the section they read.
-- Engine authors get explicit guidance on which subject to pass, and 25 broad-parameter linter exceptions are removed for functions that now take narrower inputs.
+- Engine authors get explicit guidance on which subject to pass.
 
 ### Negative
 
-- The change is wide: 152 files (687 lines added, 762 removed), including about 200 added test lines, mostly in `pkg/workflow`.
-- Two input forms remain at the exported boundary (`engineInput` and the extension wrappers). This compatibility layer must be maintained until extensions migrate.
+- The public adapters must continue to support both workflows and runs. Compiler code must call the underlying run-specific helpers instead.
 
-### Verification status
-
-The PR description reports that focused unit and integration tests passed. This draft does not re-run tests. The acceptance criteria that lock files and warnings and errors are unchanged come from issue #92781 and are not independently verified here.
+Reviewed by the PR author.
