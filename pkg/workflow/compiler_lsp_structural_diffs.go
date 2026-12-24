@@ -117,10 +117,14 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		return err
 	}
 	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", nil)
-	return jobs.AddJob(buildStructuralDiffJob(c.references().generated, setup, data, languages, c.workflowEnvForJobs(data).names))
+	job, err := buildStructuralDiffJob(c.references().generated, setup, data, languages, c.workflowEnvForJobs(data).names)
+	if err != nil {
+		return err
+	}
+	return jobs.AddJob(job)
 }
 
-func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data *WorkflowData, languages string, envNames []string) *Job {
+func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data *WorkflowData, languages string, envNames []string) (*Job, error) {
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	steps := setup.generatedSteps()
 	runtimes, installers := buildLSPAnalysisSetupSteps(data.EffectiveTools().LSP)
@@ -135,6 +139,8 @@ func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data 
 			step.If = actions.Context(gate)
 			step.ContinueOnError = actions.Boolean(true)
 			steps = append(steps, step)
+		default:
+			return nil, fmt.Errorf("unsupported structural diff runtime step %T", runtime.typed)
 		}
 	}
 	for _, step := range installers {
@@ -189,5 +195,5 @@ env -i PATH=/usr/bin:/bin RUNNER_TEMP="$RUNNER_TEMP" GH_AW_LSP_LANGUAGES="$GH_AW
 		ContinueOnError: new(true),
 		steps:           generatedSteps(append(steps, analysis, upload)),
 		setup:           setup.requirements,
-	}
+	}, nil
 }
