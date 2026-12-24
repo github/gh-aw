@@ -395,6 +395,7 @@ func TestBehaviorDefinedEngineProtectedSessionCaptureValidation(t *testing.T) {
 }
 
 func TestProtectedSessionCaptureRequiresNativeAWF(t *testing.T) {
+	require.NoError(t, validateNativeSessionCapture(nil))
 	for _, test := range []struct {
 		name    string
 		version string

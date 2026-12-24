@@ -55,7 +55,7 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 				assert.NotContains(t, proxy, "env_key")
 				assert.Equal(t, false, proxy["requires_openai_auth"])
 				assert.Equal(t, "responses", proxy["wire_api"])
-				excluded := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), []string{"CODEX_API_KEY", "OPENAI_API_KEY"})
+				excluded := ComputeAWFExcludeEnvVarNames(data, []string{"CODEX_API_KEY", "OPENAI_API_KEY"})
 				assert.Contains(t, excluded, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 				assert.Contains(t, excluded, "ACTIONS_ID_TOKEN_REQUEST_URL")
 			} else {

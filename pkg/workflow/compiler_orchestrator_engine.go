@@ -717,6 +717,9 @@ func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, cfg Sandbo
 }
 
 func validateNativeSessionCapture(run *EngineRun) error {
+	if run == nil {
+		return validateSessionCaptureRuntime(SandboxConfig{}, network.Config{})
+	}
 	return validateSessionCaptureRuntime(run.Sandbox(), run.Network())
 }
 

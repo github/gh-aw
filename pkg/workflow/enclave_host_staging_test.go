@@ -167,7 +167,7 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	env := map[string]string{}
 	addCliProxyGHTokenToEnv(env, NewMainEngineRun(data))
 	assert.Equal(t, "${{ secrets.HOST_STAGING_TOKEN }}", env["GH_TOKEN"])
-	assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil), "GH_TOKEN")
+	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
 	command := BuildAWFCommand(AWFCommandConfig{
 		EngineName: "copilot", EngineCommand: "copilot", Run: NewMainEngineRun(data),
 	})
@@ -327,7 +327,7 @@ func assertHostCredentialYAMLIsolation(t *testing.T, lock []byte) {
 func TestHostCredentialExcludedWithoutEnclaves(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
 	data.Sandbox.Agent.HostGitHubToken = "${{ secrets.STAGING_TOKEN }}"
-	assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil), "GH_TOKEN")
+	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
 	args := strings.Join(BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}), " ")
 	assert.Contains(t, args, "--exclude-env GH_TOKEN")
 }

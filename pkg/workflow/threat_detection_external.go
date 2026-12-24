@@ -281,8 +281,7 @@ func resolveThreatDetectionCACert(data *WorkflowData, engineID string) string {
 // buildThreatDetectionContainerImagesWithPins translates AWF container pin redirects into
 // the closed runtime manifest expected by AWF. A complete manifest is emitted only
 // when at least one required AWF role is redirected.
-func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
-	data := pins.settings(input)
+func buildThreatDetectionContainerImagesWithPins(data *EngineRun, pins actionPinServices) map[string]string {
 	if len(data.ContainerPinMappings()) == 0 {
 		return nil
 	}
@@ -637,7 +636,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	if _, ok := builtin.(*ClaudeEngine); ok {
 		coreSecretVarNames = claudeSecretEnvVarNames(threatDetectionData)
 	}
-	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
+	excludeEnvVarNames := ComputeAWFExcludeEnvVarNamesForRun(threatDetectionData, coreSecretVarNames)
 
 	// Use only the detector transport baseline. Proxy targets remain configured
 	// separately and do not expand the compiler's network allow-list.

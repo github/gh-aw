@@ -278,7 +278,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(tt.workflowData), tt.coreSecretVarNames)
+			got := ComputeAWFExcludeEnvVarNames(tt.workflowData, tt.coreSecretVarNames)
 			for _, name := range tt.want {
 				assert.Contains(t, got, name, "expected %q in exclude list", name)
 			}
@@ -311,7 +311,7 @@ func TestOTLPEnvExcludedFromAWFSandboxes(t *testing.T) {
 				{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 			} {
 				t.Run(phase.name, func(t *testing.T) {
-					excluded := ComputeAWFExcludeEnvVarNames(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
+					excluded := ComputeAWFExcludeEnvVarNamesForRun(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
 					args := BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded})
 					assert.Contains(t, args, "--env-all")
 					for _, name := range otlpSandboxExcludedEnvVarNames {
@@ -359,7 +359,7 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 					}
 				}
 
-				assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowEngineSettings(workflowData), nil), envName)
+				assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowData, nil), envName)
 			})
 		}
 	}
@@ -404,7 +404,7 @@ func TestHostRuntimeTmpEnvExcludedFromAWFSandboxes(t *testing.T) {
 	} {
 		t.Run(phase.name, func(t *testing.T) {
 			for _, input := range [][]string{{"COPILOT_GITHUB_TOKEN"}, {"COPILOT_GITHUB_TOKEN", "TMPDIR"}} {
-				excluded := ComputeAWFExcludeEnvVarNames(phase.data, input)
+				excluded := ComputeAWFExcludeEnvVarNamesForRun(phase.data, input)
 				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded}), " ")
 				for _, name := range []string{"TMPDIR", "GH_AW_RUNTIME_TMP_DIR", "GH_AW_RUNTIME_TMP_ID"} {
 					assert.Equal(t, 1, strings.Count(joined, "--exclude-env "+name+" "), name)

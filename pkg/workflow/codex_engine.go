@@ -439,7 +439,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *EngineRun, logFil
 			UsesTTY:            false,
 			AllowedDomains:     e.codexAllowedDomains(workflowData, pins),
 			PathSetup:          "mkdir -p \"$CODEX_HOME/logs\" && touch " + AgentStepSummaryPath,
-			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
+			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
 			actionPins:         pins,
 		})
 	}

@@ -674,7 +674,7 @@ func (e *PiEngine) buildPiExecutionCommand(workflowData *EngineRun, logFile, piC
 			UsesTTY:            false,
 			AllowedDomains:     e.piAllowedDomains(workflowData, modelConfigured, pins),
 			PathSetup:          pathSetup,
-			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetSupportedEnvVarKeys()),
+			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, e.GetSupportedEnvVarKeys()),
 			actionPins:         pins,
 		})
 	}

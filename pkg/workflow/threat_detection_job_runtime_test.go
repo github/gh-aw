@@ -912,7 +912,7 @@ func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testi
 			"@sha256:" + strings.Repeat("a", 64),
 	}}
 
-	if images := buildThreatDetectionContainerImagesWithPins(data, pins); images != nil {
+	if images := buildThreatDetectionContainerImagesWithPins(pins.settings(data), pins); images != nil {
 		t.Errorf("got %v, want nil for unpinned buildTools role", images)
 	}
 }

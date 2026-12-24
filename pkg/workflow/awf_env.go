@@ -92,7 +92,7 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 // (e.g. GH_DEBUG: "1" in mcp-scripts) are never excluded.
 //
 // Parameters:
-//   - workflowData: the workflow being compiled
+//   - data: the workflow being compiled
 //   - coreSecretVarNames: engine-specific fixed secret env var names (e.g. ["COPILOT_GITHUB_TOKEN"])
 //
 // The function augments coreSecretVarNames with:
@@ -103,7 +103,12 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 //   - engine.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - agent.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - names listed in the frontmatter excluded-env field (unconditionally)
-func ComputeAWFExcludeEnvVarNames(workflowData *EngineRun, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
+func ComputeAWFExcludeEnvVarNames(data *WorkflowData, coreSecretVarNames []string) []string {
+	return ComputeAWFExcludeEnvVarNamesForRun(workflowEngineSettings(data), coreSecretVarNames)
+}
+
+// ComputeAWFExcludeEnvVarNamesForRun uses the selected agent or detector's settings.
+func ComputeAWFExcludeEnvVarNamesForRun(workflowData *EngineRun, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
 	seen := make(map[string]struct {
 	})
 	var names []string

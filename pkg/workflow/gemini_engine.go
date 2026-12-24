@@ -311,7 +311,7 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 			PathSetup: "touch " + AgentStepSummaryPath,
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
-			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, e.GetRequiredSecretNames(workflowData)),
 			actionPins:         pins,
 		})
 	} else {

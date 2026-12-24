@@ -193,13 +193,13 @@ func TestTokenBrokerBootstrapExcluded(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(tc.data), nil)
+			env := ComputeAWFExcludeEnvVarNames(tc.data, nil)
 			assert.Contains(t, env, tokenBrokerURLEnv)
 			assert.Contains(t, env, "ACTIONS_ID_TOKEN_REQUEST_URL")
 			assert.Contains(t, env, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 		})
 	}
-	disabledEnv := ComputeAWFExcludeEnvVarNames(&EngineRun{}, nil)
+	disabledEnv := ComputeAWFExcludeEnvVarNamesForRun(&EngineRun{}, nil)
 	assert.NotContains(t, disabledEnv, tokenBrokerURLEnv)
 	assert.Contains(t, disabledEnv, "ACTIONS_ID_TOKEN_REQUEST_URL")
 	assert.Contains(t, disabledEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
