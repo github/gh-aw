@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -80,7 +79,7 @@ func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int,
 		*slots = append(*slots, generatedAt(start+len(setup.steps), cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, false, true)...))
 	}
 	if cfg.DriveMemory {
-		memoryLines = append(memoryLines, c.generateDriveMemoryRestoreLines(data)...)
+		*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), driveRestoreSteps(data.EffectiveTools(), c.getActionPin)...))
 	}
 	if cfg.RepoMemory {
 		*slots = append(*slots, generatedAt(start+len(setup.steps)+len(memoryLines), repoMemorySteps(data.EffectiveTools().Memory.Repo, appTokens, jobName, c.federatedAppTokenPin)...))
@@ -97,30 +96,8 @@ func (c *compilation) buildRestoreMemorySteps(slots *[]jobsteps.Slot, start int,
 	return setup, memoryLines
 }
 
-func (c *compilation) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
-	if data.EffectiveTools().Memory.Drive == nil {
-		return nil
-	}
-	var builder strings.Builder
-	generateDriveMemorySteps(&builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
-	return splitGeneratedStepLines(builder.String())
-}
-
-func driveMemoryRestoreOnlyData(data *WorkflowData) *WorkflowData {
-	tools := *data.EffectiveTools()
-	tools.Memory = memory.Config{Drive: tools.Memory.Drive}.DryRun()
-	return &WorkflowData{Tools: &tools}
-}
-
-func splitGeneratedStepLines(raw string) []string {
-	parts := strings.SplitAfter(raw, "\n")
-	lines := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if part != "" {
-			lines = append(lines, part)
-		}
-	}
-	return lines
+func driveRestoreSteps(tools *ToolsConfig, pin func(string) string) []actions.Step {
+	return driveMemorySteps(driveEntries(tools.Memory.Drive), driveSetup{pin: pin, integrity: cacheIntegrityLevel(tools.GitHub), restoreOnly: true})
 }
 
 func commentMemoryRestoreStep(ref, token string) actions.ActionStep {

@@ -94,11 +94,10 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.S
 
 	var driveAccess PermissionLevel
 	if plan.Drive {
-		var driveMemorySteps strings.Builder
-		c.generatePreActivationDriveMemoryRestoreSteps(&driveMemorySteps, data)
-		if driveMemorySteps.Len() > 0 {
+		drives := driveRestoreSteps(data.EffectiveTools(), c.getActionPin)
+		if len(drives) > 0 {
 			driveAccess = PermissionRead
-			steps = append(steps, driveMemorySteps.String())
+			*slots = append(*slots, generatedAt(len(steps), drives...))
 		}
 	}
 
@@ -125,13 +124,6 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.S
 	}
 
 	return steps, driveAccess
-}
-
-func (c *compilation) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
-		return
-	}
-	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
 func (c *compilation) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {

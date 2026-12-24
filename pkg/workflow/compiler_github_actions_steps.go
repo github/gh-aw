@@ -113,13 +113,17 @@ func promptDeferredBindingsJSON(mappings []*ExpressionMapping) string {
 	return "{" + strings.Join(bindings, ",") + "}"
 }
 
+func runnerTempScriptStep(ref, script string) actions.ActionStep {
+	return actions.GitHubScript(ref, workflowyaml.RunnerTempScript(script))
+}
+
 func deferredPromptStep(engines engineBinding, engineID, ref string, bindings []*ExpressionMapping) actions.ActionStep {
 	baseDir := engines.engineConfigBaseDir(engineID)
 	script := placeholderScript(bindings,
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(engines.engineRuntimeID(engineID))},
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(engines.engineRuntimeID(engineID))},
 	)
-	step := actions.GitHubScript(ref, workflowyaml.RunnerTempScript(script))
+	step := runnerTempScriptStep(ref, script)
 	step.Name = constants.DeferredPromptStepName
 	step.ID = actions.StepID(constants.DeferredPromptStepID.String())
 	env := placeholderEnvironment(bindings, constants.AwPromptsFile)

@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -9,9 +8,9 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
@@ -50,19 +49,15 @@ func (access driveAccessByJob) checkSteps(name string, steps []any) {
 	}
 }
 
-func authoredDriveAccess(data *WorkflowData) (driveAccessByJob, error) {
+func authoredDriveAccess(steps []aw.ExecutionStep, activation []map[string]any, jobs map[string]any, outputs *SafeOutputsConfig, queued bool) driveAccessByJob {
 	access := driveAccessByJob{}
-	steps, err := data.AgentJobSteps()
-	if err != nil {
-		return nil, err
-	}
 	for _, step := range steps {
 		access.check(string(constants.AgentJobName), step.Fields)
 	}
-	for _, step := range data.Triggers.ActivationHooks.Steps {
+	for _, step := range activation {
 		access.check(string(constants.PreActivationJobName), step)
 	}
-	for name, raw := range data.Jobs {
+	for name, raw := range jobs {
 		if name == "agent" {
 			continue
 		}
@@ -72,9 +67,9 @@ func authoredDriveAccess(data *WorkflowData) (driveAccessByJob, error) {
 			access.checkSteps(normalizeBuiltinJobAlias(name), steps)
 		}
 	}
-	if outputs := data.SafeOutputs; outputs != nil {
+	if outputs != nil {
 		target := func(name string) string {
-			if isWorkQueueParticipant(data) {
+			if queued {
 				return workQueuePreparedJobName(stringutil.NormalizeSafeOutputIdentifier(name))
 			}
 			return string(constants.SafeOutputsJobName)
@@ -96,10 +91,10 @@ func authoredDriveAccess(data *WorkflowData) (driveAccessByJob, error) {
 			access.checkSteps(string(constants.DetectionJobName), detection.PostSteps)
 		}
 	}
-	return access, nil
+	return access
 }
 
-func (c *compilation) warnAuthoredDrivePermissions(job *Job, needed PermissionLevel) {
+func warnAuthoredDrivePermissions(job *Job, needed PermissionLevel, warn func(string)) {
 	var missing []string
 	if !job.Permissions.HasContentsReadAccess() {
 		missing = append(missing, "contents: read")
@@ -111,182 +106,177 @@ func (c *compilation) warnAuthoredDrivePermissions(job *Job, needed PermissionLe
 		missing = append(missing, "drives: "+string(needed))
 	}
 	if len(missing) > 0 {
-		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", job.Name, strings.Join(missing, ", "))))
+		warn(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", job.Name, strings.Join(missing, ", "))))
 	}
 }
 
-func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) PermissionLevel {
-	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
-		return ""
+func driveEntries(config *DriveMemoryConfig) []DriveMemoryEntry {
+	if config == nil {
+		return nil
 	}
+	return config.Drives
+}
 
-	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
-	var githubConfig *GitHubToolConfig
-	if data.Tools != nil {
-		githubConfig = data.Tools.GitHub
+type driveSetup struct {
+	pin                    func(string) string
+	integrity, prefix      string
+	detection, restoreOnly bool
+}
+
+func driveInputs(drive DriveMemoryEntry, mount, ref string) actions.ActionStep {
+	step := actions.ActionStep{Uses: ref}
+	step.SetWith("drive-name", actions.Literal(drive.DriveName))
+	step.SetWith("path", actions.Literal(mount))
+	return step
+}
+
+func driveCheckout(drive DriveMemoryEntry, mount, ref string) actions.ActionStep {
+	step := driveInputs(drive, mount, ref)
+	if drive.DiskSize != "" {
+		step.SetWith("disk-size", actions.Literal(drive.DiskSize))
 	}
-	integrityLevel := cacheIntegrityLevel(githubConfig)
-	builder.WriteString("      # Experimental drive memory file share configuration\n")
-	for i, drive := range data.EffectiveTools().Memory.Drive.Drives {
-		mountPath := driveMemoryMountPathFor(drive.ID)
-		memoryDir := driveMemoryDirFor(drive.ID)
+	return step
+}
 
-		fmt.Fprintf(builder, "      - name: Checkout drive-memory file share (%s)\n", drive.ID)
-		fmt.Fprintf(builder, "        id: checkout_drive_memory_%d\n", i)
-		fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/gh-drives-preview/checkout"))
-		builder.WriteString("        with:\n")
-		fmt.Fprintf(builder, "          drive-name: %q\n", drive.DriveName)
-		fmt.Fprintf(builder, "          path: %q\n", mountPath)
-		if drive.DiskSize != "" {
-			fmt.Fprintf(builder, "          disk-size: %q\n", drive.DiskSize)
+func driveMemorySteps(drives []DriveMemoryEntry, setup driveSetup) []actions.Step {
+	var steps []actions.Step
+	for i, drive := range drives {
+		mount := driveMemoryMountPathFor(drive.ID)
+		dir := driveMemoryDirFor(drive.ID)
+		checkout := driveCheckout(drive, mount, setup.pin("actions/gh-drives-preview/checkout"))
+		if i == 0 {
+			checkout.Comment = "Experimental drive memory file share configuration"
 		}
+		checkout.Name = "Checkout drive-memory file share (" + drive.ID + ")"
+		checkout.ID = actions.StepID(fmt.Sprintf("checkout_drive_memory_%d", i))
 		if drive.Prefetch {
-			builder.WriteString("          prefetch: true\n")
+			checkout.SetWith("prefetch", actions.Boolean(true))
 		}
-		if drive.RestoreOnly || threatDetectionEnabled {
-			builder.WriteString("          write: false\n")
-		} else {
-			builder.WriteString("          write: true\n")
+		writable := !setup.restoreOnly && !drive.RestoreOnly
+		checkout.SetWith("write", actions.Boolean(writable && !setup.detection))
+		steps = append(steps, checkout)
+		if setup.detection && writable {
+			baseline := driveMemoryBaselinePathFor(drive.ID)
+			capture := runnerTempScriptStep(setup.pin("actions/github-script"), driveDigestPrelude+`fs.writeFileSync(process.env.BASELINE_PATH, memoryTreeDigest(process.env.MEMORY_DIR) + '\n', 'utf8');
+`)
+			capture.Name = "Capture drive-memory baseline (" + drive.ID + ")"
+			capture.SetEnv("MEMORY_DIR", actions.Literal("${{ github.workspace }}/"+mount))
+			capture.SetEnv("BASELINE_PATH", actions.Literal(baseline))
+			upload := actions.ActionStep{Uses: setup.pin("actions/upload-artifact")}
+			upload.Name = "Upload drive-memory baseline (" + drive.ID + ")"
+			upload.SetWith("name", actions.Literal(setup.prefix+"drive-memory-baseline-"+drive.ID))
+			upload.SetWith("path", actions.Literal(baseline))
+			upload.SetWith("retention-days", actions.Number(1))
+			steps = append(steps, capture, upload)
 		}
-		if threatDetectionEnabled && !drive.RestoreOnly {
-			generateDriveMemoryBaselineSteps(builder, data, drive, mountPath, pinAction)
+		link := actions.RunStep{Shell: "bash", Run: fmt.Sprintf(`rm -rf %[1]q
+ln -s "$GITHUB_WORKSPACE/%[2]s" %[1]q
+if [ -d "$GITHUB_WORKSPACE/.git/info" ] && ! grep -qxF '/%[2]s/' "$GITHUB_WORKSPACE/.git/info/exclude"; then
+  printf '%%s\n' '/%[2]s/' >> "$GITHUB_WORKSPACE/.git/info/exclude"
+fi
+`, dir, mount)}
+		link.Name = "Link drive-memory directory (" + drive.ID + ")"
+		git := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/setup_cache_memory_git.sh"`}
+		git.Name = "Setup drive-memory git repository (" + drive.ID + ")"
+		git.SetEnv("GH_AW_CACHE_DIR", actions.Literal(dir))
+		git.SetEnv("GH_AW_MIN_INTEGRITY", actions.Literal(setup.integrity))
+		if len(drive.AllowedExtensions) > 0 {
+			git.SetEnv("GH_AW_ALLOWED_EXTENSIONS", actions.Literal(strings.Join(drive.AllowedExtensions, ":")))
 		}
-
-		fmt.Fprintf(builder, "      - name: Link drive-memory directory (%s)\n", drive.ID)
-		builder.WriteString("        shell: bash\n")
-		builder.WriteString("        run: |\n")
-		fmt.Fprintf(builder, "          rm -rf %q\n", memoryDir)
-		fmt.Fprintf(builder, "          ln -s \"$GITHUB_WORKSPACE/%s\" %q\n", mountPath, memoryDir)
-		fmt.Fprintf(builder, "          if [ -d \"$GITHUB_WORKSPACE/.git/info\" ] && ! grep -qxF '/%s/' \"$GITHUB_WORKSPACE/.git/info/exclude\"; then\n", mountPath)
-		fmt.Fprintf(builder, "            printf '%%s\\n' '/%s/' >> \"$GITHUB_WORKSPACE/.git/info/exclude\"\n", mountPath)
-		builder.WriteString("          fi\n")
-
-		generateDriveMemoryGitSetupStep(builder, drive, memoryDir, integrityLevel)
+		steps = append(steps, link, git)
 	}
-	return PermissionRead
+	return steps
 }
 
-func generateDriveMemoryBaselineSteps(builder *strings.Builder, data *WorkflowData, drive DriveMemoryEntry, mountPath string, pinAction func(string) string) {
-	fmt.Fprintf(builder, "      - name: Capture drive-memory baseline (%s)\n", drive.ID)
-	fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/github-script"))
-	builder.WriteString("        env:\n")
-	fmt.Fprintf(builder, "          MEMORY_DIR: ${{ github.workspace }}/%s\n", mountPath)
-	fmt.Fprintf(builder, "          BASELINE_PATH: %s\n", driveMemoryBaselinePathFor(drive.ID))
-	builder.WriteString("        with:\n")
-	builder.WriteString("          script: |\n")
-	builder.WriteString("            const fs = require('fs');\n")
-	builder.WriteString("            const { memoryTreeDigest } = require('${{ runner.temp }}/gh-aw/actions/memory_custom_validation.cjs');\n")
-	builder.WriteString("            fs.writeFileSync(process.env.BASELINE_PATH, memoryTreeDigest(process.env.MEMORY_DIR) + '\\n', 'utf8');\n")
-	fmt.Fprintf(builder, "      - name: Upload drive-memory baseline (%s)\n", drive.ID)
-	fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/upload-artifact"))
-	builder.WriteString("        with:\n")
-	fmt.Fprintf(builder, "          name: %sdrive-memory-baseline-%s\n", artifactPrefixExprForDownstreamJob(data), drive.ID)
-	fmt.Fprintf(builder, "          path: %s\n", driveMemoryBaselinePathFor(drive.ID))
-	builder.WriteString("          retention-days: 1\n")
-}
+const driveDigestPrelude = `const fs = require('fs');
+const { memoryTreeDigest } = require('${{ runner.temp }}/gh-aw/actions/memory_custom_validation.cjs');
+`
 
-func generateDriveMemoryGitSetupStep(builder *strings.Builder, drive DriveMemoryEntry, memoryDir, integrityLevel string) {
-	fmt.Fprintf(builder, "      - name: Setup drive-memory git repository (%s)\n", drive.ID)
-	builder.WriteString("        env:\n")
-	fmt.Fprintf(builder, "          GH_AW_CACHE_DIR: %s\n", memoryDir)
-	fmt.Fprintf(builder, "          GH_AW_MIN_INTEGRITY: %s\n", integrityLevel)
-	if len(drive.AllowedExtensions) > 0 {
-		escaped := strings.ReplaceAll(strings.Join(drive.AllowedExtensions, ":"), "'", "''")
-		fmt.Fprintf(builder, "          GH_AW_ALLOWED_EXTENSIONS: '%s'\n", escaped)
-	}
-	// Drive and cache memory use the same git initialization contract: GH_AW_CACHE_DIR
-	// points to a writable worktree and GH_AW_MIN_INTEGRITY controls the minimum level.
-	builder.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/setup_cache_memory_git.sh\"\n")
-}
-
-func generateDriveMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.EffectiveTools().Memory.Drive == nil {
-		return
-	}
-	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
+func driveGitCommits(drives []DriveMemoryEntry) []actions.Step {
+	var steps []actions.Step
+	for _, drive := range drives {
 		if drive.RestoreOnly {
 			continue
 		}
-		fmt.Fprintf(builder, "      - name: Commit drive-memory changes (%s)\n", drive.ID)
-		builder.WriteString("        if: always()\n")
-		builder.WriteString("        env:\n")
-		fmt.Fprintf(builder, "          GH_AW_CACHE_DIR: %s\n", driveMemoryDirFor(drive.ID))
-		builder.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/commit_cache_memory_git.sh\"\n")
+		step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/commit_cache_memory_git.sh"`}
+		step.Name = "Commit drive-memory changes (" + drive.ID + ")"
+		step.If = actions.Context("always()")
+		step.SetEnv("GH_AW_CACHE_DIR", actions.Literal(driveMemoryDirFor(drive.ID)))
+		steps = append(steps, step)
 	}
+	return steps
 }
 
-func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData, pins ...actionPinServices) {
-	if data.EffectiveTools().Memory.Drive == nil {
-		return
+func driveValidation(drive DriveMemoryEntry, dir, ref string, writeMarker bool) actions.ActionStep {
+	options := "kind: 'drive'"
+	if writeMarker {
+		options += ", writeMarker: true"
 	}
-	var activePins actionPinServices
-	if len(pins) > 0 {
-		activePins = pins[0]
+	step := memoryValidationStep(ref, options)
+	step.Name = "Validate drive-memory before commit (" + drive.ID + ")"
+	if writeMarker {
+		step.Name = "Validate drive-memory file types (" + drive.ID + ")"
+		step.If = actions.Context("always()")
 	}
-	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
-		if drive.RestoreOnly || !driveHasValidationStep(drive) {
-			continue
+	step.ID = actions.StepID(driveMemoryValidationStepID(drive.ID))
+	step.SetEnv("MEMORY_DIR", actions.Literal(dir))
+	step.SetEnv("MEMORY_ID", actions.Literal(drive.ID))
+	step.SetEnv("ALLOWED_EXTENSIONS", memoryExtensionsJSON(drive.AllowedExtensions))
+	setMemoryValidationEnv(&step, drive.Validation)
+	return step
+}
+
+func driveValidations(drives []DriveMemoryEntry, pin func(string) string) []actions.Step {
+	var steps []actions.Step
+	for _, drive := range drives {
+		if !drive.RestoreOnly && driveHasValidationStep(drive) {
+			steps = append(steps, driveValidation(drive, driveMemoryDirFor(drive.ID), pin("actions/github-script"), true))
 		}
-		allowedExtensions, _ := json.Marshal(drive.AllowedExtensions) //nolint:jsonmarshalignoredeerror
-		fmt.Fprintf(builder, "      - name: Validate drive-memory file types (%s)\n", drive.ID)
-		fmt.Fprintf(builder, "        id: %s\n", driveMemoryValidationStepID(drive.ID))
-		builder.WriteString("        if: always()\n")
-		fmt.Fprintf(builder, "        uses: %s\n", getCachedActionPinWithPins("actions/github-script", data, activePins))
-		builder.WriteString("        env:\n")
-		fmt.Fprintf(builder, "          MEMORY_DIR: %s\n", driveMemoryDirFor(drive.ID))
-		fmt.Fprintf(builder, "          MEMORY_ID: %s\n", drive.ID)
-		fmt.Fprintf(builder, "          ALLOWED_EXTENSIONS: '%s'\n", allowedExtensions)
-		appendMemoryValidationEnvironment(builder, drive.Validation)
-		builder.WriteString("        with:\n")
-		builder.WriteString("          script: |\n")
-		builder.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-		builder.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-		builder.WriteString("            const { validateMemoryStep } = require('${{ runner.temp }}/gh-aw/actions/validate_memory_step.cjs');\n")
-		builder.WriteString("            validateMemoryStep(core, { kind: 'drive', writeMarker: true });\n")
 	}
+	return steps
 }
 
-func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) bool {
-	if data.EffectiveTools().Memory.Drive == nil {
-		return false
-	}
+func (out memoryUploads) drive(drives []DriveMemoryEntry, detection bool) bool {
 	commits := false
-	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
-	prefix := artifactPrefixExprForDownstreamJob(data)
-	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
+	for _, drive := range drives {
 		if drive.RestoreOnly {
 			continue
 		}
-		if threatDetectionEnabled {
-			driveID := SanitizeWorkflowIDForCacheKey(drive.ID)
-			recoveryStepID := "validate_recovery_drive_" + driveID
-			generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, "drive memory ("+driveID+")", data, pinAction, "${{ github.workspace }}/"+driveMemoryMountPathFor(drive.ID))
-			fmt.Fprintf(builder, "      - name: Upload drive-memory data as artifact (%s)\n", drive.ID)
+		mount := driveMemoryMountPathFor(drive.ID)
+		validation := "steps." + driveMemoryValidationStepID(drive.ID) + ".outcome == 'success'"
+		if !detection {
+			commit := driveCommit(drive, mount, out.pin("actions/gh-drives-preview/commit"))
 			if driveHasValidationStep(drive) {
-				fmt.Fprintf(builder, "        if: always() && %s && steps.%s.outcome == 'success' && steps.%s.outcome == 'success'\n", secretRedactionSuccessCondition(data), recoveryStepID, driveMemoryValidationStepID(drive.ID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			} else {
-				fmt.Fprintf(builder, "        if: always() && %s && steps.%s.outcome == 'success'\n", secretRedactionSuccessCondition(data), recoveryStepID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+				commit.If = actions.Context("success() && " + validation)
 			}
-			fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/upload-artifact"))
-			builder.WriteString("        with:\n")
-			fmt.Fprintf(builder, "          name: %sdrive-memory-%s\n", prefix, drive.ID)
-			builder.WriteString("          include-hidden-files: true\n")
-			fmt.Fprintf(builder, "          path: ${{ github.workspace }}/%s\n", driveMemoryMountPathFor(drive.ID))
-			builder.WriteString("          retention-days: 1\n")
+			out.add(commit)
+			commits = true
 			continue
 		}
-
-		commits = true
-		fmt.Fprintf(builder, "      - name: Commit drive-memory file share (%s)\n", drive.ID)
+		id := SanitizeWorkflowIDForCacheKey(drive.ID)
+		guardID := "validate_recovery_drive_" + id
+		root := "${{ github.workspace }}/" + mount
+		out.recovery(guardID, "drive memory ("+id+")", root)
+		upload := actions.ActionStep{Uses: out.pin("actions/upload-artifact")}
+		upload.Name = "Upload drive-memory data as artifact (" + drive.ID + ")"
+		condition := "always() && " + out.redaction + " && steps." + guardID + ".outcome == 'success'"
 		if driveHasValidationStep(drive) {
-			fmt.Fprintf(builder, "        if: success() && steps.%s.outcome == 'success'\n", driveMemoryValidationStepID(drive.ID))
+			condition += " && " + validation
 		}
-		fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/gh-drives-preview/commit"))
-		builder.WriteString("        with:\n")
-		fmt.Fprintf(builder, "          drive-name: %q\n", drive.DriveName)
-		fmt.Fprintf(builder, "          path: %q\n", driveMemoryMountPathFor(drive.ID))
+		upload.If = actions.Context(condition)
+		upload.SetWith("name", actions.Literal(out.prefix+"drive-memory-"+drive.ID))
+		upload.SetWith("include-hidden-files", actions.Boolean(true))
+		upload.SetWith("path", actions.Literal(root))
+		upload.SetWith("retention-days", actions.Number(1))
+		out.add(upload)
 	}
 	return commits
+}
+
+func driveCommit(drive DriveMemoryEntry, mount, ref string) actions.ActionStep {
+	step := driveInputs(drive, mount, ref)
+	step.Name = "Commit drive-memory file share (" + drive.ID + ")"
+	return step
 }
 
 func buildDriveMemoryPromptSection(config *DriveMemoryConfig) *PromptSection {
@@ -310,26 +300,17 @@ func buildDriveMemoryPromptSection(config *DriveMemoryConfig) *PromptSection {
 	return &PromptSection{Content: content.String()}
 }
 
-func (c *compilation) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
-	if !threatDetectionEnabled || data.EffectiveTools().Memory.Drive == nil {
-		return nil, nil
-	}
-
-	setup := c.prepareStateSetup(data, updateDriveMemoryJobName)
-	return buildUpdateDriveMemoryJob(c.references().generated, setup.setupResult, data.EffectiveTools().Memory.Drive.Drives, artifactPrefixExprForAgentDownstreamJob(data)), nil
-}
-
 func buildUpdateDriveMemoryJob(refs actionrefs.References, setup setupResult, drives []DriveMemoryEntry, prefix string) *Job {
-	steps := setup.steps
-	hasWritableDrive := false
+	var steps []actions.Step
+
 	for _, drive := range drives {
 		if drive.RestoreOnly {
 			continue
 		}
-		hasWritableDrive = true
+
 		steps = append(steps, buildDriveMemoryUpdateSteps(refs, prefix, drive)...)
 	}
-	if !hasWritableDrive {
+	if len(steps) == 0 {
 		return nil
 	}
 
@@ -338,125 +319,48 @@ func buildUpdateDriveMemoryJob(refs actionrefs.References, setup setupResult, dr
 		BuildStringLiteral("success"),
 	)
 	condition := RenderCondition(BuildAnd(BuildAnd(BuildFunctionCall("always"), buildDetectionAcceptedCondition()), agentSucceeded))
-	return &Job{
+	job := &Job{
 		Name:    updateDriveMemoryJobName,
 		storage: storageRequirements{drive: PermissionWrite},
 		RunsOn:  "runs-on: ubuntu-latest",
 		If:      condition,
 		Needs:   []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
-		steps:   jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
-		setup:   setup.requirements,
 	}
+	job.addSetup(setup)
+	job.steps.Append(generatedSteps(steps))
+	return job
 }
 
-func buildDriveMemoryUpdateSteps(refs actionrefs.References, prefix string, drive DriveMemoryEntry) []string {
-	mountPath := driveMemoryMountPathFor(drive.ID)
-	steps := []string{
-		buildDriveMemoryUpdateCheckoutStep(refs, drive, mountPath),
-		buildDriveMemoryBaselineDownloadStep(refs, prefix, drive),
-		buildDriveMemoryConflictCheckStep(refs, drive, mountPath),
-		buildDriveMemoryClearStep(drive, mountPath),
-		buildDriveMemoryDownloadStep(refs, prefix, drive, mountPath),
-	}
-	if validation := buildDriveMemoryUpdateValidationStep(refs, drive, mountPath); validation != "" {
-		steps = append(steps, validation)
-	}
-	return append(steps, buildDriveMemoryUpdateCommitStep(refs, drive, mountPath))
-}
-
-func buildDriveMemoryUpdateCheckoutStep(refs actionrefs.References, drive DriveMemoryEntry, mountPath string) string {
-	var step strings.Builder
-	fmt.Fprintf(&step, "      - name: Checkout drive-memory for update (%s)\n", drive.ID)
-	fmt.Fprintf(&step, "        id: %s\n", memoryValidationStepID("checkout_drive", drive.ID))
-	fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/gh-drives-preview/checkout"))
-	step.WriteString("        with:\n")
-	fmt.Fprintf(&step, "          drive-name: %q\n", drive.DriveName)
-	fmt.Fprintf(&step, "          path: %q\n", mountPath)
-	if drive.DiskSize != "" {
-		fmt.Fprintf(&step, "          disk-size: %q\n", drive.DiskSize)
-	}
-	step.WriteString("          write: true\n")
-	return step.String()
-}
-
-func buildDriveMemoryBaselineDownloadStep(refs actionrefs.References, prefix string, drive DriveMemoryEntry) string {
-	var step strings.Builder
-	fmt.Fprintf(&step, "      - name: Download drive-memory baseline (%s)\n", drive.ID)
-	fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/download-artifact"))
-	step.WriteString("        with:\n")
-	fmt.Fprintf(&step, "          name: %s\n", prefix+"drive-memory-baseline-"+drive.ID)
-	fmt.Fprintf(&step, "          path: ${{ runner.temp }}/gh-aw/drive-memory-baseline-%s\n", drive.ID)
-	return step.String()
-}
-
-func buildDriveMemoryConflictCheckStep(refs actionrefs.References, drive DriveMemoryEntry, mountPath string) string {
-	var step strings.Builder
-	fmt.Fprintf(&step, "      - name: Check drive-memory for concurrent updates (%s)\n", drive.ID)
-	fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/github-script"))
-	step.WriteString("        env:\n")
-	fmt.Fprintf(&step, "          MEMORY_DIR: ${{ github.workspace }}/%s\n", mountPath)
-	fmt.Fprintf(&step, "          BASELINE_PATH: ${{ runner.temp }}/gh-aw/drive-memory-baseline-%s/%s\n", drive.ID, driveMemoryBaselineFilenameFor(drive.ID))
-	step.WriteString("        with:\n")
-	step.WriteString("          script: |\n")
-	step.WriteString("            const fs = require('fs');\n")
-	step.WriteString("            const { memoryTreeDigest } = require('${{ runner.temp }}/gh-aw/actions/memory_custom_validation.cjs');\n")
-	step.WriteString("            const expected = fs.readFileSync(process.env.BASELINE_PATH, 'utf8').trim();\n")
-	step.WriteString("            const actual = memoryTreeDigest(process.env.MEMORY_DIR);\n")
-	step.WriteString("            if (actual !== expected) core.setFailed('Drive memory changed during threat detection; refusing to overwrite a newer version');\n")
-	return step.String()
-}
-
-func buildDriveMemoryClearStep(drive DriveMemoryEntry, mountPath string) string {
-	var step strings.Builder
-	fmt.Fprintf(&step, "      - name: Clear drive-memory before update (%s)\n", drive.ID)
-	step.WriteString("        shell: bash\n")
-	step.WriteString("        run: |\n")
-	fmt.Fprintf(&step, "          find \"$GITHUB_WORKSPACE/%s\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +\n", mountPath)
-	return step.String()
-}
-
-func buildDriveMemoryDownloadStep(refs actionrefs.References, prefix string, drive DriveMemoryEntry, mountPath string) string {
-	var step strings.Builder
-	fmt.Fprintf(&step, "      - name: Download drive-memory artifact (%s)\n", drive.ID)
-	fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/download-artifact"))
-	step.WriteString("        with:\n")
-	fmt.Fprintf(&step, "          name: %s\n", prefix+"drive-memory-"+drive.ID)
-	fmt.Fprintf(&step, "          path: ${{ github.workspace }}/%s\n", mountPath)
-	return step.String()
-}
-
-func buildDriveMemoryUpdateValidationStep(refs actionrefs.References, drive DriveMemoryEntry, mountPath string) string {
-	if !driveHasValidationStep(drive) {
-		return ""
-	}
-	allowedExtensions, _ := json.Marshal(drive.AllowedExtensions) //nolint:jsonmarshalignoredeerror
-	var step strings.Builder
-	fmt.Fprintf(&step, "      - name: Validate drive-memory before commit (%s)\n", drive.ID)
-	fmt.Fprintf(&step, "        id: %s\n", driveMemoryValidationStepID(drive.ID))
-	fmt.Fprintf(&step, "        uses: %s\n", refs.Pin("actions/github-script"))
-	step.WriteString("        env:\n")
-	fmt.Fprintf(&step, "          MEMORY_DIR: ${{ github.workspace }}/%s\n", mountPath)
-	fmt.Fprintf(&step, "          MEMORY_ID: %s\n", drive.ID)
-	fmt.Fprintf(&step, "          ALLOWED_EXTENSIONS: '%s'\n", allowedExtensions)
-	appendMemoryValidationEnvironment(&step, drive.Validation)
-	step.WriteString("        with:\n")
-	step.WriteString("          script: |\n")
-	step.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-	step.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	step.WriteString("            const { validateMemoryStep } = require('${{ runner.temp }}/gh-aw/actions/validate_memory_step.cjs');\n")
-	step.WriteString("            validateMemoryStep(core, { kind: 'drive' });\n")
-	return step.String()
-}
-
-func buildDriveMemoryUpdateCommitStep(refs actionrefs.References, drive DriveMemoryEntry, mountPath string) string {
-	var step strings.Builder
-	fmt.Fprintf(&step, "      - name: Commit drive-memory file share (%s)\n", drive.ID)
+func buildDriveMemoryUpdateSteps(refs actionrefs.References, prefix string, drive DriveMemoryEntry) []actions.Step {
+	mount := driveMemoryMountPathFor(drive.ID)
+	root := "${{ github.workspace }}/" + mount
+	baselineDir := "${{ runner.temp }}/gh-aw/drive-memory-baseline-" + drive.ID
+	checkout := driveCheckout(drive, mount, refs.StrictPin("actions/gh-drives-preview/checkout"))
+	checkout.Name = "Checkout drive-memory for update (" + drive.ID + ")"
+	checkout.ID = actions.StepID(memoryValidationStepID("checkout_drive", drive.ID))
+	checkout.SetWith("write", actions.Boolean(true))
+	baseline := actions.ActionStep{Uses: refs.StrictPin("actions/download-artifact")}
+	baseline.Name = "Download drive-memory baseline (" + drive.ID + ")"
+	baseline.SetWith("name", actions.Literal(prefix+"drive-memory-baseline-"+drive.ID))
+	baseline.SetWith("path", actions.Literal(baselineDir))
+	check := runnerTempScriptStep(refs.StrictPin("actions/github-script"), driveDigestPrelude+`const expected = fs.readFileSync(process.env.BASELINE_PATH, 'utf8').trim();
+const actual = memoryTreeDigest(process.env.MEMORY_DIR);
+if (actual !== expected) core.setFailed('Drive memory changed during threat detection; refusing to overwrite a newer version');
+`)
+	check.Name = "Check drive-memory for concurrent updates (" + drive.ID + ")"
+	check.SetEnv("MEMORY_DIR", actions.Literal(root))
+	check.SetEnv("BASELINE_PATH", actions.Literal(baselineDir+"/"+driveMemoryBaselineFilenameFor(drive.ID)))
+	clear := actions.RunStep{Shell: "bash", Run: fmt.Sprintf(`find "$GITHUB_WORKSPACE/%s" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +`+"\n", mount)}
+	clear.Name = "Clear drive-memory before update (" + drive.ID + ")"
+	download := actions.ActionStep{Uses: refs.StrictPin("actions/download-artifact")}
+	download.Name = "Download drive-memory artifact (" + drive.ID + ")"
+	download.SetWith("name", actions.Literal(prefix+"drive-memory-"+drive.ID))
+	download.SetWith("path", actions.Literal(root))
+	steps := []actions.Step{checkout, baseline, check, clear, download}
+	commit := driveCommit(drive, mount, refs.StrictPin("actions/gh-drives-preview/commit"))
 	if driveHasValidationStep(drive) {
-		fmt.Fprintf(&step, "        if: steps.%s.outcome == 'success'\n", driveMemoryValidationStepID(drive.ID))
+		steps = append(steps, driveValidation(drive, root, refs.Pin("actions/github-script"), false))
+		commit.If = actions.Context("steps." + driveMemoryValidationStepID(drive.ID) + ".outcome == 'success'")
 	}
-	fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/gh-drives-preview/commit"))
-	step.WriteString("        with:\n")
-	fmt.Fprintf(&step, "          drive-name: %q\n", drive.DriveName)
-	fmt.Fprintf(&step, "          path: %q\n", mountPath)
-	return step.String()
+	return append(steps, commit)
 }
