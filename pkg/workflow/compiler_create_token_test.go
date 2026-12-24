@@ -101,6 +101,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						bindings = append(bindings, testFallback(t, steps, i, "${{"+strings.TrimSuffix(value, "\n")))
 					}
 					field := testFallback(t, steps, 13, "'GH_AW_GITHUB_TOKEN'")
+					field.Minted = mintedToken
 					field.SecretName = "GH_AW_GITHUB_TOKEN_MINTED"
 					bindings = append(bindings, field)
 					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: bindings})}

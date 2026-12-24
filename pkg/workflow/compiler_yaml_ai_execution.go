@@ -124,18 +124,23 @@ func (result *agentResult) addLogParsing(yaml *strings.Builder, engine CodingAge
 	if protectedParser(engine) {
 		step.ID = "parse_agent_logs"
 		step.If = actions.Context("always() && steps.agentic_execution.outcome != 'skipped'")
-		step.SetEnv("GH_AW_PROTECTED_SESSION_CAPTURE", actions.Literal("1"))
-		if names := result.secrets(data.Env.YAML + yaml.String()).Static; len(names) > 0 {
-			step.SetEnv("GH_AW_SECRET_NAMES", actions.Literal(strings.Join(names, ",")))
-			for _, name := range names {
-				step.SetEnv("SECRET_"+name, actions.Literal("${{ secrets."+name+" }}"))
-			}
-		}
+		setCaptureEnv(&step, result.secrets(data.Env.YAML+yaml.String()).Static)
 	}
 	if data.SafeOutputs != nil {
 		step.SetEnv("GH_AW_SAFE_OUTPUTS", actions.Literal("${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}"))
 	}
 	result.insert(yaml, "parse-logs", step)
+}
+
+func setCaptureEnv(step *actions.ActionStep, names []string) {
+	step.SetEnv("GH_AW_PROTECTED_SESSION_CAPTURE", actions.Literal("1"))
+	if len(names) == 0 {
+		return
+	}
+	step.SetEnv("GH_AW_SECRET_NAMES", actions.Literal(strings.Join(names, ",")))
+	for _, name := range names {
+		step.SetEnv("SECRET_"+name, actions.Literal("${{ secrets."+name+" }}"))
+	}
 }
 
 func stopGatewayStep(enclaves bool) actions.RunStep {

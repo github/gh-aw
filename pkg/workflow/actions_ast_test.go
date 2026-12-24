@@ -22,9 +22,9 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 	result := agentResult{insertions: []agentInsertion{{name: "checkout", offset: len(first), steps: jobsteps.Generated(input, &jobsteps.GeneratedOptions{Checkout: true})}}}
 	legacy := jobsteps.LegacyText([]string{first, middle, last}, &jobsteps.Legacy{Checkouts: []jobsteps.CheckoutStart{{Fragment: 1}}})
 	require.Equal(t, legacy.Secrets(), result.secrets(first+last))
-	var capture strings.Builder
-	generateProtectedSessionCaptureEnv(&capture, &WorkflowData{}, &result)
-	require.Contains(t, capture.String(), "SECRET_DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}")
+	var capture actions.ActionStep
+	setCaptureEnv(&capture, result.secrets("").Static)
+	require.Equal(t, actions.Literal("${{ secrets.DEPLOY_KEY }}"), capture.Env["SECRET_DEPLOY_KEY"])
 	mixed := jobsteps.LegacyText([]string{first, last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
 	require.NoError(t, result.fillSteps(&mixed))
 	for _, list := range []jobsteps.List{legacy, mixed} {
