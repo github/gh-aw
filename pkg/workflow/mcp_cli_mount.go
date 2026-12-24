@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
@@ -260,27 +258,31 @@ func getMCPCLIExcludeFromAgentConfig(input engineInput) []string {
 // generateMCPCLIMountStep generates the "Mount MCP servers as CLIs" workflow step.
 // This step runs after the MCP gateway is started and creates executable CLI wrapper
 // scripts for each MCP server in a read-only directory on $PATH.
-func mcpCLIMountSteps(data engineInput, pin func(string) string) []actions.Step {
+func generateMCPCLIMountStep(yaml *strings.Builder, data engineInput, pin func(string) string) {
 	servers := getMCPCLIServerNames(data)
 	if len(servers) == 0 {
-		return nil
+		return
 	}
 	mcpCLIMountLog.Printf("Generating MCP CLI mount step for %d servers: %v", len(servers), servers)
-	step := runnerTempScriptStep(pin("actions/github-script"),
-		"const { setupGlobals } = require('"+SetupActionDestination+"/setup_globals.cjs');\n"+
-			"setupGlobals(core, github, context, exec, io);\n"+
-			"const { main } = require('"+SetupActionDestination+"/mount_mcp_as_cli.cjs');\nawait main();\n")
-	step.Name = "Mount MCP servers as CLIs"
-	step.ID = "mount-mcp-clis"
-	step.ContinueOnError = actions.Boolean(true)
+
+	yaml.WriteString("      - name: Mount MCP servers as CLIs\n")
+	yaml.WriteString("        id: mount-mcp-clis\n")
+	yaml.WriteString("        continue-on-error: true\n")
+	yaml.WriteString("        env:\n")
 	mountServersJSON, _ := json.Marshal(servers) //nolint:jsonmarshalignoredeerror // Marshaling a string slice cannot fail.
-	step.SetEnv("GH_AW_MCP_CLI_MOUNT_SERVERS", actions.Literal(string(mountServersJSON)))
+	fmt.Fprintf(yaml, "          GH_AW_MCP_CLI_MOUNT_SERVERS: %s\n", quoteYAMLEnvValue(string(mountServersJSON)))
 	if !enclavesEnabled(data) {
-		step.SetEnv("MCP_GATEWAY_AGENT_ID", actions.Literal("${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}"))
+		yaml.WriteString("          MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}\n")
 	}
-	step.SetEnv("MCP_GATEWAY_DOMAIN", actions.Literal("${{ steps.start-mcp-gateway.outputs.gateway-domain }}"))
-	step.SetEnv("MCP_GATEWAY_PORT", actions.Literal("${{ steps.start-mcp-gateway.outputs.gateway-port }}"))
-	return []actions.Step{step}
+	yaml.WriteString("          MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}\n")
+	yaml.WriteString("          MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}\n")
+	yaml.WriteString("        uses: " + pin("actions/github-script") + "\n")
+	yaml.WriteString("        with:\n")
+	yaml.WriteString("          script: |\n")
+	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
+	yaml.WriteString("            setupGlobals(core, github, context, exec, io);\n")
+	yaml.WriteString("            const { main } = require('" + SetupActionDestination + "/mount_mcp_as_cli.cjs');\n")
+	yaml.WriteString("            await main();\n")
 }
 
 // GetMCPCLIPathSetup returns a shell command that adds the MCP CLI bin directory

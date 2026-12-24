@@ -84,6 +84,7 @@ PORT=%d
 echo "MCP Scripts server will run on port ${PORT}"
 `, constants.DefaultMCPServerPort)}
 	setup.Name = "Generate MCP Scripts Server Config"
+	setup.BlankLineAfter = true
 	setup.ID = "mcp-scripts-config"
 	start := actions.RunStep{Run: `# Environment variables are set above to prevent template injection
 export DEBUG
@@ -93,6 +94,7 @@ export GH_AW_MCP_SCRIPTS_API_KEY
 bash "${RUNNER_TEMP}/gh-aw/actions/start_mcp_scripts_server.sh"
 `}
 	start.Name = "Start MCP Scripts HTTP Server"
+	start.BlankLineAfter = true
 	start.ID = "mcp-scripts-start"
 	start.SetEnv("DEBUG", actions.Literal(mcpDebugEnv))
 	start.SetEnv("GH_AW_MCP_SCRIPTS_PORT", actions.Literal("${{ steps.mcp-scripts-config.outputs.mcp_scripts_port }}"))

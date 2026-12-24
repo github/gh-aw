@@ -492,11 +492,9 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	result.addGenerated(yaml, c.generateGitHubMCPAppTokenMintingSteps(appTokens, data))
 
 	// Add GitHub MCP lockdown detection step if needed
-	lockdown, err := githubMCPLockdownSteps(pins, data)
-	if err != nil {
+	if err := c.generateGitHubMCPLockdownDetectionStep(yaml, data); err != nil {
 		return nil, err
 	}
-	result.addGenerated(yaml, lockdown)
 
 	// Add step to parse blocked-users and approval-labels guard variables into JSON arrays
 	result.addGenerated(yaml, parseGuardVarsSteps(data.EffectiveTools().GitHub))
@@ -564,7 +562,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 
 	// Mount MCP servers as CLI tools (runs after gateway is started)
-	result.addGenerated(yaml, mcpCLIMountSteps(data, c.getActionPin))
+	generateMCPCLIMountStep(yaml, data, c.getActionPin)
 
 	return &preparedAgent{
 		data: data, installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
@@ -643,9 +641,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 
 	rateLimits := c.buildAgentRateLimitSteps(data)
-	if rateLimits.before != nil {
-		result.insert(yaml, "rate-limit-before", rateLimits.before)
-	}
+	yaml.WriteString(rateLimits.before)
 
 	if err := validateEnclaveDiagnostics(data); err != nil {
 		return nil, "", err
@@ -670,9 +666,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if cleanupSkills.Run != "" {
 		result.insert(yaml, "cleanup-system-prompt-skills", cleanupSkills)
 	}
-	if rateLimits.after != nil {
-		result.insert(yaml, "rate-limit-after", rateLimits.after)
-	}
+	yaml.WriteString(rateLimits.after)
 
 	for _, step := range agent.afterAgent {
 		result.insert(yaml, step.Name, step)
@@ -780,18 +774,10 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if data.SafeOutputs != nil {
 		// Merge redacted ledger audit entries before the safe-output file is copied and ingested.
 		result.addGenerated(yaml, ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin))
-		domains, err := c.computeActivationSanitizationDomains(data)
-		if err != nil {
+		result.addGenerated(yaml, outputCopySteps(isWorkQueueEnabled(data)))
+		if err := c.generateOutputCollectionStep(yaml, data, protectedSessionCapture); err != nil {
 			return nil, "", err
 		}
-		collection, err := outputCollectionSteps(outputCollectionInput{
-			pin: c.getCachedActionPin("actions/github-script"), domains: domains, safeOutputs: data.SafeOutputs,
-			commands: data.Triggers.Commands, workQueue: isWorkQueueEnabled(data), protectedSessionCapture: protectedSessionCapture,
-		})
-		if err != nil {
-			return nil, "", err
-		}
-		result.addGenerated(yaml, collection)
 	}
 
 	return artifactPaths, logFileFull, nil

@@ -191,12 +191,21 @@ func TestSafeOutputsConfigGeneration(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			host := NewCompiler()
+			compiler := withTestJobs(host)
 			config := host.extractSafeOutputsConfig(tt.frontmatter)
-			steps, err := outputCollectionSteps(outputCollectionInput{pin: getActionPin("actions/github-script"), safeOutputs: config})
-			if err != nil {
-				t.Fatalf("outputCollectionSteps returned unexpected error: %v", err)
+
+			// Test the config generation in generateOutputCollectionStep by creating a mock workflow data
+			workflowData := &WorkflowData{
+				SafeOutputs: config,
 			}
-			generatedYAML := renderedSharedSteps(steps)
+
+			// Use the compiler's generateOutputCollectionStep to verify config is not in env vars
+			var yamlBuilder strings.Builder
+			err := compiler.generateOutputCollectionStep(&yamlBuilder, workflowData, false)
+			if err != nil {
+				t.Fatalf("generateOutputCollectionStep returned unexpected error: %v", err)
+			}
+			generatedYAML := yamlBuilder.String()
 
 			// Config should NOT be in environment variables anymore - it's in a file
 			configLinePresent := strings.Contains(generatedYAML, "GH_AW_SAFE_OUTPUTS_CONFIG:")

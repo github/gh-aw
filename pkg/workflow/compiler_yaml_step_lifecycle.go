@@ -16,7 +16,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -424,14 +423,7 @@ func providerScopedSubagentPatterns(model string, patterns []string, provider st
 	return scoped
 }
 
-type outputCollectionInput struct {
-	pin, domains                       string
-	safeOutputs                        *SafeOutputsConfig
-	commands                           commands.Config
-	workQueue, protectedSessionCapture bool
-}
-
-func outputCollectionSteps(in outputCollectionInput) ([]actions.Step, error) {
+func outputCopySteps(workQueue bool) []actions.Step {
 	const safeOutputs = actions.Context("steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS")
 	// /tmp/gh-aw is agent-writable: copy without following planted symlinks.
 	copyOutputs := actions.RunStep{
@@ -440,7 +432,7 @@ func outputCollectionSteps(in outputCollectionInput) ([]actions.Step, error) {
 	}
 	copyOutputs.SetEnv("GH_AW_SAFE_OUTPUTS", safeOutputs)
 	steps := []actions.Step{copyOutputs}
-	if in.workQueue {
+	if workQueue {
 		intent := actions.RunStep{
 			StepOptions: actions.StepOptions{Name: "Copy work queue claim finish intent", If: actions.Context("always()")},
 			Run: fmt.Sprintf(`finish_intent_dir="$(dirname "$GH_AW_SAFE_OUTPUTS")/work-queue"
@@ -455,53 +447,83 @@ fi
 		steps = append(steps, intent)
 	}
 
-	script := workflowyaml.GitHubScriptSetupBody(false) + "const { main } = require('${{ runner.temp }}/gh-aw/actions/collect_ndjson_output.cjs');\n"
-	if types := safeOutputsArtifactStagingTypes(in.safeOutputs); len(types) > 0 {
-		encoded, err := json.Marshal(types)
-		if err != nil {
-			return nil, err
-		}
-		script += fmt.Sprintf(`const requested = await main(%s);
-if (typeof requested !== 'boolean') throw new Error('Update the pinned gh-aw setup action to support artifact staging requests.');
-core.setOutput('staging_requested', requested);
-`, encoded)
-	} else {
-		script += "await main();\n"
+	return steps
+}
+
+// Windows rewrites these imports before runner-temp normalization.
+func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) error {
+	yaml.WriteString("      - name: Ingest agent output\n")
+	yaml.WriteString("        id: collect_output\n")
+	condition := "always()"
+	if protectedSessionCapture {
+		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
-	ingest := runnerTempScriptStep(in.pin, script)
-	ingest.Name, ingest.ID = "Ingest agent output", "collect_output"
-	ingest.If = actions.Context("always()")
-	ingest.SetEnv("GH_AW_SAFE_OUTPUTS", safeOutputs)
-	if in.protectedSessionCapture {
-		ingest.If = actions.Context("always() && steps.parse_agent_logs.outcome == 'success'")
-		ingest.SetEnv("GH_AW_PROTECTED_SESSION_CAPTURE", actions.Literal("1"))
+	yaml.WriteString("        if: " + condition + "\n")
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
+
+	// Add environment variables for JSONL validation
+	yaml.WriteString("        env:\n")
+	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}\n")
+	if protectedSessionCapture {
+		yaml.WriteString("          GH_AW_PROTECTED_SESSION_CAPTURE: 1\n")
 	}
-	if in.domains != "" {
-		ingest.SetEnv("GH_AW_ALLOWED_DOMAINS", actions.Literal(in.domains))
+
+	domainsStr, err := c.computeActivationSanitizationDomains(data)
+	if err != nil {
+		return err
 	}
-	if so := in.safeOutputs; so != nil {
-		if so.URLs != "" {
-			ingest.SetEnv("GH_AW_SAFE_OUTPUTS_URLS", actions.Literal(so.URLs))
-		}
-		if so.AllowGitHubReferences != nil {
-			ingest.SetEnv("GH_AW_ALLOWED_GITHUB_REFS", actions.Literal(strings.Join(so.AllowGitHubReferences, ",")))
-		}
+	if domainsStr != "" {
+		writeFormattedYAML(yaml, "          GH_AW_ALLOWED_DOMAINS: %q\n", domainsStr)
 	}
-	ingest.SetEnv("GITHUB_SERVER_URL", actions.Context("github.server_url"))
-	ingest.SetEnv("GITHUB_API_URL", actions.Context("github.api_url"))
-	cmds := in.commands
+	if data.SafeOutputs != nil && data.SafeOutputs.URLs != "" {
+		writeFormattedYAML(yaml, "          GH_AW_SAFE_OUTPUTS_URLS: %q\n", data.SafeOutputs.URLs)
+	}
+
+	// Add allowed GitHub references configuration for reference escaping
+	if data.SafeOutputs != nil && data.SafeOutputs.AllowGitHubReferences != nil {
+		refsStr := strings.Join(data.SafeOutputs.AllowGitHubReferences, ",")
+		writeFormattedYAML(yaml, "          GH_AW_ALLOWED_GITHUB_REFS: %q\n", refsStr)
+	}
+
+	// Add GitHub server URL and API URL for dynamic domain extraction
+	// This allows the sanitization code to permit GitHub domains that vary by deployment
+	yaml.WriteString("          GITHUB_SERVER_URL: ${{ github.server_url }}\n")
+	yaml.WriteString("          GITHUB_API_URL: ${{ github.api_url }}\n")
+
+	// Add command names for command trigger prevention in safe outputs
+	cmds := data.Triggers.Commands
 	if cmds.Slash.Enabled() {
 		if commandsJSON, err := json.Marshal(cmds.Slash.Names); err == nil {
-			ingest.SetEnv("GH_AW_COMMANDS", actions.Literal(commandsJSON))
+			writeFormattedYAML(yaml, "          GH_AW_COMMANDS: %q\n", string(commandsJSON))
 		}
 		if cmds.Slash.Placeholder != "" {
-			ingest.SetEnv("GH_AW_COMMAND_PLACEHOLDER", actions.Literal(cmds.Slash.Placeholder))
+			writeFormattedYAML(yaml, "          GH_AW_COMMAND_PLACEHOLDER: %q\n", cmds.Slash.Placeholder)
 		}
 	}
 	if cmds.Label.Enabled() {
 		if labelCommandsJSON, err := json.Marshal(cmds.Label.Names); err == nil {
-			ingest.SetEnv("GH_AW_LABEL_COMMANDS", actions.Literal(labelCommandsJSON))
+			writeFormattedYAML(yaml, "          GH_AW_LABEL_COMMANDS: %q\n", string(labelCommandsJSON))
 		}
 	}
-	return append(steps, ingest), nil
+
+	yaml.WriteString("        with:\n")
+	yaml.WriteString("          script: |\n")
+
+	// Load script from external file using require()
+	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
+	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
+	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/collect_ndjson_output.cjs');\n")
+	if types := safeOutputsArtifactStagingTypes(data.SafeOutputs); len(types) > 0 {
+		encoded, err := json.Marshal(types)
+		if err != nil {
+			return err
+		}
+		writeFormattedYAML(yaml, "            const requested = await main(%s);\n", encoded)
+		yaml.WriteString("            if (typeof requested !== 'boolean') throw new Error('Update the pinned gh-aw setup action to support artifact staging requests.');\n")
+		yaml.WriteString("            core.setOutput('staging_requested', requested);\n")
+	} else {
+		yaml.WriteString("            await main();\n")
+	}
+
+	return nil
 }

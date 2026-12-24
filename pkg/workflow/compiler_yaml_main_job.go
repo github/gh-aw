@@ -17,7 +17,8 @@ type agentStepSlots struct {
 }
 
 type executionStepPair struct {
-	before, after actions.Step
+	before string
+	after  string
 }
 
 type agentSteps []GitHubActionStep
