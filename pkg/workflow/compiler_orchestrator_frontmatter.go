@@ -109,7 +109,7 @@ func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontma
 	}
 
 	// Preprocess schedule fields to convert human-friendly format to cron expressions
-	schedules, err := preprocessScheduleFields(&c.report, c.fileContext, c.release, result.Frontmatter, cleanPath, contentString)
+	schedules, err := preprocessScheduleFields(&c.report, c.scheduleIdentity(c.release), result.Frontmatter, cleanPath, contentString)
 	if err != nil {
 		orchestratorFrontmatterLog.Printf("Schedule preprocessing failed: %v", err)
 		return nil, err

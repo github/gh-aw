@@ -26,7 +26,17 @@ type scheduleAnnotations struct {
 	friendly map[int]string
 }
 
-func normalizeScheduleString(report *diagnostics.Reporter, file fileContext, release bool, scheduleStr string, itemIndex int, schedules *scheduleAnnotations) (string, error) {
+type scheduleIdentity struct {
+	workflowIdentifier string
+	repositorySlug     string
+	release            bool
+}
+
+func (f fileContext) scheduleIdentity(release bool) scheduleIdentity {
+	return scheduleIdentity{workflowIdentifier: f.workflowIdentifier, repositorySlug: f.repositorySlug, release: release}
+}
+
+func normalizeScheduleString(report *diagnostics.Reporter, file scheduleIdentity, scheduleStr string, itemIndex int, schedules *scheduleAnnotations) (string, error) {
 	// Try to parse as a schedule expression
 	parsedCron, original, err := parser.ParseSchedule(scheduleStr)
 	if err != nil {
@@ -61,7 +71,7 @@ func normalizeScheduleString(report *diagnostics.Reporter, file fileContext, rel
 		// - Dev mode: "dev/workflow-path"
 		// - Release mode: "owner/repo/workflow-path" or just "workflow-path" if no repo slug
 		seed := file.workflowIdentifier
-		if release {
+		if file.release {
 			// Release mode: use repository slug if available
 			if file.repositorySlug != "" {
 				seed = file.repositorySlug + "/" + file.workflowIdentifier
@@ -118,7 +128,7 @@ func normalizeScheduleString(report *diagnostics.Reporter, file fileContext, rel
 
 // preprocessScheduleFields converts human-friendly schedule expressions to cron expressions
 // in the frontmatter's "on" section. It modifies the frontmatter map in place.
-func preprocessScheduleFields(report *diagnostics.Reporter, file fileContext, release bool, frontmatter map[string]any, markdownPath string, content string) (scheduleAnnotations, error) {
+func preprocessScheduleFields(report *diagnostics.Reporter, file scheduleIdentity, frontmatter map[string]any, markdownPath string, content string) (scheduleAnnotations, error) {
 	var schedules scheduleAnnotations
 	schedulePreprocessingLog.Print("Preprocessing schedule fields in frontmatter")
 
@@ -173,7 +183,7 @@ func preprocessScheduleFields(report *diagnostics.Reporter, file fileContext, re
 		}
 
 		// Try to parse as a schedule expression (only if not already recognized as another trigger type)
-		parsedCron, err := normalizeScheduleString(report, file, release, onStr, -1, &schedules)
+		parsedCron, err := normalizeScheduleString(report, file, onStr, -1, &schedules)
 		if err != nil {
 			// Check if this is an explicit rejection of unsupported syntax
 			// vs. just not being a valid schedule at all
@@ -223,7 +233,7 @@ func preprocessScheduleFields(report *diagnostics.Reporter, file fileContext, re
 	if scheduleStr, ok := scheduleValue.(string); ok {
 		schedulePreprocessingLog.Printf("Converting shorthand schedule string to array format: %s", scheduleStr)
 		// Convert string to array format with single item
-		parsedCron, err := normalizeScheduleString(report, file, release, scheduleStr, -1, &schedules)
+		parsedCron, err := normalizeScheduleString(report, file, scheduleStr, -1, &schedules)
 		if err != nil {
 			return scheduleAnnotations{}, fmt.Errorf("schedule expression is not recognized (expected a cron string or friendly format like 'daily at 09:00'): %w", err)
 		}
@@ -277,7 +287,7 @@ func preprocessScheduleFields(report *diagnostics.Reporter, file fileContext, re
 		}
 
 		// Try to parse as human-friendly schedule
-		parsedCron, err := normalizeScheduleString(report, file, release, cronStr, i, &schedules)
+		parsedCron, err := normalizeScheduleString(report, file, cronStr, i, &schedules)
 		if err != nil {
 			// Error already includes item index from normalizeScheduleString
 			return scheduleAnnotations{}, err

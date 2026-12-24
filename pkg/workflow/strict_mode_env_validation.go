@@ -106,7 +106,7 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 		// defaulting of engineConfig.ID does not alter the authored allowlist lookup.
 		authoredConfig := *mainEngine.Config
 		authoredConfig.ID = mainEngine.Setting
-		run := agentrun.ProviderSettings(c.enginePins().runHost(), &authoredConfig, c.engines.engineCatalog.definitions[authoredConfig.ID], mainEngine.Model, models)
+		run := agentrun.ProviderSettings(c.pins.runHost(), &authoredConfig, c.engines.engineCatalog.definitions[authoredConfig.ID], mainEngine.Model, models)
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.Setting)
 		for _, name := range fallbackProviderSecretNames(run) {
 			if allowedEnvVarKeys == nil {

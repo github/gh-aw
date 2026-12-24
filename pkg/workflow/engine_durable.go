@@ -80,7 +80,7 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	_, err = validatedDurablePlan(engine, data, c.enginePins())
+	_, err = validatedDurablePlan(engine, data, c.pins)
 	return err
 }
 

@@ -111,7 +111,7 @@ func TestScheduleWorkflowDispatchAutomatic(t *testing.T) {
 			// Set workflow identifier for fuzzy schedule scattering
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 			if err != nil {
 				t.Errorf("unexpected error: %v", err)
 				return
@@ -259,7 +259,7 @@ func TestSchedulePreprocessingShorthandOnString(t *testing.T) {
 			// (required for all schedule tests to avoid fuzzy schedule errors)
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -523,7 +523,7 @@ func TestSchedulePreprocessing(t *testing.T) {
 			if tt.workflowIdentifier != "" {
 				compiler.SetWorkflowIdentifier(tt.workflowIdentifier)
 			}
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -596,10 +596,10 @@ func TestScheduleFriendlyComments(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.SetWorkflowIdentifier("test-workflow.md")
 
-	schedules, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+	schedules, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 	require.NoError(t, err)
 	// Resolving another trigger before rendering must not replace the first comment.
-	_, err = preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, map[string]any{"on": "weekly"}, "", "")
+	_, err = preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), map[string]any{"on": "weekly"}, "", "")
 	require.NoError(t, err)
 
 	// Create test YAML output
@@ -671,7 +671,7 @@ func TestFuzzyScheduleScattering(t *testing.T) {
 				compiler.SetWorkflowIdentifier(tt.workflowIdentifier)
 			}
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 
 			if tt.expectError {
 				if err == nil {
@@ -729,7 +729,7 @@ func TestFuzzyScheduleScatteringDeterministic(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetWorkflowIdentifier(wf)
 
-		_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+		_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 		if err != nil {
 			t.Fatalf("unexpected error for workflow %s: %v", wf, err)
 		}
@@ -824,7 +824,7 @@ func TestSchedulePreprocessingWithFuzzyDaily(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 
 			if tt.expectError {
 				if err == nil {
@@ -889,7 +889,7 @@ func TestSchedulePreprocessingDailyVariations(t *testing.T) {
 		},
 	}
 
-	_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+	_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -980,7 +980,7 @@ func TestSlashCommandShorthand(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -1105,7 +1105,7 @@ func TestFuzzyScheduleScatteringWithRepositorySlug(t *testing.T) {
 				compiler.SetRepositorySlug(tt.repositorySlug)
 			}
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, testFrontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), testFrontmatter, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -1201,7 +1201,7 @@ func TestFuzzyScheduleScatteringAcrossOrganization(t *testing.T) {
 		compiler.SetRepositorySlug(repo.slug)
 		compiler.SetWorkflowIdentifier(repo.workflowName)
 
-		_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+		_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 		if err != nil {
 			t.Fatalf("unexpected error for %s: %v", repo.slug, err)
 		}
@@ -1277,7 +1277,7 @@ func TestFuzzyScheduleScatteringWarningWithoutRepoSlug(t *testing.T) {
 	// Get initial warning count
 	initialWarnings := compiler.BatchReport().WarningCount
 
-	_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+	_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1426,7 +1426,7 @@ func TestFuzzyScheduleDevModeVsReleaseMode(t *testing.T) {
 			}
 
 			// Process the schedule
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -1466,7 +1466,7 @@ func TestFuzzyScheduleDevModeVsReleaseMode(t *testing.T) {
 				},
 			}
 
-			_, err = preprocessScheduleFields(&compiler2.report, compiler2.fileContext, compiler2.release, frontmatter2, "", "")
+			_, err = preprocessScheduleFields(&compiler2.report, compiler2.scheduleIdentity(compiler2.release), frontmatter2, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error on second compilation: %v", err)
 			}
@@ -1506,7 +1506,7 @@ func TestFuzzyScheduleDevModeDifferentFromReleaseMode(t *testing.T) {
 		},
 	}
 
-	_, err := preprocessScheduleFields(&compilerDev.report, compilerDev.fileContext, compilerDev.release, frontmatterDev, "", "")
+	_, err := preprocessScheduleFields(&compilerDev.report, compilerDev.scheduleIdentity(compilerDev.release), frontmatterDev, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error in dev mode: %v", err)
 	}
@@ -1528,7 +1528,7 @@ func TestFuzzyScheduleDevModeDifferentFromReleaseMode(t *testing.T) {
 		},
 	}
 
-	_, err = preprocessScheduleFields(&compilerRelease.report, compilerRelease.fileContext, compilerRelease.release, frontmatterRelease, "", "")
+	_, err = preprocessScheduleFields(&compilerRelease.report, compilerRelease.scheduleIdentity(compilerRelease.release), frontmatterRelease, "", "")
 	if err != nil {
 		t.Fatalf("unexpected error in release mode: %v", err)
 	}
@@ -1610,7 +1610,7 @@ func TestLabelTriggerShorthandPreprocessing(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -1700,7 +1700,7 @@ func TestLabelTriggerShorthandPreprocessingErrors(t *testing.T) {
 		// A comma-only token is parsed as empty labels → error
 		frontmatter := map[string]any{"on": "pull_request labeled ,"}
 		compiler := NewCompiler()
-		_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+		_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 		if err == nil {
 			t.Error("expected an error for label trigger with empty label names, got nil")
 			return
@@ -1717,7 +1717,7 @@ func TestLabelTriggerShorthandPreprocessingErrors(t *testing.T) {
 		// workflow_dispatch (no inputs). HasDispatchItemNumber must return false.
 		frontmatter := map[string]any{"on": "pull_request labeled"}
 		compiler := NewCompiler()
-		_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, frontmatter, "", "")
+		_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), frontmatter, "", "")
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 			return
@@ -1834,7 +1834,7 @@ func TestScheduleTimezoneField(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 
 			if tt.expectedError {
 				if err == nil {
@@ -1968,7 +1968,7 @@ func TestTriggerShorthandConditionPropagation(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test-workflow.md")
 
-			_, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, tt.frontmatter, "", "")
+			_, err := preprocessScheduleFields(&compiler.report, compiler.scheduleIdentity(compiler.release), tt.frontmatter, "", "")
 			if tt.wantErr {
 				if err == nil {
 					t.Error("expected error but got none")

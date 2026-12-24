@@ -44,7 +44,7 @@ type engineResolution struct {
 	buildSettings
 	engines engineBinding
 	report  *diagnostics.Reporter
-	pinsFor func(engineBinding) actionPinServices
+	pins    actionPinServices
 }
 
 func (c *resolver) newEngineResolution() engineResolution {
@@ -52,11 +52,7 @@ func (c *resolver) newEngineResolution() engineResolution {
 }
 
 func (c *resolver) engineResolutionFor(engines engineBinding) engineResolution {
-	return engineResolution{buildSettings: c.buildSettings, engines: engines, report: &c.report, pinsFor: c.pinServicesFor}
-}
-
-func (c engineResolution) enginePins() actionPinServices {
-	return c.pinsFor(c.engines)
+	return engineResolution{buildSettings: c.buildSettings, engines: engines, report: &c.report, pins: c.pinServicesFor(engines)}
 }
 
 // setupEngineAndImports configures the AI engine, processes imports, and validates network/sandbox settings.
