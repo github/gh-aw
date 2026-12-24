@@ -496,7 +496,7 @@ func TestEnrichExpressionMappings(t *testing.T) {
 				Experiments: tt.experiments,
 			}
 
-			result, err := c.standaloneSteps().enrichExpressionMappings(c.markdownPath, data, tt.initialMappings, tt.beforeActivationJobs)
+			result, err := c.standaloneSteps().settings.enrichExpressionMappings(c.markdownPath, data, tt.initialMappings)
 			require.NoError(t, err)
 
 			if len(result) != tt.wantMappingCount {

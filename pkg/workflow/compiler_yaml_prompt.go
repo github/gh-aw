@@ -101,7 +101,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 	if err != nil {
 		return nil, err
 	}
-	expressionMappings, err = c.enrichExpressionMappings(in.markdownPath, data, expressionMappings, beforeActivationJobs)
+	expressionMappings, err = c.settings.enrichExpressionMappings(in.markdownPath, data, expressionMappings)
 	if err != nil {
 		return nil, err
 	}
@@ -162,10 +162,10 @@ func usesInlinePrompt(inline, stringInput bool) bool {
 
 // enrichExpressionMappings extracts expressions from the main workflow markdown
 // and appends experiment expression mappings.
-func (c *compilation) enrichExpressionMappings(markdownPath string, data *WorkflowData, expressionMappings []*ExpressionMapping, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
-	if !usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput) && !data.Prompt.InlinedImports && data.Prompt.MainWorkflowMarkdown != "" {
+func (c *operation) enrichExpressionMappings(markdownPath string, data *WorkflowData, expressionMappings []*ExpressionMapping) ([]*ExpressionMapping, error) {
+	if !usesInlinePrompt(c.inlinePrompt, c.stringInput) && !data.Prompt.InlinedImports && data.Prompt.MainWorkflowMarkdown != "" {
 		compilerYamlPromptLog.Printf("Extracting expressions from main workflow markdown (%d bytes)", len(data.Prompt.MainWorkflowMarkdown))
-		mainExtractor := newExpressionExtractor(c.settings.sink())
+		mainExtractor := newExpressionExtractor(c.sink())
 		mainExprMappings, err := mainExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(removeXMLComments(data.Prompt.MainWorkflowMarkdown)))
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract main workflow prompt expressions: %w", err)
@@ -175,8 +175,8 @@ func (c *compilation) enrichExpressionMappings(markdownPath string, data *Workfl
 			expressionMappings = append(expressionMappings, mainExprMappings...)
 		}
 	}
-	if runtimeImportMarkdown := promptExpressionImports(&c.settings.workflowReads, markdownPath, data.Prompt); runtimeImportMarkdown != "" {
-		runtimeImportExtractor := newExpressionExtractor(c.settings.sink())
+	if runtimeImportMarkdown := promptExpressionImports(&c.workflowReads, markdownPath, data.Prompt); runtimeImportMarkdown != "" {
+		runtimeImportExtractor := newExpressionExtractor(c.sink())
 		runtimeImportExprMappings, err := runtimeImportExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(runtimeImportMarkdown))
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract runtime-import prompt expressions: %w", err)
