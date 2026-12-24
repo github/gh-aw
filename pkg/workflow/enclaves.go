@@ -475,7 +475,7 @@ func buildMCPGatewayDelegationEnvelope(enclave *EnclaveConfig) map[string]any {
 // earlier of the compiled enclaves[].dynamic.expires-at upper bound and
 // job-start + workflow timeout, so it can never exceed the job lifetime
 // regardless of how stale a checked-in absolute timestamp has grown.
-func buildDynamicEnclaveExpiryScript(workflowData *WorkflowData, enclave *EnclaveConfig) (string, error) {
+func buildDynamicEnclaveExpiryScript(timeout string, enclave *EnclaveConfig) (string, error) {
 	var script strings.Builder
 	// Canonicalize the compiled expires-at to a UTC whole-second RFC3339 "...Z"
 	// value before embedding it: validateEnclavesConfig accepts any RFC3339
@@ -494,7 +494,7 @@ func buildDynamicEnclaveExpiryScript(workflowData *WorkflowData, enclave *Enclav
 	expiresAt := parsed.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	escapedExpiresAt := shellEscapeArg(expiresAt)
 	fallbackTimeoutMinutes := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-	if timeoutValue := strings.TrimSpace(resolveStepTimeoutValue(workflowData.TimeoutMinutes)); timeoutValue != "" {
+	if timeoutValue := strings.TrimSpace(resolveStepTimeoutValue(timeout)); timeoutValue != "" {
 		if timeoutMinutes, err := strconv.Atoi(timeoutValue); err == nil && timeoutMinutes > 0 {
 			fallbackTimeoutMinutes = timeoutMinutes
 		}

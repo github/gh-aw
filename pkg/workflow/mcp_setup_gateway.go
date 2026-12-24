@@ -64,7 +64,7 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 	var expiryScript string
 	if dynamic := enclaveDynamicRepositoryPolicyConfig(workflowData); dynamic != nil {
 		var err error
-		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData, dynamic)
+		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData.TimeoutMinutes, dynamic)
 		if err != nil {
 			return err
 		}

@@ -448,7 +448,6 @@ domains.go computeAgentFirewallDomainBase
 domains.go rejectRawAWFDomainOverrides
 domains.go validateDomainEngineModel
 drive_memory_config.go validateDriveMemoryRuntime
-enclaves.go buildDynamicEnclaveExpiryScript
 enclaves.go enabledEnclaveTools
 enclaves.go enclaveDynamicRepositoryPolicyConfig
 enclaves.go enclaveGitHubDelegationEnabled
