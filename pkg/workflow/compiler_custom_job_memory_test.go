@@ -629,7 +629,7 @@ func TestExtractRestoreMemoryConfig(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := extractRestoreMemoryConfig(tc.configMap, "test_job", tc.data)
+			got, err := extractRestoreMemoryConfig(tc.configMap, "test_job", tc.data.EffectiveTools().Memory)
 			if tc.wantErr {
 				require.Error(t, err)
 				return
@@ -656,8 +656,8 @@ func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 		},
 	}
 
-	lines := newJobBuilderCompiler().generateCacheMemoryRestoreLines(data)
-	combined := strings.Join(lines, "")
+	lines := cacheMemorySteps(data.Tools.Memory.Cache, data.Tools.GitHub, getActionPin, false, true)
+	combined := renderedSharedSteps(lines)
 
 	assert.Contains(t, combined, "mkdir -p", "should have inline mkdir")
 	assert.Contains(t, combined, "actions/cache/restore@", "should use restore-only action")
@@ -668,7 +668,7 @@ func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 
 // TestGenerateCacheMemoryRestoreLinesNilData verifies graceful handling of nil config.
 func TestGenerateCacheMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, newJobBuilderCompiler().generateCacheMemoryRestoreLines(&WorkflowData{}))
+	assert.Nil(t, cacheMemorySteps(nil, nil, getActionPin, false, true))
 }
 
 // TestBuildCacheRestoreKeysEmptyForSinglePartKey verifies that buildCacheRestoreKeys
@@ -684,16 +684,9 @@ func TestBuildCacheRestoreKeysEmptyForSinglePartKey(t *testing.T) {
 func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
 	for _, data := range []*WorkflowData{{}, {Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}}}} {
 		var b strings.Builder
-		newJobBuilderCompiler().generateRepoMemorySteps(new(agentResult), new(appTokenOrigins), &b, data, "custom")
+		newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &b, data, "custom")
 		assert.Empty(t, b.String())
 	}
-}
-
-// TestGenerateCommentMemoryRestoreLinesNilData verifies nil/empty SafeOutputs returns nil.
-func TestGenerateCommentMemoryRestoreLinesNilData(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{}))
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}}))
 }
 
 func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {

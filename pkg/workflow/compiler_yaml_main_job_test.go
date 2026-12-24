@@ -1549,10 +1549,10 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	}
 
 	var buf strings.Builder
-	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &buf, data, nil, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &buf, data, nil, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
-	result := buf.String()
+	result := renderAgentSteps(t, built, buf.String())
 
 	// Locate the positions of the key markers in the generated YAML.
 	cacheMemoryPos := strings.Index(result, "Cache memory file share")
