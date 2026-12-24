@@ -94,7 +94,7 @@ type currentRepository struct {
 
 // validateRepositoryFeatures validates that required repository features are enabled
 // when safe-outputs are configured that depend on them (discussions, issues)
-func (c *operation) validateRepositoryFeatures(outputs *SafeOutputsConfig) error {
+func validateRepositoryFeatures(ctx context.Context, sink diagnosticSink, settings buildSettings, outputs *SafeOutputsConfig) error {
 	if outputs == nil {
 		return nil
 	}
@@ -103,7 +103,7 @@ func (c *operation) validateRepositoryFeatures(outputs *SafeOutputsConfig) error
 
 	// Get the repository from the current git context
 	// This will work when running in a git repository
-	repo, err := currentRepositoryDetails(c.requestContext())
+	repo, err := currentRepositoryDetails(ctx)
 	if err != nil {
 		repositoryFeaturesLog.Printf("Could not determine repository: %v", err)
 		// Don't fail if we can't determine the repository (e.g., not in a git repo)
@@ -114,20 +114,20 @@ func (c *operation) validateRepositoryFeatures(outputs *SafeOutputsConfig) error
 	repositoryFeaturesLog.Printf("Checking repository features for: %s", repo.name)
 
 	// Collect all validation errors using ErrorCollector
-	collector := NewErrorCollector(c.failFast)
+	collector := NewErrorCollector(settings.failFast)
 
 	// Check if discussions are enabled when create-discussion is configured
 	needsDiscussions := outputs.CreateDiscussions != nil
 
 	if needsDiscussions {
-		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.sink(), repo.name, repo.host, c.verbose)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(sink, repo.name, repo.host, settings.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			// This could happen due to network issues or auth problems
 			repositoryFeaturesLog.Printf("Warning: Could not check if discussions are enabled: %v", err)
-			if c.verbose {
-				c.emitDiagnostic(console.FormatWarningMessage(
+			if settings.verbose {
+				sink.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if discussions are enabled: %v", err)))
 			}
 			// Continue checking other features even if this check fails
@@ -137,8 +137,8 @@ func (c *operation) validateRepositoryFeatures(outputs *SafeOutputsConfig) error
 			// The runtime create_discussion handler will provide better error messages if creation fails
 			warningMsg := fmt.Sprintf("Repository %s may not have discussions enabled. The workflow will attempt to create discussions at runtime. If creation fails, enable discussions in repository settings.", repo.name)
 			repositoryFeaturesLog.Printf("Warning: %s", warningMsg)
-			if c.verbose {
-				c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
+			if settings.verbose {
+				sink.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 			}
 			// Don't add to error collector - this is a warning, not an error
 		}
@@ -146,13 +146,13 @@ func (c *operation) validateRepositoryFeatures(outputs *SafeOutputsConfig) error
 
 	// Check if issues are enabled when create-issue is configured
 	if outputs.CreateIssues != nil {
-		hasIssues, err := checkRepositoryHasIssuesOnHost(c.sink(), repo.name, repo.host, c.verbose)
+		hasIssues, err := checkRepositoryHasIssuesOnHost(sink, repo.name, repo.host, settings.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			repositoryFeaturesLog.Printf("Warning: Could not check if issues are enabled: %v", err)
-			if c.verbose {
-				c.emitDiagnostic(console.FormatWarningMessage(
+			if settings.verbose {
+				sink.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if issues are enabled: %v", err)))
 			}
 			// Continue to return aggregated errors even if this check fails

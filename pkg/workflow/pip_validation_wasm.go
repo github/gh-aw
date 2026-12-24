@@ -5,11 +5,11 @@ package workflow
 func validatePythonPackagesWithPip(sink diagnosticSink, verbose bool, packages []string, packageType string, pipCmd string) {
 }
 
-func validatePipPackages(sink diagnosticSink, verbose bool, workflowData *WorkflowData) error {
+func validatePipPackages(sink diagnosticSink, verbose bool, packages []string) error {
 	return nil
 }
 
-func validateUvPackages(sink diagnosticSink, verbose bool, workflowData *WorkflowData) error {
+func validateUvPackages(sink diagnosticSink, verbose bool, packages []string) error {
 	return nil
 }
 

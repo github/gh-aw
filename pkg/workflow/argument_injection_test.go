@@ -547,7 +547,8 @@ printf "%s\n" "$@" > "$GH_AW_TEST_UV_ARGS_FILE"
 	t.Setenv("PATH", tempDir)
 	t.Setenv("GH_AW_TEST_UV_ARGS_FILE", argsFile)
 
-	if err := validateUvPackages(diagnosticSink{}, false, &WorkflowData{Steps: stepList{{"run": "uvx requests"}}}); err != nil {
+	packages := extractUvPackages(&WorkflowData{Steps: stepList{{"run": "uvx requests"}}})
+	if err := validateUvPackages(diagnosticSink{}, false, packages); err != nil {
 		t.Fatalf("validateUvPackages returned an error: %v", err)
 	}
 
@@ -648,9 +649,10 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_UV_ARGS_FILE"
 	t.Setenv("GH_AW_TEST_UV_ARGS_FILE", argsFile)
 
 	compiler := NewCompiler()
-	err := validateUvPackages(compiler.sink(), compiler.verbose, &WorkflowData{
+	packages := extractUvPackages(&WorkflowData{
 		Steps: stepList{{"run": "uvx pkg;whoami"}},
 	})
+	err := validateUvPackages(compiler.sink(), compiler.verbose, packages)
 	if err == nil {
 		t.Fatal("expected error for invalid uv package name but got none")
 	}
@@ -667,9 +669,10 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_UV_ARGS_FILE"
 // validation, since extractUvFromCommands explicitly supports this syntax.
 func TestValidateUvPackages_AcceptsVersionedUvxSpec(t *testing.T) {
 	compiler := NewCompiler()
-	err := validateUvPackages(compiler.sink(), compiler.verbose, &WorkflowData{
+	packages := extractUvPackages(&WorkflowData{
 		Steps: stepList{{"run": "uvx ruff@0.1.0"}},
 	})
+	err := validateUvPackages(compiler.sink(), compiler.verbose, packages)
 	if err != nil && strings.Contains(err.Error(), "invalid pip package name") {
 		t.Errorf("expected versioned uvx spec to be accepted as a valid package name, got: %v", err)
 	}

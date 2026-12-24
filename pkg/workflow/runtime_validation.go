@@ -280,7 +280,7 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 		case "node":
 			// Validate npx packages used in the workflow
 			runtimeValidationLog.Print("Validating npx packages")
-			if err := validateNpxPackages(c.settings.sink(), c.settings.verbose, workflowData); err != nil {
+			if err := validateNpxPackages(c.settings.sink(), c.settings.verbose, extractNpxPackages(workflowData)); err != nil {
 				if isErrNpmNotAvailable(err) {
 					// npm is not installed on this system — treat as a warning, not an error.
 					// The workflow may still compile and run successfully in environments
@@ -295,14 +295,14 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 		case "python":
 			// Validate pip packages used in the workflow
 			runtimeValidationLog.Print("Validating pip packages")
-			if err := validatePipPackages(c.settings.sink(), c.settings.verbose, workflowData); err != nil {
+			if err := validatePipPackages(c.settings.sink(), c.settings.verbose, extractPipPackages(workflowData)); err != nil {
 				runtimeValidationLog.Printf("Pip package validation failed: %v", err)
 				errors = append(errors, err.Error())
 			}
 		case "uv":
 			// Validate uv packages used in the workflow
 			runtimeValidationLog.Print("Validating uv packages")
-			if err := validateUvPackages(c.settings.sink(), c.settings.verbose, workflowData); err != nil {
+			if err := validateUvPackages(c.settings.sink(), c.settings.verbose, extractUvPackages(workflowData)); err != nil {
 				runtimeValidationLog.Printf("Uv package validation failed: %v", err)
 				errors = append(errors, err.Error())
 			}

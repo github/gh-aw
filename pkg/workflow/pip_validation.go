@@ -113,8 +113,7 @@ func validatePythonPackagesWithPip(sink diagnosticSink, verbose bool, packages [
 }
 
 // validatePipPackages validates that pip packages are available on PyPI
-func validatePipPackages(sink diagnosticSink, verbose bool, workflowData *WorkflowData) error {
-	packages := extractPipPackages(workflowData)
+func validatePipPackages(sink diagnosticSink, verbose bool, packages []string) error {
 	if len(packages) == 0 {
 		pipValidationLog.Print("No pip packages to validate")
 		return nil
@@ -178,8 +177,7 @@ func validateUvPackageNames(packages []string) error {
 }
 
 // validateUvPackages validates that uv packages are available
-func validateUvPackages(sink diagnosticSink, verbose bool, workflowData *WorkflowData) error {
-	packages := extractUvPackages(workflowData)
+func validateUvPackages(sink diagnosticSink, verbose bool, packages []string) error {
 	if len(packages) == 0 {
 		pipValidationLog.Print("No uv packages to validate")
 		return nil

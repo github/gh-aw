@@ -2,6 +2,6 @@
 
 package workflow
 
-func validateNpxPackages(sink diagnosticSink, verbose bool, workflowData *WorkflowData) error {
+func validateNpxPackages(sink diagnosticSink, verbose bool, packages []string) error {
 	return nil
 }

@@ -488,7 +488,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 
 		// Validate repository features (discussions, issues)
 		workflowLog.Print("Validating repository features")
-		if err := c.settings.validateRepositoryFeatures(workflowData.SafeOutputs); err != nil {
+		if err := validateRepositoryFeatures(c.settings.requestContext(), c.settings.sink(), c.settings.buildSettings, workflowData.SafeOutputs); err != nil {
 			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.settings.verbose {

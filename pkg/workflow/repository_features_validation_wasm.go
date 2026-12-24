@@ -25,6 +25,8 @@
 
 package workflow
 
+import "context"
+
 // validateRepositoryFeatures is a no-op in WASM/playground builds.
 //
 // The native implementation queries the GitHub API to verify that features such as
@@ -32,6 +34,6 @@ package workflow
 // playground has no network access to the GitHub API and no authenticated gh CLI
 // session, that check cannot be performed and is intentionally skipped here.
 // Validation will still occur at workflow runtime on the native host.
-func (c *operation) validateRepositoryFeatures(outputs *SafeOutputsConfig) error {
+func validateRepositoryFeatures(ctx context.Context, sink diagnosticSink, settings buildSettings, outputs *SafeOutputsConfig) error {
 	return nil
 }
