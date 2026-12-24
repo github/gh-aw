@@ -190,7 +190,8 @@ func TestValidateFeatureConfig(t *testing.T) {
 
 			before := compiler.GetActionMode()
 			mode, err := compiler.standaloneSteps().validateFeatureConfig(workflowData, markdownPath)
-			assert.False(t, compiler.repoConfigLoaded, "checking dry-run features should not load repository strictness")
+			assert.Nil(t, compiler.repoConfig, "checking dry-run features should not load repository strictness")
+			assert.NoError(t, compiler.repoConfigErr)
 			assert.Equal(t, before, compiler.GetActionMode(), "validation must not change the host mode")
 			if tt.shouldError {
 				assert.Empty(t, mode)
@@ -1072,22 +1073,22 @@ func TestValidatePromptTmpPaths(t *testing.T) {
 		expectWarn bool
 	}{
 		{
-			name:       "no tmp reference — no warning",
+			name:       "no tmp reference â€” no warning",
 			markdown:   "# Hello\n\nDo some work.",
 			expectWarn: false,
 		},
 		{
-			name:       "correct /tmp/gh-aw/agent/ — no warning",
+			name:       "correct /tmp/gh-aw/agent/ â€” no warning",
 			markdown:   "Store results in /tmp/gh-aw/agent/output.txt",
 			expectWarn: false,
 		},
 		{
-			name:       "bare /tmp/ reference — warning",
+			name:       "bare /tmp/ reference â€” warning",
 			markdown:   "Save artifacts to /tmp/data.json",
 			expectWarn: true,
 		},
 		{
-			name:       "/tmp/gh-aw/ subpath — no warning",
+			name:       "/tmp/gh-aw/ subpath â€” no warning",
 			markdown:   "Write summary to /tmp/gh-aw/summary.txt",
 			expectWarn: false,
 		},

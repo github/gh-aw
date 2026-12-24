@@ -139,6 +139,8 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 				configuredModelValidator: o.ConfiguredModelValidator,
 				ownerTypeCache:           &ownerTypeCache{entries: make(map[string]string)},
 				actionAdvisories:         o.ActionAdvisoryChecker,
+				forceRefreshActionPins:   o.ForceRefreshActionPins,
+				ghesCompat:               o.GHESCompat,
 			},
 			buildSettings: buildSettings{
 				fixedOptions: fixedOptions{
@@ -148,9 +150,9 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 					skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
 					allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
 					requireSelfHosted: requireSelfHosted || o.RequireSelfHostedRunners, approve: o.Approve,
-					refreshStopTime:        o.RefreshStopTime,
-					forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
-					actionTag: o.ActionTag, actionsRepo: o.ActionsRepo, splitSet: o.SplitSet,
+					refreshStopTime: o.RefreshStopTime,
+					noLogo:          o.NoLogo,
+					actionTag:       o.ActionTag, actionsRepo: o.ActionsRepo, splitSet: o.SplitSet,
 				},
 				actionMode:           o.ActionMode,
 				strictMode:           o.StrictMode,

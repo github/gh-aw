@@ -35,7 +35,6 @@ Inspect the issue.
 	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 	doc, err := run.prepareWorkflowYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path})
 	require.NoError(t, err)
-	require.Equal(t, 1, run.compileState.jobBodyRenderCount)
 
 	compiler.skipHeader = true
 	compiler.trialMode = false

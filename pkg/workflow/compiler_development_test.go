@@ -140,7 +140,7 @@ Test dry-run cache isolation.
 			compiler := NewCompiler()
 			compiler.gitRoot = dir
 			compiler.skipValidation = true
-			compiler.ghesCompatFromCLI = host == "ghes-cli"
+			compiler.ghesCompat = host == "ghes-cli"
 			for _, dryRun := range []bool{false, true, false} {
 				compiler.dryRun = dryRun
 				require.NoError(t, compiler.CompileWorkflow(path))

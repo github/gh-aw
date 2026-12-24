@@ -70,7 +70,8 @@ func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) 
 	c.useSamples = true
 
 	assert.True(t, c.pinServices().useSamples)
-	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
+	assert.Nil(t, c.repoConfig, "reading the samples flag must not replace the repository pins")
+	assert.NoError(t, c.repoConfigErr)
 }
 
 func TestCompilePolicy_BoundGatesAcrossDryRun(t *testing.T) {

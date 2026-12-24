@@ -32,7 +32,6 @@ func parseConnectorGateway(t *testing.T, on string, enabled bool) (*Compiler, *W
 	t.Helper()
 	compiler, root := awConnectorCompiler(t)
 	compiler.repoConfig = &RepoConfig{GatewayDispatch: enabled}
-	compiler.repoConfigLoaded = true
 	data, err := compiler.ParseWorkflowString(connectorGatewayWorkflow(t, on), filepath.Join(root, ".github", "workflows", "connector-gateway.md"))
 	return compiler, data, err
 }
@@ -115,7 +114,7 @@ func TestConnectorGatewayMultipleFlatAliases(t *testing.T) {
 	registrations["another"] = registrations["tracker"]
 	content, err := yaml.Marshal(document)
 	require.NoError(t, err)
-	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
 	data, err := compiler.ParseWorkflowString("---\n"+string(content)+"---\nInspect approved references.\n", filepath.Join(root, "two.md"))
 	require.NoError(t, err)
 	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
@@ -179,7 +178,7 @@ func TestConnectorGatewayImportedProviderSubscriptions(t *testing.T) {
 		t.Run(provider, func(t *testing.T) {
 			c, root := awConnectorCompiler(t)
 			installConnectorTestSources(t, root)
-			c.repoConfig, c.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+			c.repoConfig = &RepoConfig{GatewayDispatch: true}
 			// Use approved fixture defaults where lists default empty, not discovery.
 			var declaration map[string]any
 			require.NoError(t, yaml.Unmarshal([]byte(frontmatter), &declaration))

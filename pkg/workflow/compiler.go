@@ -200,12 +200,9 @@ func (c *compilation) buildCompileResult(unresolved []actionpins.ResolutionFailu
 }
 
 func (c *operation) configureGHESCompatibility() {
-	if c.ghesCompatConfigured {
-		return
-	}
-	c.ghesCompatConfigured = true
-	repoConfig, err := c.loadRepoConfig(c.gitRoot, &c.report)
-	c.ghesArtifactCompat = c.ghesCompatFromCLI || (err == nil && repoConfig != nil && repoConfig.GHES)
+	// Report load failures once, leaving the error for the existing validation step.
+	_, _ = c.loadRepoConfig(c.gitRoot, &c.report)
+	c.ghesArtifactCompat = c.ghesCompat
 }
 
 // prepareWorkflow runs on the build's private copy, including for callers that

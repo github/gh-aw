@@ -37,7 +37,7 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 	parent.readOnly, parent.verifyAuthorization, parent.strictMode, parent.allowActionRefs = true, true, true, true
 	parent.approve, parent.forceStaged, parent.dryRun, parent.trialMode = true, true, true, true
 	parent.useSamples, parent.refreshStopTime, parent.forceRefreshActionPins, parent.failFast = true, true, true, true
-	parent.skipHeader, parent.noLogo, parent.inlinePrompt, parent.ghesCompatFromCLI = true, true, true, true
+	parent.skipHeader, parent.noLogo, parent.inlinePrompt, parent.ghesCompat = true, true, true, true
 	parent.split, parent.splitSet = true, true
 	parent.requireDocker, parent.requireSelfHosted, parent.repositorySlugLocked = true, true, true
 	parent.repositorySlug, parent.trialLogicalRepoSlug = "locked/repo", "trial/repo"

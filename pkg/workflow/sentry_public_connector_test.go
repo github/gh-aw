@@ -56,7 +56,7 @@ func sentryPublicSource(selection string) string {
 
 func TestSentryPublicAlertGatewayNumericProject(t *testing.T) {
 	compiler, root := awConnectorCompiler(t)
-	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
 	source, err := os.ReadFile("../../.github/workflows/connectors/sentry.md")
 	require.NoError(t, err)
 	path := filepath.Join(root, ".github", "workflows", "sentry-gateway.md")

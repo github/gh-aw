@@ -91,7 +91,7 @@ func TestCompilerLintCommitVerifierHost(t *testing.T) {
 			SetDefaultGHHost(tt.defaultHost)
 			compiler := NewCompiler(WithLint(true))
 			compiler.verifyAuthorization = tt.authorization
-			compiler.ghesCompatFromCLI = tt.ghes
+			compiler.ghesCompat = tt.ghes
 			data := &WorkflowData{}
 			build := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "test.md"))
 			input := build.settings.compilerLintInput(data, &actions.Workflow{}, "test.md")
