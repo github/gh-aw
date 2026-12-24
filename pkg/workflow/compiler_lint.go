@@ -38,7 +38,7 @@ func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath 
 	if err != nil {
 		return fmt.Errorf("configure compiler workflow linter: %w", err)
 	}
-	input := c.compilerLintInput(data, graph, sourcePath)
+	input := c.settings.compilerLintInput(data, graph, sourcePath)
 	input.GeneratedActionRefs = origins.actions
 	input.ActionAdvisories = c.actionAdvisoryIndex(content)
 	checkouts, checkoutErr := artipackedCheckoutLintPaths(graph, origins.checkouts)
@@ -140,9 +140,9 @@ func omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[s
 		diagnostic.RuleID == "template-injection" && strings.HasPrefix(diagnostic.Message, "Incomplete template-injection output-flow analysis:")
 }
 
-func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
+func (c *operation) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
 	access := data.Triggers.TriggerAccess
-	if c.settings.dryRun {
+	if c.dryRun {
 		access = access.DryRun()
 	}
 	resolvedTools := data.Tools.ToMap()
@@ -167,16 +167,16 @@ func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workf
 	}
 	resolvedAgentSandbox := isSandboxEnabled(&data.Sandbox, &data.Network)
 	input := workflowlint.Input{
-		Workflow: graph, Document: lintPolicyDocument(data.Document.Source, c.settings.workflowStrict(data)), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
+		Workflow: graph, Document: lintPolicyDocument(data.Document.Source, c.workflowStrict(data)), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: access.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
-		AllowActionRefs:      c.settings.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data.SafeOutputs),
+		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data.SafeOutputs),
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := ghcli.RequestHost(c.settings.requestContext())
-	if !c.settings.verifyAuthorization && !c.settings.ghesArtifactCompat && (host == "" || host == "github.com") {
-		if resolver := c.settings.actionResolver; resolver != nil {
+	host := ghcli.RequestHost(c.requestContext())
+	if !c.verifyAuthorization && !c.ghesArtifactCompat && (host == "" || host == "github.com") {
+		if resolver := c.actionResolver; resolver != nil {
 			input.CommitVerifier = resolver
 		}
 	}

@@ -315,7 +315,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := validateGitHubToolsAndPermissions(c.settings.sink(), workflowData.Tools, markdownPath, workflowPermissions); err != nil {
 		return err
 	}
-	return c.validateResourcesAndDispatches(workflowData, markdownPath)
+	return c.settings.validateResourcesAndDispatches(workflowData, markdownPath)
 }
 
 func warnLegacyBehaviorInstallationCooldown(report *diagnostics.Reporter, definition *EngineDefinition, markdownPath string) {
@@ -693,7 +693,7 @@ func validateGitHubToolsAndPermissions(sink diagnosticSink, tools *ToolsConfig, 
 	return nil
 }
 
-func (c *compilation) validateResourcesAndDispatches(workflowData *WorkflowData, markdownPath string) error {
+func (c *operation) validateResourcesAndDispatches(workflowData *WorkflowData, markdownPath string) error {
 	workflowLog.Printf("Validating resources field")
 	for _, r := range workflowData.Resources {
 		if strings.Contains(r, "${{") {
@@ -706,11 +706,11 @@ func (c *compilation) validateResourcesAndDispatches(workflowData *WorkflowData,
 		errPrefix  string
 		validateFn func() error
 	}{
-		{logMessage: "Validating dispatch-workflow configuration", errPrefix: "dispatch-workflow validation failed: ", validateFn: func() error { return c.settings.validateDispatchWorkflow(workflowData, markdownPath) }},
+		{logMessage: "Validating dispatch-workflow configuration", errPrefix: "dispatch-workflow validation failed: ", validateFn: func() error { return c.validateDispatchWorkflow(workflowData, markdownPath) }},
 		{logMessage: "Validating dispatch_repository configuration", errPrefix: "dispatch_repository validation failed: ", validateFn: func() error {
-			return validateDispatchRepository(c.settings.failFast, workflowData.SafeOutputs, markdownPath)
+			return validateDispatchRepository(c.failFast, workflowData.SafeOutputs, markdownPath)
 		}},
-		{logMessage: "Validating call-workflow configuration", errPrefix: "call-workflow validation failed: ", validateFn: func() error { return c.settings.validateCallWorkflow(workflowData.SafeOutputs, markdownPath) }},
+		{logMessage: "Validating call-workflow configuration", errPrefix: "call-workflow validation failed: ", validateFn: func() error { return c.validateCallWorkflow(workflowData.SafeOutputs, markdownPath) }},
 	}
 	for _, validator := range dispatchValidators {
 		workflowLog.Print(validator.logMessage)
