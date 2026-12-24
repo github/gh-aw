@@ -9,11 +9,11 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
-// Unlike late-bound jobsteps.Slot entries, these slots must be written into the
-// agent fragment in order: redaction scans the preceding YAML before upload.
+// Before redaction, write legacy fragments in order and register typed steps
+// with agentResult so its secret scan sees both representations.
 type agentStepSlots struct {
-	beforeMCPSetup agentSteps
-	afterAgent     agentSteps
+	beforeMCPSetup actions.RunStep
+	afterAgent     []actions.RunStep
 }
 
 type executionStepPair struct {
@@ -32,19 +32,19 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 	}
 }
 
-// preparedAgent belongs to one main job. Its read-only data includes any version
-// selected at installation, before durable planning and MCP setup. Earlier steps
-// see only the declared version. The plan stays local through checkpoint upload.
+// Installation can select a version that earlier steps must not see.
 type preparedAgent struct {
+	installedVersion string
 	data             *WorkflowData
 	engine           CodingAgentEngine
-	durablePlan      *DurableExecutionPlan
+	durablePlan      *preparedDurablePlan
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
-	afterAgent       agentSteps
+	afterAgent       []actions.RunStep
 }
 
 type agentResult struct {
+	installedVersion         string
 	insertions               []agentInsertion
 	storage                  storageRequirements
 	data                     *WorkflowData
@@ -81,6 +81,7 @@ func (result *agentResult) generatedSlots(start int) []jobsteps.Slot {
 	}
 	return slots
 }
+
 func (result *agentResult) insert(yaml *strings.Builder, name string, step actions.Step) {
 	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
 }
@@ -125,20 +126,28 @@ func (result *agentResult) secrets(text string) jobsteps.References {
 	return structured.Secrets(text)
 }
 
-func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]jobsteps.CheckoutStart) (*agentResult, error) {
+func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping) (*agentResult, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections := prepareDetectionCheckoutStepSections(data)
 
 	// Phase 1: Initial setup, checkout, and repository imports
 	result := &agentResult{}
-	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(result, appTokens, yaml, data, stepSections.preSteps, origins)
+	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(result, appTokens, yaml, data, stepSections.preSteps)
 	if err != nil {
 		return nil, err
 	}
 	result.addGenerated(yaml, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID))
-	if err := c.generateLedgerProjectionStep(yaml, data); err != nil {
+	ledger := data.EffectiveTools().Memory.Ledger
+	var credentials scriptEnv
+	if ledger.HasCommentStorage() {
+		c.generateCommentMemoryEarlyConfigStep(yaml, data)
+		credentials = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryAgentAppTokenStepID))
+	}
+	projection, err := ledgerProjectionSteps(ledger, c.getActionPin, credentials)
+	if err != nil {
 		return nil, err
 	}
+	result.addGenerated(yaml, projection)
 	compilerYamlLog.Printf("Initial and checkout steps generated (needsCheckout=%v)", needsCheckout)
 
 	for _, line := range generateComponentExecutionEvidenceStep("agent", "not_started", agentExecutionEvidencePath, "") {
@@ -159,7 +168,8 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	if err != nil {
 		return nil, err
 	}
-	data = agent.data
+	result.installedVersion = agent.installedVersion
+	c.engines.installedVersion = agent.installedVersion
 
 	// Pre-warm the allowed domains cache so that engine execution steps (GetExecutionSteps)
 	// can reuse the pre-computed value instead of re-running the expensive map+sort
@@ -172,12 +182,12 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	// Phase 4: Agent execution and immediate post-agent steps
 	result.data = data
 	result.storage.drive = driveAccess
-	if needsDetectionCheckoutState(data) {
+	if needsDetectionCheckoutState(data.SafeOutputs) {
 		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
 		if err != nil {
 			return nil, err
 		}
-		yaml.WriteString(c.captureCheckoutStateStep(result.checkouts))
+		yaml.WriteString(captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {

@@ -62,13 +62,7 @@ cp "$RUNNER_TEMP/payload" "${@: -1}"
 	write(filepath.Join(bin, "install"), "#!/bin/bash\nprintf installed > \"$RUNNER_TEMP/plugin-installed\"\nexec \""+install+"\" \"$@\"\n")
 	write(filepath.Join(bin, "docker"), "#!/bin/bash\n\"$DOCKER_CONFIG/cli-plugins/docker-compose\"\n")
 
-	lines := generateDockerComposeInstallStep()[3:]
-	var script strings.Builder
-	for _, line := range lines {
-		script.WriteString(strings.TrimPrefix(line, "          "))
-		script.WriteByte('\n')
-	}
-	run := script.String()
+	run := generateDockerComposeInstallStep().Run
 	if !tampered {
 		// Replace only the reviewed compiler pins with a trusted fixture pin,
 		// leaving the generated verifier and downloaded bytes unchanged.

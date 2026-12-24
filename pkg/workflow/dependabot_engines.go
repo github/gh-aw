@@ -31,7 +31,7 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineC
 		// Manifests are collected after the batch, outside any compile run.
 		engineID := c.getThreatDetectionEngineID(data)
 		dependabotEnginesLog.Printf("Including detection engine for manifest: engineID=%s", engineID)
-		config := bundledDetectorConfig(data, engineID)
+		config := bundledDetectorConfig(data, engineID, "")
 		c.resolveDetectorVersion(data, config)
 		visit(config, data.EngineDefinitions.ByID[engineID])
 	}

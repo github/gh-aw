@@ -30,7 +30,7 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 	}
 	c.appendLedgerTransactionsArtifactUpload(data, &state)
 	c.appendSarifArtifactUploadStep(data, agentArtifactPrefix, &state)
-	if err := c.appendCustomActionSteps(data, in.markdownPath, &state); err != nil {
+	if err := c.appendCustomActionSteps(data, &state); err != nil {
 		return nil, err
 	}
 	addNamedSafeOutputHandlerOutputs(data, state.outputs)
@@ -139,7 +139,7 @@ func (c *compilation) appendHandlerManagerStep(appTokens *appTokenOrigins, engin
 		state.steps = append(state.steps, handlerManagerSteps...)
 		checkouts := NewCheckoutManager(data.Checkout.Entries)
 		checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
-		state.steps = append(state.steps, checkouts.unsignedPushCleanupSteps()...)
+		state.slots = append(state.slots, generatedAt(len(state.steps), checkouts.unsignedPushCleanupSteps()...))
 		state.safeOutputStepNames = append(state.safeOutputStepNames, "process_safe_outputs")
 		addHandlerManagerOutputs(data, state.outputs)
 	}
@@ -157,16 +157,13 @@ func (c *compilation) appendSarifArtifactUploadStep(data *WorkflowData, agentArt
 	}
 }
 
-// appendCustomActionSteps resolves and appends the steps for any custom safe-output actions
+// appendCustomActionSteps appends the steps for any custom safe-output actions
 // declared by the workflow, recording a step name for each so later steps can depend on it.
-func (c *compilation) appendCustomActionSteps(data *WorkflowData, markdownPath string, state *safeOutputsHandlerOutputsAndActionState) error {
+func (c *compilation) appendCustomActionSteps(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
 	if isWorkQueueParticipant(data) {
 		return nil
 	}
 	if len(data.SafeOutputs.Actions) > 0 {
-		if err := c.resolveSafeOutputActionSchemas(data, markdownPath); err != nil {
-			return err
-		}
 		actionStepYAML, err := c.buildActionSteps(data)
 		if err != nil {
 			return err

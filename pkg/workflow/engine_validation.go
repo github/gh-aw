@@ -319,6 +319,9 @@ func isModelRoutingSetting(value any) bool {
 // Returns:
 //   - bool: true if the engine provides a validate-secret step, false otherwise
 func EngineHasValidateSecretStep(engine CodingAgentEngine, data *WorkflowData) bool {
+	if builtin, ok := typedSecretValidation(engine); ok && data != nil {
+		return builtin.secretValidationConfig(workflowEngineSettings(data)).required(data.Engine, data.Environment)
+	}
 	step := engine.GetSecretValidationStep(data)
 	return len(step) > 0
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -207,12 +208,16 @@ func (e *PiEngine) GetSupportedEnvVarKeys() []string {
 // GetSecretValidationStep returns the secret validation step for the Pi engine.
 // The validated secret depends on the resolved provider backend.
 func (e *PiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	profile := piProviderProfile(workflowData)
-	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
+	return BuildEngineSecretValidationStep(workflowData, e.secretValidationConfig(workflowEngineSettings(workflowData)))
+}
+
+func (e *PiEngine) secretValidationConfig(run *EngineRun) EngineSecretValidationConfig {
+	profile := piProviderProfile(run)
+	return EngineSecretValidationConfig{
 		SecretNames: profile.coreSecretNames,
 		EngineName:  "Pi",
 		DocsURL:     "https://github.github.com/gh-aw/engines/pi/",
-	})
+	}
 }
 
 // GetInstallationSteps returns the GitHub Actions steps needed to install the Pi CLI.
@@ -236,12 +241,12 @@ func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinS
 		}
 
 		cooldownDays := resolveEngineCooldownDays(workflowData)
-		npmSteps := GenerateNpmInstallSteps(
+		npmSteps := npmInstallation(
 			piNpmPackageName,
 			version,
 			"Install Pi CLI",
-			"pi",
 			NPMInstallOptions{
+				IsGlobal:          true,
 				IncludeNodeSetup:  true,
 				RunInstallScripts: false,
 				CooldownDays:      &cooldownDays,
@@ -251,7 +256,7 @@ func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinS
 		// MicroVM runtimes cannot rely on the globally installed
 		// CLI in the hosted tool cache, so stage a second copy under RUNNER_TEMP.
 		if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
-			npmSteps = append(npmSteps, GenerateMicroVMNpmCLIInstallStep(
+			npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 				piNpmPackageName,
 				version,
 				"Install Pi CLI in microVM path",
@@ -262,19 +267,21 @@ func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinS
 			))
 		}
 
-		steps = buildNpmEngineInstallStepsWithAWF(npmInstallation(npmSteps, true), workflowData, false, pins)
-		steps = steps.appendActions(GitHubActionStep{
-			"      - name: Record Pi package location",
-			"        run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.",
-			`          GH_AW_PI_PACKAGE_ROOT="$(npm root -g)/` + piNpmPackageName + `"`,
-			`          printf 'GH_AW_PI_PACKAGE_ROOT=%s\n' "$GH_AW_PI_PACKAGE_ROOT" >> "$GITHUB_ENV"`,
-		})
+		steps = buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
+		location := actions.RunStep{
+			StepOptions: actions.StepOptions{Name: "Record Pi package location"},
+			RunComment:  "zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.",
+			Run: `GH_AW_PI_PACKAGE_ROOT="$(npm root -g)/` + piNpmPackageName + `"
+printf 'GH_AW_PI_PACKAGE_ROOT=%s\n' "$GH_AW_PI_PACKAGE_ROOT" >> "$GITHUB_ENV"
+`,
+		}
+		steps = append(steps, installStep{typed: location})
 	}
 
-	return steps.appendActions(e.extensionInstallationSteps(workflowData)...)
+	return append(steps, e.extensionInstallationSteps(workflowData)...)
 }
 
-func (e *PiEngine) extensionInstallationSteps(data *EngineRun) []GitHubActionStep {
+func (e *PiEngine) extensionInstallationSteps(data *EngineRun) installation {
 	if data.EngineConfig() == nil || len(data.EngineConfig().Extensions) == 0 {
 		return nil
 	}
@@ -282,13 +289,12 @@ func (e *PiEngine) extensionInstallationSteps(data *EngineRun) []GitHubActionSte
 	if data.EngineConfig().Command != "" {
 		command = data.EngineConfig().Command
 	}
-	steps := make([]GitHubActionStep, 0, len(data.EngineConfig().Extensions))
+	steps := make(installation, 0, len(data.EngineConfig().Extensions))
 	for _, source := range data.EngineConfig().Extensions {
-		lines := []string{"      - name: " + strconv.Quote("Install Pi extension "+source)}
-		lines = FormatStepWithCommandAndEnv(lines, fmt.Sprintf("%s install %s", command, shellEscapeArg(source)), map[string]string{
+		cmd := fmt.Sprintf("%s install %s", command, shellEscapeArg(source))
+		steps = append(steps, installCommandStep("Install Pi extension "+source, cmd, map[string]string{
 			"PI_CODING_AGENT_DIR": constants.TmpPiAgentDir, "PI_OFFLINE": "1",
-		})
-		steps = append(steps, GitHubActionStep(lines))
+		}))
 	}
 	return steps
 }

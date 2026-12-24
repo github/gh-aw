@@ -8,6 +8,8 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var engineFirewallSupportLog = logger.New("workflow:engine_firewall_support")
@@ -93,84 +95,52 @@ func (c *resolver) checkFirewallDisable(strict bool, networkPermissions *Network
 	return nil
 }
 
-// generateSquidLogsUploadStep creates a GitHub Actions step to upload Squid logs as artifact.
-func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData, pins ...actionPinServices) GitHubActionStep {
-	var activePins actionPinServices
-	if len(pins) > 0 {
-		activePins = pins[0]
+func firewallLogsDirectory(arcDind bool) string {
+	// ARC/DinD's daemon cannot see /tmp/gh-aw. Neither env nor with expands shell variables.
+	if arcDind {
+		return constants.AWFProxyLogsDirExpr
 	}
-	sanitizedName := strings.ToLower(SanitizeWorkflowName(workflowName))
-	artifactName := "firewall-logs-" + sanitizedName
-	// Firewall logs location: /tmp/gh-aw on standard runners, ${{ runner.temp }}/gh-aw on ARC/DinD.
-	// Use ${{ runner.temp }} (Actions expression) because `with:` blocks don't expand shell vars.
-	firewallLogsDir := constants.AWFProxyLogsDir.String() + "/"
-	if isArcDindTopology(workflowData) {
-		firewallLogsDir = constants.AWFProxyLogsDirExpr + "/"
-	}
-
-	stepLines := []string{
-		"      - name: Upload Firewall Logs",
-		"        if: always()",
-		"        continue-on-error: true",
-		"        uses: " + getCachedActionPinWithPins("actions/upload-artifact", workflowData, activePins),
-		"        with:",
-		"          name: " + artifactName,
-		"          path: " + firewallLogsDir,
-		"          if-no-files-found: ignore",
-	}
-
-	return GitHubActionStep(stepLines)
+	return constants.AWFProxyLogsDir.String()
 }
 
-// generateFirewallLogParsingStep creates a GitHub Actions step to parse firewall logs and create step summary.
-func generateFirewallLogParsingStep(workflowName string, workflowData *WorkflowData) GitHubActionStep {
-	// Firewall logs are at a known location in the sandbox folder structure.
-	// On ARC/DinD, /tmp/gh-aw is not daemon-visible so logs land under runner.temp/gh-aw.
-	// For env: blocks, use ${{ runner.temp }} (Actions expression) since shell vars aren't expanded there.
-	firewallLogsDirEnv := constants.AWFProxyLogsDir.String()
-	if isArcDindTopology(workflowData) {
-		firewallLogsDirEnv = constants.AWFProxyLogsDirExpr
-	}
+func generateSquidLogsUploadStep(workflowName, pin string, arcDind bool) actions.ActionStep {
+	step := actions.ActionStep{Uses: pin}
+	step.Name = "Upload Firewall Logs"
+	step.If = actions.Context("always()")
+	step.ContinueOnError = actions.Boolean(true)
+	step.SetWith("name", actions.Literal("firewall-logs-"+strings.ToLower(SanitizeWorkflowName(workflowName))))
+	step.SetWith("path", actions.Literal(firewallLogsDirectory(arcDind)+"/"))
+	step.SetWith("if-no-files-found", actions.Literal("ignore"))
+	return step
+}
 
-	// When the runtime profile runs AWF rootless, pass --rootless so the script uses
-	// non-interactive sudo (sudo -n) with a non-sudo chmod fallback. Profiles where AWF
-	// ran with host privileges (docker-sudo-iptables, cloud-hypervisor) use plain sudo.
-	scriptArg := ""
-	if isAWFNetworkIsolationEnabled(workflowData) && getSandboxRuntimeProfile(workflowData).Rootless && !hasCloudHypervisorEnclaves(workflowData) {
-		scriptArg = " --rootless"
+func generateFirewallLogParsingStep(agent *AgentSandboxConfig, arcDind, hypervisorEnclaves bool) actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/print_firewall_logs.sh"`}
+	step.Name = "Print firewall logs"
+	step.If = actions.Context("always()")
+	step.ContinueOnError = actions.Boolean(true)
+	step.SetEnv("AWF_LOGS_DIR", actions.Literal(firewallLogsDirectory(arcDind)))
+	// Rootless AWF needs non-interactive sudo with a non-sudo chmod fallback.
+	profile := activeSandboxProfile(agent)
+	if profile.isolateSidecars(runPhaseAgent) && profile.Rootless && !hypervisorEnclaves {
+		step.Run += " --rootless"
 	}
-
-	stepLines := []string{
-		"      - name: Print firewall logs",
-		"        if: always()",
-		"        continue-on-error: true",
-		"        env:",
-		"          AWF_LOGS_DIR: " + firewallLogsDirEnv,
-		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/print_firewall_logs.sh"` + scriptArg,
-	}
-
-	return GitHubActionStep(stepLines)
+	return step
 }
 
 // defaultGetSquidLogsSteps returns the steps for uploading and parsing Squid logs after
 // secret redaction. It is shared across engines (Claude, Codex, Copilot) whose
 // GetSquidLogsSteps implementations are otherwise identical save for the logger used.
-func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logger, pins ...actionPinServices) []GitHubActionStep {
-	var steps []GitHubActionStep
-
-	// Only add upload and parsing steps if firewall is enabled
-	if workflowFirewallEnabled(workflowData) {
-		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.DisplayName)
-
-		squidLogsUpload := generateSquidLogsUploadStep(workflowData.DisplayName, workflowData, pins...)
-		steps = append(steps, squidLogsUpload)
-
-		// Add firewall log parsing step to create step summary
-		firewallLogParsing := generateFirewallLogParsingStep(workflowData.DisplayName, workflowData)
-		steps = append(steps, firewallLogParsing)
-	} else {
+func defaultGetSquidLogsSteps(run *EngineRun, debugLog *logger.Logger) []GitHubActionStep {
+	if !runFirewallEnabled(run) {
 		debugLog.Print("Firewall disabled, skipping Squid logs upload")
+		return nil
 	}
-
-	return steps
+	debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", run.Name())
+	arcDind := isArcDindTopology(run)
+	pin := getCachedActionPinWithPins("actions/upload-artifact", run, actionPinServices{})
+	return []GitHubActionStep{
+		workflowyaml.EngineStep(generateSquidLogsUploadStep(run.Name(), pin, arcDind)),
+		workflowyaml.EngineStep(generateFirewallLogParsingStep(getAgentConfig(run), arcDind, hasCloudHypervisorEnclaves(run))),
+	}
 }

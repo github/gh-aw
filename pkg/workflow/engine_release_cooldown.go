@@ -68,7 +68,7 @@ func (c *operation) validateEngineReleaseCooldowns(engines engineBinding, data *
 		if ResolveEngineID(data) == id {
 			def = data.SelectedEngine()
 		}
-		if err := c.validateReleaseCooldown(engines, bundledDetectorConfig(data, id), def, markdownPath); err != nil {
+		if err := c.validateReleaseCooldown(engines, bundledDetectorConfig(data, id, engines.installedVersion), def, markdownPath); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}

@@ -376,7 +376,7 @@ func TestRestoreEngineConfigFoldersForDynamicWorkflows(t *testing.T) {
 				data := &WorkflowData{Engine: &EngineConfig{ID: engine.id}}
 				folders, files := resolveAgentManifestPaths(NewEngineRegistry(), data)
 				var yaml strings.Builder
-				generateRestoreBaseGitHubFoldersStep(&yaml, folders, files, tt.afterPRCheckout)
+				yaml.WriteString(renderedSharedStep(restoreBaseGitHubFoldersStep(folders, files, tt.afterPRCheckout)))
 				_, script, found := strings.Cut(yaml.String(), "        run: ")
 				require.True(t, found)
 				script = strings.TrimPrefix(script, "|\n")
@@ -471,9 +471,10 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 				tt.data.PreAgentSteps = stepList{{"name": "Prepare extensions", "run": "echo prepare"}}
 				var yaml strings.Builder
 				compiler := newJobBuilderCompiler()
-				_, err := compiler.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
+				result := new(agentResult)
+				_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
 				require.NoError(t, err)
-				steps := yaml.String()
+				steps := renderAgentSteps(t, result, yaml.String())
 				const restoreStepName = "Restore agent config folders from base branch"
 				restore := strings.Index(steps, restoreStepName)
 				assert.Equal(t, tt.want, restore >= 0)
@@ -505,13 +506,15 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 		Engine: &EngineConfig{ID: engine.GetID(), DynamicWorkflows: &enabled},
 	}
 	var yaml strings.Builder
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), compiler.builderInputs(), &yaml, data, data.Steps, data.PreAgentSteps, false, nil)
+	result := new(agentResult)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), &yaml, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
-	restoreStep := extractWorkflowStepByName(t, yaml.String(), "Restore agent config folders from base branch")
+	steps := renderAgentSteps(t, result, yaml.String())
+	restoreStep := extractWorkflowStepByName(t, steps, "Restore agent config folders from base branch")
 	assert.Contains(t, restoreStep, `GH_AW_AGENT_FOLDERS: ".agents .claude .github"`)
 	assert.Contains(t, restoreStep, `GH_AW_AGENT_FILES: "AGENTS.md CLAUDE.md"`)
 	assert.NotContains(t, restoreStep, "if: steps.checkout-pr.outcome")
-	assert.NotContains(t, yaml.String(), "workflows from activation artifact")
+	assert.NotContains(t, steps, "workflows from activation artifact")
 }
 
 func TestResolveAgentManifestPaths(t *testing.T) {
@@ -560,7 +563,7 @@ func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentCo
 		Permissions: tokenperms.NewContentsRead(),
 	}
 
-	compiler.generatePRReadyForReviewCheckout(&yaml, data)
+	generatePRReadyForReviewCheckout(&yaml, data, true, compiler.pinServices())
 	rendered := yaml.String()
 
 	assert.Contains(t, rendered, "github.event.pull_request")
@@ -574,10 +577,10 @@ func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentCo
 func TestGeneratePRReadyForReviewCheckout_PassesAllowedBots(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	var yaml strings.Builder
-	compiler.generatePRReadyForReviewCheckout(&yaml, &WorkflowData{
+	generatePRReadyForReviewCheckout(&yaml, &WorkflowData{
 		Permissions: tokenperms.NewContentsRead(),
 		Triggers:    TriggerSummary{TriggerAccess: triggeraccess.Config{Bots: []string{"my-app[bot]", "other-app"}}},
-	})
+	}, true, compiler.pinServices())
 	assert.Contains(t, yaml.String(), `GH_AW_ALLOWED_BOTS: "my-app[bot],other-app"`)
 }
 

@@ -18,23 +18,24 @@ import (
 
 func addActivationSecretValidationStep(ctx *activationJobBuildContext) {
 	var stepIDs []string
-	if secretValidationStep := ctx.engine.GetSecretValidationStep(ctx.data); len(secretValidationStep) > 0 {
-		for _, line := range secretValidationStep {
+	run := workflowEngineSettings(ctx.data)
+	if engine, ok := typedSecretValidation(ctx.engine); ok {
+		config := engine.secretValidationConfig(run)
+		if config.required(ctx.data.Engine, ctx.data.Environment) {
+			ctx.addGenerated(secretValidationStep(config, getEngineEnvOverrides(run), "validate-secret"))
+			stepIDs = append(stepIDs, "validate-secret")
+		}
+	} else if legacy := ctx.engine.GetSecretValidationStep(ctx.data); len(legacy) > 0 {
+		for _, line := range legacy {
 			ctx.steps = append(ctx.steps, line+"\n")
 		}
 		stepIDs = append(stepIDs, "validate-secret")
 	}
-	for _, step := range buildFallbackProviderValidationSteps(ctx.data) {
-		stepIDs = append(stepIDs, step.id)
-		for _, line := range step.lines {
-			ctx.steps = append(ctx.steps, line+"\n")
-		}
-	}
-	for i, secretValidationStep := range buildSafeOutputSecretValidationSteps(ctx.data) {
-		for _, line := range secretValidationStep {
-			ctx.steps = append(ctx.steps, line+"\n")
-		}
-		stepIDs = append(stepIDs, safeOutputSecretValidationStepID(i))
+	additional := buildFallbackProviderValidationSteps(run, ctx.data.Environment)
+	additional = append(additional, buildSafeOutputSecretValidationSteps(getSafeOutputSecretRequirements(ctx.data))...)
+	for _, step := range additional {
+		ctx.addGenerated(step)
+		stepIDs = append(stepIDs, string(step.ID))
 	}
 	if len(stepIDs) == 0 {
 		compilerActivationJobLog.Printf("Skipped secret validation steps (no required secrets)")
@@ -159,19 +160,22 @@ func (c *compilation) addActivationRepositoryAndOutputSteps(ctx *activationJobBu
 func (c *compilation) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
 	data := ctx.data
 	stageCopilotSDKAgents := data.Engine != nil && data.Engine.CopilotSDK
-	saveBase := c.shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
+	saveBase := shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
 	// Symlink targets may be anywhere in the trusted repository, including outside
 	// sparse checkout paths. Fetch them during checkout, before credentials are removed.
 	checkoutSteps := c.generateCheckoutGitHubFolderForActivation(ctx.inputs.engineRegistry, data, saveBase)
-	ctx.steps = append(ctx.steps, checkoutSteps...)
-	if len(checkoutSteps) > 0 && saveBase {
+	if len(checkoutSteps) == 0 {
+		return
+	}
+	ctx.addGenerated(checkoutSteps...)
+	if saveBase {
 		compilerActivationJobLog.Print("Adding step to save agent config folders for base branch restoration")
 		folders, files := resolveAgentManifestPaths(ctx.inputs.engineRegistry, data)
-		ctx.steps = append(ctx.steps, generateSaveBaseGitHubFoldersStep(
+		ctx.addGenerated(generateSaveBaseGitHubFoldersStep(
 			folders,
 			files,
 			stageCopilotSDKAgents,
-		)...)
+		))
 	}
 }
 

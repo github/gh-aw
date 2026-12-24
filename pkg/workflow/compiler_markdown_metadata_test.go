@@ -44,7 +44,7 @@ func compileActivationMetadataWorkflow(t *testing.T, content string) (string, []
 	require.NoError(t, err)
 
 	run := compiler.testBuild(t, data, compiler.inputsFor(source))
-	generated, err := run.compileToYAML(workflowForCompile(data))
+	generated, err := run.compileToYAML(data)
 	require.NoError(t, err)
 	var document activationMetadataDocument
 	require.NoError(t, yaml.Unmarshal([]byte(generated), &document))

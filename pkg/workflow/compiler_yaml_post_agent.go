@@ -44,7 +44,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
 		constants.TmpGhAwDirSlash+"aw-prompts/user.txt", constants.TmpGhAwDirSlash+"aw-prompts/system.txt")
-	if hasSandboxedAgentRunSteps(data) {
+	if data != nil && data.SandboxedAgentStepCount > 0 {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
 	if data.Plugins.Enabled() {
@@ -201,7 +201,8 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 // generateSummarySteps emits all GITHUB_STEP_SUMMARY log-parsing steps for the agent job.
 // It covers agent log parsing, MCP scripts, MCP gateway, firewall logs, token usage,
 // AWF reflect summary, and observability summary.
-func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, scriptsSummary string) {
+func (c *compilation) generateSummarySteps(yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, scriptsSummary string) {
+	data := result.data
 	// Parse agent logs for GITHUB_STEP_SUMMARY
 	if protectedSessionCaptureParserID(engine) == "" {
 		c.generateLogParsing(yaml, data, engine, nil)
@@ -217,11 +218,7 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 	// This replaces the previous per-engine blocks (Copilot, Codex, Claude) and extends
 	// support to all engines (including Gemini) so every agentic workflow uploads audit logs.
 	if workflowFirewallEnabled(data) {
-		firewallLogParsing := generateFirewallLogParsingStep(data.DisplayName, data)
-		for _, line := range firewallLogParsing {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		result.insert(yaml, "firewall-logs", generateFirewallLogParsingStep(data.Sandbox.Agent, isArcDindTopology(data), data.Enclaves.HasCloudHypervisor()))
 	}
 
 	// Parse token usage and append to the step summary. Copilot can fall back to
@@ -263,12 +260,15 @@ func (c *compilation) generateOTLPMetricsConclusionStep(yaml *strings.Builder, d
 func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	data := result.data
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
-	generateEnclaveDiagnosticsCollect(yaml, data)
+	if enclaveDiagnosticsEnabled(data) {
+		result.insert(yaml, "collect-diagnostics", generateEnclaveDiagnosticsCollect())
+		result.insert(yaml, "upload-diagnostics", enclaveDiagnosticsUploadStep())
+	}
 
 	// Generate engine output cleanup step so workspace files are removed after collection.
 	// The engine-declared output paths are gathered by collectPostAgentOutputs below.
-	if len(getEngineArtifactPaths(engine)) > 0 {
-		c.generateEngineOutputCleanup(yaml, engine)
+	if cleanup, ok := generateCleanupStep(engine.GetDeclaredOutputFiles()); ok {
+		installation{engineScriptStep(cleanup)}.emit(result, yaml)
 	}
 
 	// Collect all artifact paths for the unified upload.
@@ -276,7 +276,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	artifactPaths = outputs.artifactPaths
 
 	// Emit all GITHUB_STEP_SUMMARY log-parsing steps.
-	c.generateSummarySteps(yaml, data, engine, outputs.summaryStep)
+	c.generateSummarySteps(yaml, result, engine, outputs.summaryStep)
 
 	// Write a minimal agent_output.json placeholder when the engine fails before
 	// producing any safe outputs, so downstream safe_outputs and conclusion jobs
@@ -284,15 +284,6 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// The placeholder is only written if the engine did not already write the file.
 	if data.SafeOutputs != nil {
 		c.generateAgentOutputPlaceholderStep(yaml, data)
-	}
-
-	// Add post-execution cleanup step for Copilot engine
-	if copilotEngine, ok := engine.(*CopilotEngine); ok {
-		cleanupStep := copilotEngine.GetCleanupStep(data)
-		for _, line := range cleanupStep {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
 	}
 
 	// Add repo-memory artifact upload to save state for push job
@@ -321,9 +312,10 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.
-	generateDriveMemoryGitCommitSteps(yaml, data)
-	generateDriveMemoryValidation(yaml, data, c.pinServices())
-	commitsDrive := generateDriveMemoryPersistence(yaml, data, c.getActionPin)
+	drives := driveEntries(stores.Drive)
+	result.addGenerated(yaml, driveGitCommits(drives))
+	result.addGenerated(yaml, driveValidations(drives, func(repo string) string { return getCachedActionPinWithPins(repo, data, c.pinServices()) }))
+	commitsDrive := uploads.drive(drives, IsDetectionJobEnabled(data.SafeOutputs))
 
 	// Add safe-outputs assets artifact upload (after agent execution)
 	// This creates a separate artifact for assets that will be downloaded by upload_assets job
@@ -340,7 +332,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
 
 	// Add post-steps (if any) after AI execution
-	if err := writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
+	if err := result.writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
 		return false, err
 	}
 	c.generateSandboxedRunStepActivityCollector(yaml, data)
@@ -354,10 +346,10 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// and creates a nested directory layout that breaks downstream artifact downloads.
 	// See gh-aw#34896 Bug B.
 	if isArcDindTopology(data) {
-		c.generateArcDindArtifactConsolidationStep(yaml, arcDindArtifactCopy{
+		result.insert(yaml, "arc-consolidate", generateArcDindArtifactConsolidationStep(arcDindArtifactCopy{
 			sourcePath: "sandbox/agent/harness_retry.json",
 			targetPath: "agent/harness_retry.json",
-		})
+		}))
 	}
 
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")
@@ -417,7 +409,7 @@ func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowD
 }
 
 func (c *compilation) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
-	if !hasSandboxedAgentRunSteps(data) {
+	if data == nil || data.SandboxedAgentStepCount == 0 {
 		return
 	}
 	yaml.WriteString("      - name: Collect sandboxed run-step activity\n")

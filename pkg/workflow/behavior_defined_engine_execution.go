@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
@@ -37,16 +38,13 @@ func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFil
 	return launch
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() []GitHubActionStep {
-	var steps []GitHubActionStep
-	if configStep := e.buildConfigFileStep(); len(configStep) > 0 {
-		steps = append(steps, configStep)
-	}
-	if harnessStep := e.buildHarnessWriteStep(""); len(harnessStep) > 0 {
-		steps = append(steps, harnessStep)
-	}
-	if logParserStep := e.buildLogParserWriteStep(); len(logParserStep) > 0 {
-		steps = append(steps, logParserStep)
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() installation {
+	var steps installation
+	for _, step := range []actions.Step{e.buildConfigFileStep(), e.buildHarnessWriteStep(""), e.buildLogParserWriteStep()} {
+		if step == nil {
+			continue
+		}
+		steps = append(steps, engineScriptStep(step))
 	}
 	return steps
 }
@@ -301,7 +299,7 @@ func (e *BehaviorDefinedEngine) resolveAllowedDomains(workflowData *EngineRun) (
 	return mergeDomainsWithNetworkToolsAndRuntimes(nil, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged), nil
 }
 
-func (e *BehaviorDefinedEngine) buildConfigFileStep() GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildConfigFileStep() actions.Step {
 	behavior := e.behavior()
 	if behavior == nil || behavior.ConfigFile == nil || behavior.ConfigFile.Path == "" {
 		return nil
@@ -332,7 +330,5 @@ EOF
 chmod 600 "$GITHUB_WORKSPACE/%s"`, config.Path, config.Path, config.Content, config.Path)
 	}
 
-	stepLines := []string{"      - name: " + config.StepName}
-	stepLines = FormatStepWithCommandAndEnv(stepLines, command, nil)
-	return GitHubActionStep(stepLines)
+	return actions.RunStep{StepOptions: actions.StepOptions{Name: config.StepName}, Run: command + "\n"}
 }

@@ -43,7 +43,9 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	//
 	// Bundled detection does not call MCP setup, so emit the download step here.
 	if engineEnabled {
-		steps = append(steps, c.buildPullAWFContainersStep(engines, data)...)
+		if step := c.buildPullAWFContainersStep(engines, data); step != nil {
+			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), step))
+		}
 	}
 
 	// Step 2: Detection guard - determines whether detection should run
@@ -69,7 +71,13 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		// Bundled detector execution
 
 		// Step 7: Install AWF binary (required for the detection AWF invocation)
-		steps = append(steps, c.buildInstallAWFForExternalDetectorStep(data)...)
+		if awf := c.buildInstallAWFForExternalDetectorStep(data); awf != nil {
+			var setup agentResult
+			var text strings.Builder
+			awf.emit(&setup, &text)
+			*slots = append(*slots, setup.generatedSlots(len(precedingSteps)+len(steps))...)
+			steps = append(steps, text.String())
+		}
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
 		var install agentResult
@@ -78,7 +86,11 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		steps = append(steps, lines...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
-		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, engineID)...)
+		if codex, ok := builtinEngine(engineID).(*CodexEngine); ok {
+			run := bundledDetectorSetupWithPins(data, engineID, c.detectorSetupPins())
+			config := codex.detectorConfigurationStep(run, useCodexDetectorAWFSandbox(data, engineID))
+			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), config))
+		}
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
 		request := jobsteps.Slot{Before: len(precedingSteps) + len(steps)}
@@ -134,9 +146,9 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		typed.Append(generatedSteps(slot.Steps))
 	}
 	secrets := typed.Secrets(secretContext).Static
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secrets, "redact_detection_logs")...)
+	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_logs")...)
 	steps = append(steps, accountingSteps...)
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secrets, "redact_detection_artifacts")...)
+	steps = append(steps, c.buildDetectionSecretRedactionStep(secrets, "redact_detection_artifacts")...)
 	steps = append(steps, publicationSteps...)
 
 	threatLog.Printf("Generated %d detection job step lines", len(steps))
@@ -175,7 +187,7 @@ const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.r
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
 
-func (c *compilation) buildDetectionSecretRedactionStep(data *WorkflowData, secretReferences []string, id string) []string {
+func (c *compilation) buildDetectionSecretRedactionStep(secretReferences []string, id string) []string {
 	var step strings.Builder
 	step.WriteString("      - name: Redact secrets in detection " + strings.TrimPrefix(id, "redact_detection_") + "\n")
 	step.WriteString("        id: " + id + "\n")

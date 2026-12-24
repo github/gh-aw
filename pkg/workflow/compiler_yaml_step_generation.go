@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -147,6 +148,7 @@ func (c *compilation) setupSource(data *WorkflowData) setupSource {
 }
 
 type jobSetup struct {
+	suppressTelemetry       bool
 	jobName                 string
 	traceFrom               constants.JobName
 	enableArtifactClient    bool
@@ -171,6 +173,9 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 		ref: source.ref, destination: SetupActionDestination, env: engines.setupJobEnv(data, c.settings.split),
 		jobName: request.jobName, telemetry: resolvedObservability(data),
 		enableArtifactClient: request.enableArtifactClient, artifactClientCondition: request.artifactClientCondition,
+	}
+	if request.suppressTelemetry {
+		setup.telemetry = setup.telemetry.DryRun()
 	}
 	if request.traceFrom != "" {
 		setup.traceID = fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", request.traceFrom)
@@ -278,7 +283,7 @@ func (c engineBinding) setupJobEnv(data *WorkflowData, split bool) actions.StepO
 		return actions.StepOptions{}
 	}
 	opts := setupWorkflowEnv(data.DisplayName, data.WorkflowID, split)
-	if v := getVersionForSetup(data, c.engineRegistry); v != "" {
+	if v := cmp.Or(c.installedVersion, getVersionForSetup(data, c.engineRegistry)); v != "" {
 		opts.SetEnv("GH_AW_INFO_VERSION", actions.Literal(v))
 	}
 	if v := getAWFVersionForSetup(data); v != "" {

@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
@@ -32,11 +33,7 @@ var optionalPRHeadEnvVars = []string{
 	"GH_AW_PR_HEAD_REPO",
 }
 
-func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string) error {
-	return (*tokenFields)(nil).generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, actionPinServices{})
-}
-
-func (fields *tokenFields) generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
+func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	for _, name := range mcpTools {
 		config, ok := tools[name].(map[string]any)
 		if !ok {
@@ -50,7 +47,11 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(yaml *strings.Builder
 	// If the engine provides an MCP config-adapter script (e.g. Goose), write it to disk
 	// before starting the gateway so that start_mcp_gateway.cjs can execute it once the
 	// gateway has produced its output configuration.
-	if adapterProvider, ok := engine.(MCPConfigAdapterProvider); ok {
+	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
+		if step := imported.mcpConfigAdapterStep(); step != nil {
+			result.addGenerated(yaml, []actions.Step{step})
+		}
+	} else if adapterProvider, ok := engine.(MCPConfigAdapterProvider); ok {
 		if adapterStep := adapterProvider.GetMCPConfigAdapterWriteStep(); len(adapterStep) > 0 {
 			for _, line := range adapterStep {
 				yaml.WriteString(line)

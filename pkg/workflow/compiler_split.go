@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"go.yaml.in/yaml/v3"
@@ -16,34 +15,30 @@ import (
 
 // Keep event facts intact for authorization and event-specific job conditions.
 // Only the entry point and workflow-wide scheduling move to the caller.
-func prepareSplitWorkflow(data *WorkflowData) (*WorkflowData, error) {
+func validateSplitWorkflow(data *WorkflowData) error {
 	servers := data.Tools.MCPConnectionTools()
 	if len(collectMCPServerConfiguredMounts(servers)) != 0 || data.MCPScripts.Enabled() {
-		return nil, errors.New("split compilation does not support MCP scripts or host mounts; use a remote MCP server")
+		return errors.New("split compilation does not support MCP scripts or host mounts; use a remote MCP server")
 	}
 	for name, server := range servers {
 		config, _ := server.(map[string]any)
 		if command, _ := config["command"].(string); command != "" {
-			return nil, fmt.Errorf("mcp-servers.%s: split compilation requires a remote server or self-contained container instead of a local command", name)
+			return fmt.Errorf("mcp-servers.%s: split compilation requires a remote server or self-contained container instead of a local command", name)
 		}
 	}
 	if data.Triggers.Commands.Slash.Centralized || data.Triggers.Commands.Label.Decentralized {
-		return nil, errors.New("split workflows cannot depend on a separate command router; use native event triggers")
+		return errors.New("split workflows cannot depend on a separate command router; use native event triggers")
 	}
 	if data.ModelPolicy.AdaptiveSetting.Enabled {
-		return nil, errors.New("split compilation does not support model-routing.adaptive because each caller numbers its own runs; set adaptive: false")
+		return errors.New("split compilation does not support model-routing.adaptive because each caller numbers its own runs; set adaptive: false")
 	}
 	if safeoutputs.RequestContinuationRoute(data.SafeOutputs) == safeoutputs.RequestContinuationRouteDispatch {
-		return nil, errors.New("split compilation does not support safe-outputs.request-continuation.route: dispatch because the target would run in the consumer repository; use request-continuation: true for an advisory continuation")
+		return errors.New("split compilation does not support safe-outputs.request-continuation.route: dispatch because the target would run in the consumer repository; use request-continuation: true for an advisory continuation")
 	}
 	if feature := unsupportedSplitFeature(data); feature != "" {
-		return nil, fmt.Errorf("split compilation does not support %s; remove it from the workflow", feature)
+		return fmt.Errorf("split compilation does not support %s; remove it from the workflow", feature)
 	}
-	result := *data
-	// No consumer Markdown exists. The mandatory contract gate replaces the
-	// source-vs-lock check, not the version, access or admission checks.
-	result.Triggers.ActivationChecks.StaleCheck = activationchecks.StaleCheckDisabled
-	return &result, nil
+	return nil
 }
 
 func unsupportedSplitFeature(data *WorkflowData) string {

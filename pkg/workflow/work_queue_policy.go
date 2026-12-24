@@ -35,11 +35,6 @@ func captureWorkQueueParseFacts(frontmatter map[string]any, triggers TriggerSumm
 	}
 }
 
-func applyDryRunWorkQueue(result *WorkflowData) {
-	result.Tools.WorkQueue = result.Tools.WorkQueue.DryRun()
-	result.RunName = workqueueslice.SuppressWorkerRunName(result.RunName)
-}
-
 func hasWorkQueueDispatchTargets(data *WorkflowData) bool {
 	return data != nil && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil && len(data.SafeOutputs.DispatchWorkflow.Workflows) > 0
 }
@@ -49,51 +44,6 @@ func hasWorkQueueScheduleTrigger(data *WorkflowData) bool {
 		return false
 	}
 	return slices.Contains(data.Triggers.Names, "schedule")
-}
-
-func prepareWorkQueueConfiguration(data *WorkflowData) error {
-	if data == nil {
-		return nil
-	}
-	if err := data.EffectiveTools().WorkQueue.DecodeError(); err != nil {
-		return err
-	}
-	if err := configureWorkQueueMemory(data); err != nil {
-		return err
-	}
-
-	opts := workqueueslice.ResolveOptions{
-		ParseFacts:           data.EffectiveTools().WorkQueue.ParseFacts,
-		HasScheduleTrigger:   hasWorkQueueScheduleTrigger(data),
-		HasDispatchTargets:   hasWorkQueueDispatchTargets(data),
-		StatusCommentEnabled: data.Triggers.ActivationFeedback.StatusComment.Enabled(),
-		ScheduleSourceCount:  len(data.Triggers.ScheduleSources),
-	}
-	if data.SafeOutputs != nil {
-		opts.ClaimAdaptersParseError = data.SafeOutputs.ClaimAdaptersParseError
-		opts.HasClaimAdapters = len(data.SafeOutputs.ClaimAdapters) > 0
-	}
-	if len(data.Triggers.ScheduleSources) == 1 && data.Triggers.ScheduleSources[0].FuzzyCron != "" {
-		source := data.Triggers.ScheduleSources[0]
-		opts.HasFuzzySchedule = true
-		opts.BuildBackoffSchedules = func() ([]string, error) {
-			return workQueueBackoffSchedules(source)
-		}
-	}
-
-	resolved, err := workqueueslice.Resolve(data.EffectiveTools().WorkQueue.Config, opts)
-	if err != nil {
-		return err
-	}
-	bindWorkflow(data, workflowBindings{queue: &resolved})
-	if resolved.Backoff != nil {
-		workQueueBackoffLog.Printf("Compiled work queue backoff: size=%d, step=%d, schedules=%v", resolved.Backoff.Size, resolved.Backoff.Step, resolved.Backoff.Schedules)
-	}
-	if !resolved.Enabled() || !resolved.IsParticipant(opts.HasDispatchTargets) {
-		return nil
-	}
-
-	return validateWorkQueueSafeOutputs(data)
 }
 
 func validateWorkQueueSafeOutputs(data *WorkflowData) error {
@@ -183,4 +133,32 @@ func workQueuePolicyEnvironment(queue workqueueslice.Resolved, outputs *SafeOutp
 		env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_DISPATCH_BUDGET", Value: budget})
 	}
 	return env
+}
+
+func resolveWorkQueueConfiguration(data *WorkflowData) (workqueueslice.Resolved, error) {
+	opts := workqueueslice.ResolveOptions{
+		ParseFacts:           data.EffectiveTools().WorkQueue.ParseFacts,
+		HasScheduleTrigger:   hasWorkQueueScheduleTrigger(data),
+		HasDispatchTargets:   hasWorkQueueDispatchTargets(data),
+		StatusCommentEnabled: data.Triggers.ActivationFeedback.StatusComment.Enabled(),
+		ScheduleSourceCount:  len(data.Triggers.ScheduleSources),
+	}
+	if data.SafeOutputs != nil {
+		opts.ClaimAdaptersParseError = data.SafeOutputs.ClaimAdaptersParseError
+		opts.HasClaimAdapters = len(data.SafeOutputs.ClaimAdapters) > 0
+	}
+	if len(data.Triggers.ScheduleSources) == 1 && data.Triggers.ScheduleSources[0].FuzzyCron != "" {
+		source := data.Triggers.ScheduleSources[0]
+		opts.HasFuzzySchedule = true
+		opts.BuildBackoffSchedules = func() ([]string, error) {
+			return workQueueBackoffSchedules(source)
+		}
+	}
+
+	resolved, err := workqueueslice.Resolve(data.EffectiveTools().WorkQueue.Config, opts)
+	if err != nil {
+		return workqueueslice.Resolved{}, err
+	}
+
+	return resolved, nil
 }

@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )
@@ -10,16 +11,13 @@ import (
 var ghAwSetupLog = logger.New("workflow:gh_aw_setup_steps")
 
 type ghAwSetupStepConfig struct {
-	actionMode           ActionMode
-	ifCondition          string
-	cliVersion           string
-	actionRepo           string
-	fallbackActionRefTag string
-	// actionRef, when set, is the already-resolved setup-cli reference.
-	actionRef    string
-	workflowData engineInput
-	withFields   map[string]actions.Expression
-	actionPins   actionPinServices
+	actionMode  ActionMode
+	ifCondition string
+	cliVersion  string
+	actionRepo  string
+	pinContext  *actionpins.PinContext
+	withFields  map[string]actions.Expression
+	actionPins  actionReferences
 }
 
 func generateGhAwSetupStep(config ghAwSetupStepConfig) (actions.Step, error) {
@@ -51,7 +49,7 @@ gh aw version
 }
 
 // resolveGhAwSetupActionRef resolves the setup-cli action reference in priority order:
-//  1. Use workflow-aware pin resolution when WorkflowData exists.
+//  1. Use workflow-aware pin resolution when a pin context exists.
 //  2. Otherwise use the static pin table (getActionPin) when available.
 //  3. Otherwise fall back to repo@tag, then repo with no ref as a final fallback.
 func resolveGhAwSetupActionRef(config ghAwSetupStepConfig) (reference string, err error) {
@@ -60,12 +58,9 @@ func resolveGhAwSetupActionRef(config ghAwSetupStepConfig) (reference string, er
 			config.actionPins.recordGeneratedRef(reference)
 		}
 	}()
-	if config.actionRef != "" {
-		return config.actionRef, nil
-	}
-	if config.actionPins.settings(config.workflowData) != nil {
+	if config.pinContext != nil {
 		actionRef := fmt.Sprintf("%s@%s", config.actionRepo, config.cliVersion)
-		pinnedRef, err := resolveActionPinWithPins(config.actionRepo, config.cliVersion, config.workflowData, true, config.actionPins)
+		pinnedRef, err := resolveVersion(config.actionRepo, config.cliVersion, config.pinContext, true, config.actionPins)
 		if err != nil {
 			return actionRef, err
 		}
@@ -83,8 +78,8 @@ func resolveGhAwSetupActionRef(config ghAwSetupStepConfig) (reference string, er
 		return actionRef, nil
 	}
 
-	if config.fallbackActionRefTag != "" {
-		fallback := fmt.Sprintf("%s@%s", config.actionRepo, config.fallbackActionRefTag)
+	if config.cliVersion != "" {
+		fallback := fmt.Sprintf("%s@%s", config.actionRepo, config.cliVersion)
 		ghAwSetupLog.Printf("Using fallback action ref tag: %s", fallback)
 		return fallback, nil
 	}

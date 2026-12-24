@@ -98,8 +98,8 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 
 	c := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: decodedConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}}).RequestContinuation}}
-	working := workflowForCompile(data)
-	require.NoError(t, c.standaloneSteps().prepareWorkflow(working, source))
+	working, err := bindWorkflow(c.standaloneSteps(), data, source, buildBinding)
+	require.NoError(t, err)
 	require.Empty(t, data.SafeOutputs.RequestContinuation.WorkflowFile)
 	require.Equal(t, map[string]any{"max": 1, "route": "dispatch", "max_depth": 2, "workflow": "summarize", "workflow_file": "summarize.lock.yml", "aw_context": true}, runtimeSafeOutputBuilder("request_continuation")(working.SafeOutputs))
 }

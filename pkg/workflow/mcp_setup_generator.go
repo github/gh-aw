@@ -74,18 +74,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
-// prepareSafeOutputsConfig resolves dispatch/call workflow targets and builds the
-// sanitized safe-outputs config.
-func (c *compilation) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
-	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, workflowData, markdownPath, c.settings.getSharedImportCache()); err != nil {
-		return "", err
-	}
-	populateCallWorkflowFiles(&c.settings.workflowReads, workflowData, markdownPath)
+func (c *compilation) prepareSafeOutputsConfig(workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
 	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
@@ -110,7 +105,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 		result.insert(yaml, "lsp-snapshot", step)
 	}
 
-	safeOutputConfig, err := c.prepareSafeOutputsConfig(in.markdownPath, workflowData, agentJobNeeds)
+	safeOutputConfig, err := c.prepareSafeOutputsConfig(workflowData, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +121,9 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 
 	// Collect all Docker images that will be used and generate download step
 	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.settings.GetActionMode(), pins)
-	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData), authoritativeMicroVMProbeImage(dockerRun, pins))
+	if len(dockerImages) > 0 {
+		result.insert(yaml, "download-images", generateDownloadDockerImagesStep(dockerImages, string(workflowData.Sandbox.DockerImagePullPolicy), authoritativeMicroVMProbeImage(dockerRun, pins)))
+	}
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy
@@ -135,14 +132,11 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
 	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && workflowFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
-		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
+		step, err := codex.renderConfigurationStep(pins.settings(workflowData), mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {
 			return nil, err
 		}
-		for _, line := range step {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		c.emitRuntimeSetupSteps(result, yaml, installation{step}, false)
 	}
 	if noServers && !needsSetupWithoutMCPTools && !usesWebFetchMCPForEngine(engine, workflowData) {
 		mcpSetupGeneratorLog.Print("No MCP tools configured, skipping MCP setup")
@@ -151,9 +145,14 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
 	if hasAgenticWorkflows {
-		config := c.ghAwCLISetupConfig(workflowData, resolveGitHubToken(""))
-		config.actionMode = c.settings.GetActionMode()
-		generateAgenticWorkflowsInstallStep(result, yaml, config)
+		result.addGenerated(yaml, agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
+			actionMode: c.settings.GetActionMode(),
+			cliVersion: resolveAgenticWorkflowsCLIVersion(c.settings.actionTag, getActionTagFromFeatures(workflowData), c.settings.version),
+			actionRepo: GitHubActionsOrgRepo + "/setup-cli",
+			pinContext: pins.pinContext(workflowData),
+			withFields: map[string]actions.Expression{"github-token": actions.Literal(resolveGitHubToken(""))},
+			actionPins: pins.actionReferences,
+		}))
 	}
 
 	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)
@@ -163,7 +162,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
 		return nil, fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
-	if err := c.compileState.agentTokenFields.generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, inputs, pins); err != nil {
+	if err := c.compileState.agentTokenFields.generateMCPGatewaySetupWithPins(result, yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, inputs, pins); err != nil {
 		return nil, err
 	}
 	return inputs, nil

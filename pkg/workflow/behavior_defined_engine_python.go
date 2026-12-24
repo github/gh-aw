@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const behaviorPackageManagerPip = "pip"
@@ -170,7 +171,7 @@ print(f"Verified {name}=={expected}")`
 
 // buildPipInstallationSteps resolves hash-locked, binary-only requirements
 // before the agent sandbox starts.
-func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstallationDefinition, workflowData *EngineRun) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstallationDefinition, workflowData *EngineRun) installation {
 	version := pipInstallationVersion(e.definition, install)
 	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Version != "" {
 		version = workflowData.EngineConfig().Version
@@ -189,62 +190,46 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 		siteArg = `"$GH_AW_PYTHON_PACKAGES"`
 		requirementsArg = path.Join(rootArg, "requirements.txt")
 	}
-	step := GitHubActionStep{
-		"      - name: " + stepName,
-		"        env:",
-		"          GH_AW_PYTHON_PACKAGES: " + site,
-		"          GH_AW_PYTHON_PACKAGE: " + install.PackageName,
-		"          GH_AW_PYTHON_PACKAGE_VERSION: " + fmt.Sprintf("%q", version),
-		"          GH_AW_PYTHON_REQUIREMENTS: |",
-	}
-	for _, line := range pipRequirementsLines(install.Requirements) {
-		step = append(step, "            "+line)
-	}
-	excludesArg := path.Join(rootArg, "excludes.txt")
+	var step actions.RunStep
+	step.Name = stepName
+	step.SetEnv("GH_AW_PYTHON_PACKAGES", actions.Literal(site))
+	step.SetEnv("GH_AW_PYTHON_PACKAGE", actions.Literal(install.PackageName))
+	step.SetEnv("GH_AW_PYTHON_PACKAGE_VERSION", actions.Literal(version))
+	step.SetBlockEnv("GH_AW_PYTHON_REQUIREMENTS", strings.Join(pipRequirementsLines(install.Requirements), "\n")+"\n")
 	if len(install.ExcludeDependencies) > 0 {
-		step = append(step, "          GH_AW_PYTHON_EXCLUDES: |")
-		for _, dependency := range install.ExcludeDependencies {
-			step = append(step, "            "+dependency)
-		}
+		step.SetBlockEnv("GH_AW_PYTHON_EXCLUDES", strings.Join(install.ExcludeDependencies, "\n")+"\n")
 	}
-	step = append(step, "          GH_AW_PYTHON_VERSION_CHECK: |")
-	for line := range strings.SplitSeq(pipInstalledVersionCheck, "\n") {
-		step = append(step, strings.TrimRight("            "+line, " "))
+	step.SetBlockEnv("GH_AW_PYTHON_VERSION_CHECK", pipInstalledVersionCheck+"\n")
+	script := []string{
+		"set -euo pipefail",
+		"rm -rf " + rootArg,
+		"mkdir -p " + siteArg,
+		`printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > ` + requirementsArg,
 	}
-	step = append(step,
-		"        run: |",
-		"          set -euo pipefail",
-		"          rm -rf "+rootArg,
-		"          mkdir -p "+siteArg,
-		`          printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > `+requirementsArg,
-	)
 	if len(install.ExcludeDependencies) > 0 {
-		step = append(step,
-			`          printf '%s' "$GH_AW_PYTHON_EXCLUDES" > `+excludesArg,
-			`          cd "$RUNNER_TEMP"`,
-			`          uv --no-config --no-cache --no-progress pip install --no-python-downloads --python "$(command -v python3)" \`,
-			"            --excludes "+excludesArg+" \\",
+		excludesArg := path.Join(rootArg, "excludes.txt")
+		script = append(script,
+			`printf '%s' "$GH_AW_PYTHON_EXCLUDES" > `+excludesArg,
+			`cd "$RUNNER_TEMP"`,
+			`uv --no-config --no-cache --no-progress pip install --no-python-downloads --python "$(command -v python3)" \`,
+			"  --excludes "+excludesArg+" \\",
 		)
 	} else {
-		step = append(step, "          python3 -I -m pip install --quiet --isolated --disable-pip-version-check --no-input --no-cache-dir \\")
+		script = append(script, "python3 -I -m pip install --quiet --isolated --disable-pip-version-check --no-input --no-cache-dir \\")
 	}
-	step = append(step,
-		"            --only-binary=:all: --require-hashes \\",
-		`            --target "$GH_AW_PYTHON_PACKAGES" --requirement `+requirementsArg,
-		`          python3 -I -c "$GH_AW_PYTHON_VERSION_CHECK"`,
+	script = append(script,
+		"  --only-binary=:all: --require-hashes \\",
+		`  --target "$GH_AW_PYTHON_PACKAGES" --requirement `+requirementsArg,
+		`python3 -I -c "$GH_AW_PYTHON_VERSION_CHECK"`,
 	)
-	steps := []GitHubActionStep{step}
+	step.Run = strings.Join(script, "\n") + "\n"
+	steps := installation{{typed: step}}
 	if install.VerifyCommand != "" {
 		verifyName := install.VerifyStepName
 		if verifyName == "" {
 			verifyName = "Verify " + e.definition.DisplayName + " installation"
 		}
-		steps = append(steps, GitHubActionStep{
-			"      - name: " + verifyName,
-			"        env:",
-			"          GH_AW_PYTHON_PACKAGES: " + site,
-			"        run: " + install.VerifyCommand,
-		})
+		steps = append(steps, verificationStep(verifyName, install.VerifyCommand, site))
 	}
 	return steps
 }

@@ -426,7 +426,7 @@ func TestCodexEngineStableReleaseInstallation(t *testing.T) {
 			assert.Contains(t, strings.Join(steps[1], "\n"), "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
 			assert.Contains(t, strings.Join(steps[1], "\n"), "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")
 
-			microVM := strings.Join(generateCodexMicroVMCLIInstallStep(NewMainEngineRun(data)), "\n")
+			microVM := renderedSharedStep(generateCodexMicroVMCLIInstallStep(NewMainEngineRun(data)).typed)
 			assert.Contains(t, microVM, `npm install --ignore-scripts --prefix "${RUNNER_TEMP}/gh-aw/engine-cli" @openai/codex@`+version)
 			assert.Contains(t, microVM, `ln -sf "../node_modules/.bin/codex" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/codex"`)
 			assert.Contains(t, microVM, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"")

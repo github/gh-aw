@@ -24,15 +24,9 @@ const safeOutputsTokenSlot = "safe-outputs-tokens"
 // 3. Each safe output step requires from the local filesystem
 func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, data *WorkflowData, mainJobName string) (*Job, []string, error) {
 	if data.SafeOutputs == nil {
-		if !isWorkQueueParticipant(data) {
-			consolidatedSafeOutputsJobLog.Print("No safe outputs configured, skipping consolidated job")
-			return nil, nil, nil
-		}
-		copied := *data
-		copied.SafeOutputs = &SafeOutputsConfig{}
-		data = &copied
+		consolidatedSafeOutputsJobLog.Print("No safe outputs configured, skipping consolidated job")
+		return nil, nil, nil
 	}
-
 	consolidatedSafeOutputsJobLog.Print("Building consolidated safe outputs job with file mode")
 
 	permissions, threatDetectionEnabled := safeOutputsJobPermissions(data)

@@ -24,7 +24,7 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 	step := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
 	assert.Contains(t, step, "GH_AW_LLM_PROVIDER: anthropic")
 	assert.NotContains(t, step, "--max-turns 10")
-	external := resolveExternalDetectorEngineConfig(data, "claude")
+	external := resolveExternalDetectorEngineConfig(data, "claude", "")
 	assert.Equal(t, config.Auth, external.Auth)
 	assert.True(t, external.Bare)
 	assert.Equal(t, "dontAsk", external.PermissionMode)
@@ -38,7 +38,7 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 
 func TestDetectionDoesNotEnableMainCopilotSDK(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot", CopilotSDK: true}}
-	config := resolveExternalDetectorEngineConfig(data, "copilot")
+	config := resolveExternalDetectorEngineConfig(data, "copilot", "")
 	assert.False(t, config.CopilotSDK)
 	assert.True(t, data.Engine.CopilotSDK)
 }

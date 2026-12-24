@@ -187,7 +187,7 @@ func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs
 
 func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
 	var selected []detectionCheckout
-	if needsDetectionCheckoutState(data) {
+	if needsDetectionCheckoutState(data.SafeOutputs) {
 		var err error
 		selected, err = c.testWorkspaceCheckouts(data)
 		if err != nil {
@@ -224,14 +224,14 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 	return c.builderInputs().buildActivationJob(c, data, preActivation, safety, lock)
 }
 
-func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, string, error) {
 	in := c.builderInputs()
 	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 	job, result, err := in.buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
 	if err != nil {
-		return nil, nil, err
+		return nil, "", err
 	}
-	return job, result.data, nil
+	return job, result.installedVersion, nil
 }
 
 func (c *compilation) collectPromptSections(data *WorkflowData) []PromptSection {
@@ -383,6 +383,24 @@ func testRenderedList(list jobsteps.List) []string {
 	}
 	return (&Job{steps: list}).stepFragments()
 }
+func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, data *WorkflowData, hasWorkflows bool, inputs map[string]string) error {
+	var mixed agentResult
+	var text strings.Builder
+	if err := (*tokenFields)(nil).generateMCPGatewaySetupWithPins(&mixed, &text, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
+		return err
+	}
+	out.WriteString(strings.Join(testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)}), ""))
+	return nil
+}
+
+func (c *compilation) generateEngineExecutionSteps(engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
+	var mixed agentResult
+	var text strings.Builder
+	emitEngineExecutionSteps(&mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(agent.data))
+	steps := testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)})
+	out.WriteString(strings.Join(steps, ""))
+}
+
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
 	var mixed agentResult
 	lines := c.installDetectorEngine(&mixed, engines, data, id)
@@ -514,4 +532,32 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 		data = &WorkflowData{}
 	}
 	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
+}
+
+func prepareWorkQueueConfiguration(data *WorkflowData) error {
+	_, err := bindWorkflow(NewCompiler().standaloneSteps(), data, "", queueDeclaration)
+	return err
+}
+
+func configureWorkQueueMemory(data *WorkflowData) error {
+	outputs, err := workQueueMemoryOutputs(data.EffectiveTools().WorkQueue, data.SafeOutputs)
+	if err == nil {
+		data.SafeOutputs = outputs
+	}
+	return err
+}
+
+func (c *compilation) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
+	if !c.settings.dryRun {
+		return data, nil
+	}
+	return bindWorkflow(c, data, "", policyBinding)
+}
+
+func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
+	result, err := c.prepareDryRunWorkflowData(data)
+	if err != nil {
+		panic(err)
+	}
+	return result
 }

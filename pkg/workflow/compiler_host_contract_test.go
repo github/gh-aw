@@ -227,7 +227,7 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 			before := snapshotWorkflowData(data)
 			for _, host := range []string{"string", "verification"} {
 				c := newHostContractCompiler(t, host, path, WithVersion("v4.5.6"))
-				working := workflowForCompile(data)
+				working := new(*data)
 				build := c.testBuild(t, working, c.inputsFor(path))
 				engines := build.engines
 				require.Equal(t, host == "verification", engines.engineCatalog.offline)

@@ -781,9 +781,9 @@ func TestEngineOutputCleanupWithMixedPaths(t *testing.T) {
 	yaml.WriteString("          if-no-files-found: ignore\n")
 
 	// Add cleanup step using the same function as the actual implementation
-	cleanupYaml, hasCleanup := generateCleanupStep(mockOutputFiles)
+	cleanup, hasCleanup := generateCleanupStep(mockOutputFiles)
 	if hasCleanup {
-		yaml.WriteString(cleanupYaml)
+		yaml.WriteString(renderedSharedStep(cleanup))
 	}
 
 	result := yaml.String()
@@ -824,54 +824,54 @@ func TestGenerateCleanupStep(t *testing.T) {
 
 	// Test case 1: Only /tmp/gh-aw/ files - should not generate cleanup step
 	tmpOnlyFiles := []string{"/tmp/gh-aw/logs/debug.log", "/tmp/gh-aw/.cache/data.json"}
-	cleanupYaml, hasCleanup := generateCleanupStep(tmpOnlyFiles)
+	cleanup, hasCleanup := generateCleanupStep(tmpOnlyFiles)
 
 	if hasCleanup {
 		t.Error("Expected no cleanup step for /tmp/gh-aw/ only files")
 	}
-	if cleanupYaml != "" {
+	if cleanup.Run != "" {
 		t.Error("Expected empty cleanup YAML for /tmp/gh-aw/ only files")
 	}
 
 	// Test case 2: Only workspace files - should generate cleanup step
 	workspaceOnlyFiles := []string{"output.txt", "build/artifacts.zip"}
-	cleanupYaml, hasCleanup = generateCleanupStep(workspaceOnlyFiles)
+	cleanup, hasCleanup = generateCleanupStep(workspaceOnlyFiles)
 
 	if !hasCleanup {
 		t.Error("Expected cleanup step for workspace files")
 	}
-	if !strings.Contains(cleanupYaml, "rm -fr output.txt") {
+	if !strings.Contains(cleanup.Run, "rm -fr output.txt") {
 		t.Error("Expected cleanup YAML to contain 'rm -fr output.txt'")
 	}
-	if !strings.Contains(cleanupYaml, "rm -fr build/artifacts.zip") {
+	if !strings.Contains(cleanup.Run, "rm -fr build/artifacts.zip") {
 		t.Error("Expected cleanup YAML to contain 'rm -fr build/artifacts.zip'")
 	}
 
 	// Test case 3: Mixed files - should generate cleanup step only for workspace files
 	mixedFiles := []string{"/tmp/gh-aw/debug.log", "workspace/output.txt", "/tmp/gh-aw/.cache/data.json"}
-	cleanupYaml, hasCleanup = generateCleanupStep(mixedFiles)
+	cleanup, hasCleanup = generateCleanupStep(mixedFiles)
 
 	if !hasCleanup {
 		t.Error("Expected cleanup step for mixed files containing workspace files")
 	}
-	if strings.Contains(cleanupYaml, "rm -fr /tmp/gh-aw/debug.log") {
+	if strings.Contains(cleanup.Run, "rm -fr /tmp/gh-aw/debug.log") {
 		t.Error("Cleanup YAML should NOT contain /tmp/gh-aw/ files")
 	}
-	if strings.Contains(cleanupYaml, "rm -fr /tmp/gh-aw/.cache/data.json") {
+	if strings.Contains(cleanup.Run, "rm -fr /tmp/gh-aw/.cache/data.json") {
 		t.Error("Cleanup YAML should NOT contain /tmp/gh-aw/ files")
 	}
-	if !strings.Contains(cleanupYaml, "rm -fr workspace/output.txt") {
+	if !strings.Contains(cleanup.Run, "rm -fr workspace/output.txt") {
 		t.Error("Expected cleanup YAML to contain workspace files")
 	}
 
 	// Test case 4: Empty input - should not generate cleanup step
 	emptyFiles := []string{}
-	cleanupYaml, hasCleanup = generateCleanupStep(emptyFiles)
+	cleanup, hasCleanup = generateCleanupStep(emptyFiles)
 
 	if hasCleanup {
 		t.Error("Expected no cleanup step for empty files list")
 	}
-	if cleanupYaml != "" {
+	if cleanup.Run != "" {
 		t.Error("Expected empty cleanup YAML for empty files list")
 	}
 

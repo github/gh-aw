@@ -174,11 +174,9 @@ func newWorkQueuePreparedAdapterJob(name string, threatDetectionEnabled bool, ac
 }
 
 func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, data *WorkflowData, name string, configuration []byte) preparedJobSteps {
-	preparationData := *data
-	preparationData.Observability = preparationData.Observability.DryRun()
-	setup := c.buildSafeOutputsSetupSteps(engines, &preparationData)
-	steps := setup.steps
-	slots := append(setup.preStepSlots(), generatedAt(len(setup.steps), safeOutputsMasks(&preparationData)...))
+	setup := c.workflowSetup(engines, data, jobSetup{jobName: "safe_outputs", traceFrom: constants.ActivationJobName,
+		enableArtifactClient: data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, suppressTelemetry: true})
+	steps, slots := setup.steps, setup.preStepSlots()
 	downloads := buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)
 	downloads = append(downloads, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),

@@ -1125,19 +1125,20 @@ func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
 		"custom": {Uses: authored},
 	}}}
-	rendered := cloneRenderSafeOutputs(data, false)
-	rendered.SafeOutputs.Actions["custom"].ResolvedRef = resolved + " # v1"
+	rendered := cloneRenderSafeOutputs(data.SafeOutputs, map[string]*SafeOutputActionConfig{
+		"custom": {Uses: authored, ResolvedRef: resolved + " # v1"},
+	}, false)
 	compiler := newJobBuilderCompiler(WithLint(true))
 	compiler.compileState.pins = &pinEvidence{}
 	compiler.compileState.pins.recordGeneratedActionRef(authored)
 	compiler.compileState.pins.recordGeneratedActionRef(resolved)
 
-	require.Equal(t, map[string]struct{}{authored: {}}, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
+	require.Equal(t, map[string]struct{}{authored: {}}, compiler.compilerGeneratedActionRefs(data, rendered))
 	require.Empty(t, data.SafeOutputs.Actions["custom"].ResolvedRef)
 	require.Equal(t, map[string]struct{}{resolved: {}}, compiler.compilerGeneratedActionRefs(data, nil))
 	require.Len(t, compiler.compilerGeneratedActionRefs(&WorkflowData{}, nil), 2)
 	compiler.settings.actionTag = "v1"
-	require.Empty(t, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
+	require.Empty(t, compiler.compilerGeneratedActionRefs(data, rendered))
 }
 
 func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {

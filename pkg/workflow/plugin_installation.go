@@ -14,7 +14,6 @@ import (
 
 var pluginInstallationLog = logger.New("workflow:plugin_installation")
 
-// Engine plugin installers still require the resolved workflow and pin services.
 // pluginDiagnosticsLogPath is the path where per-plugin filesystem diagnostics are appended
 // during plugin installation. It lives inside the Copilot engine's declared logs folder so it
 // is automatically picked up by the unified agent artifact upload and is readable by the
@@ -30,9 +29,7 @@ const pluginInstallationsPath = "/tmp/gh-aw/plugin-installations.jsonl"
 // Engines whose CLI exposes a plugin installation command additionally run
 // "<Command> <InstallArgs...> <plugin path>" for each plugin. Engines that discover
 // plugins from a well-known workspace folder instead set Directory, and each plugin
-// is staged into "<Directory>/<plugin name>". Engines whose installation flow does not
-// fit either shape (for example one that requires resolving the plugin's own manifest
-// name) instead set CustomInstall.
+// is staged into "<Directory>/<plugin name>".
 type pluginInstallSpec struct {
 	// Command is the engine CLI executable used for CLI-based installation.
 	Command string
@@ -42,9 +39,6 @@ type pluginInstallSpec struct {
 	// workspace-relative (for example ".kiro/powers") or home-relative
 	// (for example "~/.cursor/plugins/local").
 	Directory string
-	// CustomInstall, when set, replaces the Directory/Command handling above and is
-	// invoked once per checked-out plugin to produce any additional installation steps.
-	CustomInstall func(parsed parsedSkillRefSpec, checkoutPath, installPath string, index int) []GitHubActionStep
 	// Diagnostics, when true, adds a step after each installed plugin that inspects the
 	// checked-out plugin's filesystem contents and appends a summary to
 	// pluginDiagnosticsLogPath. This surfaces, at install time, whether the pinned ref
@@ -159,13 +153,13 @@ func pluginTokenExpression(ref plugins.Reference, index int) string {
 // minted token), regardless of which agentic engine is selected: the checkout of a
 // plugin's pinned commit is engine-agnostic and always happens before any
 // engine-specific installation command runs.
-func (c *compilation) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, workflowData *WorkflowData) []actions.Step {
-	if !isPluginsEnabled(workflowData) {
+func (refs jobActionRefs) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, config plugins.Config) []actions.Step {
+	if !config.Enabled() {
 		return nil
 	}
 
 	var steps []actions.Step
-	for i, ref := range workflowData.Plugins.References {
+	for i, ref := range config.References {
 		if ref.GitHubApp == nil {
 			continue
 		}
@@ -178,7 +172,7 @@ func (c *compilation) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, w
 			continue
 		}
 		repository := path.Join(owner, repoName)
-		lines := c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
+		lines := refs.buildGitHubAppTokenMintStepForJob(appTokens,
 			"agent",
 			ref.GitHubApp,
 			nil,
@@ -192,18 +186,13 @@ func (c *compilation) generatePluginAuthTokenSteps(appTokens *appTokenOrigins, w
 	return steps
 }
 
-func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInstallSpec, pins ...actionPinServices) []GitHubActionStep {
+func generatePluginInstallationSteps(workflowData *EngineRun, spec pluginInstallSpec, pins actionPinServices) installation {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
-	var activePins actionPinServices
-	if len(pins) > 0 {
-		activePins = pins[0]
-	}
-
-	refs := workflowData.Plugins.References
-	steps := make([]GitHubActionStep, 0, pluginInstallationStepCapacity(len(refs)))
-	checkoutAction := getCachedActionPinWithPins("actions/checkout", workflowData, activePins)
+	refs := workflowData.Plugins().References
+	steps := make(installation, 0, pluginInstallationStepCapacity(len(refs)))
+	checkoutAction := getCachedActionPinWithPins("actions/checkout", workflowData, pins)
 	for i, ref := range refs {
 		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
@@ -220,15 +209,7 @@ func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInst
 		checkoutPath := pluginCheckoutPath(i)
 		installPath := pluginCheckoutSubpath(parsed, i)
 
-		steps = append(steps, newPluginCheckoutStep(checkoutAction, parsed, repository, checkoutPath, pluginTokenExpression(ref, i)))
-
-		if spec.CustomInstall != nil {
-			steps = append(steps, spec.CustomInstall(parsed, checkoutPath, installPath, i)...)
-			if !spec.DeferRecording {
-				steps = append(steps, newPluginInstallationRecordStep(parsed, repository, installPath))
-			}
-			continue
-		}
+		steps = append(steps, installStep{typed: newPluginCheckoutStep(checkoutAction, parsed, repository, checkoutPath, pluginTokenExpression(ref, i))})
 
 		if spec.Directory != "" {
 			stageDirectory, ok := resolvePluginDirectory(spec.Directory)
@@ -244,24 +225,24 @@ func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInst
 				if (spec.Command == "" || len(spec.InstallArgs) == 0) && !spec.DeferRecording {
 					stageCommand += "\n" + pluginInstallationRecordCommand(parsed, repository, installPath)
 				}
-				stageStep := []string{"      - name: Stage agent plugin " + parsed.repoPath}
-				steps = append(steps, FormatStepWithCommandAndEnv(stageStep, stageCommand, nil))
+				steps = append(steps, installCommandStep("Stage agent plugin "+parsed.repoPath, stageCommand, nil))
 			}
 		}
 
-		steps = append(steps, newPluginInstallCommandSteps(spec, parsed, repository, installPath)...)
+		steps = append(steps, pluginCommandSteps(spec, parsed, repository, installPath)...)
 		if spec.Directory == "" && (spec.Command == "" || len(spec.InstallArgs) == 0) && !spec.DeferRecording {
-			steps = append(steps, newPluginInstallationRecordStep(parsed, repository, installPath))
+			command := pluginInstallationRecordCommand(parsed, repository, installPath)
+			steps = append(steps, installCommandStep("Record agent plugin installation "+parsed.repoPath, command, nil))
 		}
 	}
 
 	return steps
 }
 
-// newPluginInstallCommandSteps builds the engine install command step (when configured) followed
+// pluginCommandSteps builds the engine install command step (when configured) followed
 // by the optional diagnostics step for a single plugin.
-func newPluginInstallCommandSteps(spec pluginInstallSpec, parsed parsedSkillRefSpec, repository, installPath string) []GitHubActionStep {
-	var steps []GitHubActionStep
+func pluginCommandSteps(spec pluginInstallSpec, parsed parsedSkillRefSpec, repository, installPath string) installation {
+	var steps installation
 
 	if spec.Command != "" && len(spec.InstallArgs) > 0 {
 		installArgs := make([]string, 0, len(spec.InstallArgs)+2)
@@ -272,8 +253,7 @@ func newPluginInstallCommandSteps(spec pluginInstallSpec, parsed parsedSkillRefS
 		if !spec.DeferRecording {
 			installCommand += "\n" + pluginInstallationRecordCommand(parsed, repository, installPath)
 		}
-		installStep := []string{"      - name: Install agent plugin " + parsed.repoPath}
-		steps = append(steps, FormatStepWithCommandAndEnv(installStep, installCommand, nil))
+		steps = append(steps, installCommandStep("Install agent plugin "+parsed.repoPath, installCommand, nil))
 	}
 
 	if spec.Diagnostics {
@@ -281,14 +261,6 @@ func newPluginInstallCommandSteps(spec pluginInstallSpec, parsed parsedSkillRefS
 	}
 
 	return steps
-}
-
-func newPluginInstallationRecordStep(parsed parsedSkillRefSpec, repository, installPath string) GitHubActionStep {
-	return FormatStepWithCommandAndEnv(
-		[]string{"      - name: Record agent plugin installation " + parsed.repoPath},
-		pluginInstallationRecordCommand(parsed, repository, installPath),
-		nil,
-	)
 }
 
 func pluginInstallationRecordCommand(parsed parsedSkillRefSpec, repository, installPath string) string {
@@ -316,7 +288,7 @@ const pluginDiagnosticsMaxDepth = 6
 // "No such agent: <name>, available: ..." failure at engine startup. Recording what was
 // actually materialized on disk at install time gives the conclusion job's failure-issue
 // reporting something concrete to show alongside that runtime error.
-func newPluginDiagnosticsStep(parsed parsedSkillRefSpec, installPath string) GitHubActionStep {
+func newPluginDiagnosticsStep(parsed parsedSkillRefSpec, installPath string) installStep {
 	quotedInstallPath := fmt.Sprintf("%q", "./"+installPath)
 	pluginLabel := parsed.repoPath + "@" + parsed.ref
 	headerEcho := "echo " + shellEscapeArg("=== Agent plugin diagnostics: "+pluginLabel+" ===")
@@ -334,8 +306,7 @@ func newPluginDiagnosticsStep(parsed parsedSkillRefSpec, installPath string) Git
 		"  " + warningEcho,
 		"fi",
 	}, "\n")
-	diagnosticsStep := []string{"      - name: Diagnose agent plugin " + parsed.repoPath}
-	return FormatStepWithCommandAndEnv(diagnosticsStep, diagnosticsCommand, nil)
+	return installCommandStep("Diagnose agent plugin "+parsed.repoPath, diagnosticsCommand, nil)
 }
 
 func pluginInstallationStepCapacity(pluginCount int) int {
@@ -345,18 +316,15 @@ func pluginInstallationStepCapacity(pluginCount int) int {
 	return pluginCount
 }
 
-func newPluginCheckoutStep(checkoutAction string, parsed parsedSkillRefSpec, repository, checkoutPath, tokenExpr string) GitHubActionStep {
-	step := GitHubActionStep{
-		"      - name: Checkout agent plugin " + parsed.repoPath,
-		"        uses: " + checkoutAction,
-		"        with:",
-		"          repository: " + repository,
-		"          ref: " + parsed.ref,
-		"          path: " + checkoutPath,
-		"          persist-credentials: false",
-	}
+func newPluginCheckoutStep(checkoutAction string, parsed parsedSkillRefSpec, repository, checkoutPath, tokenExpr string) actions.ActionStep {
+	step := actions.ActionStep{Uses: checkoutAction}
+	step.Name = "Checkout agent plugin " + parsed.repoPath
+	step.SetWith("repository", actions.Literal(repository))
+	step.SetWith("ref", actions.Literal(parsed.ref))
+	step.SetWith("path", actions.Literal(checkoutPath))
+	step.SetWith("persist-credentials", actions.Boolean(false))
 	if tokenExpr != "" {
-		step = append(step, "          token: "+tokenExpr)
+		step.SetWith("token", actions.Literal(tokenExpr))
 	}
 	return step
 }

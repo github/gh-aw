@@ -22,7 +22,7 @@ func (c engineBinding) validateBundledDetectionEngine(data *WorkflowData) error 
 	if err != nil {
 		return fmt.Errorf("safe-outputs.threat-detection.engine %q: %w", id, err)
 	}
-	config := resolveExternalDetectorEngineConfig(data, id)
+	config := resolveExternalDetectorEngineConfig(data, id, "")
 	if builtinEnginePolicies[id].detection.rejectCommand && config.Command != "" {
 		return fmt.Errorf("bundled %s detection does not yet support engine.command; remove the custom detector command or explicitly select a supported detector without a custom command", id)
 	}

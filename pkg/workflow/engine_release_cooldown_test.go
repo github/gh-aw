@@ -493,7 +493,7 @@ func TestCopilotCooldownCompileTimeOnly(t *testing.T) {
 		days    string
 	}{{"v1.2.3", "0"}, {"1.2.3", "0"}, {"latest", "7"}, {"${{ inputs.version }}", "7"}} {
 		t.Run(test.version, func(t *testing.T) {
-			steps := stepsToString(generateCopilotInstallerSteps(test.version, "Install Copilot", false, "", "", "", testEngineChecksumsPin, 7))
+			steps := stepsToString(generateCopilotInstallerSteps(test.version, "Install Copilot", false, "", "", "", testEngineChecksumsPin, 7).actions())
 			assert.Contains(t, steps, "--cooldown-days "+test.days)
 			assert.Contains(t, steps, "--checksums-sha256 "+testEngineChecksumsPin)
 		})

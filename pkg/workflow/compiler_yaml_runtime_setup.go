@@ -72,7 +72,18 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 
 	// Mount experimental drive-memory stores before custom steps.
 	compilerYamlLog.Printf("Generating drive-memory steps for workflow")
-	driveAccess := generateDriveMemorySteps(yaml, data, c.getActionPin)
+	var driveAccess PermissionLevel
+	if drives := driveEntries(data.EffectiveTools().Memory.Drive); len(drives) > 0 {
+		driveAccess = PermissionRead
+		var github *GitHubToolConfig
+		if data.Tools != nil {
+			github = data.Tools.GitHub
+		}
+		result.addGenerated(yaml, driveMemorySteps(drives, driveSetup{
+			pin: c.getActionPin, integrity: cacheIntegrityLevel(github), detection: IsDetectionJobEnabled(data.SafeOutputs),
+			prefix: artifactPrefixExprForDownstreamJob(data),
+		}))
+	}
 
 	// Add repo-memory clone steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/repo-memory/<name>/ without an LLM turn.
@@ -109,7 +120,6 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	// This removes any runtime setup action steps (like actions/setup-go) from custom steps
 	// since we're adding them. It also preserves user-customized setup actions and
 	// filters those runtimes from requirements so we don't generate duplicates.
-	originalRequirements := len(runtimeRequirements)
 	customSteps, runtimeRequirements = deduplicateRuntimeSteps(customSteps, runtimeRequirements)
 
 	if err := c.validateCustomSetupUVCache(customSteps); err != nil {
@@ -137,7 +147,6 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	layout := customStepLayout{
 		data: data, runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
 		// Preserving a customized setup used to reserialize the installer even when no step was removed.
-		filteredRuntime: len(runtimeRequirements) != originalRequirements,
 	}
 	return layout, customSteps, customStepsContainCheckout, nil
 }
@@ -212,13 +221,7 @@ func (c *compilation) generateArcDindNodePathStep(yaml *strings.Builder, ifCondi
 func (c *compilation) emitRuntimeSetupSteps(result *agentResult, yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	nodePathStepEmitted := false
 	for _, step := range runtimeSetupSteps {
-		if step.typed != nil {
-			result.addGenerated(yaml, []actions.Step{step.typed})
-		}
-		for _, line := range step.lines {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
+		installation{step}.emit(result, yaml)
 		if ensureArcDindNodePath && !nodePathStepEmitted && step.kind == installNode {
 			c.generateArcDindNodePathStep(yaml, step.condition)
 			nodePathStepEmitted = true
@@ -398,11 +401,10 @@ func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
 }
 
 type customStepLayout struct {
-	data            *WorkflowData
-	runtimeSteps    installation
-	postLast        []actions.Step
-	arc, proxy      bool
-	filteredRuntime bool
+	data         *WorkflowData
+	runtimeSteps installation
+	postLast     []actions.Step
+	arc, proxy   bool
 }
 
 // Split at checkout boundaries before encoding, so a multiline script cannot
@@ -412,9 +414,14 @@ func (c *compilation) writeCustomSteps(result *agentResult, out *strings.Builder
 	for _, warning := range warnings {
 		c.settings.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
-	if layout.data != nil {
-		rewritten := layout.filteredRuntime || layout.proxy || len(warnings) > 0
-		steps = withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
+	if layout.data != nil && layout.data.SandboxedInstallSection == "steps" {
+		install := sandboxedRunAWFInstallStep(layout.data)
+		if layout.proxy {
+			for key, value := range proxyEnvVars() {
+				install.Env[key] = actions.Literal(value)
+			}
+		}
+		result.insert(out, "sandboxed-run-install", install)
 	}
 	if layout.proxy {
 		steps = injectProxyEnvIntoCustomSteps(steps)

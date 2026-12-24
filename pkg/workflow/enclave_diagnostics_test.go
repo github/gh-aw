@@ -96,7 +96,8 @@ func TestEnclaveDiagnosticsWrapperHelperReleaseBoundary(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 180)
 			data.Sandbox.Agent.Version = tc.version
 			data.Network.Firewall.Version = tc.version
-			step := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)), "\n")
+			steps := generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data))
+			step := awfInstallationText(steps)
 			assert.Equal(t, tc.helper, strings.Contains(step, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, step, "--rootless")
 			assert.NotContains(t, step, "GH_TOKEN")
@@ -144,9 +145,11 @@ func TestEnclaveDiagnosticsExtraction(t *testing.T) {
 func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 	data := publicDiagnosticsWorkflowData()
 	var yaml strings.Builder
-	require.NoError(t, generateEnclaveDiagnosticsPrepare(&yaml, data))
+	require.NoError(t, validateEnclaveDiagnostics(data))
+	yaml.WriteString(renderedSharedStep(generateEnclaveDiagnosticsPrepare()))
 	yaml.WriteString("      - name: Execution\n        id: agentic_execution\n        run: awf\n")
-	generateEnclaveDiagnosticsCollect(&yaml, data)
+	yaml.WriteString(renderedSharedStep(generateEnclaveDiagnosticsCollect()))
+	yaml.WriteString(renderedSharedStep(enclaveDiagnosticsUploadStep()))
 	content := yaml.String()
 	assert.Contains(t, content, `DIAGNOSTICS_STAGING="$staging_dir" NODE_OPTIONS= NODE_PATH= node`)
 	assert.Contains(t, content, `install_enclave_diagnostics.py`)
@@ -165,16 +168,13 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, rewritten, "retention-days: 1\n")
 		assert.NotContains(t, rewritten, "GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS")
-		spoofed := strings.Replace(enclaveDiagnosticsUploadStep(), "/upload/", "/raw/", 1)
+		spoofed := strings.Replace(renderedSharedStep(enclaveDiagnosticsUploadStep()), "/upload/", "/raw/", 1)
 		rewritten, err = applyArtifactRetention("jobs:\n  agent:\n    steps:\n"+spoofed, config)
 		require.NoError(t, err)
 		assert.NotContains(t, rewritten, "retention-days: 1\n")
 	}
-	yaml.Reset()
 	data.Sandbox.Agent.EnclaveDebugPublic = nil
-	require.NoError(t, generateEnclaveDiagnosticsPrepare(&yaml, data))
-	generateEnclaveDiagnosticsCollect(&yaml, data)
-	assert.Empty(t, yaml.String())
+	assert.False(t, enclaveDiagnosticsEnabled(data))
 }
 
 func TestEnclaveDiagnosticsBootstrapDoesNotPassNodeCodeToRoot(t *testing.T) {
@@ -185,7 +185,8 @@ func TestEnclaveDiagnosticsBootstrapDoesNotPassNodeCodeToRoot(t *testing.T) {
 
 	data := publicDiagnosticsWorkflowData()
 	var yaml strings.Builder
-	require.NoError(t, generateEnclaveDiagnosticsPrepare(&yaml, data))
+	require.NoError(t, validateEnclaveDiagnostics(data))
+	yaml.WriteString(renderedSharedStep(generateEnclaveDiagnosticsPrepare()))
 	step := yaml.String()
 	assert.Contains(t, step, `install_enclave_diagnostics.py" "$installer_path"`)
 	assert.Contains(t, step, `[[ "${installer_sha256%% *}" == "`+enclaveDiagnosticsInstallerSHA+`" ]]`)
@@ -271,7 +272,7 @@ func TestEnclaveDiagnosticsCompile(t *testing.T) {
 				require.Positive(t, prepare)
 				require.Less(t, prepare, execution)
 				require.Less(t, execution, collect)
-				assert.Contains(t, string(lock), enclaveDiagnosticsUploadStep())
+				assert.Contains(t, string(lock), renderedSharedStep(enclaveDiagnosticsUploadStep()))
 			} else {
 				assert.Contains(t, string(lock), `\"enclaveDebugPublic\":false`)
 				assert.NotContains(t, string(lock), "prepare_enclave_diagnostics")

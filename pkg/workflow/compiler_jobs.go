@@ -36,10 +36,11 @@ type storageRequirements struct {
 }
 
 func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowData) error {
-	authored, err := authoredDriveAccess(data)
+	agentSteps, err := data.AgentJobSteps()
 	if err != nil {
 		return err
 	}
+	authored := authoredDriveAccess(agentSteps, data.Triggers.ActivationHooks.Steps, data.Jobs, data.SafeOutputs, isWorkQueueParticipant(data))
 	for name, job := range jm.ordered {
 		if job.hasSecretMaskingSteps {
 			for _, step := range secretMaskingSteps(data) {
@@ -61,7 +62,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 			job.ensurePermissions().Set(PermissionActions, PermissionRead)
 		}
 		if needed != "" {
-			c.warnAuthoredDrivePermissions(job, needed)
+			warnAuthoredDrivePermissions(job, needed, c.settings.emitCountedWarning)
 		}
 	}
 	return nil
@@ -326,8 +327,7 @@ type jobInputs struct {
 }
 
 // buildJobs creates all jobs for the workflow and adds them to the job manager.
-// It returns the render settings in effect after building the agent.
-func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInputs) (*WorkflowData, error) {
+func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInputs) error {
 	compilerJobsLog.Printf("Building jobs for workflow: %s", in.markdownPath)
 
 	// Only share the current projection, after dry-run filtering, for this build.
@@ -337,29 +337,29 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 	order := NewStepOrderTracker()
 	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	data = agent.data
+	in.installedVersion = agent.installedVersion
 	if err := c.addWorkQueueScheduleJob(jobs, data); err != nil {
-		return nil, err
+		return err
 	}
 
 	outputs := outputJobInputs{routes: in.routes, jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
-		return nil, err
+		return err
 	}
 	if err := c.assembleOptionalJobs(outputs, data, activation.hasActivation); err != nil {
-		return nil, err
+		return err
 	}
 
 	// Completion needs the full graph: augment dependencies before closing
 	// conclusion, then add the failure reporter that observes all prior jobs.
 	if err := c.finalizeBuiltJobs(jobs, data, in.routes); err != nil {
-		return nil, err
+		return err
 	}
 
 	compilerJobsLog.Print("Successfully built all jobs for workflow")
-	return data, nil
+	return nil
 }
 
 func (c *compilation) assembleOptionalJobs(in outputJobInputs, data *WorkflowData, hasActivation bool) error {
@@ -385,21 +385,6 @@ func (c *compilation) assembleOptionalJobs(in outputJobInputs, data *WorkflowDat
 
 	if err := c.addPushRoutingHistoryJob(in.jobs, data); err != nil {
 		return fmt.Errorf("push_routing_history job could not be built: %w", err)
-	}
-	return nil
-}
-
-func (c *compilation) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPath string) error {
-	// Resolve custom safe-output actions early so that tool schemas (derived from action.yml)
-	// are available when buildInitialJobs → generateMCPSetup → generateToolsMetaJSON →
-	// generateDynamicTools runs. Without this early resolution the dynamic_tools entry for
-	// each action tool would have an empty schema because Inputs/ActionDescription are nil.
-	actions, err := c.resolveAllActions(data, markdownPath)
-	if err != nil {
-		return err
-	}
-	if actions != nil {
-		bindWorkflow(data, workflowBindings{actions: actions})
 	}
 	return nil
 }
@@ -547,9 +532,6 @@ func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *J
 	if err := c.addGatewayAdmissionJob(jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
-	if err := c.resolveSafeOutputActionSchemas(data, in.markdownPath); err != nil {
-		return nil, activationResult{}, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
-	}
 	activation, err := c.buildPreActivationAndActivationJobs(in, data, jobs)
 	if err != nil {
 		return nil, activationResult{}, err
@@ -619,10 +601,31 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return "", nil
 	}
-	job, err := c.buildPushLedgerChangesJob(data, threatDetectionEnabled)
+	mem := data.EffectiveTools().Memory
+	config, err := encodeLedgerConfigBase64(mem.Ledger)
 	if err != nil {
-		return "", fmt.Errorf("push_ledger_changes job could not be built: %w", err)
+		return "", fmt.Errorf("push_ledger_changes job could not be built: failed to encode ledger persistence configuration: %w", err)
 	}
+	mint, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
+	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: pushLedgerChangesJobName})
+	var env scriptEnv
+	if mem.Ledger.HasCommentStorage() {
+		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
+		setup.steps = append(setup.steps, lines...)
+		env = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryLedgerAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryLedgerAppTokenStepID))
+		var staged *TemplatableBool
+		if data.SafeOutputs != nil {
+			staged = data.SafeOutputs.Staged
+		}
+		env.optional("GH_AW_SAFE_OUTPUTS_STAGED", resolveSafeOutputsStagedValue(c.settings.trialMode, staged))
+	}
+	permissions, concurrency := ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data))
+	job := buildPushLedgerChangesJob(ledgerJobInputs{
+		mint: mint, tokens: tokens, setup: setup,
+		permissions: permissions, concurrency: concurrency, runsOn: c.formatFrameworkJobRunsOn(data),
+		detection: IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled,
+		steps:     ledgerPersistenceSteps(c.references().generated, config, env),
+	})
 	if err := jobs.AddJob(job); err != nil {
 		return "", fmt.Errorf("push_ledger_changes job could not be added: %w", err)
 	}
@@ -687,10 +690,8 @@ func (c *compilation) buildUpdateDriveMemoryJobWrapper(jobs *JobManager, data *W
 	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
 		return "", nil
 	}
-	job, err := c.buildUpdateDriveMemoryJob(data, threatDetectionEnabled)
-	if err != nil {
-		return "", fmt.Errorf("failed to build update_drive_memory job: %w", err)
-	}
+	setup := c.prepareStateSetup(data, updateDriveMemoryJobName)
+	job := buildUpdateDriveMemoryJob(c.references().generated, setup.setupResult, data.EffectiveTools().Memory.Drive.Drives, artifactPrefixExprForAgentDownstreamJob(data))
 	if job == nil {
 		return "", nil
 	}

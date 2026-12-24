@@ -155,7 +155,10 @@ func TestSamplesSkipUnusedDetectorReleasePin(t *testing.T) {
 	require.ErrorContains(t, live.standaloneSteps().validateToolConfiguration(live.engineBinding, data, "pin.md", &Permissions{}), "safe-outputs.threat-detection.engine.version")
 
 	samples := NewFileCompiler(CompilerOptions{UseSamples: true})
-	require.NoError(t, samples.standaloneSteps().validateToolConfiguration(samples.engineBinding, data, "pin.md", &Permissions{}))
+	build := samples.standaloneSteps()
+	effective, err := bindWorkflow(build, data, "pin.md", policyBinding)
+	require.NoError(t, err)
+	require.NoError(t, build.validateToolConfiguration(samples.engineBinding, effective, "pin.md", &Permissions{}))
 	require.NotNil(t, data.SafeOutputs.ThreatDetection)
 }
 
@@ -169,7 +172,7 @@ func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 	}
 	detection := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
 	evals := strings.Join(evalsDecisionSteps(compiler, data), "")
-	awfDetection := strings.Join(compiler.buildInstallAWFForExternalDetectorStep(data), "")
+	awfDetection := stepsToString(compiler.buildInstallAWFForExternalDetectorStep(data).actions())
 	for name, content := range map[string]string{"main": main.String(), "detection": detection} {
 		assert.Contains(t, content, "--checksums-sha256 "+testEngineChecksumsPin, name)
 		assert.NotContains(t, content, "--prefer-toolcache", name)
@@ -189,7 +192,7 @@ func TestDetectionReleaseChecksumPinOverrides(t *testing.T) {
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{
 		ID: "copilot", Version: "1.0.100", ChecksumsSHA256: testAWFChecksumsPin,
 	}
-	config := resolveExternalDetectorEngineConfig(data, "copilot")
+	config := resolveExternalDetectorEngineConfig(data, "copilot", "")
 	assert.Equal(t, "1.0.100", config.Version)
 	assert.Equal(t, testAWFChecksumsPin, config.ChecksumsSHA256)
 	for _, steps := range [][]string{
