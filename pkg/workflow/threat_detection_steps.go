@@ -16,23 +16,40 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
+type detectionCustomSteps struct {
+	pre, post jobsteps.List
+}
+
+func (custom detectionCustomSteps) fill(list *jobsteps.List) error {
+	if custom.pre.Len() > 0 {
+		if err := list.Fill("detection", "pre-detection", custom.pre); err != nil {
+			return err
+		}
+	}
+	if custom.post.Len() > 0 {
+		return list.Fill("detection", "post-detection", custom.post)
+	}
+	return nil
+}
+
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
-func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) ([]string, detectionCustomSteps) { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
-		return nil
+		return nil, detectionCustomSteps{}
 	}
 
 	config := data.SafeOutputs.ThreatDetection
+	custom := detectionCustomSteps{pre: buildCustomThreatDetectionSteps(config.Steps), post: buildCustomThreatDetectionSteps(config.PostSteps)}
 	var steps []string
 	add := func(items ...actions.Step) {
 		*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), items...))
 	}
 	engineEnabled := !config.EngineDisabled
 	engineID := engines.getThreatDetectionEngineID(data)
-	evidence := actions.RunStep{Run: strings.Join(componentExecutionEvidenceShellLines("detection", "not_started", detectionExecutionEvidencePath), "\n") + "\n"}
-	evidence.Name = "Initialize detection execution evidence"
-	add(buildResetDetectionResultsStep(isArcDindTopology(data), hasSetup), evidence, buildClearInheritedCopilotSessionStateStep(), buildCleanFirewallDirsStep())
+	add(buildResetDetectionResultsStep(isArcDindTopology(data), hasSetup),
+		executionEvidenceStep("detection", detectionExecutionEvidencePath),
+		buildClearInheritedCopilotSessionStateStep(), buildCleanFirewallDirsStep())
 
 	// Step 2: Pull AWF container images - the detection engine runs inside AWF (firewall),
 	// so pre-pulling the containers speeds up execution and avoids on-demand pulls.
@@ -59,8 +76,8 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	}
 
 	// Step 5: Custom pre-steps if configured (run before engine execution)
-	if len(data.SafeOutputs.ThreatDetection.Steps) > 0 {
-		add(buildCustomThreatDetectionSteps(config.Steps)...)
+	if custom.pre.Len() > 0 {
+		*slots = append(*slots, jobsteps.Slot{Name: "pre-detection", Before: len(precedingSteps) + len(steps)})
 	}
 
 	if engineEnabled {
@@ -104,8 +121,8 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	if copyLogs := buildCopyDetectionFirewallLogsStep(agentrun.NewDetection(data, logData)); copyLogs != nil {
 		add(copyLogs)
 	}
-	if len(data.SafeOutputs.ThreatDetection.PostSteps) > 0 {
-		add(buildCustomThreatDetectionSteps(config.PostSteps)...)
+	if custom.post.Len() > 0 {
+		*slots = append(*slots, jobsteps.Slot{Name: "post-detection", Before: len(precedingSteps) + len(steps)})
 	}
 
 	scriptRef := c.getCachedActionPin("actions/github-script")
@@ -128,15 +145,17 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	// Scan only the detector job, including setup and the remaining installation scripts.
 	var typed jobsteps.List
 	for _, slot := range *slots {
-		typed.Reserve(generatedAt(typed.Len(), slot.Steps...))
+		typed.Append(generatedSteps(slot.Steps))
 	}
+	typed.Append(custom.pre)
+	typed.Append(custom.post)
 	typed.Append(generatedSteps(publication))
 	typed.Append(jobsteps.Generated(accounting, nil))
 	secrets := typed.Secrets(data.Env.YAML, strings.Join(precedingSteps, ""), strings.Join(steps, "")).Static
 	// Accounting reads logs and creates new artifacts. Redact both before use.
 	add(buildDetectionSecretRedactionStep(scriptRef, secrets, "redact_detection_logs"), accounting, buildDetectionSecretRedactionStep(scriptRef, secrets, "redact_detection_artifacts"))
 	add(publication...)
-	return steps
+	return steps, custom
 }
 
 const detectionSkippedCondition = "always() && steps.detection_guard.outputs.run_detection == 'false'"
@@ -413,8 +432,8 @@ func buildResultsParsingScriptRequire() string {
 // explicit if: condition is already set, ensuring default custom steps only run when detection
 // should proceed and its inputs were prepared. Explicit if: conditions are kept,
 // but every custom step requires verified credential cleanup.
-func buildCustomThreatDetectionSteps(steps []any) []actions.Step {
-	var result []actions.Step
+func buildCustomThreatDetectionSteps(steps []any) jobsteps.List {
+	var result jobsteps.List
 	for _, step := range steps {
 		if stepMap, ok := step.(map[string]any); ok {
 			// Combine conditions as data before YAML serialization. This covers
@@ -426,10 +445,10 @@ func buildCustomThreatDetectionSteps(steps []any) []actions.Step {
 				condition := conditions.StripExpressionWrapper(fmt.Sprint(original))
 				injected["if"] = detectionCredentialsCondition + " && (" + condition + ")"
 			}
-			result = append(result, actions.AuthoredStep(injected))
+			result.Append(jobsteps.Authored(injected))
 		}
 	}
-	threatLog.Printf("Built %d custom threat detection step(s)", len(result))
+	threatLog.Printf("Built %d custom threat detection step(s)", result.Len())
 	return result
 }
 

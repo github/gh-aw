@@ -16,22 +16,24 @@ type List struct {
 }
 
 type step struct {
-	legacy   *legacyStep
-	fields   map[string]any
-	typed    actions.Step
-	render   Renderer
-	checkout bool
-	tokens   map[string]TokenField
-	internal bool
+	legacy         *legacyStep
+	fields         map[string]any
+	typed          actions.Step
+	render         Renderer
+	checkout       bool
+	tokens         map[string]TokenField
+	internal       bool
+	blankLineAfter bool
 }
 
 type Slot struct {
-	Name     string
-	Before   int
-	Offset   int // Within a legacy fragment, at a complete step boundary.
-	Steps    []actions.Step
-	internal bool
-	err      error
+	Name           string
+	Before         int
+	Offset         int // Within a legacy fragment, at a complete step boundary.
+	Steps          []actions.Step
+	StartsFragment bool // This slot replaces the original first step of a legacy fragment.
+	internal       bool
+	err            error
 }
 
 func (job *List) Len() int   { return len(job.steps) }
@@ -59,10 +61,6 @@ func (job *List) Reserve(slots ...Slot) {
 		}
 		var steps List
 		for _, input := range slot.Steps {
-			if authored, ok := input.(actions.RawStep); ok {
-				steps.Append(List{steps: []step{{typed: authored, fields: authored.Fields}}})
-				continue
-			}
 			steps.Append(Generated(input, nil))
 		}
 		if steps.err != nil {
@@ -113,6 +111,9 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 			text, err = s.render(s.typed, s.fields)
 			if err != nil {
 				return err
+			}
+			if s.blankLineAfter {
+				text += "\n"
 			}
 		}
 		if origins != nil {

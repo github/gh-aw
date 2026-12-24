@@ -122,7 +122,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	slots = append(slots, generatedAt(len(steps), checkoutSteps...))
 
 	// Add all threat detection steps
-	detectionStepsContent := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
+	detectionStepsContent, custom := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs
@@ -293,7 +293,10 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}
 
-	threatLog.Printf("Built detection job with %d steps, depends on: %v", len(steps), needs)
+	if err := custom.fill(&job.steps); err != nil {
+		return nil, err
+	}
+	threatLog.Printf("Built detection job with %d steps, depends on: %v", job.steps.Len(), needs)
 	return job, nil
 }
 

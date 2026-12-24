@@ -115,10 +115,9 @@ func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
 	require.Equal(t, "   Continuation text\n145. Step 145: do the thing\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0001"])
 	require.Equal(t, "\tTabbed # not a comment\r\n\"quoted\" 'text' \\ backslash\n\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0004"])
 
-	var output strings.Builder
-	require.NoError(t, writeCredentialFreePromptSteps(&output, generated.String(), nil, sourceContent))
+	require.NoError(t, validatePromptContentRoundTrip([]byte(generated.String()), 1, sourceContent))
 	var actual []WorkflowStep
-	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &actual))
+	require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &actual))
 	promptValues := 0
 	for _, step := range actual {
 		for key, value := range step.Env {
@@ -149,7 +148,7 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 		{"changed content", "- env:\n    GH_AW_PROMPT_CONTENT_0000: \"continuation\\nnext\\n\"\n", "preserved exactly"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validatePromptContentRoundTrip([]byte(tt.encoded), expected, intendedContent)
+			err := validatePromptContentRoundTrip([]byte(tt.encoded), len(expected), intendedContent)
 			if tt.message == "" {
 				require.NoError(t, err)
 			} else {
@@ -160,7 +159,7 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 
 	t.Run("first parse differs from source", func(t *testing.T) {
 		generated := "- name: Create prompt\n  env:\n    GH_AW_PROMPT_CONTENT_0000: continuation\n"
-		err := writeCredentialFreePromptSteps(&strings.Builder{}, generated, nil, intendedContent)
+		err := validatePromptContentRoundTrip([]byte(generated), 1, intendedContent)
 		require.ErrorContains(t, err, "preserved exactly")
 	})
 }
@@ -333,4 +332,21 @@ func TestCompilerRejectsSecretBackedLocalAuthorBinding(t *testing.T) {
 	require.NoError(t, os.WriteFile(filename, []byte(source), 0600))
 	compiler := NewFileCompiler(CompilerOptions{Quiet: true})
 	require.ErrorContains(t, compiler.CompileWorkflow(filename), "prompt creation has no secrets")
+}
+
+func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string) error {
+	var steps []WorkflowStep
+	comments := yaml.CommentMap{}
+	if err := yaml.UnmarshalWithOptions([]byte(content), &steps, yaml.CommentToMap(comments)); err != nil {
+		return err
+	}
+	if pins := comments["$[0].uses"]; len(pins) > 0 {
+		steps[0].Uses += " # " + strings.TrimSpace(pins[0].Texts[0])
+	}
+	prepared, err := credentialFreePromptSteps(steps, envNames, func(s string) string { return s })
+	if err != nil {
+		return err
+	}
+	output.WriteString(renderedSharedSteps(prepared))
+	return validatePromptContentRoundTrip([]byte(output.String()), len(steps), intendedPromptContent)
 }

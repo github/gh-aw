@@ -348,7 +348,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 				"run":  "echo hello",
 			},
 		}
-		result := detectionTestSteps(buildCustomThreatDetectionSteps(steps)...)
+		result := testRenderedList(buildCustomThreatDetectionSteps(steps))
 		stepsStr := strings.Join(result, "")
 		if !strings.Contains(stepsStr, "if: "+detectionPreparedCondition+"\n") {
 			t.Errorf("Expected detection guard and preparation condition to be injected, got:\n%s", stepsStr)
@@ -364,7 +364,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 				"run":  "echo hello",
 			},
 		}
-		result := detectionTestSteps(buildCustomThreatDetectionSteps(steps)...)
+		result := testRenderedList(buildCustomThreatDetectionSteps(steps))
 		stepsStr := strings.Join(result, "")
 		if strings.Contains(stepsStr, detectionStepCondition) {
 			t.Error("Expected detection guard condition NOT to be injected when user provides if:")

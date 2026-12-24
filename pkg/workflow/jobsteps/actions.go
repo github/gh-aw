@@ -53,6 +53,22 @@ func (job *List) HasTypedSteps() bool {
 		slices.ContainsFunc(job.slots, func(s Slot) bool { return len(s.Steps) != 0 })
 }
 
+// Authored keeps author and external engine mappings intact, including parallel steps.
+func Authored(fields map[string]any) List {
+	return List{steps: []step{{typed: actions.AuthoredStep(fields), fields: fields}}}
+}
+
+func AuthoredSection(mappings []map[string]any) List {
+	var section List
+	for _, fields := range mappings {
+		section.Append(Authored(fields))
+	}
+	if section.Len() > 0 {
+		section.steps[section.Len()-1].blankLineAfter = true
+	}
+	return section.AsFragment()
+}
+
 type GeneratedOptions struct {
 	Checkout bool
 	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
@@ -119,9 +135,6 @@ func (job *List) Lower(name string, trailing []actions.Step, resolved *actions.W
 func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, render Renderer) error {
 	var lowered List
 	for _, input := range slot.Steps {
-		if _, raw := input.(actions.RawStep); raw {
-			return fmt.Errorf("job %q cannot use an authored mapping as a generated step", name)
-		}
 		s := step{typed: input}
 		if err := s.lower(name, resolved, render); err != nil {
 			return err
@@ -132,6 +145,9 @@ func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, r
 }
 
 func (s *step) lower(name string, resolved *actions.Workflow, render Renderer) error {
+	if _, raw := s.typed.(actions.RawStep); raw && s.fields == nil {
+		return fmt.Errorf("job %q cannot use an authored mapping as a generated step", name)
+	}
 	fields, err := actions.LowerStep(s.typed, actions.JobID(name), resolved)
 	if err != nil {
 		return err
