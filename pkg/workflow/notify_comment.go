@@ -297,7 +297,7 @@ func (c *compilation) buildConclusionUsageSteps(data *WorkflowData, mainJobName 
 	}
 	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
 	usageEnv = append(usageEnv, buildUsageRuntimeInvocationEnv(mainJobName))
-	if systemPromptMode(workflowFeatures(data)) != "" {
+	if systemPromptMode(data.Features()) != "" {
 		usageEnv.add("GH_AW_RESOLVED_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)

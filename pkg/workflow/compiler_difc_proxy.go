@@ -136,7 +136,7 @@ func hasPreAgentStepsWithGHToken(customSteps stepList) bool {
 // endorser-min-integrity) are also included in the proxy policy.
 //
 // Returns an empty string if no guard policy fields are found.
-func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) string {
+func getDIFCProxyPolicyJSON(githubTool map[string]any, features map[string]any, gatewayConfig *sandbox.MCPConfig) string {
 	policy := make(map[string]any)
 
 	repos, hasRepos := githubGuardRepositoryScope(githubTool)
@@ -158,7 +158,7 @@ func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatew
 	}
 
 	// Inject reaction fields when the feature flag is enabled and MCPG supports it.
-	injectIntegrityReactionFields(policy, githubTool, workflowFeatures(data), gatewayConfig)
+	injectIntegrityReactionFields(policy, githubTool, features, gatewayConfig)
 
 	guardPolicy := map[string]any{
 		"allow-only": policy,
@@ -195,7 +195,7 @@ func startProxyStep(pins actionPinServices, data engineInput, kind string, appTo
 	if kind == "CLI" {
 		policy = buildCLIProxyPolicyJSON
 	}
-	value := policy(github, run, gateway)
+	value := policy(github, run.Features(), gateway)
 	if value == "" {
 		return actions.RunStep{}
 	}
@@ -313,7 +313,7 @@ func stopProxyStep(kind string) actions.RunStep {
 func isCliProxyNeeded(input engineInput) bool {
 	data := engineSettings(input)
 	if data == nil {
-		return isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, nil)
+		return false
 	}
 	cliProxyEnabled := isGitHubCLIModeEnabled(data.EffectiveTools())
 	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data.Features())
@@ -352,8 +352,8 @@ const defaultMinIntegrityStepOutputTemplate = "${{ steps.determine-automatic-loc
 
 // buildCLIProxyPolicyJSON applies runtime defaults for any guard-policy fields omitted
 // in workflow frontmatter while preserving explicitly configured fields.
-func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) string {
-	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, gatewayConfig)
+func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, features map[string]any, gatewayConfig *sandbox.MCPConfig) string {
+	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, features, gatewayConfig)
 	if policyJSON == "" {
 		return defaultCliProxyPolicyJSONTemplate
 	}

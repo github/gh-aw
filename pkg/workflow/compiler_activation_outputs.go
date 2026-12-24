@@ -155,7 +155,7 @@ const activationContentSlot = "activation-content"
 func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs jobActionRefs, useSamples bool) {
 	base := ctx.inputs.engineConfigBaseDir(resolveActivationEngineID(data))
 	inventory := hasSkillInventory(data, useSamples)
-	lazy := systemPromptMode(workflowFeatures(data)) != "" && lazySystemPromptSupported(data, useSamples)
+	lazy := systemPromptMode(data.Features()) != "" && lazySystemPromptSupported(data, useSamples)
 	if inventory {
 		ctx.addGenerated(activationSkillInventoryStep(refs.Pin("actions/github-script"), path.Join(base, "skills"), data.Skills.References, lazy))
 	}
@@ -199,7 +199,7 @@ func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs 
 	if ambient {
 		paths = append(paths, "/tmp/gh-aw/ambient-folders")
 	}
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), workflowFeatures(data)) {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.Features()) {
 		paths = append(paths, "/tmp/gh-aw/"+path.Join(base, "agents"))
 	}
 	if inventory {
@@ -218,8 +218,8 @@ func (ctx *activationJobBuildContext) addArtifactSteps(data *WorkflowData, refs 
 
 func hasSkillInventory(data *WorkflowData, useSamples ...bool) bool {
 	return data != nil && (data.Skills.Enabled() ||
-		isFeatureEnabled(constants.FeatureFlag("inline-agents"), workflowFeatures(data)) ||
-		(systemPromptMode(workflowFeatures(data)) != "" && lazySystemPromptSupported(data, useSamples...)))
+		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.Features()) ||
+		(systemPromptMode(data.Features()) != "" && lazySystemPromptSupported(data, useSamples...)))
 }
 
 func activationSkillInventoryStep(pin, dir string, refs []skills.Reference, lazy bool) actions.ActionStep {

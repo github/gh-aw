@@ -426,7 +426,7 @@ func TestCreateTokenGatewayKeepsExplicitCredentials(t *testing.T) {
 		out.WriteString("      - id: create-token\n        uses: actions/create-github-app-token@v3\n      - name: Gateway\n")
 		job := &Job{Name: "agent"}
 		var fields tokenFields
-		fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&out, env, nil, nil, nil, "", data)
+		fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&out, env, nil, nil, nil, "", workflowEngineSettings(data))
 		job.steps.Append(jobsteps.LegacyText([]string{out.String()}, &jobsteps.Legacy{Tokens: fields}))
 		jobs := NewJobManager()
 		require.NoError(t, jobs.AddJob(job))

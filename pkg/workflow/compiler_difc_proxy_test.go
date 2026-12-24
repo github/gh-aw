@@ -357,7 +357,7 @@ func TestGitHubGuardPolicyRepositoryScopes(t *testing.T) {
 			require.NoError(t, err)
 			for name, policyJSON := range map[string]string{
 				"gateway":    string(gatewayJSON),
-				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Sandbox: SandboxConfig{}}, nil),
+				"CLI proxy":  buildCLIProxyPolicyJSON(config, nil, nil),
 				"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 			} {
 				t.Run(name, func(t *testing.T) {
@@ -384,7 +384,7 @@ func TestGitHubGuardPolicyLegacyReposFailsClosed(t *testing.T) {
 		require.NoError(t, err)
 		for name, policyJSON := range map[string]string{
 			"gateway":    string(gatewayJSON),
-			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Sandbox: SandboxConfig{}}, nil),
+			"CLI proxy":  buildCLIProxyPolicyJSON(config, nil, nil),
 			"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -1167,9 +1167,9 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 	assert.Contains(t, stepYAML, "id: github-mcp-app-token")
 	assert.True(t, app.IgnoreIfMissing, "proxy-specific failure behavior must not mutate parsed configuration")
 
-	assert.False(t, isGitHubCLIModeEnabled(&WorkflowData{
+	assert.False(t, isGitHubCLIModeEnabled((&WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}},
-	}), "the removed features.cli-proxy flag must not enable GitHub CLI mode")
+	}).Tools), "the removed features.cli-proxy flag must not enable GitHub CLI mode")
 
 	data.Network.Firewall.Enabled = false
 	disabledSteps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)

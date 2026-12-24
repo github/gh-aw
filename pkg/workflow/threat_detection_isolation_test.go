@@ -1421,7 +1421,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 				t.Fatal("detection and evals runs must not attach sidecars to the isolated topology")
 			}
 
-			_, domain, _, _, _ := resolveMCPGatewayValues(workflowEngineSettings(tt.data), &sandbox.MCPConfig{})
+			_, domain, _, _, _ := resolveMCPGatewayValues(tt.data, &sandbox.MCPConfig{})
 			if domain != "host.docker.internal" {
 				t.Errorf("MCP gateway domain = %q, want %q", domain, "host.docker.internal")
 			}

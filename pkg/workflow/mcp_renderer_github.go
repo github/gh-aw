@@ -37,7 +37,7 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 	// not in gateway mode. The MCP gateway cannot identify reaction authors because
 	// the GitHub MCP server protocol does not expose that information. Warn if the
 	// user configured reactions with the gateway path.
-	if isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, workflowFeatures(workflowData)) {
+	if isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, workflowData.Features()) {
 		if hasReactionFieldsInToolConfig(githubTool) {
 			r.options.actionPins.emitDiagnostic(console.FormatWarningMessage(
 				"integrity-reactions: endorsement/disapproval reactions are ignored in MCP gateway mode because " +

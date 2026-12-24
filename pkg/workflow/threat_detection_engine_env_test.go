@@ -436,7 +436,7 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			if !strings.Contains(installStep, expectedVersion) {
 				t.Errorf("expected Node version %q in Claude installation step:\n%s", tt.version, installStep)
 			}
-			step := strings.Join(generateNodeJsSetupStepForWorkflowWithPins(tt.data, actionPinServices{}), "\n")
+			step := strings.Join(generateNodeJsSetupStepForWorkflowWithPins(workflowEngineSettings(tt.data), actionPinServices{}), "\n")
 			if !strings.Contains(step, tt.expectedUses) {
 				t.Errorf("expected %q in step:\n%s", tt.expectedUses, step)
 			}
@@ -526,7 +526,7 @@ func TestRewriteNodeSetupStepSafelySerializesNodeVersion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			step := generateNodeJsSetupStep(&WorkflowData{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: tt.version}}}})
+			step := generateNodeJsSetupStep(workflowEngineSettings(&WorkflowData{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: tt.version}}}}))
 			var workflow struct {
 				Steps []struct {
 					Name string         `yaml:"name"`

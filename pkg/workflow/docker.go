@@ -158,7 +158,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 				if mcpGateway.Version != "" {
 					image += ":" + mcpGateway.Version
 				} else {
-					image += ":" + effectiveMCPGatewayVersion(workflowData.Sandbox().MCP, workflowData.Enclaves().DynamicPolicyEnabled())
+					image += ":" + runMCPGatewayVersion(workflowData)
 				}
 				if !setutil.Contains(imageSet, image) {
 					images = append(images, image)

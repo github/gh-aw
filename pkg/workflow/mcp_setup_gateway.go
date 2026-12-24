@@ -551,7 +551,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	if gatewayConfig.Version != "" {
 		containerImage += ":" + gatewayConfig.Version
 	} else {
-		containerImage += ":" + effectiveMCPGatewayVersion(run.Sandbox().MCP, run.Enclaves().DynamicPolicyEnabled())
+		containerImage += ":" + runMCPGatewayVersion(run)
 	}
 	containerImage = resolveContainerImageWithPins(containerImage, run, opts.actionPins)
 	if opts.bind != nil {

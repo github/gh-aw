@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -60,36 +61,34 @@ func nodeSetupStep(ref, version string) actions.ActionStep {
 	return step
 }
 
-// resolveNodeSetupActionOverride returns the runtimes.node.action-repo and
-// runtimes.node.action-version overrides configured for the workflow, if any.
-func resolveNodeSetupActionOverride(data *EngineRun) (string, string) {
+func nodeRuntime(data *EngineRun) runtimes.Entry {
 	if data == nil {
-		return "", ""
+		return runtimes.Entry{}
 	}
-	node := data.Runtimes().Merged["node"]
-	return node.ActionRepo, node.ActionVersion
+	return data.Runtimes().Merged["node"]
 }
 
 func resolveNodeSetupVersion(data *EngineRun) string {
-	if data == nil {
-		return ""
-	}
-	return data.Runtimes().Merged["node"].Version
+	return nodeRuntime(data).Version
 }
 
 // resolveNodeSetupActionRef returns the `uses:` reference for the Setup Node.js
 // step when a runtimes.node.action-repo / action-version override is configured,
 // mirroring generateSetupStep, including workflow-aware default action pins.
 func resolveNodeSetupActionRefWithPins(data *EngineRun, pins actionPinServices) string {
-	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
+	return nodeSetupActionRef(nodeRuntime(data), pins.runPinContext(data), pins)
+}
+
+func nodeSetupActionRef(node runtimes.Entry, ctx *actionpins.PinContext, pins actionPinServices) string {
+	actionRepo, actionVersion := node.ActionRepo, node.ActionVersion
 	if actionRepo == "" && actionVersion == "" {
-		return pins.cachedActionPin("actions/setup-node", pins.runPinContext(data))
+		return pins.cachedActionPin("actions/setup-node", ctx)
 	}
 	runtime := cloneRuntimeWithActionOverrides(findRuntimeByID("node"), actionRepo, actionVersion)
 	if runtime == nil {
 		return ""
 	}
-	return resolveRuntimeSetupActionRefWithPins(runtime, pins.runPinContext(data), pins)
+	return resolveRuntimeSetupActionRefWithPins(runtime, ctx, pins)
 }
 
 // generateNodeJsSetupStepForWorkflowWithPins creates the Setup Node.js step for jobs that

@@ -605,11 +605,7 @@ imports.go mergeSafeOutputConfig
 imports.go resolver.MergeMCPServers
 imports.go resolver.MergeSafeOutputs
 imports.go resolver.MergeTools
-job_timeouts.go builtinJobTimeoutOverride
-job_timeouts.go builtinJobTimeoutOverrideMinutes
 job_timeouts.go resolveAgentJobTimeoutValue
-job_timeouts.go resolveDetectionJobTimeoutValue
-job_timeouts.go safeOutputsJobTimeoutMinutes
 known_needs_expressions.go generateKnownNeedsExpressions
 known_needs_expressions.go getCustomJobsBeforeActivation
 lock_validation.go Compiler.ValidateActionSHAsForBatch
@@ -732,7 +728,6 @@ network_firewall_validation.go engineBinding.validateHostedWebPolicy
 network_firewall_validation.go validateHostedWebCapabilities
 nodejs.go BuildNpmEngineInstallStepsWithAWF
 nodejs.go BuildStandardNpmEngineInstallSteps
-nodejs.go resolveRuntimeCooldown
 notify_comment.go addAgentFailureChecksPermission
 notify_comment.go compilation.assembleConclusionJob
 notify_comment.go compilation.buildConclusionContent
@@ -893,7 +888,6 @@ steps_output_in_prompt_validation.go validateStepsOutputsNotInPrompt
 strict_mode_env_validation.go Compiler.validateEnvSecrets
 strict_mode_env_validation.go resolver.validateEarlyEnvSecrets
 strict_mode_env_validation.go resolver.validateEnvSecretsWithModels
-system_prompt_features.go compilation.emitSystemPromptFeatures
 system_prompt_features.go compilation.systemPromptFeatures
 system_prompt_features.go lazySystemPromptSupported
 system_prompt_features.go piLazySystemPromptIncompatibility
@@ -947,7 +941,6 @@ token_broker.go usesTokenBrokerTasks
 tools.go resolver.injectWorkflowDispatchForIssue
 tools_validation_github.go emitGitHubLockdownGuardPolicyWarning
 tools_validation_github.go emitMinIntegrityNoneBashWarning
-tools_validation_github_integrity_reactions.go validateIntegrityReactions
 trigger_parser.go resolver.parseOnSection
 unified_prompt_step.go compilation.collectBoundPromptSections
 universal_llm_consumer_engine.go UniversalLLMConsumerEngine.GetUniversalSecretValidationStep
