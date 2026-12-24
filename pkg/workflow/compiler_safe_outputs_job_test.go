@@ -1893,9 +1893,12 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 			assert.Contains(t, stepsContent, "persist-credentials: true")
 
 			var agentSteps strings.Builder
-			compiler.generateAppTokenAndDefaultCheckoutSteps(new(agentResult), new(appTokenOrigins), &agentSteps, data, NewCheckoutManager(nil), true, nil)
-			assert.Contains(t, agentSteps.String(), "persist-credentials: false")
-			assert.NotContains(t, agentSteps.String(), "steps.safe-outputs-app-token.outputs.token")
+			result := new(agentResult)
+			_, _, err = compiler.generateInitialAndCheckoutSteps(result, new(appTokenOrigins), &agentSteps, data, nil)
+			require.NoError(t, err)
+			assembled := assembledAgentSteps(t, agentSteps.String(), result)
+			assert.Contains(t, assembled, "persist-credentials: false")
+			assert.NotContains(t, assembled, "steps.safe-outputs-app-token.outputs.token")
 		})
 	}
 }
