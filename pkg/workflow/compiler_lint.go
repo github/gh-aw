@@ -221,7 +221,7 @@ func (c *compilation) compilerGeneratedActionRefs(data *WorkflowData, rendered *
 	for _, step := range data.Triggers.ActivationHooks.Steps {
 		removeAuthoredActionRef(generated, step)
 	}
-	for _, step := range secretMaskingSteps(data) {
+	for _, step := range data.SecretMasking.Steps {
 		removeAuthoredActionRef(generated, step)
 	}
 	if data.SafeOutputs != nil {

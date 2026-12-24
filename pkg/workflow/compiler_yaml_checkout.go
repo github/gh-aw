@@ -47,7 +47,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 	}
 
 	// Determine if we need to add a checkout step
-	needsCheckout := c.shouldAddCheckoutStep(data)
+	needsCheckout := shouldAddCheckoutStep(data)
 	compilerYamlLog.Printf("Checkout step needed: %t", needsCheckout)
 
 	// Build a CheckoutManager with any user-configured checkouts

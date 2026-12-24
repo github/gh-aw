@@ -222,11 +222,11 @@ func dailyAICMaxCreditsEnvValue(maxCredits int64) string {
 	return compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10))
 }
 
-func buildDailyAICActivationJobEnv(data *WorkflowData) map[string]string {
-	if !hasMaxDailyAICGuardrail(data) || !hasMaxDailyAICFrontmatterConfig(data) {
+func buildDailyAICActivationJobEnv(credits dailyaicredits.Resolved) map[string]string {
+	if !credits.GuardrailEnabled() || !credits.HasLimit() {
 		return nil
 	}
-	value := strings.TrimSpace(data.DailyAICredits.Limit)
+	value := strings.TrimSpace(credits.Limit)
 	if value == "" {
 		compilerActivationJobLog.Print("Daily AIC guardrail configured but max-daily-ai-credits value is empty; omitting activation job env")
 		return nil
@@ -242,8 +242,8 @@ func buildDailyAICActivationJobEnv(data *WorkflowData) map[string]string {
 // skips the agent; later API steps must not turn it back into a failed
 // activation. Warning mode is fail-open and keeps the condition unchanged.
 // Returns nil when the condition is unchanged and empty.
-func dailyAICQuotaStepCondition(data *WorkflowData, condition conditions.ConditionNode) conditions.ConditionNode {
-	if !hasMaxDailyAICGuardrail(data) || data.DailyAICredits.ContinueOnError {
+func dailyAICQuotaStepCondition(credits dailyaicredits.Resolved, condition conditions.ConditionNode) conditions.ConditionNode {
+	if !credits.GuardrailEnabled() || credits.ContinueOnError {
 		return condition
 	}
 	guard := &conditions.ExpressionNode{Expression: "steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'"}

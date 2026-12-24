@@ -9,10 +9,7 @@ import (
 
 // annotateGeneratedJobs gives unnamed jobs their ID as a display name and explains
 // job-scoped permissions after all compiler and author augmentations have run.
-func (jm *JobManager) annotateGeneratedJobs(data *WorkflowData) {
-	if data == nil {
-		return
-	}
+func (jm *JobManager) annotateGeneratedJobs(trigger TriggerSummary) {
 	for id, job := range jm.ordered {
 		if job.DisplayName == "" {
 			job.DisplayName = id
@@ -23,7 +20,7 @@ func (jm *JobManager) annotateGeneratedJobs(data *WorkflowData) {
 		if job.PermissionsComment == "" {
 			job.PermissionsComment = fmt.Sprintf("# Permissions for the %s job (workflow permissions default to none).", id)
 		}
-		if id == string(constants.PreActivationJobName) && data.Triggers.ActivationHooks.Permissions != nil {
+		if id == string(constants.PreActivationJobName) && trigger.ActivationHooks.Permissions != nil {
 			job.PermissionsComment = strings.Join([]string{job.PermissionsComment, "# Includes permissions declared in on.permissions."}, "\n")
 		}
 	}

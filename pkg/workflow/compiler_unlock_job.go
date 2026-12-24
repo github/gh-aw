@@ -31,7 +31,7 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "unlock", traceFrom: constants.ActivationJobName})
 	var cleanup actions.Step
 	if c.settings.GetActionMode().IsScript() {
-		cleanup = c.generateScriptModeCleanupStep(data)
+		cleanup = generateScriptModeCleanupStep(data)
 	}
 	return buildUnlockJob(c.references().generated, unlockJobInputs{
 		setup: setup, cleanup: cleanup, runsOn: c.formatFrameworkJobRunsOn(data), detection: threatDetectionEnabled,

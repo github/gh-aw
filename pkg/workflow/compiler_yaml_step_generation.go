@@ -174,7 +174,7 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 	source := c.setupSource(data)
 	setup := setupStep{
 		ref: source.ref, destination: SetupActionDestination, env: engines.setupJobEnv(data, c.settings.split),
-		jobName: request.jobName, telemetry: resolvedObservability(data),
+		jobName: request.jobName, telemetry: data.Observability,
 		enableArtifactClient: request.enableArtifactClient, artifactClientCondition: request.artifactClientCondition,
 	}
 	if request.suppressTelemetry {
@@ -332,7 +332,7 @@ fi
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
 // Only call this in script mode (c.settings.GetActionMode().IsScript()).
-func (c *compilation) generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
+func generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
 	step := actions.RunStep{Run: "bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"\n"}
 	step.Name = "Clean Scripts"
 	step.If = actions.Context("always()")

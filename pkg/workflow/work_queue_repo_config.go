@@ -65,17 +65,17 @@ func (c *compilerServices) workQueueDefaults(queue workqueueslice.Resolved, gitR
 	return settings, bound, nil
 }
 
-func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound, error) {
+func (op *operation) finishWorkQueuePolicy(engines engineBinding, data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound, error) {
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
-	workers, err := discoverWorkQueueWorkers(&c.settings.workflowReads, markdownPath, isWorkQueueWorker(data), c.settings.getSharedImportCache())
+	workers, err := discoverWorkQueueWorkers(&op.workflowReads, markdownPath, isWorkQueueWorker(data), op.getSharedImportCache())
 	if err != nil {
 		return bound, err
 	}
 	workQueueRepoConfigLog.Printf("Configuring work queue policy: path=%s, workers=%d", markdownPath, len(workers))
 	if workQueueRuntimeRole(data) == "dispatcher" {
-		bound.ApprovalReads, err = c.workQueueApprovalReads(markdownPath, workers)
+		bound.ApprovalReads, err = op.workQueueApprovalReads(engines, markdownPath, workers)
 		if err != nil {
 			return bound, err
 		}
@@ -110,10 +110,10 @@ func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, work
 }
 
 // Dispatchers read approval Issues only for workers with an issue continuation route.
-func (c *compilation) workQueueApprovalReads(markdownPath string, workers []string) (bool, error) {
+func (op *operation) workQueueApprovalReads(engines engineBinding, markdownPath string, workers []string) (bool, error) {
 	for _, worker := range workers {
 		path := filepath.Join(filepath.Dir(markdownPath), worker+".md")
-		route, err := c.workQueueWorkerContinuationRoute(path)
+		route, err := op.workQueueWorkerContinuationRoute(engines, path)
 		if err != nil {
 			return false, fmt.Errorf("work-queue: resolve request-continuation route of worker %s: %w", worker, err)
 		}

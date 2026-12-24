@@ -10,12 +10,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestActivationGitHubToken tests that on.github-token is extracted and used in the activation job
@@ -303,8 +304,12 @@ func TestActivationGitHubApp(t *testing.T) {
 }
 
 func TestActivationJobNeedsAppToken(t *testing.T) {
-	newCtx := func(app *GitHubAppConfig) *activationJobBuildContext {
-		return &activationJobBuildContext{data: &WorkflowData{
+	type fixture struct {
+		*activationJobBuildContext
+		data *WorkflowData
+	}
+	newCtx := func(app *GitHubAppConfig) fixture {
+		return fixture{&activationJobBuildContext{}, &WorkflowData{
 			Triggers:       TriggerSummary{ActivationCredentials: activationcredentials.Config{GitHubApp: app}},
 			DailyAICredits: dailyaicredits.Resolved{Disabled: true},
 		}}
@@ -313,14 +318,14 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		ctx    *activationJobBuildContext
-		config func(*activationJobBuildContext)
+		ctx    fixture
+		config func(fixture)
 		want   bool
 	}{
 		{
 			name: "no app configured",
 			ctx:  newCtx(nil),
-			config: func(ctx *activationJobBuildContext) {
+			config: func(ctx fixture) {
 				ctx.hasReaction = true
 			},
 			want: false,
@@ -328,7 +333,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 		{
 			name: "reaction triggers app token",
 			ctx:  newCtx(app),
-			config: func(ctx *activationJobBuildContext) {
+			config: func(ctx fixture) {
 				ctx.hasReaction = true
 			},
 			want: true,
@@ -336,7 +341,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 		{
 			name: "status comment triggers app token",
 			ctx:  newCtx(app),
-			config: func(ctx *activationJobBuildContext) {
+			config: func(ctx fixture) {
 				ctx.hasStatusComment = true
 			},
 			want: true,
@@ -344,7 +349,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 		{
 			name: "remove label triggers app token",
 			ctx:  newCtx(app),
-			config: func(ctx *activationJobBuildContext) {
+			config: func(ctx fixture) {
 				ctx.shouldRemoveLabel = true
 			},
 			want: true,
@@ -352,7 +357,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 		{
 			name: "access requirement triggers app token",
 			ctx:  newCtx(app),
-			config: func(ctx *activationJobBuildContext) {
+			config: func(ctx fixture) {
 				ctx.needsAppTokenForAccess = true
 			},
 			want: true,
@@ -360,14 +365,14 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 		{
 			name: "no triggers with app",
 			ctx:  newCtx(app),
-			config: func(_ *activationJobBuildContext) {
+			config: func(_ fixture) {
 			},
 			want: false,
 		},
 		{
 			name: "daily guardrail triggers app token",
 			ctx:  newCtx(app),
-			config: func(ctx *activationJobBuildContext) {
+			config: func(ctx fixture) {
 				ctx.data.DailyAICredits.Disabled = false
 			},
 			want: true,
@@ -377,7 +382,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.config(tt.ctx)
-			assert.Equal(t, tt.want, activationJobNeedsAppToken(tt.ctx))
+			assert.Equal(t, tt.want, activationJobNeedsAppToken(tt.ctx.data, tt.ctx.activationJobBuildContext))
 		})
 	}
 }

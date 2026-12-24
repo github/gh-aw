@@ -6,9 +6,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/goccy/go-yaml"
 )
 
 // CollectImportedMarkdownSteps returns the raw steps for source-level codemods.
@@ -36,7 +37,7 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, data *WorkflowDa
 	if !ok {
 		return nil, fmt.Errorf("%s YAML is not recognized, expected a valid list of GitHub Actions steps", name)
 	}
-	expanded, err := ctx.sandboxedSteps.expandSandboxedRunSteps(steps, name, data, c.actionCache)
+	expanded, pending, err := ctx.sandboxedSteps.prepareSandboxedSteps(steps, name, data, c.actionCache)
 	if err != nil {
 		return nil, err
 	}
@@ -51,6 +52,9 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, data *WorkflowDa
 	result := make(stepList, len(typed))
 	for i, step := range typed {
 		result[i] = agentStepFields(step)
+		if sandbox, ok := pending[i]; ok {
+			result[i]["sandbox"] = sandbox
+		}
 	}
 	if name == "post-steps" {
 		rawSteps := make([]any, len(result))
@@ -178,7 +182,7 @@ type resolvedAgentSteps struct {
 }
 
 func (c *resolver) resolveAgentSteps(ctx *workflowBuildContext, data *WorkflowData) (*resolvedAgentSteps, error) {
-	jobs, err := c.mergeJobsFromImports(c.extractJobsFromFrontmatter(ctx.frontmatter.Frontmatter), ctx.engineSetup.importsResult)
+	jobs, err := c.mergeJobsFromImports(extractJobsFromFrontmatter(ctx.frontmatter.Frontmatter), ctx.engineSetup.importsResult)
 	if err != nil {
 		return nil, err
 	}

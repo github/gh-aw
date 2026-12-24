@@ -7,6 +7,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 func (c *resolver) warnCopilotIntegrationModelAvailability(data *WorkflowData, markdownPath string) {
@@ -159,7 +161,7 @@ func (c *resolver) warnClaudeCopilotSettingsOverride(data *WorkflowData, markdow
 		return
 	}
 	if ResolveEngineID(data) == string(constants.ClaudeEngine) {
-		c.warnClaudeCopilotSettingsArgs("engine.args", data, markdownPath)
+		warnClaudeCopilotSettingsArgs(&c.report, "engine.args", workflowEngineSettings(data), markdownPath)
 	}
 }
 
@@ -175,16 +177,17 @@ func (c *compilation) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowD
 	if td == nil || td.ID != string(constants.ClaudeEngine) {
 		return
 	}
-	detectionData := &WorkflowData{Engine: td, Model: resolveThreatDetectionModel(data, td.ID, NewClaudeEngine())}
-	c.settings.warnClaudeCopilotSettingsArgs("safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
+	detectionData := agentrun.ProviderSettings(agentrun.Host{}, td, nil, resolveThreatDetectionModel(data, td.ID, NewClaudeEngine()), nil)
+	warnClaudeCopilotSettingsArgs(&c.settings.report, "safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
 }
 
-func (c *operation) warnClaudeCopilotSettingsArgs(field string, data *WorkflowData, markdownPath string) {
-	if data.Engine == nil || !claudeArgsHaveSettings(data.Engine.Args) || !claudeUsesCopilotInference(data) {
+func warnClaudeCopilotSettingsArgs(report *diagnostics.Reporter, field string, data *EngineRun, markdownPath string) {
+	config := data.EngineConfig()
+	if config == nil || !claudeArgsHaveSettings(config.Args) || !claudeUsesCopilotInference(data) {
 		return
 	}
 	message := field + " passes --settings, so the Copilot model-id map (modelOverrides) for Claude Code was not added. " +
 		"Add a modelOverrides entry that maps each Anthropic model id to its Copilot id (for example \"claude-haiku-4-5\": \"claude-haiku-4.5\") to your --settings value"
-	c.report.Warning(console.FormatWarningMessage(
+	report.Warning(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 }

@@ -256,7 +256,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 		data.Container != nil || data.Services != nil || enclavesEnabled(data) {
 		return errHost
 	}
-	if len(data.AgentStepSections()) > 0 || hasSecretMaskingSteps(data) {
+	if len(data.AgentStepSections()) > 0 || len(data.SecretMasking.Steps) > 0 {
 		return errors.New("connector Azure OIDC readers cannot grant job credentials to authored runner steps")
 	}
 	if engine != nil && len(engine.Env) != 0 {

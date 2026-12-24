@@ -318,7 +318,7 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 
 	// observability.otlp.workload-identity does not require a user-declared permission:
 	// ensureOTLPOIDCJobPermissions grants id-token: write to every job that mints the token.
-	if !requiresIDTokenWrite && requiresOTLPUserIDTokenPermission(workflowData) {
+	if !requiresIDTokenWrite && requiresOTLPUserIDTokenPermission(workflowData.Observability) {
 		requiresIDTokenWrite = true
 		errorPrefix = "observability.otlp.github-app"
 	}

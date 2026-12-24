@@ -26,7 +26,7 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 		return nil, fmt.Errorf("cannot serialize custom graders: %w", err)
 	}
 	source := c.setupSource(data)
-	return agentrun.NewGraderJob(data.DisplayName, source.tag, source.ref, artifactPrefixExprForDownstreamJob(data), payload), nil
+	return agentrun.NewGraderJob(data.DisplayName, source.tag, source.ref, artifactPrefixExprForDownstreamJob(data.Triggers.YAML), payload), nil
 }
 
 func (c *compilation) prepareGraderSetup(input *GraderJobInput) setupResult {

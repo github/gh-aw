@@ -72,7 +72,7 @@ func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID()}}
 	c := newJobBuilderCompiler()
 	var output strings.Builder
-	c.generateEngineExecutionSteps(c.engines, &output, &preparedAgent{data: data, engine: engine}, "/tmp/test.log")
+	c.generateEngineExecutionSteps(data, c.engines, &output, &preparedAgent{engine: engine}, "/tmp/test.log")
 	setup, launch, ok := strings.Cut(output.String(), "      - name: Execute TestHarness CLI")
 	require.True(t, ok)
 	require.Contains(t, setup, "// id: agentic_execution")

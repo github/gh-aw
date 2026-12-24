@@ -197,21 +197,31 @@ type DetectionOptions struct {
 
 // NewDetection requires the resolved workflow supplying the inherited grants.
 func NewDetection(data *model.Workflow, opts DetectionOptions) *EngineRun {
+	r := DetectionSettings(data, snapshot(opts))
+	r.tokenBroker = snapshot(r.tokenBroker)
+	r.features = snapshot(r.features)
+	r.modelPolicy.Costs = snapshot(r.modelPolicy.Costs)
+	r.modelPolicy.DefaultPricing = snapshot(r.modelPolicy.DefaultPricing)
+	return r
+}
+
+// DetectionSettings borrows policy inputs for synchronous checks, like MainSettings.
+func DetectionSettings(data *model.Workflow, opts DetectionOptions) *EngineRun {
 	r := &EngineRun{
-		phase: "detection", host: snapshot(opts.Host),
-		engineConfig: snapshot(opts.EngineConfig), model: opts.Model,
+		phase: "detection", host: opts.Host,
+		engineConfig: opts.EngineConfig, model: opts.Model,
 		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
 		timeoutMinutes:       opts.TimeoutMinutes, admissionOutputs: data.Triggers.RunGating.Admission,
-		sandbox: sandbox.Config{Agent: opts.Agent}.Clone(),
+		sandbox: sandbox.Config{Agent: opts.Agent},
 		network: network.Config{}.WithFirewall(opts.Firewall),
-		budgets: opts.Budgets, excludedEnv: snapshot(opts.ExcludedEnv),
-		tokenBroker: snapshot(data.TokenBroker), runner: data.Runner,
-		features:                       snapshot(data.WorkflowPolicy.Features),
+		budgets: opts.Budgets, excludedEnv: opts.ExcludedEnv,
+		tokenBroker: data.TokenBroker, runner: data.Runner,
+		features:                       data.WorkflowPolicy.Features,
 		codexDetectorAWFSandbox:        opts.CodexDetectorAWFSandbox,
 		hostPublishesDetectorCandidate: opts.HostPublishesDetectorCandidate,
 	}
-	r.modelPolicy.Costs = snapshot(data.ModelPolicy.Costs)
-	r.modelPolicy.Aliases = snapshot(opts.Aliases)
+	r.modelPolicy.Costs = data.ModelPolicy.Costs
+	r.modelPolicy.Aliases = opts.Aliases
 	if opts.BashCommand != "" {
 		r.tools = &model.ToolsConfig{Bash: &model.BashToolConfig{AllowedCommands: []string{opts.BashCommand}}}
 		if opts.Edit {
@@ -224,7 +234,7 @@ func NewDetection(data *model.Workflow, opts DetectionOptions) *EngineRun {
 		// Bundled execution keeps the pinned sandbox version, not legacy firewall flags.
 		r.network = network.Config{ExplicitlyDefined: true, Blocked: slices.Clone(data.Network.Blocked)}
 		r.promptPath = constants.ThreatDetectionInputDir
-		r.modelPolicy.DefaultPricing = snapshot(data.ModelPolicy.DefaultPricing)
+		r.modelPolicy.DefaultPricing = data.ModelPolicy.DefaultPricing
 	}
 	return r
 }

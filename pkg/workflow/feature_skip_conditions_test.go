@@ -10,13 +10,14 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestPreActivationSkipValuesAndOrder(t *testing.T) {
@@ -147,7 +148,7 @@ func TestResolveSkipConditions(t *testing.T) {
 				}
 				assert.Equal(t, []string{"write"}, data.Triggers.SkipConditions.Roles)
 				assert.Equal(t, []string{"renovate[bot]"}, data.Triggers.SkipConditions.Bots)
-				assert.True(t, skipConditionsRequirePreActivationJob(data))
+				assert.True(t, skipConditionsRequirePreActivationJob(data.Triggers.SkipConditions))
 			})
 		}
 	})
@@ -176,7 +177,7 @@ func TestResolveSkipConditions(t *testing.T) {
 				},
 			},
 		}
-		assert.False(t, skipConditionsRequirePreActivationJob(data))
+		assert.False(t, skipConditionsRequirePreActivationJob(data.Triggers.SkipConditions))
 
 		tmpDir := testutil.TempDir(t, "skip-check-failing-parity")
 		workflowFile := filepath.Join(tmpDir, "workflow.md")
@@ -193,11 +194,11 @@ func TestResolveSkipConditions(t *testing.T) {
 
 	t.Run("zero-value WorkflowData has no configured skip conditions", func(t *testing.T) {
 		data := &WorkflowData{}
-		assert.False(t, skipConditionsRequirePreActivationJob(data))
+		assert.False(t, skipConditionsRequirePreActivationJob(data.Triggers.SkipConditions))
 		assert.False(t, hasSkipConditionsSearchGate(data.Triggers.SkipConditions))
-		assert.False(t, hasSkipAuthorAssociations(data))
-		assert.Nil(t, applySkipConditionsPreActivationPermissions(data, nil))
-		assert.Equal(t, "base", applySkipConditionsIfGuard(data, "base"))
+		assert.False(t, hasSkipAuthorAssociations(data.Triggers.SkipConditions))
+		assert.Nil(t, applySkipConditionsPreActivationPermissions(data.Triggers.SkipConditions, nil))
+		assert.Equal(t, "base", applySkipConditionsIfGuard(data.Triggers.SkipConditions, "base"))
 	})
 
 	t.Run("imported search gate preserves role-check parity on safe-only triggers", func(t *testing.T) {

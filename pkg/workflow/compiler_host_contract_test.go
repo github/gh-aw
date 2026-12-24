@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -26,7 +28,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-	"github.com/stretchr/testify/require"
 )
 
 const hostContractEngine = `---
@@ -382,10 +383,10 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
 
 	next, order := NewJobManager(), NewStepOrderTracker()
-	installed, result, err := build.buildInitialJobs(in, data, next, order)
+	_, result, err := build.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
-	require.Equal(t, "local-alias", installed.data.Engine.ID)
+	require.Equal(t, "local-alias", data.Engine.ID)
 	require.Equal(t, firstOrder.steps, order.steps)
 	require.NoError(t, order.ValidateStepOrdering())
 	require.Same(t, existing, first.GetAllJobs()["agent"])
@@ -605,7 +606,7 @@ Run the task.
 	require.Equal(t, 4, data.SandboxedAgentStepCount)
 	require.Equal(t, "pre-steps", data.SandboxedInstallSection)
 	for i, section := range []stepList{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
-		require.Equal(t, fmt.Sprintf("%06d", i+1), section[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
+		require.Equal(t, i+1, section[0]["sandbox"].(pendingSandbox).index)
 	}
 
 	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
@@ -623,7 +624,7 @@ Run the task.
 	require.NoError(t, err)
 	require.Equal(t, 1, retry.SandboxedAgentStepCount)
 	require.Equal(t, "post-steps", retry.SandboxedInstallSection)
-	require.Equal(t, "000001", retry.PostSteps[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
+	require.Equal(t, 1, retry.PostSteps[0]["sandbox"].(pendingSandbox).index)
 
 	// Fail after building jobs, then compile an already parsed workflow.
 	// Use a different release so the batch's once-per-release warning still fires for valid.md.

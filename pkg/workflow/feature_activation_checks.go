@@ -8,7 +8,7 @@ import (
 
 var activationChecksLog = logger.New("workflow:activation_checks")
 
-func (c *resolver) resolveActivationChecks(
+func resolveActivationChecks(warn func(string),
 	frontmatter map[string]any,
 	strict bool,
 ) (activationchecks.Config, error) {
@@ -28,13 +28,13 @@ func (c *resolver) resolveActivationChecks(
 	}
 	if warning != "" {
 		activationChecksLog.Print("check-for-updates: false detected in non-strict mode")
-		c.report.Warning(console.FormatWarningMessage(warning))
+		warn(console.FormatWarningMessage(warning))
 	}
 	return resolved, nil
 }
 
-func (c *compilation) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {
-	if _, _, err := activationchecks.Resolve(data.Triggers.ActivationChecks, c.settings.workflowStrict(data.WorkflowPolicy)); err != nil {
+func validateActivationChecksForCompile(strict bool, checks activationchecks.Config, markdownPath string) error {
+	if _, _, err := activationchecks.Resolve(checks, strict); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	return nil

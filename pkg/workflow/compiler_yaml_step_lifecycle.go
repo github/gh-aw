@@ -142,8 +142,8 @@ type awInfoSettings struct {
 	strict, dryRun       bool
 }
 
-func (ctx *activationJobBuildContext) awInfoStep(in awInfoSettings) actions.ActionStep { //nolint:largefunc // Run-info environment order is part of the lock file.
-	data, engine := ctx.data, ctx.engine
+func (ctx *activationJobBuildContext) awInfoStep(data *WorkflowData, in awInfoSettings) actions.ActionStep { //nolint:largefunc // Run-info environment order is part of the lock file.
+	engine := ctx.engine
 	engineID := engine.GetID()
 	if data.Engine != nil && data.Engine.ID != "" {
 		engineID = data.Engine.ID

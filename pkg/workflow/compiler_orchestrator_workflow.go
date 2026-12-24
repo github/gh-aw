@@ -556,10 +556,10 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext, sourc
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := validateOTLPWorkloadIdentity(source); err != nil {
+	if err := validateOTLPWorkloadIdentity(source.Observability); err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := validateOTLPMetricsURLs(source); err != nil {
+	if err := validateOTLPMetricsURLs(source.Observability); err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	env, network := resolveOTLPConfig(source)

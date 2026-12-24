@@ -7,9 +7,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/goccy/go-yaml"
 )
 
 var workflowCallLog = logger.New("workflow:compiler_workflow_call")
@@ -39,8 +40,8 @@ func generateArtifactPrefixStep() actions.RunStep {
 // artifactPrefixExprForActivationJob returns the GitHub Actions expression for the artifact
 // prefix used within the activation job itself (references a step output).
 // Returns empty string for non-workflow_call workflows.
-func artifactPrefixExprForActivationJob(data *WorkflowData) string {
-	if !hasWorkflowCallTrigger(data.Triggers.YAML) {
+func artifactPrefixExprForActivationJob(on string) string {
+	if !hasWorkflowCallTrigger(on) {
 		return ""
 	}
 	return "${{ steps.artifact-prefix.outputs.prefix }}"
@@ -49,8 +50,8 @@ func artifactPrefixExprForActivationJob(data *WorkflowData) string {
 // artifactPrefixExprForDownstreamJob returns the GitHub Actions expression for the artifact
 // prefix used in jobs that depend on the activation job (references an activation job output).
 // Returns empty string for non-workflow_call workflows.
-func artifactPrefixExprForDownstreamJob(data *WorkflowData) string {
-	if !hasWorkflowCallTrigger(data.Triggers.YAML) {
+func artifactPrefixExprForDownstreamJob(on string) string {
+	if !hasWorkflowCallTrigger(on) {
 		return ""
 	}
 	return "${{ needs.activation.outputs.artifact_prefix }}"
@@ -59,8 +60,8 @@ func artifactPrefixExprForDownstreamJob(data *WorkflowData) string {
 // artifactPrefixExprForAgentDownstreamJob returns the expression for the artifact prefix in
 // jobs that only directly depend on the agent job (not the activation job).
 // Returns empty string for non-workflow_call workflows.
-func artifactPrefixExprForAgentDownstreamJob(data *WorkflowData) string {
-	if !hasWorkflowCallTrigger(data.Triggers.YAML) {
+func artifactPrefixExprForAgentDownstreamJob(on string) string {
+	if !hasWorkflowCallTrigger(on) {
 		return ""
 	}
 	return "${{ needs.agent.outputs.artifact_prefix }}"

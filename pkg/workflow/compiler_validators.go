@@ -372,15 +372,15 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating safe-outputs approve-workflow-run authentication", validateFn: func() error { return validateSafeOutputsApproveWorkflowRun(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs create-security-advisory authentication", validateFn: func() error { return validateSafeOutputsCreateSecurityAdvisory(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs add-security-advisory-comment authentication", validateFn: func() error { return validateSafeOutputsAddSecurityAdvisoryComment(workflowData.SafeOutputs) }},
-		{logMessage: "Validating OTLP resource attributes", validateFn: func() error { return validateOTLPResourceAttributes(workflowData) }},
+		{logMessage: "Validating OTLP resource attributes", validateFn: func() error { return validateOTLPResourceAttributes(workflowData.Observability) }},
 		{logMessage: "Validating labels", validateFn: func() error { return validateLabels(workflowData.Labels) }},
 		{logMessage: "Validating workflow_dispatch input requirements for command triggers", validateFn: func() error { return validateCommandWorkflowDispatchInputs(workflowData.Triggers) }},
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
 		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData.Tools) }},
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData.Tools) }},
 		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, workflowData) }},
-		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
-		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},
+		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData.Observability) }},
+		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData.Observability) }},
 		{logMessage: "Validating default AI credits pricing values", validateFn: func() error { return validateDefaultAiCreditsPricing(workflowData) }},
 		{logMessage: "Validating enclaves configuration", validateFn: func() error { return validateEnclavesConfig(workflowData) }},
 		{logMessage: "Validating drive-memory runtime", validateFn: func() error { return validateDriveMemoryRuntime(workflowData) }},
@@ -401,8 +401,8 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 	for _, warning := range c.compileState.checkoutPathWarnings {
 		c.settings.report.Warning(warning)
 	}
-	warnCheckoutRefWithSteps(c.settings.report.Warning, workflowData, markdownPath, c.shouldAddCheckoutStep(workflowData))
-	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
+	warnCheckoutRefWithSteps(c.settings.report.Warning, workflowData, markdownPath, shouldAddCheckoutStep(workflowData))
+	warnActivationContextCurrentPullRequest(c.settings.report.Warning, workflowData.Triggers, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
 	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Checkout.Entries)
 	warnNestedPublicationAlerts(&c.settings.report, workflowData.SafeOutputs, markdownPath)
@@ -790,10 +790,11 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateClaudeAzureOIDC(workflowData, "engine"); err != nil {
 		return err
 	}
+	var detectionData *EngineRun
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := engines.getThreatDetectionEngineID(workflowData)
-		detectionData := c.detectorAuthRun(workflowData, engineID)
+		detectionData = c.detectorAuthRun(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
@@ -813,7 +814,10 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateOpenAIWIFEngineAuthAtPath(workflowData, "engine"); err != nil {
 		return err
 	}
-	return c.validateThreatDetectionOpenAIWIFEngineAuth(engines, workflowData)
+	if detectionData != nil {
+		return validateOpenAIWIFEngineAuthAtPath(detectionData, "safe-outputs.threat-detection.engine")
+	}
+	return nil
 }
 
 func validateDatabricksOIDC(input engineInput) error {
@@ -944,19 +948,6 @@ func validateTargetAuthSchemes(data *WorkflowData) error {
 				return err
 			}
 		}
-	}
-	return nil
-}
-
-func (c *compilation) validateThreatDetectionOpenAIWIFEngineAuth(engines engineBinding, workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.SafeOutputs == nil || workflowData.SafeOutputs.ThreatDetection == nil ||
-		workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
-		return nil
-	}
-	engineID := engines.getThreatDetectionEngineID(workflowData)
-	detectionData := c.detectorAuthRun(workflowData, engineID)
-	if err := validateOpenAIWIFEngineAuthAtPath(detectionData, "safe-outputs.threat-detection.engine"); err != nil {
-		return err
 	}
 	return nil
 }

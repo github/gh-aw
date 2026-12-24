@@ -83,8 +83,8 @@ func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
 // ── generateExperimentSteps ───────────────────────────────────────────────
 
 func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
-	ctx := &activationJobBuildContext{data: data}
-	c.addActivationExperimentSteps(ctx)
+	ctx := &activationJobBuildContext{}
+	c.addActivationExperimentSteps(data, ctx)
 	if len(ctx.stepSlots) == 0 {
 		return nil
 	}

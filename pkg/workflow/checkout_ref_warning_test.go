@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/testutil"
-	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 func TestCheckoutRefWithStepsWarning(t *testing.T) {
@@ -297,7 +298,7 @@ func TestCheckoutRefWithStepsWarningMergedCheckouts(t *testing.T) {
 					Steps:         testSteps(t, steps),
 					PreAgentSteps: testSteps(t, tt.preAgentSteps),
 				}
-				warnCheckoutRefWithSteps(build.settings.report.Warning, data, "workflow.md", build.shouldAddCheckoutStep(data))
+				warnCheckoutRefWithSteps(build.settings.report.Warning, data, "workflow.md", shouldAddCheckoutStep(data))
 			})
 			assert.Equal(t, tt.warn, compiler.BatchReport().WarningCount > 0)
 			assert.Equal(t, tt.warn, strings.Contains(output, "uses checkout.ref"))

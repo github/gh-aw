@@ -15,7 +15,7 @@ func validateSteeringIssue(data *WorkflowData) error {
 	if isTemplatableStagedExpression(data.SafeOutputs.Staged) {
 		return errors.New("safe-outputs.steer cannot be combined with an expression-valued staged option")
 	}
-	if isSteeringIssueStaged(data) {
+	if isSteeringIssueStaged(data.SafeOutputs) {
 		return nil
 	}
 	if data.SafeOutputs.FailureIssueRepo != "" {
@@ -25,7 +25,7 @@ func validateSteeringIssue(data *WorkflowData) error {
 }
 
 func validateSteeringIssuePermissions(data *WorkflowData, permissions *Permissions) error {
-	if !isSteeringIssueEnabled(data) {
+	if !isSteeringIssueEnabled(data.SafeOutputs) {
 		return nil
 	}
 	if permissions == nil {
