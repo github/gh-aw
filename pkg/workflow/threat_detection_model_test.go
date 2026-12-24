@@ -74,7 +74,7 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 					} {
 						t.Run(name, func(t *testing.T) {
 							steps := strings.Join(build(data), "")
-							require.Contains(t, steps, modelEnv+": "+tc.want+"\n")
+							require.Equal(t, tc.want, detectorEnv(t, steps)[modelEnv])
 							require.NotContains(t, steps, "--model ${{", "model expressions must stay in step env, not shell source")
 						})
 					}

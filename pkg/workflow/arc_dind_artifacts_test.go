@@ -85,7 +85,6 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 }
 
 func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
-	compiler := NewCompiler()
 	data := &WorkflowData{
 		Runner:  runner.Config{Topology: runner.TopologyArcDind},
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},
@@ -93,6 +92,6 @@ func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
 	detectionData := newDetectionBase(data, "", actionPinServices{})
 	assert.False(t, workflowFirewallEnabled(data))
 	assert.True(t, runFirewallEnabled(detectionData))
-	detection := strings.Join(compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(detectionData), "")
+	detection := strings.Join(detectionTestSteps(buildCopyDetectionFirewallLogsStep(detectionData)), "")
 	assert.Contains(t, detection, `"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json" /tmp/gh-aw/threat-detection/detection_harness_retry.json`)
 }
