@@ -606,7 +606,7 @@ Run the task.
 	require.Equal(t, 4, data.SandboxedAgentStepCount)
 	require.Equal(t, "pre-steps", data.SandboxedInstallSection)
 	for i, section := range []stepList{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
-		require.Equal(t, fmt.Sprintf("%06d", i+1), section[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
+		require.Equal(t, i+1, section[0]["sandbox"].(pendingSandbox).index)
 	}
 
 	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
@@ -624,7 +624,7 @@ Run the task.
 	require.NoError(t, err)
 	require.Equal(t, 1, retry.SandboxedAgentStepCount)
 	require.Equal(t, "post-steps", retry.SandboxedInstallSection)
-	require.Equal(t, "000001", retry.PostSteps[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
+	require.Equal(t, 1, retry.PostSteps[0]["sandbox"].(pendingSandbox).index)
 
 	// Fail after building jobs, then compile an already parsed workflow.
 	// Use a different release so the batch's once-per-release warning still fires for valid.md.

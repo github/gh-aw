@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestCodexAzureOIDCAuthentication(t *testing.T) {
@@ -644,7 +645,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
 					require.False(t, data.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
-				err := compiler.standaloneSteps().validateThreatDetectionOpenAIWIFEngineAuth(compiler.engineBinding, data)
+				err := compiler.standaloneSteps().validateWIFEngineAuth(compiler.engineBinding, data)
 				if tt.wantErr != "" {
 					require.ErrorContains(t, err, tt.wantErr)
 				} else {

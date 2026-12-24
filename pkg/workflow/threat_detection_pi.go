@@ -21,7 +21,7 @@ func configurePiDetection(opts *detectorSettings, source *WorkflowData) {
 	opts.EngineConfig.Args = nil
 	opts.EngineConfig.Extensions = nil
 	opts.EngineConfig.Bare = true
-	data := agentrun.NewDetection(source, *opts)
+	data := agentrun.DetectionSettings(source, *opts)
 	backend := resolvePiBackend(data)
 	profile := piProviderProfile(data)
 	env := maps.Clone(opts.EngineConfig.Env)

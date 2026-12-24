@@ -310,6 +310,15 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		data.SafeOutputs = withArtifactRetention(data.SafeOutputs, repo)
+		if data.SandboxedAgentStepCount > 0 {
+			settings := c.pinServicesFor(c.engines).settings(data)
+			for _, section := range []*stepList{&data.Steps, &data.PreSteps, &data.PreAgentSteps, &data.PostSteps} {
+				*section, err = bindSandboxedSteps(*section, settings, c.settings.actionCache)
+				if err != nil {
+					return nil, formatCompilerError(path, "error", err.Error(), err)
+				}
+			}
+		}
 	}
 	var err error
 	if c.settings.dryRun {

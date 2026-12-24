@@ -147,7 +147,10 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		require.True(t, found)
 		steps = nil
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(detectionTestSteps(c.executeDetectorEngine(engines, data, id)...), "")), &steps))
+		engine, err := engines.getAgenticEngine(id)
+		require.NoError(t, err)
+		run := engines.newDetectionEngineRun(data, engine, c.pinServicesFor(engines)).execution
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(detectionTestSteps(c.executeDetectorEngine(engines, data, id, run)...), "")), &steps))
 		found = false
 		for _, step := range steps {
 			if step.ID == "detection_agentic_execution" {
