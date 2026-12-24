@@ -290,6 +290,8 @@ In [staged mode](#staged-mode), no steering issue is created because staged runs
 
 ### Issue Creation (`create-issue:`)
 
+For `create-issue`, `create-discussion`, and `create-pull-request`, `allowed-labels` limits only labels requested by the agent. Names and patterns such as `team-*` are supported. The action logs and skips unmatched labels, but still creates the item even if none match. Workflow labels and labels added by gh-aw are always kept. The same filter applies to staged previews and to agent labels carried over to a fallback issue. Omit `allowed-labels` to allow any agent label, or set `allowed-labels: []` to allow none.
+
 Creates GitHub issues based on workflow output.
 
 ```yaml wrap
@@ -297,6 +299,7 @@ safe-outputs:
   create-issue:
     title-prefix: "[ai] "            # prefix for titles
     labels: [automation, agentic]    # labels to attach
+    allowed-labels: [bug, team-*]   # optional limit on agent labels
     allowed-fields: [Priority, Iteration] # restrict issue fields this workflow may set
     assignees: [user1, copilot]      # assignees (use 'copilot' for bot)
     max: 5                           # max issues (default: 1)
@@ -1252,6 +1255,7 @@ safe-outputs:
   create-pull-request:
     title-prefix: "[ai] "
     labels: [automation]
+    allowed-labels: [bug, team-*] # optional limit on agent labels
     reviewers: [user1, copilot]
     assignees: [user1]            # assignees for fallback issues created when PR creation cannot proceed (including protected-files fallback)
     normalize-closing-keywords: true   # strip backticks around recognized issue-closing keywords in PR body text
@@ -1371,10 +1375,14 @@ The agent calls `create_check_run` with the required fields:
 
 The `target` field controls which pull request the check run is attached to:
 
-- **omitted** — the handler resolves the head SHA from the triggering event payload (`pull_request.head.sha`, falling back to `GITHUB_SHA` / `context.sha`). No Pulls API call is made.
-- **`triggering`** — resolves the PR number from the event context, then fetches the current PR head SHA via `GET /repos/{owner}/{repo}/pulls/{pull_number}`. The API call is intentional so the check run always references the most recent head even if the PR was force-pushed between the triggering event and handler execution.
+- **omitted** — the handler uses the captured PR revision, including the reviewed commit for review events. Without a `pull_request` payload it uses `GITHUB_SHA` or `context.sha`. No Pulls API call is made.
+- **`triggering`** — resolves the PR number from the event context and fetches the PR via the Pulls API to validate it.
 - **`"*"`** — the agent must include `pull_request_number` (or any of the aliases `pr_number`, `pr`, `pull_number`) in each `create_check_run` call. The handler resolves the head SHA via the Pulls API.
 - **explicit PR number expression** (e.g. `"${{ github.event.inputs.pr }}"`) — resolves to the specified PR and fetches the head SHA via the Pulls API.
+
+For a target matching the triggering PR, the handler uses the event-captured head SHA (or the reviewed commit for review events). A later push leaves the check on the earlier commit, so the new head needs another run. A missing captured SHA fails closed. For `workflow_run`, every configured target fails closed if the PR association is missing. Otherwise, non-triggering targets use the current API head and are not bound to an analyzed revision. Checks with a PR target or a PR event payload fail closed when `checkout.pull-request-floating-head` is enabled because the selected checkout SHA is not available to the handler.
+
+For a centrally dispatched PR target, the handler requires a matching trusted router snapshot. An issue comment on a PR identifies the PR but not a revision, so a check targeting that PR is not published.
 
 When `target` is configured, the compiled workflow automatically adds the `pull-requests: read` permission required for PR head SHA resolution.
 
@@ -1499,7 +1507,9 @@ Agent calls `upload_artifact` with exactly one of `path` (file or directory) or 
 
 Source files must be inside the workspace or the upload staging directory (by default, `/tmp/gh-aw/safeoutputs/upload-artifacts/`). Workspace-relative paths such as `output/chart.png` are copied into staging automatically; absolute workspace paths are also accepted. Absolute paths elsewhere, including `/tmp/gh-aw/agent/`, are rejected with `path is outside allowed source roots`. Copy those files into the workspace before calling the tool. JSON path values are literal; shell variables are not expanded.
 
-`filters` selects files already in staging. The `allowed-paths` patterns match staging-relative paths and can further restrict uploads; they do not authorize additional source directories.
+`filters` selects files already in staging. The uploader resolves each file's path before matching `allowed-paths` patterns against the staging-relative path. This also applies to files copied from the workspace. These patterns restrict uploads; they do not authorize additional source directories.
+
+The agent job transfers the staging directory only when the collector accepts a request that uses staging. The temporary artifact can include other files staged alongside that request. The downstream job applies file selection, `allowed-paths`, and authorization checks before final publication.
 
 The repository's `artifact_retention_days` setting in `aw.json`, or the
 `GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS` Actions variable when that setting is
@@ -1690,6 +1700,7 @@ safe-outputs:
   create-discussion:
     title-prefix: "[ai] "        # prefix for titles
     category: "announcements"    # category slug, name, or ID (use lowercase)
+    allowed-labels: [report]     # optional limit on agent labels
     min-body-length: 200         # optional minimum body length guard (fails safe-outputs job if shorter)
     expires: 3                   # auto-close after 3 days (or false to disable)
     max: 3                       # max discussions (default: 1)
@@ -1721,6 +1732,8 @@ safe-outputs:
     github-token: ${{ secrets.SOME_CUSTOM_TOKEN }} # optional custom token for permissions
     allow-body: false          # prevent closing comment (drop body if provided)
 ```
+
+**Required category**: `required-category` accepts a category name or slug (case-insensitive) or an exact category ID. If the category does not match, the action fails without commenting or closing, including in staged mode.
 
 **Target**: `"triggering"` (requires discussion event), `"*"` (any discussion), or number (specific discussion).
 
@@ -2693,6 +2706,10 @@ If the `safe_outputs` job fails or is skipped — for example, due to a transien
 
 > [!NOTE]
 > The Agentic Maintenance workflow (`agentics-maintenance.yml`) is generated automatically when any workflow uses the `expires` field in `create-issue`, `create-discussion`, or `create-pull-request` safe outputs.
+
+Choose a completed run from the workflow repository's current default branch, such as a scheduled run or an `issues` event. Its commit must still be in that branch's history. Failed or cancelled runs qualify if the artifact is available. For SideRepoOps, choose the run in the workflow repository, not the target repository.
+
+Replay rejects other repositories, forks, pull requests, other branches, unfinished runs, and events whose origin cannot be confirmed. This excludes pushes, dispatches, issue comments, and `workflow_run` as **sources**. You can still dispatch Agentic Maintenance to replay an eligible run.
 
 To replay safe outputs:
 

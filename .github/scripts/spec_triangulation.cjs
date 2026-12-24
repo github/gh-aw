@@ -36,8 +36,6 @@ const REPLACEMENTS = [{ delete: true }, { value: null }, { value: 1 }, { value: 
 /** The actions of WorkQueueV6Trace; scenario mute and require_actions name them. */
 const TRACE_ACTIONS = Object.freeze(["Submit", "CancelWork", "CollectGarbage", "Plan", "LaunchOK", "LaunchFail", "DispatcherEnd", "RunStart", "RunComplete", "Rerun", "Bind", "Complete", "Fail", "Terminate", "MaintainRelease"]);
 
-/** A run that cannot start: a missing tool, jar or driver. */
-class SetupError extends Error {}
 /** A run that started but could not finish a leg; leg names it when it is not the guarded one. */
 class ToolError extends Error {
   /**
@@ -795,7 +793,7 @@ function emptyLegs() {
 
 /** Runs one scenario: model, differential, faults and mutation legs. */
 function runScenario(context, scenario, findings, coverage, legs) {
-  const { plugin, setup, record, actions } = context;
+  const { plugin, setup, record } = context;
   const [leftName, rightName] = Object.keys(setup.drivers);
   const seed = scenario.seed + context.options.seedOffset;
   const random = mulberry32(seed);

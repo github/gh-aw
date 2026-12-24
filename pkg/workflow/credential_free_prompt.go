@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
@@ -127,34 +128,66 @@ func configureCredentialFreePromptAction(step *WorkflowStep) error {
 	return nil
 }
 
+func preparePromptStep(step *WorkflowStep, envNames []string) error {
+	if step.Env == nil {
+		step.Env = make(map[string]string)
+	}
+	for key, value := range step.Env {
+		if promptValueUsesCredentials(value) {
+			return fmt.Errorf("prompt step %q cannot receive credentials through %s", step.Name, key)
+		}
+	}
+	if step.Uses != "" {
+		if err := configureCredentialFreePromptAction(step); err != nil {
+			return err
+		}
+	}
+	// Inherited workflow env is not a prompt capability. Explicit expression
+	// bindings are evaluated by Actions against the enclosing env context.
+	for _, key := range envNames {
+		if _, selected := step.Env[key]; !selected {
+			step.Env[key] = ""
+		}
+	}
+	return nil
+}
+
+func promptAction(source WorkflowStep, envNames []string, rewrite func(string) string) (actions.ActionStep, error) {
+	if err := preparePromptStep(&source, envNames); err != nil {
+		return actions.ActionStep{}, err
+	}
+	step := actions.ActionStep{Uses: source.Uses}
+	step.Name = source.Name
+	for _, key := range sliceutil.SortedKeys(source.Env) {
+		step.SetEnv(key, actions.Literal(rewrite(source.Env[key])))
+	}
+	script, ok := source.With["script"].(string)
+	if !ok {
+		return actions.ActionStep{}, fmt.Errorf("prompt step %q requires a script string", source.Name)
+	}
+	step.SetWith("github-token", actions.Literal(promptGitHubScriptToken))
+	step.SetWith("script", actions.Literal(script))
+	return step, nil
+}
+
 // Prompt modules receive no authenticated API client or inherited credentials.
-func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string) error {
+func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string, multiline ...WorkflowStep) error {
 	var steps []WorkflowStep
 	comments := yaml.CommentMap{}
 	if err := yaml.UnmarshalWithOptions([]byte(content), &steps, yaml.CommentToMap(comments)); err != nil {
 		return fmt.Errorf("parse generated prompt steps: %w", err)
 	}
+	for _, step := range multiline {
+		if ref, comment, found := strings.Cut(step.Uses, " # "); found {
+			step.Uses = ref
+			comments[fmt.Sprintf("$[%d].uses", len(steps))] = []*yaml.Comment{yaml.LineComment(" " + comment)}
+		}
+		steps = append(steps, step)
+	}
 	for i := range steps {
 		step := &steps[i]
-		if step.Env == nil {
-			step.Env = make(map[string]string)
-		}
-		for key, value := range step.Env {
-			if promptValueUsesCredentials(value) {
-				return fmt.Errorf("prompt step %q cannot receive credentials through %s", step.Name, key)
-			}
-		}
-		if step.Uses != "" {
-			if err := configureCredentialFreePromptAction(step); err != nil {
-				return err
-			}
-		}
-		// Inherited workflow env is not a prompt capability. Explicit expression
-		// bindings are evaluated by Actions against the enclosing env context.
-		for _, key := range envNames {
-			if _, selected := step.Env[key]; !selected {
-				step.Env[key] = ""
-			}
+		if err := preparePromptStep(step, envNames); err != nil {
+			return err
 		}
 	}
 	options := append([]yaml.EncodeOption{yaml.WithComment(comments)}, DefaultMarshalOptions...)

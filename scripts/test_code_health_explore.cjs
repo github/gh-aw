@@ -277,10 +277,10 @@ test("both code-health reviews publish from a read-only checkout without duplica
     assert.ok(agent?.includes('--mount "${{ github.workspace }}:${{ github.workspace }}:ro"'), `${name}: agent shell must not be able to write to the checkout`);
     assert.ok(agent.includes("--mount /tmp/gh-aw:/tmp/gh-aw:rw"), `${name}: sampler must be able to update cache memory`);
 
-    const match = content.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG:\s*'([^']+)'/);
+    const match = content.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: (".+")$/m);
     assert.ok(match, `${name} must run in Copilot SDK mode so multi-word shell(node <script>:*) rules are enforced`);
 
-    const toolConfig = JSON.parse(match[1]);
+    const toolConfig = JSON.parse(JSON.parse(match[1]));
     assert.equal(toolConfig.capabilities?.bash, true, `${name}: expected bash capability`);
     assert.equal(toolConfig.capabilities?.edit, false, `${name}: expected edit capability disabled`);
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
@@ -86,7 +87,7 @@ func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 	job.setup = prepared.setup
 	job.appTokens = prepared.appTokens
 	job.storage = prepared.storage
-	job.steps.Append(jobsteps.LegacyText(prepared.steps, nil))
+	job.steps.Append(jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}))
 }
 
 func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string]any, data *WorkflowData, container, defaults bool) (customJobSteps, error) {
@@ -148,9 +149,12 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		// Custom frontmatter jobs run as independent GitHub Actions jobs that
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
-		scaffold := []string{generateGHESHostConfigurationStep(container)}
+		host := generateGHESHostConfigurationStep(container)
+		result.stepSlots = []jobsteps.Slot{{Before: len(result.steps), Steps: []actions.Step{host}}}
+		var scaffold []string
 		addScaffold := func(setup setupResult, lines []string) {
-			if len(setup.steps) > 0 {
+			if len(setup.stepSlots) > 0 {
+				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
 				result.setup = setup.requirements
 				scaffold = append(scaffold, setup.steps...)
 			}
@@ -163,7 +167,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		hasSetupAction := false
 		if hasRestoreMemory {
 			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&result.appTokens, restoreMemCfg, jobName, data)
-			hasSetupAction = len(memorySetup.steps) > 0
+			hasSetupAction = len(memorySetup.stepSlots) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {
 				result.storage.drive = PermissionRead
@@ -177,7 +181,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		}
 
 		if defaults {
-			scaffold = isolateCustomJobRunSteps(scaffold, container)
+			scaffold = isolateCustomJobRunSteps(scaffold, result.stepSlots, container)
 		}
 		result.steps = append(result.steps, scaffold...)
 		result.steps = append(result.steps, preSteps...)
@@ -188,11 +192,26 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 }
 
 // isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.
-func isolateCustomJobRunSteps(chunks []string, container bool) []string {
+func isolateCustomJobRunSteps(chunks []string, slots []jobsteps.Slot, container bool) []string {
 	lines := strings.SplitAfter(strings.Join(chunks, ""), "\n")
 	shell := "bash"
 	if container {
 		shell = "sh"
+	}
+	for _, slot := range slots {
+		for i, step := range slot.Steps {
+			run, ok := step.(actions.RunStep)
+			if !ok {
+				continue
+			}
+			if run.Shell == "" {
+				run.Shell = shell
+			}
+			if run.WorkingDirectory == "" {
+				run.WorkingDirectory = "${{ github.workspace }}"
+			}
+			slot.Steps[i] = run
+		}
 	}
 	var result []string
 	for start := 0; start < len(lines); {

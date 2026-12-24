@@ -44,8 +44,9 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	setup := c.prepareStateSetup(data, "evals")
 	evidence := c.evalsEvidence(data, decisionsData)
 	setup.slots = setup.preStepSlots()
-	setup.steps = append(setup.steps, buildAgentOutputDownloadSteps(evidence.prefix, c.getActionPin)...)
-	setup.steps = append(setup.steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	downloads := buildAgentOutputDownloadSteps(evidence.prefix, c.getActionPin)
+	downloads = append(downloads, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	setup.slots = append(setup.slots, generatedAt(len(setup.steps), downloads...))
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
 	runsOn := "runs-on: ubuntu-latest"
 	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {
@@ -58,7 +59,7 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement stateJobPlacement, decisionsData DecisionsInput, evidence evalsEvidence, detection bool) *Job {
 	steps := append(setup.steps, buildEvalsJobSteps(refs, evidence, decisionsData)...)
-	steps = setup.finish(refs, steps)
+	slots := setup.finish(refs, steps)
 	hasEvals := len(decisionsData.Questions()) > 0
 	// Determine job dependencies.
 	// Evals always depends on agent and activation, and additionally on detection when the detection job is enabled.
@@ -99,7 +100,7 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 		Outputs: map[string]string{
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
-		steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.slots}),
+		steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup: setup.requirements,
 	}
 	if !hasEvals {
@@ -138,16 +139,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, prefix, branch string, adaptive bool) *Job {
 	steps := setup.steps
 	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
-	downloadAction := refs.StrictPin("actions/download-artifact")
-	steps = append(steps,
-		"      - name: Download evals artifact\n",
-		fmt.Sprintf("        uses: %s\n", downloadAction),
-		"        continue-on-error: true\n",
-		"        with:\n",
-	)
-	steps = append(steps, downloadArtifactInputLines(evalsArtifactName, downloadAction)...)
-	steps = append(steps, fmt.Sprintf("          path: %s\n", evalsStateDir))
-
+	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download evals artifact", evalsArtifactName, evalsStateDir, refs.StrictPin("actions/download-artifact"))))
 	steps = append(steps, buildPushEvalsStateScript(refs, branch)...)
 
 	evalsFinished := BuildNotEquals(
@@ -168,7 +160,7 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 		If:          RenderCondition(jobCondition),
 		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
-		steps:       jobsteps.LegacyText(setup.finish(refs, steps), &jobsteps.Legacy{Slots: setup.slots}),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)}),
 		setup:       setup.requirements,
 	}
 

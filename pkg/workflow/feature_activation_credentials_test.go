@@ -47,7 +47,7 @@ func TestResolveActivationCredentialsImportPrecedence(t *testing.T) {
 
 	t.Run("non-mapping on metadata in imports is ignored", func(t *testing.T) {
 		t.Parallel()
-		compiler := NewCompiler()
+
 		data := &WorkflowData{}
 		importsResult := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
@@ -55,7 +55,8 @@ func TestResolveActivationCredentialsImportPrecedence(t *testing.T) {
 				{Path: "creds.md", Frontmatter: map[string]any{"on": map[string]any{"github-token": "${{ secrets.TOKEN_A }}"}}},
 			},
 		}
-		err := compiler.resolveActivationCredentials(map[string]any{"on": "issues"}, data, importsResult)
+		var err error
+		data.Triggers.ActivationCredentials, err = resolveActivationCredentials(map[string]any{"on": "issues"}, importsResult)
 		require.NoError(t, err)
 		assert.Equal(t, "${{ secrets.TOKEN_A }}", data.Triggers.ActivationCredentials.GitHubToken)
 	})

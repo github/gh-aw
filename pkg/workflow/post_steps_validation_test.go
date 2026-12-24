@@ -174,7 +174,7 @@ func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
 			},
 		},
 	)
-	err := c.processAndMergePostSteps(ctx)
+	_, err := c.mergeAgentSection(ctx, "post-steps")
 	require.ErrorContains(t, err, "shared.md")
 	require.ErrorContains(t, err, `post-steps step 1 ("Read output")`)
 	require.ErrorContains(t, err, "safe-outputs")
@@ -189,7 +189,7 @@ func TestProcessAndMergePostStepsRejectsMainIssueCreation(t *testing.T) {
 		data,
 		&parser.ImportsResult{},
 	)
-	err := c.processAndMergePostSteps(ctx)
+	_, err := c.mergeAgentSection(ctx, "post-steps")
 	require.ErrorContains(t, err, "safe-outputs.create-issue")
 	require.ErrorContains(t, err, "Publish")
 }

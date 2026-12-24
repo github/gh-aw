@@ -20,7 +20,8 @@ const { validateCollectedArtifactOutput } = require("./safe_outputs_append.cjs")
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
 const PR_REVIEW_OUTPUT_TYPES = new Set(["create_pull_request_review_comment", "submit_pull_request_review"]);
 
-async function main() {
+/** @param {string[]} stagingTypes */
+async function main(stagingTypes = []) {
   try {
     const fs = require("fs");
     const claimHandle = currentClaimHandle();
@@ -552,6 +553,8 @@ async function main() {
     } else {
       core.setOutput("has_patch", hasPatch ? "true" : "false");
     }
+    // Actions string comparisons ignore case. Match exact names here without changing output_types for detection or download.
+    return parsedItems.some(item => !Object.hasOwn(item, "_claimScopeError") && stagingTypes.includes(item.type));
   } catch (error) {
     const errorMsg = getErrorMessage(error);
     safeError(`Failed to ingest agent output: ${errorMsg}`);

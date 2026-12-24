@@ -6,6 +6,7 @@ const { buildCopilotSDKPermissionHandler } = require("./copilot_sdk_permissions.
 
 const workflow = fs.readFileSync(path.resolve(__dirname, "../../../.github/workflows/visual-regression-checker.md"), "utf8");
 const compiledWorkflow = fs.readFileSync(path.resolve(__dirname, "../../../.github/workflows/visual-regression-checker.lock.yml"), "utf8");
+const config = JSON.parse(JSON.parse(compiledWorkflow.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: (".+")$/m)[1]));
 
 describe("visual regression workflow contract", () => {
   it("serves provisioned build artifacts on sandbox loopback instead of the runner host", () => {
@@ -25,7 +26,7 @@ describe("visual regression workflow contract", () => {
     const probe = workflow.match(/Poll `([^`]+)`/)[1];
     expect(probe).toMatch(/^curl http:\/\/localhost:4321\/gh-aw\/ --/);
     expect(workflow).toContain(`- "${probe}"`);
-    expect(compiledWorkflow).toContain(`"shell(${probe})"`);
+    expect(config.permissions.allowedTools).toContain(`shell(${probe})`);
     for (const source of [workflow, compiledWorkflow]) {
       expect(source).not.toContain("curl http://localhost:*");
     }
@@ -33,7 +34,6 @@ describe("visual regression workflow contract", () => {
 
   it("allows the readiness command through the SDK matcher only with the corrected grant", () => {
     const probe = workflow.match(/Poll `([^`]+)`/)[1];
-    const config = JSON.parse(compiledWorkflow.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG: '([^'\n]+)'/)[1]);
     const approveAll = () => ({ kind: "approve-once" });
     const correctedHandler = buildCopilotSDKPermissionHandler(config.permissions, approveAll);
     const oldHandler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(curl http://localhost:*)"] }, approveAll);
@@ -67,7 +67,6 @@ describe("visual regression workflow contract", () => {
     const capture = workflow.match(/`(playwright-cli snapshot --filename=(\/tmp\/gh-aw\/agent\/[\w.-]+))`/);
     expect(capture).not.toBeNull();
     const [, command, snapshotPath] = capture;
-    const config = JSON.parse(compiledWorkflow.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG: '([^'\n]+)'/)[1]);
     const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
     expect(handler({ kind: "shell", fullCommandText: command }).kind).toBe("approve-once");
     expect(handler({ kind: "read", path: snapshotPath }).kind).toBe("approve-once");
@@ -76,7 +75,6 @@ describe("visual regression workflow contract", () => {
   });
 
   it("permits standalone readiness and browser calls while rejecting observed helper chains", () => {
-    const config = JSON.parse(compiledWorkflow.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG: '([^'\n]+)'/)[1]);
     const handler = buildCopilotSDKPermissionHandler(config.permissions, () => ({ kind: "approve-once" }));
     const readiness = workflow.match(/Poll `([^`]+)`/)[1];
     for (const command of [readiness, "playwright-cli open http://localhost:4321/gh-aw/"]) {

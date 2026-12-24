@@ -394,20 +394,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
-	// Configure git credentials for agentic workflows.
-	// Git credential configuration requires a .git directory in the workspace, which is only
-	// present when the repository was checked out. Skip these steps when checkout is disabled
-	// and no custom steps perform a checkout, since git remote set-url origin would fail
-	// with "fatal: not a git repository" otherwise.
-	compilerYamlLog.Printf("Git credential configuration needed: %t", needsGitConfig)
-	if needsGitConfig {
-		gitConfigSteps := c.generateGitConfigurationStepsForData(data)
-		for _, line := range gitConfigSteps {
-			yaml.WriteString(line)
-		}
-	}
-
+func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Add step to checkout PR branch if the event is pull_request
 	c.generatePRReadyForReviewCheckout(yaml, data)
 
@@ -581,10 +568,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if err != nil {
 		return nil, "", err
 	}
-	credentialsCleanerSteps := c.generateCredentialsCleanerStep(cleanup)
-	for _, line := range credentialsCleanerSteps {
-		yaml.WriteString(line)
-	}
+	result.insert(yaml, "clean-credentials", credentialsCleanerStep(cleanup))
 
 	// Emit an audit step after credentials have been cleaned but before the agent begins
 	// execution. This captures a file listing of agent-related directories so the final
@@ -665,11 +649,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// When current: true targets a subdirectory, target that path so the step succeeds
 	// even if a pre-agent step removed the workspace-root git repository.
 	if needsGitConfig {
-		gitConfigStepsAfterAgent := c.generateGitConfigurationStepsForData(data)
-		gitConfigStepsAfterAgent[0] = "      - name: Configure Git credentials after agent execution\n"
-		for _, line := range gitConfigStepsAfterAgent {
-			yaml.WriteString(line)
-		}
+		step := gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout)
+		step.Name = "Configure Git credentials after agent execution"
+		result.insert(yaml, "git-after-agent", step)
 	}
 
 	// Collect firewall logs BEFORE secret redaction so secrets in logs can be redacted
@@ -694,7 +676,12 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		c.generateLogParsing(yaml, data, engine, result)
 	}
 
-	buildWorkQueueAgentSteps(data.EffectiveTools().WorkQueue, c.getCachedActionPin("actions/github-script")).beforeRedaction.writeTo(yaml)
+	if isWorkQueueEnabled(data) {
+		result.insert(yaml, "work-queue-intents", workQueueStep{
+			Name: "Collect work queue intents", If: "always()", Uses: c.getCachedActionPin("actions/github-script"),
+			Token: workQueueDefaultToken, Step: "collect-intents",
+		}.Action())
+	}
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded

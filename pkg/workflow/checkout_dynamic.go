@@ -59,7 +59,7 @@ func dynamicCheckoutFailureOutput(configs []*CheckoutConfig) string {
 	return "${{ " + strings.Join(outputs, " || ") + " }}"
 }
 
-func buildDynamicCheckoutFailureEnv(data *WorkflowData, jobName string) []string {
+func buildDynamicCheckoutFailureEnv(data *WorkflowData, jobName string) scriptEnv {
 	if dynamicCheckoutFailureOutput(data.Checkout.Entries) == "" {
 		return nil
 	}
@@ -67,7 +67,7 @@ func buildDynamicCheckoutFailureEnv(data *WorkflowData, jobName string) []string
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
 		checkoutError += " || needs.safe_outputs.outputs.checkout_error"
 	}
-	return []string{"          GH_AW_CHECKOUT_ERROR: ${{ " + checkoutError + " }}\n"}
+	return scriptEnv{{"GH_AW_CHECKOUT_ERROR", "${{ " + checkoutError + " }}"}}
 }
 
 func dynamicCheckoutToken(entry *resolvedCheckout, index int, keepCredentials bool, pushToken string) string {

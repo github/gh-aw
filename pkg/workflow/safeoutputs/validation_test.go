@@ -471,6 +471,24 @@ func TestIssueIntentRationaleMaxLength(t *testing.T) {
 	}
 }
 
+func TestValidationConfigUsesOnlyJSRecognizedFieldTypes(t *testing.T) {
+	for typeName, config := range ValidationConfig {
+		for fieldName, field := range config.Fields {
+			switch field.Type {
+			case "", "string", "array", "boolean", "number", "object":
+				// Special validators such as IssueOrPRNumber can omit the type.
+			default:
+				t.Errorf("%s.%s uses unsupported type %q", typeName, fieldName, field.Type)
+			}
+		}
+	}
+
+	assignees := ValidationConfig["assign_to_user"].Fields["assignees"]
+	if assignees.Type != "array" || assignees.ItemType != "string" || !assignees.ItemSanitize || assignees.ItemMaxLength != MaxGitHubUsernameLength {
+		t.Errorf("assign_to_user assignees = %+v, want sanitized string array limited to %d chars per item", assignees, MaxGitHubUsernameLength)
+	}
+}
+
 func TestUpdateDiscussionValidationConfig(t *testing.T) {
 	// Verify update_discussion accepts label-only updates (regression test for
 	// https://github.com/github/gh-aw/issues/24979 where label-only updates were

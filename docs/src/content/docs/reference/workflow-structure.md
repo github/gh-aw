@@ -44,6 +44,8 @@ gh aw compile
 
 The first recompile after upgrading may reorder step fields, quote environment values, and remove optional expression wrappers from step conditions. Commit these one-time formatting changes with the lock files. A consistent format makes later changes to workflow behavior easier to review.
 
+You may also see single quotes change to double quotes around step values on the next recompile. This one-time change preserves the values and workflow behavior.
+
 ### Lock File Header
 
 Compiled lock files normally begin with two machine-readable JSON comments, `gh-aw-metadata` and `gh-aw-manifest`, followed by human-readable comments:

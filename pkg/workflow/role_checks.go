@@ -46,7 +46,7 @@ func (c *compilation) hasSafeEventsOnly(data *WorkflowData) bool {
 	// Preserve existing behavior where skip-if-match and skip-if-no-match
 	// (authored or imported) are treated as non-safe by role checks, even
 	// though imported search gates no longer patch frontmatter["on"].
-	if hasSkipConditionsSearchGate(data) {
+	if hasSkipConditionsSearchGate(data.Triggers.SkipConditions) {
 		return false
 	}
 

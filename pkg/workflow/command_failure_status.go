@@ -181,7 +181,7 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		Permissions:      jobPerms,
 		Environment:      placement.environment,
 		Needs:            needs,
-		steps:            jobsteps.LegacyText(steps, nil),
+		steps:            jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:            setup.requirements,
 	}, nil
 }

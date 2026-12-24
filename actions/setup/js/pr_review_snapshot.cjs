@@ -170,4 +170,4 @@ async function bindReviewSnapshot(client, runtime, target, configuredPins, readR
   return { marker, head: expectedHead, assertFresh, assertPublishable };
 }
 
-module.exports = { bindReviewSnapshot, ReviewSnapshotError, stripReviewSnapshotMarkers };
+module.exports = { bindReviewSnapshot, routerSnapshot, ReviewSnapshotError, stripReviewSnapshotMarkers };

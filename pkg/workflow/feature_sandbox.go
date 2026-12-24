@@ -41,32 +41,21 @@ func resolveStrictSandbox(cfg sandbox.Config, strict bool) (sandbox.Config, erro
 	return cfg.WithStrictAgentDefault(), nil
 }
 
-func applySandboxCacheMemoryWritePaths(workflowData *WorkflowData, cacheMemoryConfig *CacheMemoryConfig) {
-	if workflowData == nil || cacheMemoryConfig == nil || len(cacheMemoryConfig.Caches) == 0 {
-		return
-	}
-	paths := make([]string, 0, len(cacheMemoryConfig.Caches))
-	for _, cache := range cacheMemoryConfig.Caches {
-		paths = append(paths, cacheMemoryDirFor(cache.ID))
-	}
-	workflowData.Sandbox = workflowData.Sandbox.WithAllowWritePaths(paths...)
-}
-
-func applySandboxRepoMemoryWritePaths(workflowData *WorkflowData, repoMemoryConfig *RepoMemoryConfig) {
-	if workflowData == nil || repoMemoryConfig == nil || len(repoMemoryConfig.Memories) == 0 {
-		return
-	}
-	paths := make([]string, 0, len(repoMemoryConfig.Memories))
-	for _, memory := range repoMemoryConfig.Memories {
-		if memory.Ledger != nil {
-			continue
+func memoryWritePaths(cache *CacheMemoryConfig, repo *RepoMemoryConfig) []string {
+	var paths []string
+	if cache != nil {
+		for _, entry := range cache.Caches {
+			paths = append(paths, cacheMemoryDirFor(entry.ID))
 		}
-		paths = append(paths, constants.TmpRepoMemoryDir+memory.ID)
 	}
-	if len(paths) == 0 {
-		return
+	if repo != nil {
+		for _, entry := range repo.Memories {
+			if entry.Ledger == nil {
+				paths = append(paths, constants.TmpRepoMemoryDir+entry.ID)
+			}
+		}
 	}
-	workflowData.Sandbox = workflowData.Sandbox.WithAllowWritePaths(paths...)
+	return paths
 }
 
 func wrapSandboxValidationError(err error) error {

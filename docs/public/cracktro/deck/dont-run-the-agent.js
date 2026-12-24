@@ -9,7 +9,6 @@ window.CracktroDeck.slide({
       VH = 620,
       PY = 250,
       RY = 70;
-    const ico = aw.icon;
     // [title, code line 1, code line 2, when it runs, cost, cost colour, what a skip saves]
     const GATES = [
       ["TRIGGERS", "on: types", "branches · paths", "GitHub · pre-run", "free", "#79c0ff", "no run"],

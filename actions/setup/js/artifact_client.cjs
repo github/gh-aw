@@ -13,7 +13,8 @@ const os = require("os");
 const path = require("path");
 const { Readable } = require("stream");
 const { pipeline } = require("stream/promises");
-const { spawnSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
+const { once } = require("events");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { getSetupTimeoutMs } = require("./child_process_timeouts.cjs");
@@ -25,6 +26,10 @@ const RESULTS_SCOPE_PREFIX = "Actions.Results:";
 const TWIRP_ARTIFACT_SERVICE = "github.actions.results.api.v1.ArtifactService";
 const MAX_ARTIFACTS = 1000;
 const PAGE_SIZE = 100;
+const MAX_ARCHIVE_ENTRIES = 10000;
+const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024;
+// Allow ZIP headers and compression overhead even for incompressible checkpoints.
+const MAX_DOWNLOAD_BYTES = MAX_ARCHIVE_UNCOMPRESSED_BYTES + 64 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = getSetupTimeoutMs("artifactFetch");
 const FETCH_TRANSFER_TIMEOUT_MS = getSetupTimeoutMs("artifactTransfer");
 const ARCHIVE_COMMAND_TIMEOUT_MS = getSetupTimeoutMs("artifactArchive");
@@ -194,8 +199,19 @@ function isZipResponse(url, contentType) {
 async function streamToFile(response, filePath) {
   const nodeStream = Readable.fromWeb(response.body);
   const hash = crypto.createHash("sha256");
-  nodeStream.on("data", chunk => hash.update(chunk));
-  await pipeline(nodeStream, fs.createWriteStream(filePath));
+  await pipeline(
+    nodeStream,
+    async function* (source) {
+      let bytes = 0;
+      for await (const chunk of source) {
+        bytes += chunk.length;
+        if (bytes > MAX_DOWNLOAD_BYTES) throw new Error("artifact download is too large");
+        hash.update(chunk);
+        yield chunk;
+      }
+    },
+    fs.createWriteStream(filePath)
+  );
   return hash.digest("hex");
 }
 
@@ -217,6 +233,62 @@ function ensureUnzipAvailable() {
   if (result.status !== 0) {
     throw new Error("unzip command is required to download artifacts (for example: apt-get install unzip)");
   }
+}
+
+/**
+ * Rejects archives whose central directory declares too many entries or too much
+ * uncompressed data, before anything is extracted to disk.
+ * @param {string} archivePath
+ */
+async function validateArchiveLimits(archivePath) {
+  const result = spawnSync("unzip", ["-Z", "-t", archivePath], { encoding: "utf8", timeout: ARCHIVE_COMMAND_TIMEOUT_MS });
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(`unable to inspect artifact archive: ${result.stderr || result.stdout || "unknown error"}`);
+  }
+  const totals = /^(\d+) files?, (\d+) bytes uncompressed/.exec(result.stdout || "");
+  if (!totals) {
+    throw new Error("unable to inspect artifact archive: unrecognized archive summary");
+  }
+  const entries = Number(totals[1]);
+  const uncompressedBytes = Number(totals[2]);
+  if (entries > MAX_ARCHIVE_ENTRIES) {
+    throw new Error(`artifact archive has too many entries (${entries} > ${MAX_ARCHIVE_ENTRIES})`);
+  }
+  if (uncompressedBytes > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+    throw new Error(`artifact archive is too large when uncompressed (${uncompressedBytes} > ${MAX_ARCHIVE_UNCOMPRESSED_BYTES} bytes)`);
+  }
+
+  const listing = spawnSync("unzip", ["-Z", "-1", archivePath], { encoding: "utf8", timeout: ARCHIVE_COMMAND_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  if (listing.error) throw listing.error;
+  const names = listing.stdout.replace(/\n$/, "").split("\n");
+  if (listing.status !== 0 || names.length !== entries) throw new Error("unable to list artifact archive");
+  const objects = new Set();
+  for (const name of names) {
+    // Info-ZIP displays control characters with carets and may translate DOS separators.
+    if (name.includes("^") || name.includes("\\")) throw new Error("ambiguous artifact archive path");
+    let prefix = "";
+    for (const part of name.split("/")) {
+      if (!part) continue;
+      prefix += `/${part}`;
+      objects.add(prefix);
+      if (objects.size > MAX_ARCHIVE_ENTRIES) throw new Error("artifact archive has too many filesystem objects");
+    }
+  }
+
+  // Check the actual output of the same decoder against the private temporary
+  // archive before allowing unzip to write anything to the destination.
+  const probe = spawn("unzip", ["-p", archivePath], { stdio: ["ignore", "pipe", "ignore"], timeout: ARCHIVE_COMMAND_TIMEOUT_MS });
+  let bytes = 0;
+  probe.stdout.on("data", chunk => {
+    bytes += chunk.length;
+    if (bytes > uncompressedBytes) probe.kill();
+  });
+  const [status] = await once(probe, "close");
+  if (bytes !== uncompressedBytes) throw new Error("artifact archive uncompressed size mismatch");
+  if (status !== 0) throw new Error("unable to verify artifact archive");
 }
 
 function validateUploadFiles(files, rootDirectory) {
@@ -474,6 +546,7 @@ class DefaultArtifactClient {
       const contentType = blobResponse.headers.get("content-type") || "";
       if (isZipResponse(location, contentType) && !options.skipDecompress) {
         ensureUnzipAvailable();
+        await validateArchiveLimits(tempFile);
         const unzipResult = spawnSync("unzip", ["-q", tempFile, "-d", destination], { encoding: "utf8", timeout: ARCHIVE_COMMAND_TIMEOUT_MS });
         if (unzipResult.error) {
           throw unzipResult.error;

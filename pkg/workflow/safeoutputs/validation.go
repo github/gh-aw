@@ -247,8 +247,8 @@ var ValidationConfig = map[string]TypeValidationConfig{
 		DefaultMax: 1,
 		Fields: map[string]FieldValidation{
 			"issue_number": {IssueOrPRNumber: true},
-			"assignees":    {Type: "[]string", Sanitize: true, MaxLength: 39}, // GitHub username max length is 39
-			"assignee":     {Type: "string", Sanitize: true, MaxLength: 39},   // Single assignee alternative
+			"assignees":    {Type: "array", ItemType: "string", ItemSanitize: true, ItemMaxLength: MaxGitHubUsernameLength},
+			"assignee":     {Type: "string", Sanitize: true, MaxLength: MaxGitHubUsernameLength}, // Single assignee alternative
 			"rationale":    {Type: "string", Sanitize: true, MaxLength: 280, StripOnError: true},
 			"confidence":   {Type: "string", Enum: []string{"LOW", "MEDIUM", "HIGH"}, StripOnError: true},
 			"suggest":      {Type: "boolean"},

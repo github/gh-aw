@@ -410,7 +410,7 @@ func projectImportedToolsAndMCPServers(imported parser.ImportedFrontmatter) map[
 }
 
 func (c *resolver) mergeImportedTools(topTools, mcpTools map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedTools string) (map[string]any, error) {
-	base := make(map[string]any, len(topTools)+len(mcpTools))
+	base := make(map[string]any, len(topTools))
 	maps.Copy(base, topTools)
 	maps.Copy(base, mcpTools)
 	merged, err := MergeImportedTools(base, importedFrontmatters)

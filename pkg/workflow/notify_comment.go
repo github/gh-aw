@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -148,17 +149,26 @@ func withoutConclusionIssueReporting(data *WorkflowData) *WorkflowData {
 type conclusionReport struct {
 	step       *GitHubScriptStepConfig
 	outputs    map[string]string
-	commentEnv []string
+	commentEnv scriptEnv
 }
 
 func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
 	job := &Job{Outputs: map[string]string{}, Env: memory.jobEnv}
 	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
-	job.steps = jobsteps.LegacyText(prepared.steps, nil)
+	job.steps = jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots})
 	job.setup = prepared.setup
-	job.steps.Append(jobsteps.LegacyText(c.buildWorkQueueTerminationStep(&job.appTokens, data), nil))
-	job.steps.Append(jobsteps.LegacyText(c.buildConclusionWorkQueueSummaryStep(data), nil))
+	if projector, termination := c.buildWorkQueueTerminationStep(&job.appTokens, data); termination != nil {
+		job.steps.Append(jobsteps.LegacyText(projector, nil))
+		job.steps.Append(jobsteps.Generated(termination, nil))
+	}
+	downloads, summary := c.buildConclusionWorkQueueSummaryStep(data)
+	for _, step := range downloads {
+		job.steps.Append(jobsteps.Generated(step, nil))
+	}
+	if summary != nil {
+		job.steps.Append(jobsteps.LegacyText(summary, nil))
+	}
 	addReport := func(report conclusionReport, condition string) {
 		if report.step == nil {
 			return
@@ -167,7 +177,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		step.MainJobName = mainJobName
 		step.StepCondition = condition
 		job.steps.Reserve(jobsteps.Slot{Name: step.StepID, Before: job.steps.Len()})
-		job.steps.Append(jobsteps.LegacyText(c.buildGitHubScriptStepWithoutDownload(data, step), nil))
+		job.steps.Append(jobsteps.Generated(c.buildGitHubScriptStepWithoutDownload(data, step), nil))
 		maps.Copy(job.Outputs, report.outputs)
 	}
 
@@ -205,12 +215,14 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		if err != nil {
 			return nil, err
 		}
-		job.steps.Append(jobsteps.LegacyText(failure, nil))
+		job.steps.Append(jobsteps.Generated(failure, nil))
 		failedJobs, err := c.buildConclusionReportFailedJobsStep(in.markdownPath, data, mainJobName, hasAddCommentJob)
 		if err != nil {
 			return nil, err
 		}
-		job.steps.Append(jobsteps.LegacyText(failedJobs, nil))
+		if failedJobs != nil {
+			job.steps.Append(jobsteps.Generated(failedJobs, nil))
+		}
 		if data.Triggers.ActivationFeedback.StatusComment.Started() {
 			comment, err := c.buildConclusionStatusComment(data, mainJobName, conclusionCommentInputs{
 				safeOutputJobNames: safeOutputJobNames, hasAddCommentJob: hasAddCommentJob, messagesJSON: messagesJSON,
@@ -219,15 +231,22 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 			if err != nil {
 				return nil, err
 			}
-			job.steps.Append(jobsteps.LegacyText(comment, nil))
+			job.steps.Append(jobsteps.Generated(comment, nil))
 		}
 	}
-	job.steps.Append(jobsteps.LegacyText(c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken), nil))
-	steps, err := c.appendConclusionUsageSteps(&job.appTokens, nil, data, mainJobName)
+	if step := c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken); step != nil {
+		job.steps.Append(jobsteps.Generated(step, nil))
+	}
+	steps, err := c.appendConclusionUsageSteps(nil, data, mainJobName)
 	if err != nil {
 		return nil, err
 	}
-	job.steps.Append(jobsteps.LegacyText(steps, nil))
+	var slots []jobsteps.Slot
+	if c.settings.GetActionMode().IsScript() {
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
+	}
+	steps = append(steps, c.buildReactionCleanupSteps(&job.appTokens, data)...)
+	job.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}))
 	return job, nil
 }
 
@@ -235,10 +254,10 @@ type conclusionCommentInputs struct {
 	safeOutputJobNames    []string
 	hasAddCommentJob      bool
 	messagesJSON          string
-	noopEnv, detectionEnv []string
+	noopEnv, detectionEnv scriptEnv
 }
 
-func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) ([]string, error) {
+func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) (actions.Step, error) {
 	var token string
 	stepCondition := conclusionCommentStepCondition("always()", inputs.hasAddCommentJob)
 	if data.SafeOutputs.AddComments != nil {
@@ -246,14 +265,15 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 	}
 
 	envVars := c.buildConclusionScriptEnvVars(data, mainJobName, inputs)
-	if err := c.addSafeOutputDomainEnvVars(&envVars, data); err != nil {
+	domains, err := c.addSafeOutputDomainEnvVars(data)
+	if err != nil {
 		return nil, err
 	}
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
 		StepName:              "Update reaction comment with completion status",
 		StepID:                "conclusion",
 		MainJobName:           mainJobName,
-		CustomEnvVars:         envVars,
+		CustomEnvVars:         append(envVars, domains...),
 		ProtectCustomEnvVars:  true,
 		Script:                getNotifyCommentErrorScript(),
 		ScriptFile:            "notify_comment_error.cjs",
@@ -263,7 +283,7 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 	}), nil
 }
 
-func (c *compilation) appendConclusionUsageSteps(appTokens *appTokenOrigins, steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
+func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
 	gradersEnv, err := graderEnvironment(&data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
@@ -301,10 +321,6 @@ func (c *compilation) appendConclusionUsageSteps(appTokens *appTokenOrigins, ste
 		}
 		steps = append(steps, c.buildConclusionAdmissionStep(data)...)
 	}
-	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
-	}
-	steps = append(steps, c.buildReactionCleanupSteps(appTokens, data)...)
 	return steps, nil
 }
 
@@ -478,60 +494,21 @@ func conclusionMayCreateIssue(data *WorkflowData) bool {
 // experiments (experimentArtifactName is non-empty), and the evals artifact when the
 // evals job exists. Grader results need no dedicated download because the
 // conclusion job already downloads the unified agent artifact, which contains them.
-func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experimentArtifactName string, pinAction func(string) string) []string {
-	safeOutputsItemsArtifactName := prefix + constants.SafeOutputItemsArtifactName.String()
-	safeOutputsDownloadAction := pinAction("actions/download-artifact")
-	steps := []string{
-		"      - name: Download Safe Outputs Items Manifest\n",
-		"        id: download-safe-outputs-manifest\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", safeOutputsDownloadAction),
-		"        with:\n",
+func buildUsageArtifactInputDownloadSteps(prefix string, hasEvals bool, experimentArtifactName string, pinAction func(string) string) []actions.Step {
+	download := func(name, id, artifact, dir string) actions.Step {
+		step := mergedArtifactDownload(name, artifact, dir, pinAction("actions/download-artifact"))
+		step.ID = actions.StepID(id)
+		step.If = actions.Context("always()")
+		return step
 	}
-	steps = append(steps, downloadArtifactInputLines(safeOutputsItemsArtifactName, safeOutputsDownloadAction)...)
-	steps = append(steps, "          path: /tmp/gh-aw/\n")
+	steps := []actions.Step{download("Download Safe Outputs Items Manifest", "download-safe-outputs-manifest", prefix+constants.SafeOutputItemsArtifactName.String(), "/tmp/gh-aw/")}
 	if experimentArtifactName != "" {
-		experimentDownloadAction := pinAction("actions/download-artifact")
-		steps = append(steps,
-			"      - name: Download experiment artifact\n",
-			"        id: download-experiment-artifact\n",
-			"        if: always()\n",
-			"        continue-on-error: true\n",
-			fmt.Sprintf("        uses: %s\n", experimentDownloadAction),
-			"        with:\n",
-		)
-		steps = append(steps, downloadArtifactInputLines(experimentArtifactName, experimentDownloadAction)...)
-		steps = append(steps, fmt.Sprintf("          path: %s/\n", experimentsCacheDir))
+		steps = append(steps, download("Download experiment artifact", "download-experiment-artifact", experimentArtifactName, experimentsCacheDir+"/"))
 	}
-	if !hasEvals {
-		return steps
+	if hasEvals {
+		steps = append(steps, download("Download evals artifact", "download-evals-artifact", prefix+constants.EvalsArtifactName.String(), "/tmp/gh-aw/evals/"))
 	}
-	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
-	evalsDownloadAction := pinAction("actions/download-artifact")
-	steps = append(steps,
-		"      - name: Download evals artifact\n",
-		"        id: download-evals-artifact\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", evalsDownloadAction),
-		"        with:\n",
-	)
-	steps = append(steps, downloadArtifactInputLines(evalsArtifactName, evalsDownloadAction)...)
-	return append(steps, "          path: /tmp/gh-aw/evals/\n")
-}
-
-// buildUsageArtifactUploadSteps creates steps that collect and upload a compact usage artifact.
-// The artifact includes aw_info.json, aw-info.jsonl, agent_usage.json, agent_usage.jsonl, detection_usage.jsonl,
-// evals.jsonl, evals token usage, execution evidence and not-evaluated marker, A/B experiment state and assignments,
-// grader results, threat-detection outcome/verdict, and agent/detection token usage and
-// model-routing JSONL files
-// (when present), so the audit command can mine these results from the usage artifact alone.
-// It also downloads the safe-outputs-items artifact so that generate_usage_activity_summary.cjs
-// can include safe-output item counts in the activity summary without requiring a separate artifact download.
-func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtifactName string, hasDetection bool, pinAction func(string) string) []string {
-	steps := buildUsageArtifactInputDownloadSteps(prefix, hasEvals, experimentArtifactName, pinAction)
-	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
+	return steps
 }
 
 func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string) []string {

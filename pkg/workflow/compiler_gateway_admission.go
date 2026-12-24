@@ -49,9 +49,9 @@ func (c *compilation) addGatewayAdmissionJob(jobs *JobManager, data *WorkflowDat
 		generateGitHubScriptWithRequire("check_gateway_admission.cjs"),
 	)
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(nil))
+		setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), c.generateScriptModeCleanupStep(nil)))
 	}
-	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.stepSlots}))
 }
 
 func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
@@ -64,7 +64,7 @@ func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
 		Needs:          []string{gatewayProvenanceJobName},
 		Permissions:    permissions,
 		TimeoutMinutes: 5,
-		steps:          jobsteps.LegacyText(prepared.steps, nil),
+		steps:          jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},
 		Env: map[string]string{

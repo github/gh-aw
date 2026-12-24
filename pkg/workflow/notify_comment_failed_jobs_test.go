@@ -19,7 +19,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	render := func() string {
 		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.settings.markdownPath, data, "agent", false)
 		require.NoError(t, err)
-		return strings.Join(steps, "")
+		return renderedSharedStep(steps)
 	}
 	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
 	data.ModelPolicy.AdaptiveSetting.Enabled = true
@@ -95,7 +95,8 @@ func TestConclusionJobResultsEnvironmentExcludesOutputs(t *testing.T) {
 	require.NoError(t, compiler.jobManager.ensureConclusionIsLastJob(false))
 
 	var rendered strings.Builder
-	compiler.jobManager.WriteJobsYAML(&rendered)
+	job.steps = job.loweredTestSteps()
+	require.NoError(t, compiler.jobManager.WriteJobsYAML(&rendered))
 	var workflow struct {
 		Jobs map[string]struct {
 			Env map[string]string `yaml:"env"`

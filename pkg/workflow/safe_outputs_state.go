@@ -23,32 +23,32 @@ func HasSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool {
 // The AutoInjectedCreateIssue flag is set so the prompt generator can add a specific
 // instruction for the agent. This aligns create-issue with the other builtin safe outputs
 // (noop, missing-tool, missing-data) that are always available.
-func applyDefaultCreateIssue(workflowData *WorkflowData) {
-	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.CreateIssuesDisabled {
-		return
+func applyDefaultCreateIssue(outputs *SafeOutputsConfig, workflowID string, tools *ToolsConfig) *SafeOutputsConfig {
+	if outputs != nil && outputs.CreateIssuesDisabled {
+		return outputs
 	}
-	if workflowData.EffectiveTools().Memory.Comment != nil || safeoutputs.HasNonBuiltinSafeOutputsEnabled(workflowData.SafeOutputs) {
-		return
+	if tools.Memory.Comment != nil || safeoutputs.HasNonBuiltinSafeOutputsEnabled(outputs) {
+		return outputs
 	}
-	if repoMemoryLedgerEnabled(workflowData.EffectiveTools().Memory.Repo) {
-		if workflowData.SafeOutputs == nil {
-			workflowData.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
+	if repoMemoryLedgerEnabled(tools.Memory.Repo) {
+		if outputs == nil {
+			outputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
 		}
-		if workflowData.SafeOutputs.NoOp == nil {
-			workflowData.SafeOutputs.NoOp = &NoOpConfig{}
+		if outputs.NoOp == nil {
+			outputs.NoOp = &NoOpConfig{}
 		}
-		return
+		return outputs
 	}
-	if workflowData.SafeOutputs == nil {
-		workflowData.SafeOutputs = &SafeOutputsConfig{}
+	if outputs == nil {
+		outputs = &SafeOutputsConfig{}
 	}
 
-	workflowID := workflowData.WorkflowID
 	safeOutputsConfigLog.Printf("Auto-injecting create-issues for workflow %q (no non-builtin safe outputs configured)", workflowID)
-	workflowData.SafeOutputs.CreateIssues = &CreateIssuesConfig{
+	outputs.CreateIssues = &CreateIssuesConfig{
 		BaseSafeOutputConfig: BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(1)},
 		Labels:               []string{workflowID},
 		TitlePrefix:          fmt.Sprintf("[%s]", workflowID),
 	}
-	workflowData.SafeOutputs.AutoInjectedCreateIssue = true
+	outputs.AutoInjectedCreateIssue = true
+	return outputs
 }

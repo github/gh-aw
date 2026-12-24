@@ -34,9 +34,11 @@ func TestResolveCommandsAdapterPopulatesSlice(t *testing.T) {
 	}
 
 	c := NewCompiler()
-	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "/repo/.github/workflows/triage.md"))
+	var err error
+	data.Triggers, err = c.parseOnSection(map[string]any{"on": onMap}, data.Triggers, "/repo/.github/workflows/triage.md")
+	require.NoError(t, err)
 
-	assert.Empty(t, data.Triggers.YAML, "command triggers clear On for applyDefaults")
+	assert.Empty(t, data.Triggers.YAML, "command triggers clear On for resolveTriggerDefaults")
 	assert.Equal(t, []string{"review", "check"}, data.Triggers.Commands.Slash.Names)
 	assert.Equal(t, []string{"issue_comment"}, data.Triggers.Commands.Slash.Events)
 	assert.True(t, data.Triggers.Commands.Slash.Centralized)
@@ -55,7 +57,9 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 	data := &WorkflowData{}
 
 	c := NewCompiler()
-	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "legacy.md"))
+	var err error
+	data.Triggers, err = c.parseOnSection(map[string]any{"on": onMap}, data.Triggers, "legacy.md")
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{"legacy-cmd"}, data.Triggers.Commands.Slash.Names)
 	assert.True(t, data.Triggers.Commands.Slash.Deprecated)
@@ -67,9 +71,9 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 		"issues":  map[string]any{"types": []any{"opened"}},
 	}
 	conflictCompiler := NewCompiler()
-	err := conflictCompiler.parseOnSection(
+	_, err = conflictCompiler.parseOnSection(
 		map[string]any{"on": conflictOn},
-		&WorkflowData{},
+		TriggerSummary{},
 		"conflict.md",
 	)
 	require.ErrorContains(t, err, "'command' and 'issues' triggers are mutually exclusive")
@@ -81,7 +85,9 @@ func TestResolveCommandsUnconfiguredLeavesZeroSlice(t *testing.T) {
 	data := &WorkflowData{}
 
 	c := NewCompiler()
-	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "push.md"))
+	var err error
+	data.Triggers, err = c.parseOnSection(map[string]any{"on": onMap}, data.Triggers, "push.md")
+	require.NoError(t, err)
 
 	assert.False(t, data.Triggers.Commands.HasAny())
 	assert.False(t, data.Triggers.Commands.Label.RemoveLabel)
@@ -92,13 +98,15 @@ func TestApplyDefaultsReadsCommandsOnlyFromSlice(t *testing.T) {
 	diskPath := filepath.Join(tmpDir, "disk-command.md")
 	require.NoError(t, os.WriteFile(diskPath, []byte("---\non:\n  slash_command: from-disk\n---\n# Body\n"), 0o644))
 
-	// When Slices.Commands is empty, applyDefaults does not fall back to re-parsing raw frontmatter from disk.
+	// When Slices.Commands is empty, resolveTriggerDefaults does not fall back to re-parsing raw frontmatter from disk.
 	unconfigured := &WorkflowData{DisplayName: "No Slice Command"}
-	require.NoError(t, NewCompiler().applyDefaults(unconfigured, diskPath))
-	assert.Contains(t, unconfigured.Triggers.YAML, "schedule:")
-	assert.Empty(t, unconfigured.If)
+	unconfiguredResult, err := NewCompiler().resolveTriggerDefaults(unconfigured.Triggers, "")
+	require.NoError(t, err)
+	assert.False(t, unconfiguredResult.commandGenerated)
+	assert.Contains(t, unconfiguredResult.summary.YAML, "schedule:")
+	assert.Empty(t, unconfiguredResult.condition)
 
-	// When Slices.Commands is populated, applyDefaults generates command triggers even without a file on disk.
+	// When Slices.Commands is populated, resolveTriggerDefaults generates command triggers even without a file on disk.
 	fromSlice := &WorkflowData{
 		DisplayName: "Slice Command",
 		Triggers: TriggerSummary{
@@ -107,7 +115,9 @@ func TestApplyDefaultsReadsCommandsOnlyFromSlice(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, NewCompiler().applyDefaults(fromSlice, filepath.Join(tmpDir, "missing.md")))
-	assert.Contains(t, fromSlice.Triggers.YAML, "issue_comment:")
-	assert.Contains(t, fromSlice.If, "/review")
+	fromSliceResult, err := NewCompiler().resolveTriggerDefaults(fromSlice.Triggers, "")
+	require.NoError(t, err)
+	assert.True(t, fromSliceResult.commandGenerated)
+	assert.Contains(t, fromSliceResult.summary.YAML, "issue_comment:")
+	assert.Contains(t, fromSliceResult.condition, "/review")
 }

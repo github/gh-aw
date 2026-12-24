@@ -39,9 +39,14 @@ func TestSafeJobGitHubAppCompilation(t *testing.T) {
 	require.Equal(t, "write", job["permissions"].(map[string]any)["id-token"])
 	var tokens []string
 	minted := false
+	downloaded := false
 	for _, raw := range job["steps"].([]any) {
 		step := raw.(map[string]any)
+		if step["name"] == "Download agent output artifact" {
+			downloaded = true
+		}
 		if step["id"] == "safe-job-app-token" {
+			require.True(t, downloaded)
 			with := step["with"].(map[string]any)
 			require.Equal(t, "${{ vars.PUBLISH_CLIENT_ID }}", with["client-id"])
 			require.NotContains(t, with, "private-key")

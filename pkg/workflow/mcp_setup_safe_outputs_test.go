@@ -66,7 +66,7 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 		},
 	}
 	var setup strings.Builder
-	agent, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &setup, data, nil, nil, false, nil)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &setup, data, nil, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{
 		"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
@@ -86,7 +86,7 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{TargetRepoSlug: "org/${{ inputs.other }}"}},
 	}
-	other, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, durable, nil, nil, false, nil)
+	other, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, durable, nil, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, other.durablePlan)
 	require.NotContains(t, strings.Join(flattenSteps(other.durablePlan.ExecutionSteps), "\n"), "GH_AW_INPUT_")

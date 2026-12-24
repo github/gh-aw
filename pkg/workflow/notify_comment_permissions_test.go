@@ -28,7 +28,7 @@ func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {
 					},
 				}
 				compiler := newJobBuilderCompiler()
-				steps := compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).steps
+				steps := compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).stepFragments()
 				if steering {
 					tokenSteps, token := compiler.buildConclusionSteeringIssueTokenSteps(new(appTokenOrigins), data)
 					require.Empty(t, tokenSteps)
@@ -163,7 +163,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 			require.Equal(t, !withPROutput, issueOnly)
 			steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(compiler.settings.markdownPath), data, "agent", conclusionFailureInputs{})
 			require.NoError(t, err)
-			require.Equal(t, !withPROutput, strings.Contains(strings.Join(steps, ""), "GH_AW_ISSUE_ONLY"))
+			require.Equal(t, !withPROutput, strings.Contains(renderedSharedStep(steps), "GH_AW_ISSUE_ONLY"))
 		})
 	}
 }

@@ -7,7 +7,6 @@ window.CracktroDeck.slide({
     resetIndex();
     const VW = 1700,
       VH = 830;
-    const ico = aw.icon;
     const agent = (id, x, y, w, label, o = {}) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG, ...o });
     // measured on gh-aw merged PRs, 15 Oct to 13 Nov 2026; [edge that lights it, value, label lines]
     const STATS = [

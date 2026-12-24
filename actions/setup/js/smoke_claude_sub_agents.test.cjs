@@ -249,7 +249,8 @@ describe("smoke-claude-sub-agents is read-only and sub-agent-only routed", () =>
     expect(onBlock?.[1]).not.toMatch(/^  (pull_request|schedule|push):/m);
     expect(lock).toMatch(/^\s*GH_AW_ROUTING_SUBAGENTS_FILE: "?\$\{\{ runner\.temp \}\}\/awf-routing-subagents\.json"?\s*$/m);
     expect(lock).toContain('GH_AW_ROUTING_SUBAGENTS_PROVIDER: "anthropic"');
-    expect(lock).toContain('GH_AW_INFO_MODEL_CONFIG: \'{"routing":{"enabled":false}');
+    const modelConfig = JSON.parse(JSON.parse(lock.match(/^\s+GH_AW_INFO_MODEL_CONFIG: (".+")$/m)[1]));
+    expect(modelConfig.routing).toEqual({ enabled: false });
     const { manifest } = await readLockFileHeaders(Readable.from([lock]));
     expect(manifest.containers.some(container => container.image.startsWith("ghcr.io/github/gh-aw-firewall/router:"))).toBe(true);
   });

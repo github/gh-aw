@@ -366,19 +366,19 @@ concurrency:
 `)
 	workflowyaml.WriteConditionalActionsCheckoutStep(&b, build.actionMode, build.resolver)
 	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
-	env := []string{
-		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
-		"          GH_AW_WORKFLOW_ID: \"" + workflowID + "\"\n",
+	env := []workQueueEnv{
+		{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
+		{Key: "GH_AW_WORKFLOW_ID", Value: workflowID},
 	}
-	env = append(env, workQueuePolicyJSONEnvironment(build.policy)...)
-	env = append(env, "          GH_AW_WORK_QUEUE_DISPATCHER: "+fmt.Sprintf("%q", config)+"\n")
-	b.WriteString(strings.Join(workQueueStep{
+	env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(build.policy)...)
+	env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_DISPATCHER", Value: string(config)})
+	workQueueStep{
 		Name:  "Dispatch work queue pool " + dispatcher.pool,
 		Uses:  build.githubScript,
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "dispatch",
-	}.lines(), ""))
+	}.WriteToWorkflow(&b)
 	finalized, err := finalizeRunnerTempSafety(b.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)

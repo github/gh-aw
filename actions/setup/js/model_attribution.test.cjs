@@ -547,6 +547,57 @@ describe("resolveModelRoutingSummary", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  // Classifier fields copied from the selection records of github/gh-aw runs 51246845047, 51230943047 and 51368082621.
+  it.each([
+    ["a fallback classifier", { classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }, { classifier_model: "github-copilot/claude-haiku-5.5", classifier_attempts: 2 }],
+    ["the first classifier", { classifier_model: "github-copilot/microsoft-decision-1-1", classifier_attempts: 1 }, { classifier_model: "github-copilot/microsoft-decision-1-1", classifier_attempts: 1 }],
+    ["no classifier", { classifier_model: null, classifier_attempts: 1 }, { classifier_attempts: 1 }],
+    ["no classifier call", { classifier_model: null, classifier_attempts: 0 }, { classifier_attempts: 0 }],
+    ["invalid values", { classifier_model: "claude haiku\n", classifier_attempts: "2" }, {}],
+    ["missing values", {}, {}],
+  ])("reports %s from AWF's log and ignores the session file", (_name, fields, expected) => {
+    const root = createRoot();
+    const infoPath = path.join(root, "aw_info.json");
+    const sessionPath = path.join(root, "usage/aw_session.jsonl");
+    try {
+      fs.writeFileSync(infoPath, JSON.stringify({ model_routing: { status: "selected" } }));
+      writeJSONL(path.join(root, "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl"), [{ _schema: "model-routing/v0.30.2", stage: "selection", ...fields }]);
+      writeJSONL(sessionPath, [
+        { type: "firewall.model_routing", data: { schema: "model-routing/v0.30.2", stage: "selection", classifierModel: "forged-by-agent", classifierAttempts: 9 }, provenance: { component: "firewall", phase: "agent" } },
+      ]);
+
+      const summary = resolveModelRoutingSummary({ sessionPath, infoPath, ghAwDir: root, env: {} });
+      expect(Object.fromEntries(Object.entries(summary).filter(([key]) => key.startsWith("classifier_")))).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("resolveModelListTelemetry", () => {
+  const { resolveModelListTelemetry } = require("./model_attribution.cjs");
+  const PROTECTED_LOG = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
+  const loaded = { stage: "selection", model_list_attempts: 2, model_list_result: "loaded" };
+
+  it.each([
+    ["a list that loaded on the second try", PROTECTED_LOG, [loaded], { attempts: 2, result: "loaded" }],
+    ["a run that stopped without a list", PROTECTED_LOG, [{ stage: "failure", code: "provider_unavailable", model_list_attempts: 2, model_list_result: "error" }], { attempts: 2, result: "error" }],
+    ["a routed run that failed later", PROTECTED_LOG, [loaded, { stage: "failure", phase: "primary", code: "provider_unavailable" }], { attempts: 2, result: "loaded" }],
+    ["an AWF version that does not record it", PROTECTED_LOG, [{ stage: "selection" }], {}],
+    ["invalid values", PROTECTED_LOG, [{ stage: "selection", model_list_attempts: 0, model_list_result: "not an identifier" }], {}],
+    ["a log the agent could have written", "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl", [loaded], {}],
+  ])("handles %s", (_name, logPath, records, expected) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "model-list-"));
+    try {
+      const file = path.join(root, logPath);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, records.map(record => JSON.stringify({ _schema: "model-routing/v0.30.3", ...record })).join("\n"));
+      expect(resolveModelListTelemetry({ ghAwDir: root, env: {} })).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("recordModelRouting fallback provenance allowlist", () => {
