@@ -871,6 +871,8 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	}
 	pins := actionPinServices{containers: containerPins}
 
+	data.Sandbox.Agent = &AgentSandboxConfig{Args: []string{"--legacy-security", "--dns-over-https"}}
+	require.Contains(t, requiredAWFImageRoles(pins.settings(data)), awfImageRoleDohProxy)
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
@@ -889,6 +891,7 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	if config.Container.ImageTag != "" {
 		t.Errorf("detection imageTag = %q, want empty when mapped images are emitted", config.Container.ImageTag)
 	}
+	require.NotContains(t, config.Container.Images, awfImageRoleDohProxy)
 	for role, target := range expectedImages {
 		if config.Container.Images[role] != target {
 			t.Errorf("detection runtime image %q = %q, want %q", role, config.Container.Images[role], target)
@@ -912,7 +915,7 @@ func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testi
 			"@sha256:" + strings.Repeat("a", 64),
 	}}
 
-	if images := buildThreatDetectionContainerImagesWithPins(pins.settings(data), pins); images != nil {
+	if images := buildThreatDetectionContainerImagesWithPins(newDetectionBase(data, "", pins), pins); images != nil {
 		t.Errorf("got %v, want nil for unpinned buildTools role", images)
 	}
 }

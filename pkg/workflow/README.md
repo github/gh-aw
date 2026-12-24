@@ -681,7 +681,7 @@ The [triggers package](./triggers) parses shorthand and returns event maps and c
 | `WrapCommandInShell` | `func(string) string` | Wraps a command in a shell `run:` block |
 | `GetCopilotAPITarget` | `func(*WorkflowData) string` | Returns the Copilot API target URL |
 | `GetGeminiAPITarget` | `func(*WorkflowData, string) string` | Returns the Gemini API target hostname |
-| `ComputeAWFExcludeEnvVarNames` | `func(*WorkflowData, []string) []string` | Computes secret-backed env var names to exclude from AWF |
+| `ComputeAWFExcludeEnvVarNames` | Accepts `*WorkflowData` or `*EngineRun` and `[]string`, returns `[]string` | Compatibility entry point for existing extensions |
 | `ComputeAWFExcludeEnvVarNamesForRun` | `func(*EngineRun, []string) []string` | Use this in engine hooks to exclude secrets for the selected agent or detector run |
 
 ### Versioning

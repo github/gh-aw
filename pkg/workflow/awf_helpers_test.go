@@ -1458,7 +1458,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 						assert.Contains(t, stepContent, `\"allowDomains\":`+strings.ReplaceAll(string(encoded), `"`, `\"`))
 					}
 					assert.Contains(t, stepContent, `\"gemini\":{\"host\":\"`+tt.wantTarget+`\"}`)
-					wantBaseURL := llmGatewayBaseURL(constants.GeminiLLMGatewayPort, data)
+					wantBaseURL := llmGatewayBaseURL(constants.GeminiLLMGatewayPort, workflowEngineSettings(data))
 					if tt.customURL != "" {
 						wantBaseURL = tt.customURL
 					}

@@ -312,6 +312,7 @@ func TestOTLPEnvExcludedFromAWFSandboxes(t *testing.T) {
 			} {
 				t.Run(phase.name, func(t *testing.T) {
 					excluded := ComputeAWFExcludeEnvVarNamesForRun(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
+					assert.ElementsMatch(t, excluded, ComputeAWFExcludeEnvVarNames(phase.data, []string{"COPILOT_GITHUB_TOKEN"}))
 					args := BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded})
 					assert.Contains(t, args, "--env-all")
 					for _, name := range otlpSandboxExcludedEnvVarNames {
