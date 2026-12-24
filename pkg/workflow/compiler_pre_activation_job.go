@@ -74,7 +74,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 
 	placement := c.outputPlacement(data)
 	if activationHooksRequireUbuntuLatestRunner(data) {
-		placement.runsOn = "runs-on: ubuntu-latest"
+		placement.runsOn = "ubuntu-latest"
 	}
 
 	access := preActivationAccess{permissions: permissions, drive: driveAccess}

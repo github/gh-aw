@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // ========================================
@@ -676,33 +677,15 @@ Say hello.
 }
 
 func TestIsolateCustomJobRunSteps(t *testing.T) {
-	input := []string{
-		"      - name: Explicit shell\n        shell: bash\n        run: echo one\n",
-		"      - name: Action\n        uses: actions/example@v1\n",
-		"      - name: Default shell\n        run: echo two\n",
+	steps := []actions.Step{
+		actions.RunStep{Shell: "bash", Run: "echo one"},
+		actions.ActionStep{Uses: "actions/example@v1"},
+		actions.RunStep{Run: "echo two"},
 	}
-	slots := []jobsteps.Slot{generatedAt(0, actions.RunStep{Run: "bash setup.sh"})}
-	output := strings.Join(isolateCustomJobRunSteps(input, slots, true), "")
-	run := slots[0].Steps[0].(actions.RunStep)
-	assert.Equal(t, "sh", run.Shell)
-	assert.Equal(t, "${{ github.workspace }}", run.WorkingDirectory)
-	assert.Contains(t, output, "        shell: bash\n        working-directory: ${{ github.workspace }}\n        run: echo one\n")
-	assert.Contains(t, output, "      - name: Action\n        uses: actions/example@v1\n")
-	assert.Contains(t, output, "        shell: sh\n        working-directory: ${{ github.workspace }}\n        run: echo two\n")
-}
-
-func TestCustomScaffoldKeepsGeneratedStepsBeforeTheirConsumer(t *testing.T) {
-	first := "      - name: Prepare\n        run: echo prepare\n"
-	chunks := []string{first + "      - name: Consume\n        run: echo consume\n"}
-	slots := []jobsteps.Slot{{Before: 1, Offset: len(first), Steps: []actions.Step{
-		actions.RunStep{Run: "echo resolve"},
-	}}}
-	isolated := isolateCustomScaffold(chunks, slots, 1, true)
-	steps := testPrepared(preparedJobSteps{steps: append([]string{"      - run: echo authored\n"}, isolated...), stepSlots: slots})
-	result := strings.Join(steps, "")
-	assertStepOrderInSection(t, result, "echo authored", "echo prepare", "echo resolve", "echo consume")
-	assert.Equal(t, 3, strings.Count(result, "shell: sh"))
-	assert.Equal(t, 3, strings.Count(result, "working-directory: ${{ github.workspace }}"))
+	isolateCustomJobRunSteps(steps, true)
+	output := strings.Join(testRenderedList(generatedSteps(steps)), "")
+	assertStepOrderInSection(t, output, "shell: bash", "echo one", "uses: actions/example@v1", "shell: sh", "echo two")
+	assert.Equal(t, 2, strings.Count(output, "working-directory: ${{ github.workspace }}"))
 }
 
 func TestCustomJobRunDefaultsWithDriveMemoryAndSandboxedStep(t *testing.T) {

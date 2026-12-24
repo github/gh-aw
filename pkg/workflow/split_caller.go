@@ -55,7 +55,10 @@ func verifySplitGate(gate publishedSplitJob, signature string, events []string) 
 		}
 	}
 	var expected map[string]publishedSplitJob
-	template := fmt.Sprintf(splitGate, "runs-on: null", signature, splitFormatVersion, strings.Join(events, "|"))
+	template, err := renderSplitGate(nil, signature, strings.Join(events, "|"))
+	if err != nil {
+		return err
+	}
 	if err := decodeSplitYAML([]byte(template), &expected); err != nil {
 		return err
 	}
@@ -268,7 +271,7 @@ func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := (&compilation{}).validateGitHubActionsSchema(string(body)); err != nil {
+	if err := validateGitHubActionsSchema(string(body)); err != nil {
 		return nil, fmt.Errorf("invalid split caller: %w", err)
 	}
 	return append([]byte("# gh-aw-metadata: "+p.header+"\n"), body...), nil

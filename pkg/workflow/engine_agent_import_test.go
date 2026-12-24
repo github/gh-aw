@@ -453,7 +453,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(compiler.sink(), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error for valid agent file, got: %v", err)
 		}
@@ -470,7 +470,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(compiler.sink(), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err == nil {
 			t.Error("Expected error for non-existent agent file, got nil")
 		} else if !strings.Contains(err.Error(), "does not exist") {
@@ -488,7 +488,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(compiler.sink(), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error when agent file not specified, got: %v", err)
 		}
@@ -500,7 +500,7 @@ This is a test agent file.
 		workflowData := &WorkflowData{}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
+		err := validateAgentFile(compiler.sink(), compiler.verbose, workflowData.AgentFile, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error when engine config is nil, got: %v", err)
 		}

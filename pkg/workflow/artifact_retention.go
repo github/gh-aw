@@ -54,17 +54,23 @@ func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowD
 	return &resolved, nil
 }
 
-func applyArtifactRetention(content string, config *RepoConfig, fixedRetentionSteps ...string) (string, error) {
-	step := enclaveDiagnosticsUploadStep()
-	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
-	if err != nil {
-		return "", err
+func applyArtifactRetention(content string, config *RepoConfig, fixedRetentionSteps ...actions.Step) (string, error) {
+	var uploads []string
+	for _, step := range append([]actions.Step{enclaveDiagnosticsUploadStep()}, fixedRetentionSteps...) {
+		if step == nil {
+			continue
+		}
+		fields, err := actions.LowerStep(step, "", &actions.Workflow{})
+		if err != nil {
+			return "", err
+		}
+		upload, err := actions.RenderStep(step, fields)
+		if err != nil {
+			return "", err
+		}
+		uploads = append(uploads, upload)
 	}
-	upload, err := actions.RenderStep(step, fields)
-	if err != nil {
-		return "", err
-	}
-	return workflowyaml.ApplyArtifactRetention(content, config, append([]string{upload}, fixedRetentionSteps...)...)
+	return workflowyaml.ApplyArtifactRetention(content, config, uploads...)
 }
 
 func artifactRetentionDays(config *RepoConfig, fallback string) string {

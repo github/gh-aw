@@ -218,10 +218,8 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "engine.driver extension error includes suggestion with example",
 			testFunc: func() error {
-				c := NewCompiler()
-				return c.validateEngineDriver(&WorkflowData{
-					Engine: &EngineConfig{ID: "copilot", Driver: "driver.exe"},
-				})
+
+				return validateEngineDriver(&EngineConfig{ID: "copilot", Driver: "driver.exe"})
 			},
 			shouldContain: []string{
 				"engine.driver has unsupported extension",

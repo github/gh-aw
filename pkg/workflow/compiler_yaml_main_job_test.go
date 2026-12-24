@@ -251,7 +251,7 @@ func TestGenerateRepositoryImportCheckouts(t *testing.T) {
 func TestGenerateImportCheckoutAndMergeStepsRejectsWindowsRunner(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
-		RunsOn:   "runs-on: windows-latest",
+		RunsOn:   "windows-latest",
 		Document: WorkflowDocument{RepositoryImports: []string{"github/example@main"}},
 	}
 

@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -302,7 +301,7 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		Environment: "environment: production",
+		Environment: "production",
 	}
 
 	job, _, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -318,7 +317,7 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 func TestBuildActivationJob_Environment(t *testing.T) {
 	tests := []struct {
 		name        string
-		environment string
+		environment any
 		approval    string
 		want        string
 	}{
@@ -327,17 +326,17 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 		},
 		{
 			name:        "inherits workflow environment",
-			environment: "environment: production",
+			environment: "production",
 			want:        "environment: production",
 		},
 		{
 			name:        "indents workflow environment object",
-			environment: "environment:\n  name: production\n  url: https://example.com",
+			environment: map[string]any{"name": "production", "url": "https://example.com"},
 			want:        "environment:\n      name: production\n      url: https://example.com",
 		},
 		{
 			name:        "manual approval environment takes precedence",
-			environment: "environment: production",
+			environment: "production",
 			approval:    "approval",
 			want:        "environment: approval",
 		},
@@ -351,27 +350,26 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 			}
 			job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, job.Environment)
+			assert.Equal(t, tt.want, renderedSetting(t, "environment", job.Environment))
 		})
 	}
 }
 
 func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *testing.T) {
 	data := &WorkflowData{
-		Environment: "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
+		Environment: map[string]any{"name": "production", "url": "https://example.com", "deployment": false},
 		Triggers:    TriggerSummary{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
 	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
-	var compiled map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(job.Environment), &compiled))
+	assert.Equal(t, "production", jobEnvironmentName(data.Environment))
 	assert.Equal(t, map[string]any{
 		"name":       "approval",
 		"url":        "https://example.com",
 		"deployment": false,
-	}, compiled["environment"])
+	}, job.Environment)
 }
 
 // TestBuildActivationJob_OAuthTokenCheckStep verifies that the activation job

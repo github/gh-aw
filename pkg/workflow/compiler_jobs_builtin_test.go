@@ -169,7 +169,7 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 	}
 
@@ -226,7 +226,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 			workflowData := &WorkflowData{
 				DisplayName: "Test Workflow",
 				Engine:      &EngineConfig{ID: "copilot"},
-				RunsOn:      "runs-on: ubuntu-latest",
+				RunsOn:      "ubuntu-latest",
 				Permissions: permissions.NewContentsRead(),
 				Jobs: map[string]any{
 					tt.jobName: map[string]any{

@@ -112,7 +112,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(prefix)...)
 	}
 	steps = append(steps, c.buildAzureBrokerEvidenceDownloadSteps(prefix, routes)...)
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
+	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	return setup
 }
 
@@ -163,9 +163,9 @@ func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 	return conclusionPermissions(data, false)
 }
 
-func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) ([]actions.Step, []string) {
+func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []actions.Step {
 	if !isWorkQueueEnabled(data) {
-		return nil, nil
+		return nil
 	}
 	steps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String(),
@@ -173,15 +173,16 @@ func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) ([
 		StepName:     "Download activation artifact for work queue summary",
 		IfCondition:  conclusionActivationRanCondition,
 	}, c.getActionPin)
-	return steps, workQueueStep{
+	return append(steps, workQueueStep{
 		Name:            "Summarize work queue activity",
 		If:              conclusionActivationRanCondition,
 		ContinueOnError: true,
 		Uses:            c.getCachedActionPin("actions/github-script"),
 		Token:           workQueueDefaultToken,
 		Step:            "summary",
-		Options:         "{ snapshot: '" + conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json' }",
-	}.Lines()
+		Env:             []workQueueEnv{{Key: "GH_AW_WORK_QUEUE_SNAPSHOT", Value: conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json"}},
+		Options:         "{ snapshot: process.env.GH_AW_WORK_QUEUE_SNAPSHOT }",
+	}.Action())
 }
 
 // serializeConclusionMessagesJSON serializes safe-output messages once for reuse.
@@ -379,7 +380,7 @@ func buildAgentFailureTargetVars(data *WorkflowData) scriptEnv {
 			envVars.add("GH_AW_FAILURE_ISSUE_REPO_FROM_EXPRESSION", "true")
 		}
 	}
-	if timeoutValue := strings.TrimPrefix(data.TimeoutMinutes, "timeout-minutes: "); timeoutValue != "" {
+	if timeoutValue := data.TimeoutMinutes; timeoutValue != "" {
 		envVars.add("GH_AW_TIMEOUT_MINUTES", timeoutValue)
 	}
 	return envVars
@@ -454,7 +455,7 @@ func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobNa
 	if slices.Contains(inputs.safeOutputJobNames, string(constants.SafeOutputsJobName)) {
 		envVars.add("GH_AW_SAFE_OUTPUTS_RESULT", "${{ needs.safe_outputs.result }}")
 		notifyCommentLog.Print("Added safe_outputs job result environment variable to conclusion job")
-		if exportsActivationCommentLinks(data) {
+		if exportsActivationCommentLinks(data.SafeOutputs) {
 			envVars.output("GH_AW_ACTIVATION_COMMENT_LINKS", "safe_outputs", "activation_comment_links")
 		}
 	}
@@ -660,11 +661,11 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 }
 
 // buildConclusionJobConcurrency builds workflow-specific concurrency config.
-func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
+func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) any {
 	// Build concurrency config for the conclusion job using the workflow ID.
 	// This prevents concurrent agents on the same workflow from interfering with each other.
 	if data.WorkflowID == "" {
-		return ""
+		return nil
 	}
 	group := "gh-aw-conclusion-" + data.WorkflowID
 	// Failure incidents are shared across runs, regardless of the job discriminator.
@@ -675,12 +676,7 @@ func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
 		notifyCommentLog.Printf("Appending job discriminator to conclusion job concurrency group: %s", data.ConcurrencyJobDiscriminator)
 		group = fmt.Sprintf("%s-%s", group, data.ConcurrencyJobDiscriminator)
 	}
-	concurrencyValue := fmt.Sprintf("concurrency:\n  group: %q\n  cancel-in-progress: false", group)
-	if isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features) {
-		concurrencyValue += "\n  queue: max"
-	}
-	notifyCommentLog.Printf("Configuring conclusion job concurrency group: %s", group)
-	return c.indentYAMLLines(concurrencyValue, "    ")
+	return serializedJobGroup(group, isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features))
 }
 
 // buildConclusionReportFailedJobsStep builds the step that queries the workflow run's jobs,
@@ -743,7 +739,7 @@ func (jm *JobManager) finalizeConclusionJobInventory() error {
 	eligible := make(map[string]bool, len(jobs))
 	for id, job := range jobs {
 		_, static := names[id]
-		eligible[id] = static && job.Strategy == "" && job.Uses == ""
+		eligible[id] = static && job.Strategy == nil && job.Uses == ""
 	}
 	for key, inventory := range map[string]any{
 		"GH_AW_JOB_DISPLAY_NAMES":   names,

@@ -36,7 +36,7 @@ func TestTokenBrokerExperimentalWarning(t *testing.T) {
 					enabled := tc.request || tc.task
 					compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 					var output bytes.Buffer
-					compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{
+					emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, &WorkflowData{
 						TokenBroker: tokenbroker.Resolved{
 							CopilotRequest: tc.request,
 							CopilotTask:    tc.task,

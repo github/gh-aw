@@ -73,11 +73,11 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	}
 	setExperimentBrokerEnv(&report.StepOptions, data.Experiments, data.WorkflowID, prefix)
 	steps := buildReportExperimentsSteps(refs, experimentArtifactDownloadName(data), prefix, env, report)
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
+	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, jobEnv))
 }
 
-func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string, env map[string]string) *Job {
+func buildReportExperimentsJob(setup setupResult, runsOn any, needs []string, env map[string]string) *Job {
 	perms := permissions.NewContentsRead()
 	perms.Set(PermissionIdToken, PermissionWrite)
 	job := &Job{

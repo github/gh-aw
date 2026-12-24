@@ -26,15 +26,16 @@ import (
 var toolsLog = logger.New("workflow:tools")
 
 type resolvedDefaults struct {
-	commandGenerated         bool
-	discriminator            string
-	runName, timeout, runsOn string
-	permissions              *Permissions
-	tools                    *ToolsConfig
-	outputs                  *SafeOutputsConfig
-	checkouts                []*CheckoutConfig
-	activation               activationcredentials.Config
-	broker                   tokenbroker.Resolved
+	commandGenerated bool
+	discriminator    string
+	runName, timeout string
+	runsOn           any
+	permissions      *Permissions
+	tools            *ToolsConfig
+	outputs          *SafeOutputsConfig
+	checkouts        []*CheckoutConfig
+	activation       activationcredentials.Config
+	broker           tokenbroker.Resolved
 }
 
 // applyDefaults resolves shared settings after command lowering.
@@ -65,11 +66,11 @@ func applyDefaults(ctx *workflowBuildContext, resolved *triggerResult, outputs *
 
 	if d.timeout == "" {
 		defaultTimeoutMinutes := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-		d.timeout = "timeout-minutes: " + compilerenv.BuildTimeoutMinutesExpression(compilerenv.DefaultTimeoutMinutes, defaultTimeoutMinutes)
+		d.timeout = compilerenv.BuildTimeoutMinutesExpression(compilerenv.DefaultTimeoutMinutes, defaultTimeoutMinutes)
 	}
 
-	if d.runsOn == "" {
-		d.runsOn = "runs-on: ubuntu-latest"
+	if isEmptyRunsOnValue(d.runsOn) {
+		d.runsOn = "ubuntu-latest"
 	}
 	if d.permissions == nil {
 		d.permissions = permissions.NewContentsRead()

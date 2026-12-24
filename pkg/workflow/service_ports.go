@@ -11,6 +11,7 @@ package workflow
 
 import (
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -89,14 +90,18 @@ func ExtractServicePortExpressions(servicesYAML string) (string, []string) {
 		return "", nil
 	}
 
+	return servicePortExpressions(wrapper.Services)
+}
+
+func servicePortExpressions(services map[string]any) (string, []string) {
 	var expressions []string
 	var warnings []string
 
 	// Sort service IDs for deterministic output
-	serviceIDs := sliceutil.SortedKeys(wrapper.Services)
+	serviceIDs := sliceutil.SortedKeys(services)
 
 	for _, serviceID := range serviceIDs {
-		rawSvc := wrapper.Services[serviceID]
+		rawSvc := services[serviceID]
 		if rawSvc == nil {
 			servicePortsLog.Printf("Service %s is nil, skipping", serviceID)
 			continue
@@ -113,15 +118,16 @@ func ExtractServicePortExpressions(servicesYAML string) (string, []string) {
 			continue
 		}
 
-		portsList, ok := rawPorts.([]any)
-		if !ok {
+		// Imported and programmatically supplied ports can be typed slices.
+		ports := reflect.ValueOf(rawPorts)
+		if ports.Kind() != reflect.Slice && ports.Kind() != reflect.Array {
 			servicePortsLog.Printf("Service %s ports is not a list, skipping", serviceID)
 			warnings = append(warnings, fmt.Sprintf("service %q has an invalid ports mapping (expected a list); it will not be reachable from the AWF sandbox", serviceID))
 			continue
 		}
 
-		for _, portSpec := range portsList {
-			containerPorts, portWarnings := parsePortSpec(portSpec)
+		for i := range ports.Len() {
+			containerPorts, portWarnings := parsePortSpec(ports.Index(i).Interface())
 			for _, w := range portWarnings {
 				warnings = append(warnings, fmt.Sprintf("service %q: %s", serviceID, w))
 			}

@@ -6,6 +6,8 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -17,11 +19,9 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
-
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/goccy/go-yaml"
 )
 
 var orchestratorWorkflowLog = logger.New("workflow:compiler_orchestrator_workflow")
@@ -218,7 +218,7 @@ func (c *resolver) resolveSourceSettings(ctx *workflowBuildContext) (*resolution
 		return nil, c.formatEngineSetupError(ctx, err)
 	}
 	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.Requested == "" {
-		if err := c.validateUniversalLLMConsumerModelConfig(engineSetup.mainEngine.Config, engineSetup.mainEngine.Model, engineSetup.agenticEngine); err != nil {
+		if err := validateUniversalLLMConsumerModelConfig(engineSetup.mainEngine.Config, engineSetup.mainEngine.Model, engineSetup.agenticEngine); err != nil {
 			return nil, c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}
@@ -498,24 +498,26 @@ func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workf
 	// Preserve legacy ParseWorkflowFile error precedence: return the first
 	// engine-setting validation failure in the same order the monolithic
 	// implementation executed these checks.
-	checks := []func(*WorkflowData) error{
-		c.validateRunInstallScripts,
-		c.validateEngineVersion,
-		c.validateEngineDurable,
-		c.validatePlaywrightMode,
-		c.validateLSPSupport,
-		c.validateEngineHarnessScript,
-		func(data *WorkflowData) error { return validateEngineFallbackModelsWithPins(data, c.enginePins()) },
-		c.validateEngineDriver,
-		c.validateEngineMCPSessionTimeout,
-		c.validateEngineMCPToolTimeout,
-		validateCopilotSDKEngineArgs,
-		validateCopilotSDKPin,
-		validateCopilotSDKModelCatalog,
-		validatePiSubagents,
+	checks := []func() error{
+		func() error {
+			return validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
+		},
+		func() error { return c.validateEngineVersion(workflowData) },
+		func() error { return c.validateEngineDurable(workflowData) },
+		func() error { return validatePlaywrightMode(workflowData.Tools) },
+		func() error { return validateLSPSupport(workflowData) },
+		func() error { return validateEngineHarnessScript(workflowData.Engine) },
+		func() error { return validateEngineFallbackModelsWithPins(workflowData, c.enginePins()) },
+		func() error { return validateEngineDriver(workflowData.Engine) },
+		func() error { return validateEngineMCPSessionTimeout(workflowData.Engine) },
+		func() error { return validateEngineMCPToolTimeout(workflowData.Engine) },
+		func() error { return validateCopilotSDKEngineArgs(workflowData) },
+		func() error { return validateCopilotSDKPin(workflowData) },
+		func() error { return validateCopilotSDKModelCatalog(workflowData) },
+		func() error { return validatePiSubagents(workflowData) },
 	}
 	for _, check := range checks {
-		if err := check(workflowData); err != nil {
+		if err := check(); err != nil {
 			return fmt.Errorf("%s: %w", cleanPath, err)
 		}
 	}

@@ -14,7 +14,6 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/taint"
-	"github.com/goccy/go-yaml"
 	"github.com/rhysd/actionlint"
 )
 
@@ -90,36 +89,14 @@ func collectImportedServices(importsResult *parser.ImportsResult) map[string]any
 }
 
 // processAndMergeServices handles the merging of imported services with main workflow services
-func processAndMergeServices(report *diagnostics.Reporter, frontmatter map[string]any, importsResult *parser.ImportsResult) (string, string) {
-	workflowImportMergeLog.Print("Processing and merging services")
-
-	services := renderTopLevelYAMLSection(frontmatter, "services")
-
-	if importedServices := collectImportedServices(importsResult); len(importedServices) > 0 {
-		target := importedServices
-		if services != "" {
-			if mainServices, ok := frontmatter["services"].(map[string]any); ok {
-				// Main workflow services take precedence over imported services.
-				maps.Copy(target, mainServices)
-			} else {
-				target = nil
-			}
-		}
-		if target != nil {
-			// Wrap with "services:" and indent sequence items (e.g. ports: lists)
-			// under their parent so the output matches yamllint's indent-sequences
-			// expectation, consistent with the non-imported extraction path.
-			servicesWrapper := map[string]any{"services": target}
-			servicesYAML, err := marshalYAMLWithOptions(servicesWrapper, append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))...)
-			if err == nil {
-				services = string(servicesYAML)
-			}
-		}
+func processAndMergeServices(report *diagnostics.Reporter, frontmatter map[string]any, importsResult *parser.ImportsResult) (map[string]any, string) {
+	services, _ := frontmatter["services"].(map[string]any)
+	if imported := collectImportedServices(importsResult); len(imported) > 0 {
+		maps.Copy(imported, services)
+		services = imported
 	}
-
-	// Extract service port expressions for AWF --allow-host-service-ports
-	if services != "" {
-		expressions, warnings := ExtractServicePortExpressions(services)
+	if services != nil {
+		expressions, warnings := servicePortExpressions(services)
 		for _, w := range warnings {
 			workflowImportMergeLog.Printf("Warning: %s", w)
 			report.Warning(console.FormatWarningMessage(w))

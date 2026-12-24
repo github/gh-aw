@@ -16,6 +16,7 @@ func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *EngineRun, logFi
 }
 
 func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = newLaunchValues(workflowData)
 	behavior := e.behavior()
 	if behavior == nil || behavior.Execution == nil {
 		return engineExecution{}
@@ -31,10 +32,14 @@ func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFil
 	if isSkipIfDecisionEnabled(workflowData) {
 		engineCommand = buildShellHarnessCommand(e.GetID(), engineCommand)
 	}
+	if !firewallEnabled {
+		engineCommand = simpleLaunchArgs(engineCommand, pins.launch.bind)
+	}
 	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend, pins)
 	env := e.buildBehaviorDefinedExecutionEnv(exec, workflowData, firewallEnabled, backend)
 	launch := e.buildBehaviorDefinedExecutionStep(exec, workflowData, command, env, backend)
 	launch.setup = e.buildBehaviorDefinedSetupSteps()
+	launch.values = pins.launch
 	return launch
 }
 

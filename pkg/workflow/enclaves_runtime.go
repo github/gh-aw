@@ -52,7 +52,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 	if isArcDindTopology(workflowData) {
 		return errors.New("enclaves cloud-hypervisor runtime is incompatible with runner.topology: arc-dind; run directly on an Ubuntu x86_64 KVM host")
 	}
-	if workflowData.Container != "" {
+	if workflowData.Container != nil {
 		return errors.New("enclaves cloud-hypervisor runtime requires running directly on the host without container")
 	}
 	if explicitlySelfHostedRunner(workflowData) && !canAttemptSelfHostedEnclaves(workflowData) {

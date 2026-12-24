@@ -77,7 +77,7 @@ func TestAuthorizationGateInitializesSharedGlobals(t *testing.T) {
 		&WorkflowData{SafeOutputs: config}, "create_issue", "job", nil, nil, authorizationGateOptions{},
 	)
 	require.NoError(t, err)
-	parsed := authorizationExecutorSteps(t, steps)
+	parsed := authorizationExecutorSteps(t, []string{renderedSharedStep(steps)})
 	require.Len(t, parsed, 1)
 	script := parsed[0]["with"].(map[string]any)["script"].(string)
 	require.Contains(t, script, "require(`${process.env.RUNNER_TEMP}/gh-aw/actions/setup_globals.cjs`)")
@@ -125,9 +125,9 @@ func TestAuthorizationManifestCollectsEvidenceWithoutChangingLayout(t *testing.T
 			config := authorizationTestConfig(t, map[string]any{
 				"create-issue": map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
 			})
-			steps := authorizationExecutorSteps(t, buildSafeOutputManifestUploadStep(
+			steps := authorizationExecutorSteps(t, testRenderedList(generatedSteps(buildSafeOutputManifestUploadStep(
 				"", NewCompiler().getActionPin, claims, &WorkflowData{SafeOutputs: config}, includeItems,
-			))
+			))))
 			collect := authorizationExecutorStepIndex(t, steps, "name", "Collect safe-output authorization evidence")
 			upload := authorizationExecutorStepIndex(t, steps, "name", "Upload Safe Outputs Items")
 			require.Equal(t, collect+1, upload)

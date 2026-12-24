@@ -89,7 +89,10 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		}
 	}
 
-	steps, download := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
+	var steps jobsteps.List
+	steps.Reserve(preStepsAt(0)...)
+	steps.Append(generatedSteps(tokenMintSteps))
+	steps.Append(buildCodeScanningUploadSteps(refs.References, artifactPrefixExprForDownstreamJob(data), restoreToken, uploadToken))
 
 	// The job only runs when the safe_outputs job exported a non-empty SARIF file path.
 	jobCondition := fmt.Sprintf("needs.%s.outputs.sarif_file != ''", constants.SafeOutputsJobName)
@@ -117,7 +120,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(preStepsAt(0), generatedAt(0, tokenMintSteps...), download)}),
+		steps:          steps,
 		// App mint or checkout is always first.
 		Needs: needs,
 	}
@@ -128,36 +131,27 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 
 // buildCodeScanningUploadSteps restores the triggering commit because upload-sarif requires HEAD
 // to match the scanned commit, then downloads the SARIF artifact because this job has a fresh workspace.
-func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData, restoreToken, uploadToken string) ([]string, jobsteps.Slot) {
-	steps := []string{
-		"      - name: Restore checkout to triggering commit\n",
-		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/checkout")),
-		"        with:\n",
-		"          ref: ${{ github.sha }}\n",
-		fmt.Sprintf("          token: %s\n", restoreToken),
-		"          persist-credentials: false\n",
-		"          fetch-depth: 1\n",
-	}
-	download := generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.SarifArtifactName.String(),
+func buildCodeScanningUploadSteps(refs actionrefs.References, prefix, restoreToken, uploadToken string) jobsteps.List {
+	restore := actions.ActionStep{Uses: refs.StrictPin("actions/checkout")}
+	restore.Name = "Restore checkout to triggering commit"
+	restore.SetWith("ref", actions.Literal("${{ github.sha }}"))
+	restore.SetWith("token", actions.Literal(restoreToken))
+	restore.SetWith("persist-credentials", actions.Boolean(false))
+	restore.SetWith("fetch-depth", actions.Number(1))
+	steps := jobsteps.Generated(restore, &jobsteps.GeneratedOptions{Checkout: true})
+	steps.Append(generatedSteps(buildArtifactDownloadSteps(ArtifactDownloadConfig{
+		ArtifactName: prefix + constants.SarifArtifactName.String(),
 		DownloadPath: constants.SarifArtifactDownloadPath.String(),
 		StepName:     "Download SARIF artifact",
-	}, refs.StrictPin)...)
-
-	localSarifPath := path.Join(constants.SarifArtifactDownloadPath.String(), constants.SarifFileName.String())
-
-	steps = append(steps, "      - name: Upload SARIF to GitHub Code Scanning\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.UploadCodeScanningJobName))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", refs.StrictPin("github/codeql-action/upload-sarif")))
-	steps = append(steps, "        with:\n")
-	// NOTE: github/codeql-action/upload-sarif uses 'token' as the input name, not 'github-token'
-	steps = append(steps, fmt.Sprintf("          token: %s\n", uploadToken))
-	// sarif_file now references the locally-downloaded artifact, not the path from safe_outputs
-	steps = append(steps, fmt.Sprintf("          sarif_file: %s\n", localSarifPath))
-	// ref and sha pin the upload to the exact triggering commit regardless of local git state
-	steps = append(steps, "          ref: ${{ github.ref }}\n")
-	steps = append(steps, "          sha: ${{ github.sha }}\n")
-	steps = append(steps, "          wait-for-processing: true\n")
-
-	return steps, download
+	}, refs.StrictPin)))
+	upload := actions.ActionStep{Uses: refs.StrictPin("github/codeql-action/upload-sarif")}
+	upload.Name = "Upload SARIF to GitHub Code Scanning"
+	upload.ID = actions.StepID(constants.UploadCodeScanningJobName)
+	upload.SetWith("token", actions.Literal(uploadToken))
+	upload.SetWith("sarif_file", actions.Literal(path.Join(constants.SarifArtifactDownloadPath.String(), constants.SarifFileName.String())))
+	upload.SetWith("ref", actions.Literal("${{ github.ref }}"))
+	upload.SetWith("sha", actions.Literal("${{ github.sha }}"))
+	upload.SetWith("wait-for-processing", actions.Boolean(true))
+	steps.Append(jobsteps.Generated(upload, nil))
+	return steps
 }

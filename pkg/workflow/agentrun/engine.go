@@ -57,36 +57,37 @@ type MainOptions struct {
 
 // EngineRun describes one engine invocation, never the entire source workflow.
 type EngineRun struct {
-	phase                                                     string
-	host                                                      Host
-	main                                                      MainOptions
-	name, workflowID, model, promptPath, env                  string
-	engineConfig                                              *model.EngineConfig
-	engineDefinition                                          *model.EngineDefinition
-	tools                                                     *model.ToolsConfig
-	webFetchFallback                                          bool
-	subAgents                                                 []parser.InlineSubAgent
-	connectorInference                                        bool
-	connectorDomains, azureReaderSecrets                      []string
-	copilotRequestsWrite, admissionOutputs                    bool
-	timeoutMinutes, runsOn, container, servicePortExpressions string
-	actionPinSourceVersions                                   map[string]string
-	creditExpression                                          string
-	features                                                  map[string]any
-	skipQuestions                                             []string
-	codexDetectorAWFSandbox, hostPublishesDetectorCandidate   bool
-	modelPolicy                                               modelpolicy.Resolved
-	network                                                   network.Config
-	sandbox                                                   sandbox.Config
-	budgets                                                   budgets.Config
-	enclaves                                                  enclaves.Config
-	excludedEnv                                               excludedenv.Config
-	experiments                                               experiments.Config
-	mcpScripts                                                mcpscripts.Config
-	plugins                                                   plugins.Config
-	runner                                                    runner.Config
-	runtimes                                                  runtimes.Resolved
-	tokenBroker                                               tokenbroker.Resolved
+	phase                                                   string
+	host                                                    Host
+	main                                                    MainOptions
+	name, workflowID, model, promptPath, env                string
+	engineConfig                                            *model.EngineConfig
+	engineDefinition                                        *model.EngineDefinition
+	tools                                                   *model.ToolsConfig
+	webFetchFallback                                        bool
+	subAgents                                               []parser.InlineSubAgent
+	connectorInference                                      bool
+	connectorDomains, azureReaderSecrets                    []string
+	copilotRequestsWrite, admissionOutputs                  bool
+	timeoutMinutes, servicePortExpressions                  string
+	runsOn, container                                       any
+	actionPinSourceVersions                                 map[string]string
+	creditExpression                                        string
+	features                                                map[string]any
+	skipQuestions                                           []string
+	codexDetectorAWFSandbox, hostPublishesDetectorCandidate bool
+	modelPolicy                                             modelpolicy.Resolved
+	network                                                 network.Config
+	sandbox                                                 sandbox.Config
+	budgets                                                 budgets.Config
+	enclaves                                                enclaves.Config
+	excludedEnv                                             excludedenv.Config
+	experiments                                             experiments.Config
+	mcpScripts                                              mcpscripts.Config
+	plugins                                                 plugins.Config
+	runner                                                  runner.Config
+	runtimes                                                runtimes.Resolved
+	tokenBroker                                             tokenbroker.Resolved
 }
 
 // ProviderSettings supplies provider hooks with the authored engine before workflow assembly.
@@ -104,6 +105,8 @@ func NewMain(data *model.Workflow, opts MainOptions) *EngineRun {
 	}
 	r.engineConfig = snapshot(r.engineConfig)
 	r.engineDefinition = snapshot(r.engineDefinition)
+	r.runsOn = snapshot(r.runsOn)
+	r.container = snapshot(r.container)
 	r.tools = snapshot(r.tools)
 	r.subAgents = snapshot(r.subAgents)
 	r.actionPinSourceVersions = maps.Clone(r.actionPinSourceVersions)
@@ -290,8 +293,8 @@ func (r *EngineRun) CopilotRequestsWrite() bool                { return r.copilo
 func (r *EngineRun) WorkflowCallNetworkAllowed() bool          { return r.main.WorkflowCallNetworkAllowed }
 func (r *EngineRun) TimeoutMinutes() string                    { return r.timeoutMinutes }
 func (r *EngineRun) AgentJobCapMinutes() int                   { return r.main.AgentJobCapMinutes }
-func (r *EngineRun) RunsOn() string                            { return r.runsOn }
-func (r *EngineRun) Container() string                         { return r.container }
+func (r *EngineRun) RunsOn() any                               { return snapshot(r.runsOn) }
+func (r *EngineRun) Container() any                            { return snapshot(r.container) }
 func (r *EngineRun) ServicePortExpressions() string            { return r.servicePortExpressions }
 func (r *EngineRun) ValidateAWFConfig() bool                   { return r.main.ValidateAWFConfig }
 func (r *EngineRun) ActionPinMappings() map[string]string {

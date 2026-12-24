@@ -2,17 +2,17 @@
 
 package workflow
 
-func (c *compilation) validatePythonPackagesWithPip(packages []string, packageType string, pipCmd string) {
+func validatePythonPackagesWithPip(sink diagnosticSink, verbose bool, packages []string, packageType string, pipCmd string) {
 }
 
-func (c *compilation) validatePipPackages(workflowData *WorkflowData) error {
+func validatePipPackages(sink diagnosticSink, verbose bool, packages []string) error {
 	return nil
 }
 
-func (c *compilation) validateUvPackages(workflowData *WorkflowData) error {
+func validateUvPackages(sink diagnosticSink, verbose bool, packages []string) error {
 	return nil
 }
 
-func (c *compilation) validateUvPackagesWithPip(packages []string, pipCmd string) error {
+func validateUvPackagesWithPip(sink diagnosticSink, verbose bool, packages []string, pipCmd string) error {
 	return nil
 }

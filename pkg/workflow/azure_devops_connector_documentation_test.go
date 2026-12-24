@@ -176,7 +176,7 @@ func TestAzureDevOpsConnectorDocumentationExample(t *testing.T) {
 	require.Len(t, docs.Effects.Items, len(effects))
 	names := data.Connectors.Resolved["azure-devops"].SafeOutputs.SafeOutputNames()
 	var manifest map[string]string
-	require.NoError(t, json.Unmarshal([]byte(buildCustomSafeOutputScriptsJSON(data)), &manifest))
+	require.NoError(t, json.Unmarshal([]byte(buildCustomSafeOutputScriptsJSON(data.SafeOutputs)), &manifest))
 	require.Len(t, names, 5, "the original example retains its five selected effects")
 	require.Len(t, manifest, len(names))
 	for _, effect := range docs.Effects.Items {

@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -196,7 +197,7 @@ func TestParseThreatDetectionConfig(t *testing.T) {
 				},
 			},
 			expectedConfig: &ThreatDetectionConfig{
-				RunsOn: "runs-on: self-hosted",
+				RunsOn: "self-hosted",
 			},
 		},
 		{
@@ -207,7 +208,7 @@ func TestParseThreatDetectionConfig(t *testing.T) {
 				},
 			},
 			expectedConfig: &ThreatDetectionConfig{
-				RunsOn: "runs-on:\n  - self-hosted\n  - linux\n  - x64",
+				RunsOn: []any{"self-hosted", "linux", "x64"},
 			},
 		},
 		{
@@ -221,7 +222,7 @@ func TestParseThreatDetectionConfig(t *testing.T) {
 				},
 			},
 			expectedConfig: &ThreatDetectionConfig{
-				RunsOn: "runs-on:\n  group: runner-group\n  labels:\n    - linux\n    - x64",
+				RunsOn: map[string]any{"group": "runner-group", "labels": []any{"linux", "x64"}},
 			},
 		},
 		{
@@ -309,7 +310,7 @@ func TestParseThreatDetectionConfig(t *testing.T) {
 				t.Errorf("Expected %d post-steps, got %d", len(tt.expectedConfig.PostSteps), len(result.PostSteps))
 			}
 
-			if result.RunsOn != tt.expectedConfig.RunsOn {
+			if !reflect.DeepEqual(result.RunsOn, tt.expectedConfig.RunsOn) {
 				t.Errorf("Expected RunsOn %q, got %q", tt.expectedConfig.RunsOn, result.RunsOn)
 			}
 			if result.MaxAICredits != tt.expectedConfig.MaxAICredits {

@@ -30,7 +30,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	consolidatedSafeOutputsJobLog.Print("Building consolidated safe outputs job with file mode")
 
 	permissions, threatDetectionEnabled := safeOutputsJobPermissions(data)
-	if c.workQueueProjectsIssues(data) && workQueueRequiresAssignment(data) &&
+	if workQueueProjectsIssues(data, c.settings.trialMode) && workQueueRequiresAssignment(data) &&
 		!usesTokenBrokerSafeOutputs(data) &&
 		(data.SafeOutputs.GitHubApp == nil || data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey()) {
 		// Without a mandatory App token, the projector can fall back to GITHUB_TOKEN.
@@ -61,11 +61,15 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Combine the setup steps with the handler steps
-	job.steps.Append(jobsteps.LegacyText(handler.steps, &jobsteps.Legacy{Slots: handler.slots}))
+	job.steps.Append(generatedSteps(handler.connectors))
+	if len(handler.scripts) > 0 {
+		job.steps.Append(jobsteps.LegacyText(handler.scripts, nil))
+	}
+	job.steps.Append(generatedSteps(handler.steps))
+	job.steps.Append(handler.customActions)
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
-	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
-		data:                   data,
+	return c.buildSafeOutputsJobFromParts(data, buildSafeOutputsJobFromPartsOptions{
 		mainJobName:            mainJobName,
 		in:                     in,
 		agentArtifactPrefix:    agentArtifactPrefix,
@@ -119,7 +123,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	for _, step := range c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix) {
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
-	if c.workQueueProjectsIssues(data) {
+	if workQueueProjectsIssues(data, c.settings.trialMode) {
 		job.steps.Append(generatedSteps(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs")))
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
@@ -147,7 +151,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	if err != nil {
 		return err
 	}
-	job.steps.Append(jobsteps.LegacyText(userSteps, nil))
+	job.steps.Append(userSteps)
 
 	return nil
 }
@@ -197,12 +201,12 @@ func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArt
 }
 
 // buildSafeOutputsUserProvidedSteps converts the user-provided safe-outputs.steps
-// frontmatter entries into pinned, YAML-rendered workflow steps.
-func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]string, error) {
+// frontmatter entries into pinned authored steps.
+func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) (jobsteps.List, error) {
 	if isWorkQueueParticipant(data) {
-		return nil, nil
+		return jobsteps.List{}, nil
 	}
-	var steps []string
+	var steps jobsteps.List
 
 	if len(data.SafeOutputs.Steps) == 0 {
 		return steps, nil
@@ -216,21 +220,17 @@ func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]s
 			continue
 		}
 		if err := validateSequentialStep(stepMap); err != nil {
-			return nil, fmt.Errorf("safe-outputs.steps[%d]: %w", i, err)
+			return jobsteps.List{}, fmt.Errorf("safe-outputs.steps[%d]: %w", i, err)
 		}
 		typedStep, err := MapToStep(stepMap)
 		if err != nil {
-			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
+			return jobsteps.List{}, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
 		}
 		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
-			return nil, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
+			return jobsteps.List{}, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
 		}
-		stepYAML, err := ConvertStepToYAML(pinnedStep.ToMap())
-		if err != nil {
-			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to YAML: %w", i, err)
-		}
-		steps = append(steps, stepYAML)
+		steps.Append(authoredStep(pinnedStep.ToMap()))
 	}
 
 	return steps, nil
@@ -240,7 +240,6 @@ func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]s
 // to assemble the final safe_outputs job.
 type buildSafeOutputsJobFromPartsOptions struct {
 	in                     outputJobInputs
-	data                   *WorkflowData
 	mainJobName            string
 	agentArtifactPrefix    string
 	job                    *Job
@@ -254,9 +253,8 @@ type buildSafeOutputsJobFromPartsOptions struct {
 // items-manifest upload, dev-mode restore, script-mode cleanup), builds the job condition and
 // dependency list, and assembles the Job struct for the safe_outputs job.
 func (c *compilation) buildSafeOutputsJobFromParts(
-	opts buildSafeOutputsJobFromPartsOptions,
+	data *WorkflowData, opts buildSafeOutputsJobFromPartsOptions,
 ) (*Job, []string, error) {
-	data := opts.data
 	mainJobName := opts.mainJobName
 	agentArtifactPrefix := opts.agentArtifactPrefix
 	job := opts.job
@@ -291,11 +289,11 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	if err != nil {
 		return nil, nil, err
 	}
-	concurrency := c.indentYAMLLines(concurrencyConfig, "    ")
+	concurrency := concurrencyConfig
 
 	job.If = RenderCondition(jobCondition)
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
-	job.Environment = c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
+	job.Environment = resolveSafeOutputsEnvironment(data)
 	job.Permissions = permissions
 	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data)
 	job.Concurrency = concurrency

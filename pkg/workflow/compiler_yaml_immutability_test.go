@@ -191,7 +191,7 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 			DisplayName: "Workflow",
 			Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			Engine:      &EngineConfig{ID: "copilot"},
-			RunsOn:      "runs-on: ubuntu-24.04",
+			RunsOn:      "ubuntu-24.04",
 			Document:    WorkflowDocument{RawMarkdown: "Review the repository.\n", FrontmatterYAML: "on: workflow_dispatch"},
 		}
 	}

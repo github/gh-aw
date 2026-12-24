@@ -44,7 +44,7 @@ func TestExperimentalFeatureChecksMatchList(t *testing.T) {
 	// Connector warnings are emitted separately for each alias, not by a predicate.
 	checked := map[string]bool{"connectors": true}
 	assert.NotPanics(t, func() { experimentalFeatureWarning("connectors") }, "connectors needs a compiler_warning")
-	for _, check := range experimentalFeatureChecks {
+	for _, check := range experimentalFeatureChecks(&WorkflowData{}) {
 		assert.False(t, checked[check.id], "duplicate compiler check for %q", check.id)
 		checked[check.id] = true
 		assert.NotPanics(t, func() { experimentalFeatureWarning(check.id) }, "compiler check %q needs a compiler_warning", check.id)

@@ -29,35 +29,41 @@ func (j *CompanionJob) Add(steps ...actions.Step) {
 	j.Groups = append(j.Groups, steps)
 }
 
+// JobWriter writes already formatted scalars and ordered sections at job indentation.
+type JobWriter struct{ Builder *strings.Builder }
+
+func (w JobWriter) Field(key, value string) {
+	fmt.Fprintf(w.Builder, "    %s: %s\n", key, value)
+}
+
+func (w JobWriter) Section(key string, values ...JobEntry) {
+	fmt.Fprintf(w.Builder, "    %s:\n", key)
+	for _, entry := range values {
+		fmt.Fprintf(w.Builder, "      %s: %s\n", entry[0], entry[1])
+	}
+}
+
 func (j CompanionJob) Write(b *strings.Builder) error {
 	fmt.Fprintf(b, "  %s:\n", j.ID)
-	field := func(key, value string) {
-		fmt.Fprintf(b, "    %s: %s\n", key, value)
-	}
-	entries := func(key string, values []JobEntry) {
-		fmt.Fprintf(b, "    %s:\n", key)
-		for _, entry := range values {
-			fmt.Fprintf(b, "      %s: %s\n", entry[0], entry[1])
-		}
-	}
+	w := JobWriter{Builder: b}
 	if j.ConditionFirst {
-		field("if", "${{ "+j.Condition+" }}")
+		w.Field("if", "${{ "+j.Condition+" }}")
 	}
 	if j.Name != "" {
-		field("name", j.Name)
+		w.Field("name", j.Name)
 	}
 	if j.Needs != "" {
-		field("needs", j.Needs)
+		w.Field("needs", j.Needs)
 	}
 	if j.Condition != "" && !j.ConditionFirst {
-		field("if", "${{ "+j.Condition+" }}")
+		w.Field("if", "${{ "+j.Condition+" }}")
 	}
-	field("runs-on", j.Runner)
+	w.Field("runs-on", j.Runner)
 	if j.Timeout != 0 {
-		field("timeout-minutes", strconv.Itoa(j.Timeout))
+		w.Field("timeout-minutes", strconv.Itoa(j.Timeout))
 	}
 	if j.Concurrency != "" {
-		entries("concurrency", []JobEntry{{"group", j.Concurrency}, {"cancel-in-progress", "true"}})
+		w.Section("concurrency", JobEntry{"group", j.Concurrency}, JobEntry{"cancel-in-progress", "true"})
 	}
 	if j.Reason != "" {
 		for line := range strings.SplitSeq(j.Reason, "\n") {
@@ -65,10 +71,10 @@ func (j CompanionJob) Write(b *strings.Builder) error {
 		}
 	}
 	if len(j.Permissions) > 0 {
-		entries("permissions", j.Permissions)
+		w.Section("permissions", j.Permissions...)
 	}
 	if len(j.Outputs) > 0 {
-		entries("outputs", j.Outputs)
+		w.Section("outputs", j.Outputs...)
 	}
 	if j.Schedule != "" {
 		fmt.Fprintf(b, "    # Runs on schedule: %s\n", j.Schedule)
@@ -76,7 +82,7 @@ func (j CompanionJob) Write(b *strings.Builder) error {
 	if j.SpaceBeforeSteps {
 		b.WriteByte('\n')
 	}
-	entries("steps", nil)
+	w.Section("steps")
 	for i, group := range j.Groups {
 		if i > 0 {
 			b.WriteByte('\n')

@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -22,39 +24,34 @@ func (c *compilation) addGatewayAdmissionJob(jobs *JobManager, data *WorkflowDat
 		return errors.New("gateway workflow admission requires the compiler-generated frontmatter hash; compile the workflow from its Markdown source")
 	}
 	setup := c.identitySetup(c.setupSource(data), data.DisplayName, data.WorkflowID, nil)
-	steps := setup.steps
-	steps = append(steps,
-		"      - name: Verify gateway workflow version\n",
-		"        id: verify-gateway-admission\n",
-		"        uses: "+c.getCachedActionPin("actions/github-script")+"\n",
-		"        env:\n",
-		"          GH_AW_GATEWAY_GET_TOKEN_URL: ${{ secrets.GH_AW_GATEWAY_GET_TOKEN_URL || vars.GH_AW_GATEWAY_GET_TOKEN_URL }}\n",
-		"          GH_AW_GATEWAY_OIDC_AUDIENCE: ${{ secrets.GH_AW_GATEWAY_OIDC_AUDIENCE || vars.GH_AW_GATEWAY_OIDC_AUDIENCE }}\n",
-		"          GH_AW_GATEWAY_REPOSITORY: ${{ github.repository }}\n",
-		"          GH_AW_GATEWAY_REPOSITORY_ID: ${{ github.repository_id }}\n",
-		"          GH_AW_GATEWAY_OWNER_ID: ${{ github.repository_owner_id }}\n",
-		"          GH_AW_GATEWAY_WORKFLOW_REF: ${{ github.workflow_ref }}\n",
-		"          GH_AW_GATEWAY_WORKFLOW_SHA: ${{ github.workflow_sha }}\n",
-		fmt.Sprintf("          GH_AW_GATEWAY_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash),
-		fmt.Sprintf("          GH_AW_GATEWAY_WORKFLOW_PATH: %q\n", constants.WorkflowsDirSlash+data.WorkflowID+".lock.yml"),
-		"          GH_AW_GATEWAY_RUN_ID: ${{ github.run_id }}\n",
-		"          GH_AW_GATEWAY_RUN_ATTEMPT: ${{ github.run_attempt }}\n",
-		"          GH_AW_GATEWAY_ACTOR_ID: ${{ github.actor_id }}\n",
-		"          GH_AW_GATEWAY_REF: ${{ github.ref }}\n",
-		"          GH_AW_GATEWAY_EVENT_NAME: ${{ github.event_name }}\n",
-		"          GH_AW_GATEWAY_EVENT_TYPE: "+WebhookDispatchEventType(data.WorkflowID)+"\n",
-		"        with:\n",
-		"          github-token: ${{ secrets.GITHUB_TOKEN }}\n",
-		"          script: |\n",
-		generateGitHubScriptWithRequire("check_gateway_admission.cjs"),
-	)
+	step := actions.ActionStep{Uses: c.getCachedActionPin("actions/github-script")}
+	step.Name = "Verify gateway workflow version"
+	step.ID = "verify-gateway-admission"
+	step.SetEnv("GH_AW_GATEWAY_GET_TOKEN_URL", actions.Literal("${{ secrets.GH_AW_GATEWAY_GET_TOKEN_URL || vars.GH_AW_GATEWAY_GET_TOKEN_URL }}"))
+	step.SetEnv("GH_AW_GATEWAY_OIDC_AUDIENCE", actions.Literal("${{ secrets.GH_AW_GATEWAY_OIDC_AUDIENCE || vars.GH_AW_GATEWAY_OIDC_AUDIENCE }}"))
+	step.SetEnv("GH_AW_GATEWAY_REPOSITORY", actions.Literal("${{ github.repository }}"))
+	step.SetEnv("GH_AW_GATEWAY_REPOSITORY_ID", actions.Literal("${{ github.repository_id }}"))
+	step.SetEnv("GH_AW_GATEWAY_OWNER_ID", actions.Literal("${{ github.repository_owner_id }}"))
+	step.SetEnv("GH_AW_GATEWAY_WORKFLOW_REF", actions.Literal("${{ github.workflow_ref }}"))
+	step.SetEnv("GH_AW_GATEWAY_WORKFLOW_SHA", actions.Literal("${{ github.workflow_sha }}"))
+	step.SetEnv("GH_AW_GATEWAY_WORKFLOW_HASH", actions.Literal(data.Document.FrontmatterHash))
+	step.SetEnv("GH_AW_GATEWAY_WORKFLOW_PATH", actions.Literal(constants.WorkflowsDirSlash+data.WorkflowID+".lock.yml"))
+	step.SetEnv("GH_AW_GATEWAY_RUN_ID", actions.Literal("${{ github.run_id }}"))
+	step.SetEnv("GH_AW_GATEWAY_RUN_ATTEMPT", actions.Literal("${{ github.run_attempt }}"))
+	step.SetEnv("GH_AW_GATEWAY_ACTOR_ID", actions.Literal("${{ github.actor_id }}"))
+	step.SetEnv("GH_AW_GATEWAY_REF", actions.Literal("${{ github.ref }}"))
+	step.SetEnv("GH_AW_GATEWAY_EVENT_NAME", actions.Literal("${{ github.event_name }}"))
+	step.SetEnv("GH_AW_GATEWAY_EVENT_TYPE", actions.Literal(WebhookDispatchEventType(data.WorkflowID)))
+	step.SetWith("github-token", actions.Literal("${{ secrets.GITHUB_TOKEN }}"))
+	step.SetWith("script", actions.Literal(scriptMain("check_gateway_admission.cjs")))
+	steps := append(setup.generatedSteps(), step)
 	if c.settings.GetActionMode().IsScript() {
-		setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), c.generateScriptModeCleanupStep(nil)))
+		steps = append(steps, c.generateScriptModeCleanupStep(nil))
 	}
-	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.stepSlots}))
+	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
+func buildGatewayAdmissionJob(runsOn any, setup setupRequirements, steps []actions.Step) *Job {
 	permissions := tokenperms.NewContentsRead()
 	permissions.Set(PermissionIdToken, PermissionWrite)
 	return &Job{
@@ -64,8 +61,8 @@ func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
 		Needs:          []string{gatewayProvenanceJobName},
 		Permissions:    permissions,
 		TimeoutMinutes: 5,
-		steps:          jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
-		setup:          prepared.setup,
+		steps:          generatedSteps(steps),
+		setup:          setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",

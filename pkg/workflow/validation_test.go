@@ -60,7 +60,7 @@ func TestValidateContainerImages(t *testing.T) {
 			}
 
 			compiler := NewCompiler()
-			err := compiler.standaloneSteps().validateContainerImages(tt.workflowData)
+			err := validateContainerImages(&compiler.report, compiler.buildSettings, tt.workflowData.Tools)
 
 			if err != nil {
 				t.Errorf("unexpected error: %v", err)

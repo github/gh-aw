@@ -147,7 +147,7 @@ Test dry-run cache isolation.
 				require.NoError(t, err)
 				var compiled map[string]any
 				require.NoError(t, yaml.Unmarshal(content, &compiled))
-				require.NoError(t, compiler.standaloneSteps().validateGitHubActionsSchemaFromParsed(compiled))
+				require.NoError(t, validateGitHubActionsSchemaFromParsed(compiled))
 				if dryRun && host == "github.com" {
 					assert.Equal(t, "read", compiled["cache-mode"])
 				} else {

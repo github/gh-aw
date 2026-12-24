@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
@@ -127,6 +129,12 @@ func IsRecognizedAuthorizationCoverage(coverage, executor string) bool {
 	}
 }
 
+// Authorization binds one complete rendered fragment per pinned authored step,
+// including its indentation and final newline. Jobs retain the fields instead.
+func authorizationStepFragment(fields map[string]any) (string, error) {
+	return ConvertStepToYAML(fields)
+}
+
 // authorizationImplementationDigest fingerprints compiler-time configuration for authorization binding. Inputs must never contain resolved secret values or other low-entropy secrets: this unsalted SHA-256 digest provides no confidentiality. The fingerprint supports correlation, not proof of integrity.
 func authorizationImplementationDigest(value any) (string, error) {
 	data, err := json.Marshal(value)
@@ -173,73 +181,59 @@ type authorizationGateOptions struct {
 	ArtifactRoot string
 }
 
-func (c *compilation) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
+func (c *compilation) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) (actions.Step, error) {
 	return renderAuthorizationGateStep(c.getActionPin, data, name, executor, implementation, staged, options)
 }
 
-func renderAuthorizationGateStep(pin func(string) string, data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
+func renderAuthorizationGateStep(pin func(string) string, data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) (actions.Step, error) {
 	normalized := stringutil.NormalizeSafeOutputIdentifier(name)
 	configuration, err := authorizationGateConfig(data.SafeOutputs, name, executor, implementation, staged, options.Phase)
 	if err != nil {
 		return nil, err
 	}
-	env := []string{
-		fmt.Sprintf("          GH_AW_SAFE_OUTPUT_AUTHORIZATION_GATE: %q\n", configuration),
-		fmt.Sprintf("          GH_AW_AUTHORIZATION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
+	step := actions.GitHubScript(pin("actions/github-script"),
+		"const { setupGlobals } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/setup_globals.cjs`);\n"+
+			"setupGlobals(core, github, context, exec, io, getOctokit);\n"+
+			"await require(`${process.env.RUNNER_TEMP}/gh-aw/actions/safe_output_authorization_gate.cjs`).main({core, context});\n")
+	step.Name = "Authorize " + normalized
+	step.ID = actions.StepID("authorize_" + normalized)
+	if options.Condition != "" {
+		step.If = actions.Context(options.Condition)
 	}
-	defaultEnv := safeOutputAuthorizationDefaultEnv(data.SafeOutputs)
-	for _, name := range []string{compilerenv.DefaultSafeOutputAuthorizationURL, compilerenv.DefaultSafeOutputAuthorizationAudience} {
-		if value, ok := defaultEnv[name]; ok {
-			env = append(env, fmt.Sprintf("          %s: %s\n", name, value))
+	step.SetEnv("GH_AW_SAFE_OUTPUT_AUTHORIZATION_GATE", actions.Literal(configuration))
+	step.SetEnv("GH_AW_AUTHORIZATION_WORKFLOW_HASH", actions.Literal(data.Document.FrontmatterHash+":"+data.Document.BodyHash))
+	defaults := safeOutputAuthorizationDefaultEnv(data.SafeOutputs)
+	for _, key := range []string{compilerenv.DefaultSafeOutputAuthorizationURL, compilerenv.DefaultSafeOutputAuthorizationAudience} {
+		if value, ok := defaults[key]; ok {
+			step.SetEnv(key, actions.Literal(value))
 		}
 	}
 	if options.Payload != "" {
-		env = append(env, "          GH_AW_AUTHORIZATION_PAYLOAD: "+options.Payload+"\n")
+		step.SetEnv("GH_AW_AUTHORIZATION_PAYLOAD", actions.Literal(options.Payload))
 	}
 	if options.OutputPath != "" {
-		env = append(env, fmt.Sprintf("          GH_AW_AGENT_OUTPUT: %s\n", options.OutputPath))
+		step.SetEnv("GH_AW_AGENT_OUTPUT", actions.Literal(options.OutputPath))
 	}
 	if options.ArtifactRoot != "" {
-		env = append(env, fmt.Sprintf("          GH_AW_AUTHORIZATION_ARTIFACT_ROOT: %s\n", options.ArtifactRoot))
+		step.SetEnv("GH_AW_AUTHORIZATION_ARTIFACT_ROOT", actions.Literal(options.ArtifactRoot))
 	}
 	if options.Phase == "prepare_claim_adapter" {
-		env = append(env, "          GH_AW_AUTHORIZATION_CLAIM_HANDLE: ${{ steps.claim_adapter_context.outputs.claim_handle }}\n")
+		step.SetEnv("GH_AW_AUTHORIZATION_CLAIM_HANDLE", actions.Context("steps.claim_adapter_context.outputs.claim_handle"))
 	}
-	step := []string{
-		"      - name: Authorize " + normalized + "\n",
-		"        id: authorize_" + normalized + "\n",
-	}
-	if options.Condition != "" {
-		step = append(step, "        if: "+options.Condition+"\n")
-	}
-	step = append(step,
-		fmt.Sprintf("        uses: %s\n", pin("actions/github-script")),
-		"        env:\n",
-	)
-	step = append(step, env...)
-	step = append(step,
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/setup_globals.cjs`);\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            await require(`${process.env.RUNNER_TEMP}/gh-aw/actions/safe_output_authorization_gate.cjs`).main({core, context});\n",
-	)
 	return step, nil
 }
 
-func (c *compilation) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) []string {
+func (c *compilation) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) actions.Step {
 	return renderAuthorizationEvidenceUploadStep(c.getActionPin, data, name)
 }
 
-func renderAuthorizationEvidenceUploadStep(pin func(string) string, data *WorkflowData, name string) []string {
-	return []string{
-		"      - name: Upload safe-output authorization evidence\n",
-		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", pin("actions/upload-artifact")),
-		"        with:\n",
-		fmt.Sprintf("          name: %ssafe-output-authorization-%s\n", artifactPrefixExprForAgentDownstreamJob(data), stringutil.NormalizeSafeOutputIdentifier(name)),
-		"          path: ${{ runner.temp }}/gh-aw/safe-output-authorization.jsonl\n",
-		"          if-no-files-found: ignore\n",
-		"          retention-days: 1\n",
-	}
+func renderAuthorizationEvidenceUploadStep(pin func(string) string, data *WorkflowData, name string) actions.Step {
+	step := actions.ActionStep{Uses: pin("actions/upload-artifact")}
+	step.Name = "Upload safe-output authorization evidence"
+	step.If = actions.Context("always()")
+	step.SetWith("name", actions.Literal(artifactPrefixExprForAgentDownstreamJob(data)+"safe-output-authorization-"+stringutil.NormalizeSafeOutputIdentifier(name)))
+	step.SetWith("path", actions.Literal("${{ runner.temp }}/gh-aw/safe-output-authorization.jsonl"))
+	step.SetWith("if-no-files-found", actions.Literal("ignore"))
+	step.SetWith("retention-days", actions.Number(1))
+	return step
 }

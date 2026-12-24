@@ -187,7 +187,7 @@ jobs:
 	generated, _, env := compileActivationMetadataWorkflow(t, content.String())
 	require.Contains(t, generated, "echo authored")
 	require.Contains(t, generated, "      - name: Write activation metadata chunk 1\n        shell: bash\n        run: |\n          printf ")
-	require.NoError(t, NewCompiler().standaloneSteps().validateExpressionSizes(generated))
+	require.NoError(t, validateExpressionSizes(generated))
 	require.NotContains(t, env, "GH_AW_INFO_MARKDOWN_METADATA")
 	require.Equal(t, "${{ runner.temp }}/gh-aw-markdown-metadata.json", env["GH_AW_INFO_MARKDOWN_METADATA_FILE"])
 	payload := executeActivationMetadataChunks(t, generated, t.TempDir())

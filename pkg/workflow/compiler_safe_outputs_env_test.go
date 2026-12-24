@@ -175,10 +175,10 @@ func TestAddAllSafeOutputConfigEnvVars(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			var steps []string
-			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+			var steps scriptEnv
+			addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-			stepsContent := strings.Join(steps, "")
+			stepsContent := steps.rendered()
 
 			for _, expected := range tt.checkContains {
 				assert.Contains(t, stepsContent, expected, "Expected to find: "+expected)
@@ -215,10 +215,10 @@ func TestStagedFlagOnlyAddedOnce(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-	stepsContent := strings.Join(steps, "")
+	stepsContent := steps.rendered()
 
 	// Count occurrences of staged flag
 	count := strings.Count(stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED")
@@ -234,8 +234,8 @@ func TestNoEnvVarsWhenNoSafeOutputs(t *testing.T) {
 		SafeOutputs: nil,
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
 	// Should not add any steps
 	assert.Empty(t, steps)
@@ -275,10 +275,10 @@ func TestStagedFlagWithTargetRepo(t *testing.T) {
 				},
 			}
 
-			var steps []string
-			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+			var steps scriptEnv
+			addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-			stepsContent := strings.Join(steps, "")
+			stepsContent := steps.rendered()
 
 			if tt.shouldAddFlag {
 				assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED")
@@ -303,10 +303,10 @@ func TestTrialModeOverridesStagedFlag(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-	stepsContent := strings.Join(steps, "")
+	stepsContent := steps.rendered()
 
 	// Trial mode should force staged mode on
 	assert.Contains(t, stepsContent, `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
@@ -338,12 +338,12 @@ func TestEnvVarsWithMultipleSafeOutputTypes(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
 	require.NotEmpty(t, steps)
 
-	stepsContent := strings.Join(steps, "")
+	stepsContent := steps.rendered()
 
 	// Should contain staged flag exactly once
 	assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED")
@@ -372,10 +372,10 @@ func TestEnvVarsWithNoStagedConfig(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-	stepsContent := strings.Join(steps, "")
+	stepsContent := steps.rendered()
 
 	// Should not contain staged flag
 	assert.NotContains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED")
@@ -395,13 +395,13 @@ func TestEnvVarFormatting(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
 	require.NotEmpty(t, steps)
 
 	// Check that env vars are properly indented and formatted
-	for _, step := range steps {
+	for _, step := range steps.lines() {
 		if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_STAGED") {
 			// Should have proper indentation (10 spaces for env vars in steps)
 			assert.True(t, strings.HasPrefix(step, "          "), "Env var should be properly indented")
@@ -472,10 +472,10 @@ func TestStagedFlagPrecedence(t *testing.T) {
 				},
 			}
 
-			var steps []string
-			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+			var steps scriptEnv
+			addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-			stepsContent := strings.Join(steps, "")
+			stepsContent := steps.rendered()
 
 			if tt.expectFlag {
 				assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED", "Expected staged flag to be present")
@@ -503,10 +503,10 @@ func TestAddCommentsTargetRepoStagedBehavior(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-	stepsContent := strings.Join(steps, "")
+	stepsContent := steps.rendered()
 
 	// staged is independent of target-repo: flag is emitted even with target-repo set
 	assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED")
@@ -531,10 +531,10 @@ func TestAddLabelsTargetRepoStagedBehavior(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
 
-	stepsContent := strings.Join(steps, "")
+	stepsContent := steps.rendered()
 
 	// staged is independent of target-repo: flag is emitted even with target-repo set
 	assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED")
@@ -568,9 +568,9 @@ func TestStagedFlagForAllHandlerTypes(t *testing.T) {
 				SafeOutputs: so,
 			}
 
-			var steps []string
-			compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
-			stepsContent := strings.Join(steps, "")
+			var steps scriptEnv
+			addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
+			stepsContent := steps.rendered()
 
 			assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED",
 				"Expected staged flag to be emitted for handler %q", fieldName)
@@ -585,9 +585,9 @@ func TestStagedFlagForAllHandlerTypes(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{Staged: templatableBoolPtr("true")},
 		}
 
-		var steps []string
-		compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, workflowData)
-		stepsContent := strings.Join(steps, "")
+		var steps scriptEnv
+		addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, workflowData.SafeOutputs)
+		stepsContent := steps.rendered()
 
 		assert.NotContains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_STAGED",
 			"Staged flag should not be emitted when no handlers are configured")

@@ -481,7 +481,7 @@ type routingHistoryInput struct {
 	env               actions.StepOptions
 }
 
-func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn, condition string) *Job {
+func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn any, condition string) *Job {
 	setup.stepSlots = buildPushRoutingHistorySteps(refs, setup, history)
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	job := &Job{
@@ -536,10 +536,10 @@ func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetu
 		ContinueOnError: new(false),
 	}, refs.StrictPin)...)
 	steps = append(steps, buildPushRoutingHistoryScriptStep(refs, history.env, verifiedCond))
-	setup.slots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
-	slots := setup.finish(refs, setup.steps)
+	setup.slots = append(setup.stepSlots, generatedAt(0, steps...))
+	slots := setup.finish(refs)
 	if setup.cleanup != nil {
-		slots = append(slots, generatedAt(len(setup.steps), setup.cleanup))
+		slots = append(slots, generatedAt(0, setup.cleanup))
 	}
 	return slots
 }

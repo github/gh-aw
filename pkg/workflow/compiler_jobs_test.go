@@ -352,7 +352,7 @@ func TestBuildCustomJobsDoesNotAutoAddActivationToOutputReferencedJobs(t *testin
 
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Prompt:      PromptConfig{MarkdownContent: "Action: ${{ needs.precompute.outputs.action }}"},
 		Jobs: map[string]any{
 			"precompute": map[string]any{

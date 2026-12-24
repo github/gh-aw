@@ -71,7 +71,7 @@ func TestValidateLabels(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{Labels: tt.labels}
 
-			err := validateLabels(workflowData)
+			err := validateLabels(workflowData.Labels)
 
 			if tt.shouldErr {
 				require.Error(t, err, "Expected validation to fail")
@@ -88,7 +88,7 @@ func TestValidateLabels(t *testing.T) {
 func TestValidateLabels_EmptyFrontmatter(t *testing.T) {
 	workflowData := &WorkflowData{}
 
-	err := validateLabels(workflowData)
+	err := validateLabels(workflowData.Labels)
 	assert.NoError(t, err, "Should handle empty frontmatter gracefully")
 }
 
@@ -118,10 +118,10 @@ func TestCompileRunsLabelAndResourceValidation(t *testing.T) {
 		data, err := compiler.ParseWorkflowFile(workflowPath)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"shared/helper.md"}, data.Resources)
-		require.NoError(t, compiler.standaloneSteps().validateResourcesAndDispatches(data, workflowPath))
+		require.NoError(t, testWorkflowTargets(compiler).validateResourcesAndDispatches(data, workflowPath, compiler.repositorySlug))
 
 		data.Resources = []string{"shared/${{ inputs.path }}"}
-		err = compiler.standaloneSteps().validateResourcesAndDispatches(data, workflowPath)
+		err = testWorkflowTargets(compiler).validateResourcesAndDispatches(data, workflowPath, compiler.repositorySlug)
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "contains GitHub Actions expression syntax")
 	})

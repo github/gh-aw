@@ -1166,7 +1166,7 @@ func TestGenerateRuntimeSetupStepsWithIfCondition(t *testing.T) {
 func TestIsCustomImageRunner(t *testing.T) {
 	tests := []struct {
 		name     string
-		runsOn   string
+		runsOn   any
 		expected bool
 	}{
 		{
@@ -1176,57 +1176,57 @@ func TestIsCustomImageRunner(t *testing.T) {
 		},
 		{
 			name:     "ubuntu-latest is standard",
-			runsOn:   "runs-on: ubuntu-latest",
+			runsOn:   "ubuntu-latest",
 			expected: false,
 		},
 		{
 			name:     "ubuntu-22.04 is standard",
-			runsOn:   "runs-on: ubuntu-22.04",
+			runsOn:   "ubuntu-22.04",
 			expected: false,
 		},
 		{
 			name:     "ubuntu-24.04 is standard",
-			runsOn:   "runs-on: ubuntu-24.04",
+			runsOn:   "ubuntu-24.04",
 			expected: false,
 		},
 		{
 			name:     "ubuntu-slim is standard",
-			runsOn:   "runs-on: ubuntu-slim",
+			runsOn:   "ubuntu-slim",
 			expected: false,
 		},
 		{
 			name:     "ubuntu prefix case-insensitive",
-			runsOn:   "runs-on: Ubuntu-latest",
+			runsOn:   "Ubuntu-latest",
 			expected: false,
 		},
 		{
 			name:     "windows-latest is standard",
-			runsOn:   "runs-on: windows-latest",
+			runsOn:   "windows-latest",
 			expected: false,
 		},
 		{
 			name:     "windows-2022 is standard",
-			runsOn:   "runs-on: windows-2022",
+			runsOn:   "windows-2022",
 			expected: false,
 		},
 		{
 			name:     "self-hosted is custom",
-			runsOn:   "runs-on: self-hosted",
+			runsOn:   "self-hosted",
 			expected: true,
 		},
 		{
 			name:     "custom label is custom",
-			runsOn:   "runs-on: my-company-runner",
+			runsOn:   "my-company-runner",
 			expected: true,
 		},
 		{
 			name:     "array form is custom",
-			runsOn:   "runs-on:\n- self-hosted\n- linux\n",
+			runsOn:   []any{"self-hosted", "linux"},
 			expected: true,
 		},
 		{
 			name:     "object form (group/labels) is custom",
-			runsOn:   "runs-on:\n  group: larger-runners\n  labels:\n  - ubuntu-latest-8-cores\n",
+			runsOn:   map[string]any{"group": "larger-runners", "labels": []any{"ubuntu-latest-8-cores"}},
 			expected: true,
 		},
 	}
@@ -1244,20 +1244,20 @@ func TestIsCustomImageRunner(t *testing.T) {
 func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 	tests := []struct {
 		name        string
-		runsOn      string
+		runsOn      any
 		customSteps string
 		expectNode  bool
 		description string
 	}{
 		{
 			name:        "custom runner adds node requirement",
-			runsOn:      "runs-on: self-hosted",
+			runsOn:      "self-hosted",
 			expectNode:  true,
 			description: "self-hosted runner should trigger Node.js setup",
 		},
 		{
 			name:        "standard ubuntu runner does not add node",
-			runsOn:      "runs-on: ubuntu-latest",
+			runsOn:      "ubuntu-latest",
 			expectNode:  false,
 			description: "ubuntu-latest has Node.js pre-installed, no setup needed",
 		},
@@ -1269,20 +1269,20 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 		},
 		{
 			name:        "custom label runner adds node requirement",
-			runsOn:      "runs-on: enterprise-runner",
+			runsOn:      "enterprise-runner",
 			expectNode:  true,
 			description: "custom enterprise runner should trigger Node.js setup",
 		},
 		{
 			name:        "custom runner with existing npm step does not duplicate node",
-			runsOn:      "runs-on: self-hosted",
+			runsOn:      "self-hosted",
 			customSteps: "- name: Install\n  run: npm install\n",
 			expectNode:  true,
 			description: "node requirement from both npm command and custom runner — single entry expected",
 		},
 		{
 			name:        "array runs-on adds node requirement",
-			runsOn:      "runs-on:\n- self-hosted\n- linux\n",
+			runsOn:      []any{"self-hosted", "linux"},
 			expectNode:  true,
 			description: "array form runner should trigger Node.js setup",
 		},
@@ -1323,7 +1323,7 @@ func TestDetectRuntimeRequirements_CustomImageRunner(t *testing.T) {
 
 func TestDetectRuntimeRequirements_CustomDriverAddsNode24(t *testing.T) {
 	data := &WorkflowData{
-		RunsOn: "runs-on: ubuntu-latest",
+		RunsOn: "ubuntu-latest",
 		Engine: &EngineConfig{
 			ID:            "copilot",
 			HarnessScript: "custom_harness.cjs",
@@ -1347,7 +1347,7 @@ func TestDetectRuntimeRequirements_CustomDriverAddsNode24(t *testing.T) {
 
 func TestDetectRuntimeRequirements_CustomDriverDoesNotAddNodeForNonCopilotEngine(t *testing.T) {
 	data := &WorkflowData{
-		RunsOn: "runs-on: ubuntu-latest",
+		RunsOn: "ubuntu-latest",
 		Engine: &EngineConfig{
 			ID:            "claude",
 			HarnessScript: "custom_harness.cjs",
@@ -1377,7 +1377,7 @@ func TestDetectRuntimeRequirements_TypeScriptSDKDriverAddsNode24(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				RunsOn: "runs-on: ubuntu-latest",
+				RunsOn: "ubuntu-latest",
 				Engine: &EngineConfig{
 					CopilotSDK: true,
 					Driver:     tt.driver,
@@ -1406,7 +1406,7 @@ func TestDetectRuntimeRequirements_TypeScriptSDKDriverAddsNode24(t *testing.T) {
 // since the user manages the toolchain via engine.command.
 func TestDetectRuntimeRequirements_TypeScriptSDKCommandDoesNotAddNode24(t *testing.T) {
 	data := &WorkflowData{
-		RunsOn: "runs-on: ubuntu-latest",
+		RunsOn: "ubuntu-latest",
 		Engine: &EngineConfig{
 			CopilotSDK: true,
 			Command:    "ts-node driver.ts",

@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 )
 
 func TestRecoveryEnvelopeValidationFollowsAllSecretMasks(t *testing.T) {
@@ -41,14 +43,12 @@ func TestRecoveryEnvelopeValidationGatesStagingUploads(t *testing.T) {
 		UploadCodeCoverage: &UploadCodeCoverageConfig{},
 	}}
 	pin := func(action string) string { return action + "@test-pin" }
-	for _, generate := range []func(*strings.Builder, *WorkflowData, func(string) string){
+	for _, generate := range []func(*WorkflowData, func(string) string) actions.Step{
 		generateSafeOutputsAssetsArtifactUpload,
 		generateSafeOutputsArtifactStagingUpload,
 		generateSafeOutputsCodeCoverageStagingUpload,
 	} {
-		var output strings.Builder
-		generate(&output, data, pin)
-		assert.Contains(t, output.String(), "if: always() && "+secretRedactionSuccessCondition(data))
+		assert.Contains(t, renderedSharedStep(generate(data, pin)), "if: always() && "+secretRedactionSuccessCondition(data))
 	}
 }
 

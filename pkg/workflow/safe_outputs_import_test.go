@@ -1010,7 +1010,7 @@ This workflow uses the imported meta configuration.
 	// Note: When main workflow has safe-outputs section, extractSafeOutputsConfig sets MaximumPatchSize default (4096)
 	// before merge happens, so imported value is not used. User should specify max-patch-size in main workflow.
 	assert.Equal(t, 4096, workflowData.SafeOutputs.MaximumPatchSize, "MaximumPatchSize defaults to 4096 when main has safe-outputs")
-	assert.Equal(t, "runs-on: ubuntu-latest", workflowData.SafeOutputs.RunsOn, "RunsOn should be imported")
+	assert.Equal(t, "ubuntu-latest", workflowData.SafeOutputs.RunsOn, "RunsOn should be imported")
 }
 
 // TestSafeOutputsImportMetaFieldsMainTakesPrecedence tests that main workflow meta fields take precedence over imports
@@ -1159,7 +1159,7 @@ This workflow uses only imported safe-outputs configuration.
 	assert.Equal(t, "${{ secrets.IMPORT_TOKEN }}", workflowData.SafeOutputs.GitHubToken, "GitHubToken should be imported")
 	assert.Equal(t, 4096, workflowData.SafeOutputs.MaximumPatchSize, "MaximumPatchSize should be imported")
 	assert.True(t, safeoutputs.TemplatableBoolIsTrue(workflowData.SafeOutputs.Staged), "Staged should be imported and set to true")
-	assert.Equal(t, "runs-on: ubuntu-22.04", workflowData.SafeOutputs.RunsOn, "RunsOn should be imported")
+	assert.Equal(t, "ubuntu-22.04", workflowData.SafeOutputs.RunsOn, "RunsOn should be imported")
 }
 
 // TestSafeOutputsImportJobsFromSharedWorkflow tests that safe-outputs.jobs can be imported from shared workflows
@@ -1233,7 +1233,7 @@ This workflow imports safe-jobs from a shared workflow.
 	// Verify job configuration
 	job := workflowData.SafeOutputs.Jobs["my-custom-job"]
 	assert.Equal(t, "My Custom Job", job.Name, "Job name should match")
-	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn, "Job runs-on should match")
+	assert.Equal(t, "ubuntu-latest", job.RunsOn, "Job runs-on should match")
 	assert.Len(t, job.Steps, 1, "Job should have 1 step")
 	assert.Contains(t, job.Permissions, "contents", "Job should have contents permission")
 	assert.Contains(t, job.Permissions, "issues", "Job should have issues permission")
@@ -1620,7 +1620,7 @@ func TestMergeSafeOutputsJobsNotMerged(t *testing.T) {
 		Jobs: map[string]*SafeJobConfig{
 			"existing-job": {
 				Name:   "Existing Job",
-				RunsOn: "runs-on: ubuntu-latest",
+				RunsOn: "ubuntu-latest",
 			},
 		},
 	}

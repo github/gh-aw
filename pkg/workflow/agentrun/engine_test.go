@@ -10,8 +10,12 @@ import (
 
 func TestMainInputCopiesNestedSettings(t *testing.T) {
 	values := []string{"original"}
+	labels := []string{"linux"}
+	ports := []int{5432}
 	inference := &model.ResolvedConnectorInference{AllowedDomains: []string{"selected.example"}}
 	data := &model.Workflow{
+		RunsOn:    labels,
+		Container: map[string]any{"ports": ports},
 		Engine: &model.EngineConfig{Version: "1", Features: map[string]any{
 			"nested": []any{map[string][]string{"values": values}}, "unset": nil,
 		}},
@@ -20,9 +24,15 @@ func TestMainInputCopiesNestedSettings(t *testing.T) {
 		}},
 	}
 	run := NewMain(data, MainOptions{})
+	labels[0] = "source"
+	ports[0] = 1234
 	values[0] = "source"
 	inference.AllowedDomains[0] = "source"
 	for _, variant := range []*EngineRun{run, run.WithVersion("2")} {
+		variant.RunsOn().([]string)[0] = "renderer"
+		variant.Container().(map[string]any)["ports"].([]int)[0] = 9999
+		require.Equal(t, []string{"linux"}, variant.RunsOn())
+		require.Equal(t, map[string]any{"ports": []int{5432}}, variant.Container())
 		cfg := variant.EngineConfig()
 		require.Nil(t, cfg.Features["unset"])
 		nested := cfg.Features["nested"].([]any)[0].(map[string][]string)
@@ -33,6 +43,8 @@ func TestMainInputCopiesNestedSettings(t *testing.T) {
 	}
 	require.Equal(t, "1", run.EngineConfig().Version)
 	require.Equal(t, "source", values[0])
+	require.Equal(t, "source", labels[0])
+	require.Equal(t, 1234, ports[0])
 }
 
 func TestRunDiagnosticWithoutHost(t *testing.T) {

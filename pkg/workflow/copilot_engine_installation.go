@@ -412,9 +412,10 @@ func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig
 		version = string(constants.DefaultFirewallVersion)
 	}
 
-	installCmd := "bash \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" " + version
+	var values launchValues
+	installCmd := "bash \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" " + values.argument(version)
 	if agentConfig != nil && agentConfig.ChecksumsSHA256 != "" {
-		installCmd += " --checksums-sha256 " + agentConfig.ChecksumsSHA256
+		installCmd += " --checksums-sha256 " + values.argument(agentConfig.ChecksumsSHA256)
 	}
 	// Rootless runtime profiles run AWF as the runner user: pass --rootless so the
 	// install script installs into $HOME/.local/{bin,lib/awf} (always writable, even on
@@ -428,7 +429,11 @@ func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig
 		installCmd += " --rootless"
 	}
 
-	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Install AWF binary"}, Run: installCmd}
+	step := actions.RunStep{StepOptions: actions.StepOptions{Name: "Install AWF binary"}, Run: installCmd}
+	for _, binding := range values.bindings {
+		step.SetEnv(binding.key, actions.Literal(binding.value))
+	}
+	return step
 }
 
 // generateSandboxedRunAWFInstallationStep installs a native AWF executable in

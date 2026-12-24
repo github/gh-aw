@@ -111,11 +111,11 @@ This is a test.`,
 
 			// Check if environment is correctly extracted
 			if tt.expected == "" {
-				if workflowData.Environment != "" {
+				if workflowData.Environment != nil {
 					t.Errorf("Expected no environment, but got: %s", workflowData.Environment)
 				}
 			} else {
-				if !strings.Contains(workflowData.Environment, strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
+				if !strings.Contains(renderedSetting(t, "environment", workflowData.Environment), strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
 					t.Errorf("Expected environment to contain '%s', but got: %s", tt.expected, workflowData.Environment)
 				}
 			}
@@ -268,6 +268,22 @@ safe-outputs:
 This is a test.`,
 			expectEnvInSafe:  true,
 			expectedEnvValue: "environment: staging",
+		},
+		{
+			name: "empty override does not inherit production",
+			frontmatter: `---
+on: workflow_dispatch
+environment: production
+safe-outputs:
+  environment: ""
+  add-comment: {}
+---
+
+# Test Workflow
+
+This is a test.`,
+			expectEnvInSafe:  true,
+			expectedEnvValue: `environment: ""`,
 		},
 		{
 			name: "no environment means safe_outputs has no environment",

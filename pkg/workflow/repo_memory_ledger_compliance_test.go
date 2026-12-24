@@ -35,7 +35,7 @@ func TestRepoMemoryLedgerDoesNotEmitExperimentalWarning(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var output bytes.Buffer
-			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Repo: tt.config}}}, &output)
+			emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Repo: tt.config}}}, &output)
 
 			assert.Empty(t, output.String())
 			assert.Zero(t, compiler.BatchReport().WarningCount)
@@ -46,7 +46,7 @@ func TestRepoMemoryLedgerDoesNotEmitExperimentalWarning(t *testing.T) {
 func TestRepoMemoryLedgerDoesNotTrackExperimentalUsageInBatchMode(t *testing.T) {
 	compiler := NewFileCompiler(CompilerOptions{BatchMode: true})
 	var output bytes.Buffer
-	compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{
+	emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, &WorkflowData{
 		Tools: &ToolsConfig{
 			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 				{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
@@ -70,7 +70,7 @@ func TestRepoMemoryLedgerPreservesOtherExperimentalWarnings(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{BatchMode: mode.batch})
 			var output bytes.Buffer
-			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{
+			emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, &WorkflowData{
 				Tools: &ToolsConfig{
 					LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}},
 					Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{

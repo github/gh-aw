@@ -555,7 +555,7 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 	}
 }
 
-func TestCodexCommandExpressionStaysInBootstrapAndPluginScripts(t *testing.T) {
+func TestCodexCommandExpressionBoundInBootstrapAndPluginSteps(t *testing.T) {
 	const command = "${{ inputs.codex_command }}"
 	engine := NewCodexEngine()
 	run := engineSettings(&WorkflowData{
@@ -564,10 +564,11 @@ func TestCodexCommandExpressionStaysInBootstrapAndPluginScripts(t *testing.T) {
 	})
 	config, err := engine.renderConfigurationStep(run, nil, false)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(config.lines, "\n"), command+" debug models --bundled")
+	require.Contains(t, stepsToString(installation{config}.actions()), `"${GH_AW_LAUNCH_VALUE_0}" debug models --bundled`)
 	steps := engine.postConfigPluginInstallation(run).actions()
 	require.Len(t, steps, 1)
-	require.Contains(t, strings.Join(steps[0], "\n"), command+" plugin marketplace add")
+	require.Contains(t, strings.Join(steps[0], "\n"), `"${GH_AW_LAUNCH_VALUE_0}" plugin marketplace add`)
+	require.Contains(t, strings.Join(steps[0], "\n"), "GH_AW_LAUNCH_VALUE_0: "+command)
 }
 
 func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {

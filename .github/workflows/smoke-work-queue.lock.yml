@@ -1656,6 +1656,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_WORK_QUEUE_TOKEN: ${{ github.token }}
+          GH_AW_WORK_QUEUE_SNAPSHOT: ${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json
         with:
           script: |
             const path = require('path');
@@ -1663,7 +1664,7 @@ jobs:
             const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'work_queue_step.cjs'));
-            await main("summary", { snapshot: '${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json' });
+            await main("summary", { snapshot: process.env.GH_AW_WORK_QUEUE_SNAPSHOT });
       - name: Process no-op messages
         id: noop
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

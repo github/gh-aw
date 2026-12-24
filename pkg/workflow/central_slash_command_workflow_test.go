@@ -432,7 +432,7 @@ func TestGenerateCentralSlashCommandWorkflow_UsesCentralizedRunsOnResolution(t *
 		{
 			WorkflowID: "one",
 			Triggers:   TriggerSummary{Commands: centralSlashConfig("one", "issue_comment")},
-			RunsOnSlim: "runs-on: ubuntu-latest",
+			RunsOnSlim: "ubuntu-latest",
 		},
 		{
 			WorkflowID:  "two",
@@ -455,10 +455,10 @@ func TestGenerateCentralSlashCommandWorkflow_UsesCentralizedRunsOnResolution(t *
 	require.Contains(t, string(content), "runs-on: self-hosted")
 }
 
-func TestFormatRunsOnSnippetForInlineValue(t *testing.T) {
+func TestCentralRunnerValue(t *testing.T) {
 	tests := []struct {
 		name   string
-		runsOn string
+		runsOn any
 		want   string
 	}{
 		{
@@ -468,24 +468,26 @@ func TestFormatRunsOnSnippetForInlineValue(t *testing.T) {
 		},
 		{
 			name:   "rendered string snippet",
-			runsOn: "runs-on: self-hosted",
+			runsOn: "self-hosted",
 			want:   "self-hosted",
 		},
 		{
 			name:   "rendered array snippet",
-			runsOn: "runs-on:\n- self-hosted\n- linux",
+			runsOn: []any{"self-hosted", "linux"},
 			want:   "\n      - self-hosted\n      - linux",
 		},
 		{
 			name:   "rendered object snippet",
-			runsOn: "runs-on:\n  group: runner-group\n  labels:\n  - linux",
-			want:   "\n      group: runner-group\n      labels:\n      - linux",
+			runsOn: map[string]any{"group": "runner-group", "labels": []any{"linux"}},
+			want:   "\n      group: runner-group\n      labels:\n        - linux",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, formatRunsOnSnippetForInlineValue(tt.runsOn))
+			got, err := centralRunnerValue(tt.runsOn)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
 		})
 	}
 }

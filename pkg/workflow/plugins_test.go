@@ -59,7 +59,7 @@ func TestPluginsEmitExperimentalWarning(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion("dev"))
 			compiler.batchMode = true
-			compiler.standaloneSteps().emitExperimentalFeatureWarnings(&WorkflowData{Plugins: testPlugins(test.plugins...)})
+			emitExperimentalFeatureWarnings(&compiler.report, compiler.batchMode, &WorkflowData{Plugins: testPlugins(test.plugins...)})
 
 			if test.expectWarning {
 				assert.Equal(t, 1, compiler.BatchReport().FeatureUsage[expectedMessage])

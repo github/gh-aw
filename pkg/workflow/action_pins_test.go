@@ -11,6 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -18,7 +22,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/stretchr/testify/require"
 )
 
 const setupNodeV6ExpectedUsesPlaceholder = "__setup_node_v6__"
@@ -1704,12 +1707,15 @@ func TestAssetPublicationWithoutCompiler(t *testing.T) {
 	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: app, UploadAssets: &UploadAssetsConfig{}}}
 	trial := trialPolicy{Enabled: true, LogicalRepo: "example/trial"}
-	config := assetJobConfig(data, "agent", false)
+	config := assetJobConfig(data.SafeOutputs, "agent", false)
 	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
 	require.False(t, brokered)
 	require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
 	parts.script = []actions.Step{actions.RunStep{StepOptions: actions.StepOptions{Name: "Publish"}, Run: "true"}}
-	setup := setupResult{steps: []string{"      - name: Setup\n"}, requirements: setupRequirements{actionsCheckout: true}}
+	setup := setupResult{
+		stepSlots:    []jobsteps.Slot{generatedAt(0, actions.RunStep{StepOptions: actions.StepOptions{Name: "Setup"}, Run: "true"})},
+		requirements: setupRequirements{actionsCheckout: true},
+	}
 	job := buildSafeOutputJob(setup, stateJobPlacement{}, config, parts, nil)
 	require.True(t, job.setup.actionsCheckout)
 	require.True(t, job.appTokens[appTokenStepKey{jobName: "upload_assets", id: "safe-outputs-app-token", clientID: app.AppID, privateKey: app.PrivateKey}])
@@ -1753,11 +1759,11 @@ func TestUnlockJobWithoutCompiler(t *testing.T) {
 		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
 	}, cache)
 	job := buildUnlockJob(refs, unlockJobInputs{
-		setup: setupResult{steps: []string{"      - run: setup\n"}}, runsOn: "ubuntu-latest", detection: true,
+		setup: setupResult{stepSlots: []jobsteps.Slot{generatedAt(0, actions.RunStep{Run: "setup"})}}, runsOn: "ubuntu-latest", detection: true,
 	})
 	require.Equal(t, "ubuntu-latest", job.RunsOn)
 	require.Contains(t, job.Needs, "detection")
-	require.Equal(t, "      - run: setup\n", job.stepFragments()[0])
+	require.Contains(t, job.stepFragments()[0], "setup")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "uses: actions/github-script@"+sha+" # v999.0.0")
 }
 

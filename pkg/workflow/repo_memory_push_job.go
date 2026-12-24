@@ -47,12 +47,12 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 			prefix: artifactPrefixExprForDownstreamJob(data), detection: IsDetectionJobEnabled(data.SafeOutputs), evals: hasEvals,
 		})
 	}
-	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(data.Environment, "    ")}
+	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: data.Environment}
 	return buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger), nil
 }
 
 type stateJobPlacement struct {
-	runsOn, environment string
+	runsOn, environment any
 }
 
 type memoryUpstream struct {
@@ -62,13 +62,12 @@ type memoryUpstream struct {
 }
 
 func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) *Job {
-	steps := setup.steps
-	setup.slots = append(setup.slots, generatedAt(len(steps), buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...))
-	setup.slots = append(setup.slots, generatedAt(len(steps), ledger.steps...))
+	setup.slots = append(setup.slots, generatedAt(0, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...))
+	setup.slots = append(setup.slots, generatedAt(0, ledger.steps...))
 
 	tokens := ledger.tokens
 	permissions := tokenperms.NewContentsRead()
-	environment := ""
+	var environment any
 	for _, memory := range stores {
 		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
 			environment = placement.environment
@@ -77,12 +76,12 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		if app != nil {
 			mint, origins := repoMemoryMint(memory, PermissionWrite, pushRepoMemoryJobName, refs.federatedPin)
 			tokens.merge(origins)
-			setup.slots = append(setup.slots, jobsteps.Slot{Before: len(steps), Steps: mint})
+			setup.slots = append(setup.slots, jobsteps.Slot{Before: 0, Steps: mint})
 		}
 		if app == nil || app.IgnoreIfMissing {
 			permissions = tokenperms.NewContentsWrite()
 		}
-		setup.slots = append(setup.slots, generatedAt(len(steps), buildSinglePushRepoMemoryStep(refs.References, memory, setup.hasRef, upstream.idMap, ledger.writer)))
+		setup.slots = append(setup.slots, generatedAt(0, buildSinglePushRepoMemoryStep(refs.References, memory, setup.hasRef, upstream.idMap, ledger.writer)))
 	}
 
 	// No job-level concurrency group is set here on purpose. GitHub Actions keeps at
@@ -105,8 +104,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Needs:          upstream.needs,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}
-	setup.steps = steps
-	setup.stepSlots = setup.finish(refs.References, steps)
+	setup.stepSlots = setup.finish(refs.References)
 	job.addSetup(setup.setupResult)
 	return job
 }
@@ -139,14 +137,14 @@ func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) state
 	step.Name = "Checkout repository"
 	step.SetWith("persist-credentials", actions.Boolean(false))
 	step.SetWith("sparse-checkout", actions.Literal("."))
-	setup.slots = append(setup.slots, generatedAt(len(setup.steps), step, gitConfigurationStep(trialPolicy{}, checkout.Resolved{})))
+	setup.slots = append(setup.slots, generatedAt(0, step, gitConfigurationStep(trialPolicy{}, checkout.Resolved{})))
 	return setup
 }
 
-func (s stateJobSetup) finish(refs actionrefs.References, steps []string) []jobsteps.Slot {
+func (s stateJobSetup) finish(refs actionrefs.References) []jobsteps.Slot {
 	slots := s.slots
 	if s.dev {
-		slots = append(slots, generatedAt(len(steps), restoreActionsSetupStep(refs.StrictPin("actions/checkout"))))
+		slots = append(slots, generatedAt(0, restoreActionsSetupStep(refs.StrictPin("actions/checkout"))))
 	}
 	return slots
 }
