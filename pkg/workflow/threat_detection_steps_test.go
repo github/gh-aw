@@ -57,10 +57,16 @@ func TestNpmLockfileEvidence(t *testing.T) {
 				}
 			}
 			if tt.step {
-				step := buildNpmLockfileMetadataStep(networkCfg, getFirewallConfig(data), false, config.NpmLockfilePackages)
-				assert.Equal(t, actions.Literal("semver"), step.Env["NPM_LOCKFILE_PACKAGES"])
-				assert.Equal(t, actions.Literal(strconv.FormatBool(tt.requests)), step.Env["NPM_METADATA_ALLOWED"])
-				assert.Equal(t, actions.Boolean(true), step.ContinueOnError)
+				var metadata map[string]any
+				for _, step := range detectionReviewSteps(t, job) {
+					if step["name"] == "Stage public npm metadata for lockfile verification" {
+						metadata = step
+					}
+				}
+				require.NotNil(t, metadata)
+				assert.Equal(t, "semver", findCompiledEnvValue(t, metadata, "NPM_LOCKFILE_PACKAGES"))
+				assert.Equal(t, strconv.FormatBool(tt.requests), findCompiledEnvValue(t, metadata, "NPM_METADATA_ALLOWED"))
+				assert.Equal(t, true, metadata["continue-on-error"])
 			}
 		})
 	}

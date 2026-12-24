@@ -53,6 +53,17 @@ func TestSameEngineDetectorTargetsUseRuntimeEnvironmentBindings(t *testing.T) {
 	t.Fatal("missing external detector execution step")
 }
 
+func TestDetectionBindsInheritedProviderURL(t *testing.T) {
+	const url = "${{ vars.LLM_URL }}"
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "claude", Env: map[string]string{"ANTHROPIC_BASE_URL": url}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	content := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, detectorEnv(t, content), "GH_AW_DETECTION_TARGET_VALUE_0")
+	require.Equal(t, url, detectorEnv(t, content)["GH_AW_DETECTION_TARGET_VALUE_0"])
+}
+
 func TestDetectionTargetConfigPatchUsesRuntimeValuesAsData(t *testing.T) {
 	bindings := []detectionTargetConfigBinding{{
 		Env:   "GH_AW_DETECTION_TARGET_VALUE_0",
@@ -67,8 +78,10 @@ func TestDetectionTargetConfigPatchUsesRuntimeValuesAsData(t *testing.T) {
 
 	value := `quote" dollar$ semi; newline
 next line`
+	node, err := exec.LookPath("node")
+	require.NoError(t, err)
 	cmd := exec.Command("bash", "-e", "-c", buildDetectionTargetConfigPatch(bindings))
-	cmd.Env = append(os.Environ(), "RUNNER_TEMP="+root, "GH_AW_DETECTION_TARGET_VALUE_0="+value)
+	cmd.Env = append(os.Environ(), "PATH="+root, "GH_AW_NODE="+node, "RUNNER_TEMP="+root, "GH_AW_DETECTION_TARGET_VALUE_0="+value)
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(output))
 

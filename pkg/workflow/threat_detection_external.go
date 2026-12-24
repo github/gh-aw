@@ -184,8 +184,7 @@ type detectionTargetConfigBinding struct {
 	Value string   `json:"-"`
 }
 
-// Only the detector's private copy of the inherited target settings is changed.
-func prepareDetectionTargetConfig(targets map[string]*AgentAPIProxyTargetConfig) []detectionTargetConfigBinding {
+func prepareDetectionTargetConfig(proxy *AWFAPIProxyConfig) []detectionTargetConfigBinding {
 	var bindings []detectionTargetConfigBinding
 	addBinding := func(path []string, value string) string {
 		if !strings.Contains(value, "${{") {
@@ -200,16 +199,17 @@ func prepareDetectionTargetConfig(targets map[string]*AgentAPIProxyTargetConfig)
 		return fmt.Sprintf("__GH_AW_DETECTION_TARGET_VALUE_%d__", len(bindings)-1)
 	}
 
-	for _, provider := range sliceutil.SortedKeys(targets) {
-		target := targets[provider]
+	for _, provider := range sliceutil.SortedKeys(proxy.Targets) {
+		target := proxy.Targets[provider]
 		if target == nil {
 			continue
 		}
+		target.Host = addBinding([]string{"apiProxy", "targets", provider, "host"}, target.Host)
 		target.AuthHeader = addBinding([]string{"apiProxy", "targets", provider, "authHeader"}, target.AuthHeader)
 		target.AuthScheme = addBinding([]string{"apiProxy", "targets", provider, "authScheme"}, target.AuthScheme)
 	}
 	// Only Copilot has supplemental fields in the AWF target schema.
-	if target := targets["copilot"]; target != nil {
+	if target := proxy.Targets["copilot"]; target != nil {
 		for _, key := range sliceutil.SortedKeys(target.ExtraHeaders) {
 			target.ExtraHeaders[key] = addBinding([]string{"apiProxy", "targets", "copilot", "extraHeaders", key}, target.ExtraHeaders[key])
 		}
@@ -218,6 +218,12 @@ func prepareDetectionTargetConfig(targets map[string]*AgentAPIProxyTargetConfig)
 		}
 		target.SessionId = addBinding([]string{"apiProxy", "targets", "copilot", "sessionId"}, target.SessionId)
 	}
+	for _, alias := range sliceutil.SortedKeys(proxy.Models) {
+		for i, model := range proxy.Models[alias] {
+			proxy.Models[alias][i] = addBinding([]string{"apiProxy", "models", alias, strconv.Itoa(i)}, model)
+		}
+	}
+	proxy.CACert = addBinding([]string{"apiProxy", "caCert"}, proxy.CACert)
 	return bindings
 }
 
@@ -247,7 +253,7 @@ fs.writeFileSync(file, JSON.stringify(config));`
 	for _, binding := range bindings {
 		names = append(names, binding.Env)
 	}
-	return "node -e " + shellEscapeArg(script) + fmt.Sprintf(" %q ", awfConfigRuntimePathExpr) + shellEscapeArg(string(encoded)) + " || exit 1\nunset " + strings.Join(names, " ")
+	return `"${GH_AW_NODE:-node}" -e ` + shellEscapeArg(script) + fmt.Sprintf(" %q ", awfConfigRuntimePathExpr) + shellEscapeArg(string(encoded)) + " || exit 1\nunset " + strings.Join(names, " ")
 }
 
 func getAWFChecksumsSHA256(data *WorkflowData) string {
@@ -617,7 +623,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	pins := c.pinServicesFor(engines)
-	threatDetectionData, targetBindings := engines.newDetectionEngineRun(data, engine, pins)
+	threatDetectionData := engines.newDetectionEngineRun(data, engine, pins)
 	// The bundled launcher selects its protocol by ID, even if an import
 	// replaced the workflow's runtime adapter under that same ID.
 	builtin := builtinEngine(engineID)
@@ -639,10 +645,6 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		coreSecretVarNames = claudeSecretEnvVarNames(threatDetectionData)
 	}
 	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
-	for _, binding := range targetBindings {
-		excludeEnvVarNames = append(excludeEnvVarNames, binding.Env)
-	}
-	slices.Sort(excludeEnvVarNames)
 
 	// Use only the detector transport baseline. Proxy targets remain configured
 	// separately and do not expand the compiler's network allow-list.
@@ -722,6 +724,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 			stageArgs += " ''"
 		}
 	}
+	var targetBindings []detectionTargetConfigBinding
 	awfConfig := AWFCommandConfig{
 		EngineName:         engineID,
 		EngineCommand:      threatDetectCmd,
@@ -731,7 +734,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		ExcludeEnvVarNames: excludeEnvVarNames,
 		AllowedDomains:     allowedDomains,
 		PathSetup:          pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
-		detectionTargets:   targetBindings,
+		detectionTargets:   &targetBindings,
 		actionPins:         pins,
 	}
 	command := BuildAWFCommand(awfConfig)

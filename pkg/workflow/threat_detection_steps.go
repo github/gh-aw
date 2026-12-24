@@ -401,6 +401,7 @@ func setDetectionContext(step *actions.RunStep, name, description string, output
 // outputs would cause downstream conditions that reference steps.detection_conclusion.outputs.*
 // to evaluate to empty strings and could silently bypass the detection gate.
 func buildResultsParsingScriptRequire() string {
+	// Keep the prelude indented inside try; the shared rewriter emits it at column zero.
 	script := `try {
   const path = require('path');
   const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');

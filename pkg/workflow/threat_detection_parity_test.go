@@ -149,7 +149,7 @@ func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {
 					data.Engine = &EngineConfig{ID: main, Env: map[string]string{"LANG": "main-only"}}
 					detection.EngineConfig = config
 				}
-				run, _ := c.newDetectionEngineRun(data, engine, c.pinServices())
+				run := c.newDetectionEngineRun(data, engine, c.pinServices())
 				steps := engine.GetExecutionSteps(run, "detection.log")
 				launch := steps[len(steps)-1]
 				var expected []struct {
@@ -173,8 +173,8 @@ func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {
 	c := NewCompiler()
 	env := map[string]string{"LANG": "C"}
 	data := &WorkflowData{Engine: &EngineConfig{ID: "gemini", Env: env}}
-	first, _ := c.newDetectionEngineRun(data, NewGeminiEngine(), c.pinServices())
-	second, _ := c.newDetectionEngineRun(data, NewGeminiEngine(), c.pinServices())
+	first := c.newDetectionEngineRun(data, NewGeminiEngine(), c.pinServices())
+	second := c.newDetectionEngineRun(data, NewGeminiEngine(), c.pinServices())
 	require.Equal(t, map[string]string{"LANG": "C"}, env, "generated bindings must stay out of the run's environment")
 	require.Contains(t, first.EngineConfig().Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
 	require.Equal(t, first.EngineConfig().Env, second.EngineConfig().Env)
