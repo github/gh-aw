@@ -8,8 +8,8 @@ import (
 )
 
 func (c *jobBuilder) renderAwInfo(data *WorkflowData, engine CodingAgentEngine) string {
-	ctx := activationJobBuildContext{data: data, engine: engine, inputs: jobInputs{engineBinding: c.engines}}
-	return renderedSharedStep(ctx.awInfoStep(awInfoSettings{
+	ctx := activationJobBuildContext{engine: engine, inputs: jobInputs{engineBinding: c.engines}}
+	return renderedSharedStep(ctx.awInfoStep(data, awInfoSettings{
 		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
 		workflowContext: c.settings.executingWorkflowContext(data.Triggers.YAML),
 		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(data), dryRun: c.settings.dryRun,

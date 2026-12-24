@@ -136,7 +136,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		return strings.Contains(chunk, "{{#runtime-import ") || strings.Contains(chunk, "{{#runtime-import? ")
 	})
 	output.actions = append(output.actions, creation)
-	output.envNames = c.workflowEnvForJobs(data).names
+	output.envNames = c.workflowEnvForJobs(data.Env).names
 	if step := c.generateInterpolationAndTemplateStep(in.engineBinding, allExpressionMappings, data, hasRuntimeImports); step != nil {
 		output.actions = append(output.actions, *step)
 	}

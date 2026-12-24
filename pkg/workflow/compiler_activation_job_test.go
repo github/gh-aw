@@ -9,14 +9,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // workflowCallRepo is the expression injected into the repository: field of the
@@ -1176,7 +1177,7 @@ func TestLocalSkillSparseCheckoutTopLevelDirs(t *testing.T) {
 		),
 	}
 
-	assert.Equal(t, []string{"skills", ".github", "team-skills"}, localSkillSparseCheckoutTopLevelDirs(data))
+	assert.Equal(t, []string{"skills", ".github", "team-skills"}, localSkillSparseCheckoutTopLevelDirs(data.Skills))
 }
 
 // TestGenerateGitHubFolderCheckoutStep_ExtraPaths verifies that extraPaths are

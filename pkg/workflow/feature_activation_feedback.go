@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -20,27 +21,27 @@ func resolveActivationFeedback(
 	return activationfeedback.Resolve(cfg, hasCommandTrigger)
 }
 
-func (ctx *activationJobBuildContext) statusCommentStep(pin string) (actions.ActionStep, error) {
-	sc := ctx.data.Triggers.ActivationFeedback.StatusComment
+func (ctx *activationJobBuildContext) statusCommentStep(data *WorkflowData, pin string) (actions.ActionStep, error) {
+	sc := data.Triggers.ActivationFeedback.StatusComment
 	statusCommentCondition := BuildStatusCommentCondition(
 		sc.IncludesIssues(),
 		sc.IncludesPullRequests(),
 		sc.IncludesDiscussions(),
-		ctx.data.Triggers.Commands.Slash.Centralized,
+		data.Triggers.Commands.Slash.Centralized,
 	)
-	step := activationScript(pin, "Add comment with workflow run link", "add-comment", "add_workflow_run_comment.cjs", ctx.customActivationToken())
-	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(ctx.data, statusCommentCondition)))
-	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(ctx.data.DisplayName))
-	if ctx.data.Emoji != "" {
-		step.SetEnv("GH_AW_WORKFLOW_EMOJI", actions.Literal(ctx.data.Emoji))
+	step := activationScript(pin, "Add comment with workflow run link", "add-comment", "add_workflow_run_comment.cjs", customActivationToken(data.Triggers.ActivationCredentials))
+	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(data.DailyAICredits, statusCommentCondition)))
+	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(data.DisplayName))
+	if data.Emoji != "" {
+		step.SetEnv("GH_AW_WORKFLOW_EMOJI", actions.Literal(data.Emoji))
 	}
-	if ctx.data.TrackerID != "" {
-		step.SetEnv("GH_AW_TRACKER_ID", actions.Literal(ctx.data.TrackerID))
+	if data.TrackerID != "" {
+		step.SetEnv("GH_AW_TRACKER_ID", actions.Literal(data.TrackerID))
 	}
-	if ctx.data.Triggers.ActivationFeedback.LockForAgent {
+	if data.Triggers.ActivationFeedback.LockForAgent {
 		step.SetEnv("GH_AW_LOCK_FOR_AGENT", actions.Literal("true"))
 	}
-	if err := setActivationMessages(&step, ctx.data.SafeOutputs); err != nil {
+	if err := setActivationMessages(&step, data.SafeOutputs); err != nil {
 		return actions.ActionStep{}, err
 	}
 	ctx.outputs["comment_id"] = "${{ steps.add-comment.outputs.comment-id }}"
@@ -49,68 +50,68 @@ func (ctx *activationJobBuildContext) statusCommentStep(pin string) (actions.Act
 	return step, nil
 }
 
-func (ctx *activationJobBuildContext) issueLockStep(pin string) actions.ActionStep {
+func (ctx *activationJobBuildContext) issueLockStep(credits dailyaicredits.Resolved, pin string) actions.ActionStep {
 	lockCondition := BuildOr(
 		BuildEventTypeEquals("issues"),
 		BuildEventTypeEquals("issue_comment"),
 	)
 	step := activationScript(pin, "Lock issue for agentic workflow", "lock-issue", "lock-issue.cjs", "")
-	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(ctx.data, lockCondition)))
+	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(credits, lockCondition)))
 	ctx.outputs["issue_locked"] = "${{ steps.lock-issue.outputs.locked }}"
 	return step
 }
 
-func (ctx *activationJobBuildContext) reactionStep(pin string) actions.ActionStep {
+func (ctx *activationJobBuildContext) reactionStep(data *WorkflowData, pin string) actions.ActionStep {
 	reactionCondition := BuildReactionConditionForTargets(
 		ctx.reactionIssues,
 		ctx.reactionPullRequests,
 		ctx.reactionDiscussions,
-		ctx.data.Triggers.Commands.Slash.Centralized,
+		data.Triggers.Commands.Slash.Centralized,
 	)
-	reactionType := ctx.data.Triggers.ActivationFeedback.Reaction.Type
-	step := activationScript(pin, fmt.Sprintf("Add %s reaction for immediate feedback", reactionType), "react", "add_reaction.cjs", resolveActivationToken(ctx.data))
-	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(ctx.data, reactionCondition)))
+	reactionType := data.Triggers.ActivationFeedback.Reaction.Type
+	step := activationScript(pin, fmt.Sprintf("Add %s reaction for immediate feedback", reactionType), "react", "add_reaction.cjs", resolveActivationToken(data.Triggers.ActivationCredentials))
+	step.If = actions.Context(RenderCondition(dailyAICQuotaStepCondition(data.DailyAICredits, reactionCondition)))
 	step.SetEnv("GH_AW_REACTION", actions.Literal(reactionType))
-	if reactionCleanupEnabled(ctx.data) {
+	if reactionCleanupEnabled(data.Triggers) {
 		ctx.outputs["reaction_id"] = "${{ steps.react.outputs.reaction-id }}"
 	}
 	return step
 }
 
-func reactionCleanupEnabled(data *WorkflowData) bool {
-	return data != nil && data.Triggers.ActivationFeedback.Reaction.CleanupEnabled()
+func reactionCleanupEnabled(trigger TriggerSummary) bool {
+	return trigger.ActivationFeedback.Reaction.CleanupEnabled()
 }
 
-func addReactionCleanupPermissions(data *WorkflowData, permissions *Permissions) {
-	ctx := newActivationBuildContext(data, false, "", "")
+func addReactionCleanupPermissions(trigger TriggerSummary, permissions *Permissions) {
+	ctx := newActivationBuildContext(trigger, false, "", "")
 	ctx.hasStatusComment = false
-	addActivationAppInteractionPermissions(permissions, ctx)
+	addActivationAppInteractionPermissions(trigger, permissions, ctx)
 }
 
-func addReactionCleanupJobPermissions(data *WorkflowData, permissions *Permissions) {
-	if reactionCleanupEnabled(data) && data.Triggers.ActivationCredentials.MayUseGitHubToken() {
-		addReactionCleanupPermissions(data, permissions)
+func addReactionCleanupJobPermissions(trigger TriggerSummary, permissions *Permissions) {
+	if reactionCleanupEnabled(trigger) && trigger.ActivationCredentials.MayUseGitHubToken() {
+		addReactionCleanupPermissions(trigger, permissions)
 	}
 }
 
-func withReactionCleanupCondition(data *WorkflowData, condition conditions.ConditionNode) conditions.ConditionNode {
-	if !reactionCleanupEnabled(data) {
+func withReactionCleanupCondition(trigger TriggerSummary, condition conditions.ConditionNode) conditions.ConditionNode {
+	if !reactionCleanupEnabled(trigger) {
 		return condition
 	}
 	hasReaction := BuildNotEquals(BuildPropertyAccess("needs.activation.outputs.reaction_id"), BuildStringLiteral(""))
 	return BuildOr(condition, BuildAnd(BuildFunctionCall("always"), hasReaction))
 }
 
-func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
-	if !reactionCleanupEnabled(data) {
+func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, trigger TriggerSummary) []actions.Step {
+	if !reactionCleanupEnabled(trigger) {
 		return nil
 	}
 	const condition = "always() && needs.activation.outputs.reaction_id != ''"
 	var mint []actions.Step
 
-	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
+	if app := trigger.ActivationCredentials.GitHubApp; app != nil {
 		permissions := tokenperms.New()
-		addReactionCleanupPermissions(data, permissions)
+		addReactionCleanupPermissions(trigger, permissions)
 		mint = refs.buildGitHubAppTokenMintStepForJob(appTokens,
 			"conclusion", app, permissions, "",
 			"",
@@ -118,9 +119,9 @@ func (refs jobActionRefs) buildReactionCleanupSteps(appTokens *appTokenOrigins, 
 			condition,
 		)
 	}
-	step := activationScript(refs.Pin("actions/github-script"), "Remove trigger reaction on completion", "remove-trigger-reaction", "add_reaction.cjs", resolveActivationToken(data))
+	step := activationScript(refs.Pin("actions/github-script"), "Remove trigger reaction on completion", "remove-trigger-reaction", "add_reaction.cjs", resolveActivationToken(trigger.ActivationCredentials))
 	step.If = actions.Context(condition)
-	step.SetEnv("GH_AW_REACTION", actions.Literal(data.Triggers.ActivationFeedback.Reaction.Type))
+	step.SetEnv("GH_AW_REACTION", actions.Literal(trigger.ActivationFeedback.Reaction.Type))
 	step.SetEnv("GH_AW_REMOVE_REACTION_ID", actions.Context("needs.activation.outputs.reaction_id"))
 	return append(mint, step)
 }

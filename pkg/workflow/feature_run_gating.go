@@ -127,8 +127,8 @@ await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actio
 	return step
 }
 
-func validateAdmissionWorkflowHashes(data *WorkflowData) error {
-	if data == nil || !isSHA256Hex(data.Document.FrontmatterHash) || !isSHA256Hex(data.Document.BodyHash) {
+func validateAdmissionWorkflowHashes(doc WorkflowDocument) error {
+	if !isSHA256Hex(doc.FrontmatterHash) || !isSHA256Hex(doc.BodyHash) {
 		return errors.New("admission requires 64-character lowercase SHA-256 workflow hashes")
 	}
 	return nil
@@ -146,12 +146,11 @@ func isSHA256Hex(value string) bool {
 	return true
 }
 
-func (c *compilation) addActivationAdmissionStep(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationAdmissionStep(data *WorkflowData, ctx *activationJobBuildContext) error {
 	if !c.compileState.features.admission {
 		return nil
 	}
-	data := ctx.data
-	if err := validateAdmissionWorkflowHashes(data); err != nil {
+	if err := validateAdmissionWorkflowHashes(data.Document); err != nil {
 		return err
 	}
 	for _, name := range []string{"result", "max-ai-credits", "max-ai-credits-threat-detection", "max-ai-credits-evals"} {

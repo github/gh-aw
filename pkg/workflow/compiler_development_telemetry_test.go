@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 func TestRemoveDryRunTelemetryEnv(t *testing.T) {
@@ -205,7 +206,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Empty(t, observabilityPrimaryEndpoint(result).Headers)
 	assert.Empty(t, result.Observability.EncodeEndpoints())
 	assert.False(t, isOTLPDefaultCredentialsCheckNeeded(result))
-	assert.False(t, resolvedObservability(result).HasGitHubOIDCAuth())
+	assert.False(t, result.Observability.HasGitHubOIDCAuth())
 	assert.Nil(t, result.Observability.GitHubAppCredentials())
 	assert.Empty(t, compiler.generateOTLPOIDCMintStep(result))
 	assert.False(t, isOTLPLocalTelemetryEnabled(result))
@@ -218,7 +219,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Len(t, data.Engine.Env, 3)
 	assert.False(t, data.Observability.IsSuppressed())
 	assert.Equal(t, "https://traces.example.com", data.Observability.PrimaryEndpoint().URL)
-	assert.True(t, resolvedObservability(data).HasGitHubOIDCAuth())
+	assert.True(t, data.Observability.HasGitHubOIDCAuth())
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
 	assert.Len(t, data.Env.Sources, 4)

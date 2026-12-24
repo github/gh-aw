@@ -823,7 +823,7 @@ func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
 		Script:      "console.log('test');",
 	}
 
-	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{prefix: artifactPrefixExprForAgentDownstreamJob(workflowData)}, config)
+	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{prefix: artifactPrefixExprForAgentDownstreamJob(workflowData.Triggers.YAML)}, config)
 	stepsStr := renderedSharedSteps(steps)
 
 	// In workflow_call context, the download must reference needs.agent (not needs.activation)
@@ -855,7 +855,7 @@ func TestBuildGitHubScriptStepNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 		Script:      "console.log('test');",
 	}
 
-	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{prefix: artifactPrefixExprForAgentDownstreamJob(workflowData)}, config)
+	steps := buildGitHubScriptStep(compiler.references().generated, assetAction{prefix: artifactPrefixExprForAgentDownstreamJob(workflowData.Triggers.YAML)}, config)
 	stepsStr := renderedSharedSteps(steps)
 
 	// In non-workflow_call context, no artifact prefix should be used

@@ -91,12 +91,8 @@ func (c *compilation) validateOnGitHubAppNeedsExpressions(data *WorkflowData) er
 // When returning the app token reference, callers MUST ensure that
 // buildActivationAppTokenMintStep has already been called to generate the
 // 'activation-app-token' step.
-func (c *compilation) resolveActivationToken(data *WorkflowData) string {
-	return resolveActivationToken(data)
-}
 
-func resolveActivationToken(data *WorkflowData) string {
-	creds := data.Triggers.ActivationCredentials
+func resolveActivationToken(creds activationcredentials.Config) string {
 	if creds.GitHubApp != nil {
 		if creds.GitHubApp.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions("${{ steps.activation-app-token.outputs.token }}", "${{ secrets.GITHUB_TOKEN }}")
@@ -113,8 +109,7 @@ func resolveActivationToken(data *WorkflowData) string {
 // for skip-if check steps in the pre-activation job.
 // Priority: App token > custom github-token > empty (default).
 // When non-empty, callers should emit `with.github-token: <value>` in the step.
-func (c *compilation) resolvePreActivationSkipIfToken(data *WorkflowData) string {
-	creds := data.Triggers.ActivationCredentials
+func resolvePreActivationSkipIfToken(creds activationcredentials.Config) string {
 	if creds.GitHubApp != nil {
 		appTokenExpr := fmt.Sprintf("${{ steps.%s.outputs.token }}", constants.PreActivationAppTokenStepID)
 		if creds.GitHubApp.ShouldIgnoreMissingKey() {

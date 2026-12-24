@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
@@ -74,7 +75,7 @@ func TestBuildMainJobCondition(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := NewCompiler()
+
 			data := &WorkflowData{
 				If:   tt.dataIf,
 				Jobs: tt.jobs,
@@ -83,7 +84,7 @@ func TestBuildMainJobCondition(t *testing.T) {
 					ContinueOnError: tt.continueOnError,
 				},
 			}
-			got := c.standaloneSteps().buildMainJobCondition(data, tt.activationJobCreated)
+			got := buildMainJobCondition(data, tt.activationJobCreated)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -92,21 +93,21 @@ func TestBuildMainJobCondition(t *testing.T) {
 // TestBuildMainJobDependencies tests the dependency list built for the main agent job.
 func TestBuildMainJobDependencies(t *testing.T) {
 	t.Run("with activation includes activation in depends", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
+		depends, _ := buildMainJobDependencies(data, true)
 		assert.Contains(t, depends, string(constants.ActivationJobName))
 	})
 
 	t.Run("without activation does not include activation in depends", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, false)
+		depends, _ := buildMainJobDependencies(data, false)
 		assert.NotContains(t, depends, string(constants.ActivationJobName))
 	})
 
 	t.Run("custom job with no special needs is a direct dependency", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				"prepare": map[string]any{
@@ -114,12 +115,12 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				},
 			},
 		}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, false)
+		depends, _ := buildMainJobDependencies(data, false)
 		assert.Contains(t, depends, "prepare")
 	})
 
 	t.Run("custom job depending on pre_activation is excluded from direct deps", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				"pre_act_job": map[string]any{
@@ -128,12 +129,12 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				},
 			},
 		}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, false)
+		depends, _ := buildMainJobDependencies(data, false)
 		assert.NotContains(t, depends, "pre_act_job")
 	})
 
 	t.Run("post-agent jobs are excluded even when referenced", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				"prepare": map[string]any{"needs": "activation"},
@@ -147,7 +148,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				Env: map[string]string{"REPORT": "${{ needs.report.result }}"},
 			},
 		}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
+		depends, _ := buildMainJobDependencies(data, true)
 		assert.Equal(t, []string{"activation", "prepare"}, depends)
 	})
 
@@ -157,7 +158,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				continue
 			}
 			t.Run(job, func(t *testing.T) {
-				c := NewCompiler()
+
 				data := &WorkflowData{
 					Jobs: map[string]any{
 						"publish": map[string]any{"needs": []any{job}},
@@ -168,7 +169,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 						Env: map[string]string{"PUBLISH": "${{ needs.publish.result }}"},
 					},
 				}
-				depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
+				depends, _ := buildMainJobDependencies(data, true)
 				assert.Equal(t, []string{"activation"}, depends)
 			})
 		}
@@ -177,12 +178,12 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	t.Run("authored maintenance names remain agent prerequisites", func(t *testing.T) {
 		for job := range constants.MaintenanceJobDependencies {
 			t.Run(job, func(t *testing.T) {
-				c := NewCompiler()
+
 				data := &WorkflowData{Jobs: map[string]any{
 					job:       map[string]any{"runs-on": "ubuntu-latest"},
 					"publish": map[string]any{"needs": []any{job}},
 				}}
-				depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
+				depends, _ := buildMainJobDependencies(data, true)
 				assert.Contains(t, depends, job)
 				assert.Contains(t, depends, "publish")
 			})
@@ -190,16 +191,16 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("experiment persistence does not imply an agent dependency", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{Jobs: map[string]any{
 			"publish": map[string]any{"needs": []any{"push_experiments_state"}},
 		}}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
+		depends, _ := buildMainJobDependencies(data, true)
 		assert.Contains(t, depends, "publish")
 	})
 
 	t.Run("builtin job names are never added to depends", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Jobs: map[string]any{
 				string(constants.ActivationJobName): map[string]any{
@@ -207,7 +208,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				},
 			},
 		}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
+		depends, _ := buildMainJobDependencies(data, true)
 		// activation should appear exactly once (from the activationJobCreated flag, not from the jobs map)
 		count := 0
 		for _, d := range depends {
@@ -219,23 +220,23 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	})
 
 	t.Run("job depending on both activation phases still runs before agent", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{Jobs: map[string]any{
 			"prepare": map[string]any{"needs": []any{"pre_activation", "activation"}},
 		}}
-		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
+		depends, _ := buildMainJobDependencies(data, true)
 		assert.Contains(t, depends, "prepare")
 	})
 
 	t.Run("engine env content is returned for builtin-reference warning use", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Engine: &EngineConfig{
 				ID:  "copilot",
 				Env: map[string]string{"FOO": "${{ needs.activation.outputs.model }}"},
 			},
 		}
-		_, engineEnvContent := c.standaloneSteps().buildMainJobDependencies(data, false)
+		_, engineEnvContent := buildMainJobDependencies(data, false)
 		assert.Contains(t, engineEnvContent, "needs.activation.outputs.model")
 	})
 }
@@ -387,7 +388,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		assert.Nil(t, env)
 	})
 
@@ -398,7 +399,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		require.NotNil(t, env)
 		assert.Contains(t, env, "GH_AW_MCP_LOG_DIR")
 		assert.Contains(t, env, "DEFAULT_BRANCH")
@@ -419,7 +420,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 				},
 			},
 		}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		require.NotNil(t, env)
 		assert.Contains(t, env["GH_AW_ASSETS_BRANCH"], "assets")
 		assert.Equal(t, "500", env["GH_AW_ASSETS_MAX_SIZE_KB"])
@@ -428,7 +429,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 	t.Run("workflow ID sets GH_AW_WORKFLOW_ID_SANITIZED", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{WorkflowID: "my-workflow"}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		require.NotNil(t, env)
 		assert.NotEmpty(t, env["GH_AW_WORKFLOW_ID_SANITIZED"])
 	})
@@ -438,7 +439,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		data := &WorkflowData{
 			Engine: &EngineConfig{Version: "${{ inputs.engine-version }}"},
 		}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		require.NotNil(t, env)
 		assert.Equal(t, `"${{ inputs.engine-version }}"`, env["GH_AW_ENGINE_VERSION"])
 	})
@@ -448,7 +449,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{UTC: "+05:30"}
 		data := &WorkflowData{}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, getCompiledProjectUTCOffset(c.repoConfig, nil), data)
 		require.NotNil(t, env)
 		assert.Contains(t, env["GH_AW_PROJECT_UTC"], "+05:30")
 	})
@@ -464,7 +465,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 				},
 			}),
 		}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		require.NotNil(t, env)
 		assert.Equal(t, "false", env["PLAYWRIGHT_MCP_SANDBOX"])
 	})
@@ -481,7 +482,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 			}),
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		env := c.standaloneSteps().buildMainJobEnv(data)
+		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		require.NotNil(t, env)
 		assert.Equal(t, "false", env["PLAYWRIGHT_MCP_SANDBOX"])
 		assert.Equal(t, "${{ github.event.repository.default_branch }}", env["DEFAULT_BRANCH"])
@@ -581,21 +582,21 @@ func TestWarnBuiltinJobEnvReferences(t *testing.T) {
 	t.Run("warns when engine.env references a built-in job not in depends", func(t *testing.T) {
 		c := NewCompiler()
 		initial := c.BatchReport().WarningCount
-		c.standaloneSteps().warnBuiltinJobEnvReferences([]string{}, "${{ needs.safe_outputs.outputs.foo }}")
+		warnBuiltinJobEnvReferences(c.standaloneSteps().settings.report.Warning, []string{}, "${{ needs.safe_outputs.outputs.foo }}")
 		assert.Equal(t, initial+1, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when built-in is already a direct dependency", func(t *testing.T) {
 		c := NewCompiler()
 		initial := c.BatchReport().WarningCount
-		c.standaloneSteps().warnBuiltinJobEnvReferences([]string{string(constants.ActivationJobName)}, "${{ needs.activation.outputs.model }}")
+		warnBuiltinJobEnvReferences(c.standaloneSteps().settings.report.Warning, []string{string(constants.ActivationJobName)}, "${{ needs.activation.outputs.model }}")
 		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when engine env content is empty", func(t *testing.T) {
 		c := NewCompiler()
 		initial := c.BatchReport().WarningCount
-		c.standaloneSteps().warnBuiltinJobEnvReferences([]string{}, "")
+		warnBuiltinJobEnvReferences(c.standaloneSteps().settings.report.Warning, []string{}, "")
 		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 }

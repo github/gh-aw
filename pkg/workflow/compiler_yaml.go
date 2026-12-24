@@ -134,7 +134,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 
 	compilerYamlLog.Printf("Built %d jobs successfully", len(jobs.GetAllJobs()))
 
-	c.disableDryRunPushJobs(jobs)
+	disableDryRunPushJobs(c.settings.dryRunEffects().DisablePushJobs, jobs)
 	c.disableDryRunCustomJobs(jobs, data)
 
 	if err := jobs.applyEnvironmentOverride(c.settings.environmentOverride); err != nil {
@@ -152,7 +152,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	if err := jobs.wireCreateTokenJobs(data, c.federatedAppTokenPin()); err != nil {
 		return err
 	}
-	if err := jobs.guardCustomJobDetection(data); err != nil {
+	if err := jobs.guardCustomJobDetection(data.Jobs); err != nil {
 		return err
 	}
 
@@ -431,7 +431,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		checkouts:      checkouts,
 		appTokens:      jobs.appTokenOrigins(),
 		inventory:      c.compileState.headerInventory(renderData.Document.UnresolvedActions, *fullMetadata),
-		header:         c.headerInputs(renderData),
+		header:         c.settings.headerInputs(c.engines, c.settings.workflowStrict(renderData), c.settings.effectiveUseSamples(renderData)),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
 		stripTelemetry: effects.StripTelemetry,
 		readOnlyCache:  effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,

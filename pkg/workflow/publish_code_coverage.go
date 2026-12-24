@@ -47,7 +47,7 @@ func generateSafeOutputsCodeCoverageStagingUpload(data *WorkflowData, pinAction 
 	publishCodeCoverageLog.Print("Generating safe-outputs upload-code-coverage staging upload step")
 
 	// In workflow_call context, apply the per-invocation prefix to avoid artifact name clashes.
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
 	step := stagingUpload(pinAction("actions/upload-artifact"), prefix+SafeOutputsUploadCodeCoverageStagingArtifactName, codeCoverageStagingDirExpr, "always() && "+secretRedactionSuccessCondition(data))
 	step.Name = "Upload upload-code-coverage staging"
@@ -81,7 +81,7 @@ func (c *compilation) assembleUploadCodeCoverageJob(in outputJobInputs, data *Wo
 	if data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil || usesTokenBrokerCodeCoverage(data) {
 		setup = c.buildSafeOutputsSetupSteps(in.engines, data)
 	}
-	return buildUploadCodeCoverageJob(c.jobRefs(), setup, c.outputPlacement(data), data, mainJobName, c.outputAuthorizationEnv(data, in.markdownPath))
+	return buildUploadCodeCoverageJob(c.jobRefs(), setup, c.outputPlacement(data), data, mainJobName, c.settings.outputAuthorizationEnv(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath))
 }
 
 func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement stateJobPlacement, data *WorkflowData, mainJobName string, jobEnv map[string]string) (*Job, error) {
@@ -119,7 +119,7 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 	cfg := data.SafeOutputs.UploadCodeCoverage
 	// Artifact prefix for workflow_call context: this job depends directly on the agent job,
 	// so it must use the agent-job-relative prefix expression (mirrors upload_assets).
-	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
 
 	var steps jobsteps.List
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil

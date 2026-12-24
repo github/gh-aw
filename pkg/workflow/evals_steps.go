@@ -32,7 +32,7 @@ type evalsEvidence struct {
 }
 
 func (c *compilation) evalsEvidence(data *WorkflowData, input DecisionsInput) evalsEvidence {
-	e := evalsEvidence{prefix: artifactPrefixExprForDownstreamJob(data), secrets: collectEvalsSecretReferences(data.Evals, input.Model()), judge: c.adaptiveRoutingActive(data)}
+	e := evalsEvidence{prefix: artifactPrefixExprForDownstreamJob(data.Triggers.YAML), secrets: collectEvalsSecretReferences(data.Evals, input.Model()), judge: c.adaptiveRoutingActive(data)}
 	if e.judge {
 		e.pr = adaptiveRoutingPullRequestDownstreamCondition(data)
 		e.workflowID, e.generation = data.WorkflowID, routingGenerationHash(data)

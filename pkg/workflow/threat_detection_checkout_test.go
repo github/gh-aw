@@ -14,7 +14,7 @@ import (
 // Standalone detector tests have no preceding agent build.
 func (c *compilation) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	sections := prepareDetectionCheckoutStepSections(data)
-	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: c.shouldAddCheckoutStep(data)}
+	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: shouldAddCheckoutStep(data)}
 	return selected.workspaceCheckouts(sections)
 }
 
@@ -46,8 +46,8 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.checkouts, 3)
 	agent := strings.Join(job.stepFragments(), "")
-	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = nil, nil, nil
-	detector, err := c.assembleDetectionJob(c.engines, result.data, activationResult{}, result.checkouts)
+	data.PreSteps, data.Steps, data.PreAgentSteps = nil, nil, nil
+	detector, err := c.assembleDetectionJob(c.engines, data, activationResult{}, result.checkouts)
 	require.NoError(t, err)
 	replay := strings.Join(detector.stepFragments(), "")
 	for _, item := range result.checkouts {

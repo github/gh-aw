@@ -8,15 +8,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestBuildPreActivationActivatedExpression(t *testing.T) {
@@ -33,7 +34,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			value, err := buildPreActivationActivatedExpression(&tt.data, nil)
+			value, err := buildPreActivationActivatedExpression(tt.data.Triggers, nil)
 			require.NoError(t, err)
 			assert.Equal(t, `"true"`, value)
 			var outputs map[string]any
@@ -47,7 +48,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 			BuildComparison(BuildPropertyAccess("steps.check.outputs.ok"), "==", BuildStringLiteral("true")),
 		}
 		for _, count := range []int{1, 2} {
-			value, err := buildPreActivationActivatedExpression(&WorkflowData{}, conditions[:count])
+			value, err := buildPreActivationActivatedExpression(TriggerSummary{}, conditions[:count])
 			require.NoError(t, err)
 			assert.Equal(t, "${{ "+strings.Join([]string{
 				"steps.gate.outputs.ok == 'true'",
@@ -56,7 +57,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		}
 	})
 	t.Run("missing checks remain an error", func(t *testing.T) {
-		_, err := buildPreActivationActivatedExpression(&WorkflowData{}, nil)
+		_, err := buildPreActivationActivatedExpression(TriggerSummary{}, nil)
 		require.ErrorContains(t, err, "without activation checks or custom steps")
 	})
 }
@@ -200,7 +201,7 @@ func TestInteractionTriggerMembership(t *testing.T) {
 		t.Run(tc.on, func(t *testing.T) {
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}}
 			assert.Equal(t, tc.prompt, c.standaloneSteps().hasCommentRelatedTriggers(data))
-			condition := c.standaloneSteps().applyPreActivationIfConditionGuards(data, true, "")
+			condition := applyPreActivationIfConditionGuards(data.Triggers, true, "")
 			assert.Equal(t, tc.guard, strings.Contains(condition, "author_association"))
 			assert.Equal(t, tc.trial, hasIssueTrigger(tc.on))
 		})
@@ -226,7 +227,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	baseIf := "github.ref == 'refs/heads/main'"
 
 	t.Run("combines label and comment-author guards when eligible", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Triggers: TriggerSummary{
 				LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n",
@@ -234,7 +235,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := c.standaloneSteps().applyPreActivationIfConditionGuards(data, true, baseIf)
+		result := applyPreActivationIfConditionGuards(data.Triggers, true, baseIf)
 
 		assert.Contains(t, result, "github.event.label == null")
 		assert.Contains(t, result, "github.event.label.name == 'bug'")
@@ -243,7 +244,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	})
 
 	t.Run("does not add comment-author guard for expression-based bot list", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Triggers: TriggerSummary{
 				YAML:          "issue_comment:\n  types: [created]\n",
@@ -251,14 +252,14 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := c.standaloneSteps().applyPreActivationIfConditionGuards(data, true, baseIf)
+		result := applyPreActivationIfConditionGuards(data.Triggers, true, baseIf)
 
 		assert.NotContains(t, result, "author_association")
 		assert.Equal(t, baseIf, result)
 	})
 
 	t.Run("adds skip-author-associations guard", func(t *testing.T) {
-		c := NewCompiler()
+
 		data := &WorkflowData{
 			Triggers: TriggerSummary{
 				SkipConditions: skipconditions.Config{
@@ -269,7 +270,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := c.standaloneSteps().applyPreActivationIfConditionGuards(data, false, "")
+		result := applyPreActivationIfConditionGuards(data.Triggers, false, "")
 
 		assert.Contains(t, result, "github.event_name")
 		assert.Contains(t, result, "github.event.comment.author_association")

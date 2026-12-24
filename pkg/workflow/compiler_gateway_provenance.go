@@ -37,7 +37,7 @@ func (c *compilation) addGatewayProvenanceJob(jobs *JobManager, data *WorkflowDa
 	step.SetWith("script", actions.Literal(scriptMain("check_gateway_provenance.cjs")))
 	steps := append(setup.generatedSteps(), step)
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(nil))
+		steps = append(steps, generateScriptModeCleanupStep(nil))
 	}
 	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }

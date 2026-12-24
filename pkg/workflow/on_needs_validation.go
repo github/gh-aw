@@ -87,10 +87,10 @@ func (c *compilation) activationDependencySetForPromptNeeds(data *WorkflowData) 
 	for _, jobName := range data.Triggers.ActivationHooks.Needs {
 		allowed[jobName] = struct{}{}
 	}
-	for _, jobName := range c.getCustomJobsDependingOnPreActivation(data.Jobs) {
+	for _, jobName := range getCustomJobsDependingOnPreActivation(data.Jobs) {
 		allowed[jobName] = struct{}{}
 	}
-	for _, jobName := range c.getCustomJobsReferencedInPromptWithNoActivationDep(c.settings.markdownPath, data) {
+	for _, jobName := range getCustomJobsReferencedInPromptWithNoActivationDep(&c.settings.workflowReads, c.settings.markdownPath, data) {
 		allowed[jobName] = struct{}{}
 	}
 	return allowed
@@ -176,7 +176,7 @@ func (c *compilation) validateOnNeedsDependencyChains(data *WorkflowData) error 
 
 	promptReferencedSet := make(map[string]struct {
 	})
-	for _, job := range c.getCustomJobsReferencedInPromptWithNoActivationDep(c.settings.markdownPath, data) {
+	for _, job := range getCustomJobsReferencedInPromptWithNoActivationDep(&c.settings.workflowReads, c.settings.markdownPath, data) {
 		promptReferencedSet[job] = struct {
 		}{}
 	}

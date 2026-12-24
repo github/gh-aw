@@ -105,7 +105,7 @@ func validateCompilerOwnedJobCustomization(jobName string, data *WorkflowData) e
 	if jobName == structuralDiffsJobName {
 		return errors.New("jobs.structural_diffs is compiler-owned and cannot be customized; configure tools.lsp instead")
 	}
-	if jobName == string(constants.ReportExperimentsJobName) && usesExperimentsBroker(data) {
+	if jobName == string(constants.ReportExperimentsJobName) && usesExperimentsBroker(data.Experiments) {
 		return errors.New("jobs.report_experiments is compiler-owned and cannot be customized; configure experiments.storage instead")
 	}
 	if jobName == string(constants.AdmissionJobName) || jobName == string(constants.ConclusionAdmissionJobName) {

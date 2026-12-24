@@ -65,7 +65,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 	}
 	sections = append(sections, PromptSection{Content: tempFolderPromptFile, IsFile: true})
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
-		sections = append(sections, webhookPromptSection(webhookTriggerExpression(data)))
+		sections = append(sections, webhookPromptSection(webhookTriggerExpression(data.WorkflowID)))
 	}
 	sections = append(sections, PromptSection{Content: markdownPromptFile, IsFile: true})
 	if hasPlaywrightTool(data.Tools) {
@@ -108,7 +108,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 	if cliProxy || githubEnabled {
 		sections = append(sections, buildGitHubToolSection(cliProxy, githubCLIOnly, safeOutputsEnabled))
 	}
-	if c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && data.Permissions.HasContentsReadAccess() {
+	if c.hasCommentRelatedTriggers(data) && shouldAddCheckoutStep(data) && data.Permissions.HasContentsReadAccess() {
 		sections = append(sections, buildPRContextSections(data.SafeOutputs)...)
 	}
 	if unifiedPromptLog.Enabled() {
@@ -327,7 +327,7 @@ await main(core);
 		step.Env["GH_AW_SAFE_OUTPUTS"] = "${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl"
 	}
 	if mode := systemPromptMode(data); mode != "" {
-		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data).values)
+		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data.Env).values)
 		features, err := json.Marshal(c.systemPromptFeatures(catalog, data, checkouts))
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))

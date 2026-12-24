@@ -229,7 +229,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if scope == queueDeclaration {
 			return data, nil
 		}
-		c.compileState.features.queue, err = c.finishWorkQueuePolicy(data, path, settings, bound)
+		c.compileState.features.queue, err = c.settings.finishWorkQueuePolicy(c.engines, data, path, settings, bound)
 		if err != nil {
 			return nil, err
 		}

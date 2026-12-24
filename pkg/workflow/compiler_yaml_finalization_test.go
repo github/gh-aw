@@ -8,8 +8,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
-	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/actionpins"
 )
 
 func TestYAMLFinalizationUsesPreparedInputs(t *testing.T) {
@@ -115,7 +116,7 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure, generated: true})
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure})
 	doc := yamlFinalization{
-		header:    run.headerInputs(data),
+		header:    run.settings.headerInputs(run.engines, run.settings.workflowStrict(data), run.settings.effectiveUseSamples(data)),
 		data:      data,
 		inventory: run.compileState.headerInventory(data.Document.UnresolvedActions, lockmanifest.MarkdownMetadata{}),
 		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",
