@@ -3,10 +3,10 @@ package workflow
 import (
 	"fmt"
 	"path"
-
-	"github.com/github/gh-aw/pkg/workflow/actions"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 // safeCopyScriptPath is the symlink-safe copy helper deployed by the setup
@@ -28,16 +28,17 @@ func generateArcDindArtifactConsolidationStep(extraCopies ...arcDindArtifactCopy
 	// files (firewall logs already there). /tmp/gh-aw is agent-writable, so the
 	// copy never follows symlinks, never replaces existing files, and never adds
 	// files to the trusted actions directory that later host steps load.
-	script := fmt.Sprintf("# Consolidate %s into %s for single-root artifact upload\n", constants.TmpGhAwDirSlash, constants.GhAwRootDirShell)
-	script += fmt.Sprintf("bash %q tree --no-clobber --exclude actions %s %q || true\n", safeCopyScriptPath, constants.TmpGhAwDir, constants.GhAwRootDirShell)
+	var script strings.Builder
+	script.WriteString(fmt.Sprintf("# Consolidate %s into %s for single-root artifact upload\n", constants.TmpGhAwDirSlash, constants.GhAwRootDirShell))
+	script.WriteString(fmt.Sprintf("bash %q tree --no-clobber --exclude actions %s %q || true\n", safeCopyScriptPath, constants.TmpGhAwDir, constants.GhAwRootDirShell))
 	for _, copy := range extraCopies {
 		source := path.Join(constants.GhAwRootDirShell, copy.sourcePath)
 		target := path.Join(constants.GhAwRootDirShell, copy.targetPath)
 		tmpTarget := path.Join(constants.TmpGhAwDir, copy.targetPath)
-		script += fmt.Sprintf("bash %q file %q %q || true\n", safeCopyScriptPath, source, target)
-		script += fmt.Sprintf("bash %q file %q %q || true\n", safeCopyScriptPath, source, tmpTarget)
+		script.WriteString(fmt.Sprintf("bash %q file %q %q || true\n", safeCopyScriptPath, source, target))
+		script.WriteString(fmt.Sprintf("bash %q file %q %q || true\n", safeCopyScriptPath, source, tmpTarget))
 	}
-	step := actions.RunStep{Shell: "bash", Run: script}
+	step := actions.RunStep{Shell: "bash", Run: script.String()}
 	step.Name = "Consolidate artifacts for ARC/DinD"
 	step.If = actions.Context("always()")
 	return step
