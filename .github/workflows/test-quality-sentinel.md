@@ -2,7 +2,7 @@
 private: true
 emoji: "🧪"
 name: Test Quality Sentinel
-description: Analyzes test quality beyond code coverage percentages on every PR, detecting implementation-detail tests, happy-path-only tests, test inflation, and duplication
+description: Analyzes test quality beyond code coverage percentages when a PR is marked ready for review or on the /review command, detecting implementation-detail tests, happy-path-only tests, test inflation, and duplication
 on:
   pull_request:
     types: [ready_for_review]
