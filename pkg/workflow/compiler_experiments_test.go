@@ -157,10 +157,9 @@ func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 		Document:    WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"},
 		Experiments: cfg,
 	}
-	steps := c.generateExperimentSteps(data)
-	joined := renderedSharedSteps(steps)
-	assert.Contains(t, joined, `{\"format\":{\"variants\":[\"text\",\"json\"],\"weight\":[70,30]},\"style\":{\"variants\":[\"concise\",\"detailed\"]}}`, "emit both forms as sorted, full configs")
-	assert.Contains(t, joined, `GH_AW_HARNESS_VERSION: "frontmatter-hash:body-hash"`, "assignment should use the compiled workflow hashes")
+	env := experimentPickEnv(t, c.generateExperimentSteps(data))
+	assert.Equal(t, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, env["GH_AW_EXPERIMENT_SPEC"], "emit both forms as sorted, full configs")
+	assert.Equal(t, "frontmatter-hash:body-hash", env["GH_AW_HARNESS_VERSION"])
 }
 
 func TestExperimentHarnessVersionUsesAvailableCompiledHashes(t *testing.T) {
@@ -175,14 +174,24 @@ func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
 	data := &WorkflowData{
 		Experiments: testExperiment("variant", "Bob's choice", "Alice's choice"),
 	}
-	steps := c.generateExperimentSteps(data)
-	joined := renderedSharedSteps(steps)
+	env := experimentPickEnv(t, c.generateExperimentSteps(data))
+	assert.JSONEq(t, `{"variant":{"variants":["Bob's choice","Alice's choice"]}}`, env["GH_AW_EXPERIMENT_SPEC"])
+}
+
+func experimentPickEnv(t *testing.T, steps []actions.Step) map[string]string {
+	t.Helper()
 	var decoded []struct {
+		ID  string            `yaml:"id"`
 		Env map[string]string `yaml:"env"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(joined), &decoded))
-	require.Len(t, decoded, 3)
-	assert.JSONEq(t, `{"variant":{"variants":["Bob's choice","Alice's choice"]}}`, decoded[1].Env["GH_AW_EXPERIMENT_SPEC"])
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(steps)), &decoded))
+	for _, step := range decoded {
+		if step.ID == "pick-experiment" {
+			return step.Env
+		}
+	}
+	t.Fatal("missing pick-experiment step")
+	return nil
 }
 
 func TestExperimentExpressionMappings(t *testing.T) {
@@ -565,12 +574,10 @@ func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 			},
 		}},
 	}
-	steps := c.generateExperimentSteps(data)
-	joined := renderedSharedSteps(steps)
-	// The spec should embed the full config object.
-	assert.Contains(t, joined, `\"variants\"`, "spec should include variants key")
-	assert.Contains(t, joined, `\"weight\"`, "spec should include weight key")
-	assert.Contains(t, joined, `\"start_date\"`, "spec should include start_date key")
+	spec := experimentPickEnv(t, c.generateExperimentSteps(data))["GH_AW_EXPERIMENT_SPEC"]
+	assert.Contains(t, spec, `"variants"`)
+	assert.Contains(t, spec, `"weight"`)
+	assert.Contains(t, spec, `"start_date"`)
 }
 
 // ── experimentsBranchName ─────────────────────────────────────────────────

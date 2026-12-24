@@ -368,6 +368,13 @@ type routingStepInput struct {
 	dynamic, guarded                       bool
 }
 
+func routingInput(data *WorkflowData) routingStepInput {
+	return routingStepInput{
+		workflowID: data.WorkflowID, generation: routingGenerationHash(data), engineID: strings.ToLower(data.Engine.ID),
+		goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(data), guarded: isModelRoutingRuntimeGuarded(data),
+	}
+}
+
 func (in routingStepInput) setEnv(opts *actions.StepOptions) {
 	opts.SetEnv("GH_AW_ROUTING_WORKFLOW", actions.Literal(in.workflowID))
 	opts.SetEnv("GH_AW_ROUTING_GENERATION", actions.Literal(in.generation))
@@ -457,10 +464,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	} else if setup.hasRef {
 		setup.cleanup = generateRecordJobResultStep()
 	}
-	input := routingStepInput{
-		workflowID: data.WorkflowID, generation: routingGenerationHash(data), engineID: strings.ToLower(data.Engine.ID),
-		goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(data), guarded: isModelRoutingRuntimeGuarded(data),
-	}
+	input := routingInput(data)
 	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
 	history := routingHistoryInput{
 		verifyPR: verifyPR, guarded: input.guarded,
