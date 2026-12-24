@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -21,19 +23,20 @@ func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStep
 	// Both snapshots must observe the same identity and token precedence as GitHub MCP.
 	token := collectMCPEnvironmentVariables(setup.tools, setup.names, data, false)["GITHUB_MCP_SERVER_TOKEN"]
 	pin := c.getCachedActionPin("actions/github-script")
-	snapshot := func(phase, condition string) string {
-		return "      - name: Log GitHub rate limits at agent " + phase + "\n" + condition +
-			"        continue-on-error: true\n" +
-			"        uses: " + pin + "\n" +
-			"        with:\n" +
-			"          github-token: " + token + "\n" +
-			"          script: |\n" +
-			"            const { setupGlobals } = require('" + path.Join(SetupActionDestination, "setup_globals.cjs") + "');\n" +
-			"            setupGlobals(core, github, context, exec, io, getOctokit);\n" +
-			"            const { fetchAndLogRateLimit } = require('" + path.Join(SetupActionDestination, "github_rate_limit_logger.cjs") + "');\n" +
-			"            await fetchAndLogRateLimit(github, 'agent_" + phase + "', true);\n"
+	snapshot := func(phase string) actions.ActionStep {
+		step := actions.ActionStep{Uses: pin}
+		step.Name = "Log GitHub rate limits at agent " + phase
+		step.ContinueOnError = actions.Boolean(true)
+		step.SetWith("github-token", actions.Literal(token))
+		script := workflowyaml.GitHubScriptSetupBody(false) +
+			"const { fetchAndLogRateLimit } = require('" + path.Join(SetupActionDestination, "github_rate_limit_logger.cjs") + "');\n" +
+			"await fetchAndLogRateLimit(github, 'agent_" + phase + "', true);\n"
+		step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(script)))
+		return step
 	}
-	return executionStepPair{before: snapshot("start", ""), after: snapshot("end", "        if: always()\n")}
+	end := snapshot("end")
+	end.If = actions.Context("always()")
+	return executionStepPair{before: snapshot("start"), after: end}
 }
 
 // githubLockdownDetectionStepEnabled reports whether the determine-automatic-lockdown step
@@ -100,7 +103,7 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 	return minIntegrity, repos, privateToPublicFlowsAllow
 }
 
-// generateGitHubMCPLockdownDetectionStep generates a step to determine the repository visibility
+// githubMCPLockdownSteps generates a step to determine the repository visibility
 // and automatic guard policy for the GitHub MCP server.
 // This step is added when GitHub tool is enabled. It always runs to:
 //   - Output the repository visibility (used as sink-visibility in the mcpg config at runtime)
@@ -110,11 +113,11 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 // repos to "all" if they are not already configured.
 // This applies regardless of whether a GitHub App token is configured, because repo-scoping
 // is not a substitute for author-integrity filtering inside a repository.
-func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder, data *WorkflowData) error {
+func githubMCPLockdownSteps(pins actionPinServices, data *WorkflowData) ([]actions.Step, error) {
 	githubTool := data.EffectiveTools().GitHub.ToMap()
 	if !githubLockdownDetectionStepEnabled(data) {
 		githubConfigLog.Print("Skipping GitHub MCP lockdown detection step: GitHub tool not enabled")
-		return nil
+		return nil, nil
 	}
 
 	// NOTE: Do NOT skip this step when guard policies are explicitly configured.
@@ -126,42 +129,37 @@ func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Build
 	githubConfigLog.Print("Generating automatic guard policy determination step for GitHub MCP server")
 
 	configuredMinIntegrity, configuredRepos, privateToPublicFlowsAllow := githubLockdownStepConfiguredGuardValues(githubTool)
-	stepName := "      - name: Determine automatic lockdown mode for GitHub MCP Server"
+	stepName := "Determine automatic lockdown mode for GitHub MCP Server"
 	const actionRepo = "actions/github-script"
 	const actionVersion = string(constants.DefaultGitHubScriptVersion)
-	pinnedAction := c.getActionPin(actionRepo)
+	pinnedAction := pins.generated.StrictPin(actionRepo)
 	// Keep explicit mappings for the historical major-version reference.
-	if c.references().hasExactActionPinMapping(actionRepo, actionVersion) {
-		mapped, err := c.getActionPinWithData(actionRepo, actionVersion, data)
+	if pins.hasExactActionPinMapping(actionRepo, actionVersion) {
+		mapped, err := resolveActionPinWithPins(actionRepo, actionVersion, data, false, pins)
 		if err != nil {
-			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
+			return nil, fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
 		}
 		if mapped == "" {
-			return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
+			return nil, fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
 		}
 		pinnedAction = mapped
 		stepName += exactPinMappingMarker
 	}
-	yaml.WriteString(stepName + "\n")
-	yaml.WriteString("        id: determine-automatic-lockdown\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", pinnedAction)
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}\n")
-	yaml.WriteString("          GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}\n")
+	step := runnerTempScriptStep(pinnedAction, "const determineAutomaticLockdown = require('${{ runner.temp }}/gh-aw/actions/determine_automatic_lockdown.cjs');\nawait determineAutomaticLockdown(github, context, core);\n")
+	step.Name = stepName
+	step.ID = "determine-automatic-lockdown"
+	step.SetEnv("GH_AW_GITHUB_TOKEN", actions.Literal("${{ secrets.GH_AW_GITHUB_TOKEN }}"))
+	step.SetEnv("GH_AW_GITHUB_MCP_SERVER_TOKEN", actions.Literal("${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}"))
 	if configuredMinIntegrity != "" {
-		fmt.Fprintf(yaml, "          GH_AW_GITHUB_MIN_INTEGRITY: %s\n", quoteYAMLEnvValue(configuredMinIntegrity))
+		step.SetEnv("GH_AW_GITHUB_MIN_INTEGRITY", actions.Literal(configuredMinIntegrity))
 	}
 	if configuredRepos != "" {
-		fmt.Fprintf(yaml, "          GH_AW_GITHUB_REPOS: %s\n", quoteYAMLEnvValue(configuredRepos))
+		step.SetEnv("GH_AW_GITHUB_REPOS", actions.Literal(configuredRepos))
 	}
 	if privateToPublicFlowsAllow {
-		yaml.WriteString("          GH_AW_PRIVATE_TO_PUBLIC_FLOWS: " + quoteYAMLEnvValue("allow") + "\n")
+		step.SetEnv("GH_AW_PRIVATE_TO_PUBLIC_FLOWS", actions.Literal("allow"))
 	}
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const determineAutomaticLockdown = require('${{ runner.temp }}/gh-aw/actions/determine_automatic_lockdown.cjs');\n")
-	yaml.WriteString("            await determineAutomaticLockdown(github, context, core);\n")
-	return nil
+	return []actions.Step{step}, nil
 }
 
 // serializeEnvStringValue converts a workflow config value to a string suitable for a
@@ -252,7 +250,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 	return rawSteps
 }
 
-// generateParseGuardVarsStep generates a step that parses the blocked-users, trusted-users, and
+// parseGuardVarsSteps generates a step that parses the blocked-users, trusted-users, and
 // approval-labels variables at runtime into proper JSON arrays.
 //
 // The step is only emitted when explicit guard policies are configured (min-integrity or
@@ -271,11 +269,10 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 // parseGuardVarsStepExtraValues resolves the compile-time values of the integrity filter
 // lists. Static frontmatter lists are joined as comma-separated values, while user-provided
 // GitHub Actions expressions are passed verbatim so GitHub Actions evaluates them.
-func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, trustedUsers string, approvalLabels string) {
-	if data.Tools == nil || data.Tools.GitHub == nil {
+func parseGuardVarsStepExtraValues(gh *GitHubToolConfig) (blockedUsers string, trustedUsers string, approvalLabels string) {
+	if gh == nil {
 		return "", "", ""
 	}
-	gh := data.Tools.GitHub
 	switch {
 	case len(gh.BlockedUsers) > 0:
 		blockedUsers = strings.Join(gh.BlockedUsers, ",")
@@ -297,43 +294,22 @@ func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, tru
 	return blockedUsers, trustedUsers, approvalLabels
 }
 
-func (c *compilation) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
-	githubToolMap := data.EffectiveTools().GitHub.ToMap()
-	if githubToolMap == nil {
-		githubConfigLog.Print("Skipping parse-guard-vars step: GitHub tool not enabled")
-		return
+func parseGuardVarsSteps(gh *GitHubToolConfig) []actions.Step {
+	if len(getGitHubGuardPolicies(gh.ToMap())) == 0 {
+		return nil
 	}
-
-	// Only generate the step when guard policies are configured.
-	if len(getGitHubGuardPolicies(githubToolMap)) == 0 {
-		githubConfigLog.Print("Skipping parse-guard-vars step: no explicit guard policies configured")
-		return
+	blocked, trusted, labels := parseGuardVarsStepExtraValues(gh)
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/parse_guard_list.sh"`}
+	step.Name = "Parse integrity filter lists"
+	step.ID = "parse-guard-vars"
+	add := func(key, extra, variable string) {
+		if extra != "" {
+			step.SetEnv(key+"_EXTRA", actions.Literal(extra))
+		}
+		step.SetEnv(key+"_VAR", actions.Literal("${{ vars."+variable+" || '' }}"))
 	}
-
-	githubConfigLog.Print("Generating parse-guard-vars step for blocked-users, trusted-users and approval-labels")
-
-	// Determine the compile-time static values (or user expression) for each field.
-	// These come from the parsed tools config so we don't lose data from the raw map.
-	blockedUsersExtra, trustedUsersExtra, approvalLabelsExtra := parseGuardVarsStepExtraValues(data)
-
-	yaml.WriteString("      - name: Parse integrity filter lists\n")
-	yaml.WriteString("        id: parse-guard-vars\n")
-	yaml.WriteString("        env:\n")
-
-	if blockedUsersExtra != "" {
-		fmt.Fprintf(yaml, "          GH_AW_BLOCKED_USERS_EXTRA: %s\n", blockedUsersExtra)
-	}
-	fmt.Fprintf(yaml, "          GH_AW_BLOCKED_USERS_VAR: ${{ vars.%s || '' }}\n", constants.EnvVarGitHubBlockedUsers)
-
-	if trustedUsersExtra != "" {
-		fmt.Fprintf(yaml, "          GH_AW_TRUSTED_USERS_EXTRA: %s\n", trustedUsersExtra)
-	}
-	fmt.Fprintf(yaml, "          GH_AW_TRUSTED_USERS_VAR: ${{ vars.%s || '' }}\n", constants.EnvVarGitHubTrustedUsers)
-
-	if approvalLabelsExtra != "" {
-		fmt.Fprintf(yaml, "          GH_AW_APPROVAL_LABELS_EXTRA: %s\n", approvalLabelsExtra)
-	}
-	fmt.Fprintf(yaml, "          GH_AW_APPROVAL_LABELS_VAR: ${{ vars.%s || '' }}\n", constants.EnvVarGitHubApprovalLabels)
-
-	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/parse_guard_list.sh\"\n")
+	add("GH_AW_BLOCKED_USERS", blocked, string(constants.EnvVarGitHubBlockedUsers))
+	add("GH_AW_TRUSTED_USERS", trusted, string(constants.EnvVarGitHubTrustedUsers))
+	add("GH_AW_APPROVAL_LABELS", labels, string(constants.EnvVarGitHubApprovalLabels))
+	return []actions.Step{step}
 }

@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,7 +41,6 @@ func TestQuoteYAMLEnvValue(t *testing.T) {
 func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWithExplicitGuardPolicy(t *testing.T) {
 	t.Parallel()
 
-	var yaml strings.Builder
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
 			"github": map[string]any{
@@ -52,10 +50,11 @@ func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWithExplicitGuardPolicy(
 		}),
 	}
 
-	if err := newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
+	steps, err := githubMCPLockdownSteps(newJobBuilderCompiler().pinServices(), data)
+	if err != nil {
 		t.Fatal(err)
 	}
-	output := yaml.String()
+	output := renderedSharedSteps(steps)
 
 	// The detection step must still be generated even when guard policies are explicitly
 	// configured because it outputs repository visibility used by sink-visibility in
@@ -70,7 +69,6 @@ func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWithExplicitGuardPolicy(
 func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWhenNoGuardPolicy(t *testing.T) {
 	t.Parallel()
 
-	var yaml strings.Builder
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
 			"github": map[string]any{
@@ -79,10 +77,11 @@ func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWhenNoGuardPolicy(t *tes
 		}),
 	}
 
-	if err := newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
+	steps, err := githubMCPLockdownSteps(newJobBuilderCompiler().pinServices(), data)
+	if err != nil {
 		t.Fatal(err)
 	}
-	output := yaml.String()
+	output := renderedSharedSteps(steps)
 
 	assert.Contains(t, output, "determine-automatic-lockdown", "detection step should be generated when no explicit guard policy")
 	assert.NotContains(t, output, "GH_AW_GITHUB_MIN_INTEGRITY", "env var should not be present when min-integrity is not set")
@@ -93,7 +92,6 @@ func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWhenNoGuardPolicy(t *tes
 func TestGenerateGitHubMCPLockdownDetectionStepEmitsPrivateToPublicFlowsEnv(t *testing.T) {
 	t.Parallel()
 
-	var yaml strings.Builder
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
 			"github": map[string]any{
@@ -102,13 +100,14 @@ func TestGenerateGitHubMCPLockdownDetectionStepEmitsPrivateToPublicFlowsEnv(t *t
 		}),
 	}
 
-	if err := newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data); err != nil {
+	steps, err := githubMCPLockdownSteps(newJobBuilderCompiler().pinServices(), data)
+	if err != nil {
 		t.Fatal(err)
 	}
-	output := yaml.String()
+	output := renderedSharedSteps(steps)
 
 	assert.Contains(t, output, "determine-automatic-lockdown", "detection step should be generated")
 	// When private-to-public-flows: allow is set, the step must receive the env var so the
 	// determine_automatic_lockdown.cjs script can output repos=all instead of repos=public.
-	assert.Contains(t, output, "GH_AW_PRIVATE_TO_PUBLIC_FLOWS: 'allow'", "env var should be emitted when private-to-public-flows is allow")
+	assert.Contains(t, output, "GH_AW_PRIVATE_TO_PUBLIC_FLOWS: \"allow\"", "env var should be emitted when private-to-public-flows is allow")
 }

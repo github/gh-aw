@@ -8,13 +8,38 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
+
+func TestOutputCollectionProtectsOnlyIngestion(t *testing.T) {
+	steps, err := outputCollectionSteps(outputCollectionInput{
+		pin: getActionPin("actions/github-script"), workQueue: true, protectedSessionCapture: true,
+		domains: "example.org", safeOutputs: &SafeOutputsConfig{AllowGitHubReferences: []string{}},
+		commands: commands.Config{
+			Slash: commands.SlashConfig{Names: []string{"review"}, Placeholder: "don't run"},
+			Label: commands.LabelConfig{Names: []string{"triage"}},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, steps, 3)
+	assert.Contains(t, renderedSharedStep(steps[0]), "Copy Safe Outputs\n        if: always()\n")
+	assert.Contains(t, renderedSharedStep(steps[1]), "Copy work queue claim finish intent\n        if: always()\n")
+	ingest := renderedSharedStep(steps[2])
+	assert.Contains(t, ingest, "if: always() && steps.parse_agent_logs.outcome == 'success'")
+	assert.Contains(t, ingest, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
+	assert.Contains(t, ingest, `GH_AW_ALLOWED_DOMAINS: "example.org"`)
+	assert.Contains(t, ingest, `GH_AW_ALLOWED_GITHUB_REFS: ""`)
+	assert.Contains(t, ingest, `GH_AW_COMMANDS: "[\"review\"]"`)
+	assert.Contains(t, ingest, `GH_AW_COMMAND_PLACEHOLDER: "don't run"`)
+	assert.Contains(t, ingest, `GH_AW_LABEL_COMMANDS: "[\"triage\"]"`)
+}
 
 func TestOutputCollectionDoesNotUseMentionCredentials(t *testing.T) {
 	for _, tt := range []struct {
@@ -48,12 +73,13 @@ func TestOutputCollectionDoesNotUseMentionCredentials(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var yaml strings.Builder
-			require.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&yaml, &WorkflowData{SafeOutputs: tt.safeOutputs}, false))
-			assert.NotContains(t, yaml.String(), "github-token:")
-			assert.NotContains(t, yaml.String(), "MENTIONS_PAT")
-			assert.NotContains(t, yaml.String(), "safe-outputs-ingestion-app-token")
-			assert.Contains(t, yaml.String(), "setupGlobals(core, github, context, exec, io, getOctokit);")
+			steps, err := outputCollectionSteps(outputCollectionInput{pin: getActionPin("actions/github-script"), safeOutputs: tt.safeOutputs})
+			require.NoError(t, err)
+			text := renderedSharedSteps(steps)
+			assert.NotContains(t, text, "github-token:")
+			assert.NotContains(t, text, "MENTIONS_PAT")
+			assert.NotContains(t, text, "safe-outputs-ingestion-app-token")
+			assert.Contains(t, text, "setupGlobals(core, github, context, exec, io, getOctokit);")
 		})
 	}
 }

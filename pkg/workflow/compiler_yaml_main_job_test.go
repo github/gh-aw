@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -17,8 +20,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestParseRepositoryImportSpec tests parsing of repository import specifications
@@ -382,7 +383,7 @@ func TestAddCustomStepsAsIs(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.standaloneSteps().writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}); err != nil {
+			if err := writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{}, compiler.emitCountedWarning); err != nil {
 				t.Fatal(err)
 			}
 			result := yaml.String()
@@ -532,10 +533,11 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			if err := compiler.standaloneSteps().writeCustomSteps(new(agentResult), &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}); err != nil {
+			built := new(agentResult)
+			if err := writeCustomSteps(built, &yaml, testSteps(t, tt.customSteps), customStepLayout{runtimeSteps: acceptInstallation(tt.runtimeSetupSteps), arc: tt.ensureArcNodePath}, compiler.emitCountedWarning); err != nil {
 				t.Fatal(err)
 			}
-			result := yaml.String()
+			result := renderAgentSteps(t, built, yaml.String())
 
 			for _, expected := range tt.expectInOutput {
 				assert.Contains(t, result, expected, "output should contain %q", expected)
@@ -1405,11 +1407,12 @@ func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 			t.Parallel()
 			data := &WorkflowData{Tools: NewTools(tt.tools)}
 			steps := newJobBuilderCompiler().buildAgentRateLimitSteps(data)
-			for phase, output := range map[string]string{"start": steps.before, "end": steps.after} {
+			for phase, step := range map[string]actions.Step{"start": steps.before, "end": steps.after} {
 				if !tt.githubEnabled {
-					assert.Empty(t, output)
+					assert.Nil(t, step)
 					continue
 				}
+				output := renderedSharedStep(step)
 				assert.Contains(t, output, "github-token: "+tt.token+"\n")
 				assert.Contains(t, output, "uses: actions/github-script@")
 				assert.Contains(t, output, "continue-on-error: true")

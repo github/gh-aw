@@ -9,11 +9,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
-	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestAwInfoExecutingWorkflowIdentity(t *testing.T) {
@@ -125,8 +126,7 @@ func TestExecutingWorkflowContextFailsClosed(t *testing.T) {
 		{"empty", "on: {}", "job"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Triggers: TriggerSummary{YAML: tt.triggers}}
-			assert.Equal(t, tt.want, compiler.standaloneSteps().executingWorkflowContext(data))
+			assert.Equal(t, tt.want, compiler.executingWorkflowContext(tt.triggers))
 		})
 	}
 }
