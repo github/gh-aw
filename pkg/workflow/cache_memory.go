@@ -591,7 +591,7 @@ func buildUpdateCacheMemoryJob(steps []string, setup stateJobSetup, runsOn, work
 		Permissions: perms,
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Env:         jobEnv,
-		steps:       jobsteps.LegacyText(steps, nil),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
 		setup:       setup.requirements,
 	}
 	if writeOnly {

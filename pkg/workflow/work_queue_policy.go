@@ -7,23 +7,10 @@ import (
 	"strings"
 
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 const workQueueWorkerRunName = workqueueslice.WorkerRunName
-
-func buildWorkQueueAgentSteps(queue workqueueslice.Resolved, uses string) agentStepSlots {
-	if !queue.Enabled() {
-		return agentStepSlots{}
-	}
-	var step GitHubActionStep
-	for _, line := range (workQueueStep{
-		Name: "Collect work queue intents", If: "always()", Uses: uses,
-		Token: workQueueDefaultToken, Step: "collect-intents",
-	}).lines() {
-		step = append(step, strings.TrimSuffix(line, "\n"))
-	}
-	return agentStepSlots{beforeRedaction: agentSteps{step}}
-}
 
 func workQueueSubmitDisabled(data *WorkflowData) bool {
 	return data != nil && data.EffectiveTools().WorkQueue.Config.DisableSubmit
@@ -173,28 +160,27 @@ func resolveWorkQueueWorkerSource(reads *workflowReadRecorder, name, markdownPat
 	return target.mdPath, nil
 }
 
-// workQueuePolicyEnvironment renders the env block shared by every queue step:
-// the runtime role and, when available, the compiled queue policy.
-func (c *compilation) workQueuePolicyEnvironment(data *WorkflowData) []string {
-	if data == nil || !data.EffectiveTools().WorkQueue.HasPolicy() {
+func workQueuePolicyEnvironment(queue workqueueslice.Resolved, outputs *SafeOutputsConfig, policy string) []workQueueEnv {
+	if !queue.HasPolicy() {
 		return nil
 	}
-	lines := []string{
-		"          GH_AW_WORK_QUEUE_ENABLED: \"true\"\n",
-		"          GH_AW_WORK_QUEUE_ROLE: " + fmt.Sprintf("%q", workQueueRuntimeRole(data)) + "\n",
+	hasDispatch := outputs != nil && outputs.DispatchWorkflow != nil && len(outputs.DispatchWorkflow.Workflows) > 0
+	env := []workQueueEnv{
+		{Key: "GH_AW_WORK_QUEUE_ENABLED", Value: "true"},
+		{Key: "GH_AW_WORK_QUEUE_ROLE", Value: queue.RuntimeRole(hasDispatch)},
 	}
-	if workQueueSubmitDisabled(data) {
-		lines = append(lines, "          GH_AW_WORK_QUEUE_ALLOW_SUBMIT: \"false\"\n")
+	if queue.Config.DisableSubmit {
+		env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_ALLOW_SUBMIT", Value: "false"})
 	}
-	if c.compileState.features.queue.PolicyJSON != "" {
-		lines = append(lines, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
+	if policy != "" {
+		env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(policy)...)
 	}
-	if isWorkQueueParticipant(data) && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil {
+	if queue.IsParticipant(hasDispatch) && outputs != nil && outputs.DispatchWorkflow != nil {
 		budget := "1"
-		if data.SafeOutputs.DispatchWorkflow.Max != nil {
-			budget = *data.SafeOutputs.DispatchWorkflow.Max
+		if outputs.DispatchWorkflow.Max != nil {
+			budget = *outputs.DispatchWorkflow.Max
 		}
-		lines = append(lines, "          GH_AW_WORK_QUEUE_DISPATCH_BUDGET: "+fmt.Sprintf("%q", budget)+"\n")
+		env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_DISPATCH_BUDGET", Value: budget})
 	}
-	return lines
+	return env
 }

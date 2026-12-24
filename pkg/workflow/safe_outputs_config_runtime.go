@@ -1,8 +1,6 @@
 package workflow
 
 import (
-	"fmt"
-
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -26,10 +24,10 @@ type SafeOutputStepConfig struct {
 }
 
 //nolint:largefunc // Existing handler configuration assembly remains centralized and sequential.
-func (c *compilation) addBoundHandlerManagerConfigEnvVar(engines engineBinding, steps *[]string, data *WorkflowData) {
+func (c *compilation) addBoundHandlerManagerConfigEnvVar(engines engineBinding, data *WorkflowData) string {
 	if data.SafeOutputs == nil {
 		safeOutputsConfigLog.Print("No safe-outputs configuration, skipping handler manager config")
-		return
+		return ""
 	}
 
 	safeOutputsConfigLog.Print("Building handler manager configuration for safe-outputs")
@@ -97,15 +95,13 @@ func (c *compilation) addBoundHandlerManagerConfigEnvVar(engines engineBinding, 
 		configJSON, err := safeoutputs.MarshalSafeOutputsConfig(config)
 		if err != nil {
 			safeOutputsConfigLog.Printf("Failed to marshal handler config: %v", err)
-			return
+			return ""
 		}
-		// Escape the JSON for YAML (handle quotes and special chars)
-		configStr := string(configJSON)
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: %q\n", configStr))
-		safeOutputsConfigLog.Printf("Added handler config env var: size=%d bytes", len(configStr))
-	} else {
-		safeOutputsConfigLog.Print("No handlers configured, skipping config env var")
+		safeOutputsConfigLog.Printf("Added handler config env var: size=%d bytes", len(configJSON))
+		return string(configJSON)
 	}
+	safeOutputsConfigLog.Print("No handlers configured, skipping config env var")
+	return ""
 }
 
 // buildMentionsHandlerConfig converts a MentionsConfig into the map format used by

@@ -5,7 +5,6 @@ package workflow
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -131,11 +130,11 @@ func TestPiInlineActivationTargets(t *testing.T) {
 				Engine: &EngineConfig{ID: engine},
 				Prompt: PromptConfig{MarkdownContent: "## agent: `reader`\nRead."},
 			}
-			var yaml strings.Builder
-			newJobBuilderCompiler().generateInterpolationAndTemplateStep(engineBinding{engineRegistry: registry}, &yaml, nil, data, false)
-			require.Contains(t, yaml.String(), `GH_AW_SUB_AGENT_DIR: "`+GetEngineSubAgentDir(engine)+`"`)
-			require.Contains(t, yaml.String(), `GH_AW_SKILL_DIR: "`+GetEngineSkillDir(engine)+`"`)
-			require.Contains(t, yaml.String(), `GH_AW_SUB_AGENT_EXT: "`+parser.GetEngineSubAgentExt(engine)+`"`)
+			step := newJobBuilderCompiler().generateInterpolationAndTemplateStep(engineBinding{engineRegistry: registry}, nil, data, false)
+			require.NotNil(t, step)
+			require.Equal(t, GetEngineSubAgentDir(engine), step.Env["GH_AW_SUB_AGENT_DIR"])
+			require.Equal(t, GetEngineSkillDir(engine), step.Env["GH_AW_SKILL_DIR"])
+			require.Equal(t, parser.GetEngineSubAgentExt(engine), step.Env["GH_AW_SUB_AGENT_EXT"])
 		})
 	}
 	require.Equal(t, ".pi/agents", GetEngineSubAgentDir("pi"))

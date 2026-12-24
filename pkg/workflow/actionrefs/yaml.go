@@ -43,6 +43,9 @@ func (v *PinValidator) ResolveSHA(ctx context.Context, repo, version string) (st
 	sha, err := v.Resolver.ResolveSHA(ctx, repo, version)
 	if err == nil {
 		v.Validate(repo, sha)
+		if v.Err != nil {
+			return "", v.Err
+		}
 	}
 	return sha, err
 }
@@ -94,15 +97,10 @@ func MapPinnedUsesWithContext(content string, ctx *actionpins.PinContext) (strin
 					line = strings.TrimRight(withoutCommentMarker, " \t")
 				}
 			}
-			if strings.TrimSpace(strings.TrimPrefix(line, "name:")) == "" ||
-				strings.TrimSpace(strings.TrimPrefix(line, "      - name:")) == "" ||
-				strings.TrimSpace(strings.TrimPrefix(line, "        name:")) == "" {
-				if strings.HasPrefix(line, "      - name:") {
-					line = "      - name: \"\""
-				} else if strings.HasPrefix(line, "        name:") {
-					line = "        name: \"\""
-				} else {
-					line = "name: \"\""
+			if prefix, empty := strings.CutSuffix(strings.TrimRight(line, " \t"), "name:"); empty {
+				switch prefix {
+				case "", "      - ", "        ":
+					line = strings.TrimRight(line, " \t") + ` ""`
 				}
 			}
 		}

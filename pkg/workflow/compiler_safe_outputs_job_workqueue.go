@@ -3,78 +3,71 @@ package workflow
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
-func (c *compilation) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
-	var steps []string
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+func (c *compilation) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []actions.Step {
+	steps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
 		DownloadPath: constants.TmpGhAwDirSlash,
 		SetupEnvStep: false,
 		StepName:     "Download activation artifact for work queue",
-	}, c.getActionPin)...)
+	}, c.getActionPin)
 	steps = append(steps, c.buildWorkQueuePreparedAdapterDownloadSteps(data)...)
 	if data.SafeOutputs.UploadAssets != nil {
-		steps = append(steps,
-			"      - name: Download Claim-scoped staged assets\n",
-			"        continue-on-error: true\n",
-			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/download-artifact")),
-			"        with:\n",
-			"          name: "+agentArtifactPrefix+"safe-outputs-assets\n",
-			"          path: "+constants.TmpGhAwAssetsDir+"\n",
-		)
+		steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+			StepName:     "Download Claim-scoped staged assets",
+			ArtifactName: agentArtifactPrefix + "safe-outputs-assets",
+			DownloadPath: constants.TmpGhAwAssetsDir,
+		}, c.getActionPin)...)
 	}
 	if data.SafeOutputs.UploadCodeCoverage != nil {
-		steps = append(steps,
-			"      - name: Download Claim-scoped coverage reports\n",
-			"        continue-on-error: true\n",
-			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/download-artifact")),
-			"        with:\n",
-			"          name: "+agentArtifactPrefix+SafeOutputsUploadCodeCoverageStagingArtifactName+"\n",
-			"          path: ${{ runner.temp }}/gh-aw/safeoutputs/upload-code-coverage/\n",
-		)
+		steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+			StepName:     "Download Claim-scoped coverage reports",
+			ArtifactName: agentArtifactPrefix + SafeOutputsUploadCodeCoverageStagingArtifactName,
+			DownloadPath: "${{ runner.temp }}/gh-aw/safeoutputs/upload-code-coverage/",
+		}, c.getActionPin)...)
 	}
 	return steps
 }
 
-func (c *compilation) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData) []string {
-	var steps []string
+func (c *compilation) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData) []actions.Step {
+	var steps []actions.Step
 	for _, name := range workQueuePreparedAdapterNames(data) {
 		artifactID := fmt.Sprintf("needs.%s.outputs.artifact_id", workQueuePreparedJobName(name))
-		steps = append(steps,
-			fmt.Sprintf("      - name: Download isolated Claim adapter preparation %s\n", name),
-			fmt.Sprintf("        if: always() && %s != ''\n", artifactID),
-			"        continue-on-error: true\n",
-			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/download-artifact")),
-			"        with:\n",
-			fmt.Sprintf("          artifact-ids: ${{ %s }}\n", artifactID),
-			fmt.Sprintf("          path: %s/claim-adapters/%s/0/claims/\n", constants.TmpGhAwDir, name),
-		)
+		step := actions.ActionStep{Uses: c.getActionPin("actions/download-artifact")}
+		step.Name = "Download isolated Claim adapter preparation " + name
+		step.If = actions.Context("always() && " + artifactID + " != ''")
+		step.ContinueOnError = actions.Boolean(true)
+		step.SetWith("artifact-ids", actions.Literal("${{ "+artifactID+" }}"))
+		step.SetWith("path", actions.Literal(constants.TmpGhAwDir+"/claim-adapters/"+name+"/0/claims/"))
+		steps = append(steps, step)
 	}
 	return steps
 }
 
 // buildWorkQueueFinishStep publishes the worker's finish commit after Process Safe Outputs
 // has applied (and recorded) the Claim-scoped effects.
-func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *WorkflowData) []string {
+func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *WorkflowData) actions.Step {
 	if !isWorkQueueParticipant(data) || !workQueueRequiresAssignment(data) {
 		return nil
 	}
-	env := c.workQueuePolicyEnvironment(data)
+	env := workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON)
 	if c.workQueueProjectsIssues(data) {
 		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env,
-		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
-		"          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n",
-		"          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n",
+		workQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
+		workQueueEnv{Key: "GH_AW_WORK_QUEUE_FINISH_INTENT", Value: constants.WorkQueueFinishIntentPath},
+		workQueueEnv{Key: "GH_AW_WORK_QUEUE_EFFECTS", Value: constants.WorkQueueEffectsPath},
 	)
-	env = append(env, workQueueStagedEnv(c.settings.trialMode, data)...)
+	env = append(env, workQueueStagedEnv(c.settings.trialMode, data.SafeOutputs)...)
 	if isQueueRoutedRequestContinuation(data.SafeOutputs) {
-		env = append(env, c.workQueueContinuationFinishEnv(engines, data)...)
+		env = append(env, workQueueContinuationFinishEnv(data.SafeOutputs.RequestContinuation, c.addBoundHandlerManagerConfigEnvVar(engines, data))...)
 	}
 	return workQueueStep{
 		Name:    "Finish work queue claim",
@@ -84,10 +77,10 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 		Env:     env,
 		Step:    "finish",
 		Options: "{ requireAssignment: true }",
-	}.lines()
+	}.Action()
 }
 
-func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]string, error) {
+func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) (actions.Step, error) {
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil, nil
 	}
@@ -106,18 +99,18 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 	if err != nil {
 		return nil, fmt.Errorf("work-queue: serialize protected control configuration: %w", err)
 	}
-	env := c.workQueuePolicyEnvironment(data)
+	env := workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON)
 	if c.workQueueProjectsIssues(data) {
 		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
-	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
-	env = append(env, workQueueStagedEnv(c.settings.trialMode, data)...)
-	env = append(env, fmt.Sprintf("          GH_AW_GITHUB_TOKEN_SOURCE: %s\n", c.safeOutputGitHubTokenSource(data)))
+	env = append(env, workQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"})
+	env = append(env, workQueueStagedEnv(c.settings.trialMode, data.SafeOutputs)...)
+	env = append(env, workQueueEnv{Key: "GH_AW_GITHUB_TOKEN_SOURCE", Value: strings.Trim(c.safeOutputGitHubTokenSource(data), `"`)})
 	if dispatchToken != "" {
-		env = append(env, "          GH_AW_WORK_QUEUE_DISPATCH_TOKEN: "+dispatchToken+"\n")
+		env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_DISPATCH_TOKEN", Value: dispatchToken})
 	}
-	env = append(env, "          GH_AW_WORK_QUEUE_INTENTS: "+constants.WorkQueueIntentPath+"\n")
-	env = append(env, "          GH_AW_WORK_QUEUE_CONTROL_CONFIG: "+fmt.Sprintf("%q", string(encoded))+"\n")
+	env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_INTENTS", Value: constants.WorkQueueIntentPath})
+	env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_CONTROL_CONFIG", Value: string(encoded)})
 	step := workQueueStep{
 		Name:  "Process trusted work queue controls",
 		ID:    "work_queue_controls",
@@ -129,7 +122,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 	if isWorkQueueWorker(data) {
 		step.Options = "{ requireAssignment: true }"
 	}
-	return step.lines(), nil
+	return step.Action(), nil
 }
 
 func (c *compilation) workQueueProjectsIssues(data *WorkflowData) bool {

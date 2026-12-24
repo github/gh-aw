@@ -23,10 +23,12 @@ func continuationConclusion(config *RequestContinuationConfig) conclusionReport 
 	if config == nil {
 		return conclusionReport{}
 	}
+	var env scriptEnv
+	env.optional("GH_AW_REQUEST_CONTINUATION_MAX", config.Max)
 	return conclusionReport{step: &GitHubScriptStepConfig{
 		StepName:      "Record continuation request",
 		StepID:        "request_continuation",
-		CustomEnvVars: buildTemplatableIntEnvVar("GH_AW_REQUEST_CONTINUATION_MAX", config.Max),
+		CustomEnvVars: env,
 		Script:        "const { main } = require('${{ runner.temp }}/gh-aw/actions/record_request_continuation.cjs'); await main();",
 		ScriptFile:    "record_request_continuation.cjs",
 	}}
@@ -318,15 +320,16 @@ func (c *compilation) generateContinuationEvidenceStep(yaml *strings.Builder, da
 
 // workQueueContinuationFinishEnv passes the manager's accepted-request receipts, the
 // bound evidence and the compiled route policy to the worker finalizer.
-func (c *compilation) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
-	config := data.SafeOutputs.RequestContinuation
-	env := []string{
-		"          GH_AW_WORK_QUEUE_CONTINUATIONS: ${{ steps.process_safe_outputs.outputs.work_queue_continuations }}\n",
-		"          GH_AW_CONTINUATION_EVIDENCE: " + continuationEvidenceExpression() + "\n",
-		"          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n",
-		"          GH_AW_CONTINUATION_ROUTE: " + fmt.Sprintf("%q", config.Route) + "\n",
-		"          GH_AW_CONTINUATION_MAX_DEPTH: " + fmt.Sprintf("%q", strconv.Itoa(safeoutputs.RequestContinuationMaxDepth(config))) + "\n",
+func workQueueContinuationFinishEnv(config *RequestContinuationConfig, handlerConfig string) []workQueueEnv {
+	env := []workQueueEnv{
+		{Key: "GH_AW_WORK_QUEUE_CONTINUATIONS", Value: "${{ steps.process_safe_outputs.outputs.work_queue_continuations }}"},
+		{Key: "GH_AW_CONTINUATION_EVIDENCE", Value: continuationEvidenceExpression()},
+		{Key: "GH_AW_AGENT_OUTPUT", Value: "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}"},
+		{Key: "GH_AW_CONTINUATION_ROUTE", Value: config.Route},
+		{Key: "GH_AW_CONTINUATION_MAX_DEPTH", Value: strconv.Itoa(safeoutputs.RequestContinuationMaxDepth(config))},
 	}
-	c.addBoundHandlerManagerConfigEnvVar(engines, &env, data)
+	if handlerConfig != "" {
+		env = append(env, workQueueEnv{Key: "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", Value: handlerConfig})
+	}
 	return env
 }

@@ -791,7 +791,7 @@ func TestBuildWorkflowMetadataEnvVarsWithTrackerID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := buildWorkflowMetadataEnvVarsWithTrackerID(tt.workflowName, tt.workflowSource, tt.trackerID, "")
-			resultStr := strings.Join(result, "")
+			resultStr := result.rendered()
 
 			for _, expected := range tt.expectedVars {
 				if !strings.Contains(resultStr, expected) {
@@ -855,19 +855,17 @@ func TestBuildGitHubScriptStepWithoutDownload(t *testing.T) {
 				DisplayName: "Test Workflow",
 			},
 			config: GitHubScriptStepConfig{
-				StepName:    "Custom Step",
-				StepID:      "custom",
-				MainJobName: "main",
-				CustomEnvVars: []string{
-					"          CUSTOM_VAR: value\n",
-				},
-				Script:      "const x = 1;",
-				CustomToken: "",
+				StepName:      "Custom Step",
+				StepID:        "custom",
+				MainJobName:   "main",
+				CustomEnvVars: scriptEnv{{"CUSTOM_VAR", "value"}},
+				Script:        "const x = 1;",
+				CustomToken:   "",
 			},
 			expectedInSteps: []string{
 				"- name: Custom Step",
 				"id: custom",
-				"CUSTOM_VAR: value",
+				`CUSTOM_VAR: "value"`,
 			},
 			notExpected: []string{
 				"Download agent output artifact",
@@ -878,7 +876,7 @@ func TestBuildGitHubScriptStepWithoutDownload(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			steps := compiler.buildGitHubScriptStepWithoutDownload(tt.workflowData, tt.config)
-			stepsStr := strings.Join(steps, "")
+			stepsStr := renderedSharedStep(steps)
 
 			for _, expected := range tt.expectedInSteps {
 				if !strings.Contains(stepsStr, expected) {
@@ -1020,7 +1018,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 			}
 
 			result := buildStandardSafeOutputEnvVars(compiler.effectiveTrial(), compiler.markdownPath, tt.workflowData, tt.targetRepoSlug)
-			resultStr := strings.Join(result, "")
+			resultStr := result.rendered()
 
 			for _, expected := range tt.expectedInVars {
 				if !strings.Contains(resultStr, expected) {

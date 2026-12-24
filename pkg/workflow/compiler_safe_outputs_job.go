@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -53,19 +54,20 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Phase 2: Handler manager, SARIF, custom actions, and named outputs
-	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(&job.appTokens, in, data, agentArtifactPrefix)
+	handler, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(&job.appTokens, in, data, agentArtifactPrefix)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	// Early return when no safe output handler steps were emitted
+	outputs, safeOutputStepNames := handler.outputs, handler.safeOutputStepNames
 	if len(safeOutputStepNames) == 0 && !isWorkQueueParticipant(data) {
 		consolidatedSafeOutputsJobLog.Print("No safe output steps were added")
 		return nil, nil, nil
 	}
 
 	// Combine the setup steps with the handler steps
-	job.steps.Append(jobsteps.LegacyText(handlerSteps, nil))
+	job.steps.Append(jobsteps.LegacyText(handler.steps, &jobsteps.Legacy{Slots: handler.slots}))
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
@@ -120,7 +122,9 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
 	job.steps.Reserve(jobsteps.Slot{Name: builtinPreStepsSlot, Before: job.steps.Len()})
 	job.steps.Append(jobsteps.LegacyText(appendSafeOutputsMasks(nil, data), nil))
-	job.steps.Append(jobsteps.LegacyText(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix), nil))
+	for _, step := range c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix) {
+		job.steps.Append(jobsteps.Generated(step, nil))
+	}
 	if c.workQueueProjectsIssues(data) {
 		job.steps.Append(jobsteps.LegacyText(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs"), nil))
 	}
@@ -131,7 +135,9 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// Controls can consume the token before checkout. Handler selection later
 	// determines whether this job and its tokens are needed at all.
 	job.steps.Reserve(jobsteps.Slot{Name: safeOutputsTokenSlot, Before: job.steps.Len()})
-	job.steps.Append(jobsteps.LegacyText(controls, nil))
+	if controls != nil {
+		job.steps.Append(jobsteps.Generated(controls, nil))
+	}
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
 		c.appendSharedPRCheckoutSteps(job, data)
 	}
@@ -141,7 +147,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// inherit GITHUB_ENV from the agent job. User-provided steps (below) and future
 	// safe-output handlers that invoke the gh CLI need GH_HOST to target the
 	// correct enterprise instance.
-	job.steps.Append(jobsteps.LegacyText([]string{generateGHESHostConfigurationStep(false)}, nil))
+	job.steps.Append(jobsteps.Generated(generateGHESHostConfigurationStep(false), nil))
 
 	userSteps, err := c.buildSafeOutputsUserProvidedSteps(data)
 	if err != nil {
@@ -173,12 +179,11 @@ func appendSafeOutputsMasks(steps []string, data *WorkflowData) []string {
 
 // buildSafeOutputsDownloadSteps returns the agent output artifact download steps,
 // plus (when applicable) the patch artifact download.
-func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
-	var steps []string
+func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []actions.Step {
 
 	// Add artifact download steps after setup.
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
-	steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...)
+	steps := buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)
 	if isWorkQueueEnabled(data) {
 		steps = append(steps, c.buildWorkQueueSafeOutputDownloadSteps(data, agentArtifactPrefix)...)
 	}

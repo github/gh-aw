@@ -5,10 +5,60 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func (c *compilation) testActivationPrompt(in jobInputs, steps *[]string, data *WorkflowData, pre bool, jobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
+	var slots []jobsteps.Slot
+	bindings, err := c.generatePromptInActivationJob(in, steps, &slots, data, pre, jobs, outputs)
+	if err == nil {
+		*steps = (&Job{steps: jobsteps.LegacyText(*steps, &jobsteps.Legacy{Slots: slots})}).stepFragments()
+	}
+	return bindings, err
+}
+
+func (c *compilation) testPrompt(in jobInputs, out *strings.Builder, data *WorkflowData, pre bool, jobs []string) ([]*ExpressionMapping, error) {
+	var steps []string
+	bindings, err := c.testActivationPrompt(in, &steps, data, pre, jobs, map[string]string{})
+	out.WriteString(strings.Join(steps, ""))
+	return bindings, err
+}
+
+func writePromptTestStep(out *strings.Builder, step WorkflowStep) {
+	text, err := marshalYAMLWithOptions([]WorkflowStep{step}, DefaultMarshalOptions...)
+	if err != nil {
+		panic(err)
+	}
+	for line := range strings.SplitSeq(strings.TrimRight(string(text), "\n"), "\n") {
+		out.WriteString("      " + line + "\n")
+	}
+}
+
+func (c *compilation) testInterpolationStep(engines engineBinding, out *strings.Builder, mappings []*ExpressionMapping, data *WorkflowData, imports bool) {
+	if step := c.generateInterpolationAndTemplateStep(engines, mappings, data, imports); step != nil {
+		writePromptTestStep(out, *step)
+	}
+}
+
+func generatePlaceholderSubstitutionStep(out *strings.Builder, mappings []*ExpressionMapping, _ string, data *WorkflowData) {
+	if len(mappings) != 0 {
+		writePromptTestStep(out, placeholderStep(getCachedActionPinWithPins("actions/github-script", data, actionPinServices{}), mappings))
+	}
+}
+
+func (c *compilation) generateDeferredPromptSubstitutionStep(engines engineBinding, out *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
+	if len(bindings) != 0 {
+		id := ""
+		if data.Engine != nil {
+			id = data.Engine.ID
+		}
+		out.WriteString(renderedSharedStep(deferredPromptStep(engines, id, c.getCachedActionPin("actions/github-script"), bindings)))
+	}
+}
 
 func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
 	return &workflowBuildContext{
@@ -84,11 +134,18 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 }
 
 func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.prepareSetup(setupStep{
+	setup := c.prepareSetup(setupStep{
 		ref: setupActionRef, destination: destination, env: c.engines.setupJobEnv(data, c.settings.split),
 		enableArtifactClient: enableArtifactClient, traceID: traceID, parentSpanID: parentSpanID,
 		telemetry: resolvedObservability(data),
-	}, nil).steps
+	}, nil)
+	return strings.SplitAfter(strings.Join(setup.fragments(), ""), "\n")
+}
+
+func (setup setupResult) fragments() []string {
+	job := &Job{}
+	job.addSetup(setup)
+	return job.stepFragments()
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
@@ -102,7 +159,9 @@ func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, err
 }
 
 func (c *compilation) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
-	c.addBoundHandlerManagerConfigEnvVar(c.engines, steps, data)
+	if config := c.addBoundHandlerManagerConfigEnvVar(c.engines, data); config != "" {
+		*steps = append(*steps, formatYAMLEnv("          ", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", config))
+	}
 }
 
 func (c *jobBuilder) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
@@ -298,4 +357,90 @@ func TestExtractJobSection(t *testing.T) {
 func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, idMap bool) string {
 	entry, _ := dailyAICRepoMemoryEntry(data)
 	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
+}
+
+func renderedSharedSteps(steps []actions.Step) string {
+	var out strings.Builder
+	for _, step := range steps {
+		out.WriteString(renderedSharedStep(step))
+	}
+	return out.String()
+}
+
+func (env scriptEnv) rendered() string {
+	step := actions.RunStep{Run: "true"}
+	for _, entry := range env {
+		step.SetEnv(entry.key, actions.Literal(entry.value))
+	}
+	step.Name = "Test environment"
+	_, fields, _ := strings.Cut(renderedSharedStep(step), "        env:\n")
+	fields, _, _ = strings.Cut(fields, "        run:")
+	return fields
+}
+
+func (env scriptEnv) lines() []string {
+	return strings.SplitAfter(env.rendered(), "\n")[:len(env)]
+}
+
+func renderedSharedStep(step actions.Step) string {
+	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
+	if err != nil {
+		panic(err)
+	}
+	text, err := actions.RenderStep(step, fields)
+	if err != nil {
+		panic(err)
+	}
+	return text
+}
+
+func (c *compilation) generateCredentialsCleanerStep(env map[string]struct{}) []string {
+	return strings.SplitAfter(renderedSharedStep(credentialsCleanerStep(env)), "\n")
+}
+
+func (c *compilation) generateUnifiedArtifactUpload(order *StepOrderTracker, out *strings.Builder, paths []string, prefix string, data *WorkflowData, protected bool) {
+	if len(paths) == 0 {
+		return
+	}
+	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(renderedSharedStep(upload.step("Upload agent artifacts", "agent", paths)))
+}
+
+func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker, out *strings.Builder, data *WorkflowData, prefix string, protected bool) {
+	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
+		return
+	}
+	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), isArcDindTopology(data))))
+}
+
+func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {
+	var lines []string
+	for _, step := range checkoutActionsFolder(c.settings.GetActionMode(), c.settings.version, tag, c.getActionPin, actions.StepOptions{}) {
+		lines = append(lines, renderedSharedStep(step))
+	}
+	return lines
+}
+
+// buildUsageArtifactUploadSteps creates steps that collect and upload a compact usage artifact.
+// The artifact includes aw_info.json, aw-info.jsonl, agent_usage.json, agent_usage.jsonl, detection_usage.jsonl,
+// evals.jsonl, evals token usage, execution evidence and not-evaluated marker, A/B experiment state and assignments,
+// grader results, threat-detection outcome/verdict, and agent/detection token usage and
+// model-routing JSONL files
+// (when present), so the audit command can mine these results from the usage artifact alone.
+// It also downloads the safe-outputs-items artifact so that generate_usage_activity_summary.cjs
+// can include safe-output item counts in the activity summary without requiring a separate artifact download.
+func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtifactName string, hasDetection bool, pinAction func(string) string) []string {
+	var steps []string
+	for _, step := range buildUsageArtifactInputDownloadSteps(prefix, hasEvals, experimentArtifactName, pinAction) {
+		steps = append(steps, renderedSharedStep(step))
+	}
+	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
+}
+
+func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) []string {
+	if data == nil {
+		data = &WorkflowData{}
+	}
+	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
 }

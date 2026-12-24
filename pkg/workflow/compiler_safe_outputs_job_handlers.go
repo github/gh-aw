@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -13,28 +14,31 @@ import (
 // all job-level outputs derived from the handler, SARIF artifact upload, custom action steps,
 // and the named convenience outputs for first-created items.
 // It returns the collected steps, outputs map, and the list of safe-output step names registered.
-func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *appTokenOrigins, in outputJobInputs, data *WorkflowData, agentArtifactPrefix string) ([]string, map[string]string, []string, error) {
+func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *appTokenOrigins, in outputJobInputs, data *WorkflowData, agentArtifactPrefix string) (*safeOutputsHandlerOutputsAndActionState, error) {
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
 	if err := c.appendCustomScriptFilesStep(data, &state, in.routes); err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	c.appendUploadArtifactStagingDownloadStep(data, agentArtifactPrefix, &state)
 	if err := c.appendHandlerManagerStep(appTokens, in.engines, data, &state); err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	state.steps = append(state.steps, c.buildWorkQueueFinishStep(in.engines, data)...)
+	if step := c.buildWorkQueueFinishStep(in.engines, data); step != nil {
+		state.slots = append(state.slots, generatedAt(len(state.steps), step))
+	}
 	c.appendLedgerTransactionsArtifactUpload(data, &state)
 	c.appendSarifArtifactUploadStep(data, agentArtifactPrefix, &state)
 	if err := c.appendCustomActionSteps(data, in.markdownPath, &state); err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	addNamedSafeOutputHandlerOutputs(data, state.outputs)
 
-	return state.steps, state.outputs, state.safeOutputStepNames, nil
+	return &state, nil
 }
 
 type safeOutputsHandlerOutputsAndActionState struct {
 	steps               []string
+	slots               []jobsteps.Slot
 	outputs             map[string]string
 	safeOutputStepNames []string
 }

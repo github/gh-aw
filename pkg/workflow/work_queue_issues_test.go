@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -62,14 +63,15 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	}
 	require.NoError(t, prepareWorkQueueConfiguration(data))
 	ctx := &activationJobBuildContext{data: data, outputs: map[string]string{}}
-	compiler.addWorkQueueSnapshotStep(ctx)
+	slots := compiler.addWorkQueueSnapshotStep(ctx, nil)
+	job := &Job{steps: jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: slots})}
 	var activation []struct {
 		ID   string            `yaml:"id"`
 		If   string            `yaml:"if"`
 		Env  map[string]string `yaml:"env"`
 		With map[string]string `yaml:"with"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(ctx.steps, "")), &activation))
+	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(job.stepFragments(), "")), &activation))
 	require.Len(t, activation, 3)
 	require.Equal(t, "work-queue-activation-broker-token", activation[0].ID)
 	require.Contains(t, activation[0].With["script"], "getBrokerToken('github-app'")
@@ -78,7 +80,8 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	require.Equal(t, "always()", activation[2].If)
 	require.Contains(t, activation[2].With["script"], "invalidateBrokerTokens")
 
-	conclusion := strings.Join(compiler.buildWorkQueueTerminationStep(new(appTokenOrigins), data), "")
+	projector, termination := compiler.buildWorkQueueTerminationStep(new(appTokenOrigins), data)
+	conclusion := strings.Join(projector, "") + renderedSharedStep(termination)
 	require.Contains(t, conclusion, "GH_AW_WORK_QUEUE_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}")
 	require.NotContains(t, conclusion, "secrets.GITHUB_TOKEN")
 	require.NotContains(t, conclusion, "work-queue-projector-token")

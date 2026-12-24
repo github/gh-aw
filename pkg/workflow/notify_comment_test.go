@@ -26,17 +26,17 @@ func TestConclusionReportContributions(t *testing.T) {
 	disabled := noopConclusion(nil, noopConclusionFacts{})
 	require.Nil(t, disabled.step)
 	require.Empty(t, disabled.outputs)
-	require.NotContains(t, strings.Join(disabled.commentEnv, ""), "steps.noop")
+	require.NotContains(t, disabled.commentEnv.rendered(), "steps.noop")
 	noop := noopConclusion(&NoOpConfig{}, noopConclusionFacts{mainJob: "review", evals: true})
 	require.NotNil(t, noop.step)
-	require.Contains(t, strings.Join(noop.step.CustomEnvVars, ""), "needs.review.outputs.aic")
-	require.Contains(t, strings.Join(noop.step.CustomEnvVars, ""), "needs.evals.outputs.aic")
-	require.Contains(t, strings.Join(noop.commentEnv, ""), noop.outputs["noop_comment_body"])
+	require.Contains(t, noop.step.CustomEnvVars.rendered(), "needs.review.outputs.aic")
+	require.Contains(t, noop.step.CustomEnvVars.rendered(), "needs.evals.outputs.aic")
+	require.Contains(t, noop.commentEnv.rendered(), noop.outputs["noop_comment_body"])
 
 	detection := detectionConclusion(true, false, nil)
 	require.Nil(t, detection.step)
-	require.Contains(t, strings.Join(detection.commentEnv, ""), "needs.detection.outputs.detection_reason")
-	require.NotContains(t, strings.Join(detectionConclusion(false, false, nil).commentEnv, ""), "needs.detection.")
+	require.Contains(t, detection.commentEnv.rendered(), "needs.detection.outputs.detection_reason")
+	require.NotContains(t, detectionConclusion(false, false, nil).commentEnv.rendered(), "needs.detection.")
 
 	config := &IssueReportingConfig{Labels: []string{"triage"}, CreateIssue: new("${{ inputs.file }}")}
 	config.GitHubToken = "${{ secrets.REPORT_TOKEN }}"
@@ -50,8 +50,8 @@ func TestConclusionReportContributions(t *testing.T) {
 		step := tc.report.step
 		require.NotNil(t, step)
 		require.Equal(t, config.GitHubToken, step.CustomToken)
-		require.Contains(t, strings.Join(step.CustomEnvVars, ""), tc.prefix+"_CREATE_ISSUE: ${{ inputs.file }}")
-		require.Contains(t, strings.Join(step.CustomEnvVars, ""), tc.prefix+`_LABELS: "[\"triage\"]"`)
+		require.Contains(t, step.CustomEnvVars.rendered(), tc.prefix+"_CREATE_ISSUE: ${{ inputs.file }}")
+		require.Contains(t, step.CustomEnvVars.rendered(), tc.prefix+`_LABELS: "[\"triage\"]"`)
 		require.Equal(t, "${{ steps."+step.StepID+".outputs."+tc.output+" }}", tc.report.outputs[tc.output])
 	}
 }
@@ -80,8 +80,8 @@ func TestConclusionMemoryScopes(t *testing.T) {
 	}, "review")
 	require.Contains(t, out.jobEnv["GH_AW_MEMORY_SAVE_RESULTS"], "save_status_notes")
 	require.NotContains(t, out.jobEnv["GH_AW_MEMORY_SAVE_RESULTS"], "validation_error")
-	require.Contains(t, strings.Join(out.repoFailureEnv, ""), "needs.push_repo_memory.outputs.validation_error_notes")
-	require.Contains(t, strings.Join(out.cacheFailureEnv, ""), "needs.review.outputs.cache_memory_restore_0_cache_hit")
+	require.Contains(t, out.repoFailureEnv.rendered(), "needs.push_repo_memory.outputs.validation_error_notes")
+	require.Contains(t, out.cacheFailureEnv.rendered(), "needs.review.outputs.cache_memory_restore_0_cache_hit")
 }
 
 func TestUsageActivityGenerationIncludesJobResults(t *testing.T) {
@@ -540,8 +540,8 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 	expected := "GH_AW_ACTIVATION_RESULT: ${{ needs.activation.result }}"
 	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
-	assert.Contains(t, strings.Join(coreVars, ""), expected)
-	assert.Contains(t, strings.Join(coreVars, ""), "GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}")
+	assert.Contains(t, coreVars.rendered(), expected)
+	assert.Contains(t, coreVars.rendered(), "GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}")
 }
 
 func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
@@ -550,7 +550,7 @@ func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
 
 	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
-	vars := strings.Join(coreVars, "")
+	vars := coreVars.rendered()
 	assert.Contains(t, vars, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}")
 	assert.Contains(t, vars, "GH_AW_DETECTION_MODEL_NAMES_UNAVAILABLE: ${{ needs.detection.outputs.detection_model_names_unavailable || 'false' }}")
 	assert.Contains(t, vars, "GH_AW_RUN_DETECTION: ${{ needs.detection.outputs.run_detection }}")
@@ -1209,7 +1209,7 @@ func TestBuildSafeOutputJobsEnvVars(t *testing.T) {
 
 			// Check expected env var strings
 			if len(tt.checkEnvVars) > 0 {
-				envVarsStr := strings.Join(envVars, "")
+				envVarsStr := envVars.rendered()
 				for _, expectedVar := range tt.checkEnvVars {
 					if !strings.Contains(envVarsStr, expectedVar) {
 						t.Errorf("Expected env var not found: %s", expectedVar)
@@ -2642,7 +2642,7 @@ func TestConclusionReportFailedJobsExpression(t *testing.T) {
 		t.Fatalf("Failed to build failed-job reporting step: %v", err)
 	}
 
-	output := strings.Join(steps, "")
+	output := renderedSharedStep(steps)
 	assert.NotContains(t, output, "GH_AW_JOB_RESULTS:", "failed-job reporting inherits result-only metadata from the conclusion job environment")
 	assert.NotContains(t, output, "GH_AW_JOB_DISPLAY_NAMES:", "failed-job reporting inherits the final emitted-name inventory from the conclusion job environment")
 	if !strings.Contains(output, "GH_AW_REPORT_FAILED_JOBS: ${{ inputs.report-failed-jobs }}") {

@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
@@ -394,7 +395,7 @@ func usageExperimentArtifactName(data *WorkflowData) string {
 // current variant assignments from state.jsonl/state.json.
 // The step is a no-op when no experiments are declared.
 // pinAction resolves the download-artifact action reference; pass c.getActionPin from Compiler methods.
-func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []string {
+func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []actions.Step {
 	if len(data.Experiments.Experiments) == 0 {
 		return nil
 	}
@@ -420,7 +421,8 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 }
 
 func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, artifact, branch string) *Job {
-	steps := append(setup.steps, buildPushExperimentsStateDownloadStep(refs, artifact))
+	steps := setup.steps
+	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download experiment artifact", artifact, experimentsCacheDir, refs.StrictPin("actions/download-artifact"))))
 	steps = append(steps, buildPushExperimentsStateScriptStep(refs, branch))
 	return &Job{
 		Name:        pushExperimentsStateJobName,
@@ -428,23 +430,9 @@ func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetu
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		steps:       jobsteps.LegacyText(setup.finish(refs, steps), nil),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.finish(refs, steps)}),
 		setup:       setup.requirements,
 	}
-}
-
-func buildPushExperimentsStateDownloadStep(refs actionrefs.References, artifactName string) string {
-	downloadAction := refs.StrictPin("actions/download-artifact")
-	var downloadStep strings.Builder
-	downloadStep.WriteString("      - name: Download experiment artifact\n")
-	downloadStep.WriteString("        uses: " + downloadAction + "\n")
-	downloadStep.WriteString("        continue-on-error: true\n")
-	downloadStep.WriteString("        with:\n")
-	for _, line := range downloadArtifactInputLines(artifactName, downloadAction) {
-		downloadStep.WriteString(line)
-	}
-	downloadStep.WriteString("          path: " + experimentsCacheDir + "\n")
-	return downloadStep.String()
 }
 
 func buildPushExperimentsStateScriptStep(refs actionrefs.References, branchName string) string {

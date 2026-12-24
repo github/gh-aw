@@ -198,6 +198,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				t.Fatal("buildDetectionJob() returned nil job")
 			}
 
+			job.steps = job.loweredTestSteps()
 			if err := compiler.jobManager.AddJob(job); err != nil {
 				t.Fatalf("AddJob() error: %v", err)
 			}
@@ -569,7 +570,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 		t.Fatal("Expected agent usage cleanup to run with always(), independently of run_detection")
 	}
 
-	downloadSteps := strings.Join(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), compiler.getActionPin), "")
+	downloadSteps := renderedSharedSteps(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), compiler.getActionPin))
 	if !strings.Contains(steps, downloadSteps+cleanup) {
 		t.Error("Agent usage cleanup should run immediately after the agent artifact download steps")
 	}
@@ -580,9 +581,9 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 }
 
 func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(t *testing.T) {
-	steps := strings.Join(buildDetectionActivationArtifactDownloadSteps(&WorkflowData{
+	steps := renderedSharedSteps(buildDetectionActivationArtifactDownloadSteps(&WorkflowData{
 		Triggers: TriggerSummary{YAML: "workflow_call"},
-	}, getActionPin), "")
+	}, getActionPin))
 
 	expected := "name: ${{ needs.activation.outputs.artifact_prefix }}activation"
 	if !strings.Contains(steps, expected) {

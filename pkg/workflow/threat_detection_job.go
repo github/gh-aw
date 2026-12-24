@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -90,18 +91,19 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "detection", traceFrom: traceSourceJob})
 	steps := setup.steps
-	hasSetup := len(steps) > 0
+	hasSetup := len(setup.stepSlots) > 0
+	slots := setup.preStepSlots()
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
 	if prompt.hasActivation {
-		steps = append(steps, buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...)
+		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(data, c.getActionPin)...))
 	}
 
 	// Download agent output artifact to access output files (agent_output.json, patches).
 	// Use agent-downstream prefix since this job depends on the agent job.
 	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
-	steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...)
+	slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...))
 	// Do not attribute the agent's usage to detection, even when its scan is skipped.
 	steps = append(steps,
 		"      - name: Clear agent token usage\n",
@@ -112,7 +114,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		steps = append(steps, buildDetectionActivationMetadataRestoreStep(hasSetup)...)
 		// Download experiment artifact so the detection agent can read the current variant assignments.
 		// The experiment artifact is uploaded by the activation job.
-		steps = append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+		slots = append(slots, generatedAt(len(steps), buildExperimentArtifactDownloadSteps(data, c.getActionPin)...))
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
@@ -284,7 +286,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		RunsOn:      c.indentYAMLLines(runsOn, "    "),
 		Environment: c.indentYAMLLines(environment, "    "),
 		Permissions: perms,
-		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,
@@ -298,7 +300,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 const detectionActivationArtifactDir = "/gh-aw-detection-activation"
 const detectionActivationDownloadID = "download-detection-activation"
 
-func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []string {
+func buildDetectionActivationArtifactDownloadSteps(data *WorkflowData, pinAction func(string) string) []actions.Step {
 	return buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String(),
 		DownloadPath: "${{ runner.temp }}" + detectionActivationArtifactDir,

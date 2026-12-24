@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -9,7 +8,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
@@ -100,7 +98,7 @@ func wrapExpressionsInTemplateConditionals(markdown string) string {
 //   - Sets GH_AW_PROMPT environment variable to the prompt file path
 //   - Sets GH_AW_EXPR_* environment variables with the actual GitHub expressions (${{ ... }})
 //   - Runs interpolate_prompt.cjs script to replace placeholders and render template conditionals
-func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding, yaml *strings.Builder, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) {
+func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) *WorkflowStep {
 	// Check if we need interpolation
 	hasExpressions := len(expressionMappings) > 0
 
@@ -116,49 +114,36 @@ func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding
 	// Skip if neither interpolation nor template rendering is needed
 	if !hasExpressions && !hasTemplates {
 		templateLog.Print("No interpolation or template rendering needed, skipping step generation")
-		return
+		return nil
 	}
 
 	templateLog.Printf("Generating interpolation and template step: expressions=%d, hasPattern=%v, hasGitHubContext=%v, hasInlineSubAgents=%v, hasRuntimeImports=%v",
 		len(expressionMappings), hasTemplatePattern, hasGitHubContext, hasInlineSubAgents, hasRuntimeImports)
 
-	yaml.WriteString("      - name: Interpolate variables and render templates\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("        env:\n")
-	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFileExpr) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	step := &WorkflowStep{Name: "Interpolate variables and render templates", Uses: c.getCachedActionPin("actions/github-script")}
+	env := map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}
 	if systemPromptMode(data) != "" {
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}")
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
+		env["GH_AW_SYSTEM_PROMPT_MODE"] = "${{ steps.create-system-prompt.outputs.mode }}"
+		env["GH_AW_SYSTEM_PROMPT_OPT_IN"] = "true"
 	}
 	if data.Engine != nil && data.Engine.ID != "" {
-		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", data.Engine.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		env["GH_AW_ENGINE_ID"] = data.Engine.ID
 	}
 	engineID := resolveActivationEngineID(data)
 	baseDir := engines.engineConfigBaseDir(engineID)
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_DIR", path.Join(baseDir, "agents")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SUB_AGENT_EXT", parser.GetEngineSubAgentExt(engines.engineRuntimeID(engineID))))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_DIR", path.Join(baseDir, "skills")))
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_SKILL_EXT", engineInlineSkillExt(engines.engineRuntimeID(engineID))))
-
-	// Add environment variables for extracted expressions (deduplicated by EnvVar)
-	seen := make(map[string]struct{})
+	env["GH_AW_SUB_AGENT_DIR"] = path.Join(baseDir, "agents")
+	env["GH_AW_SUB_AGENT_EXT"] = parser.GetEngineSubAgentExt(engines.engineRuntimeID(engineID))
+	env["GH_AW_SKILL_DIR"] = path.Join(baseDir, "skills")
+	env["GH_AW_SKILL_EXT"] = engineInlineSkillExt(engines.engineRuntimeID(engineID))
 	for _, mapping := range expressionMappings {
-		if setutil.Contains(seen, mapping.EnvVar) {
-			continue
+		if _, exists := env[mapping.EnvVar]; !exists {
+			env[mapping.EnvVar] = mapping.environmentValue()
 		}
-		seen[mapping.EnvVar] = struct{}{}
-
-		writeYAMLEnv(yaml, "          ", mapping.EnvVar, mapping.environmentValue())
 	}
-
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-
-	// Load interpolate_prompt script from external file
-	// Use setup_globals helper to store GitHub Actions objects in global scope
-	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/interpolate_prompt.cjs');\n")
+	step.Env = env
+	script := "const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n" +
+		"setupGlobals(core, github, context, exec, io, getOctokit);\n" +
+		"const { main } = require('" + SetupActionDestination + "/interpolate_prompt.cjs');\n"
 	options := promptInterpolationOptions(expressionMappings)
 	if systemPromptMode(data) != "" {
 		if options != "" {
@@ -167,8 +152,10 @@ func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding
 		options += "systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true'"
 	}
 	if options != "" {
-		yaml.WriteString("            await main({ " + options + " });\n")
+		script += "await main({ " + options + " });\n"
 	} else {
-		yaml.WriteString("            await main();\n")
+		script += "await main();\n"
 	}
+	step.With = map[string]any{"script": script}
+	return step
 }

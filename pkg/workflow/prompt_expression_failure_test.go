@@ -60,7 +60,7 @@ func TestPromptExpressionExtractionFailure(t *testing.T) {
 				compiler.settings.inlinePrompt = mode == "inline"
 				compiler.settings.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
-				bindings, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil)
+				bindings, err := compiler.testPrompt(compiler.builderInputs(), &output, data, false, nil)
 				require.ErrorContains(t, err, "prompt expressions")
 				assert.Empty(t, bindings)
 				require.ErrorContains(t, err, "iterative")
@@ -97,7 +97,7 @@ func TestImportedPromptExpressionExtractionFailure(t *testing.T) {
 				compiler := newJobBuilderCompiler()
 				compiler.settings.markdownPath = filepath.Join(workflows, "main.md")
 				var output strings.Builder
-				bindings, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil)
+				bindings, err := compiler.testPrompt(compiler.builderInputs(), &output, data, false, nil)
 				require.ErrorContains(t, err, "prompt expressions")
 				assert.Empty(t, bindings)
 				assert.Empty(t, output.String(), "do not emit prompt steps after imported expression extraction fails")
@@ -127,7 +127,7 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 				compiler.settings.inlinePrompt = mode == "inline"
 				compiler.settings.markdownPath = source
 				var output strings.Builder
-				_, err := compiler.generatePrompt(compiler.builderInputs(), &output, data, false, nil)
+				_, err := compiler.testPrompt(compiler.builderInputs(), &output, data, false, nil)
 				require.NoError(t, err)
 				const payload = "${{ github.run_id }} {{#runtime-import missing.md}} __GH_AW_GITHUB_RUN_ID__"
 				result := runGeneratedMetadataPrompt(t, dir, output.String(), map[string]string{
