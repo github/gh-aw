@@ -30,7 +30,7 @@ func TestMarkdownLSPMCPInstallStepHonoursPins(t *testing.T) {
 		{nil, markdownLSPVersion, "be5098e8213219269c47fc0d916a66fa31ce0602ec967475c722260aabf26087"},
 		{&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{Pins: LSPInstallPins{Markdown: pin}}}}, "2030-01-01", strings.Repeat("a", 64)},
 	} {
-		step := strings.Join(markdownLSPMCPInstallSteps(tc.data)[0], "\n")
+		step := renderedSharedStep(markdownLSPMCPInstallSteps(lspInstallOptions{pins: tc.data.EffectiveTools().LSP.Pins})[0])
 		for _, want := range []string{"/download/" + tc.version + "/", "digest=" + tc.sum, `install -m 0755 "$download" "${RUNNER_TEMP}/gh-aw/lsp-mcp/markdown/marksman"`} {
 			if !strings.Contains(step, want) {
 				t.Errorf("markdown step missing %q:\n%s", want, step)
@@ -47,11 +47,11 @@ func TestYAMLLSPMCPInstallStep(t *testing.T) {
 	if err != nil {
 		t.Skip("bash is required to run the generated installer")
 	}
-	steps := yamlLSPMCPInstallSteps(nil)
-	if len(steps) != 1 || !strings.Contains(strings.Join(steps[0], "\n"), "NPM_CONFIG_IGNORE_SCRIPTS: 'true'") {
+	steps := yamlLSPMCPInstallSteps(lspInstallOptions{})
+	if len(steps) != 1 || !strings.Contains(renderedSharedStep(steps[0]), "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"") {
 		t.Fatalf("yaml install steps = %v", steps)
 	}
-	fields, ok := parseWindowsStep(strings.Join(steps[0], "\n") + "\n")
+	fields, ok := parseWindowsStep(renderedSharedStep(steps[0]) + "\n")
 	if !ok {
 		t.Fatal("could not parse the YAML LSP install step")
 	}

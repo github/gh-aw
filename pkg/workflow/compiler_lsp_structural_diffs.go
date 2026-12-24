@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -133,7 +134,8 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data *WorkflowData, languages string, envNames []string) *Job {
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	steps := setup.steps
-	for _, step := range buildLSPAnalysisSetupSteps(data) {
+	runtimes, installers := buildLSPAnalysisSetupSteps(data.EffectiveTools().LSP)
+	for _, step := range runtimes {
 		for i, line := range step {
 			steps = append(steps, line+"\n")
 			if i == 0 {
@@ -143,6 +145,11 @@ func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data 
 				)
 			}
 		}
+	}
+	for _, step := range installers {
+		step.If = actions.Context("needs.agent.outputs.structural_snapshots == 'true'")
+		step.ContinueOnError = actions.Boolean(true)
+		setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), step))
 	}
 	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: prefix + structuralSnapshotsArtifact,

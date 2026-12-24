@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const (
@@ -39,17 +40,16 @@ func loadTypeScriptLSPPins() (version, manifestSHA256, lockSHA256 string, err er
 	return version, fmt.Sprintf("%x", sha256.Sum256(manifest)), fmt.Sprintf("%x", sha256.Sum256(lock)), nil
 }
 
-func generateTypeScriptLSPInstallStep(pin *lspReleasePin) GitHubActionStep {
-	command := fmt.Sprintf(`          bash "%s/install_typescript_lsp.sh" %s %s`, SetupActionDestinationShell, typescriptLSPManifestSHA256, typescriptLSPLockSHA256)
+func generateTypeScriptLSPInstallStep(pin *lspReleasePin) actions.RunStep {
+	command := fmt.Sprintf(`bash "%s/install_typescript_lsp.sh" %s %s`, SetupActionDestinationShell, typescriptLSPManifestSHA256, typescriptLSPLockSHA256)
 	if pin != nil {
 		command += " " + pin.Version + " " + pin.SHA256
 	}
-	return GitHubActionStep{
-		"      - name: Install TypeScript LSP dependencies",
-		"        shell: bash",
-		"        run: |",
-		command,
-	}
+	var step actions.RunStep
+	step.Name = "Install TypeScript LSP dependencies"
+	step.Shell = "bash"
+	step.Run = command + "\n"
+	return step
 }
 
 func prependTypeScriptLSPPath(data *EngineRun, command string) string {

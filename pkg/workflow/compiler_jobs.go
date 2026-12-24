@@ -333,7 +333,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
-	in.routes = c.bindConnectorRoutes(data)
+	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 
 	order := NewStepOrderTracker()
 	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
@@ -434,7 +434,7 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData, ro
 	}
 
 	jobs.ensureOTLPOIDCJobPermissions()
-	c.ensureConnectorOIDCJobPermissions(jobs, data, routes)
+	c.ensureConnectorOIDCJobPermissions(jobs, routes, usesConnectorInferenceOIDC(data), artifactPrefixExprForDownstreamJob(data))
 	if err := c.ensureStoragePermissions(jobs, data); err != nil {
 		return err
 	}
