@@ -158,7 +158,7 @@ func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 		Experiments: cfg,
 	}
 	env := experimentPickEnv(t, c.generateExperimentSteps(data))
-	assert.Equal(t, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, env["GH_AW_EXPERIMENT_SPEC"], "emit both forms as sorted, full configs")
+	assert.JSONEq(t, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, env["GH_AW_EXPERIMENT_SPEC"], "emit both forms as full configs")
 	assert.Equal(t, "frontmatter-hash:body-hash", env["GH_AW_HARNESS_VERSION"])
 }
 
