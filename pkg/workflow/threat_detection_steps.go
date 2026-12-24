@@ -89,7 +89,11 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		}
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
-		add(c.executeDetectorEngine(engines, data, engineID)...)
+		execution, script := c.executeDetectorEngine(engines, data, engineID)
+		add(execution...)
+		if script != "" {
+			steps = append(steps, script)
+		}
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {

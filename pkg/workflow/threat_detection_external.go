@@ -534,14 +534,14 @@ func combineInstallCondition(condition string, existing any) string {
 // detector. Imported harnesses and AWF-confined Codex submit candidates for host publication.
 //
 //nolint:largefunc // Existing external detector assembly is intentionally kept together.
-func (c *compilation) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []actions.Step {
+func (c *compilation) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) ([]actions.Step, string) {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.EngineDisabled {
-		return nil
+		return nil, ""
 	}
 	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		threatLog.Printf("Failed to resolve detection engine %q for external detector execution: %v", engineID, err)
-		return nil
+		return nil, ""
 	}
 
 	pins := c.pinServicesFor(engines)
@@ -709,7 +709,29 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		}
 		step.SetEnv("GH_AW_DETECTION_INPUT_DIR", actions.Literal(inputDir))
 	}
-	return append(c.jobRefs().buildTokenBrokerRequestStep(threatDetectionData, executionCondition), step)
+	request := c.jobRefs().buildTokenBrokerRequestStep(threatDetectionData, executionCondition)
+	if !strings.Contains(command, "${{") {
+		return append(request, step), ""
+	}
+
+	// Inherited AWF target expressions still need the legacy engine launch
+	// path until the shared config writer binds those inputs outside the script.
+	lines := []string{
+		"      - name: " + constants.ThreatDetectionExecutionStepName + "\n",
+		"        id: detection_agentic_execution\n",
+		fmt.Sprintf("        if: %s\n", executionCondition),
+		"        continue-on-error: true\n",
+		"        timeout-minutes: " + timeout + "\n",
+		"        env:\n",
+	}
+	for _, key := range sliceutil.SortedKeys(step.Env) {
+		lines = append(lines, fmt.Sprintf("          %s: %q\n", strconv.Quote(key), step.Env[key]))
+	}
+	lines = append(lines, "        run: |\n")
+	for line := range strings.SplitAfterSeq(step.Run, "\n") {
+		lines = append(lines, "          "+line)
+	}
+	return request, strings.Join(lines, "")
 }
 
 type builtinDetectorEnv interface {
