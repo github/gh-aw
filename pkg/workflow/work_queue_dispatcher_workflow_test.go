@@ -272,6 +272,13 @@ func TestWorkQueueDispatcherWorkflowRunner(t *testing.T) {
 	require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue}, policy))
 	require.Equal(t, "ubuntu-slim", runsOn(t, directory))
 
+	for _, label := range []string{"1.10", "a #2", "a: b", "yes"} {
+		directory = t.TempDir()
+		config := &RepoConfig{WorkQueue: workQueue, Maintenance: &MaintenanceConfig{RunsOn: RunsOnValue{label}}}
+		require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, config, policy))
+		require.Equal(t, label, runsOn(t, directory))
+	}
+
 	directory = t.TempDir()
 	require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue, RequireSelfHostedRunners: true, Maintenance: &MaintenanceConfig{RunsOn: RunsOnValue{"self-hosted", "linux"}}}, policy))
 	require.Equal(t, []any{"self-hosted", "linux"}, runsOn(t, directory), "dispatch runs on maintenance.runs_on")

@@ -179,7 +179,11 @@ func TestMaintenanceOperationNames(t *testing.T) {
 			dispatchYAML := buildMaintenanceDispatchInputsYAML(tt.hasLedgers, tt.hasCacheMemory)
 			require.Contains(t, dispatchYAML, "options:\n          - '"+strings.Join(dispatchOperations, "'\n          - '")+"'\n")
 
-			workflowCallYAML := buildMaintenanceWorkflowCallYAML("", "", tt.hasLedgers, tt.hasCacheMemory, &repoconfig.MaintenanceConfig{})
+			workflowCallYAML := buildMaintenanceWorkflowCallYAML(maintenanceCall{
+				operations:         strings.Join(maintenanceOperationNames(tt.hasCacheMemory, tt.hasLedgers), ", "),
+				completedOperation: maintenanceCompletedOperationExpression(tt.hasLedgers, tt.hasCacheMemory, &repoconfig.MaintenanceConfig{}),
+				hasLedgers:         tt.hasLedgers,
+			})
 			require.Contains(t, workflowCallYAML, "description: 'Optional maintenance operation to run ("+strings.Join(operations, ", ")+")'")
 		})
 	}

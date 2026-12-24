@@ -12,15 +12,16 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func testExperiment(name string, variants ...string) experimentsslice.Config {
@@ -235,24 +236,20 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 				},
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
-			var generated strings.Builder
-			writeSubagentModelDeclarations(&generated, data, "copilot", true, nil)
-			var env map[string]string
-			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
+			run := engineSettings(data)
+			generated := subagentModelDeclarations(run, data.SubAgentModels, "copilot", true, nil)
 			var declarations []struct {
 				Name     string   `json:"name"`
 				Model    string   `json:"model"`
 				Patterns []string `json:"patterns"`
 			}
-			require.NoError(t, json.Unmarshal([]byte(env["GH_AW_INFO_SUB_AGENT_MODELS"]), &declarations))
+			require.NoError(t, json.Unmarshal([]byte(generated), &declarations))
 			require.Len(t, declarations, 1)
 			assert.Equal(t, "reader", declarations[0].Name)
 			assert.Equal(t, test.wantModel, declarations[0].Model)
 			assert.Equal(t, test.wantPatterns, declarations[0].Patterns)
-			generated.Reset()
-			writeSubagentModelDeclarations(&generated, data, "copilot", false, nil)
-			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
-			require.NoError(t, json.Unmarshal([]byte(env["GH_AW_INFO_SUB_AGENT_MODELS"]), &declarations))
+			generated = subagentModelDeclarations(run, data.SubAgentModels, "copilot", false, nil)
+			require.NoError(t, json.Unmarshal([]byte(generated), &declarations))
 			assert.Equal(t, strings.ReplaceAll(test.wantModel, "steps.pick-experiment.outputs.", "needs.activation.outputs."), declarations[0].Model)
 			assert.Equal(t, test.model, data.SubAgentModels[0].Model, "metadata generation must not mutate the runtime declaration")
 		})

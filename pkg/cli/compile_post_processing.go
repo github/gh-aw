@@ -222,12 +222,12 @@ func generateCentralSlashCommandWorkflowWrapper(
 		pinWarnings = compiler.GetSharedActionPinWarnings()
 	}
 	if err := workflow.GenerateCentralSlashCommandWorkflow(ctx, workflow.GenerateCentralSlashCommandWorkflowOptions{
-		WorkflowDataList: workflowDataList,
-		WorkflowDir:      workflowsDir,
-		RepoConfig:       repoConfig,
-		Resolver:         resolver,
-		PinWarnings:      pinWarnings,
-		NoLogo:           noLogo,
+		Inputs:      workflow.CommandWorkflowInputs(workflowDataList),
+		WorkflowDir: workflowsDir,
+		RepoConfig:  repoConfig,
+		Resolver:    resolver,
+		PinWarnings: pinWarnings,
+		NoLogo:      noLogo,
 	}); err != nil {
 		if strict {
 			return fmt.Errorf("failed to generate centralized slash-command workflow: %w", err)

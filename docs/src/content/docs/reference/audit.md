@@ -35,6 +35,25 @@ Top-level fields in `--json` output are stable; nested sub-fields may be extende
 
 By default a single-run audit renders a Comparison section against an earlier run of the same workflow. Use `--no-baseline` when that baseline is unrepresentative or to avoid the extra downloads. A `--no-baseline` result is never written to the audit cache, so it cannot suppress the Comparison section of a later default audit.
 
+### Comparing ordered traces
+
+```bash
+gh aw audit 12345 12346
+gh aw audit 12345 12346 --json | jq '.dtw.channels'
+```
+
+Multi-run diffs always use Dynamic Time Warping (DTW) to compare each subsequent run against the first. This also applies to the deprecated `gh aw audit diff 12345 12346` spelling. Single runs, grouped findings and detector mode do not use DTW.
+
+The comparison follows [Amin et al., ETHOGRAM (2026), §3.3](https://arxiv.org/abs/2612.35583v1) for ordered alignment and normalization. Audit compares symbolic and numeric observations instead of embedding each tool call.
+
+Audit independently aligns behavior, model decisions, network traffic, security events, resource usage and execution. It compares outcomes directly. Look at both evidence columns before interpreting a distance: `partial` covers only observed steps; missing evidence has no distance. Identical repeated operations can cost zero. Read retry counts, denial changes and security events separately.
+
+Behavior v2 recognizes literal shell wrappers such as `bash -lc 'git diff | head'` without running them. It compares operation order and distinguishes pipelines from conditional lists. Each tool call still contributes one step. The report shows unclassified calls on each side (`leftUnknownOperations` and `rightUnknownOperations` in JSON, omitted when zero). Dynamic commands and unsupported syntax remain unknown. A zero distance does not mean the commands were identical.
+
+In JSON, each diff's `dtw` object includes divergence regions, configuration changes, side summaries and separately matched child branches. Event indices in divergence regions refer to records in the original UAS arrays, not log line numbers. The default budget is four million cells per comparison. A `budget-exceeded` channel has no approximate score. See the [UAS DTW specification](/gh-aw/specs/uas-dtw-specification/) for costs, coverage and limitations.
+
+To investigate a network divergence, [search each run separately](#searching-session-evidence) for the event type, for example `gh aw audit 12346 --search "firewall.upstream_error"`. BM25 ranks matching evidence within that run. Compare the events, not their BM25 scores across runs.
+
 ### Operational inventories
 
 Full single-run audits write `run.obom.agbom.json`, an operational bill of
@@ -397,10 +416,11 @@ Audit also persists extracted skill-activation data into `run_summary.json` for 
 
 ## JSON output schemas
 
-`gh aw json-schema` writes a JSON Schema to stdout: `audit` for `gh aw audit --json`, `logs` for `gh aw logs --json`, and `logs-jsonl` for each item of `gh aw logs --cached-jsonl`.
+`gh aw json-schema` writes a JSON Schema to stdout: `audit` for `gh aw audit --json`, `uas-dtw` for the optional `dtw` object in each diff, `logs` for `gh aw logs --json`, and `logs-jsonl` for each item of `gh aw logs --cached-jsonl`.
 
 ```bash
 gh aw json-schema audit > audit.schema.json
+gh aw json-schema uas-dtw > uas-dtw.schema.json
 gh aw json-schema logs > logs.schema.json
 gh aw json-schema logs-jsonl > logs-jsonl.schema.json
 ```
