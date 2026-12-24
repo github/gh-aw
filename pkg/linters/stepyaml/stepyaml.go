@@ -207,9 +207,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 			}
 			switch obj.FullName() {
 			case workflow + ".ConvertStepToYAML", workflow + ".convertStepToYAML":
-				if owner != "compiler_yaml_step_conversion.go:renderGeneratedStep" {
-					report(x.Pos(), "map-to-step", x.Name)
-				}
+				report(x.Pos(), "map-to-step", x.Name)
 			case "(*" + workflow + ".compilation).renderStepFromMap":
 				if owner != "redact_secrets.go:generateCustomSecretMaskingStep" {
 					report(x.Pos(), "renderStepFromMap", x.Name)

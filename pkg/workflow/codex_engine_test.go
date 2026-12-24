@@ -338,7 +338,7 @@ func TestCodexEngine(t *testing.T) {
 		t.Errorf("Expected command to resolve node via PATH in step content:\n%s", stepContent)
 	}
 
-	if !strings.Contains(stepContent, "node runtime missing on this runner â€” check runtimes.node in workflow YAML") {
+	if !strings.Contains(stepContent, "node runtime missing on this runner — check runtimes.node in workflow YAML") {
 		t.Errorf("Expected clear node runtime error guidance in step content:\n%s", stepContent)
 	}
 
@@ -515,14 +515,13 @@ func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
 
-	engine := NewCodexEngine()
-	yaml.WriteString(renderedSharedStep(detectAgentErrors(compiler.getCachedActionPin("actions/github-script"), engine.GetErrorDetectionScriptId(), resolveStepTimeoutValue(&WorkflowData{}), engine.GetInternalLogsDir())))
+	compiler.generateDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
 
 	step := yaml.String()
 	for _, expected := range []string{
 		"uses: actions/github-script@",
 		"setupGlobals(core, github, context, exec, io, getOctokit);",
-		"detect_agent_errors.cjs",
+		"const { main } = require('${{ runner.temp }}/gh-aw/actions/detect_agent_errors.cjs');",
 		"await main();",
 	} {
 		if !strings.Contains(step, expected) {
@@ -1503,7 +1502,7 @@ func TestCodexEngineExecutionCustomHarness(t *testing.T) {
 // TestCodexEngineForwardsSafeOutputsInputEnvVars verifies that GH_AW_INPUT_* variables
 // from the safe-outputs config are included in the Codex execution step env.
 // Codex uses the TOML-based MCP setup; the TOML env_vars list references these vars
-// so the safe-outputs container can resolve ${GH_AW_INPUT_â€¦} placeholders in config.json.
+// so the safe-outputs container can resolve ${GH_AW_INPUT_…} placeholders in config.json.
 // AWF passes them into the sandbox via --env-all, enabling the forwarding chain.
 func TestCodexEngineForwardsSafeOutputsInputEnvVars(t *testing.T) {
 	engine := NewCodexEngine()

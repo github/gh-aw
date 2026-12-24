@@ -66,7 +66,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 			assert.False(t, isPathScannedBySecretRedaction(strings.ReplaceAll(reflectPath, "sandbox/firewall/awf-reflect.json", "../../outside.json")))
 
 			var summary, upload strings.Builder
-			summary.WriteString(renderedSharedStep(reflectSummary(compiler.getCachedActionPin("actions/github-script"))))
+			compiler.generateAWFReflectSummary(&summary, data)
 			compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &upload, paths, "", data, false)
 			assert.Contains(t, summary.String(), "id: awf_reflect_summary")
 			assert.Contains(t, upload.String(), reflectPath)

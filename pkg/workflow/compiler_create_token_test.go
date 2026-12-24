@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
@@ -100,10 +98,12 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						require.True(t, found)
 						bindings = append(bindings, testFallback(t, steps, i, "${{"+strings.TrimSuffix(value, "\n")))
 					}
-					field := testFallback(t, steps, 13, "'GH_AW_GITHUB_TOKEN'")
-					field.Minted = mintedToken
-					field.SecretName = "GH_AW_GITHUB_TOKEN_MINTED"
-					bindings = append(bindings, field)
+					var redaction strings.Builder
+					fields := writeSecretRedactionEnvironment(&redaction, []string{"GH_AW_GITHUB_TOKEN"}, nil)
+					for _, field := range fields {
+						field.Fragment = 13
+						bindings = append(bindings, field)
+					}
 					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: bindings})}
 					fragmentCount := len(job.stepFragments())
 					lastFragment := job.stepFragments()[fragmentCount-1]
@@ -442,14 +442,16 @@ func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
 	var step strings.Builder
 	step.WriteString(`      - id: create-token
         uses: actions/create-github-app-token@v2
+      - name: Redact secrets in logs
+        id: redact_secrets
+        env:
 `)
-	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{step.String()}, nil)}
-	job.steps.Append(redactionEnvironment(agentScript("actions/github-script@v9", "Redact secrets in logs", "redact_secrets", ""), []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"}, nil))
-	require.NoError(t, job.steps.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
+	fields := writeSecretRedactionEnvironment(&step, []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"}, nil)
+	job := &Job{Name: "agent", steps: jobsteps.LegacyText([]string{step.String()}, &jobsteps.Legacy{Tokens: fields})}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	content := strings.Join(job.stepFragments(), "")
-	assert.Contains(t, content, `GH_AW_SECRET_NAMES: "GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_1,GH_AW_GITHUB_TOKEN_MINTED_2"`)
+	assert.Contains(t, content, "GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_1,GH_AW_GITHUB_TOKEN_MINTED_2'")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.GH_AW_GITHUB_TOKEN_MINTED_1 }}")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_2: ${{ steps.create-token.outputs.token }}")
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))

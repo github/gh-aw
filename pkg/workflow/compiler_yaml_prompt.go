@@ -150,6 +150,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		for _, mapping := range bindings {
 			placeholders = append(placeholders, "__"+mapping.EnvVar+"__")
 		}
+		validate.Run = strings.TrimSuffix(validate.Run, "\n")
 		validate.Env["GH_AW_DEFERRED_PLACEHOLDERS"] = strings.Join(placeholders, " ")
 	}
 	output.actions = append(output.actions, validate, promptBashStep("Print prompt", "print_prompt_summary.sh"))
@@ -404,7 +405,7 @@ func processLegacyPromptImports(sink diagnosticSink, markdownPath string, data *
 }
 
 func promptBashStep(name, script string) WorkflowStep {
-	return WorkflowStep{Name: name, Run: `bash "${RUNNER_TEMP}/gh-aw/actions/` + script + `"`, Env: map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}}
+	return WorkflowStep{Name: name, Run: `bash "${RUNNER_TEMP}/gh-aw/actions/` + script + `"` + "\n", Env: map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}}
 }
 
 // extractPromptChunksFromMarkdown applies the standard post-processing pipeline to a markdown body:

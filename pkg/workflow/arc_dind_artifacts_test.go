@@ -57,7 +57,7 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 	compiler := withTestJobs(&Compiler{})
 
 	var output strings.Builder
-	output.WriteString(renderedSharedStep(tokenUsageSummary(compiler.getCachedActionPin("actions/github-script"), data)))
+	compiler.generateTokenUsageSummary(&output, data)
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()

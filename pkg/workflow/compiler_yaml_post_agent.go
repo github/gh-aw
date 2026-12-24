@@ -204,18 +204,15 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 func (c *compilation) generateSummarySteps(yaml *strings.Builder, result *agentResult, engine CodingAgentEngine, scriptsSummary string) {
 	data := result.data
 	// Parse agent logs for GITHUB_STEP_SUMMARY
-	if !protectedParser(engine) {
-		result.addLogParsing(yaml, engine, c.settings.effectiveUseSamples(data), c.getCachedActionPin)
+	if protectedSessionCaptureParserID(engine) == "" {
+		c.generateLogParsing(yaml, data, engine, nil)
 	}
 
 	yaml.WriteString(scriptsSummary)
 
 	// Parse MCP gateway logs for GITHUB_STEP_SUMMARY.
 	// The MCP gateway is always enabled, even when agent sandbox is disabled.
-	ref := c.getCachedActionPin("actions/github-script")
-	gateway := agentScript(ref, "Parse MCP Gateway logs for step summary", "parse_mcp_gateway_log", "")
-	gateway.ID = actions.StepID(constants.ParseMCPGatewayStepID)
-	result.insert(yaml, "gateway-summary", gateway)
+	c.generateMCPGatewayLogParsing(yaml, data)
 
 	// Add firewall log parsing for all firewall-enabled engines.
 	// This replaces the previous per-engine blocks (Copilot, Codex, Claude) and extends
@@ -227,20 +224,18 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, result *agentR
 	// Parse token usage and append to the step summary. Copilot can fall back to
 	// its session usage checkpoint when the firewall proxy is unavailable.
 	if workflowFirewallEnabled(data) || engine.GetID() == string(constants.CopilotEngine) {
-		result.insert(yaml, "token-summary", tokenUsageSummary(ref, data))
+		c.generateTokenUsageSummary(yaml, data)
 	}
 
 	// Append AWF API proxy reflection data (available endpoints and models) to step summary.
 	// This data is fetched from the /reflect endpoint by copilot_harness.cjs before the
 	// agent exits and persisted to /tmp/gh-aw/awf-reflect.json.
 	if workflowFirewallEnabled(data) {
-		result.insert(yaml, "reflect-summary", reflectSummary(ref))
+		c.generateAWFReflectSummary(yaml, data)
 	}
 
 	// Synthesize a compact observability section from runtime artifacts when OTLP is enabled.
-	if isOTLPLocalTelemetryEnabled(data) {
-		result.insert(yaml, "observability", agentScript(ref, "Generate observability summary", "generate_observability_summary", "core"))
-	}
+	c.generateObservabilitySummary(yaml, data)
 }
 
 func otlpConclusion() actions.RunStep {
@@ -287,7 +282,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 		prefix: artifactPrefixExprForDownstreamJob(data), redaction: secretRedactionSuccessCondition(data), pin: c.getActionPin,
 		add: func(step actions.Step) { result.addGenerated(yaml, []actions.Step{step}) },
 		recovery: func(id, target, dir string) {
-			result.insert(yaml, id, recoveryValidation(id, target, secretMaskingSuccessCondition(data), c.getActionPin, dir))
+			generateRecoveryEnvelopeValidationStep(yaml, id, target, data, c.getActionPin, dir)
 		},
 	}
 	uploads.repo(stores.Repo)
@@ -353,7 +348,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	result.addFirewallRecovery(yaml, "Prepare firewall logs for artifact upload")
 
-	result.insert(yaml, "final-recovery", recoveryValidation("validate_final_recovery_envelopes", "final agent uploads", secretMaskingSuccessCondition(data), c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...))
+	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", "final agent uploads", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
 	// Generate single unified artifact upload with all collected paths.
 	// In workflow_call context, apply the per-invocation prefix to avoid name clashes.

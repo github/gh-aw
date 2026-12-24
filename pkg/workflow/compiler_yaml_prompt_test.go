@@ -434,7 +434,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 		mainWorkflowMarkdown string
 		experiments          experiments.Config
 		initialMappings      []*ExpressionMapping
-		beforeActivationJobs []string
 		wantMappingCount     int
 		wantContainsEnvVar   []string
 	}{

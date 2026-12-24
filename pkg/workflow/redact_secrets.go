@@ -7,9 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
@@ -144,7 +141,10 @@ func actionReferenceFromLine(line string) (string, bool) {
 	return ref, true
 }
 
-func (c *compilation) secretRedaction(order *StepOrderTracker, refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) jobsteps.List {
+func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
+	return c.writeSecretRedactionStep(order, yaml, jobsteps.ScanSecrets(yamlContent), data, stagedPlan)
+}
+func (c *compilation) writeSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
 	secretReferences := refs.Static
 	secretReferences = append(secretReferences, workflowCallSecretNames(data.Triggers.YAML)...)
 	secretReferences = sliceutil.Deduplicate(secretReferences)
@@ -158,65 +158,85 @@ func (c *compilation) secretRedaction(order *StepOrderTracker, refs jobsteps.Ref
 	order.RecordSecretRedaction("Redact secrets in logs")
 
 	secretMaskingLog.Printf("Generating redaction step for %d secret(s)", len(secretReferences))
-	durable := stagedPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"
+	yaml.WriteString("      - name: Redact secrets in logs\n")
+	yaml.WriteString("        id: redact_secrets\n")
+	yaml.WriteString("        if: always()\n")
+	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
+	yaml.WriteString("        with:\n")
+	yaml.WriteString("          script: |\n")
+	durableCopilot := stagedPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"
+	writeSecretRedactionScript(yaml, data, durableCopilot)
+
+	if durableCopilot || len(secretReferences) > 0 || len(dynamicSecretReferences) > 0 {
+		yaml.WriteString("        env:\n")
+	}
+	if durableCopilot {
+		yaml.WriteString("          GH_AW_DURABLE_FILES: " + strconv.Quote(durableFilesJSON(stagedPlan.Files)) + "\n")
+		yaml.WriteString("          GH_AW_DURABLE_ENGINE: copilot\n")
+		yaml.WriteString("          GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}\n")
+	}
+	fields := writeSecretRedactionEnvironment(yaml, secretReferences, dynamicSecretReferences)
+
+	// Inject custom secret masking steps if configured
+	if steps := secretMaskingSteps(data); len(steps) > 0 {
+		secretMaskingLog.Printf("Injecting %d custom secret masking steps", len(steps))
+		for i, id := range customSecretMaskingStepIDs(data) {
+			if i >= 0 && i < len(steps) {
+				trackedStep := maps.Clone(steps[i])
+				trackedStep["id"] = id
+				c.generateCustomSecretMaskingStep(order, yaml, trackedStep, data)
+			}
+		}
+	}
+	return fields
+}
+
+func writeSecretRedactionScript(yaml *strings.Builder, data *WorkflowData, durableCopilot bool) {
+	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
+	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
+	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/redact_secrets.cjs');\n")
+
 	var options []string
 	if hasSecretMaskingSteps(data) {
 		options = append(options, "prepareForCustomMasking: true")
 	}
-	if durable {
+	if durableCopilot {
 		options = append(options, "redactDurableCopilot: process.env.GH_AW_DURABLE_STAGED === 'true'")
 	}
-	args := ""
 	if len(options) > 0 {
-		args = "{ " + strings.Join(options, ", ") + " }"
+		yaml.WriteString("            await main({ " + strings.Join(options, ", ") + " });\n")
+		return
 	}
-	step := agentScript(c.getCachedActionPin("actions/github-script"), "Redact secrets in logs", "redact_secrets", args)
-	step.ID = "redact_secrets"
-	if durable {
-		step.SetEnv("GH_AW_DURABLE_FILES", actions.Literal(durableFilesJSON(stagedPlan.Files)))
-		step.SetEnv("GH_AW_DURABLE_ENGINE", actions.Literal("copilot"))
-		step.SetEnv("GH_AW_DURABLE_STAGED", actions.Literal("${{ steps.stage_durable_files.outputs.present }}"))
-	}
-	list := redactionEnvironment(step, secretReferences, dynamicSecretReferences)
-	hooks := secretMaskingSteps(data)
-	for i, id := range customSecretMaskingStepIDs(data) {
-		hook := maps.Clone(hooks[i])
-		hook["id"] = id
-		name, ok := hook["name"].(string)
-		if !ok {
-			name = "Custom secret masking"
-		}
-		order.RecordSecretRedaction(name)
-		if sanitized, warnings, changed := sanitizeRunStepExpressions(hook); changed {
-			for _, warning := range warnings {
-				c.settings.emitCountedWarning(console.FormatWarningMessageStderr(warning))
-			}
-			hook = sanitized
-		}
-		list.Append(jobsteps.Authored(hook))
-	}
-	return list
+	yaml.WriteString("            await main();\n")
 }
 
-func redactionEnvironment(step actions.ActionStep, names, dynamic []string) jobsteps.List {
-	var opts jobsteps.GeneratedOptions
-	if len(names) > 0 {
+func writeSecretRedactionEnvironment(yaml *strings.Builder, secretReferences, dynamicSecretReferences []string) tokenFields {
+	var fields tokenFields
+	escapedRefs := make([]string, 0, len(secretReferences))
+	for _, ref := range secretReferences {
+		escapedRefs = append(escapedRefs, escapeSingleQuoteBackslash(ref))
+	}
+	if len(escapedRefs) > 0 {
 		const base = "GH_AW_GITHUB_TOKEN_MINTED"
 		name := base
-		for i := 1; slices.Contains(names, name); i++ {
-			name = base + "_" + strconv.Itoa(i)
+		for suffix := 1; slices.Contains(secretReferences, name); suffix++ {
+			name = fmt.Sprintf("%s_%d", base, suffix)
 		}
-		fallback := strings.Join(names, ",")
-		step.SetEnv("GH_AW_SECRET_NAMES", actions.Literal(fallback))
-		opts.Tokens = map[string]jobsteps.TokenField{"GH_AW_SECRET_NAMES": {Fallback: fallback, Minted: mintedToken, SecretName: name}}
-		for _, secret := range names {
-			step.SetEnv("SECRET_"+secret, actions.Literal("${{ secrets."+secret+" }}"))
-		}
+		yaml.WriteString("          GH_AW_SECRET_NAMES: ")
+		names := "'" + strings.Join(escapedRefs, ",") + "'"
+		fields.add(yaml.Len(), names, mintedToken)
+		fields[len(fields)-1].SecretName = name
+		yaml.WriteString(names + "\n")
 	}
-	for i, ref := range dynamic {
-		step.SetEnv("GH_AW_DYNAMIC_SECRET_VALUE_"+strconv.Itoa(i), actions.Literal(ref))
+
+	for _, secretName := range secretReferences {
+		escapedSecretName := escapeSingleQuoteBackslash(secretName)
+		yaml.WriteString("          SECRET_" + escapedSecretName + ": ${{ secrets." + secretName + " }}\n")
 	}
-	return jobsteps.Generated(step, &opts)
+	for index, reference := range dynamicSecretReferences {
+		fmt.Fprintf(yaml, "          GH_AW_DYNAMIC_SECRET_VALUE_%d: %q\n", index, reference) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
+	return fields
 }
 
 // customSecretMaskingStepIDs preserves explicit IDs and assigns stable, non-conflicting
@@ -269,4 +289,17 @@ func secretMaskingSuccessCondition(data *WorkflowData) string {
 		condition.WriteString(".outcome == 'success'")
 	}
 	return condition.String()
+}
+
+// generateCustomSecretMaskingStep generates a custom secret masking step from configuration
+func (c *compilation) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
+	// Record the custom secret masking step for validation
+	stepName := "Custom secret masking"
+	if name, ok := step["name"].(string); ok {
+		stepName = name
+	}
+	order.RecordSecretRedaction(stepName)
+
+	// Generate the step YAML
+	c.renderStepFromMap(yaml, step, data, "      ")
 }

@@ -301,7 +301,7 @@ func samplesReplayStep(outputs *SafeOutputsConfig, checkouts []*CheckoutConfig, 
 
 	step := actions.RunStep{Run: `set -euo pipefail
 mkdir -p "$(dirname "$GH_AW_AGENT_STDIO_LOG")"
-node "${RUNNER_TEMP}/gh-aw/actions/apply_samples.cjs"`}
+node "${RUNNER_TEMP}/gh-aw/actions/apply_samples.cjs"` + "\n"}
 	step.Name, step.ID = "Replay safe-outputs samples (deterministic)", "agentic_execution"
 	samplePayload(&step, entries, payload)
 	step.SetEnv("GH_AW_AGENT_STDIO_LOG", actions.Literal(logFile))

@@ -600,12 +600,3 @@ func (c *compilation) buildMainWorkflowPromptChunks(path string, data *WorkflowD
 func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(path string, data *WorkflowData) string {
 	return collectRuntimePrompt(&c.settings.workflowReads, path, data.Prompt)
 }
-func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
-	out.WriteString(strings.Join(testRenderedList(c.trackedRedaction(order, jobsteps.ScanSecrets(source), data, plan)), ""))
-}
-func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
-	out.WriteString(strings.Join(testRenderedList(c.secretRedaction(order, jobsteps.ScanSecrets(source), data, plan)), ""))
-}
-func generateRecoveryEnvelopeValidationStep(out *strings.Builder, id, target string, data *WorkflowData, pin func(string) string, roots ...string) {
-	out.WriteString(renderedSharedStep(recoveryValidation(id, target, secretMaskingSuccessCondition(data), pin, roots...)))
-}

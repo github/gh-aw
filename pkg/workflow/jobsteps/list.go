@@ -30,7 +30,6 @@ type Slot struct {
 	Before   int
 	Offset   int // Within a legacy fragment, at a complete step boundary.
 	Steps    []actions.Step
-	Content  *List
 	internal bool
 	err      error
 }
@@ -55,13 +54,10 @@ func (job *List) Reserve(slots ...Slot) {
 	job.slots = append(job.slots, slots...)
 	for i := start; i < len(job.slots); i++ {
 		slot := &job.slots[i]
-		if (len(slot.Steps) == 0 && slot.Content == nil) || slot.err != nil {
+		if len(slot.Steps) == 0 || slot.err != nil {
 			continue
 		}
 		var steps List
-		if slot.Content != nil {
-			steps.Append(*slot.Content)
-		}
 		for _, input := range slot.Steps {
 			steps.Append(Generated(input, nil))
 		}
@@ -77,7 +73,6 @@ func (job *List) Reserve(slots ...Slot) {
 			continue
 		}
 		slot.Steps = nil
-		slot.Content = nil
 	}
 }
 
