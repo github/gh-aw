@@ -160,7 +160,7 @@ func (setup setupResult) fragments() []string {
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
 	in := c.outputInputs(path)
-	in.routes = c.bindConnectorRoutes(data)
+	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 	return c.assembleConsolidatedSafeOutputsJob(in, data, name)
 }
 
@@ -181,7 +181,7 @@ func (c *jobBuilder) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name s
 
 func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
 	in := c.outputInputs(c.settings.markdownPath)
-	in.routes = c.bindConnectorRoutes(data)
+	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 	return c.assembleConclusionJob(in, data, name, outputs)
 }
 
@@ -226,7 +226,7 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 
 func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
 	in := c.builderInputs()
-	in.routes = c.bindConnectorRoutes(data)
+	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 	job, result, err := in.buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
 	if err != nil {
 		return nil, nil, err

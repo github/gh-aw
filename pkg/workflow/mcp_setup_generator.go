@@ -102,8 +102,12 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	setup := gatewaySetupServers(workflowData)
 	mcpTools := setup.names
 	tools := toolsWithEnclaveGitHubIssues(setup.tools, workflowData)
-	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData, engine); err != nil {
-		return nil, err
+	if settings := workflowData.EffectiveTools().LSP; settings.MCPEnabled() {
+		step, err := lspMCPSnapshotStep(c.getActionPin("actions/github-script"), settings.MCPExtensions, workflowData.Checkout.Merge().Workspace().CurrentPath, engine, lspMCPMutationsAllowed(workflowData))
+		if err != nil {
+			return nil, err
+		}
+		result.insert(yaml, "lsp-snapshot", step)
 	}
 
 	safeOutputConfig, err := c.prepareSafeOutputsConfig(in.markdownPath, workflowData, agentJobNeeds)
