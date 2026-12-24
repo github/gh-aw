@@ -76,6 +76,11 @@ func TestClassifyRuntimeDiagnostic(t *testing.T) {
 			wantStatus: RuntimeDiagnosticStatusIncomplete,
 		},
 		{
+			name:       "package name containing timeout is not timeout evidence",
+			log:        "Run uv sync\nerror: Failed to download async-timeout==4.0.3\n  Caused by: HTTP 403 while requesting https://packages.example/async-timeout/4.0.3\n",
+			wantStatus: RuntimeDiagnosticStatusIncomplete,
+		},
+		{
 			name:         "explicit uv timeout",
 			log:          "Run uv sync\nerror: Failed to download package\n  Caused by: Request timed out\n",
 			wantStatus:   RuntimeDiagnosticStatusClassified,
@@ -196,6 +201,21 @@ func TestClassifyRuntimeDiagnostic(t *testing.T) {
 			wantCode:     RuntimeDiagnosticCodeNPMERESOLVE,
 		},
 		{
+			name:         "npm prefix before ci operation",
+			log:          "Run npm --prefix docs ci\nnpm error code ERESOLVE\n",
+			wantStatus:   RuntimeDiagnosticStatusClassified,
+			wantRuntime:  RuntimeDiagnosticRuntimeNode,
+			wantTool:     RuntimeDiagnosticToolNPM,
+			wantOp:       RuntimeDiagnosticOperationCI,
+			wantCategory: RuntimeDiagnosticCategoryDependencyResolution,
+			wantCode:     RuntimeDiagnosticCodeNPMERESOLVE,
+		},
+		{
+			name:       "unknown npm global option is incomplete",
+			log:        "Run npm --unknown-option value ci\nnpm error code ERESOLVE\n",
+			wantStatus: RuntimeDiagnosticStatusIncomplete,
+		},
+		{
 			name:         "npm command after equals-form global option",
 			log:          "Run npm --prefix=docs ci\nnpm error code ERESOLVE\n",
 			wantStatus:   RuntimeDiagnosticStatusClassified,
@@ -218,6 +238,15 @@ func TestClassifyRuntimeDiagnostic(t *testing.T) {
 		{
 			name:         "uv command after global options",
 			log:          "Run uv -q --offline --no-progress --color never --project ./app sync\n× No solution found when resolving dependencies:\n",
+			wantStatus:   RuntimeDiagnosticStatusClassified,
+			wantRuntime:  RuntimeDiagnosticRuntimeUV,
+			wantTool:     RuntimeDiagnosticToolUV,
+			wantOp:       RuntimeDiagnosticOperationSync,
+			wantCategory: RuntimeDiagnosticCategoryUnsatisfiable,
+		},
+		{
+			name:         "uv no-progress flag before sync operation",
+			log:          "Run uv --no-progress sync\n× No solution found when resolving dependencies:\n",
 			wantStatus:   RuntimeDiagnosticStatusClassified,
 			wantRuntime:  RuntimeDiagnosticRuntimeUV,
 			wantTool:     RuntimeDiagnosticToolUV,
@@ -361,6 +390,11 @@ func TestClassifyRuntimeDiagnosticRejectsAmbiguousScripts(t *testing.T) {
 			name:   "env before shell is script content",
 			log:    "##[group]Run npm ci\nenv:\necho spoof\nshell: /usr/bin/bash -e {0}\n##[endgroup]\nnpm error code ERESOLVE\n",
 			status: RuntimeDiagnosticStatusConflict,
+		},
+		{
+			name:   "diagnostic-looking multiline environment value is not output",
+			log:    "##[group]Run npm ci\nnpm ci\nshell: /usr/bin/bash -e {0}\nenv:\n  CI: true\n  MULTILINE: |\n    npm error code ERESOLVE\n##[endgroup]\nInstallation succeeded\n",
+			status: RuntimeDiagnosticStatusIncomplete,
 		},
 		{
 			name:   "timestamped single command actions group",
