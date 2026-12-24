@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-10",
-    "workflow_name": "PR Code Quality Reviewer",
-    "workflow_file": "pr-code-quality-reviewer",
-    "total_aic_analyzed": 17.81,
-    "runs_audited": 8,
-    "recommendations_count": 5,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 0.5
-  },
-  {
     "date": "2026-11-11",
     "workflow_name": "Avenger",
     "workflow_file": "avenger",
@@ -313,5 +303,16 @@
     "recommendations_count": 4,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 9.2
+  },
+  {
+    "date": "2026-12-24",
+    "workflow_name": "Daily Schema Consistency Audit",
+    "workflow_file": "daily-schema-audit-cursor",
+    "total_ai_credits_analyzed": 176.5704,
+    "total_tokens_analyzed": 66634,
+    "runs_audited": 14,
+    "recommendations_count": 3,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 10
   }
 ]
