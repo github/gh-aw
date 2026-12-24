@@ -77,6 +77,22 @@ func TestSandboxedRunStepBuildSettings(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSandboxedRunStepKeepsEnclaveDigestsWithDefaultRouting(t *testing.T) {
+	data := enclaveWorkflowData(true, false, 30, 30)
+	data.Engine = &EngineConfig{ID: "copilot"}
+	c := NewCompiler()
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, data, nil), "steps", []any{
+		map[string]any{"run": "echo hi", "network": map[string]any{}},
+	})
+	require.NoError(t, err)
+	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
+	bound, err := bindSandboxedSteps(section, workflowEngineSettings(data), nil)
+	require.NoError(t, err)
+	config, _ := decodeSandboxedRunStep(t, bound[0])
+	require.Contains(t, config.Container.ImageTag, "enclave-script=")
+	require.Contains(t, config.Container.ImageTag, "enclave-mcp-server=")
+}
+
 func TestSandboxedRunStepShell(t *testing.T) {
 	shell := sandboxedRunStepShell()
 	withoutPlaceholder := strings.ReplaceAll(shell, "{0}", "")

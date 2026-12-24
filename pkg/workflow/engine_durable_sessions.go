@@ -36,7 +36,7 @@ func sessionDurableFiles(engine string) []string {
 }
 
 func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
-	if err := validateSessionDurable(engine.GetID(), data.EngineConfig(), getAgentConfig(data)); err != nil {
+	if err := validateSessionDurable(engine.GetID(), data); err != nil {
 		return nil, err
 	}
 	plan := &preparedDurablePlan{DurableExecutionPlan: &DurableExecutionPlan{Files: sessionDurableFiles(engine.GetID())}}
@@ -47,7 +47,11 @@ func sessionDurableExecutionPlan(engine actionPinExecEngine, data *EngineRun, lo
 	return plan, nil
 }
 
-func validateSessionDurable(id string, config *EngineConfig, agent *AgentSandboxConfig) error {
+func validateSessionDurable(id string, input engineInput) error {
+	if id == "pi" && piSessionSettings(input).Enabled {
+		return errors.New("pi durable execution owns session selection; remove engine.config.session")
+	}
+	config := engineSettings(input).EngineConfig()
 	if config == nil || config.Durable == nil {
 		return fmt.Errorf("engine %q durable execution requires engine.durable", id)
 	}
@@ -59,6 +63,7 @@ func validateSessionDurable(id string, config *EngineConfig, agent *AgentSandbox
 		return err
 	}
 	if id == "copilot" {
+		agent := getAgentConfig(input)
 		if config.Env["COPILOT_HOME"] != "" || (agent != nil && agent.Env["COPILOT_HOME"] != "") {
 			return errors.New("copilot durable execution cannot override COPILOT_HOME because it collects the native session directory")
 		}
@@ -147,9 +152,6 @@ func (e *PiEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (
 }
 
 func (e *PiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
-	if piSessionSettings(data).Enabled {
-		return nil, errors.New("pi durable execution owns session selection; remove engine.config.session")
-	}
 	return sessionDurableExecutionPlan(e, data, logFile, pins, main)
 }
 

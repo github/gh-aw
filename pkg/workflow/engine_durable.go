@@ -86,7 +86,7 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 		return err
 	}
 	if _, builtin := engine.(actionPinDurableEngine); builtin {
-		return validateSessionDurable(engine.GetID(), data.Engine, getAgentConfig(data))
+		return validateSessionDurable(engine.GetID(), data)
 	}
 	// Registered engines own their validation through the public plan hook.
 	_, err = validatedDurablePlan(engine, data, c.enginePins())
