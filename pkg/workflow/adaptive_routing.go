@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -27,7 +29,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/goccy/go-yaml"
 )
 
 var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
@@ -555,7 +556,9 @@ func (c *compilation) routingHistoryEnv(data *WorkflowData) string {
 		step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
-	writeSubagentModelDeclarations(&step, data, engineID, false, c.settings.actionCache)
+	if models := subagentModelDeclarations(engineSettings(data), data.SubAgentModels, engineID, false, c.settings.actionCache); models != "" {
+		step.WriteString(formatYAMLEnv("          ", "GH_AW_INFO_SUB_AGENT_MODELS", models))
+	}
 	return step.String()
 }
 

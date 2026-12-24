@@ -19,6 +19,7 @@ docs/public/cracktro/sim.js
 docs/public/cracktro/pdf.js
 *.lock.yml
 schemas/audit.schema.json
+schemas/uas-dtw.schema.json
 schemas/logs.schema.json
 schemas/logs-jsonl.schema.json
 schemas/outcomes-episodes.schema.json

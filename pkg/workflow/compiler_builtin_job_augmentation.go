@@ -309,7 +309,7 @@ func (c *compilation) applyBuiltinJobAugmentation(jobName string, rawConfig any,
 		} else {
 			targetJob.AuthoredPermissions.Merge(perms)
 		}
-		if targetJobName == string(constants.ConclusionJobName) && conclusionIssueReportingDisabled(data) {
+		if targetJobName == string(constants.ConclusionJobName) && conclusionIssueReportingDisabled(data.SafeOutputs) {
 			if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 				return fmt.Errorf("safe-outputs.report-issues: false is incompatible with jobs.%s.permissions issues: write; remove the permission or enable issue reporting", jobName)
 			}

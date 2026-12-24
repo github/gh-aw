@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 )
 
 func TestReactionCleanupConfiguration(t *testing.T) {
@@ -186,7 +187,7 @@ func TestReactionCleanupDoesNotExpandSafeOutputAppToken(t *testing.T) {
 	}
 	c := newJobBuilderCompiler()
 	assert.Contains(t, computeConclusionJobPermissions(data).RenderToYAML(), "discussions: write")
-	setup := strings.Join(c.buildConclusionSetupSteps(new(appTokenOrigins), c.engines, data, c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).stepFragments(), "")
+	setup := strings.Join(c.buildConclusionSetupSteps(new(appTokenOrigins), c.engines, data, c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).fragments(), "")
 	assert.NotContains(t, setup, "permission-discussions:")
 	cleanup := renderedSharedSteps(c.jobRefs().buildReactionCleanupSteps(new(appTokenOrigins), data))
 	assert.Contains(t, cleanup, "github-token: ${{ secrets.GITHUB_TOKEN }}")

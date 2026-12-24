@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -18,8 +21,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestConclusionReportContributions(t *testing.T) {
@@ -87,7 +88,7 @@ func TestConclusionMemoryScopes(t *testing.T) {
 func TestUsageActivityGenerationIncludesJobResults(t *testing.T) {
 	for _, hasGuardrail := range []bool{false, true} {
 		for _, reuseJobDurations := range []bool{false, true} {
-			steps := strings.Join(buildUsageActivityGenerationStep(false, hasGuardrail, reuseJobDurations, func(action string) string { return action }), "")
+			steps := renderedSharedStep(buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{daily: hasGuardrail, reuseJobDurations: reuseJobDurations}))
 			assert.NotContains(t, steps, "GH_AW_JOB_RESULTS:", "result-only metadata is inherited from the conclusion job environment")
 			assert.Equal(t, reuseJobDurations, strings.Contains(steps, "GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}"))
 			assert.Equal(t, hasGuardrail || reuseJobDurations, strings.Contains(steps, "        env:\n"))
@@ -1823,7 +1824,7 @@ func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 		!strings.Contains(allSteps, "uses: actions/github-script@") {
 		t.Errorf("Expected conclusion job to generate usage summaries with actions/github-script.\nGenerated steps:\n%s", allSteps)
 	}
-	if !strings.Contains(allSteps, "require('"+SetupActionDestination+"/generate_usage_artifacts.cjs')") {
+	if !strings.Contains(allSteps, "require(path.join(actionsDir, 'generate_usage_artifacts.cjs'))") {
 		t.Errorf("Expected conclusion job to load usage artifact generation from the setup action directory.\nGenerated steps:\n%s", allSteps)
 	}
 	if !strings.Contains(allSteps, "setupGlobals(core, github, context, exec, io, getOctokit)") {
@@ -2151,8 +2152,8 @@ func TestUsageArtifactDownloadsUseExactNamesWithDownloadArtifactV3(t *testing.T)
 }
 
 func TestUsageArtifactPublishGenerationIncludesDetectionEnvironment(t *testing.T) {
-	generated := buildUsageArtifactPublishSteps("", true, false, false, func(action string) string { return action })
-	steps := parseGeneratedSteps(t, strings.Join(generated, ""))
+	generated := buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{env: buildUsageDetectionEnv(true)})
+	steps := parseGeneratedSteps(t, renderedSharedStep(generated))
 	generation := slices.IndexFunc(steps, func(step map[string]any) bool {
 		return step["name"] == "Generate usage activity summary and unified session"
 	})
@@ -2520,16 +2521,24 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 		reportFailureAsIssue *TemplatableBool
 		threatDetection      *ThreatDetectionConfig
 		worker               bool
+		statusComment        bool
 		wantIssuesWrite      bool
 	}{
 		{
-			name:            "includes issue reporting permissions by default",
+			name:            "includes issue reporting permissions by default with status comments",
+			statusComment:   true,
 			wantIssuesWrite: true,
 		},
 		{
 			name:                 "omits issue permission when issue reporting is disabled",
 			reportFailedJobs:     templatableBoolPtr("false"),
 			reportFailureAsIssue: templatableBoolPtr("false"),
+		},
+		{
+			name:                 "status comment fallback is best effort without issue reporting permissions",
+			reportFailedJobs:     templatableBoolPtr("false"),
+			reportFailureAsIssue: templatableBoolPtr("false"),
+			statusComment:        true,
 		},
 		{
 			name:                 "detection reporting only",
@@ -2586,6 +2595,9 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 			if tt.worker {
 				workflowData.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
 			}
+			if tt.statusComment {
+				workflowData.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
+			}
 
 			job, err := newJobBuilderCompiler().buildConclusionJob(workflowData, string(constants.AgentJobName), nil)
 			if err != nil {
@@ -2596,7 +2608,11 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 			}
 
 			steps := strings.Join(job.stepFragments(), "")
-			for _, stepID := range []string{"handle_agent_failure", "report_failed_jobs"} {
+			stepIDs := []string{"handle_agent_failure", "report_failed_jobs"}
+			if tt.statusComment {
+				stepIDs = append(stepIDs, "conclusion")
+			}
+			for _, stepID := range stepIDs {
 				if tt.worker ||
 					(stepID == "report_failed_jobs" && tt.reportFailedJobs != nil && tt.reportFailedJobs.String() == "false") {
 					continue

@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 func TestMCPScriptsPostAgentOutputs(t *testing.T) {
@@ -18,8 +19,8 @@ func TestMCPScriptsPostAgentOutputs(t *testing.T) {
 	config := MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"echo": {Run: "echo ok"}}}
 	outputs := buildMCPScriptsPostAgentOutputs(config, func(repo string) string { return repo + "@test-pin" })
 	assert.Equal(t, []string{constants.TmpMcpScriptsLogsDir}, outputs.artifactPaths)
-	assert.Contains(t, outputs.summaryStep, "if: always()\n        uses: actions/github-script@test-pin\n")
-	assert.Contains(t, outputs.summaryStep, "parse_mcp_scripts_logs.cjs")
+	assert.Contains(t, renderedSharedStep(outputs.summaryStep), "if: always()\n        uses: actions/github-script@test-pin\n")
+	assert.Contains(t, renderedSharedStep(outputs.summaryStep), "parse_mcp_scripts_logs.cjs")
 }
 
 func TestGenerateMCPScriptsMCPServerScript(t *testing.T) {

@@ -200,7 +200,7 @@ func (c *compilation) getCustomJobsReferencedInPromptWithNoActivationDep(markdow
 	}
 
 	promptContent := data.Prompt.MarkdownContent
-	if runtimeImportMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(markdownPath, data); runtimeImportMarkdown != "" {
+	if runtimeImportMarkdown := collectRuntimePrompt(&c.settings.workflowReads, markdownPath, data.Prompt); runtimeImportMarkdown != "" {
 		promptContent += "\n" + runtimeImportMarkdown
 	}
 
@@ -610,8 +610,7 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: pushLedgerChangesJobName})
 	var env scriptEnv
 	if mem.Ledger.HasCommentStorage() {
-		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
-		setup.steps = append(setup.steps, lines...)
+		setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), commentMemoryEarlyConfigSteps(mem.Comment, data.SafeOutputs, c.getCachedActionPin)...))
 		env = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryLedgerAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryLedgerAppTokenStepID))
 		var staged *TemplatableBool
 		if data.SafeOutputs != nil {
@@ -619,7 +618,7 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 		}
 		env.optional("GH_AW_SAFE_OUTPUTS_STAGED", resolveSafeOutputsStagedValue(c.settings.trialMode, staged))
 	}
-	permissions, concurrency := ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data))
+	permissions, concurrency := ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features))
 	job := buildPushLedgerChangesJob(ledgerJobInputs{
 		mint: mint, tokens: tokens, setup: setup,
 		permissions: permissions, concurrency: concurrency, runsOn: c.formatFrameworkJobRunsOn(data),

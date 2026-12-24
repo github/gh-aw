@@ -14,12 +14,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pelletier/go-toml/v2"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
-	"github.com/pelletier/go-toml/v2"
-	"github.com/stretchr/testify/require"
 )
 
 func TestThreatDetectionSplitEngineProviderIsolation(t *testing.T) {
@@ -1372,7 +1373,7 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 func TestStandaloneCLIProxyStep(t *testing.T) {
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
 	wantImage := resolveProxyContainerImage(resolvedMCPGatewaySandbox(data).MCP, data)
-	gotStep := newJobBuilderCompiler().buildStartCliProxyStepYAML(data)
+	gotStep := renderedSharedStep(startProxyStep(newJobBuilderCompiler().pinServices(), data, "CLI", false))
 	if data.Sandbox.MCP != nil {
 		t.Fatal("rendering the CLI proxy step mutated the workflow's MCP configuration")
 	}
@@ -1386,8 +1387,8 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
           GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
           GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
           GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
-          CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
-          CLI_PROXY_IMAGE: '` + wantImage + `'
+          CLI_PROXY_POLICY: ` + strconv.Quote(defaultCliProxyPolicyJSONTemplate) + `
+          CLI_PROXY_IMAGE: "` + wantImage + `"
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
 `
