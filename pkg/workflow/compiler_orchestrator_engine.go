@@ -711,8 +711,8 @@ func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, cfg Sandbo
 	return validateSessionCaptureRuntime(cfg, net)
 }
 
-func validateNativeSessionCapture(input engineInput) error {
-	return validateSessionCaptureRuntime(firewallSettings(input))
+func validateNativeSessionCapture(run *EngineRun) error {
+	return validateSessionCaptureRuntime(run.Sandbox(), run.Network())
 }
 
 func validateSessionCaptureRuntime(cfg SandboxConfig, net network.Config) error {

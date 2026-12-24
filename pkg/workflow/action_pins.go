@@ -278,11 +278,10 @@ func lookupContainerPin(image string, cache *actioncache.ActionCache) (Container
 // When data has ContainerPinMappings set (from aw.json container_pins), the source
 // image is first redirected to the mapped replacement before pin resolution.
 func resolveContainerImage(image string, data *WorkflowData) string {
-	return resolveContainerImageWithPins(image, data, actionPinServices{})
+	return resolveContainerImageWithPins(image, workflowEngineSettings(data), actionPinServices{})
 }
 
-func resolveContainerImageWithPins(image string, input engineInput, pins actionPinServices) string {
-	data := pins.settings(input)
+func resolveContainerImageWithPins(image string, data *EngineRun, pins actionPinServices) string {
 	if data != nil && len(data.ContainerPinMappings()) > 0 {
 		pinCtx := pins.pinContext(data)
 		image = actionpins.ApplyContainerPinMapping(image, pinCtx)
@@ -296,11 +295,11 @@ func resolveContainerImageWithPins(image string, input engineInput, pins actionP
 // resolveMCPGatewayContainerImage resolves container mappings and digest pins
 // for MCP Gateway server images.
 func resolveMCPGatewayContainerImage(image string, data *WorkflowData) string {
-	return resolveContainerImageWithPins(image, data, actionPinServices{})
+	return resolveContainerImageWithPins(image, workflowEngineSettings(data), actionPinServices{})
 }
 
 func resolveMCPGatewayContainerImageWithPins(image string, data *WorkflowData, pins actionPinServices) string {
-	return resolveContainerImageWithPins(image, data, pins)
+	return resolveContainerImageWithPins(image, pins.settings(data), pins)
 }
 
 // resolveGatewayContainerFromMappings applies the container_pins redirect from
@@ -322,8 +321,7 @@ func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, 
 // if data has ContainerPinMappings set; otherwise returns image unchanged.
 // Unlike resolveContainerImage this does not perform a digest lookup, making it
 // suitable for runtime command generation where only the registry redirect is needed.
-func applyContainerPinMappingWithPins(image string, input engineInput, pins actionPinServices) string {
-	data := pins.settings(input)
+func applyContainerPinMappingWithPins(image string, data *EngineRun, pins actionPinServices) string {
 	if data == nil || len(data.ContainerPinMappings()) == 0 {
 		return image
 	}

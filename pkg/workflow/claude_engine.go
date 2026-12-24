@@ -171,7 +171,7 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 			CooldownDays:      &cooldownDays,
 		},
 	)
-	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) || isNVXRuntime(getAgentConfig(workflowData)) {
 		npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 			claudeNpmPackageName,
 			version,

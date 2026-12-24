@@ -134,14 +134,8 @@ func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPoli
 	}
 }
 
-func enclavesEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
+func enclavesEnabled(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Enclaves().Enabled()
-}
-
-func enclaveGitHubIssuesEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
-	return workflowData != nil && workflowData.Enclaves().GitHubIssuesEnabled()
 }
 
 func enclaveDynamicRepositoryPolicyConfig(workflowData *WorkflowData) *EnclaveConfig {
@@ -151,8 +145,7 @@ func enclaveDynamicRepositoryPolicyConfig(workflowData *WorkflowData) *EnclaveCo
 	return workflowData.Enclaves.DynamicPolicyEntry()
 }
 
-func enclaveDynamicRepositoryPolicyEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
+func enclaveDynamicRepositoryPolicyEnabled(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Enclaves().DynamicPolicyEnabled()
 }
 
@@ -184,21 +177,21 @@ func enclaveReadinessTimeoutMS(server *enclaves.ServerConfig) int {
 }
 
 func enclaveToolTimeout(workflowData *WorkflowData) int {
-	if !enclavesEnabled(workflowData) {
+	if !workflowData.Enclaves.Enabled() {
 		return 0
 	}
 	return maxEnclaveTimingBucketSeconds + enclaveMCPTransportAllowance
 }
 
 func validateEnclavesConfig(workflowData *WorkflowData) error {
-	if !enclavesEnabled(workflowData) {
+	if !workflowData.Enclaves.Enabled() {
 		return nil
 	}
 	enclavesLog.Printf("Validating %d enclave config(s)", len(workflowData.Enclaves.Entries))
 	if err := validateCloudHypervisorEnclavePrimaryRuntime(workflowData); err != nil {
 		return err
 	}
-	if !isAWFNetworkIsolationEnabled(workflowData) {
+	if !isAWFNetworkIsolationEnabled(workflowEngineSettings(workflowData)) {
 		enclavesLog.Print("Rejecting enclaves: AWF network isolation is not enabled")
 		return errors.New("enclaves requires AWF network isolation; enable the agent sandbox with a network-isolated runtime such as sandbox.agent.runtime: docker")
 	}
@@ -211,7 +204,7 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if err := validateCloudHypervisorEnclaves(workflowData); err != nil {
 		return err
 	}
-	if !awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
+	if !awfSupportsExcludeEnv(effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)) {
 		return fmt.Errorf("enclaves requires AWF %s or newer to exclude gateway credentials from the agent; update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 	}
 	if server := workflowData.Enclaves.Server(); server != nil {
@@ -240,13 +233,13 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 }
 
 func validateEnclaveBrowserImageCompatibility(workflowData *WorkflowData) error {
-	firewall := getFirewallConfig(workflowData)
+	firewall := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	awfVersion := getAWFImageTag(firewall)
 	if !pinnedReleaseVersionPattern.MatchString(awfVersion) {
 		return fmt.Errorf("enclaves[].server.browser requires a pinned AWF release; set sandbox.agent.version to a concrete semantic version at least %s", constants.AWFBrowserEnclaveMinVersion)
 	}
 
-	if agent := getAgentConfig(workflowData); agent != nil {
+	if agent := workflowData.Sandbox.Agent; agent != nil {
 		if image, ok := agent.Images[awfImageRoleEnclaveMcpServer]; ok {
 			tag, found := imageReferenceTag(image)
 			if !found || !pinnedReleaseVersionPattern.MatchString(tag) ||
@@ -267,7 +260,7 @@ func validateEnclaveBrowserImageCompatibility(workflowData *WorkflowData) error 
 // which silently discards enclaves[].agent.tools.github.allowed-repos and leaves the enclave
 // unable to read the declared private repositories.
 func staticEnclaveGitHubScopeOverrideWarning(workflowData *WorkflowData) string {
-	if !enclaveGitHubIssuesEnabled(workflowData) || !primaryGitHubMCPEnabled(workflowData) {
+	if !workflowData.Enclaves.GitHubIssuesEnabled() || !primaryGitHubMCPEnabled(workflowData) {
 		return ""
 	}
 	return "enclaves: a static GitHub agent enclave is combined with primary 'tools.github'. In a public repository " +
@@ -291,7 +284,7 @@ func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
 			return err
 		}
 	}
-	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {
+	if workflowData.Enclaves.DynamicPolicyEnabled() {
 		return validateEnclaveComponentVersions(
 			workflowData,
 			"enclaves[].dynamic",
@@ -303,7 +296,7 @@ func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
 }
 
 func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath string, awfMinVersion, mcpgMinVersion constants.Version) error {
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if !awfVersionAtLeast(firewallConfig, awfMinVersion) {
 		effectiveVersion := string(constants.DefaultFirewallVersion)
 		if firewallConfig != nil && firewallConfig.Version != "" {
@@ -323,7 +316,7 @@ func validateEnclaveTrustedSensitivityVersion(workflowData *WorkflowData) error 
 	if workflowData == nil || !workflowData.Enclaves.HasTrustedSensitivity() {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if !awfVersionAtLeast(firewallConfig, constants.AWFEnclaveTrustedSensitivityMinVersion) {
 		effectiveVersion := string(constants.DefaultFirewallVersion)
 		if firewallConfig != nil && firewallConfig.Version != "" {

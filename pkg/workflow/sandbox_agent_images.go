@@ -64,8 +64,7 @@ var awfImageRoles = []string{
 var awfPinnedImagePattern = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+(?::[0-9]{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[a-f0-9]{64}$`)
 
 // getSandboxAgentImagesWithCache returns the configured sandbox.agent.images manifest, or nil.
-func getSandboxAgentImagesWithCache(input engineInput, cache *actioncache.ActionCache) map[string]string {
-	workflowData := engineSettings(input)
+func getSandboxAgentImagesWithCache(workflowData *EngineRun, cache *actioncache.ActionCache) map[string]string {
 	return getSandboxAgentImagesForSidecarWithCache(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache), cache)
 }
 
@@ -141,14 +140,14 @@ func requiredAWFImageRolesForSidecar(workflowData *EngineRun, routerSidecar bool
 	if routerSidecar {
 		required = appendUniqueRole(required, awfImageRoleRouter)
 	}
-	args := customAWFArgs(workflowData)
+	args := customAWFArgs(workflowData.Sandbox(), workflowData.Network())
 	if isCliProxyNeeded(workflowData) || hasEnabledAWFArg(args, "--difc-proxy-host") {
 		required = append(required, awfImageRoleCliProxy)
 	}
 	if isArcDindTopology(workflowData) {
 		required = append(required, awfImageRoleBuildTools)
 	}
-	legacySecurityEnabled := isLegacySecurityRuntime(workflowData) || hasEnabledAWFArg(args, "--legacy-security")
+	legacySecurityEnabled := isLegacySecurityRuntime(getAgentConfig(workflowData)) || hasEnabledAWFArg(args, "--legacy-security")
 	if legacySecurityEnabled && hasEnabledAWFArg(args, "--dns-over-https") {
 		required = append(required, awfImageRoleDohProxy)
 	}
@@ -213,8 +212,7 @@ func defaultAWFImageForRole(role, imageTag string) string {
 	}
 }
 
-func customAWFArgs(input engineInput) []string {
-	sandbox, net := firewallSettings(input)
+func customAWFArgs(sandbox SandboxConfig, net NetworkPermissions) []string {
 	var args []string
 	if sandbox.Agent != nil {
 		args = append(args, sandbox.Agent.Args...)
@@ -255,11 +253,10 @@ func validateSandboxAgentImages(workflowData *WorkflowData) error {
 }
 
 func validateSandboxAgentImagesWithCache(workflowData *WorkflowData, cache *actioncache.ActionCache) error {
-	return validateSandboxAgentImagesForSidecarWithCache(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache), cache)
+	return validateSandboxAgentImagesForSidecarWithCache(workflowEngineSettings(workflowData), hasAWFRouterSidecarWithCache(workflowData, cache), cache)
 }
 
-func validateSandboxAgentImagesForSidecarWithCache(input engineInput, routerSidecar bool, cache *actioncache.ActionCache) error {
-	workflowData := engineSettings(input)
+func validateSandboxAgentImagesForSidecarWithCache(workflowData *EngineRun, routerSidecar bool, cache *actioncache.ActionCache) error {
 	images := getSandboxAgentImagesForSidecarWithCache(workflowData, routerSidecar, cache)
 	if images == nil {
 		return nil
@@ -410,7 +407,7 @@ var awfImageSelectorArgs = []string{
 // validateNoConflictingAWFImageArgs rejects raw AWF arguments that select images
 // through legacy controls when sandbox.agent.images is configured.
 func validateNoConflictingAWFImageArgs(workflowData *EngineRun) error {
-	args := customAWFArgs(workflowData)
+	args := customAWFArgs(workflowData.Sandbox(), workflowData.Network())
 	for _, arg := range args {
 		name := arg
 		if idx := strings.Index(name, "="); idx >= 0 {

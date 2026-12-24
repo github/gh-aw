@@ -284,7 +284,7 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 		workflowData := &WorkflowData{
 			Runner: runner.Config{Topology: runner.TopologyArcDind},
 		}
-		tag := buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, cache)
+		tag := buildAWFImageTagWithDigestsWithCache(imageTag, workflowEngineSettings(workflowData), cache)
 
 		assert.Contains(t, tag, "build-tools=sha256:", "should include build-tools digest metadata for arc-dind topology")
 	})

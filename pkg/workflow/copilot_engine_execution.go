@@ -500,7 +500,7 @@ func (e *CopilotEngine) buildCopilotSDKCommand(workflowData *EngineRun, execPref
 	// GH_AW_COPILOT_SDK_SERVER_ARGS carries the JSON-encoded CLI argument list for the headless
 	// Copilot CLI sidecar, and the driver appends --add-dir $GITHUB_WORKSPACE automatically.
 	serverArgsPrefix := []string{"--headless", "--no-auto-update"}
-	if isCloudHypervisorRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) {
 		serverArgsPrefix = append(serverArgsPrefix, "--host", "0.0.0.0")
 	}
 	serverArgsPrefix = append(serverArgsPrefix, "--port", strconv.Itoa(constants.DefaultCopilotSDKPort))

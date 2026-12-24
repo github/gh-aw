@@ -55,7 +55,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 			assert.False(t, result.DailyAICredits.GuardrailEnabled())
 			assert.Equal(t, tc.expected, result.Budgets.MaxAICredits.Numeric)
 			env := make(map[string]string)
-			applyDefaultMaxAICreditsEnvToMap(env, result)
+			applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(result))
 			if tc.expression != "" {
 				assert.Equal(t, tc.expression, env[awfMaxAICreditsVarName])
 				assert.Equal(t, tc.expression, result.Budgets.MaxAICredits.Expression)

@@ -162,7 +162,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		engineConfigBuilder.WriteString(envValue)
 	}
 	if ResolveEngineID(data) == detectionEngineID {
-		if agentConfig := getAgentConfig(data); agentConfig != nil {
+		if agentConfig := data.Sandbox.Agent; agentConfig != nil {
 			for _, targetName := range sliceutil.SortedKeys(agentConfig.Targets) {
 				target := agentConfig.Targets[targetName]
 				if target == nil {

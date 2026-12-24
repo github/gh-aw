@@ -192,7 +192,7 @@ func TestMCPGatewayDockerCommandUsesPinnedImage(t *testing.T) {
 				gatewayConfig: config,
 			})
 			image := tt.image + ":" + tt.version
-			expected := resolveContainerImageWithPins(image, data, pins)
+			expected := resolveContainerImageWithPins(image, pins.settings(data), pins)
 			assert.Contains(t, command, " "+expected)
 			if tt.expected != "" {
 				assert.Equal(t, tt.expected, expected)

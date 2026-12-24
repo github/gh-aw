@@ -282,7 +282,7 @@ func (c engineBinding) setupJobEnv(data *WorkflowData, split bool) actions.StepO
 	if v := cmp.Or(c.installedVersion, getVersionForSetup(data, c.engineRegistry)); v != "" {
 		opts.SetEnv("GH_AW_INFO_VERSION", actions.Literal(v))
 	}
-	if v := getAWFVersionForSetup(data); v != "" {
+	if v := getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)); v != "" {
 		opts.SetEnv("GH_AW_INFO_AWF_VERSION", actions.Literal(v))
 	}
 	if data.Source != "" {

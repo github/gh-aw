@@ -35,7 +35,7 @@ func (c engineBinding) validateReleaseIntegrityPins(data *WorkflowData) error {
 			}
 		}
 	}
-	agent := getAgentConfig(data)
+	agent := data.Sandbox.Agent
 	if agent == nil || agent.ChecksumsSHA256 == "" {
 		return nil
 	}

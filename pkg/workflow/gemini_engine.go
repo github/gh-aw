@@ -290,7 +290,7 @@ func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string,
 
 		npmPathSetup := GetNpmBinPathSetup()
 		geminiCommandWithPath := fmt.Sprintf("%s && %s", npmPathSetup, geminiCommand)
-		if isNVXRuntime(workflowData) {
+		if isNVXRuntime(getAgentConfig(workflowData)) {
 			geminiCommandWithPath = fmt.Sprintf("%s && %s", GetMicroVMNpmCLIPathSetup(workflowData), geminiCommandWithPath)
 		}
 		// Add MCP CLI bin directory to PATH when cli-proxy is enabled

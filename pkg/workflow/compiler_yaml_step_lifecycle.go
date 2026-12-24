@@ -173,7 +173,7 @@ func (ctx *activationJobBuildContext) awInfoStep(data *WorkflowData, in awInfoSe
 	allowedDomains := data.Network.Allowed
 	firewallEnabled := false
 	firewallVersion := ""
-	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
+	if firewallConfig := effectiveFirewallConfig(data.Sandbox, data.Network); firewallConfig != nil {
 		firewallEnabled = firewallConfig.Enabled
 		firewallVersion = firewallConfig.Version
 		if firewallEnabled && firewallVersion == "" {
@@ -190,7 +190,7 @@ func (ctx *activationJobBuildContext) awInfoStep(data *WorkflowData, in awInfoSe
 
 	// MCP Gateway version
 	mcpGatewayVersion := ""
-	if data.Sandbox.MCP != nil || enclaveDynamicRepositoryPolicyEnabled(data) {
+	if data.Sandbox.MCP != nil || data.Enclaves.DynamicPolicyEnabled() {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
 	}
 

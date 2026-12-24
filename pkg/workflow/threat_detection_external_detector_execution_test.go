@@ -120,7 +120,7 @@ func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	assert.False(t, isArcDindTopology(data))
+	assert.False(t, data.Runner.IsArcDind())
 	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		assert.NotContains(t, strings.Join(step, "\n"), "install_copilot_cli.sh")
 	}

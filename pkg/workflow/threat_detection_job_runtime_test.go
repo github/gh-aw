@@ -76,7 +76,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 
 			main := NewMainEngineRun(data)
 			before := getFirewallConfig(main)
-			require.Equal(t, getFirewallConfig(data), before)
+			require.Equal(t, effectiveFirewallConfig(data.Sandbox, data.Network), before)
 			require.Contains(t, main.EngineVisibleTools(), "private")
 			require.Equal(t, data.Tools.LSP, main.Tools().LSP)
 			require.NotContains(t, main.EngineVisibleTools(), "lsp")
@@ -89,7 +89,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			assert.Empty(t, run.Network().Allowed)
 			assert.Equal(t, data.Network.Blocked, run.Network().Blocked)
 			assert.Equal(t, "v0.29.23", run.Sandbox().Agent.Version)
-			assert.Empty(t, customAWFArgs(run))
+			assert.Empty(t, customAWFArgs(run.Sandbox(), run.Network()))
 			assert.Equal(t, before, getFirewallConfig(NewMainEngineRun(data)))
 			assert.Equal(t, "v0.29.22", data.Network.Firewall.Version)
 			assert.NotContains(t, run.Sandbox().Agent.Mounts, "/agent:/agent:rw")
@@ -527,7 +527,7 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if tt.sandbox != nil {
 				data.Sandbox = *tt.sandbox
 			}
-			originalCACert := extractAPIProxyCACert(data)
+			originalCACert := extractAPIProxyCACert(data.Sandbox.Agent)
 			detectionData := newDetectionBase(data, tt.detectionEngine, actionPinServices{})
 			engineName := tt.detectionEngine
 			if engineName == "" {
@@ -557,7 +557,7 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if tt.want == "" && strings.Contains(configJSON, `"caCert"`) {
 				t.Error("apiProxy.caCert must be omitted when not configured")
 			}
-			assert.Equal(t, originalCACert, extractAPIProxyCACert(data))
+			assert.Equal(t, originalCACert, extractAPIProxyCACert(data.Sandbox.Agent))
 			if data.Sandbox.Agent != nil {
 				data.Sandbox.Agent.CACert = "/tmp/changed.pem"
 				assert.Equal(t, tt.want, detectionData.Sandbox().Agent.CACert)

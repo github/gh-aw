@@ -55,7 +55,7 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 				assert.NotContains(t, proxy, "env_key")
 				assert.Equal(t, false, proxy["requires_openai_auth"])
 				assert.Equal(t, "responses", proxy["wire_api"])
-				excluded := ComputeAWFExcludeEnvVarNames(data, []string{"CODEX_API_KEY", "OPENAI_API_KEY"})
+				excluded := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), []string{"CODEX_API_KEY", "OPENAI_API_KEY"})
 				assert.Contains(t, excluded, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 				assert.Contains(t, excluded, "ACTIONS_ID_TOKEN_REQUEST_URL")
 			} else {
@@ -642,7 +642,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 						defaultAWFImageForRole(awfImageRoleAPIProxy, "0.29.21"): proxy,
 					}
 					resolved := bundledDetectorSetupWithPins(data, "codex", compiler.pinServices())
-					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
+					require.Equal(t, proxy, resolved.Sandbox.Agent.Images[awfImageRoleAPIProxy])
 					require.False(t, data.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
 				err := compiler.standaloneSteps().validateWIFEngineAuth(compiler.engineBinding, data)

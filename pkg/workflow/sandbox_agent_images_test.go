@@ -50,7 +50,7 @@ func fullTestImageManifest() map[string]string {
 func TestModelRoutingDefaultImagesIncludeServerEnclave(t *testing.T) {
 	data := newImagesWorkflowData(nil)
 	data.Enclaves.Entries = []*EnclaveConfig{{Server: &enclaves.ServerConfig{}}}
-	image := defaultAWFImageForRole(awfImageRoleEnclaveMcpServer, getAWFImageTag(getFirewallConfig(data)))
+	image := defaultAWFImageForRole(awfImageRoleEnclaveMcpServer, getAWFImageTag(effectiveFirewallConfig(data.Sandbox, data.Network)))
 	cache := actioncache.NewActionCache(t.TempDir())
 	pinned := image + "@sha256:" + strings.Repeat("a", 64)
 	cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)

@@ -193,7 +193,7 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 			images := collectDockerImages(nil, data, ActionModeRelease)
 			require.Contains(t, images, expectedImage)
 
-			yaml := renderedSharedStep(generateDownloadDockerImagesStep(images, "never", authoritativeMicroVMProbeImage(data, actionPinServices{})))
+			yaml := renderedSharedStep(generateDownloadDockerImagesStep(images, "never", authoritativeMicroVMProbeImage(workflowEngineSettings(data), actionPinServices{})))
 			assert.Contains(t, yaml, "GH_AW_DOCKER_IMAGE_PULL_POLICY: \"never\"")
 			assert.Contains(t, yaml, `GH_AW_BUSYBOX_PROBE_IMAGE: "`+expectedImage+`"`)
 			assert.Contains(t, yaml, expectedImage)
@@ -237,7 +237,7 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 		},
 	}
 	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
-	yaml := renderedSharedStep(generateDownloadDockerImagesStep([]string{expectedImage}, "always", authoritativeMicroVMProbeImage(data, actionPinServices{})))
+	yaml := renderedSharedStep(generateDownloadDockerImagesStep([]string{expectedImage}, "always", authoritativeMicroVMProbeImage(workflowEngineSettings(data), actionPinServices{})))
 	assert.NotContains(t, yaml, "GH_AW_BUSYBOX_PROBE_IMAGE")
 }
 
@@ -463,7 +463,7 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 		pins := actionPinServices{containers: map[string]string{
 			"ghcr.io/owner/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
 		}}
-		refs, pinEntries := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
+		refs, pinEntries := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, pins.settings(workflowData), pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "registry.acme.com/image:v1@sha256:"+digest, refs[0],
 			"source image should be redirected to the mapped registry")
@@ -477,7 +477,7 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 		pins := actionPinServices{containers: map[string]string{
 			"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
 		}}
-		refs, _ := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
+		refs, _ := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, pins.settings(workflowData), pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "ghcr.io/owner/image:v1", refs[0],
 			"image not in mappings should be returned unchanged")
@@ -488,7 +488,7 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 		mapped := "registry.acme.com/image:v1@sha256:" + strings.Repeat("a", 64)
 		workflowData := &WorkflowData{}
 		pins := actionPinServices{containers: map[string]string{source: mapped}}
-		refs, _ := applyContainerPinsWithPins([]string{source}, workflowData, pins)
+		refs, _ := applyContainerPinsWithPins([]string{source}, pins.settings(workflowData), pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, mapped, refs[0])
 	})
@@ -496,7 +496,7 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 	t.Run("nil ContainerPinMappings leaves images unchanged", func(t *testing.T) {
 		workflowData := &WorkflowData{}
 		pins := actionPinServices{}
-		refs, _ := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
+		refs, _ := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, pins.settings(workflowData), pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "ghcr.io/owner/image:v1", refs[0])
 	})
@@ -605,7 +605,7 @@ func TestResolveContainerImage_AppliesContainerPinMapping(t *testing.T) {
 		pins := actionPinServices{containers: map[string]string{
 			"ghcr.io/owner/img:v1": "registry.acme.com/img:v1@sha256:" + digest,
 		}}
-		got := resolveContainerImageWithPins("ghcr.io/owner/img:v1", data, pins)
+		got := resolveContainerImageWithPins("ghcr.io/owner/img:v1", pins.settings(data), pins)
 		assert.Equal(t, "registry.acme.com/img:v1@sha256:"+digest, got,
 			"resolveContainerImage should return the mapped replacement image")
 	})
@@ -615,7 +615,7 @@ func TestResolveContainerImage_AppliesContainerPinMapping(t *testing.T) {
 		pins := actionPinServices{containers: map[string]string{
 			"node:lts-alpine": "registry.acme.com/node:lts-alpine@sha256:" + digest,
 		}}
-		got := resolveContainerImageWithPins("node:lts-alpine", data, pins)
+		got := resolveContainerImageWithPins("node:lts-alpine", pins.settings(data), pins)
 		assert.Equal(t, "registry.acme.com/node:lts-alpine@sha256:"+digest, got,
 			"mapped image keeps its configured digest instead of the source image digest")
 	})
@@ -626,7 +626,7 @@ func TestResolveContainerImage_AppliesContainerPinMapping(t *testing.T) {
 			"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
 		}}
 		// node:lts-alpine is not in the mappings but has an embedded digest pin.
-		got := resolveContainerImageWithPins("node:lts-alpine", data, pins)
+		got := resolveContainerImageWithPins("node:lts-alpine", pins.settings(data), pins)
 		assert.Contains(t, got, "sha256:",
 			"unmapped image should still be resolved through normal digest-pin path")
 	})

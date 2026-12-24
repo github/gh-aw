@@ -165,7 +165,7 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	layout := customStepLayout{
-		runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
+		runtimeSteps: runtimeSetupSteps, arc: data.Runner.IsArcDind(),
 		guarded: hasDIFCGuardsConfigured(data), proxy: hasDIFCProxyNeeded(data, customSteps),
 	}
 	if customStepsContainCheckout {

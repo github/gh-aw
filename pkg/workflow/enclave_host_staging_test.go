@@ -47,7 +47,7 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 			assert.True(t, strings.HasPrefix(config.Container.ImageTag, version+","))
 			for _, role := range append([]string{"squid", "agent", "api-proxy", "cli-proxy"}, tc.roles...) {
 				image := constants.DefaultFirewallRegistry + "/" + role + ":" + version
-				digest := lookupContainerDigest(image, nil)
+				digest := lookupContainerDigest(image)
 				require.NotEmpty(t, digest)
 				assert.Contains(t, config.Container.ImageTag, role+"="+digest)
 			}
@@ -74,7 +74,7 @@ func TestDefaultDockerEnclaveMissingRolePin(t *testing.T) {
 			data.Network.Firewall.Version = "v0.29.5"
 			image := constants.DefaultFirewallRegistry + "/" + role + ":0.29.5"
 			cache := &actioncache.ActionCache{ContainerPins: map[string]ContainerPin{image: {Image: image}}}
-			require.ErrorContains(t, validateDefaultDockerEnclaveImagePinsWithCache(data, cache), image)
+			require.ErrorContains(t, validateDefaultDockerEnclaveImagePinsWithCache(workflowEngineSettings(data), cache), image)
 			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data), actionPins: actionPinServices{actionReferences: actionReferences{cache: cache}}})
 			require.ErrorContains(t, err, image)
 		})
@@ -167,7 +167,7 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	env := map[string]string{}
 	addCliProxyGHTokenToEnv(env, NewMainEngineRun(data))
 	assert.Equal(t, "${{ secrets.HOST_STAGING_TOKEN }}", env["GH_TOKEN"])
-	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
+	assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil), "GH_TOKEN")
 	command := BuildAWFCommand(AWFCommandConfig{
 		EngineName: "copilot", EngineCommand: "copilot", Run: NewMainEngineRun(data),
 	})
@@ -215,7 +215,7 @@ func TestEnclaveHostCredentialConfigValidation(t *testing.T) {
 			if tc.noEnclaves {
 				data.Enclaves.Entries = nil
 			}
-			err := validateHostGitHubTokenConfig(data)
+			err := validateHostGitHubTokenConfig(workflowEngineSettings(data))
 			if tc.want == "" {
 				require.NoError(t, err)
 			} else {
@@ -327,7 +327,7 @@ func assertHostCredentialYAMLIsolation(t *testing.T, lock []byte) {
 func TestHostCredentialExcludedWithoutEnclaves(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
 	data.Sandbox.Agent.HostGitHubToken = "${{ secrets.STAGING_TOKEN }}"
-	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
+	assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil), "GH_TOKEN")
 	args := strings.Join(BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}), " ")
 	assert.Contains(t, args, "--exclude-env GH_TOKEN")
 }
@@ -356,7 +356,7 @@ func TestEnclaveHostCredentialRequiresRootlessRuntime(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 30)
 	data.Sandbox.Agent.HostGitHubToken = "${{ secrets.STAGING_TOKEN }}"
 	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-	require.ErrorContains(t, validateHostGitHubTokenConfig(data), "rootless")
+	require.ErrorContains(t, validateHostGitHubTokenConfig(workflowEngineSettings(data)), "rootless")
 }
 
 func TestEnclaveFiniteSchemaPromptWithoutGitHubTools(t *testing.T) {
@@ -399,7 +399,7 @@ func TestDockerEnclaveInstallationWrapperReleaseBoundary(t *testing.T) {
 			data.Sandbox.Agent.Runtime = AgentRuntimeDocker
 			data.Sandbox.Agent.Version = tc.version
 			data.Network.Firewall.Version = tc.version
-			setup := awfInstallationText(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)))
+			setup := awfInstallationText(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)), NewMainEngineRun(data)))
 			assert.Equal(t, tc.helper, strings.Contains(setup, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, setup, "Install AWF binary")
 			assert.Contains(t, setup, "--rootless")

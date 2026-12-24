@@ -257,7 +257,7 @@ func TestClaudeAzureOIDCSecretBindings(t *testing.T) {
 	assert.Equal(t, data.Engine.Auth.AzureTenantID, env["AWF_AUTH_AZURE_TENANT_ID"])
 	assert.Equal(t, data.Engine.Auth.AzureClientID, env["AWF_AUTH_AZURE_CLIENT_ID"])
 
-	excluded := ComputeAWFExcludeEnvVarNames(data, nil)
+	excluded := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil)
 	assert.Contains(t, excluded, "AWF_AUTH_AZURE_TENANT_ID")
 	assert.Contains(t, excluded, "AWF_AUTH_AZURE_CLIENT_ID")
 }

@@ -86,7 +86,7 @@ func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) b
 	if !ok || len(cap.SelectorProviders) == 0 || data == nil || data.Engine == nil || data.Engine.ModelCatalogDisabled {
 		return false
 	}
-	if isFirewallDisabledBySandboxAgent(data) || !apiProxySupportsModelSelector(data) {
+	if data.Sandbox.AgentDisabled() || !apiProxySupportsModelSelector(data) {
 		return false
 	}
 	if overrides := workflowModelAliasOverrides(data.ModelPolicy.Aliases); overrides != nil {

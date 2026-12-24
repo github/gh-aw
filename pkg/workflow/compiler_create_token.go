@@ -84,7 +84,7 @@ func validateFederatedAppTokenMint(job *Job, data *WorkflowData) error {
 	if job == nil || job.Name != string(constants.AgentJobName) || data == nil {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(data)
+	firewallConfig := effectiveFirewallConfig(data.Sandbox, data.Network)
 	if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(firewallConfig) {
 		return fmt.Errorf(
 			"github-app.workload-federation in the agent job requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version",

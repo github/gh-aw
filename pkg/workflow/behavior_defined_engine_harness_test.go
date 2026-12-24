@@ -418,7 +418,7 @@ func TestProtectedSessionCaptureRequiresNativeAWF(t *testing.T) {
 			data := &WorkflowData{
 				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: test.version, Runtime: test.runtime, Args: test.args}},
 			}
-			err := validateNativeSessionCapture(data)
+			err := validateNativeSessionCapture(workflowEngineSettings(data))
 			if test.wantErr == "" {
 				require.NoError(t, err)
 			} else {

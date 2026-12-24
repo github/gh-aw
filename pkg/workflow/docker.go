@@ -44,7 +44,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 	var authoritativeAWFImages []string
 	authoritativeAWFImageSet := make(map[string]struct{})
 
-	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) || isNVXRuntime(getAgentConfig(workflowData)) {
 		authoritativeProbeImages = append(authoritativeProbeImages, defaultMicroVMProbeImage)
 	}
 
@@ -123,7 +123,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 		for _, role := range requiredAWFImageRolesForSidecar(workflowData, sidecar) {
 			// Cloud Hypervisor boots the agent from the bundle. Validation
 			// rules out Docker enclaves alongside a Cloud Hypervisor primary.
-			if role == awfImageRoleAgent && isCloudHypervisorRuntime(workflowData) {
+			if role == awfImageRoleAgent && isCloudHypervisorRuntime(getAgentConfig(workflowData)) {
 				continue
 			}
 			image := defaultAWFImageForRole(role, awfImageTag)
@@ -253,10 +253,10 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 // Returns both the resolved image strings (for script args) and full lockmanifest.Container
 // entries (for the manifest).
 func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, []lockmanifest.Container) {
-	return applyContainerPinsWithPins(images, workflowData, actionPinServices{})
+	return applyContainerPinsWithPins(images, workflowEngineSettings(workflowData), actionPinServices{})
 }
 
-func applyContainerPinsWithPins(images []string, workflowData engineInput, pins actionPinServices) ([]string, []lockmanifest.Container) {
+func applyContainerPinsWithPins(images []string, workflowData *EngineRun, pins actionPinServices) ([]string, []lockmanifest.Container) {
 	result := make([]string, 0, len(images))
 	pinsOut := make([]lockmanifest.Container, 0, len(images))
 
@@ -341,8 +341,8 @@ func mergeDockerImagePins(existing, newPins []lockmanifest.Container) []lockmani
 }
 
 // dockerImagePullPolicy returns the configured Docker image pull policy.
-func authoritativeMicroVMProbeImage(input engineInput, pins actionPinServices) string {
-	if !isCloudHypervisorRuntime(input) && !isNVXRuntime(input) {
+func authoritativeMicroVMProbeImage(input *EngineRun, pins actionPinServices) string {
+	if !isCloudHypervisorRuntime(getAgentConfig(input)) && !isNVXRuntime(getAgentConfig(input)) {
 		return ""
 	}
 	images, _ := applyContainerPinsWithPins([]string{defaultMicroVMProbeImage}, nil, pins)

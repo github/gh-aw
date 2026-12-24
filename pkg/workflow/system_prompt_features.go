@@ -65,8 +65,8 @@ func lazySystemPromptSupported(data *WorkflowData, useSamples ...bool) bool {
 		engine.Driver != "" || engine.InlineDriver != nil || engine.HarnessScript != "" ||
 		engine.Durable != nil || engine.Version != "" || engine.Agent != "" ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0 ||
-		effectiveSamplesFlag(data, useSamples...) || enclavesEnabled(data) ||
-		!workflowFirewallEnabled(data) || isArcDindTopology(data) ||
+		effectiveSamplesFlag(data, useSamples...) || data.Enclaves.Enabled() ||
+		!workflowFirewallEnabled(data) || data.Runner.IsArcDind() ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
 		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.EffectiveTools().BashDisabled {
 		return false
@@ -107,7 +107,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 		return "sample and detection jobs are unsupported"
 	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data):
 		return "requires XPIA prompt protection"
-	case enclavesEnabled(data) || !workflowFirewallEnabled(data) || isArcDindTopology(data) ||
+	case data.Enclaves.Enabled() || !workflowFirewallEnabled(data) || data.Runner.IsArcDind() ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker || !systemPromptSandboxSupported(data):
 		return "requires the standard AWF Docker sandbox without custom mounts, MCP scripts, or sandbox overrides"
 	}
@@ -132,10 +132,10 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 			}
 		}
 	}
-	if agent := getAgentConfig(data); agent != nil && (agent.Command != "" || agent.Version != "" || len(agent.Args)+len(agent.Env)+len(agent.Mounts)+len(agent.Images) != 0) {
+	if agent := data.Sandbox.Agent; agent != nil && (agent.Command != "" || agent.Version != "" || len(agent.Args)+len(agent.Env)+len(agent.Mounts)+len(agent.Images) != 0) {
 		return false
 	}
-	firewall := getFirewallConfig(data)
+	firewall := effectiveFirewallConfig(data.Sandbox, data.Network)
 	return firewall == nil || (len(firewall.Args) == 0 && getAWFImageTag(firewall) == getAWFImageTag(nil))
 }
 

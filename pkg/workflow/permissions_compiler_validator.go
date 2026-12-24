@@ -352,7 +352,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 	if !hasGitHubOIDCAuthInTools(workflowData.Tools.MCPConnectionTools()) {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}
@@ -369,7 +369,7 @@ func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
 		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}

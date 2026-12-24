@@ -49,14 +49,15 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	}
 
 	sandboxConfig := &workflowData.Sandbox
-	if err := validateHostGitHubTokenConfig(workflowData); err != nil {
+	run := workflowEngineSettings(workflowData)
+	if err := validateHostGitHubTokenConfig(run); err != nil {
 		return err
 	}
 	sidecar := hasAWFRouterSidecarWithCache(workflowData, cache)
-	if err := validateEnclaveDiagnosticsForSidecar(engineSettings(workflowData), sidecar); err != nil {
+	if err := validateEnclaveDiagnosticsForSidecar(run, sidecar); err != nil {
 		return err
 	}
-	if err := validateDefaultDockerEnclaveImagePinsWithCache(workflowData, cache); err != nil {
+	if err := validateDefaultDockerEnclaveImagePinsWithCache(run, cache); err != nil {
 		return err
 	}
 
@@ -77,7 +78,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 		sandboxValidationLog.Printf("sandbox.agent: false permitted by features.%s: true", flag)
 
 		if ResolveEngineID(workflowData) == string(constants.CodexEngine) &&
-			NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) == LLMProviderGitHub {
+			NewCodexEngine().ResolveLLMProvider(run) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
 				"false",
@@ -86,7 +87,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 			)
 		}
 		if ResolveEngineID(workflowData) == string(constants.ClaudeEngine) &&
-			NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) == LLMProviderGitHub {
+			NewClaudeEngine().ResolveLLMProvider(run) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
 				"false",
@@ -97,7 +98,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	}
 
 	// Validate mounts syntax if specified in agent config
-	agentConfig := getAgentConfig(workflowData)
+	agentConfig := workflowData.Sandbox.Agent
 	if agentConfig != nil && len(agentConfig.Mounts) > 0 {
 		if err := validateMountsSyntax(agentConfig.Mounts); err != nil {
 			return err
@@ -118,7 +119,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	}
 
 	// Validate the digest-pinned AWF infrastructure image manifest if configured.
-	if err := validateSandboxAgentImagesForSidecarWithCache(workflowData, sidecar, cache); err != nil {
+	if err := validateSandboxAgentImagesForSidecarWithCache(run, sidecar, cache); err != nil {
 		return err
 	}
 
@@ -126,17 +127,17 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	if err := validateSandboxRuntimeProfile(workflowData.ServicePortExpressions, agentConfig); err != nil {
 		return err
 	}
-	if err := validateNVXRuntimeConfig(workflowData, agentConfig); err != nil {
+	if err := validateNVXRuntimeConfig(run, agentConfig); err != nil {
 		return err
 	}
 
 	// Validate cloud-hypervisor runtime compatibility
 	if agentConfig != nil && agentConfig.Runtime == AgentRuntimeCloudHypervisor {
-		if err := validateMicroVMRunner(workflowData, agentConfig.Runtime); err != nil {
+		if err := validateMicroVMRunner(run, agentConfig.Runtime); err != nil {
 			return err
 		}
 
-		firewallConfig := getFirewallConfig(workflowData)
+		firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 		var configuredVersion string
 		if firewallConfig != nil {
 			configuredVersion = firewallConfig.Version
@@ -157,7 +158,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 		// cloud-hypervisor rejects --difc-proxy-host: the CLI proxy sidecar (awmg-cli-proxy)
 		// is intentionally not attached to the isolated topology, so gh-proxy mode
 		// (and integrity-reactions, which implicitly enables it) has no route to the host.
-		if isCliProxyNeeded(workflowData) {
+		if isCliProxyNeeded(run) {
 			return NewValidationError(
 				"sandbox.agent.runtime",
 				string(AgentRuntimeCloudHypervisor),
@@ -188,7 +189,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 		// ports that would push the derived control port past the valid TCP range,
 		// rather than silently emitting an unusable MCP_GATEWAY_DELEGATION_CONTROL_LISTEN
 		// value at runtime.
-		if enclaveDynamicRepositoryPolicyEnabled(workflowData) &&
+		if workflowData.Enclaves.DynamicPolicyEnabled() &&
 			sandboxConfig.MCP.Port+enclaveDelegationControlPortOffset > constants.MaxNetworkPort {
 			return NewConfigurationError(
 				"sandbox.mcp.port",
@@ -228,8 +229,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 
 // Custom commands skip the AWF installer, so their version cannot establish
 // that the self-hosted runtime controls are present.
-func supportsSelfHostedMicroVM(input engineInput) bool {
-	data := engineSettings(input)
+func supportsSelfHostedMicroVM(data *EngineRun) bool {
 	if agent := getAgentConfig(data); agent == nil || agent.Command != "" {
 		return false
 	}
@@ -238,12 +238,7 @@ func supportsSelfHostedMicroVM(input engineInput) bool {
 		awfVersionAtLeast(config, constants.AWFSelfHostedMicroVMMinVersion)
 }
 
-func explicitlySelfHostedRunner(input engineInput) bool {
-	data := engineSettings(input)
-	if data == nil {
-		return false
-	}
-	runsOn := data.RunsOn()
+func explicitlySelfHostedRunner(runsOn any) bool {
 	if group, ok := runsOn.(map[string]any); ok {
 		// A group may contain GitHub-hosted larger runners. Only its labels
 		// can establish self-hosting before the workflow runs.
@@ -254,8 +249,7 @@ func explicitlySelfHostedRunner(input engineInput) bool {
 
 const microVMRunnerRequirements = "Use a dedicated Ubuntu 24.04 x86_64 host with KVM and TUN, writable cgroup v2 cpu/memory/pids controllers, non-interactive sudo, and local rootful Docker with Compose sharing the runner filesystem. Cloud Hypervisor requires Landlock; NVX requires seccomp kill_process."
 
-func validateMicroVMRunner(input engineInput, runtime AgentRuntime) error {
-	data := engineSettings(input)
+func validateMicroVMRunner(data *EngineRun, runtime AgentRuntime) error {
 	if isArcDindTopology(data) {
 		return NewValidationError("sandbox.agent.runtime", string(runtime), string(runtime)+" is incompatible with runner.topology: arc-dind",
 			"Run the agent job directly on the host without ARC DinD. "+microVMRunnerRequirements)
@@ -264,7 +258,7 @@ func validateMicroVMRunner(input engineInput, runtime AgentRuntime) error {
 		return NewValidationError("container", fmt.Sprint(data.Container()), string(runtime)+" cannot run inside a containerized workflow job",
 			"Remove container and run the agent job directly on the host. "+microVMRunnerRequirements)
 	}
-	if explicitlySelfHostedRunner(data) && !supportsSelfHostedMicroVM(data) {
+	if data != nil && explicitlySelfHostedRunner(data.RunsOn()) && !supportsSelfHostedMicroVM(data) {
 		return NewValidationError("sandbox.agent.runtime", string(runtime),
 			fmt.Sprintf("%s on self-hosted runners requires a concrete AWF release %s or newer", runtime, constants.AWFSelfHostedMicroVMMinVersion),
 			fmt.Sprintf("Use the built-in AWF installer: omit sandbox.agent.command and set sandbox.agent.version to %s or newer. %s", constants.AWFSelfHostedMicroVMMinVersion, microVMRunnerRequirements))

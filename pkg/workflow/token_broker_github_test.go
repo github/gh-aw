@@ -95,7 +95,7 @@ func TestTokenBrokerGitHubCompileConsumers(t *testing.T) {
 			assert.Contains(t, output, "github-token: ${{ steps.safe-outputs-app-token.outputs.token }}")
 			assert.NotContains(t, output, "steps.github-mcp-app-token.outputs.token ||")
 			assert.NotContains(t, output, "steps.safe-outputs-app-token.outputs.token ||")
-			exclusions := ComputeAWFExcludeEnvVarNames(data, nil)
+			exclusions := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil)
 			assert.Contains(t, exclusions, tokenBrokerURLEnv)
 			assert.Contains(t, exclusions, "ACTIONS_ID_TOKEN_REQUEST_URL")
 			assert.Contains(t, exclusions, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
@@ -358,7 +358,7 @@ func TestTokenBrokerImportedSafeOutputsEnablesSlice(t *testing.T) {
 	assert.True(t, data.TokenBroker.Enabled())
 	assert.True(t, data.SafeOutputs.TokenBroker)
 	assert.False(t, data.TokenBroker.HasCopilotCapability())
-	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), tokenBrokerURLEnv)
+	assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil), tokenBrokerURLEnv)
 
 	var warningOut strings.Builder
 	emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, data, &warningOut)

@@ -63,7 +63,7 @@ func validateSessionDurable(id string, input engineInput) error {
 		return err
 	}
 	if id == "copilot" {
-		agent := getAgentConfig(input)
+		agent := getAgentConfig(engineSettings(input))
 		if config.Env["COPILOT_HOME"] != "" || (agent != nil && agent.Env["COPILOT_HOME"] != "") {
 			return errors.New("copilot durable execution cannot override COPILOT_HOME because it collects the native session directory")
 		}

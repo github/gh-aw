@@ -172,7 +172,7 @@ func lspMCPMountForPath(data *WorkflowData, raw string) (string, error) {
 // that every path in the separate MCP checkout mount is writable in the guest.
 func lspMCPMutationsAllowed(input engineInput) bool {
 	data := engineSettings(input)
-	if !data.EffectiveTools().LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
+	if !data.EffectiveTools().LSP.MCPRefactor || isCloudHypervisorRuntime(getAgentConfig(data)) {
 		return false
 	}
 	if data.Sandbox().Config != nil && data.Sandbox().Config.Filesystem != nil {
@@ -210,7 +210,7 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	switch {
 	case data.Checkout.Disabled || (data.Checkout.SkipDefault && !workspace.HasCurrent):
 		return errors.New("tools.lsp.mcp requires a primary repository checkout")
-	case enclavesEnabled(data):
+	case data.Enclaves.Enabled():
 		return errors.New("tools.lsp.mcp is not supported with enclaves")
 	}
 	if gateway := data.Sandbox.MCP; gateway != nil {

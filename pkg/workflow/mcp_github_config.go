@@ -150,7 +150,7 @@ func staticEnclaveGitHubGuardPolicies(workflowData *WorkflowData) map[string]any
 // githubBackendIsStaticEnclaveDelegationOnly reports whether the GitHub MCP server is rendered
 // solely to serve a static enclave agent identity (primary-agent GitHub access disabled).
 func githubBackendIsStaticEnclaveDelegationOnly(workflowData *WorkflowData) bool {
-	return enclaveGitHubIssuesEnabled(workflowData) && !primaryGitHubMCPEnabled(workflowData)
+	return workflowData.Enclaves.GitHubIssuesEnabled() && !primaryGitHubMCPEnabled(workflowData)
 }
 
 // githubBackendIsEnclaveOnly reports whether the GitHub MCP server is rendered solely to

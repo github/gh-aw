@@ -34,9 +34,9 @@ func TestApplyDefaultMaxAICreditsEnvToMapHandlesNilMap(t *testing.T) {
 func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("sets default agent expression when max-ai-credits is unset", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
+		applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(&WorkflowData{
 			Engine: &EngineConfig{ID: "copilot"},
-		})
+		}))
 		assert.Equal(t, compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10)), env[awfMaxAICreditsVarName])
 	})
 
@@ -58,10 +58,10 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 
 	t.Run("does not set expression when max-ai-credits is configured", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
+		applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(&WorkflowData{
 			Engine:  &EngineConfig{ID: "copilot"},
 			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
-		})
+		}))
 		_, exists := env[awfMaxAICreditsVarName]
 		assert.False(t, exists)
 	})
@@ -278,7 +278,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ComputeAWFExcludeEnvVarNames(tt.workflowData, tt.coreSecretVarNames)
+			got := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(tt.workflowData), tt.coreSecretVarNames)
 			for _, name := range tt.want {
 				assert.Contains(t, got, name, "expected %q in exclude list", name)
 			}
@@ -359,7 +359,7 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 					}
 				}
 
-				assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowData, nil), envName)
+				assert.Contains(t, ComputeAWFExcludeEnvVarNames(workflowEngineSettings(workflowData), nil), envName)
 			})
 		}
 	}

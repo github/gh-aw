@@ -124,7 +124,7 @@ func (c *compilation) generateLogParsing(yaml *strings.Builder, data *WorkflowDa
 
 	// Get the log file path for parsing (may be different from stdout/stderr log)
 	logFileForParsing := engine.GetLogFileForParsing()
-	if isArcDindTopology(data) && workflowFirewallEnabled(data) && engine.GetID() == string(constants.PiEngine) {
+	if data.Runner.IsArcDind() && workflowFirewallEnabled(data) && engine.GetID() == string(constants.PiEngine) {
 		logFileForParsing = strings.ReplaceAll(logFileForParsing, constants.TmpGhAwDir, constants.GhAwRootDir)
 	}
 	yaml.WriteString("      - name: Parse agent logs for step summary\n")
@@ -265,10 +265,10 @@ func (c *compilation) generateTokenUsageSummary(yaml *strings.Builder, data *Wor
 	yaml.WriteString("        if: always()\n")
 	fmt.Fprintf(yaml, "        id: %s\n", constants.ParseTokenUsageStepID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        continue-on-error: true\n")
-	if isArcDindTopology(data) || isModelRoutingEnabled(data) {
+	if data.Runner.IsArcDind() || isModelRoutingEnabled(data) {
 		yaml.WriteString("        env:\n")
 	}
-	if isArcDindTopology(data) {
+	if data.Runner.IsArcDind() {
 		yaml.WriteString("          GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw\n")
 	}
 	if isModelRoutingEnabled(data) {
@@ -394,7 +394,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		pins.installedVersion = cfg.Version
 	}
 	callback := in.callbackWorkflow(engine, data)
-	if guard := generateMicroVMRunnerGuard(data); guard != nil {
+	if guard := generateMicroVMRunnerGuard(workflowEngineSettings(data)); guard != nil {
 		result.insert(yaml, "microvm-guard", guard)
 	}
 	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
@@ -506,8 +506,8 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 
 	var nvx agentStepSlots
-	if isNVXRuntime(data) {
-		nvx = buildNVXAgentSteps(getAgentConfig(data).NVX, getAWFVersionForSetup(data), c.settings.effectiveUseSamples(data))
+	if isNVXRuntime(data.Sandbox.Agent) {
+		nvx = buildNVXAgentSteps(data.Sandbox.Agent.NVX, getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)), c.settings.effectiveUseSamples(data))
 		result.insert(yaml, "nvx-setup", nvx.beforeMCPSetup)
 	}
 
@@ -594,9 +594,9 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar
 	// connects to via host.docker.internal:18443.
-	cliProxy := isCliProxyNeeded(data)
+	cliProxy := isCliProxyNeeded(workflowEngineSettings(data))
 	if cliProxy {
-		result.insert(yaml, "start-cli-proxy", startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data)))
+		result.insert(yaml, "start-cli-proxy", startProxyStep(c.pinServices(), c.pinServices().settings(data), "CLI", isGitHubAppTokenForCLIProxy(data)))
 	}
 
 	rateLimits := c.buildAgentRateLimitSteps(data)
@@ -606,7 +606,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 		return nil, "", err
 	}
 
-	if enclaveDiagnosticsEnabled(data) {
+	if enclaveDiagnosticsEnabled(data.Sandbox.Agent) {
 		result.insert(yaml, "prepare-diagnostics", generateEnclaveDiagnosticsPrepare())
 	}
 
@@ -680,7 +680,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// Stop MCP gateway after agent execution and before secret redaction
 	// This ensures the gateway process is properly cleaned up
 	// The MCP gateway is always enabled, even when agent sandbox is disabled
-	result.insert(yaml, "stop-gateway", stopGatewayStep(enclavesEnabled(data)))
+	result.insert(yaml, "stop-gateway", stopGatewayStep(data.Enclaves.Enabled()))
 	if data.EffectiveTools().LSP.MCPEnabled() {
 		result.insert(yaml, "lsp-cleanup", removeLSPSnapshotStep())
 	}
@@ -730,7 +730,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// The agent writes its GITHUB_STEP_SUMMARY content to AgentStepSummaryPath (a file inside
 	// /tmp/gh-aw/ that is reachable in both AWF sandbox and non-sandbox modes).
 	// Publication requires successful redaction and a symlink-safe regular-file read.
-	result.insert(yaml, "append-summary", appendAgentSummary(secretMaskingSuccessCondition(data), isArcDindTopology(data)))
+	result.insert(yaml, "append-summary", appendAgentSummary(secretMaskingSuccessCondition(data), data.Runner.IsArcDind()))
 
 	// Add output collection step only if safe-outputs feature is used (GH_AW_SAFE_OUTPUTS functionality)
 	if data.SafeOutputs != nil {

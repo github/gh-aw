@@ -1373,7 +1373,7 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 func TestStandaloneCLIProxyStep(t *testing.T) {
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
 	wantImage := resolveProxyContainerImage(resolvedMCPGatewaySandbox(data).MCP, data)
-	gotStep := renderedSharedStep(startProxyStep(newJobBuilderCompiler().pinServices(), data, "CLI", false))
+	gotStep := renderedSharedStep(startProxyStep(newJobBuilderCompiler().pinServices(), workflowEngineSettings(data), "CLI", false))
 	if data.Sandbox.MCP != nil {
 		t.Fatal("rendering the CLI proxy step mutated the workflow's MCP configuration")
 	}
@@ -1417,7 +1417,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 		{name: "evals", data: evalsData},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if isAWFNetworkIsolationEnabled(tt.data) {
+			if isAWFNetworkIsolationEnabled(workflowEngineSettings(tt.data)) {
 				t.Fatal("detection and evals runs must not attach sidecars to the isolated topology")
 			}
 

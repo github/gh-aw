@@ -854,13 +854,13 @@ func rejectRawAWFDomainOverrides(data *WorkflowData) error {
 		source string
 		values []string
 	}{}
-	if agent := getAgentConfig(data); agent != nil {
+	if agent := data.Sandbox.Agent; agent != nil {
 		args = append(args, struct {
 			source string
 			values []string
 		}{source: "sandbox.agent.args", values: agent.Args})
 	}
-	if firewall := getFirewallConfig(data); firewall != nil {
+	if firewall := effectiveFirewallConfig(data.Sandbox, data.Network); firewall != nil {
 		args = append(args, struct {
 			source string
 			values []string

@@ -78,7 +78,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *actioncache.Acti
 				config.Routing.AllowedModels = allowed
 			}
 		}
-		policyAllowed, policyBlocked := resolveModelPolicyForAWFConfig(data)
+		policyAllowed, policyBlocked := resolveModelPolicyForAWFConfig(data.ModelPolicy)
 		if candidates, err := modelRoutingAWFCandidatesWithCache(data, data.Engine.ID, policyAllowed, policyBlocked, cache); err == nil &&
 			!slices.ContainsFunc(candidates, conditions.ContainsExpression) {
 			config.Routing.CandidateModels = candidates
@@ -86,7 +86,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *actioncache.Acti
 	}
 	budget := ""
 	if workflowFirewallEnabled(data) {
-		allowed, blocked := resolveModelPolicyForAWFConfig(data)
+		allowed, blocked := resolveModelPolicyForAWFConfig(data.ModelPolicy)
 		// Expression rules resolve at runtime; omit the policy rather than record a partial one.
 		if !slices.ContainsFunc(allowed, conditions.ContainsExpression) && !slices.ContainsFunc(blocked, conditions.ContainsExpression) {
 			config.Models = &awInfoModelPolicy{Allowed: append([]string{}, allowed...), Blocked: append([]string{}, blocked...)}
@@ -98,7 +98,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *actioncache.Acti
 			config.MaxAICreditsSource = "frontmatter"
 		case creditLimit.Numeric == 0:
 			env := map[string]string{}
-			applyDefaultMaxAICreditsEnvToMap(env, data)
+			applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(data))
 			budget = env[awfMaxAICreditsVarName]
 			config.MaxAICreditsSource = "default"
 			if expr := data.Budgets.EffectiveCreditExpression(); expr != "" && expr == budget {

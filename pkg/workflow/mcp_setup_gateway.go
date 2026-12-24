@@ -496,7 +496,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	}
 	if usesWebFetchMCPForEngine(engine, run) {
 		yaml.WriteString("          export GH_AW_WEB_FETCH_MCP=1\n")
-		if isNVXRuntime(run) {
+		if isNVXRuntime(getAgentConfig(run)) {
 			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=1\n")
 		} else {
 			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=0\n")

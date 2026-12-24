@@ -81,7 +81,7 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 		return nil
 	}
 	const providerEnv = "GH_AW_LLM_PROVIDER"
-	agent := getAgentConfig(data)
+	agent := data.Sandbox.Agent
 	effectiveEnv := func(key string) (string, bool) {
 		if agent != nil {
 			if value, ok := agent.Env[key]; ok {
@@ -103,7 +103,7 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 	target, _ := effectiveEnv("COPILOT_API_TARGET")
 	providerURL, _ := effectiveEnv(constants.CopilotProviderBaseURL)
 	basePath, _ := effectiveEnv("COPILOT_API_BASE_PATH")
-	hasTargetArg := slices.ContainsFunc(customAWFArgs(data), func(arg string) bool {
+	hasTargetArg := slices.ContainsFunc(customAWFArgs(data.Sandbox, data.Network), func(arg string) bool {
 		flag, _, _ := strings.Cut(arg, "=")
 		return flag == "--copilot-api-target"
 	})

@@ -52,7 +52,7 @@ func TestEnclaveCloudHypervisorAWFConfig(t *testing.T) {
 	assert.NotContains(t, generateFirewallLogParsingStep(data.Sandbox.Agent, false, data.Enclaves.HasCloudHypervisor()).Run, "--rootless")
 	assert.NotContains(t, args, "--legacy-security")
 	assert.NotContains(t, args, "--enable-host-access")
-	excluded := ComputeAWFExcludeEnvVarNames(data, nil)
+	excluded := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil)
 	for _, name := range []string{
 		"AWF_CLOUD_HYPERVISOR_ENCLAVE_SCRIPT_ROOTFS",
 		"AWF_CLOUD_HYPERVISOR_ENCLAVE_AGENT_ROOTFS",

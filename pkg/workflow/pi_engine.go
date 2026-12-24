@@ -255,7 +255,7 @@ func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinS
 
 		// MicroVM runtimes cannot rely on the globally installed
 		// CLI in the hosted tool cache, so stage a second copy under RUNNER_TEMP.
-		if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+		if isCloudHypervisorRuntime(getAgentConfig(workflowData)) || isNVXRuntime(getAgentConfig(workflowData)) {
 			npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 				piNpmPackageName,
 				version,

@@ -772,7 +772,7 @@ func TestDynamicEnclaveGatewayContract(t *testing.T) {
 	assert.Contains(t, generated, `printf '%s=%s\n' AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT "$AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT"`)
 	assert.NotContains(t, generated, `AWF_ENCLAVE_GITHUB_MCP_AGENT_ID=$(openssl rand`)
 
-	excluded := ComputeAWFExcludeEnvVarNames(data, nil)
+	excluded := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil)
 	assert.Contains(t, excluded, enclaveGitHubDelegationEnv)
 	assert.Contains(t, excluded, enclaveMCPCapabilityEnv)
 	assert.Contains(t, excluded, enclaveGitHubDelegationControlEndpointEnv)
@@ -823,7 +823,7 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	require.Greater(t, deferred, -1)
 	require.Greater(t, gatewayRunner, deferred)
 
-	excluded := ComputeAWFExcludeEnvVarNames(data, nil)
+	excluded := ComputeAWFExcludeEnvVarNames(workflowEngineSettings(data), nil)
 	assert.Contains(t, excluded, enclaveMCPCapabilityEnv)
 	assert.Contains(t, excluded, enclaveMCPGatewayIdentityEnv)
 }

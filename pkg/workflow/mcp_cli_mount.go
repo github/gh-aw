@@ -271,7 +271,7 @@ func generateMCPCLIMountStep(yaml *strings.Builder, data engineInput, pin func(s
 	yaml.WriteString("        env:\n")
 	mountServersJSON, _ := json.Marshal(servers) //nolint:jsonmarshalignoredeerror // Marshaling a string slice cannot fail.
 	fmt.Fprintf(yaml, "          GH_AW_MCP_CLI_MOUNT_SERVERS: %s\n", quoteYAMLEnvValue(string(mountServersJSON)))
-	if !enclavesEnabled(data) {
+	if !enclavesEnabled(engineSettings(data)) {
 		yaml.WriteString("          MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}\n")
 	}
 	yaml.WriteString("          MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}\n")
@@ -363,7 +363,7 @@ func sanitizePromptRepoIdentifier(repo string) string {
 }
 
 func staticEnclaveInformationBudgetPromptLines(data engineInput) []string {
-	if !enclavesEnabled(data) {
+	if !enclavesEnabled(engineSettings(data)) {
 		return nil
 	}
 	var repoLines []string

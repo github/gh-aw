@@ -158,7 +158,7 @@ func codexProxyWebsocketBaseURL(apiBase string) string {
 }
 
 func cloneAgentAPITargets(data *WorkflowData) map[string]*AgentAPIProxyTargetConfig {
-	agent := getAgentConfig(data)
+	agent := data.Sandbox.Agent
 	if agent == nil || agent.Targets == nil {
 		return nil
 	}
@@ -257,7 +257,7 @@ fs.writeFileSync(file, JSON.stringify(config));`
 }
 
 func getAWFChecksumsSHA256(data *WorkflowData) string {
-	if agent := getAgentConfig(data); agent != nil {
+	if agent := data.Sandbox.Agent; agent != nil {
 		return agent.ChecksumsSHA256
 	}
 	return ""
@@ -275,7 +275,7 @@ func resolveThreatDetectionCACert(data *WorkflowData, engineID string) string {
 	if !sameThreatDetectionEngine(data, engineID) {
 		return ""
 	}
-	return extractAPIProxyCACert(data)
+	return extractAPIProxyCACert(data.Sandbox.Agent)
 }
 
 // buildThreatDetectionContainerImagesWithPins translates AWF container pin redirects into
@@ -437,7 +437,7 @@ func (c *compilation) buildExternalDetectorPathSetup(data *EngineRun, engineID s
 // by the external detector execution path, which invokes `awf` directly.
 func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData) installation {
 	version := string(constants.DefaultFirewallVersion)
-	if firewallConfig := getFirewallConfig(data); firewallConfig != nil && firewallConfig.Version != "" {
+	if firewallConfig := effectiveFirewallConfig(data.Sandbox, data.Network); firewallConfig != nil && firewallConfig.Version != "" {
 		version = firewallConfig.Version
 	}
 
@@ -841,7 +841,7 @@ func codexOIDCReflectionGuard(provider string) string {
 // when a Docker filesystem.allowWrite policy narrows the workspace and host aliases.
 func useCodexDetectorAWFSandbox(data *WorkflowData, engineID string) bool {
 	_, ok := builtinEngine(engineID).(*CodexEngine)
-	return ok && awfVersionAtLeast(getFirewallConfig(data), "v0.29.22")
+	return ok && awfVersionAtLeast(effectiveFirewallConfig(data.Sandbox, data.Network), "v0.29.22")
 }
 
 const detectorCandidateDir = constants.GhAwRootDirShell + "/threat-detection-candidate"

@@ -23,10 +23,10 @@ func cloudHypervisorEnclaveWorkflowData(script, agent bool) *WorkflowData {
 
 func TestHasCloudHypervisorEnclaves(t *testing.T) {
 	assert.False(t, hasCloudHypervisorEnclaves(nil))
-	assert.False(t, hasCloudHypervisorEnclaves(&WorkflowData{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{nil}}}))
-	assert.False(t, hasCloudHypervisorEnclaves(enclaveWorkflowData(true, true, 30, 120)))
-	assert.True(t, hasCloudHypervisorEnclaves(cloudHypervisorEnclaveWorkflowData(true, false)))
-	assert.True(t, hasCloudHypervisorEnclaves(cloudHypervisorEnclaveWorkflowData(false, true)))
+	assert.False(t, hasCloudHypervisorEnclaves(workflowEngineSettings(&WorkflowData{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{nil}}})))
+	assert.False(t, hasCloudHypervisorEnclaves(workflowEngineSettings(enclaveWorkflowData(true, true, 30, 120))))
+	assert.True(t, hasCloudHypervisorEnclaves(workflowEngineSettings(cloudHypervisorEnclaveWorkflowData(true, false))))
+	assert.True(t, hasCloudHypervisorEnclaves(workflowEngineSettings(cloudHypervisorEnclaveWorkflowData(false, true))))
 }
 
 func TestValidateCloudHypervisorEnclaveVersion(t *testing.T) {

@@ -1260,7 +1260,7 @@ func TestGetDIFCProxyPolicyJSONWithReactions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := getDIFCProxyPolicyJSON(tt.githubTool, tt.data, tt.gatewayConfig)
+			got := getDIFCProxyPolicyJSON(tt.githubTool, workflowEngineSettings(tt.data), tt.gatewayConfig)
 			require.NotEmpty(t, got, "policy JSON should not be empty")
 
 			for _, s := range tt.expectedContains {

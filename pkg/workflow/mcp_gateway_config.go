@@ -61,7 +61,7 @@ const safeOutputsMount = "${RUNNER_TEMP}/gh-aw/safeoutputs:${RUNNER_TEMP}/gh-aw/
 
 func defaultMCPGatewayVersionForWorkflow(workflowData engineInput) string {
 	defaultVersion := string(constants.DefaultMCPGatewayVersion)
-	if enclaveDynamicRepositoryPolicyEnabled(workflowData) &&
+	if enclaveDynamicRepositoryPolicyEnabled(engineSettings(workflowData)) &&
 		!versionAtLeast(defaultVersion, defaultVersion, string(constants.MCPGDynamicRepositoryDelegationMinVersion)) {
 		return string(constants.MCPGDynamicRepositoryDelegationMinVersion)
 	}
@@ -86,7 +86,7 @@ func primaryGitHubMCPEnabled(workflowData *WorkflowData) bool {
 }
 
 func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
-	return enclaveDynamicRepositoryPolicyEnabled(workflowData) && !primaryGitHubMCPEnabled(workflowData)
+	return workflowData.Enclaves.DynamicPolicyEnabled() && !primaryGitHubMCPEnabled(workflowData)
 }
 
 // resolvedMCPGatewaySandbox returns workflowData's sandbox configuration with
@@ -268,7 +268,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 		config.AgentPolicies = map[string]MCPGatewayAgentPolicy{
 			"${MCP_GATEWAY_AGENT_ID}": {Servers: primaryServers},
 		}
-		if enclaveGitHubIssuesEnabled(workflowData) {
+		if workflowData.Enclaves.GitHubIssuesEnabled() {
 			config.AgentIDs = append(config.AgentIDs, "${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}")
 			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
 		}

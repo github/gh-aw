@@ -228,7 +228,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData engineInput) (*san
 		return nil, NewValidationError("background", fmt.Sprint(background), "sandboxed run steps cannot run in the background",
 			"AWF runs one sandbox at a time, so sandboxed run steps must run sequentially. Remove 'background' from the step with 'network'/'sandbox'.")
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := getFirewallConfig(engineSettings(workflowData))
 	if !awfSupportsHome(firewallConfig) {
 		effectiveVersion := string(constants.DefaultFirewallVersion)
 		if firewallConfig != nil && firewallConfig.Version != "" {
@@ -238,7 +238,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData engineInput) (*san
 			fmt.Sprintf("sandboxed run steps require AWF %s or newer (for --home)", constants.AWFHomeMinVersion),
 			fmt.Sprintf("The effective AWF version is %s. Set sandbox.agent.version or network.firewall.version to %s or newer, or remove 'network'/'sandbox' from the run step.", effectiveVersion, constants.AWFHomeMinVersion))
 	}
-	if isArcDindTopology(workflowData) {
+	if isArcDindTopology(engineSettings(workflowData)) {
 		return nil, NewValidationError("runner.topology", string(runner.TopologyArcDind), "sandboxed run steps are not supported on ARC/DinD runners",
 			"AWF --home, which isolates sandboxed run steps from the runner home directory, requires a Compose agent without ARC/DinD. Remove 'network'/'sandbox' from the run step or use a non-ARC runner.")
 	}
@@ -711,10 +711,10 @@ func (s *sandboxedStepExpansion) firstSandboxedSection() string {
 // sandboxedRunAWFInstallStep returns the private AWF install step used only by
 // sandboxed run steps in agent and custom jobs.
 func sandboxedRunAWFInstallStep(workflowData engineInput) actions.RunStep {
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := getFirewallConfig(engineSettings(workflowData))
 	version := ""
 	if firewallConfig != nil {
 		version = firewallConfig.Version
 	}
-	return generateSandboxedRunAWFInstallationStep(version, getAgentConfig(workflowData))
+	return generateSandboxedRunAWFInstallationStep(version, getAgentConfig(engineSettings(workflowData)))
 }

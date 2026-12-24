@@ -259,7 +259,7 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 				testRun(tc.name, &WorkflowData{Triggers: TriggerSummary{RunGating: rungating.Resolved{Admission: true}.DryRun()}}),
 			} {
 				env := map[string]string{}
-				applyDefaultMaxAICreditsEnvToMap(env, disabled)
+				applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(disabled))
 				assert.NotContains(t, env, "GH_AW_ADMISSION_RESULT")
 				assert.NotContains(t, env, "GH_AW_ADMISSION_MAX_AI_CREDITS")
 			}

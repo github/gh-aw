@@ -46,7 +46,7 @@ func githubLockdownDetectionStepEnabled(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	if enclaveDynamicRepositoryPolicyEnabled(data) {
+	if data.Enclaves.DynamicPolicyEnabled() {
 		return true
 	}
 	// A static enclave-only GitHub backend still needs the target repository's visibility
@@ -209,7 +209,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 	}
 
 	app := data.Tools.GitHub.GitHubApp
-	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(data) && app.ShouldIgnoreMissingKey() {
+	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(workflowEngineSettings(data)) && app.ShouldIgnoreMissingKey() {
 		appCopy := *app
 		appCopy.IgnoreIfMissing = false
 		app = &appCopy

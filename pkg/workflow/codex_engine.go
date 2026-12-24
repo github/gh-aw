@@ -200,7 +200,7 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		true,
 		pins,
 	)
-	if isCloudHypervisorRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) {
 		npmSteps = append(npmSteps, generateCodexMicroVMCLIInstallStep(workflowData))
 	}
 
