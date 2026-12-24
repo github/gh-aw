@@ -583,7 +583,6 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 
 // TestExtractPreActivationCustomFields_NoCustomJob tests extraction when no custom job exists
 func TestExtractPreActivationCustomFields_NoCustomJob(t *testing.T) {
-	compiler := NewCompiler()
 
 	jobs := map[string]any{
 		"other-job": map[string]any{
@@ -591,7 +590,7 @@ func TestExtractPreActivationCustomFields_NoCustomJob(t *testing.T) {
 		},
 	}
 
-	steps, outputs, err := compiler.standaloneSteps().extractPreActivationCustomFields(jobs)
+	steps, outputs, err := extractPreActivationCustomFields(jobs)
 	require.NoError(t, err)
 	assert.Empty(t, steps, "Should have no custom steps")
 	assert.Empty(t, outputs, "Should have no custom outputs")
@@ -599,7 +598,6 @@ func TestExtractPreActivationCustomFields_NoCustomJob(t *testing.T) {
 
 // TestExtractPreActivationCustomFields_WithCustomFields tests extraction with custom fields
 func TestExtractPreActivationCustomFields_WithCustomFields(t *testing.T) {
-	compiler := NewCompiler()
 
 	jobs := map[string]any{
 		"pre-activation": map[string]any{
@@ -615,13 +613,13 @@ func TestExtractPreActivationCustomFields_WithCustomFields(t *testing.T) {
 		},
 	}
 
-	steps, outputs, err := compiler.standaloneSteps().extractPreActivationCustomFields(jobs)
+	steps, outputs, err := extractPreActivationCustomFields(jobs)
 	require.NoError(t, err)
 	assert.NotEmpty(t, steps, "Should have custom steps")
 	assert.NotEmpty(t, outputs, "Should have custom outputs")
 
 	// Check step content
-	stepsStr := strings.Join(steps, "\n")
+	stepsStr := strings.Join(testRenderedList(steps), "\n")
 	assert.Contains(t, stepsStr, "Custom step")
 
 	// Check output content
@@ -632,7 +630,6 @@ func TestExtractPreActivationCustomFields_WithCustomFields(t *testing.T) {
 
 // TestExtractPreActivationCustomFields_InvalidSteps tests error handling for invalid steps
 func TestExtractPreActivationCustomFields_InvalidSteps(t *testing.T) {
-	compiler := NewCompiler()
 
 	jobs := map[string]any{
 		"pre-activation": map[string]any{
@@ -640,7 +637,7 @@ func TestExtractPreActivationCustomFields_InvalidSteps(t *testing.T) {
 		},
 	}
 
-	steps, outputs, err := compiler.standaloneSteps().extractPreActivationCustomFields(jobs)
+	steps, outputs, err := extractPreActivationCustomFields(jobs)
 	require.Error(t, err, "Should return error for invalid steps format")
 	require.ErrorContains(t, err, "must be an array", "Error should mention array requirement")
 	assert.Empty(t, steps, "Should have no steps with invalid format")

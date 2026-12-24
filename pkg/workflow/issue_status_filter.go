@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -61,19 +63,9 @@ func extractIssueStatusFilter(frontmatter map[string]any) (*IssueStatusFilterCon
 	return &config, nil
 }
 
-func (c *compilation) appendIssueStatusFilterStep(data *WorkflowData, steps []string) []string {
-	if data.Triggers.IssueStatusFilter == nil {
-		return steps
-	}
-	configJSON, _ := json.Marshal(data.Triggers.IssueStatusFilter) //nolint:jsonmarshalignoredeerror // Only integer and string slices.
-	steps = append(steps,
-		"      - name: Check issue status filters\n",
-		"        id: check_issue_status\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_ISSUE_STATUS_FILTER: %q\n", string(configJSON)),
-		"        with:\n",
-		"          script: |\n",
-	)
-	return append(steps, generateGitHubScriptWithRequire("check_issue_status.cjs"))
+func issueStatusFilterStep(pin string, filter *IssueStatusFilterConfig) actions.ActionStep {
+	configJSON, _ := json.Marshal(filter) //nolint:jsonmarshalignoredeerror // Only integer and string slices.
+	step := activationScript(pin, "Check issue status filters", "check_issue_status", "check_issue_status.cjs", "")
+	step.SetEnv("GH_AW_ISSUE_STATUS_FILTER", actions.Literal(configJSON))
+	return step
 }

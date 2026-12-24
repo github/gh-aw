@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -120,6 +122,12 @@ func renderGeneratedStep(step actions.Step, fields map[string]any) (string, erro
 		}
 	}
 	return text, nil
+}
+
+func authoredStep(fields map[string]any) jobsteps.List {
+	return jobsteps.AuthoredWithRenderer(actions.AuthoredStep(fields), func(_ actions.Step, fields map[string]any) (string, error) {
+		return ConvertStepToYAML(fields)
+	})
 }
 
 // ConvertStepToYAML converts a step map to YAML string with proper indentation.

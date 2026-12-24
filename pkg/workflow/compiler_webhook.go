@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func (c *resolver) processWebhookTriggers(frontmatter map[string]any, id string, connectors map[string]*WorkflowConnector, roles []string) (map[string]any, []WebhookSubscription, error) {
@@ -74,45 +77,37 @@ func withoutConnectorGatewaySelections(on map[string]any, connectors map[string]
 	return on, nil
 }
 
-func (c *compilation) buildWebhookValidationStep(data *WorkflowData) ([]string, error) {
-	if len(data.Connectors.WebhookSubscriptions) == 0 {
+func buildWebhookValidationStep(pin, trigger string, subscriptionsConfig []WebhookSubscription) ([]actions.Step, error) {
+	if len(subscriptionsConfig) == 0 {
 		return nil, nil
 	}
-	subscriptions, err := json.Marshal(data.Connectors.WebhookSubscriptions)
+	subscriptions, err := json.Marshal(subscriptionsConfig)
 	if err != nil {
 		return nil, fmt.Errorf("marshal webhook subscriptions: %w", err)
 	}
 	if len(subscriptions) > 65536 {
 		return nil, errors.New("compiled webhook subscriptions exceed 65536 bytes; reduce selected triggers or resource grants")
 	}
-	return []string{
-		"      - name: Validate webhook relay\n",
-		"        id: validate-webhook\n",
-		"        if: " + webhookTriggerExpression(data) + "\n",
-		"        uses: " + c.getCachedActionPin("actions/github-script") + "\n",
-		"        env:\n",
-		formatYAMLEnv("          ", "GH_AW_WEBHOOK_SUBSCRIPTIONS", string(subscriptions)),
-		"          GH_AW_WEBHOOK_EVENT_NAME: ${{ github.event_name }}\n",
-		"        with:\n",
-		"          script: |\n",
-		generateGitHubScriptWithRequire("validate_webhook.cjs"),
-	}, nil
+	step := activationScript(pin, "Validate webhook relay", "validate-webhook", "validate_webhook.cjs", "")
+	step.If = actions.Context(conditions.StripExpressionWrapper(trigger))
+	step.SetEnv("GH_AW_WEBHOOK_SUBSCRIPTIONS", actions.Literal(subscriptions))
+	step.SetEnv("GH_AW_WEBHOOK_EVENT_NAME", actions.Context("github.event_name"))
+	return []actions.Step{step}, nil
 }
 
 func webhookTriggerExpression(data *WorkflowData) string {
 	return "${{ github.event_name == 'repository_dispatch' && github.event.action == '" + WebhookDispatchEventType(data.WorkflowID) + "' }}"
 }
 
-func buildWebhookEventStagingStep(data *WorkflowData) string {
-	if len(data.Connectors.WebhookSubscriptions) == 0 {
-		return ""
-	}
-	return "      - name: Stage inline webhook event\n" +
-		"        if: " + webhookTriggerExpression(data) + "\n" +
-		"        run: |\n" +
-		"          cp -- \"$GITHUB_EVENT_PATH\" /tmp/gh-aw/github-event.json\n" +
-		"          cp -- \"$GITHUB_EVENT_PATH\" \"${RUNNER_TEMP}/gh-aw/github-event.json\"\n" +
-		"          chmod 600 /tmp/gh-aw/github-event.json \"${RUNNER_TEMP}/gh-aw/github-event.json\"\n"
+func buildWebhookEventStagingStep(trigger string) actions.RunStep {
+	var step actions.RunStep
+	step.Name = "Stage inline webhook event"
+	step.If = actions.Context(conditions.StripExpressionWrapper(trigger))
+	step.Run = `cp -- "$GITHUB_EVENT_PATH" /tmp/gh-aw/github-event.json
+cp -- "$GITHUB_EVENT_PATH" "${RUNNER_TEMP}/gh-aw/github-event.json"
+chmod 600 /tmp/gh-aw/github-event.json "${RUNNER_TEMP}/gh-aw/github-event.json"
+`
+	return step
 }
 
 func webhookPromptSection(triggerExpression string) PromptSection {
