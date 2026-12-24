@@ -121,8 +121,9 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 	configureBundledDetector(data, &opts)
 	c.resolveDetectorVersion(data, opts.EngineConfig)
 	setup := agentrun.DetectionSettings(data, opts)
-	// Gemini's detector-only execution allowlist includes both installation bindings.
-	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(workflowEngineSettings(data))) == 0 {
+	// Preserve the main engine's authored allowlist when present. Only a
+	// detector-only environment needs both generated installation bindings.
+	if id == "gemini" && hasDetectorEnv && (data.Engine == nil || len(data.Engine.Env) == 0) {
 		opts.EngineConfig = new(*opts.EngineConfig)
 		opts.EngineConfig.Env = maps.Clone(opts.EngineConfig.Env)
 		opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(setup)
