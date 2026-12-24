@@ -215,18 +215,18 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	})
 }
 
-func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
+func TestSafeOutputsActionResolutionError(t *testing.T) {
 	data := &WorkflowData{
-
 		SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
 			"source": {Uses: "actions/source@v1"},
 		}},
 	}
 	compiler := newJobBuilderCompiler()
 	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	handler, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("workflow.md"), data, "")
+	actions, err := compiler.resolveAllActions(data, "workflow.md")
 	require.ErrorContains(t, err, "invalid action pin mapping")
-	require.Nil(t, handler)
+	require.Nil(t, actions)
+	require.Empty(t, data.SafeOutputs.Actions["source"].ResolvedRef)
 }
 
 func TestSafeOutputsRequireAgentSuccess(t *testing.T) {
@@ -2770,7 +2770,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 				data.Tools.WorkQueue = wq
 			}
 			if test.dryRun {
-				applyDryRunWorkQueue(data)
+				data.Tools.WorkQueue = data.Tools.WorkQueue.DryRun()
 			}
 			before := []string{
 				"      - name: Process Safe Outputs\n",

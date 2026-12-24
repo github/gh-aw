@@ -1067,6 +1067,17 @@ func (e *versionRecordingEngine) GetExecutionSteps(run *EngineRun, logFile strin
 	return e.configRenderingEngine.GetExecutionSteps(run, logFile)
 }
 
+func TestBuiltinEngineUsesBoundWorkflow(t *testing.T) {
+	data := &WorkflowData{Engine: &EngineConfig{ID: "gemini"}}
+	binding := engineBinding{installedVersion: "2.0.0"}
+	for _, id := range []string{"gemini", "copilot", "claude", "codex", "pi", "agy"} {
+		engine, err := NewEngineRegistry().GetEngine(id)
+		require.NoError(t, err)
+		require.Same(t, data, binding.callbackWorkflow(engine, data), id)
+	}
+	require.Empty(t, data.Engine.Version)
+}
+
 func TestPreparedAgentVersionInputs(t *testing.T) {
 	for _, tc := range []struct {
 		name, declared, fallback, want string
@@ -1110,7 +1121,7 @@ func TestPreparedAgentVersion(t *testing.T) {
 			data := &WorkflowData{Engine: cfg, Permissions: permissions.NewContentsRead()}
 			job, installed, err := newJobBuilderCompiler().buildMainJob(data, activationResult{})
 			require.NoError(t, err)
-			require.Equal(t, tc.want, installed.Engine.Version)
+			require.Equal(t, tc.want, installed)
 			require.Same(t, cfg, data.Engine)
 			require.Equal(t, tc.declared, cfg.Version)
 
@@ -1178,6 +1189,12 @@ Review the repository.
 		return string(lock)
 	}
 	c := newCompiler()
+	t.Run("same detector", func(t *testing.T) {
+		compileDurableVersionLock(t, "claude")
+	})
+	t.Run("Gemini durable", func(t *testing.T) {
+		compileDurableVersionLock(t, "gemini")
+	})
 	writeWorkflowFile(t, ".", path, source+strings.Repeat("x", MaxExpressionSize+1))
 	err := c.CompileWorkflow(path)
 	require.ErrorContains(t, err, "expression size validation failed")
@@ -1202,6 +1219,54 @@ Review the repository.
 			require.Equal(t, "1.0.87", metadata.EngineVersions["copilot"])
 			require.Contains(t, extractJobSection(got, "safe_outputs"), "GH_AW_INFO_VERSION: "+strconv.Quote(tc.version))
 		})
+	}
+
+}
+
+func compileDurableVersionLock(t *testing.T, id string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	registry := NewEngineRegistry()
+	var outside *versionRecordingEngine
+	if id == "claude" {
+		// Register an outside implementation under a detector-capable runtime ID.
+		outside = &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: "2.0.0"}
+		outside.id = id
+		require.NoError(t, registry.Register(outside))
+	}
+	catalog := NewEngineCatalog(registry)
+	const path = "task.md"
+	c := newHostContractCompiler(t, "file", path, WithEngineCatalog(catalog))
+	writeWorkflowFile(t, ".", path, `---
+on: workflow_dispatch
+strict: false
+inlined-imports: true
+engine:
+  id: `+id+`
+  cooldown: 0
+  durable: {}
+safe-outputs:
+  create-issue:
+    max: 1
+  report-failed-jobs: true
+  threat-detection:
+    engine:
+      id: `+id+`
+      cooldown: 0
+---
+Review the repository.
+`)
+	require.NoError(t, c.CompileWorkflow(path))
+	lock, err := os.ReadFile("task.lock.yml")
+	require.NoError(t, err)
+	for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion"} {
+		require.NotEmpty(t, extractJobSection(string(lock), job), job)
+	}
+	if outside != nil {
+		require.Contains(t, outside.seen, "durable:2.0.0")
+		require.Contains(t, outside.seen, "install:2.0.0")
+		require.Contains(t, outside.seen, "execute:2.0.0")
+		require.Contains(t, extractJobSection(string(lock), "agent"), `GH_AW_ENGINE_VERSION: "2.0.0"`)
 	}
 }
 
@@ -1230,7 +1295,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, fresh.String(), setup.String())
 	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
-	require.Equal(t, string(constants.DefaultGeminiVersion), agent.data.Engine.Version)
+	require.Equal(t, string(constants.DefaultGeminiVersion), agent.installedVersion)
 	require.Same(t, cfg, data.Engine)
 	require.Empty(t, cfg.Version)
 }

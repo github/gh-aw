@@ -238,7 +238,7 @@ Run the worker.
 		},
 	}
 
-	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, dispatcherPath)
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data.SafeOutputs, isWorkQueueParticipant(data), dispatcherPath)
 
 	assert.Equal(t, []string{"worker", "ordinary-worker", "stale-worker"}, data.SafeOutputs.DispatchWorkflow.AwContextWorkflows)
 	assert.Equal(t, []string{"worker"}, data.SafeOutputs.DispatchWorkflow.WorkQueueWorkflows)
@@ -439,7 +439,7 @@ This workflow dispatches to different workflow types.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Populate workflow files (this is what the fix does)
-	populateDispatchWorkflowFiles(new(workflowReadRecorder), workflowData, dispatcherFile)
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), workflowData.SafeOutputs, isWorkQueueParticipant(workflowData), dispatcherFile)
 
 	// Verify WorkflowFiles map has correct extensions after populate
 	require.NotNil(t, workflowData.SafeOutputs.DispatchWorkflow.WorkflowFiles,

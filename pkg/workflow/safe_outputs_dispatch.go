@@ -27,24 +27,24 @@ var safeOutputsDispatchWorkflowLog = logger.New("workflow:safe_outputs_dispatch"
 // enforce each worker's contract.
 //
 // Priority order: .lock.yml > .yml > .md (same-batch compilation target)
-func populateDispatchWorkflowFiles(reads *workflowReadRecorder, data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) error {
-	if data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
+func populateDispatchWorkflowFiles(reads *workflowReadRecorder, outputs *SafeOutputsConfig, participant bool, markdownPath string, caches ...*parser.ImportCache) error {
+	if outputs == nil || outputs.DispatchWorkflow == nil {
 		return nil
 	}
-	data.SafeOutputs.WorkQueueEnabled = isWorkQueueParticipant(data)
+	outputs.WorkQueueEnabled = participant
 
-	if len(data.SafeOutputs.DispatchWorkflow.Workflows) == 0 {
+	if len(outputs.DispatchWorkflow.Workflows) == 0 {
 		return nil
 	}
 
-	safeOutputsConfigLog.Printf("Populating workflow files for %d dispatch workflows", len(data.SafeOutputs.DispatchWorkflow.Workflows))
+	safeOutputsConfigLog.Printf("Populating workflow files for %d dispatch workflows", len(outputs.DispatchWorkflow.Workflows))
 
 	// Initialize WorkflowFiles map if not already initialized
-	if data.SafeOutputs.DispatchWorkflow.WorkflowFiles == nil {
-		data.SafeOutputs.DispatchWorkflow.WorkflowFiles = make(map[string]string)
+	if outputs.DispatchWorkflow.WorkflowFiles == nil {
+		outputs.DispatchWorkflow.WorkflowFiles = make(map[string]string)
 	}
 
-	for _, workflowName := range data.SafeOutputs.DispatchWorkflow.Workflows {
+	for _, workflowName := range outputs.DispatchWorkflow.Workflows {
 		// Find the workflow file
 		fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 		if err != nil {
@@ -60,7 +60,7 @@ func populateDispatchWorkflowFiles(reads *workflowReadRecorder, data *WorkflowDa
 		}
 
 		// Store the file extension for runtime use
-		data.SafeOutputs.DispatchWorkflow.WorkflowFiles[workflowName] = extension
+		outputs.DispatchWorkflow.WorkflowFiles[workflowName] = extension
 		safeOutputsConfigLog.Printf("Mapped workflow %s to extension %s", workflowName, extension)
 
 		// Compiler-generated workflows accept caller context and queue claims through
@@ -70,11 +70,11 @@ func populateDispatchWorkflowFiles(reads *workflowReadRecorder, data *WorkflowDa
 			return err
 		}
 		if hasContext {
-			data.SafeOutputs.DispatchWorkflow.AwContextWorkflows = append(
-				data.SafeOutputs.DispatchWorkflow.AwContextWorkflows, workflowName,
+			outputs.DispatchWorkflow.AwContextWorkflows = append(
+				outputs.DispatchWorkflow.AwContextWorkflows, workflowName,
 			)
 			safeOutputsConfigLog.Printf("Workflow %s accepts aw_context input", workflowName)
-			if data.SafeOutputs.WorkQueueEnabled {
+			if outputs.WorkQueueEnabled {
 				hasClaim, err := workflowHasWorkQueueClaimInput(fileResult, workflowName, caches...)
 				if err != nil {
 					return err
@@ -94,8 +94,8 @@ func populateDispatchWorkflowFiles(reads *workflowReadRecorder, data *WorkflowDa
 					return err
 				}
 				if isWorker {
-					data.SafeOutputs.DispatchWorkflow.WorkQueueWorkflows = append(
-						data.SafeOutputs.DispatchWorkflow.WorkQueueWorkflows, workflowName,
+					outputs.DispatchWorkflow.WorkQueueWorkflows = append(
+						outputs.DispatchWorkflow.WorkQueueWorkflows, workflowName,
 					)
 					safeOutputsConfigLog.Printf("Workflow %s enables the work-queue protocol", workflowName)
 				}

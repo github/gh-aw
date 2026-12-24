@@ -32,7 +32,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 	refs := c.jobRefs()
 	trial := c.settings.effectiveTrial()
 	mode := c.settings.GetActionMode()
-	pre, env, err := prepareAssetSteps(refs, trial, in.markdownPath, data)
+	pre, env, err := prepareAssetSteps(refs, trial, in.markdownPath, data, in.engines.installedVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath)), nil
 }
 
-func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData) ([]actions.Step, scriptEnv, error) {
+func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData, installed string) ([]actions.Step, scriptEnv, error) {
 	repo := actions.ActionStep{Uses: refs.StrictPin("actions/checkout")}
 	repo.Name = "Checkout repository"
 	if trial.Enabled && trial.LogicalRepo != "" {
@@ -104,7 +104,7 @@ func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath strin
 	}
 
 	// Add standard environment variables (metadata + staged/target repo)
-	customEnvVars = append(customEnvVars, buildStandardSafeOutputEnvVars(trial, markdownPath, data, "")...) // No target repo for upload assets
+	customEnvVars = append(customEnvVars, buildStandardSafeOutputEnvVars(trial, markdownPath, data, "", installed)...) // No target repo for upload assets
 
 	return preSteps, customEnvVars, nil
 }

@@ -169,6 +169,7 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 // cache. Mapping notices still belong to the worker.
 func (c *compilation) detectorSetupPins() actionPinServices {
 	pins := c.settings.pinWarningServices()
+	pins.installedVersion = c.engines.installedVersion
 	pins.ctx = c.settings.requestContext()
 	pins.containers = c.settings.repositoryPins.containers
 	return pins
@@ -191,8 +192,8 @@ func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinS
 	return opts
 }
 
-func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
-	config := resolveExternalDetectorEngineConfig(data, id)
+func bundledDetectorConfig(data *WorkflowData, id, installedVersion string) *EngineConfig {
+	config := resolveExternalDetectorEngineConfig(data, id, installedVersion)
 	// Bundled detection installs the standard CLI even when the main agent runs a custom command.
 	if builtinEnginePolicies[config.ID].detection.standardCLI && config.Command != "" {
 		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", config.ID)
@@ -275,20 +276,21 @@ func applyDetectorProxyLimit(data *WorkflowData, limits *budgets.Config, engineI
 //     detection job as in the main agent job, instead of silently falling back to the
 //     package's "latest" version.
 //  3. Otherwise, a minimal config containing only the resolved engine ID.
-func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *EngineConfig {
+func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID, installedVersion string) *EngineConfig {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
+	main := engineBinding{installedVersion: installedVersion}.installedConfig(data.Engine)
 	hasThreatDetectionEngineOverride := data.SafeOutputs != nil &&
 		data.SafeOutputs.ThreatDetection != nil &&
 		data.SafeOutputs.ThreatDetection.EngineConfig != nil
 	if hasThreatDetectionEngineOverride {
 		config := cloneThreatDetectionEngineConfig(data, engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
 		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
-			inheritDetectionEngineRuntime(config, data.Engine, data.SafeOutputs.ThreatDetection.EngineFields)
+			inheritDetectionEngineRuntime(config, main, data.SafeOutputs.ThreatDetection.EngineFields)
 		}
 		return config
 	}
 	if data.Engine != nil && sameThreatDetectionEngine(data, engineID) {
-		config := cloneThreatDetectionEngineConfig(data, engineID, data.Engine)
+		config := cloneThreatDetectionEngineConfig(data, engineID, main)
 		resetDetectionEngineTaskSettings(config)
 		return config
 	}
@@ -382,7 +384,7 @@ func resolveThreatDetectionModel(data *WorkflowData, engineID string, engine Cod
 	}
 	defaultModel := func() string {
 		if engine != nil {
-			return defaultDetectionModel(engine, data != nil && resolveExternalDetectorEngineConfig(data, engineID).ModelCatalogDisabled)
+			return defaultDetectionModel(engine, data != nil && resolveExternalDetectorEngineConfig(data, engineID, "").ModelCatalogDisabled)
 		}
 		if defaultModel := compilerenv.ResolveDefaultDetectionModel(""); defaultModel != "" {
 			return defaultModel

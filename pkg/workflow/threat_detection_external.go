@@ -458,8 +458,8 @@ func (c engineBinding) externalDetectorSetupData(data *WorkflowData, engineID st
 func (c engineBinding) resolveDetectorVersion(data *WorkflowData, config *EngineConfig) {
 	engineID := config.ID
 	if !isThreatDetectionCapableEngineID(engineID) && config.Version == "" {
-		if data.Engine != nil && sameThreatDetectionEngine(data, engineID) && data.Engine.Version != "" {
-			config.Version = data.Engine.Version
+		if main := c.installedConfig(data.Engine); main != nil && sameThreatDetectionEngine(data, engineID) && main.Version != "" {
+			config.Version = main.Version
 		} else if def := data.EngineDefinitions.ByID[engineID]; def != nil {
 			config.Version = def.Version
 		} else if def := c.engineCatalog.Get(engineID); def != nil {

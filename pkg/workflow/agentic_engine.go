@@ -552,6 +552,33 @@ type actionPinDurableEngine interface {
 	getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error)
 }
 
+// Only third-party callbacks still require the installation result on WorkflowData.
+func externalEngineWorkflow(data *WorkflowData, version string) *WorkflowData {
+	if version == "" || data.Engine == nil || data.Engine.Version == version {
+		return data
+	}
+	callback, cfg := *data, *data.Engine
+	cfg.Version = version
+	callback.Engine = &cfg
+	return &callback
+}
+
+func (e engineBinding) callbackWorkflow(engine CodingAgentEngine, data *WorkflowData) *WorkflowData {
+	if _, builtin := engine.(actionPinInstallEngine); builtin {
+		return data
+	}
+	return externalEngineWorkflow(data, e.installedVersion)
+}
+
+func (e engineBinding) installedConfig(cfg *EngineConfig) *EngineConfig {
+	if cfg == nil || e.installedVersion == "" || cfg.Version == e.installedVersion {
+		return cfg
+	}
+	result := *cfg
+	result.Version = e.installedVersion
+	return &result
+}
+
 func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) installation {
 	if p, ok := engine.(actionPinInstallEngine); ok {
 		return p.getInstallationSteps(workflowData, pins)
@@ -563,7 +590,8 @@ func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tool
 	if p, ok := engine.(mcpConfigEngine); ok {
 		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, inputs)
 	}
-	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
+	binding := engineBinding{installedVersion: inputs.pins.installedVersion}
+	return engine.RenderMCPConfig(yaml, tools, mcpTools, binding.callbackWorkflow(engine, workflowData))
 }
 
 func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*preparedDurablePlan, error) {

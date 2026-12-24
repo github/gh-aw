@@ -32,10 +32,9 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 	}
 }
 
-// preparedAgent belongs to one main job. Its read-only data includes any version
-// selected at installation, before durable planning and MCP setup. Earlier steps
-// see only the declared version. The plan stays local through checkpoint upload.
+// Installation can select a version that earlier steps must not see.
 type preparedAgent struct {
+	installedVersion string
 	data             *WorkflowData
 	engine           CodingAgentEngine
 	durablePlan      *preparedDurablePlan
@@ -45,6 +44,7 @@ type preparedAgent struct {
 }
 
 type agentResult struct {
+	installedVersion         string
 	insertions               []agentInsertion
 	storage                  storageRequirements
 	data                     *WorkflowData
@@ -159,7 +159,8 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	if err != nil {
 		return nil, err
 	}
-	data = agent.data
+	result.installedVersion = agent.installedVersion
+	c.engines.installedVersion = agent.installedVersion
 
 	// Pre-warm the allowed domains cache so that engine execution steps (GetExecutionSteps)
 	// can reuse the pre-computed value instead of re-running the expensive map+sort

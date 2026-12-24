@@ -827,8 +827,6 @@ func TestComputePropertyInjectionsAddsGenericDataForBodyTypes(t *testing.T) {
 	}
 }
 
-// TestGenerateDynamicTools_DispatchWorkflow_YAMLExtension verifies that generateDynamicTools
-// correctly sets the .yaml extension in WorkflowFiles when the target workflow uses a .yaml file.
 func TestGenerateDynamicTools_DispatchWorkflow_YAMLExtension(t *testing.T) {
 	tmpDir := t.TempDir()
 	awDir := filepath.Join(tmpDir, ".github", "aw")
@@ -850,8 +848,12 @@ func TestGenerateDynamicTools_DispatchWorkflow_YAMLExtension(t *testing.T) {
 		},
 	}
 
-	tools, err := generateDynamicTools(new(workflowReadRecorder), data, markdownPath)
+	reads := new(workflowReadRecorder)
+	require.NoError(t, populateDispatchWorkflowFiles(reads, data.SafeOutputs, false, markdownPath))
+	before := snapshotWorkflowData(data)
+	tools, err := generateDynamicTools(reads, data, markdownPath)
 	require.NoError(t, err)
+	require.Equal(t, before, snapshotWorkflowData(data))
 
 	// WorkflowFiles must use .yaml, not .yml
 	require.NotNil(t, data.SafeOutputs.DispatchWorkflow.WorkflowFiles)
@@ -863,8 +865,6 @@ func TestGenerateDynamicTools_DispatchWorkflow_YAMLExtension(t *testing.T) {
 	assert.Equal(t, "deploy", tools[0]["_workflow_name"])
 }
 
-// TestGenerateDynamicTools_CallWorkflow_YAMLExtension verifies that generateDynamicTools
-// correctly sets the .yaml extension in the WorkflowFiles relative path for call_workflow.
 func TestGenerateDynamicTools_CallWorkflow_YAMLExtension(t *testing.T) {
 	tmpDir := t.TempDir()
 	awDir := filepath.Join(tmpDir, ".github", "aw")
@@ -886,8 +886,12 @@ func TestGenerateDynamicTools_CallWorkflow_YAMLExtension(t *testing.T) {
 		},
 	}
 
-	tools, err := generateDynamicTools(new(workflowReadRecorder), data, markdownPath)
+	reads := new(workflowReadRecorder)
+	populateCallWorkflowFiles(reads, data.SafeOutputs, markdownPath)
+	before := snapshotWorkflowData(data)
+	tools, err := generateDynamicTools(reads, data, markdownPath)
 	require.NoError(t, err)
+	require.Equal(t, before, snapshotWorkflowData(data))
 
 	// WorkflowFiles relative path must use .yaml, not .yml
 	require.NotNil(t, data.SafeOutputs.CallWorkflow.WorkflowFiles)
