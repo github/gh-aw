@@ -64,8 +64,8 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 }
 
 func (c *resolver) validateEarlyEnvSecrets(frontmatter map[string]any) error {
-	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
+	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return c.engineResolutionFor(c.engineBinding).validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
 }
 
 func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmatter map[string]any, mainEngine engineconfig.Declaration) error {
@@ -73,24 +73,25 @@ func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmat
 		// Validate the full top-level env after imported values have been merged.
 		return nil
 	}
+	env, hasEnv := frontmatter["env"]
 	if mainEngine.Config != nil && len(mainEngine.Config.FallbackModels) > 0 {
 		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.Config.FallbackModels))
 		// Provider aliases are not available until imports have been merged.
-		return c.validateEnvSecretsSection(strict, frontmatter, "env", nil)
+		return validateEnvSecretsSection(c.report, strict, env, hasEnv, "env")
 	}
-	if err := c.validateEnvSecretsSection(strict, frontmatter, "env", nil); err != nil {
+	if err := validateEnvSecretsSection(c.report, strict, env, hasEnv, "env"); err != nil {
 		return err
 	}
 	return c.validateEngineEnvSecrets(strict, mainEngine, BuiltinModelAliases())
 }
 
 func (c *resolver) validateEnvSecretsWithModels(frontmatter map[string]any, models map[string][]string) error {
-	// Check top-level env section (no allowed overrides here)
-	if err := c.validateEnvSecretsSection(c.effectiveStrictMode(), frontmatter, "env", nil); err != nil {
+	env, hasEnv := frontmatter["env"]
+	if err := validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), env, hasEnv, "env"); err != nil {
 		return err
 	}
-	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
+	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return c.engineResolutionFor(c.engineBinding).validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
 }
 
 func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engineconfig.Declaration, models map[string][]string) error {
@@ -105,7 +106,7 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 		// defaulting of engineConfig.ID does not alter the authored allowlist lookup.
 		authoredConfig := *mainEngine.Config
 		authoredConfig.ID = mainEngine.Setting
-		run := agentrun.ProviderSettings(c.enginePins().runHost(), &authoredConfig, c.engines.engineCatalog.definitions[authoredConfig.ID], mainEngine.Model, models)
+		run := agentrun.ProviderSettings(c.pins.runHost(), &authoredConfig, c.engines.engineCatalog.definitions[authoredConfig.ID], mainEngine.Model, models)
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.Setting)
 		for _, name := range fallbackProviderSecretNames(run) {
 			if allowedEnvVarKeys == nil {
@@ -114,7 +115,7 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 			allowedEnvVarKeys[name] = struct{}{}
 		}
 	}
-	return c.validateEnvSecretsMap(strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
+	return validateEnvSecretsMap(c.report, strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
 func (c engineResolution) validateResolvedEngineEnvSecrets(strict, hasImports bool, setup *engineSetupResult) error {
@@ -171,13 +172,7 @@ func (c engineBinding) getEngineBaseEnvVarKeys(engineID string) map[string]struc
 	return keys
 }
 
-// validateEnvSecretsSection checks a single config map's "env" key for secrets.
-// sectionName is used in log and error messages (e.g. "env" or "engine.env").
-// allowedEnvVarKeys is an optional set of env var key names whose secret values are
-// permitted (used for engine.env to allow overriding engine env vars).
-func (c *resolver) validateEnvSecretsSection(strict bool, config map[string]any, sectionName string, allowedEnvVarKeys map[string]struct {
-}) error {
-	envValue, exists := config["env"]
+func validateEnvSecretsSection(report *diagnostics.Reporter, strict bool, envValue any, exists bool, sectionName string) error {
 	if !exists {
 		strictModeValidationLog.Printf("No %s section found, validation passed", sectionName)
 		return nil
@@ -197,10 +192,10 @@ func (c *resolver) validateEnvSecretsSection(strict bool, config map[string]any,
 			envStrings[key] = strValue
 		}
 	}
-	return c.validateEnvSecretsMap(strict, envStrings, sectionName, allowedEnvVarKeys)
+	return validateEnvSecretsMap(report, strict, envStrings, sectionName, nil)
 }
 
-func (c *resolver) validateEnvSecretsMap(strict bool, envStrings map[string]string, sectionName string, allowedEnvVarKeys map[string]struct {
+func validateEnvSecretsMap(report *diagnostics.Reporter, strict bool, envStrings map[string]string, sectionName string, allowedEnvVarKeys map[string]struct {
 }) error {
 	filtered := make(map[string]string, len(envStrings))
 	for key, value := range envStrings {
@@ -233,7 +228,7 @@ func (c *resolver) validateEnvSecretsMap(strict bool, envStrings map[string]stri
 		return fmt.Errorf("strict mode: secrets detected in '%s' section will be leaked to the agent container. Found: %s. Use engine-specific secret configuration instead. See: https://github.github.com/gh-aw/reference/engines/", sectionName, strings.Join(secretRefs, ", "))
 	}
 
-	warnEnvSecrets(&c.report, sectionName, secretRefs)
+	warnEnvSecrets(report, sectionName, secretRefs)
 	return nil
 }
 

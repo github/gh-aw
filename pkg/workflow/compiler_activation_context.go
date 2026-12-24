@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/ghaccess"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -19,7 +20,6 @@ import (
 type activationJobBuildContext struct {
 	appTokens              appTokenOrigins
 	inputs                 jobInputs
-	data                   *WorkflowData
 	preActivationJob       bool
 	workflowRunRepoSafety  string
 	lockFilename           string
@@ -78,63 +78,62 @@ func (c *compilation) newActivationJobBuildContext(
 	lockFilename string,
 ) (*activationJobBuildContext, error) {
 	compilerActivationJobLog.Printf("Initializing activation job build context: pre_activation=%t, lock=%s", preActivationJobCreated, lockFilename)
-	ctx := newActivationBuildContext(data, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
+	ctx := newActivationBuildContext(data.Triggers, preActivationJobCreated, workflowRunRepoSafety, lockFilename)
 	ctx.inputs = in
-	if err := cacheActivationPreStepPermissions(ctx); err != nil {
+	if err := cacheActivationPreStepPermissions(data.Jobs, ctx); err != nil {
 		return nil, err
 	}
-	if err := c.addActivationSetupAndWorkflowCallSteps(ctx); err != nil {
+	if err := c.addActivationSetupAndWorkflowCallSteps(data, ctx); err != nil {
 		return nil, err
 	}
-	webhookSteps, err := buildWebhookValidationStep(c.getCachedActionPin("actions/github-script"), webhookTriggerExpression(data), data.Connectors.WebhookSubscriptions)
+	webhookSteps, err := buildWebhookValidationStep(c.getCachedActionPin("actions/github-script"), webhookTriggerExpression(data.WorkflowID), data.Connectors.WebhookSubscriptions)
 	if err != nil {
 		return nil, err
 	}
 	ctx.addGenerated(webhookSteps...)
 	// Experiment variants must be selected before the aw_info step, which reads
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
-	c.addActivationExperimentSteps(ctx)
+	c.addActivationExperimentSteps(data, ctx)
 
 	engine, err := in.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agentic engine: %w", err)
 	}
-	c.addActivationEngineOutputs(ctx, engine)
-	addActivationExperimentOutputs(ctx)
+	c.addActivationEngineOutputs(data, ctx, engine)
+	addActivationExperimentOutputs(data.Experiments, ctx)
 
 	return ctx, nil
 }
 
-func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety, lockFilename string) *activationJobBuildContext {
+func newActivationBuildContext(trigger TriggerSummary, preActivationJobCreated bool, workflowRunRepoSafety, lockFilename string) *activationJobBuildContext {
 	ctx := &activationJobBuildContext{
-		data:                   data,
 		preActivationJob:       preActivationJobCreated,
 		workflowRunRepoSafety:  workflowRunRepoSafety,
 		lockFilename:           lockFilename,
 		outputs:                map[string]string{},
-		hasReaction:            data.Triggers.ActivationFeedback.Reaction.Active(),
-		reactionIssues:         data.Triggers.ActivationFeedback.Reaction.IncludesIssues(),
-		reactionPullRequests:   data.Triggers.ActivationFeedback.Reaction.IncludesPullRequests(),
-		reactionDiscussions:    data.Triggers.ActivationFeedback.Reaction.IncludesDiscussions(),
-		hasStatusComment:       data.Triggers.ActivationFeedback.StatusComment.Started(),
-		hasLabelCommand:        data.Triggers.Commands.Label.Enabled(),
-		filteredLabelEvents:    FilterLabelCommandEvents(data.Triggers.Commands.Label.Events),
-		needsAppTokenForAccess: data.Triggers.ActivationCredentials.GitHubApp != nil && data.Triggers.ActivationChecks.StaleCheckEnabled(),
+		hasReaction:            trigger.ActivationFeedback.Reaction.Active(),
+		reactionIssues:         trigger.ActivationFeedback.Reaction.IncludesIssues(),
+		reactionPullRequests:   trigger.ActivationFeedback.Reaction.IncludesPullRequests(),
+		reactionDiscussions:    trigger.ActivationFeedback.Reaction.IncludesDiscussions(),
+		hasStatusComment:       trigger.ActivationFeedback.StatusComment.Started(),
+		hasLabelCommand:        trigger.Commands.Label.Enabled(),
+		filteredLabelEvents:    FilterLabelCommandEvents(trigger.Commands.Label.Events),
+		needsAppTokenForAccess: trigger.ActivationCredentials.GitHubApp != nil && trigger.ActivationChecks.StaleCheckEnabled(),
 	}
-	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.Triggers.Commands.Label.RemoveLabel
+	ctx.shouldRemoveLabel = ctx.hasLabelCommand && trigger.Commands.Label.RemoveLabel
 	return ctx
 }
 
-func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
+func cacheActivationPreStepPermissions(jobs map[string]any, ctx *activationJobBuildContext) error {
 	// Cache scripts from setup/pre-steps and inferred permissions once to avoid redundant
 	// extraction and inference calls in buildActivationPermissions and
 	// addActivationFeedbackAndValidationSteps.
 	// Activation setup/pre/regular steps are injected into the built-in activation job;
 	// scan their scripts so permission inference stays aligned with emitted steps.
 	activationJobName := string(constants.ActivationJobName)
-	ctx.activationAllScripts = extractRunScriptsFromJobSection(ctx.data.Jobs, activationJobName, "setup-steps")
-	ctx.activationAllScripts = append(ctx.activationAllScripts, extractRunScriptsFromJobSection(ctx.data.Jobs, activationJobName, "pre-steps")...)
-	ctx.activationAllScripts = append(ctx.activationAllScripts, extractRunScriptsFromJobSection(ctx.data.Jobs, activationJobName, "steps")...)
+	ctx.activationAllScripts = extractRunScriptsFromJobSection(jobs, activationJobName, "setup-steps")
+	ctx.activationAllScripts = append(ctx.activationAllScripts, extractRunScriptsFromJobSection(jobs, activationJobName, "pre-steps")...)
+	ctx.activationAllScripts = append(ctx.activationAllScripts, extractRunScriptsFromJobSection(jobs, activationJobName, "steps")...)
 	if len(ctx.activationAllScripts) > 0 {
 		inferredPerms, err := ghaccess.SuggestReads(ctx.activationAllScripts)
 		if err != nil {
@@ -145,42 +144,41 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 	return nil
 }
 
-func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext) error {
+func (c *compilation) addActivationSetupAndWorkflowCallSteps(data *WorkflowData, ctx *activationJobBuildContext) error {
 	request := jobSetup{jobName: "activation"}
 	if ctx.preActivationJob {
 		request.traceFrom = constants.PreActivationJobName
 	}
-	if hasMaxDailyAICGuardrail(ctx.data) {
+	if data.DailyAICredits.GuardrailEnabled() {
 		request.enableArtifactClient = true
 		request.artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
-	setup := c.workflowSetup(ctx.inputs.engineBinding, ctx.data, request)
+	setup := c.workflowSetup(ctx.inputs.engineBinding, data, request)
 	ctx.stepSlots = append(ctx.stepSlots, setup.slotsAt(len(ctx.steps))...)
-	ctx.steps = append(ctx.steps, setup.steps...)
 	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
 	ctx.outputs["setup-span-id"] = "${{ steps.setup.outputs.span-id }}"
 	ctx.outputs["setup-parent-span-id"] = "${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}"
-	if err := c.addActivationAdmissionStep(ctx); err != nil {
+	if err := c.addActivationAdmissionStep(data, ctx); err != nil {
 		return err
 	}
 	ctx.reserve(builtinPreStepsSlot)
-	c.addActivationWorkflowCallResolutionSteps(ctx)
+	c.addActivationWorkflowCallResolutionSteps(data, ctx)
 	return nil
 }
 
-func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJobBuildContext) {
-	if isOTLPHeadersPresent(ctx.data) {
+func (c *compilation) addActivationWorkflowCallResolutionSteps(data *WorkflowData, ctx *activationJobBuildContext) {
+	if isOTLPHeadersPresent(data) {
 		ctx.addGenerated(generateOTLPHeadersMaskStep())
 	}
-	if isOTLPAttributesPresent(ctx.data) {
+	if isOTLPAttributesPresent(data) {
 		ctx.addGenerated(generateOTLPAttributesMaskStep())
 	}
-	if needsActivationHostRepoCheckout(ctx.data) {
+	if needsActivationHostRepoCheckout(data) {
 		compilerActivationJobLog.Print("Adding resolve-host-repo step for workflow_call trigger")
 		ctx.addGenerated(generateResolveHostRepoStep(c.getCachedActionPin("actions/github-script")))
 	}
-	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
 		compilerActivationJobLog.Print("Adding artifact prefix computation step for workflow_call trigger")
 		ctx.addGenerated(generateArtifactPrefixStep())
 		ctx.outputs[constants.ArtifactPrefixOutputName] = "${{ steps.artifact-prefix.outputs.prefix }}"
@@ -191,23 +189,22 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 // declared in the frontmatter. These steps run early in the activation job so that the selected
 // variants are available both to the aw_info step (which resolves an engine.model that
 // references an experiment) and to the prompt substitute_placeholders step later in the job.
-func (c *compilation) addActivationExperimentSteps(ctx *activationJobBuildContext) {
-	data := ctx.data
+func (c *compilation) addActivationExperimentSteps(data *WorkflowData, ctx *activationJobBuildContext) {
 	experimentSteps := generateExperimentSteps(c.references().generated, data.Experiments, experimentSource{
-		workflowID: data.WorkflowID, prefix: artifactPrefixExprForActivationJob(data), version: experimentHarnessVersion(data.Document),
+		workflowID: data.WorkflowID, prefix: artifactPrefixExprForActivationJob(data.Triggers.YAML), version: experimentHarnessVersion(data.Document),
 	})
 	if len(experimentSteps) == 0 {
 		return
 	}
-	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(ctx.data.Experiments.Experiments))
+	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(data.Experiments.Experiments))
 	ctx.addGenerated(experimentSteps...)
 }
 
 // addActivationExperimentOutputs exposes the selected experiment variants as activation job
 // outputs. It is called after addActivationEngineOutputs so that a declared experiment name
 // keeps precedence over a same-named built-in output.
-func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
-	if len(ctx.data.Experiments.Experiments) == 0 {
+func addActivationExperimentOutputs(cfg experiments.Config, ctx *activationJobBuildContext) {
+	if len(cfg.Experiments) == 0 {
 		return
 	}
 	// Expose the combined experiment JSON as a job output so downstream jobs can access
@@ -215,36 +212,36 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 	ctx.outputs["experiments"] = "${{ steps.pick-experiment.outputs.experiments }}"
 	// Also expose each experiment variant individually so downstream jobs can reference
 	// needs.activation.outputs.<name> in timeout-minutes or other expressions.
-	for _, name := range sliceutil.SortedKeys(ctx.data.Experiments.Experiments) {
+	for _, name := range sliceutil.SortedKeys(cfg.Experiments) {
 		ctx.outputs[name] = "${{ steps.pick-experiment.outputs." + name + " }}"
 	}
 }
 
-func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext, engine CodingAgentEngine) {
+func (c *compilation) addActivationEngineOutputs(data *WorkflowData, ctx *activationJobBuildContext, engine CodingAgentEngine) {
 	ctx.engine = engine
 	compilerActivationJobLog.Print("Generating aw_info step in activation job")
-	if isModelRoutingRuntimeGuarded(ctx.data) {
-		ctx.addGenerated(generateModelRoutingDecisionStep(ctx.data.Engine, ctx.data.Experiments.Variants()))
+	if isModelRoutingRuntimeGuarded(data) {
+		ctx.addGenerated(generateModelRoutingDecisionStep(data.Engine, data.Experiments.Variants()))
 		ctx.outputs[modelRoutingDecisionOutput] = "${{ steps." + modelRoutingDecisionStepID + ".outputs." + modelRoutingDecisionOutput + " }}"
-		if isModelRoutingDynamic(ctx.data) {
+		if isModelRoutingDynamic(data) {
 			ctx.outputs[modelRoutingModeOutput] = "${{ " + modelRoutingModeInActivation + " }}"
 			ctx.outputs[modelSelectorOutput] = "${{ " + modelSelectorInActivation + " }}"
 		}
 	}
-	ctx.addGenerated(ctx.awInfoStep(awInfoSettings{
+	ctx.addGenerated(ctx.awInfoStep(data, awInfoSettings{
 		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
-		workflowContext: c.settings.executingWorkflowContext(ctx.data.Triggers.YAML),
-		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(ctx.data), dryRun: c.settings.dryRun,
+		workflowContext: c.settings.executingWorkflowContext(data.Triggers.YAML),
+		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(data.WorkflowPolicy), dryRun: c.settings.dryRun,
 	}))
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"
 	ctx.outputs["lockdown_check_failed"] = "${{ steps.generate_aw_info.outputs.lockdown_check_failed == 'true' }}"
 	ctx.outputs["oauth_token_check_failed"] = "${{ steps.check-oauth-tokens.outputs.oauth_token_check_failed == 'true' }}"
-	if ctx.data.Triggers.ActivationChecks.StaleCheckEnabled() {
+	if data.Triggers.ActivationChecks.StaleCheckEnabled() {
 		ctx.outputs["stale_lock_file_failed"] = "${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}"
 	}
-	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) && !ctx.data.Prompt.InlinedImports {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
 		ctx.outputs["target_repo"] = "${{ steps.resolve-host-repo.outputs.target_repo }}"
 		ctx.outputs["target_repo_name"] = "${{ steps.resolve-host-repo.outputs.target_repo_name }}"
 		// target_ref: dispatch-compatible branch/tag ref (e.g. refs/heads/main) parsed from

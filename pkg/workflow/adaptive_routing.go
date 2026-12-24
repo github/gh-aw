@@ -147,8 +147,7 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 	return ""
 }
 
-func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext) error {
-	data := ctx.workflowData
+func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext, data *WorkflowData) error {
 	if err := wrapModelPolicyError(ctx.engineSetup.modelDiagnostics.Adaptive); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
@@ -164,7 +163,7 @@ func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext) error {
 	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
 		warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 			data.WorkflowID, strings.Join(excluded, ", "))
-		c.emitCountedWarning(console.FormatWarningMessageStderr(warning))
+		c.report.Warning(console.FormatWarningMessageStderr(warning))
 	}
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
@@ -461,7 +460,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	setup := c.prepareStateSetup(data, pushRoutingHistoryJobName)
 
 	if c.settings.GetActionMode().IsScript() {
-		setup.cleanup = scriptModeCleanupStepWithJobResult(c.generateScriptModeCleanupStep(data))
+		setup.cleanup = scriptModeCleanupStepWithJobResult(generateScriptModeCleanupStep(data))
 	} else if setup.hasRef {
 		setup.cleanup = generateRecordJobResultStep()
 	}
@@ -469,7 +468,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
 	history := routingHistoryInput{
 		verifyPR: verifyPR, guarded: input.guarded,
-		artifact: artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
+		artifact: artifactPrefixExprForDownstreamJob(data.Triggers.YAML) + constants.UsageArtifactName.String(),
 		env:      input.historyEnv(verifyPR, subagentModelDeclarations(engineSettings(data), data.SubAgentModels, input.engineID, false, c.settings.actionCache)),
 	}
 	return jobs.AddJob(buildPushRoutingHistoryJob(c.references().generated, setup, history, c.formatFrameworkJobRunsOn(data), RenderCondition(jobCond)))
@@ -481,7 +480,7 @@ type routingHistoryInput struct {
 	env               actions.StepOptions
 }
 
-func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn, condition string) *Job {
+func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn any, condition string) *Job {
 	setup.stepSlots = buildPushRoutingHistorySteps(refs, setup, history)
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	job := &Job{
@@ -536,10 +535,10 @@ func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetu
 		ContinueOnError: new(false),
 	}, refs.StrictPin)...)
 	steps = append(steps, buildPushRoutingHistoryScriptStep(refs, history.env, verifiedCond))
-	setup.slots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
-	slots := setup.finish(refs, setup.steps)
+	setup.slots = append(setup.stepSlots, generatedAt(0, steps...))
+	slots := setup.finish(refs)
 	if setup.cleanup != nil {
-		slots = append(slots, generatedAt(len(setup.steps), setup.cleanup))
+		slots = append(slots, generatedAt(0, setup.cleanup))
 	}
 	return slots
 }

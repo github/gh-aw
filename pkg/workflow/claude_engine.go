@@ -120,11 +120,11 @@ func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
 
 func isDatabricksOIDC(input engineInput) bool {
 	workflowData := engineSettings(input)
-	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Auth == nil {
-		return false
-	}
-	auth := workflowData.EngineConfig().Auth
-	return auth.Type == "github-oidc" && auth.Provider == "databricks"
+	return workflowData != nil && hasDatabricksOIDC(workflowData.EngineConfig())
+}
+
+func hasDatabricksOIDC(engine *EngineConfig) bool {
+	return engine != nil && engine.Auth != nil && engine.Auth.Type == "github-oidc" && engine.Auth.Provider == "databricks"
 }
 
 // isAnthropicWIF returns true when the workflow is configured to use Anthropic
@@ -223,6 +223,7 @@ func (e *ClaudeEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 }
 
 func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = newLaunchValues(workflowData)
 	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	// Model is always passed via the native ANTHROPIC_MODEL environment variable when configured.
@@ -240,6 +241,7 @@ func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string,
 
 	comment := e.generateAllowedToolsComment(allowedTools, "        ")
 	return engineExecution{
+		values:  pins.launch,
 		header:  executionHeader(workflowData, "Execute Claude Code CLI", comment),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
@@ -461,6 +463,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCom
 	}
 
 	// Run Claude command without AWF wrapper.
+	claudeCommand = simpleLaunchArgs(claudeCommand, pins.launch.bind)
 	// Note: Claude Code CLI writes debug logs to a separate --debug-file and JSON output to stdout.
 	// Use tee to capture stdout (stream-json output) to the log file while also displaying on console.
 	// Leave stderr on the workflow log so non-JSON diagnostics cannot corrupt the parser input.

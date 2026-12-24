@@ -48,24 +48,22 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	setup.slots = setup.preStepSlots()
 	downloads := buildAgentOutputDownloadSteps(evidence.prefix, c.getActionPin)
 	downloads = append(downloads, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
-	setup.slots = append(setup.slots, generatedAt(len(setup.steps), downloads...))
+	setup.slots = append(setup.slots, generatedAt(0, downloads...))
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
-	runsOn := "runs-on: ubuntu-latest"
-	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {
-		runsOn = normalizeRunsOnSnippet(rendered)
+	runsOn := data.Evals.RunsOn
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = "ubuntu-latest"
 	}
-
-	placement := stateJobPlacement{runsOn: c.indentYAMLLines(runsOn, "    "), environment: c.indentYAMLLines(data.Environment, "    ")}
+	placement := stateJobPlacement{runsOn: runsOn, environment: data.Environment}
 	return buildEvalsJob(c.references().generated, setup, placement, decisionsData, evidence, IsDetectionJobEnabled(data.SafeOutputs)), nil
 }
 
 func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement stateJobPlacement, decisionsData DecisionsInput, evidence evalsEvidence, detection bool) *Job {
-	steps := setup.steps
 	initEvidence := executionEvidenceStep("evals", evalsExecutionEvidencePath)
 	initEvidence.If = actions.Context("always()")
 	body := append([]actions.Step{initEvidence}, buildEvalsJobSteps(refs, evidence, decisionsData)...)
-	setup.slots = append(setup.slots, generatedAt(len(steps), body...))
-	slots := setup.finish(refs, steps)
+	setup.slots = append(setup.slots, generatedAt(0, body...))
+	slots := setup.finish(refs)
 	hasEvals := len(decisionsData.Questions()) > 0
 	// Determine job dependencies.
 	// Evals always depends on agent and activation, and additionally on detection when the detection job is enabled.
@@ -93,7 +91,7 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 
 	permissions := buildEvalsJobPermissions(decisionsData)
 	if decisionsData.APIKey() == tokenBrokerCopilotRequestOutput {
-		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: renderBrokerInvalidationStep(refs.Pin("actions/github-script"), false)})
+		slots = append(slots, jobsteps.Slot{Before: 0, Steps: renderBrokerInvalidationStep(refs.Pin("actions/github-script"), false)})
 	}
 
 	job := &Job{
@@ -139,14 +137,13 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Printf("Building push_evals_state job (branch=%s)", evalsBranchName(data.WorkflowID))
 
 	setup := c.prepareStateCheckout(data, pushEvalsStateJobName)
-	return buildPushEvalsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), artifactPrefixExprForDownstreamJob(data), evalsBranchName(data.WorkflowID), c.adaptiveRoutingActive(data)), nil
+	return buildPushEvalsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), artifactPrefixExprForDownstreamJob(data.Triggers.YAML), evalsBranchName(data.WorkflowID), c.adaptiveRoutingActive(data)), nil
 }
 
-func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, prefix, branch string, adaptive bool) *Job {
-	steps := setup.steps
+func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn any, prefix, branch string, adaptive bool) *Job {
 	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
-	setup.slots = append(setup.slots, generatedAt(len(steps), mergedArtifactDownload("Download evals artifact", evalsArtifactName, evalsStateDir, refs.StrictPin("actions/download-artifact"))))
-	setup.slots = append(setup.slots, generatedAt(len(steps), buildPushEvalsStateScript(refs, branch)))
+	setup.slots = append(setup.slots, generatedAt(0, mergedArtifactDownload("Download evals artifact", evalsArtifactName, evalsStateDir, refs.StrictPin("actions/download-artifact"))))
+	setup.slots = append(setup.slots, generatedAt(0, buildPushEvalsStateScript(refs, branch)))
 
 	evalsFinished := BuildNotEquals(
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.EvalsJobName)),
@@ -167,7 +164,7 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
 	}
-	setup.stepSlots = setup.finish(refs, steps)
+	setup.stepSlots = setup.finish(refs)
 	job.addSetup(setup.setupResult)
 
 	return job

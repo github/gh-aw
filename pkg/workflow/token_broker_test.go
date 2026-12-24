@@ -36,7 +36,7 @@ func TestTokenBrokerExperimentalWarning(t *testing.T) {
 					enabled := tc.request || tc.task
 					compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 					var output bytes.Buffer
-					compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{
+					emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, &WorkflowData{
 						TokenBroker: tokenbroker.Resolved{
 							CopilotRequest: tc.request,
 							CopilotTask:    tc.task,
@@ -380,7 +380,6 @@ func TestTokenBrokerStrictDefault(t *testing.T) {
 }
 
 func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
-	compiler := NewCompiler()
 	data := &WorkflowData{
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
@@ -388,9 +387,9 @@ func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
 		}},
 		Engine: &EngineConfig{ID: "copilot"},
 	}
-	require.ErrorIs(t, compiler.standaloneSteps().validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
+	require.ErrorIs(t, validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
 	data.TokenBroker.CopilotRequest = false
-	require.NoError(t, compiler.standaloneSteps().validateTokenBrokerInference(data))
+	require.NoError(t, validateTokenBrokerInference(data))
 }
 
 func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
@@ -413,7 +412,7 @@ func TestTokenBrokerRejectsLegacyInferenceFallback(t *testing.T) {
 			tokenBrokerURLEnv:      "https://not-runtime.invalid",
 		}},
 	}
-	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "renewable credential provider")
+	require.ErrorContains(t, validateTokenBrokerInference(data), "renewable credential provider")
 }
 
 func TestTokenBrokerWithoutTaskConsumer(t *testing.T) {
@@ -535,7 +534,7 @@ func TestTokenBrokerRejectsCopilotFallback(t *testing.T) {
 			ID: "claude", FallbackModels: []string{"copilot/claude-sonnet-4.5"},
 		},
 	}
-	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "main agent job")
+	require.ErrorContains(t, validateTokenBrokerInference(data), "main agent job")
 }
 
 func TestTokenBrokerDoesNotReplaceNonGitHubCopilotProvider(t *testing.T) {

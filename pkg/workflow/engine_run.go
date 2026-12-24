@@ -109,16 +109,23 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInpu
 	return run
 }
 
-// newDetectionEngineRun selects execution policy independently of the main
-// agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) *EngineRun {
+// Setup must not see execution mounts, fallback expressions or the patched Gemini allowlist.
+type preparedDetector struct {
+	setup, execution *EngineRun
+}
+
+func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) preparedDetector {
 	id := engine.GetID()
 	opts := newDetectorSetup(data, id, pins)
 	hasDetectorEnv := opts.EngineConfig.Env != nil
 	configureBundledDetector(data, &opts)
+	c.resolveDetectorVersion(data, opts.EngineConfig)
+	setup := agentrun.DetectionSettings(data, opts)
 	// Gemini's detector-only execution allowlist includes both installation bindings.
 	if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
-		opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(agentrun.NewDetection(data, opts))
+		opts.EngineConfig = new(*opts.EngineConfig)
+		opts.EngineConfig.Env = maps.Clone(opts.EngineConfig.Env)
+		opts.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(setup)
 	}
 	if _, imported := engine.(*BehaviorDefinedEngine); imported && !isThreatDetectionCapableEngineID(id) {
 		opts.BashCommand = "threat_detection_result"
@@ -133,7 +140,6 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 	if originalID == "pi" && id != "pi" {
 		opts.Model = extractPiModelID(opts.Model)
 	}
-	c.resolveDetectorVersion(data, opts.EngineConfig)
 	opts.Execution = true
 	opts.CodexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, id)
 	opts.HostPublishesDetectorCandidate = detectorUsesHostPublication(id) || opts.CodexDetectorAWFSandbox
@@ -145,11 +151,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 		cfg = cfg.WithAgentMounts(constants.ThreatDetectionInputDir + ":" + constants.ThreatDetectionInputDir + ":ro")
 	}
 	opts.Agent = cfg.Agent
-	return agentrun.NewDetection(data, opts)
-}
-
-func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
-	return agentrun.NewDetection(data, detectionBaseOptions(data, id, pins))
+	return preparedDetector{setup: setup, execution: agentrun.NewDetection(data, opts)}
 }
 
 func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices) detectorSettings {
@@ -168,7 +170,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 	delete(agent.Images, awfImageRoleRouter)
 	opts := detectorSettings{
 		Host: pins.runHost(), EngineConfig: &EngineConfig{ID: id},
-		TimeoutMinutes: "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
+		TimeoutMinutes: resolveDetectionJobTimeoutValue(data),
 		Agent:          agent, Firewall: getFirewallConfig(data),
 	}
 	// Detection always uses the built-in runtime, even for a matching imported ID.
@@ -189,7 +191,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 		opts.ExcludedEnv = opts.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
 	}
 	if len(agent.Images) == 0 {
-		agent.Images = buildThreatDetectionContainerImagesWithPins(agentrun.NewDetection(data, opts), pins)
+		agent.Images = buildThreatDetectionContainerImagesWithPins(agentrun.DetectionSettings(data, opts), pins)
 	}
 	return opts
 }

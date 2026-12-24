@@ -9,13 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/stretchr/testify/require"
 )
 
 func TestResolveWorkflowLSPLanguageSelectors(t *testing.T) {
@@ -67,10 +68,10 @@ func TestMarkdownLSPOverrideDoesNotAffectAnalysis(t *testing.T) {
 	}, resolved.AnalysisServers["markdown"])
 
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
-	require.NoError(t, NewCompiler().validateLSPSupport(data))
+	require.NoError(t, validateLSPSupport(data))
 	override.Version = "latest"
 	data.Tools.LSP.AgentServers["markdown"] = override
-	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "only supports pinned release 2026-02-08")
+	require.ErrorContains(t, validateLSPSupport(data), "only supports pinned release 2026-02-08")
 }
 
 func TestWorkflowLSPPopularRuntimeDefaults(t *testing.T) {
@@ -269,7 +270,7 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 			Merged:            map[string]runtimes.Entry{"go": {Version: "1.22.4"}},
 		},
 	}
-	require.NoError(t, NewCompiler().validateLSPSupport(data))
+	require.NoError(t, validateLSPSupport(data))
 	require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).generateInstallSteps(lspInstallOptions{pins: data.Tools.LSP.Pins}))
 	require.Empty(t, DetectRuntimeRequirements(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{AnalysisServers: data.Tools.LSP.AnalysisServers, StructuralDiffs: true}}}))
 	analysis := renderAnalysisSetup(data)
@@ -372,7 +373,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	})
 	require.NoError(t, err)
 	data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
-	require.NoError(t, NewCompiler().validateLSPSupport(data))
+	require.NoError(t, validateLSPSupport(data))
 	settings := buildCopilotSettingsContent(NewMainEngineRun(data))
 	require.Contains(t, settings, `"command":"custom-yaml"`)
 	require.Contains(t, settings, `"command":"pyright-langserver"`)
@@ -390,7 +391,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	require.NotContains(t, analysisSteps, "pyright")
 	data.Engine = &EngineConfig{ID: "codex"}
-	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
+	require.ErrorContains(t, validateLSPSupport(data), "set tools.lsp.agent: false")
 }
 
 func TestLSPMatchesWorkflowRegistriesAndPopulatesTools(t *testing.T) {
@@ -444,7 +445,7 @@ Inspect code.
 
 func renderAnalysisSetup(data *WorkflowData) string {
 	runtimes, steps := buildLSPAnalysisSetupSteps(data.EffectiveTools().LSP)
-	return stepsToString(runtimes) + renderLSPInstalls(steps)
+	return stepsToString(runtimes.actions()) + renderLSPInstalls(steps)
 }
 
 func renderLSPInstalls(steps []actions.RunStep) string {

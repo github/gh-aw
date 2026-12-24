@@ -52,6 +52,47 @@ func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, s
 	return config, command
 }
 
+func TestSandboxedRunStepBuildSettings(t *testing.T) {
+	source := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+	c := NewCompiler()
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, nil), source, "steps", []any{
+		map[string]any{"run": "echo hi", "network": map[string]any{}},
+	})
+	require.NoError(t, err)
+	source.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
+	source.Network.Firewall = &FirewallConfig{Enabled: true, Version: "v0.29.25"}
+	settings := actionPinServices{validateAWF: true}.settings(source)
+	bound, err := bindSandboxedSteps(section, settings, nil)
+	require.NoError(t, err)
+	config, _ := decodeSandboxedRunStep(t, bound[0])
+	require.Contains(t, config.Schema, "/v0.29.25/")
+	require.Empty(t, config.Container.Images)
+	require.NotEmpty(t, config.Container.ImageTag)
+
+	// Simulate invalid compiler output, not an invalid author setting.
+	section[0]["sandbox"].(pendingSandbox).config.LogLevel = "invalid"
+	_, err = bindSandboxedSteps(section, settings, nil)
+	require.ErrorContains(t, err, "invalid generated AWF config")
+	_, err = bindSandboxedSteps(section, workflowEngineSettings(source), nil)
+	require.NoError(t, err)
+}
+
+func TestSandboxedRunStepKeepsEnclaveDigestsWithDefaultRouting(t *testing.T) {
+	data := enclaveWorkflowData(true, false, 30, 30)
+	data.Engine = &EngineConfig{ID: "copilot"}
+	c := NewCompiler()
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, nil), data, "steps", []any{
+		map[string]any{"run": "echo hi", "network": map[string]any{}},
+	})
+	require.NoError(t, err)
+	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
+	bound, err := bindSandboxedSteps(section, workflowEngineSettings(data), nil)
+	require.NoError(t, err)
+	config, _ := decodeSandboxedRunStep(t, bound[0])
+	require.Contains(t, config.Container.ImageTag, "enclave-script=")
+	require.Contains(t, config.Container.ImageTag, "enclave-mcp-server=")
+}
+
 func TestSandboxedRunStepShell(t *testing.T) {
 	shell := sandboxedRunStepShell()
 	withoutPlaceholder := strings.ReplaceAll(shell, "{0}", "")
@@ -268,7 +309,7 @@ func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
 	require.Equal(t, data.Steps, steps)
 	var out, expected strings.Builder
 	result := new(agentResult)
-	require.NoError(t, emitCustomSteps(result, &out, steps, checkout, layout, c.emitCountedWarning))
+	require.NoError(t, emitCustomSteps(result, &out, steps, checkout, layout, c.report.Warning))
 	expected.WriteString(renderedSharedStep(sandboxedRunAWFInstallStep(data)))
 	writeStepsSection(&expected, testSection(t, "steps", data.Steps))
 	require.Equal(t, expected.String(), renderAgentSteps(t, result, out.String()))
@@ -279,7 +320,7 @@ func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
 	var out strings.Builder
 	result := new(agentResult)
 	install := sandboxedRunAWFInstallStep(data)
-	require.NoError(t, writeCustomSteps(result, &out, data.Steps, customStepLayout{sandboxedInstall: &install, proxy: true}, NewCompiler().emitCountedWarning))
+	require.NoError(t, writeCustomSteps(result, &out, data.Steps, customStepLayout{sandboxedInstall: &install, proxy: true}, NewCompiler().report.Warning))
 	var written stepList
 	require.NoError(t, yaml.Unmarshal([]byte(renderAgentSteps(t, result, out.String())), &written))
 	require.Len(t, written, 2)

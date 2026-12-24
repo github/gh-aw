@@ -197,13 +197,14 @@ func applyHarnessRetryPolicyEnv(env map[string]string, workflowData *EngineRun) 
 // This gives engines with shell pipeline execution the same stall diagnostics as
 // the dedicated JavaScript harnesses.
 func buildShellHarnessCommand(engineName, command string) string {
+	command, args := childShellArguments(command)
 	return fmt.Sprintf(
 		`%s %s/shell_harness.cjs %s %s`,
 		nodeRuntimeResolutionCommand,
 		SetupActionDestinationShell,
 		shellEscapeArg(engineName),
 		shellEscapeArg(command),
-	)
+	) + args
 }
 
 // applyEngineAndAgentEnv merges custom environment variables from engine and agent configs.
@@ -324,7 +325,7 @@ func typedSecretValidation(engine CodingAgentEngine) (secretValidationEngine, bo
 	}
 }
 
-func (config EngineSecretValidationConfig) required(engine *EngineConfig, environment string) bool {
+func (config EngineSecretValidationConfig) required(engine *EngineConfig, environment any) bool {
 	if len(config.SecretNames) == 0 {
 		return false
 	}
@@ -332,7 +333,7 @@ func (config EngineSecretValidationConfig) required(engine *EngineConfig, enviro
 		engineHelpersLog.Printf("Skipping secret validation step: custom command specified (%s)", engine.Command)
 		return false
 	}
-	if strings.TrimSpace(environment) != "" {
+	if environment != nil {
 		engineHelpersLog.Print("Skipping secret validation step: top-level environment is configured")
 		return false
 	}
@@ -405,7 +406,7 @@ func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[str
 	return formatExecutionStep(stepLines, command, env, nil)
 }
 
-func formatExecutionStep(stepLines []string, command string, env map[string]string, first []launchBinding) []string {
+func formatExecutionStep(stepLines []string, command string, env map[string]string, first []launchBinding, last ...launchBinding) []string {
 	engineHelpersLog.Printf("Formatting step with command and %d environment variables", len(env))
 	// Add the run section
 	stepLines = append(stepLines, "        run: |")
@@ -422,7 +423,7 @@ func formatExecutionStep(stepLines []string, command string, env map[string]stri
 	}
 
 	// Add environment variables
-	if len(env) > 0 || len(first) > 0 {
+	if len(env) > 0 || len(first) > 0 || len(last) > 0 {
 		stepLines = append(stepLines, "        env:")
 		for _, binding := range first {
 			stepLines = append(stepLines, binding.line())
@@ -430,6 +431,9 @@ func formatExecutionStep(stepLines []string, command string, env map[string]stri
 		for _, key := range sliceutil.SortedKeys(env) {
 			value := env[key]
 			stepLines = appendEnvVarLine(stepLines, key, value)
+		}
+		for _, binding := range last {
+			stepLines = append(stepLines, binding.line())
 		}
 	}
 

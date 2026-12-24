@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -21,39 +23,34 @@ func (c *compilation) addGatewayProvenanceJob(jobs *JobManager, data *WorkflowDa
 		return fmt.Errorf("jobs.%s is compiler-owned and cannot be customized; configure the approved CAO App through the central GH_AW_GATEWAY_APP_ID and GH_AW_GATEWAY_APP_BOT_ID Actions secrets or variables", gatewayProvenanceJobName)
 	}
 	setup := c.identitySetup(c.setupSource(data), data.DisplayName, data.WorkflowID, nil)
-	steps := setup.steps
-	steps = append(steps,
-		"      - name: Verify CAO App provenance\n",
-		"        id: verify-gateway-provenance\n",
-		"        uses: "+c.getCachedActionPin("actions/github-script")+"\n",
-		"        env:\n",
-		"          GH_AW_GATEWAY_APP_ID: ${{ secrets.GH_AW_GATEWAY_APP_ID || vars.GH_AW_GATEWAY_APP_ID }}\n",
-		"          GH_AW_GATEWAY_APP_BOT_ID: ${{ secrets.GH_AW_GATEWAY_APP_BOT_ID || vars.GH_AW_GATEWAY_APP_BOT_ID }}\n",
-		"          GH_AW_GATEWAY_EVENT_NAME: ${{ github.event_name }}\n",
-		"          GH_AW_GATEWAY_EVENT_TYPE: "+WebhookDispatchEventType(data.WorkflowID)+"\n",
-		"          GH_AW_GATEWAY_ACTOR_ID: ${{ github.actor_id }}\n",
-		"          GH_AW_GATEWAY_REPOSITORY_ID: ${{ github.repository_id }}\n",
-		"          GH_AW_GATEWAY_REPOSITORY: ${{ github.repository }}\n",
-		"        with:\n",
-		"          github-token: ${{ secrets.GITHUB_TOKEN }}\n",
-		"          script: |\n",
-		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
-	)
+	step := actions.ActionStep{Uses: c.getCachedActionPin("actions/github-script")}
+	step.Name = "Verify CAO App provenance"
+	step.ID = "verify-gateway-provenance"
+	step.SetEnv("GH_AW_GATEWAY_APP_ID", actions.Literal("${{ secrets.GH_AW_GATEWAY_APP_ID || vars.GH_AW_GATEWAY_APP_ID }}"))
+	step.SetEnv("GH_AW_GATEWAY_APP_BOT_ID", actions.Literal("${{ secrets.GH_AW_GATEWAY_APP_BOT_ID || vars.GH_AW_GATEWAY_APP_BOT_ID }}"))
+	step.SetEnv("GH_AW_GATEWAY_EVENT_NAME", actions.Literal("${{ github.event_name }}"))
+	step.SetEnv("GH_AW_GATEWAY_EVENT_TYPE", actions.Literal(WebhookDispatchEventType(data.WorkflowID)))
+	step.SetEnv("GH_AW_GATEWAY_ACTOR_ID", actions.Literal("${{ github.actor_id }}"))
+	step.SetEnv("GH_AW_GATEWAY_REPOSITORY_ID", actions.Literal("${{ github.repository_id }}"))
+	step.SetEnv("GH_AW_GATEWAY_REPOSITORY", actions.Literal("${{ github.repository }}"))
+	step.SetWith("github-token", actions.Literal("${{ secrets.GITHUB_TOKEN }}"))
+	step.SetWith("script", actions.Literal(scriptMain("check_gateway_provenance.cjs")))
+	steps := append(setup.generatedSteps(), step)
 	if c.settings.GetActionMode().IsScript() {
-		setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), c.generateScriptModeCleanupStep(nil)))
+		steps = append(steps, generateScriptModeCleanupStep(nil))
 	}
-	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.stepSlots}))
+	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildGatewayProvenanceJob(runsOn string, prepared preparedJobSteps) *Job {
+func buildGatewayProvenanceJob(runsOn any, setup setupRequirements, steps []actions.Step) *Job {
 	return &Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
 		RunsOn:         runsOn,
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 5,
-		steps:          jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
-		setup:          prepared.setup,
+		steps:          generatedSteps(steps),
+		setup:          setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",
@@ -65,19 +62,19 @@ func buildGatewayProvenanceJob(runsOn string, prepared preparedJobSteps) *Job {
 
 // Apply after job augmentation and typed condition lowering so no author-defined
 // job, status function, or activation output can bypass either gateway gate.
-func (jm *JobManager) guardGatewayProvenanceJobs(data *WorkflowData) error {
-	if len(data.Connectors.WebhookSubscriptions) == 0 {
+func (jm *JobManager) guardGatewayProvenanceJobs(enabled bool) error {
+	if !enabled {
 		return nil
 	}
 	for name, job := range jm.ordered {
 		// Central trust settings must not resolve from an author-selected environment.
 		if name == gatewayProvenanceJobName {
-			job.Environment = ""
+			job.Environment = nil
 			continue
 		}
 		gates := []string{gatewayProvenanceJobName}
 		if name == gatewayAdmissionJobName {
-			job.Environment = ""
+			job.Environment = nil
 		} else {
 			gates = append(gates, gatewayAdmissionJobName)
 		}

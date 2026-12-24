@@ -117,10 +117,14 @@ func TestModelRoutingNativeAllowedModelsAndAliases(t *testing.T) {
 				require.ErrorContains(t, compiled.err, tc.wantError)
 				return
 			}
-			require.Equal(t, tc.want, compiled.candidates(t))
-			for _, candidate := range compiled.candidates(t) {
+			candidates := compiled.candidates(t)
+			for i, candidate := range candidates {
+				if strings.HasPrefix(candidate, "${GH_AW_LAUNCH_VALUE_") {
+					candidates[i] = agentExecutionEnv(t, compiled.lock)[strings.TrimSuffix(strings.TrimPrefix(candidate, "${"), "}")]
+				}
 				require.NotContains(t, candidate, "/", "native candidates are bare ids or patterns")
 			}
+			require.Equal(t, tc.want, candidates)
 		})
 	}
 

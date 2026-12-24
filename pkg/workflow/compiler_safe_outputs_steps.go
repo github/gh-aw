@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -37,7 +39,8 @@ var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs
 func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
-	c.settings.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
+	limitedDynamicScope, nestedCheckoutAuth := checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+	warnUnsignedCheckoutPushScope(c.settings.report.Warning, limitedDynamicScope, nestedCheckoutAuth)
 	if len(checkoutMgr.unsignedPushRepositories) > 0 {
 		// The checkouts already retain their own credentials. Do not copy the
 		// destination's write token into the rest of the workspace.
@@ -137,11 +140,7 @@ func (c *compilation) appendSharedPRCheckouts(job *Job, data *WorkflowData, chec
 func (steps checkoutSteps) appendSharedPRCheckoutLayout() jobsteps.List {
 	var list jobsteps.List
 	for _, s := range steps {
-		if s.step != nil {
-			list.Append(jobsteps.Generated(s.step, &jobsteps.GeneratedOptions{Checkout: true}))
-		} else {
-			list.Append(jobsteps.LegacyText([]string{s.script}, &jobsteps.Legacy{CheckoutFragments: true}))
-		}
+		list.Append(jobsteps.Generated(s, &jobsteps.GeneratedOptions{Checkout: true}))
 	}
 	return list
 }
@@ -149,42 +148,35 @@ func (steps checkoutSteps) appendSharedPRCheckoutLayout() jobsteps.List {
 // buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager
 // to dispatch messages to appropriate handlers. This replaces multiple individual steps
 // with a single dispatcher step that processes all safe output types.
-func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *WorkflowData) ([]string, error) {
+func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *WorkflowData) (actions.Step, error) {
 	consolidatedSafeOutputsStepsLog.Print("Building handler manager step")
-
-	var steps []string
-
-	// Step name and metadata
-	steps = append(steps, "      - name: Process Safe Outputs\n")
-	steps = append(steps, "        id: process_safe_outputs\n")
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-
-	// Environment variables
-	steps = append(steps, "        env:\n")
+	var env scriptEnv
 	// The job context is available at step scope, including reusable and matrix jobs.
-	steps = append(steps, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
+	env.add("GH_AW_JOB_CHECK_RUN_ID", "${{ job.check_run_id }}")
 	if safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 		// The manager routes only the agent output bound to the producing attempt.
-		steps = append(steps, "          GH_AW_CONTINUATION_EVIDENCE: "+continuationEvidenceExpression()+"\n")
+		env.add("GH_AW_CONTINUATION_EVIDENCE", continuationEvidenceExpression())
 	}
 	if workQueueRequiresAssignment(data) {
 		// Claim authorization reads the finish intent the finish step commits; without it
 		// every completed Claim's outputs are suppressed as failed.
-		steps = append(steps, "          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n")
-		steps = append(steps, "          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n")
+		env.add("GH_AW_WORK_QUEUE_FINISH_INTENT", constants.WorkQueueFinishIntentPath)
+		env.add("GH_AW_WORK_QUEUE_EFFECTS", constants.WorkQueueEffectsPath)
 		// Effect authorization resolves the Claim's effect_scope from the compiled policy.
 		if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
-			steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
+			for _, entry := range workflowyaml.WorkQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON) {
+				env.add(entry.Key, entry.Value)
+			}
 		}
 	}
-	if err := c.addSafeOutputCoreEnvVars(engines, &steps, data); err != nil {
+	if err := c.addSafeOutputCoreEnvVars(engines, &env, data); err != nil {
 		return nil, err
 	}
 	if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
-		steps = append(steps, fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath))
+		env.add("GH_AW_LEDGER_TRANSACTIONS", ledgerTransactionsArtifactPath)
 	}
-	c.addSafeOutputTokenEnvVars(&steps, data)
-	steps = append(steps, fmt.Sprintf("          GH_AW_GITHUB_TOKEN_SOURCE: %s\n", c.safeOutputGitHubTokenSource(data)))
+	addSafeOutputTokenEnvVars(&env, data)
+	env.add("GH_AW_GITHUB_TOKEN_SOURCE", strings.Trim(safeOutputGitHubTokenSource(data.SafeOutputs), `"`))
 
 	// For runtime checkout pushes, expose the same shared credential as
 	// github-script, independently of GITHUB_TOKEN (shared Git checkout auth).
@@ -200,17 +192,23 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 			if slices.ContainsFunc(data.Checkout.Merge().Ordered, func(entry *resolvedCheckout) bool {
 				return !entry.Wiki && (entry.Multi || strings.Contains(entry.Repository, "${{"))
 			}) {
-				steps = append(steps, fmt.Sprintf("          GH_AW_PR_API_TOKEN: %s\n", apiToken))
+				env.add("GH_AW_PR_API_TOKEN", apiToken)
 			}
 		}
 	}
 
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          github-token: %s\n", apiToken))
-	steps = append(steps, "          script: |\n")
-	steps = append(steps, generateGitHubScriptWithCredentialSource("process_safe_outputs.cjs", true))
-
-	return steps, nil
+	step := actions.ActionStep{Uses: c.getCachedActionPin("actions/github-script")}
+	step.Name, step.ID = "Process Safe Outputs", "process_safe_outputs"
+	for _, entry := range env {
+		if _, exists := step.Env[entry.key]; exists {
+			return nil, fmt.Errorf("duplicate safe output environment key %q", entry.key)
+		}
+		step.SetEnv(entry.key, actions.Literal(entry.value))
+	}
+	step.SetWith("github-token", actions.Literal(apiToken))
+	step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(workflowyaml.GitHubScriptSetupBody(true)+
+		"const { main } = require('"+SetupActionDestination+"/process_safe_outputs.cjs');\nawait main();\n")))
+	return step, nil
 }
 
 // addAppTokenMintingSteps adds per-handler and dispatch-repository GitHub App token minting
@@ -296,50 +294,39 @@ func (c *compilation) buildDispatchRepositoryAppTokenSteps(appTokens *appTokenOr
 	return steps
 }
 
-func buildSafeOutputManifestUploadStep(prefix string, pinAction func(string) string, claimArtifacts bool, data *WorkflowData, includeItems bool) []string {
+func buildSafeOutputManifestUploadStep(prefix string, pinAction func(string) string, claimArtifacts bool, data *WorkflowData, includeItems bool) []actions.Step {
 	includeMergeDecisions := data != nil && data.SafeOutputs != nil && data.SafeOutputs.MergePullRequest != nil
 	condition := "always()"
 	if claimArtifacts || includeMergeDecisions {
 		condition += " && " + secretRedactionSuccessCondition(data)
 	}
 	includeAuthorization := data != nil && data.SafeOutputs != nil && safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs)
-	var steps []string
+	var steps []actions.Step
 	if includeAuthorization {
-		steps = append(steps, buildSafeOutputAuthorizationEvidenceStep(pinAction)...)
+		steps = append(steps, buildSafeOutputAuthorizationEvidenceStep(pinAction))
 	}
-	steps = append(steps,
-		"      - name: Upload Safe Outputs Items\n",
-		fmt.Sprintf("        if: %s\n", condition),
-		fmt.Sprintf("        uses: %s\n", pinAction("actions/upload-artifact")),
-		"        with:\n",
-		fmt.Sprintf("          name: %s%s\n", prefix, constants.SafeOutputItemsArtifactName),
-		"          path: |\n",
-	)
-	steps = append(steps, safeOutputManifestUploadPaths(claimArtifacts, includeItems, includeAuthorization, includeMergeDecisions)...)
-	steps = append(steps, "          if-no-files-found: ignore\n")
+	step := actions.ActionStep{Uses: pinAction("actions/upload-artifact")}
+	step.Name, step.If = "Upload Safe Outputs Items", actions.Context(condition)
+	step.SetWith("name", actions.Literal(prefix+string(constants.SafeOutputItemsArtifactName)))
+	step.SetWith("path", actions.Literal(strings.Join(safeOutputManifestUploadPaths(claimArtifacts, includeItems, includeAuthorization, includeMergeDecisions), "")))
+	step.SetWith("if-no-files-found", actions.Literal("ignore"))
 	if claimArtifacts {
-		steps = append(steps, "          retention-days: ${{ job.status == 'failure' && 7 || 1 }}\n")
+		step.SetWith("retention-days", actions.Literal("${{ job.status == 'failure' && 7 || 1 }}"))
 	}
-	return steps
+	return append(steps, step)
 }
 
-// buildSafeOutputAuthorizationEvidenceStep copies the authorization evidence file
-// to the fixed path the safe-outputs items upload collects.
-func buildSafeOutputAuthorizationEvidenceStep(pinAction func(string) string) []string {
-	return []string{
-		"      - name: Collect safe-output authorization evidence\n",
-		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", pinAction("actions/github-script")),
-		"        with:\n",
-		"          script: |\n",
-		"            const fs = require('fs');\n",
-		"            const { authorizationEvidencePath } = require(`${process.env.RUNNER_TEMP}/gh-aw/actions/safe_output_authorization.cjs`);\n",
-		"            const source = authorizationEvidencePath();\n",
-		"            if (fs.existsSync(source)) {\n",
-		"              fs.mkdirSync('/tmp/gh-aw', { recursive: true });\n",
-		"              fs.copyFileSync(source, '/tmp/gh-aw/safe-output-authorization.jsonl');\n",
-		"            }\n",
-	}
+func buildSafeOutputAuthorizationEvidenceStep(pinAction func(string) string) actions.Step {
+	step := actions.GitHubScript(pinAction("actions/github-script"), `const fs = require('fs');
+const { authorizationEvidencePath } = require(`+"`${process.env.RUNNER_TEMP}/gh-aw/actions/safe_output_authorization.cjs`"+`);
+const source = authorizationEvidencePath();
+if (fs.existsSync(source)) {
+  fs.mkdirSync('/tmp/gh-aw', { recursive: true });
+  fs.copyFileSync(source, '/tmp/gh-aw/safe-output-authorization.jsonl');
+}
+`)
+	step.Name, step.If = "Collect safe-output authorization evidence", actions.Context("always()")
+	return step
 }
 
 // safeOutputManifestUploadPaths lists the `path:` entries of the safe-outputs items upload.
@@ -347,31 +334,31 @@ func safeOutputManifestUploadPaths(claimArtifacts, includeItems, includeAuthoriz
 	var paths []string
 	if includeItems {
 		paths = append(paths,
-			"            /tmp/gh-aw/safe-output-items.jsonl\n",
-			"            /tmp/gh-aw/safe-output-executions.jsonl\n",
-			fmt.Sprintf("            /tmp/gh-aw/%s\n", constants.TemporaryIdMapFilename),
-			fmt.Sprintf("            /tmp/gh-aw/%s\n", constants.SafeOutputErrorsFilename),
+			"/tmp/gh-aw/safe-output-items.jsonl\n",
+			"/tmp/gh-aw/safe-output-executions.jsonl\n",
+			fmt.Sprintf("/tmp/gh-aw/%s\n", constants.TemporaryIdMapFilename),
+			fmt.Sprintf("/tmp/gh-aw/%s\n", constants.SafeOutputErrorsFilename),
 		)
 	}
 	if includeAuthorization {
-		paths = append(paths, "            /tmp/gh-aw/safe-output-authorization.jsonl\n")
+		paths = append(paths, "/tmp/gh-aw/safe-output-authorization.jsonl\n")
 		if claimArtifacts {
-			paths = append(paths, "            /tmp/gh-aw/claims/*/safe-output-authorization.jsonl\n")
+			paths = append(paths, "/tmp/gh-aw/claims/*/safe-output-authorization.jsonl\n")
 		}
 	}
 	if includeMergeDecisions {
-		paths = append(paths, "            /tmp/gh-aw/merge-pull-request-decisions.jsonl\n")
+		paths = append(paths, "/tmp/gh-aw/merge-pull-request-decisions.jsonl\n")
 		if claimArtifacts {
-			paths = append(paths, "            /tmp/gh-aw/claims/*/merge-pull-request-decisions.jsonl\n")
+			paths = append(paths, "/tmp/gh-aw/claims/*/merge-pull-request-decisions.jsonl\n")
 		}
 	}
 	if claimArtifacts && includeItems {
 		paths = append(paths,
-			"            /tmp/gh-aw/claims/*/safe-output-items.jsonl\n",
-			"            /tmp/gh-aw/claims/*/safe-output-executions.jsonl\n",
-			"            /tmp/gh-aw/claims/*/temporary-id-map.json\n",
-			"            /tmp/gh-aw/claims/*/safe-output-errors.json\n",
-			"            /tmp/gh-aw/claims/*/claim-delivery-errors.json\n",
+			"/tmp/gh-aw/claims/*/safe-output-items.jsonl\n",
+			"/tmp/gh-aw/claims/*/safe-output-executions.jsonl\n",
+			"/tmp/gh-aw/claims/*/temporary-id-map.json\n",
+			"/tmp/gh-aw/claims/*/safe-output-errors.json\n",
+			"/tmp/gh-aw/claims/*/claim-delivery-errors.json\n",
 		)
 	}
 	return paths
@@ -379,17 +366,15 @@ func safeOutputManifestUploadPaths(claimArtifacts, includeItems, includeAuthoriz
 
 // buildSarifArtifactUploadStep builds the step that uploads the SARIF file generated by
 // the create_code_scanning_alert handler as a GitHub Actions artifact.
-func buildSarifArtifactUploadStep(prefix string, pinAction func(string) string) []string {
-	return []string{
-		"      - name: Upload SARIF artifact\n",
-		"        if: steps.process_safe_outputs.outputs.sarif_file != ''\n",
-		fmt.Sprintf("        uses: %s\n", pinAction("actions/upload-artifact")),
-		"        with:\n",
-		fmt.Sprintf("          name: %s%s\n", prefix, constants.SarifArtifactName),
-		"          path: ${{ steps.process_safe_outputs.outputs.sarif_file }}\n",
-		"          if-no-files-found: error\n",
-		"          retention-days: 1\n",
-	}
+func buildSarifArtifactUploadStep(prefix string, pinAction func(string) string) actions.Step {
+	step := actions.ActionStep{Uses: pinAction("actions/upload-artifact")}
+	step.Name = "Upload SARIF artifact"
+	step.If = actions.Context("steps.process_safe_outputs.outputs.sarif_file != ''")
+	step.SetWith("name", actions.Literal(prefix+string(constants.SarifArtifactName)))
+	step.SetWith("path", actions.Literal("${{ steps.process_safe_outputs.outputs.sarif_file }}"))
+	step.SetWith("if-no-files-found", actions.Literal("error"))
+	step.SetWith("retention-days", actions.Number(1))
+	return step
 }
 
 // scriptNameToHandlerName converts a script name like "post-slack-message" to a
@@ -484,23 +469,21 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string,
 // manager step: the agent output reference, allowed-domains configuration, URL policy,
 // GitHub server/API URLs, custom handler registration maps, and the delegated per-handler
 // config env vars.
-func (c *compilation) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]string, data *WorkflowData) error {
-	*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
-	*steps = append(*steps, "          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}\n")
-	*steps = append(*steps, "          GH_AW_MENTIONS_GITHUB_TOKEN: "+safeOutputMentionsGitHubToken(data)+"\n")
+func (c *compilation) addSafeOutputCoreEnvVars(engines engineBinding, env *scriptEnv, data *WorkflowData) error {
+	env.add("GH_AW_AGENT_OUTPUT", "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}")
+	env.add("GH_AW_COMMENT_ID", "${{ needs.activation.outputs.comment_id }}")
+	env.add("GH_AW_MENTIONS_GITHUB_TOKEN", safeOutputMentionsGitHubToken(data.SafeOutputs))
 	domains, err := c.addSafeOutputDomainEnvVars(data)
 	if err != nil {
 		return err
 	}
-	for _, entry := range domains {
-		*steps = append(*steps, buildTemplatableEnvVar(entry.key, &entry.value)...)
-	}
-	c.addSafeOutputRegistrationEnvVars(steps, data)
-	c.addCustomSafeOutputEnvVars(steps, data)
+	*env = append(*env, domains...)
+	addSafeOutputRegistrationEnvVars(env, data.SafeOutputs)
+	*env = append(*env, safeOutputEnv(data.SafeOutputs, nil)...)
 	if config := c.addBoundHandlerManagerConfigEnvVar(engines, data); config != "" {
-		*steps = append(*steps, formatYAMLEnv("          ", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", config))
+		env.add("GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", config)
 	}
-	c.addAllSafeOutputConfigEnvVars(steps, data)
+	addAllSafeOutputConfigEnvVars(env, c.settings.trialMode, data.SafeOutputs)
 	return nil
 }
 
@@ -536,39 +519,39 @@ func (c *compilation) addSafeOutputDomainEnvVars(data *WorkflowData) (scriptEnv,
 	return env, nil
 }
 
-func (c *compilation) addSafeOutputRegistrationEnvVars(steps *[]string, data *WorkflowData) {
+func addSafeOutputRegistrationEnvVars(env *scriptEnv, so *SafeOutputsConfig) {
 	// Note: The project handler manager has been removed.
 	// All project-related operations are now handled by the unified handler.
 
 	// Add GH_AW_SAFE_OUTPUT_JOBS so the handler manager knows which message types are
 	// handled by custom safe-output job steps and should be silently skipped rather than
 	// reported as "No handler loaded for message type '...'".
-	if customJobsJSON := buildCustomSafeOutputJobsJSON(data); customJobsJSON != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_JOBS: %q\n", customJobsJSON))
+	if customJobsJSON := buildCustomSafeOutputJobsJSON(so); customJobsJSON != "" {
+		env.add("GH_AW_SAFE_OUTPUT_JOBS", customJobsJSON)
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_SAFE_OUTPUT_JOBS env var for custom safe job types")
 	}
 
 	// Add GH_AW_SAFE_OUTPUT_SCRIPTS so the handler manager can load inline script handlers.
 	// The env var maps normalized script names to their .cjs filenames in the actions folder.
-	if customScriptsJSON := buildCustomSafeOutputScriptsJSON(data); customScriptsJSON != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_SCRIPTS: %q\n", customScriptsJSON))
+	if customScriptsJSON := buildCustomSafeOutputScriptsJSON(so); customScriptsJSON != "" {
+		env.add("GH_AW_SAFE_OUTPUT_SCRIPTS", customScriptsJSON)
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_SAFE_OUTPUT_SCRIPTS env var for custom script handlers")
 	}
 
 	// Add GH_AW_SAFE_OUTPUT_ACTIONS so the handler manager can load custom action handlers.
 	// The env var maps normalized action names to themselves (reserved for future extensibility).
-	if customActionsJSON := buildCustomSafeOutputActionsJSON(data); customActionsJSON != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_SAFE_OUTPUT_ACTIONS: %q\n", customActionsJSON))
+	if customActionsJSON := buildCustomSafeOutputActionsJSON(so); customActionsJSON != "" {
+		env.add("GH_AW_SAFE_OUTPUT_ACTIONS", customActionsJSON)
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_SAFE_OUTPUT_ACTIONS env var for custom action handlers")
 	}
 
 }
 
-func safeOutputMentionsGitHubToken(data *WorkflowData) string {
-	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.Mentions == nil {
+func safeOutputMentionsGitHubToken(so *SafeOutputsConfig) string {
+	if so == nil || so.Mentions == nil {
 		return "${{ github.token }}"
 	}
-	mentions := data.SafeOutputs.Mentions
+	mentions := so.Mentions
 	if mentions.GitHubApp == nil {
 		if mentions.GitHubToken != "" {
 			return mentions.GitHubToken
@@ -592,18 +575,18 @@ func safeOutputMentionsGitHubToken(data *WorkflowData) string {
 // limitation where events don't trigger other workflows. The env var is only emitted
 // when create-pull-request or push-to-pull-request-branch is configured and the extra
 // empty commit has not been disabled with "none".
-func addCITriggerTokenEnvVar(steps *[]string, data *WorkflowData) {
-	if !usesPatchesAndCheckouts(data.SafeOutputs) {
+func addCITriggerTokenEnvVar(env *scriptEnv, outputs *SafeOutputsConfig) {
+	if !usesPatchesAndCheckouts(outputs) {
 		return
 	}
 
-	ciTriggerToken := getCITriggerTokenConfig(data.SafeOutputs)
+	ciTriggerToken := getCITriggerTokenConfig(outputs)
 
 	// Match the sentinel values case-insensitively so "App"/"None" are not mistaken for
 	// literal token values; the original string is used for custom token expressions.
 	switch strings.ToLower(strings.TrimSpace(ciTriggerToken)) {
 	case "app":
-		*steps = append(*steps, "          GH_AW_CI_TRIGGER_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token || '' }}\n")
+		env.add("GH_AW_CI_TRIGGER_TOKEN", "${{ steps.safe-outputs-app-token.outputs.token || '' }}")
 		consolidatedSafeOutputsStepsLog.Print("Extra empty commit using GitHub App token")
 	case "none":
 		// Explicitly opt out of the extra empty commit: no token env var is emitted, so the
@@ -612,7 +595,7 @@ func addCITriggerTokenEnvVar(steps *[]string, data *WorkflowData) {
 		consolidatedSafeOutputsStepsLog.Print("Extra empty commit disabled (github-token-for-extra-empty-commit: none)")
 	default:
 		// Use the magic GH_AW_CI_TRIGGER_TOKEN secret (default behavior when not explicitly configured)
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_CI_TRIGGER_TOKEN: %s\n", getEffectiveCITriggerGitHubToken(ciTriggerToken)))
+		env.add("GH_AW_CI_TRIGGER_TOKEN", getEffectiveCITriggerGitHubToken(ciTriggerToken))
 		consolidatedSafeOutputsStepsLog.Print("Extra empty commit using GH_AW_CI_TRIGGER_TOKEN")
 	}
 }
@@ -640,8 +623,8 @@ func isCITriggerTokenDisabled(safeOutputs *SafeOutputsConfig) bool {
 // addSafeOutputTokenEnvVars appends token-related environment variables required by the
 // handler manager step: the CI-trigger token, project URL/token, assign-to-agent token,
 // agent-session token, and the optional GITHUB_TOKEN override for cross-repo PR operations.
-func (c *compilation) addSafeOutputTokenEnvVars(steps *[]string, data *WorkflowData) {
-	addCITriggerTokenEnvVar(steps, data)
+func addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowData) {
+	addCITriggerTokenEnvVar(env, data.SafeOutputs)
 
 	// Add GH_AW_PROJECT_URL and GH_AW_PROJECT_GITHUB_TOKEN environment variables for project operations.
 	// These are set from the project URL and token configured in any project-related safe-output:
@@ -655,18 +638,18 @@ func (c *compilation) addSafeOutputTokenEnvVars(steps *[]string, data *WorkflowD
 		projectToken = ""
 	}
 	if projectURL != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_PROJECT_URL: %q\n", projectURL))
+		env.add("GH_AW_PROJECT_URL", projectURL)
 	}
 	if projectToken != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_PROJECT_GITHUB_TOKEN: %s\n", projectToken))
+		env.add("GH_AW_PROJECT_GITHUB_TOKEN", projectToken)
 	}
-	c.addSafeOutputAgentTokenEnvVars(steps, data)
-	c.addSafeOutputCheckoutTokenEnvVars(steps, data)
+	addSafeOutputAgentTokenEnvVars(env, data)
+	addSafeOutputCheckoutTokenEnvVars(env, data)
 }
 
-func (c *compilation) addSafeOutputAgentTokenEnvVars(steps *[]string, data *WorkflowData) {
+func addSafeOutputAgentTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 	if usesTokenBrokerTasks(data) {
-		*steps = append(*steps, "          "+tokenBrokerURLEnv+": "+tokenBrokerURLExpression+"\n")
+		env.add(tokenBrokerURLEnv, tokenBrokerURLExpression)
 		return
 	}
 	// Add GH_AW_ASSIGN_TO_AGENT_TOKEN when assign-to-agent is configured OR when create-issue
@@ -676,20 +659,20 @@ func (c *compilation) addSafeOutputAgentTokenEnvVars(steps *[]string, data *Work
 	if data.SafeOutputs != nil && data.SafeOutputs.AssignToAgent != nil {
 		agentTokenStr := getEffectiveCopilotCodingAgentGitHubToken(data.SafeOutputs.AssignToAgent.GitHubToken)
 		//nolint:gosec // G101: False positive - this is a GitHub Actions expression template, not a hardcoded credential
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ASSIGN_TO_AGENT_TOKEN: %s\n", agentTokenStr))
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ASSIGN_TO_AGENT_TOKEN_SOURCE: %s\n", getEffectiveCopilotCodingAgentGitHubTokenSource(data.SafeOutputs.AssignToAgent.GitHubToken)))
+		env.add("GH_AW_ASSIGN_TO_AGENT_TOKEN", agentTokenStr)
+		env.add("GH_AW_ASSIGN_TO_AGENT_TOKEN_SOURCE", strings.Trim(getEffectiveCopilotCodingAgentGitHubTokenSource(data.SafeOutputs.AssignToAgent.GitHubToken), `"`))
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_ASSIGN_TO_AGENT_TOKEN env var for assign-to-agent handler")
 	} else if data.SafeOutputs != nil && data.SafeOutputs.CreateIssues != nil && hasCopilotAssignee(data.SafeOutputs.CreateIssues.Assignees) {
 		agentTokenStr := getEffectiveCopilotCodingAgentGitHubToken(data.SafeOutputs.CreateIssues.GitHubToken)
 		//nolint:gosec // G101: False positive - this is a GitHub Actions expression template, not a hardcoded credential
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ASSIGN_TO_AGENT_TOKEN: %s\n", agentTokenStr))
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ASSIGN_TO_AGENT_TOKEN_SOURCE: %s\n", getEffectiveCopilotCodingAgentGitHubTokenSource(data.SafeOutputs.CreateIssues.GitHubToken)))
+		env.add("GH_AW_ASSIGN_TO_AGENT_TOKEN", agentTokenStr)
+		env.add("GH_AW_ASSIGN_TO_AGENT_TOKEN_SOURCE", strings.Trim(getEffectiveCopilotCodingAgentGitHubTokenSource(data.SafeOutputs.CreateIssues.GitHubToken), `"`))
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_ASSIGN_TO_AGENT_TOKEN env var for create-issue copilot assignment handler")
 	} else if data.SafeOutputs != nil && data.SafeOutputs.CreatePullRequests != nil && hasCopilotAssignee(data.SafeOutputs.CreatePullRequests.Assignees) {
 		agentTokenStr := getEffectiveCopilotCodingAgentGitHubToken(data.SafeOutputs.CreatePullRequests.GitHubToken)
 		//nolint:gosec // G101: False positive - this is a GitHub Actions expression template, not a hardcoded credential
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ASSIGN_TO_AGENT_TOKEN: %s\n", agentTokenStr))
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ASSIGN_TO_AGENT_TOKEN_SOURCE: %s\n", getEffectiveCopilotCodingAgentGitHubTokenSource(data.SafeOutputs.CreatePullRequests.GitHubToken)))
+		env.add("GH_AW_ASSIGN_TO_AGENT_TOKEN", agentTokenStr)
+		env.add("GH_AW_ASSIGN_TO_AGENT_TOKEN_SOURCE", strings.Trim(getEffectiveCopilotCodingAgentGitHubTokenSource(data.SafeOutputs.CreatePullRequests.GitHubToken), `"`))
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_ASSIGN_TO_AGENT_TOKEN env var for create-pull-request copilot assignment handler")
 	}
 
@@ -700,12 +683,12 @@ func (c *compilation) addSafeOutputAgentTokenEnvVars(steps *[]string, data *Work
 	if data.SafeOutputs != nil && data.SafeOutputs.CreateAgentSessions != nil {
 		agentSessionTokenStr := getEffectiveCopilotCodingAgentGitHubToken(data.SafeOutputs.CreateAgentSessions.GitHubToken)
 		//nolint:gosec // G101: False positive - this is a GitHub Actions expression template, not a hardcoded credential
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_AGENT_SESSION_TOKEN: %s\n", agentSessionTokenStr))
+		env.add("GH_AW_AGENT_SESSION_TOKEN", agentSessionTokenStr)
 		consolidatedSafeOutputsStepsLog.Print("Added GH_AW_AGENT_SESSION_TOKEN env var for create-agent-session handler")
 	}
 }
 
-func (c *compilation) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *WorkflowData) {
+func addSafeOutputCheckoutTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 	// When create-pull-request or push-to-pull-request-branch is configured with a custom token
 	// (including GitHub App), expose that token as GITHUB_TOKEN so that git CLI operations in
 	// the JavaScript handlers can authenticate. The create_pull_request.cjs handler reads
@@ -726,7 +709,7 @@ func (c *compilation) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *W
 		// is already in the environment and overriding it with the same default is unnecessary.
 		if isCustom {
 			//nolint:gosec // G101: False positive - this is a GitHub Actions expression template, not a hardcoded credential
-			*steps = append(*steps, fmt.Sprintf("          GITHUB_TOKEN: %s\n", gitToken))
+			env.add("GITHUB_TOKEN", gitToken)
 			consolidatedSafeOutputsStepsLog.Printf("Adding GITHUB_TOKEN env var for cross-repo git CLI operations")
 		}
 	}

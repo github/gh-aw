@@ -54,8 +54,8 @@ func injectComponentExecutionStartedInShellScript(command, component, filePath s
 	return started.String() + command
 }
 
-func emitEngineExecutionSteps(result *agentResult, pins actionPinServices, yaml *strings.Builder, agent *preparedAgent, logFile string, useSamples bool) {
-	data, engine := agent.data, agent.engine
+func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins actionPinServices, yaml *strings.Builder, agent *preparedAgent, logFile string, useSamples bool) {
+	engine := agent.engine
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
@@ -75,6 +75,8 @@ func emitEngineExecutionSteps(result *agentResult, pins actionPinServices, yaml 
 	} else {
 		pins.installedVersion = agent.installedVersion
 		pins.inlineRouting = agent.inlineRouting
+		// The firewall setup between MCP preparation and execution finalizes the
+		// allowed domains, including custom provider hosts.
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
@@ -132,7 +134,7 @@ func (c *compilation) generateLogParsing(yaml *strings.Builder, data *WorkflowDa
 	yaml.WriteString("        env:\n")
 	fmt.Fprintf(yaml, "          GH_AW_AGENT_OUTPUT: %s\n", logFileForParsing) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	if behaviorEngine, ok := engine.(*BehaviorDefinedEngine); ok && behaviorEngine.protectedSessionCaptureEnabled() {
-		generateProtectedSessionCaptureEnv(yaml, data, result)
+		generateProtectedSessionCaptureEnv(yaml, data.Env.YAML, result)
 	}
 	// GH_AW_SAFE_OUTPUTS lets the log parser detect safe-output entries written by the agent
 	// so it can downgrade a "no structured log entries" failure to a warning when the agent
@@ -153,8 +155,8 @@ func (c *compilation) generateLogParsing(yaml *strings.Builder, data *WorkflowDa
 	yaml.WriteString("            await main();\n")
 }
 
-func generateProtectedSessionCaptureEnv(yaml *strings.Builder, data *WorkflowData, result *agentResult) {
-	secretReferences := result.secrets(data.Env.YAML + yaml.String()).Static
+func generateProtectedSessionCaptureEnv(yaml *strings.Builder, env string, result *agentResult) {
+	secretReferences := result.secrets(env + yaml.String()).Static
 	yaml.WriteString("          GH_AW_PROTECTED_SESSION_CAPTURE: 1\n")
 	if len(secretReferences) > 0 {
 		yaml.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(secretReferences, ",") + "'\n")
@@ -180,7 +182,7 @@ func logParsingCondition(engine CodingAgentEngine) string {
 }
 
 // generateMCPGatewayLogParsing generates a step that parses MCP gateway logs and adds them to the step summary
-func (c *compilation) generateMCPGatewayLogParsing(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateMCPGatewayLogParsing(yaml *strings.Builder) {
 	compilerYamlLog.Print("Generating MCP gateway log parsing step")
 
 	yaml.WriteString("      - name: Parse MCP Gateway logs for step summary\n")
@@ -295,7 +297,7 @@ func (c *compilation) generateTokenUsageSummary(yaml *strings.Builder, data *Wor
 // list of configured LLM providers together with their available model lists. The harness
 // fetches this data from inside the AWF container and writes it to /tmp/gh-aw/agent/awf-reflect.json
 // so this step can include it in the summary after the agent has completed.
-func (c *compilation) generateAWFReflectSummary(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateAWFReflectSummary(yaml *strings.Builder) {
 	compilerYamlLog.Print("Generating AWF reflect summary step")
 
 	yaml.WriteString("      - name: Print AWF reflect summary\n")
@@ -479,7 +481,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(in.engineRegistry, data)
 		result.insert(yaml, "restore-base-folders", restoreBaseGitHubFoldersStep(folders, files, hasPRCheckout))
-		result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
+		result.addGenerated(yaml, restoreAmbientFoldersStep(data.AmbientFolders.Folders))
 	}
 
 	// Restore inline sub-agents written during the activation job.
@@ -524,7 +526,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	generateMCPCLIMountStep(yaml, data, c.getActionPin)
 
 	return &preparedAgent{
-		data: data, installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
+		installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
 		inlineRouting: &routing,
 		afterAgent:    nvx.afterAgent,
 	}, nil
@@ -536,8 +538,8 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 // MCP gateway stop, secret redaction, agent step summary append, and output collection.
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
-func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
-	data, engine := agent.data, agent.engine
+func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+	engine := agent.engine
 	// Collect artifact paths for unified upload at the end
 	var artifactPaths []string
 	artifactPaths = append(artifactPaths, constants.AwPromptsFile)
@@ -609,7 +611,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 
 	// Add AI execution step using the agentic engine
-	if err := c.generateStructuralSnapshotStep(yaml, data, "before"); err != nil {
+	if err := c.generateStructuralSnapshotStep(result, yaml, data, "before"); err != nil {
 		return nil, "", err
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
@@ -619,7 +621,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		install, cleanupSkills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
 		result.insert(yaml, "install-system-prompt-skills", install)
 	}
-	emitEngineExecutionSteps(result, c.pinServicesFor(engines), yaml, agent, logFileFull, useSamples)
+	emitEngineExecutionSteps(data, result, c.pinServicesFor(engines), yaml, agent, logFileFull, useSamples)
 	if cleanupSkills.Run != "" {
 		result.insert(yaml, "cleanup-system-prompt-skills", cleanupSkills)
 	}
@@ -629,7 +631,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		result.insert(yaml, step.Name, step)
 	}
 
-	if err := c.generateStructuralSnapshotStep(yaml, data, "after"); err != nil {
+	if err := c.generateStructuralSnapshotStep(result, yaml, data, "after"); err != nil {
 		return nil, "", err
 	}
 
@@ -701,7 +703,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
-	result.addFirewallRecovery(yaml, "Prepare firewall logs for redaction")
+	result.addFirewallRecovery(data, yaml, "Prepare firewall logs for redaction")
 	var staged *DurableExecutionPlan
 	if plan := agent.durablePlan; plan != nil {
 		staged = plan.DurableExecutionPlan
@@ -713,7 +715,10 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 	fields := c.writeTrackedSecretRedactionStep(order, yaml, result.secrets(redactionSources), data, staged)
 	c.compileState.agentTokenFields = append(c.compileState.agentTokenFields, fields...)
-	c.generateStructuralSnapshotUpload(order, yaml, data)
+	if upload := c.structuralSnapshotUploadStep(data); upload != nil {
+		order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
+		result.insert(yaml, "structural-snapshot-upload", upload)
+	}
 	if plan := agent.durablePlan; plan != nil {
 		result.insert(yaml, "durable-validate", plan.validateStep(c.getActionPin("actions/github-script"), data.Engine.ID, secretRedactionSuccessCondition(data)))
 		upload := durableUploadStep(c.getActionPin("actions/upload-artifact"), data.Engine.Durable.RetentionDays)

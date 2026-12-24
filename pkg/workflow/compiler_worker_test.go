@@ -114,8 +114,8 @@ func TestResolverIsolatesReadsAndReports(t *testing.T) {
 	require.Same(t, ctx, parse.importCache.Context())
 	require.Same(t, host.ctx, host.importCache.Context())
 	target := host.inspectionResolver("target.md", parse.importCache)
-	require.Equal(t, file, parse.currentInputs())
-	require.Equal(t, fileInputs{path: "target.md", ctx: ctx}, target.currentInputs())
+	require.Equal(t, file, parse.inputsFor(parse.split, parse.markdownPath))
+	require.Equal(t, fileInputs{path: "target.md", ctx: ctx}, target.inputsFor(target.split, target.markdownPath))
 	require.Equal(t, workflowReadRecorder{paths: map[string]struct{}{file.path: {}}}, parse.workflowReads)
 	require.Zero(t, target.workflowReads)
 	require.Zero(t, parse.report.WarningCount)
@@ -135,7 +135,7 @@ func TestResolverIsolatesReadsAndReports(t *testing.T) {
 	require.Equal(t, 3, host.report.WarningCount)
 	require.Equal(t, 2, host.report.FeatureUsage["old"])
 	require.True(t, host.report.TipsShown["new"])
-	host.acceptResolution(parse)
+	host.acceptResolution(&parse.operation)
 	require.Equal(t, 4, host.report.WarningCount)
 	require.Equal(t, 3, host.report.FeatureUsage["old"])
 	require.Equal(t, []CompilerDiagnostic{{Path: "old.md"}, {Path: file.path}}, host.report.Diagnostics)
@@ -165,7 +165,7 @@ func TestCompilerRemoteImportCancellation(t *testing.T) {
 	c.SetContext(ctx)
 	cancel()
 	const spec = "owner/repo/shared.md@main"
-	err := scanImportedMarkdownFiles(c.sink(), []string{spec}, c.gitRoot, c.getSharedImportCache())
+	err := scanImportedMarkdownFiles(diagnosticSink(c.report.Sink), []string{spec}, c.gitRoot, c.getSharedImportCache())
 	require.ErrorIs(t, err, context.Canceled)
 
 	source := filepath.Join(c.gitRoot, "remote.md")
@@ -244,17 +244,17 @@ Save the report to /tmp/report.txt.
 	}
 	compile := func(c *Compiler, path string) error {
 		c.SetWorkflowIdentifier(path)
-		c.standaloneSteps().recordLowSeverityWarning(path, "before")
+		recordLowSeverityWarning(&c.standaloneSteps().settings.report, path, "before")
 		warnEngineReleaseCooldown(&c.report, engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
-		c.standaloneSteps().recordLowSeverityWarning(path, "after")
-		c.emitTipOnce(path, "shared tip")
-		c.addScheduleWarning(path)
+		recordLowSeverityWarning(&c.standaloneSteps().settings.report, path, "after")
+		emitTipOnce(&c.report, c.quiet, path, "shared tip")
+		addScheduleWarning(&c.report, path)
 		c.report.FeatureUsage["example"]++
 		c.IncrementExperimentalWarningCount()
 		data := &WorkflowData{}
 		pins := c.pinServices()
 		pins.prefixes = map[string]string{"example/": "mirror/"}
-		warnIfOutdatedActionVersionWithPins("example/action", "v1", "v2", data, pins)
+		warnIfOutdatedActionVersion("example/action", "v1", "v2", pins)
 		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(data))
 		return c.CompileWorkflow(path)
 	}
@@ -767,7 +767,7 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 		parent.noEmit = noEmit
 		w := parent.CloneForWorker()
 		before := testutil.CaptureStderr(t, func() {
-			w.emitCountedWarning("before validation")
+			w.report.Warning("before validation")
 			require.ErrorContains(t, w.CompileWorkflow("bad.md"), "expression size validation failed")
 		})
 		require.NotContains(t, before, "written to:")

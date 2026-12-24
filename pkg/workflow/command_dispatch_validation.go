@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var commandDispatchValidationLog = logger.New("workflow:command_dispatch_validation")
@@ -12,13 +13,10 @@ var commandDispatchValidationLog = logger.New("workflow:command_dispatch_validat
 // validateCommandWorkflowDispatchInputs rejects required workflow_dispatch inputs when
 // slash_command or label_command triggers are configured.
 // Returns an error if any workflow_dispatch input has required: true.
-func validateCommandWorkflowDispatchInputs(workflowData *WorkflowData) error {
-	if workflowData == nil {
-		return nil
-	}
+func validateCommandWorkflowDispatchInputs(triggers model.TriggerSummary) error {
 
-	hasSlashCommand := workflowData.Triggers.Commands.Slash.Enabled()
-	hasLabelCommand := workflowData.Triggers.Commands.Label.Enabled()
+	hasSlashCommand := triggers.Commands.Slash.Enabled()
+	hasLabelCommand := triggers.Commands.Label.Enabled()
 	if !hasSlashCommand && !hasLabelCommand {
 		return nil
 	}
@@ -26,7 +24,7 @@ func validateCommandWorkflowDispatchInputs(workflowData *WorkflowData) error {
 	commandDispatchValidationLog.Printf("Validating workflow_dispatch inputs: slash_command=%v, label_command=%v",
 		hasSlashCommand, hasLabelCommand)
 
-	inputsMap := workflowData.Triggers.DispatchInputs
+	inputsMap := triggers.DispatchInputs
 	for inputName, input := range inputsMap {
 		if input.Required {
 			var triggerNames []string

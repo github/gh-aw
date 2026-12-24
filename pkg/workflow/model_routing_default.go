@@ -26,7 +26,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/goccy/go-yaml"
 )
 
 var modelRoutingDefaultLog = logger.New("workflow:model_routing_default")
@@ -199,8 +198,7 @@ func authoredChoice(data *WorkflowData) modelChoice {
 	return choice
 }
 
-func (c *resolver) chooseModel(ctx *workflowBuildContext) modelChoice {
-	data := ctx.workflowData
+func (c *resolver) chooseModel(ctx *workflowBuildContext, data *WorkflowData) modelChoice {
 	choice := authoredChoice(data)
 	if !ctx.engineSetup.modelChoiceDeclared {
 		if reason := defaultModelRoutingIneligibility(data); reason == "" {
@@ -231,7 +229,7 @@ func (c *resolver) chooseModel(ctx *workflowBuildContext) modelChoice {
 		}
 		return choice
 	}
-	return c.dynamicModelChoice(ctx, choice)
+	return c.dynamicModelChoice(ctx, data, choice)
 }
 
 // reportDefaultModelRouting emits the informational notice for a workflow that
@@ -246,7 +244,7 @@ func (c *operation) reportDefaultModelRouting(engineID, markdownPath string) {
 	if c.quiet {
 		return
 	}
-	c.emitDiagnostic(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
+	c.report.Notice(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for
@@ -382,17 +380,8 @@ func manualApprovalEnvironmentDiffers(data *WorkflowData) bool {
 	return jobEnvironmentName(data.Environment) != data.Triggers.RunGating.ManualApproval
 }
 
-// jobEnvironmentName returns the environment name from a job `environment:`
-// YAML section in either string or object form, or "" when none is set.
-func jobEnvironmentName(section string) string {
-	if strings.TrimSpace(section) == "" {
-		return ""
-	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(section), &parsed); err != nil {
-		return ""
-	}
-	switch environment := parsed["environment"].(type) {
+func jobEnvironmentName(section any) string {
+	switch environment := section.(type) {
 	case string:
 		return environment
 	case map[string]any:

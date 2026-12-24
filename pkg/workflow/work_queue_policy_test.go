@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/stretchr/testify/require"
 )
 
 func workQueueObserverSlice() workqueueslice.Resolved {
@@ -156,14 +156,14 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	require.NotContains(t, permissions.RenderToYAML(), "actions: write")
 	steps, err := compiler.buildSafeOutputsUserProvidedSteps(observer)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(steps, ""), "echo ordinary")
+	require.Contains(t, strings.Join(testRenderedList(steps), ""), "echo ordinary")
 	require.Equal(t, "observer", compiler.testWorkQueuePolicyEnv(observer)["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.testWorkQueuePolicyEnv(observer), "GH_AW_WORK_QUEUE_POLICY")
-	for _, env := range []map[string]string{compiler.buildMainJobEnv(observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
+	for _, env := range []map[string]string{buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
 		require.Equal(t, `"observer"`, env["GH_AW_WORK_QUEUE_ROLE"])
 	}
 	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
-	require.Equal(t, `"worker"`, compiler.buildMainJobEnv(worker)["GH_AW_WORK_QUEUE_ROLE"])
+	require.Equal(t, `"worker"`, buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), worker)["GH_AW_WORK_QUEUE_ROLE"])
 	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engines, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
@@ -245,17 +245,15 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NotContains(t, strings.Join(setup.stepFragments(), ""), "work_queue_finish")
 	handler, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
-	job := &Job{steps: jobsteps.LegacyText(handler.steps, &jobsteps.Legacy{Slots: handler.slots})}
+	job := &Job{steps: generatedSteps(handler.steps)}
 	all := strings.Join(job.stepFragments(), "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
 	require.Contains(t, all, "id: work_queue_finish")
 	require.Contains(t, all, `await main("finish", { requireAssignment: true });`)
 	require.Equal(t, 2, strings.Count(all, "GH_AW_WORK_QUEUE_FINISH_INTENT:"))
 	manager := all[strings.Index(all, "id: process_safe_outputs"):strings.Index(all, "- name: Finish work queue claim")]
-	require.Contains(t, manager, "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl", "Process Safe Outputs authorizes a Claim against the finish intent the finish step commits")
-	require.Contains(t, all, `GH_AW_WORK_QUEUE_FINISH_INTENT: "/tmp/gh-aw/work-queue.finish.jsonl"`)
-	require.Contains(t, manager, "GH_AW_WORK_QUEUE_EFFECTS: /tmp/gh-aw/work-queue.effects.jsonl")
-	require.Contains(t, all, `GH_AW_WORK_QUEUE_EFFECTS: "/tmp/gh-aw/work-queue.effects.jsonl"`)
+	require.Contains(t, manager, `GH_AW_WORK_QUEUE_FINISH_INTENT: "/tmp/gh-aw/work-queue.finish.jsonl"`, "Process Safe Outputs authorizes a Claim against the finish intent the finish step commits")
+	require.Equal(t, 2, strings.Count(all, `GH_AW_WORK_QUEUE_EFFECTS: "/tmp/gh-aw/work-queue.effects.jsonl"`))
 	require.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", handler.outputs["work_queue_outcome"])
 
 	dispatcher := &WorkflowData{
@@ -492,11 +490,11 @@ func TestDurableValidationAllowsUnresolvedWorkQueueObserver(t *testing.T) {
 	}
 	// Should not fail with the work-queue worker rejection while policy is unresolved.
 	resolution := compiler.newEngineResolution()
-	err := resolution.validateEngineDurable(data)
+	err := resolution.engines.validateEngineDurable(data, resolution.pins)
 	if err != nil {
 		require.NotContains(t, err.Error(), "does not support workflow_call or work-queue workers")
 	}
 
 	data.Tools.WorkQueue.PolicyResolved = true
-	require.EqualError(t, resolution.validateEngineDurable(data), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
+	require.EqualError(t, resolution.engines.validateEngineDurable(data, resolution.pins), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 }

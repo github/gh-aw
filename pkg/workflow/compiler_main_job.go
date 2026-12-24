@@ -33,10 +33,10 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		hasDependencyCaches = len(caches) > 0
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
-	steps := setup.steps
-	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
-	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
-	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)
+	var steps []string
+	jobCondition := buildMainJobCondition(data, activation.hasActivation)
+	depends, engineEnvContent := buildMainJobDependencies(data, activation.hasActivation)
+	warnBuiltinJobEnvReferences(c.settings.report.Warning, depends, engineEnvContent)
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
@@ -60,7 +60,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	outputs := c.buildMainJobOutputs(in.engineBinding, data)
-	env := c.buildMainJobEnv(data)
+	env := buildMainJobEnv(c.engines, getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)), data)
 	agentConcurrency := GenerateJobConcurrencyConfig(data)
 	permissions, err := c.buildMainJobPermissions(data, setup.requirements.actionsCheckout)
 	if err != nil {
@@ -75,7 +75,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 
 	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
-		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
+		slots = append(slots, generatedAt(len(steps), generateScriptModeCleanupStep(data)))
 	}
 
 	cacheMode := ""
@@ -92,26 +92,27 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		return nil, nil, err
 	}
 	runsOn := data.RunsOn
-	if runsOn == "" {
-		runsOn = renderRunsOnSnippet("ubuntu-latest")
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = "ubuntu-latest"
 	}
 	return &Job{
 		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
-		RunsOn:                c.indentYAMLLines(runsOn, "    "),
-		Environment:           c.indentYAMLLines(data.Environment, "    "),
-		Container:             c.indentYAMLLines(data.Container, "    "),
-		Services:              c.indentYAMLLines(data.Services, "    "),
+		RunsOn:                runsOn,
+		workflowRunner:        true,
+		Environment:           data.Environment,
+		Container:             data.Container,
+		Services:              data.Services,
 		Permissions:           permissions,
 		permissionLayout:      layout,
 		CacheMode:             cacheMode,
-		Concurrency:           c.indentYAMLLines(agentConcurrency, "    "),
+		Concurrency:           agentConcurrency,
 		Env:                   env,
 		steps:                 list,
 		setup:                 setup.requirements,
 		storage:               result.storage,
-		hasSecretMaskingSteps: hasSecretMaskingSteps(data),
+		hasSecretMaskingSteps: len(data.SecretMasking.Steps) > 0,
 
 		Needs:                    depends,
 		Outputs:                  outputs,

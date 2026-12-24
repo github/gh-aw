@@ -63,8 +63,8 @@ func renderStepForRunner(jobYAML, runsOn, jobName string) string {
 	return rendered
 }
 
-func isWindowsWSLRunner(runsOn string) bool {
-	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(runsOn), "runs-on:")) == "windows-latest"
+func isWindowsWSLRunner(runsOn any) bool {
+	return runsOn == "windows-latest"
 }
 
 func (jm *JobManager) validateWindowsStepEnvironments() error {

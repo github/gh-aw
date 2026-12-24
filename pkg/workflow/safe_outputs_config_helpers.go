@@ -42,13 +42,13 @@ func buildNormalizedSortedJSON(names []string, valueFn func(string) string) (str
 // strings, for use in the GH_AW_SAFE_OUTPUT_JOBS env var of the handler manager step.
 // This allows the handler manager to silently skip messages handled by custom safe-output job
 // steps rather than reporting them as "No handler loaded for message type '...'".
-func buildCustomSafeOutputJobsJSON(data *WorkflowData) string {
-	if data.SafeOutputs == nil || len(data.SafeOutputs.Jobs) == 0 {
+func buildCustomSafeOutputJobsJSON(so *SafeOutputsConfig) string {
+	if so == nil || len(so.Jobs) == 0 {
 		return ""
 	}
 
-	jobNames := make([]string, 0, len(data.SafeOutputs.Jobs))
-	for jobName := range data.SafeOutputs.Jobs {
+	jobNames := make([]string, 0, len(so.Jobs))
+	for jobName := range so.Jobs {
 		jobNames = append(jobNames, jobName)
 	}
 

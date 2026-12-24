@@ -132,8 +132,8 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 	require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	require.NotContains(t, job.Permissions.RenderToYAML(), "contents: write")
-	require.Contains(t, job.Concurrency, "'42'")
-	require.Contains(t, job.Concurrency, "queue: max")
+	require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "'42'")
+	require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "queue: max")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "Write comment-memory configuration")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
@@ -268,12 +268,12 @@ func TestLedgerPersistenceConcurrencyQueue(t *testing.T) {
 					require.Empty(t, job.Concurrency)
 					return
 				}
-				require.Contains(t, job.Concurrency, "gh-aw-comment-ledger-")
-				require.Contains(t, job.Concurrency, "cancel-in-progress: false")
+				require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "gh-aw-comment-ledger-")
+				require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false")
 				if queue.enabled {
-					require.Contains(t, job.Concurrency, "\n      queue: max")
+					require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "\n      queue: max")
 				} else {
-					require.NotContains(t, job.Concurrency, "queue:")
+					require.NotContains(t, renderedSetting(t, "concurrency", job.Concurrency), "queue:")
 				}
 			})
 		}
@@ -841,7 +841,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 
 	var uploadState safeOutputsHandlerOutputsAndActionState
 	NewCompiler().standaloneSteps().appendLedgerTransactionsArtifactUpload(data, &uploadState)
-	uploadSteps := strings.Join(uploadState.steps, "")
+	uploadSteps := renderedSharedSteps(uploadState.steps)
 	require.Contains(t, uploadSteps, "name: "+ledgerTransactionsArtifactName)
 	require.Contains(t, uploadSteps, "path: "+ledgerTransactionsArtifactPath+"\n")
 	var persistence []struct {
@@ -863,7 +863,8 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	require.Contains(t, downloadStep, "          path: "+ledgerTransactionsArtifactDir)
 	handlerManagerSteps, err := newJobBuilderCompiler().buildHandlerManagerStep(data)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(handlerManagerSteps, ""), "GH_AW_LEDGER_TRANSACTIONS: "+ledgerTransactionsArtifactPath+"\n")
+	handlerEnv := renderedStepEnvByID(t, strings.Join(handlerManagerSteps, ""), "process_safe_outputs")
+	require.Equal(t, ledgerTransactionsArtifactPath, handlerEnv["GH_AW_LEDGER_TRANSACTIONS"])
 	safeOutputsEnv := NewCompiler().standaloneSteps().buildJobLevelSafeOutputEnvVars(data, "")
 	require.NotContains(t, safeOutputsEnv, "GH_AW_LEDGER_TRANSACTIONS")
 

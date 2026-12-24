@@ -12,25 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAddCustomSafeOutputEnvVarsSortsKeys(t *testing.T) {
-	steps := []string{}
-	data := &WorkflowData{
-		SafeOutputs: &SafeOutputsConfig{
-			Env: map[string]string{
-				"Z_VAR": "last",
-				"A_VAR": "first",
-				"M_VAR": "middle",
-			},
-		},
-	}
-
-	(&Compiler{}).standaloneSteps().addCustomSafeOutputEnvVars(&steps, data)
-
-	require.Equal(t, []string{
-		"          A_VAR: first\n",
-		"          M_VAR: middle\n",
-		"          Z_VAR: last\n",
-	}, steps)
+func TestSafeOutputEnvSortsKeys(t *testing.T) {
+	outputs := &SafeOutputsConfig{Env: map[string]string{"Z_VAR": "last", "A_VAR": "first", "M_VAR": "middle"}}
+	require.Equal(t, scriptEnv{{"A_VAR", "first"}, {"M_VAR", "middle"}, {"Z_VAR", "last"}}, safeOutputEnv(outputs, nil))
 }
 
 // ========================================

@@ -175,8 +175,8 @@ func buildSafeOutputsJobNeeds(jobs *JobManager, data *WorkflowData, mainJobName 
 // safe-output jobs. If safe-outputs.environment is explicitly set, it takes precedence.
 // Otherwise the top-level environment: field is propagated so that environment-scoped
 // secrets are accessible in all safe-output jobs.
-func resolveSafeOutputsEnvironment(data *WorkflowData) string {
-	if data.SafeOutputs != nil && data.SafeOutputs.Environment != "" {
+func resolveSafeOutputsEnvironment(data *WorkflowData) any {
+	if data.SafeOutputs != nil && data.SafeOutputs.Environment != nil {
 		return data.SafeOutputs.Environment
 	}
 	return data.Environment

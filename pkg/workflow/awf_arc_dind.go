@@ -42,6 +42,10 @@ func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) st
 
 func buildAWFImageTagWithDigestsWithCache(imageTag string, input engineInput, cache *actioncache.ActionCache) string {
 	workflowData := engineSettings(input)
+	return awfImageTagWithRoles(imageTag, workflowData, defaultDockerEnclaveImageRolesWithCache(workflowData, cache), cache)
+}
+
+func awfImageTagWithRoles(imageTag string, workflowData *EngineRun, roles []string, cache *actioncache.ActionCache) string {
 	if imageTag == "" {
 		return imageTag
 	}
@@ -60,7 +64,7 @@ func buildAWFImageTagWithDigestsWithCache(imageTag string, input engineInput, ca
 	if isArcDindTopology(workflowData) {
 		specs = append(specs, digestSpec{name: "build-tools", image: constants.DefaultFirewallRegistry + "/build-tools:" + imageTag})
 	}
-	for _, role := range defaultDockerEnclaveImageRolesWithCache(workflowData, cache) {
+	for _, role := range roles {
 		specs = append(specs, digestSpec{name: role, image: path.Join(constants.DefaultFirewallRegistry, role) + ":" + imageTag})
 	}
 
@@ -93,7 +97,14 @@ func defaultDockerEnclaveImageRoles(data *WorkflowData) []string {
 
 func defaultDockerEnclaveImageRolesWithCache(input engineInput, cache *actioncache.ActionCache) []string {
 	data := engineSettings(input)
-	if !enclavesEnabled(data) || len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
+	if len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
+		return nil
+	}
+	return dockerEnclaveImageRoles(data)
+}
+
+func dockerEnclaveImageRoles(data *EngineRun) []string {
+	if !enclavesEnabled(data) {
 		return nil
 	}
 	if data.Enclaves().Server() != nil {

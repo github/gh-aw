@@ -33,7 +33,7 @@ func (custom detectionCustomSteps) fill(list *jobsteps.List) error {
 }
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
-func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) ([]string, detectionCustomSteps) { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, detector preparedDetector, prompt activationResult, hasSetup bool, precedingSteps ...string) ([]string, detectionCustomSteps) { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil, detectionCustomSteps{}
@@ -94,19 +94,19 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
 		var install agentResult
-		lines := c.installDetectorEngine(&install, engines, data, engineID)
+		lines := c.installDetectorEngine(&install, engines, data, engineID, detector.setup)
 		*slots = append(*slots, install.generatedSlots(len(precedingSteps)+len(steps))...)
 		steps = append(steps, lines...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
 		if codex, ok := builtinEngine(engineID).(*CodexEngine); ok {
-			run := bundledDetectorSetupWithPins(data, engineID, c.detectorSetupPins())
+			run := detector.setup
 			config := codex.detectorConfigurationStep(run, useCodexDetectorAWFSandbox(data, engineID))
 			add(config)
 		}
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
-		add(c.executeDetectorEngine(engines, data, engineID)...)
+		add(c.executeDetectorEngine(engines, data, engineID, detector.execution)...)
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
@@ -118,7 +118,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 	logData := detectionBaseOptions(data, "", c.detectorSetupPins())
 	logData.CodexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
-	if copyLogs := buildCopyDetectionFirewallLogsStep(agentrun.NewDetection(data, logData)); copyLogs != nil {
+	if copyLogs := buildCopyDetectionFirewallLogsStep(agentrun.DetectionSettings(data, logData)); copyLogs != nil {
 		add(copyLogs)
 	}
 	if custom.post.Len() > 0 {
@@ -127,7 +127,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 	scriptRef := c.getCachedActionPin("actions/github-script")
 	uploadRef := c.getActionPin("actions/upload-artifact")
-	artifact := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
+	artifact := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML) + constants.DetectionArtifactName.String()
 	var publication []actions.Step
 	if !engineEnabled {
 		// Custom-only scanners must not publish raw logs.

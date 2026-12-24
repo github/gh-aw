@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 func TestCompileDurableBuiltinEngines(t *testing.T) {
@@ -110,7 +111,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, other.durablePlan)
 	var execution strings.Builder
-	c.generateEngineExecutionSteps(c.engines, &execution, agent, constants.AgentStdioLogPath)
+	c.generateEngineExecutionSteps(data, c.engines, &execution, agent, constants.AgentStdioLogPath)
 	require.Equal(t, "      - name: Continue session\n", execution.String())
 	require.Equal(t, 1, engine.calls)
 
@@ -123,7 +124,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 	agent, err = prepare()
 	require.NoError(t, err)
 	execution.Reset()
-	c.generateEngineExecutionSteps(c.engines, &execution, agent, constants.AgentStdioLogPath)
+	c.generateEngineExecutionSteps(data, c.engines, &execution, agent, constants.AgentStdioLogPath)
 	require.Equal(t, 1, strings.Count(execution.String(), "id: capture_durable_sessions"))
 }
 

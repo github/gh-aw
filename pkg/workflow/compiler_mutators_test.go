@@ -41,7 +41,7 @@ esac`)
 	c.SetRepositorySlug("person/one")
 	path := filepath.Join(t.TempDir(), "daily.md")
 	require.NoError(t, os.WriteFile(path, []byte("---\non:\n  schedule: daily\n---\nRun.\n"), 0o600))
-	first := c.inputsFor(path)
+	first := c.inputsFor(c.split, path)
 	c.SetWorkflowIdentifier("second.md")
 	c.SetRepositorySlug("team/two")
 
@@ -52,7 +52,7 @@ esac`)
 		visibility string
 	}{
 		{first, "person/one/first.md", true, "public"},
-		{c.inputsFor(path), "team/two/second.md", false, "private"},
+		{c.inputsFor(c.split, path), "team/two/second.md", false, "private"},
 	} {
 		data, err := c.parseFile(tc.file)
 		require.NoError(t, err)
@@ -61,7 +61,7 @@ esac`)
 		run := c.testBuild(t, data, tc.file)
 		assert.Equal(t, tc.individual, run.repositoryOwnerIsIndividualUser())
 		assert.Equal(t, tc.visibility, run.computeRepositoryVisibility())
-		assert.False(t, run.shouldSkipLocalDispatchWorkflowValidation(tc.file.repositorySlug))
+		assert.False(t, shouldSkipLocalDispatchWorkflowValidation(run.settings.repositorySlug, tc.file.repositorySlug))
 
 	}
 	assert.Equal(t, "team/two", c.GetRepositorySlug())
@@ -153,13 +153,13 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 		return sha, nil
 	})
 	data := &WorkflowData{}
-	run := c.testBuild(t, data, c.inputsFor("first.md"))
+	run := c.testBuild(t, data, c.inputsFor(c.split, "first.md"))
 	first := run.pinServices()
 	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", pinContext: first.pinContext(data), actionPins: first.actionReferences}
 	uncached, err := resolveGhAwSetupActionRef(setup)
 	require.NoError(t, err)
 	require.Equal(t, repo+"@"+sha+" # v1", uncached)
-	run = c.testBuild(t, data, c.inputsFor("retry.md"))
+	run = c.testBuild(t, data, c.inputsFor(c.split, "retry.md"))
 	setup.actionPins = run.pinServices().actionReferences
 	setup.pinContext = run.pinServices().pinContext(data)
 	cached, err := resolveGhAwSetupActionRef(setup)
@@ -180,7 +180,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	}, data, ActionModeRelease, run.pinServices())
 	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, run.compilerGeneratedActionRefs(data, nil))
 	var header strings.Builder
-	inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
+	inventory := run.compileState.headerInventory(data.Document.UnresolvedActions, lockmanifest.MarkdownMetadata{})
 	inventory.actions = []string{cached}
 
 	require.NoError(t, c.standaloneSteps().generateManifestHeader(&header, data, inventory))
@@ -273,13 +273,13 @@ Body
 	pluginData := &WorkflowData{
 		Plugins: testPlugins("octo-org/canceled-plugin@v1"),
 	}
-	_, err = c.standaloneSteps().resolveFrontmatterPluginRefs(pluginData.Plugins, ResolveEngineID(pluginData))
+	_, err = c.resolveFrontmatterPluginRefs(c.requestContext(c.ctx), c.actionResolver, pluginData.Plugins, ResolveEngineID(pluginData))
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
 	skillData := &WorkflowData{Skills: testSkills("octo-org/canceled-skill@v1")}
 	stderr := withCapturedStderr(t, func() {
-		c.standaloneSteps().resolveFrontmatterSkillRefs(skillData.Skills, "canceled.md")
+		resolveFrontmatterSkillRefs(c.requestContext(c.ctx), c.actionResolver, &c.report, skillData.Skills, "canceled.md")
 	})
 	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Skills.References[0].Skill)
 	assert.Contains(t, stderr, context.Canceled.Error())

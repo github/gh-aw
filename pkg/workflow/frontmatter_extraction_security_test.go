@@ -55,7 +55,7 @@ func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
 `, tc.version, provider, tc.schemeLine)
 				var frontmatter map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte(frontmatterYAML), &frontmatter))
-				sandboxSlice, err := NewCompiler().resolveSandbox(frontmatter, nil)
+				sandboxSlice, err := resolveSandbox(frontmatter, nil)
 				require.NoError(t, err)
 				data := &WorkflowData{Sandbox: sandboxSlice}
 				require.True(t, data.Sandbox.Configured())

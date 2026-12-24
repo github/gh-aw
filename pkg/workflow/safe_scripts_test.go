@@ -82,7 +82,7 @@ func TestBuildCustomSafeOutputScriptsJSON(t *testing.T) {
 		},
 	}
 
-	jsonStr := buildCustomSafeOutputScriptsJSON(data)
+	jsonStr := buildCustomSafeOutputScriptsJSON(data.SafeOutputs)
 	require.NotEmpty(t, jsonStr, "Should produce non-empty JSON")
 
 	var mapping map[string]string
@@ -109,7 +109,7 @@ func TestBuildCustomSafeOutputScriptsJSONNormalization(t *testing.T) {
 		},
 	}
 
-	jsonStr := buildCustomSafeOutputScriptsJSON(data)
+	jsonStr := buildCustomSafeOutputScriptsJSON(data.SafeOutputs)
 	require.NotEmpty(t, jsonStr, "Should produce non-empty JSON")
 
 	var mapping map[string]string
@@ -128,10 +128,10 @@ func TestBuildCustomSafeOutputScriptsJSONEmpty(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	assert.Empty(t, buildCustomSafeOutputScriptsJSON(data), "Should return empty for no scripts")
+	assert.Empty(t, buildCustomSafeOutputScriptsJSON(data.SafeOutputs), "Should return empty for no scripts")
 
 	dataNil := &WorkflowData{SafeOutputs: nil}
-	assert.Empty(t, buildCustomSafeOutputScriptsJSON(dataNil), "Should return empty for nil SafeOutputs")
+	assert.Empty(t, buildCustomSafeOutputScriptsJSON(dataNil.SafeOutputs), "Should return empty for nil SafeOutputs")
 }
 
 // TestGenerateCustomScriptToolDefinition verifies MCP tool definition for scripts
@@ -457,7 +457,7 @@ func TestBuildCustomSafeOutputScriptsJSONPathTraversal(t *testing.T) {
 				},
 			}
 
-			jsonStr := buildCustomSafeOutputScriptsJSON(data)
+			jsonStr := buildCustomSafeOutputScriptsJSON(data.SafeOutputs)
 
 			// The adversarial script name must not appear in the output JSON.
 			// (An empty JSON object `{}` or empty string are both acceptable outputs.)
@@ -480,7 +480,7 @@ func TestBuildCustomSafeOutputScriptsJSONPathTraversalMixedWithSafe(t *testing.T
 		},
 	}
 
-	jsonStr := buildCustomSafeOutputScriptsJSON(data)
+	jsonStr := buildCustomSafeOutputScriptsJSON(data.SafeOutputs)
 	require.NotEmpty(t, jsonStr, "Safe name should still produce output")
 
 	var mapping map[string]string

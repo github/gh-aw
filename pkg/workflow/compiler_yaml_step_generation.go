@@ -97,15 +97,8 @@ type setupRequirements struct {
 	telemetryOIDC   bool // Direct OTLP mint or exchange only. App federation has its own grant.
 }
 
-type preparedJobSteps struct {
-	steps     []string
-	setup     setupRequirements
-	stepSlots []jobsteps.Slot
-}
-
 type setupResult struct {
 	stepSlots    []jobsteps.Slot
-	steps        []string
 	requirements setupRequirements
 }
 
@@ -113,10 +106,18 @@ const builtinPreStepsSlot = "builtin-pre-steps"
 
 // These builders emit setup as the first group, before masks or downloads.
 func (setup setupResult) preStepSlots() []jobsteps.Slot {
-	if len(setup.steps) == 0 && len(setup.stepSlots) == 0 {
+	if len(setup.stepSlots) == 0 {
 		return nil
 	}
-	return append(setup.stepSlots, preStepsAt(len(setup.steps))...)
+	return append(setup.stepSlots, preStepsAt(0)...)
+}
+
+func (setup setupResult) generatedSteps() []actions.Step {
+	var steps []actions.Step
+	for _, slot := range setup.stepSlots {
+		steps = append(steps, slot.Steps...)
+	}
+	return steps
 }
 
 func (setup setupResult) slotsAt(start int) []jobsteps.Slot {
@@ -132,10 +133,12 @@ func preStepsAt(before int) []jobsteps.Slot {
 }
 
 func (job *Job) addSetup(setup setupResult) {
-	if len(setup.steps) == 0 && len(setup.stepSlots) == 0 {
+	if len(setup.stepSlots) == 0 {
 		return
 	}
-	job.steps.Append(jobsteps.LegacyText(setup.steps, &jobsteps.Legacy{Slots: setup.stepSlots}))
+	var steps jobsteps.List
+	steps.Reserve(setup.stepSlots...)
+	job.steps.Append(steps)
 	job.setup = setup.requirements
 }
 
@@ -171,7 +174,7 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 	source := c.setupSource(data)
 	setup := setupStep{
 		ref: source.ref, destination: SetupActionDestination, env: engines.setupJobEnv(data, c.settings.split),
-		jobName: request.jobName, telemetry: resolvedObservability(data),
+		jobName: request.jobName, telemetry: data.Observability,
 		enableArtifactClient: request.enableArtifactClient, artifactClientCondition: request.artifactClientCondition,
 	}
 	if request.suppressTelemetry {
@@ -329,7 +332,7 @@ fi
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
 // Only call this in script mode (c.settings.GetActionMode().IsScript()).
-func (c *compilation) generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
+func generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
 	step := actions.RunStep{Run: "bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"\n"}
 	step.Name = "Clean Scripts"
 	step.If = actions.Context("always()")

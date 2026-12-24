@@ -812,7 +812,7 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
 		"run":  `echo "${{ github.event.issue.title }}"`,
 	}}
 	var out strings.Builder
-	require.NoError(t, writeCustomSteps(new(agentResult), &out, steps, customStepLayout{proxy: true}, NewCompiler().emitCountedWarning))
+	require.NoError(t, writeCustomSteps(new(agentResult), &out, steps, customStepLayout{proxy: true}, NewCompiler().report.Warning))
 	assert.Equal(t, `      - env:
           GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
           GH_HOST: ${{ env.GH_HOST || 'github.com' }}

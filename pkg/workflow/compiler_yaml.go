@@ -134,7 +134,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 
 	compilerYamlLog.Printf("Built %d jobs successfully", len(jobs.GetAllJobs()))
 
-	c.disableDryRunPushJobs(jobs)
+	disableDryRunPushJobs(c.settings.dryRunEffects().DisablePushJobs, jobs)
 	c.disableDryRunCustomJobs(jobs, data)
 
 	if err := jobs.applyEnvironmentOverride(c.settings.environmentOverride); err != nil {
@@ -152,11 +152,11 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	if err := jobs.wireCreateTokenJobs(data, c.federatedAppTokenPin()); err != nil {
 		return err
 	}
-	if err := jobs.guardCustomJobDetection(data); err != nil {
+	if err := jobs.guardCustomJobDetection(data.Jobs); err != nil {
 		return err
 	}
 
-	if err := jobs.guardGatewayProvenanceJobs(data); err != nil {
+	if err := jobs.guardGatewayProvenanceJobs(len(data.Connectors.WebhookSubscriptions) != 0); err != nil {
 		return err
 	}
 	if err := jobs.guardWorkQueueScheduleJobs(data); err != nil {
@@ -387,7 +387,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		return nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 
-	repoConfig, err := c.settings.loadRepoConfig()
+	repoConfig, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 	if err != nil {
 		return nil, err
 	}
@@ -430,8 +430,8 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
 		checkouts:      checkouts,
 		appTokens:      jobs.appTokenOrigins(),
-		inventory:      c.compileState.headerInventory(renderData, *fullMetadata),
-		header:         c.headerInputs(renderData),
+		inventory:      c.compileState.headerInventory(renderData.Document.UnresolvedActions, *fullMetadata),
+		header:         c.settings.headerInputs(c.engines, c.settings.workflowStrict(renderData.WorkflowPolicy), c.settings.effectiveUseSamples(renderData)),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
 		stripTelemetry: effects.StripTelemetry,
 		readOnlyCache:  effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,
@@ -440,13 +440,13 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}, nil
 }
 
-func (s *compileState) headerInventory(data *WorkflowData, markdown lockmanifest.MarkdownMetadata) headerInventory {
+func (s *compileState) headerInventory(unresolved []actionpins.ResolutionFailure, markdown lockmanifest.MarkdownMetadata) headerInventory {
 	pins := s.pinInventory()
 	return headerInventory{
 		markdown:                markdown,
 		dockerImages:            pins.dockerImages,
 		dockerImagePins:         pins.dockerImagePins,
-		resolutionFailures:      pins.allActionResolutionFailures(data),
+		resolutionFailures:      pins.allActionResolutionFailures(unresolved),
 		admission:               s.features.admission,
 		dynamicSecretReferences: s.dynamicSecretReferences,
 	}
@@ -463,7 +463,7 @@ type yamlFinalization struct {
 	envPrefix      string
 	inventory      headerInventory
 	header         headerInputs
-	snapshotUpload string
+	snapshotUpload actions.Step
 	stripTelemetry bool
 	readOnlyCache  bool
 	trial          bool

@@ -143,7 +143,7 @@ func parseThreatDetectionScalarFields(configMap map[string]any, threatConfig *Th
 
 	// Parse runs-on field
 	if runOn, exists := configMap["runs-on"]; exists {
-		threatConfig.RunsOn = renderRunsOnSnippet(runOn)
+		threatConfig.RunsOn = runOn
 	}
 
 	parseThreatDetectionNetworkFields(configMap, threatConfig)

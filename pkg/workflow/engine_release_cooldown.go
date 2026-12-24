@@ -49,7 +49,14 @@ type engineReleaseCache struct {
 }
 
 var sharedEngineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
-var engineReleaseTimeLookup = (*Compiler).fetchEngineReleaseTime
+
+type releaseLookup struct {
+	ctx                 context.Context
+	engineReleaseClient *http.Client
+	now                 func() time.Time
+}
+
+var engineReleaseTimeLookup = releaseLookup.fetchEngineReleaseTime
 
 func literalEngineReleaseVersion(version string) bool {
 	return engineReleaseVersionPattern.MatchString(version)
@@ -151,9 +158,9 @@ func (c *operation) validateReleaseCooldown(engines engineBinding, config *Engin
 	if !supported {
 		return nil
 	}
-	now := c.releaseCheckTime()
+	now := releaseCheckTime(c.engineReleaseNow)
 	metadata := c.engineReleaseMetadata(target, c.stringInput)
-	if err := c.requestContext().Err(); err != nil {
+	if err := c.requestContext(c.ctx).Err(); err != nil {
 		return err
 	}
 	if metadata.err != nil {
@@ -168,14 +175,14 @@ func (c *operation) validateReleaseCooldown(engines engineBinding, config *Engin
 	return nil
 }
 
-func (c *operation) releaseCheckTime() time.Time {
-	if c.engineReleaseNow != nil {
-		return c.engineReleaseNow()
+func releaseCheckTime(now func() time.Time) time.Time {
+	if now != nil {
+		return now()
 	}
 	return time.Now()
 }
 
-func (c *operation) ensureEngineReleaseCache() *engineReleaseCache {
+func (c *compilerServices) ensureEngineReleaseCache() *engineReleaseCache {
 	cache := c.engineReleaseCache
 	if cache == nil {
 		cache = sharedEngineReleaseCache
@@ -193,9 +200,9 @@ func (c *operation) engineReleaseMetadata(target engineReleaseTarget, stringSour
 	}
 	cache := c.ensureEngineReleaseCache()
 	key := target.endpoint + "@" + target.version
-	ctx := c.requestContext()
+	ctx := c.requestContext(c.ctx)
 	// A canceled caller may reuse its Compiler before the fetch unwinds.
-	lookup := &Compiler{resolver: resolver{operation: operation{ctx: ctx, compilerServices: compilerServices{engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}}}}
+	lookup := releaseLookup{ctx: ctx, engineReleaseClient: c.engineReleaseClient, now: c.engineReleaseNow}
 	for ctx.Err() == nil {
 		pending := cache.inflight.DoChan(key, func() (any, error) {
 			return cache.load(lookup, target, key)
@@ -219,8 +226,8 @@ func (c *operation) engineReleaseMetadata(target engineReleaseTarget, stringSour
 	return engineReleaseMetadata{err: ctx.Err()}
 }
 
-func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, key string) (engineReleaseMetadata, error) {
-	now := c.releaseCheckTime()
+func (cache *engineReleaseCache) load(c releaseLookup, target engineReleaseTarget, key string) (engineReleaseMetadata, error) {
+	now := releaseCheckTime(c.now)
 	cache.Lock()
 	metadata, found := cache.entries[key]
 	cache.Unlock()
@@ -271,7 +278,7 @@ func warnEngineReleaseCooldown(report *diagnostics.Reporter, target engineReleas
 	}
 }
 
-func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string) (time.Time, error) {
+func (c releaseLookup) fetchEngineReleaseTime(endpoint, packageName, version string) (time.Time, error) {
 	ctx := c.ctx
 	if ctx == nil {
 		ctx = context.Background()

@@ -27,8 +27,6 @@
 package workflow
 
 import (
-	"fmt"
-
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -57,37 +55,6 @@ func resolveSafeOutputsStagedValue(trialMode bool, staged *TemplatableBool) *str
 		return &s
 	}
 	return templatableBoolEnvVarValue(staged)
-}
-
-// buildTemplatableEnvVar returns a YAML environment variable entry for a
-// templatable field. If value is a GitHub Actions expression it is
-// embedded unquoted so that GitHub Actions can evaluate it at runtime;
-// otherwise the literal string is quoted. Returns nil if value is nil.
-func buildTemplatableEnvVar(envVarName string, value *string) []string {
-	if value == nil {
-		return nil
-	}
-	v := *value
-	if conditions.IsExpression(v) {
-		return []string{fmt.Sprintf("          %s: %s\n", envVarName, v)}
-	}
-	return []string{fmt.Sprintf("          %s: %q\n", envVarName, v)}
-}
-
-// buildTemplatableBoolEnvVar returns a YAML environment variable entry for a
-// templatable boolean field. If value is a GitHub Actions expression it is
-// embedded unquoted so that GitHub Actions can evaluate it at runtime;
-// otherwise the literal string is quoted. Returns nil if value is nil.
-func buildTemplatableBoolEnvVar(envVarName string, value *string) []string {
-	return buildTemplatableEnvVar(envVarName, value)
-}
-
-// buildTemplatableIntEnvVar returns a YAML environment variable entry for a
-// templatable integer field. If value is a GitHub Actions expression it is
-// embedded unquoted so that GitHub Actions can evaluate it at runtime;
-// otherwise the literal string is quoted. Returns nil if value is nil.
-func buildTemplatableIntEnvVar(envVarName string, value *string) []string {
-	return buildTemplatableEnvVar(envVarName, value)
 }
 
 type TemplatableBoolOrInt = model.TemplatableBoolOrInt

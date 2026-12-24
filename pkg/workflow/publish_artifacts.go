@@ -1,9 +1,9 @@
 package workflow
 
 import (
-	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"slices"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -31,24 +31,29 @@ type (
 // the artifact staging directory so the safe_outputs job can download it for inline processing.
 // This step only appears when upload-artifact is configured in safe-outputs.
 // pinAction resolves the upload-artifact action reference; pass c.getActionPin from Compiler methods.
-func generateSafeOutputsArtifactStagingUpload(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
+func generateSafeOutputsArtifactStagingUpload(data *WorkflowData, pinAction func(string) string) actions.Step {
 	if data.SafeOutputs == nil || !usesSafeOutputsArtifactStaging(data.SafeOutputs) {
-		return
+		return nil
 	}
 
 	publishArtifactsLog.Print("Generating safe-outputs artifact staging upload step")
 
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
-	builder.WriteString("      # Upload safe-outputs upload-artifact staging for the upload_artifact job\n")
-	builder.WriteString("      - name: Upload upload-artifact staging\n")
-	builder.WriteString("        if: always() && " + secretRedactionSuccessCondition(data) + " && steps.collect_output.outputs.staging_requested == 'true'\n")
-	fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/upload-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	builder.WriteString("        with:\n")
-	fmt.Fprintf(builder, "          name: %s%s\n", prefix, SafeOutputsUploadArtifactStagingArtifactName) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(builder, "          path: %s\n", artifactStagingDirExpr)                                 //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	builder.WriteString("          retention-days: 1\n")
-	builder.WriteString("          if-no-files-found: ignore\n")
+	step := stagingUpload(pinAction("actions/upload-artifact"), prefix+SafeOutputsUploadArtifactStagingArtifactName, artifactStagingDirExpr, "always() && "+secretRedactionSuccessCondition(data)+" && steps.collect_output.outputs.staging_requested == 'true'")
+	step.Name = "Upload upload-artifact staging"
+	step.Comment = "Upload safe-outputs upload-artifact staging for the upload_artifact job"
+	return step
+}
+
+func stagingUpload(ref, name, path, condition string) actions.ActionStep {
+	step := actions.ActionStep{Uses: ref}
+	step.If = actions.Context(condition)
+	step.SetWith("name", actions.Literal(name))
+	step.SetWith("path", actions.Literal(path))
+	step.SetWith("retention-days", actions.Number(1))
+	step.SetWith("if-no-files-found", actions.Literal("ignore"))
+	return step
 }
 
 func usesSafeOutputsArtifactStaging(config *SafeOutputsConfig) bool {

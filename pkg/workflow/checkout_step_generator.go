@@ -64,7 +64,7 @@ func (cm *CheckoutManager) GenerateSafeOutputCheckoutAppTokenSteps(c *Compiler, 
 func (c *Compiler) standaloneSteps() *compilation {
 	// Standalone callers can supply different workflows, so don't cache
 	// workflow-specific answers across calls.
-	return c.newBuild(c.currentInputs(), c.buildSettings, c.engineBinding)
+	return c.newBuild(c.inputsFor(c.split, c.markdownPath), c.buildSettings, c.engineBinding)
 }
 
 func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(appTokens *appTokenOrigins, refs jobActionRefs, permissions *Permissions) []actions.Step {
@@ -119,21 +119,12 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 	return cm.additionalCheckoutSteps(getActionPin).standalone()
 }
 
-// Only fetch and sparse reset still need legacy script fragments.
-type checkoutStep struct {
-	step   actions.Step
-	script string
-}
-type checkoutSteps []checkoutStep
+type checkoutSteps []actions.Step
 
 func (steps checkoutSteps) standalone() []string {
 	var lines []string
 	for _, s := range steps {
-		if s.step != nil {
-			lines = append(lines, workflowyaml.SharedSteps(s.step))
-		} else {
-			lines = append(lines, s.script)
-		}
+		lines = append(lines, workflowyaml.SharedSteps(s))
 	}
 	return lines
 }
@@ -158,7 +149,7 @@ func (cm *CheckoutManager) additionalCheckoutSteps(getActionPin func(string) str
 				verifyRemote:    cm.unsignedPushRepositories[checkoutIndex] != "",
 			}
 			for _, step := range generateDynamicCheckoutSteps(entry, checkoutIndex, opts, getActionPin) {
-				lines = append(lines, checkoutStep{step: step})
+				lines = append(lines, step)
 			}
 			continue
 		}
@@ -459,20 +450,20 @@ func (cm *CheckoutManager) defaultCheckoutSteps(trialMode bool, trialLogicalRepo
 		step.SetWith("token", actions.Literal(defaultToken))
 	}
 
-	steps := checkoutSteps{{step: step}}
+	steps := checkoutSteps{step}
 	if override != nil && len(override.SparsePatterns) > 0 {
-		steps = append(steps, checkoutStep{script: cm.generateSparseCheckoutPartialCloneResetStep("")})
+		steps = append(steps, cm.generateSparseCheckoutPartialCloneResetStep(""))
 	}
 	if cleanCreds && !cm.keepCredentialsForPush {
-		steps = append(steps, checkoutStep{step: checkoutCleanupStep()})
+		steps = append(steps, checkoutCleanupStep())
 	}
 
 	// Emit a git fetch step if the user requested additional refs.
 	// In trial mode the fetch step is still emitted so the behaviour
 	// mirrors production as closely as possible.
 	if override != nil && len(override.FetchRefs) > 0 {
-		if fetchStep := cm.generateFetchStepLines(override, cm.merged.DefaultIndex); fetchStep != "" {
-			steps = append(steps, checkoutStep{script: fetchStep})
+		if fetchStep := cm.fetchStep(override, cm.merged.DefaultIndex); fetchStep != nil {
+			steps = append(steps, fetchStep)
 		}
 	}
 
@@ -503,26 +494,19 @@ func (cm *CheckoutManager) generateCheckoutStepLines(entry *resolvedCheckout, in
 	}, getActionPin)
 	var steps checkoutSteps
 	if conditions.ContainsExpression(entry.Repository) {
-		steps = append(steps, checkoutStep{step: generateSingleCheckoutValidationStep(entry, index, cm.prGate, getActionPin)})
+		steps = append(steps, generateSingleCheckoutValidationStep(entry, index, cm.prGate, getActionPin))
 	}
-	steps = append(steps, checkoutStep{step: action})
+	steps = append(steps, action)
 	if len(entry.SparsePatterns) > 0 {
-		steps = append(steps, checkoutStep{script: cm.generateSparseCheckoutPartialCloneResetStep(entry.Path)})
+		steps = append(steps, cm.generateSparseCheckoutPartialCloneResetStep(entry.Path))
 	}
 	if entry.CleanCreds && !keepCredentialsForPush {
-		steps = append(steps, checkoutStep{step: checkoutCleanupStep()})
+		steps = append(steps, checkoutCleanupStep())
 	}
-	if fetchStep := cm.generateFetchStepLines(entry, index); fetchStep != "" {
-		steps = append(steps, checkoutStep{script: fetchStep})
+	if fetchStep := cm.fetchStep(entry, index); fetchStep != nil {
+		steps = append(steps, fetchStep)
 	}
 	return steps
-}
-
-func (cm *CheckoutManager) prFields() string {
-	if cm.prGate == "" {
-		return ""
-	}
-	return "        if: " + cm.prGate + "\n"
 }
 
 type checkoutActionOptions struct {
@@ -567,17 +551,30 @@ func checkoutCleanupStep() actions.RunStep {
 	return actions.RunStep{StepOptions: actions.StepOptions{Name: checkoutCredentialsCleanupName}, Run: checkoutCredentialsCleanupRun}
 }
 
-func (cm *CheckoutManager) generateSparseCheckoutPartialCloneResetStep(path string) string {
-	gitPrefix := "git"
-	if path != "" {
-		gitPrefix = fmt.Sprintf(`git -C "${{ github.workspace }}/%s"`, path)
+func (cm *CheckoutManager) checkoutScript(name string) actions.RunStep {
+	var step actions.RunStep
+	step.Name = name
+	if cm.prGate != "" {
+		step.If = actions.Context(cm.prGate)
 	}
-	return fmt.Sprintf(`      - name: Clear partial clone markers after sparse checkout
-%s        continue-on-error: true
-        run: |
-          %s config --local --unset-all remote.origin.promisor || true
-          %s config --local --unset-all remote.origin.partialclonefilter || true
-`, cm.prFields(), gitPrefix, gitPrefix)
+	return step
+}
+
+func checkoutGit(step *actions.RunStep, path string) string {
+	if path == "" {
+		return "git"
+	}
+	step.SetEnv("GH_AW_CHECKOUT_PATH", actions.Literal("${{ github.workspace }}/"+path))
+	return `git -C "$GH_AW_CHECKOUT_PATH"`
+}
+
+func (cm *CheckoutManager) generateSparseCheckoutPartialCloneResetStep(path string) actions.RunStep {
+	step := cm.checkoutScript("Clear partial clone markers after sparse checkout")
+	step.ContinueOnError = actions.Boolean(true)
+	git := checkoutGit(&step, path)
+	step.Run = git + " config --local --unset-all remote.origin.promisor || true\n" +
+		git + " config --local --unset-all remote.origin.partialclonefilter || true\n"
+	return step
 }
 
 // checkoutStepName returns a human-readable description for a checkout step.
@@ -616,13 +613,13 @@ func fetchRefToRefspec(pattern string) string {
 	}
 }
 
-func writeFetchRefspecEnv(sb *strings.Builder, refs []string) string {
+func writeFetchRefspecEnv(step *actions.RunStep, refs []string) string {
 	refspecs := make([]string, 0, len(refs))
 	for i, ref := range refs {
 		refspec := fetchRefToRefspec(ref)
 		if conditions.ContainsExpression(ref) {
 			key := fmt.Sprintf("GH_AW_FETCH_REFSPEC_%d", i)
-			writeYAMLEnv(sb, "          ", key, refspec)
+			step.SetEnv(key, actions.Literal(refspec))
 			refspecs = append(refspecs, `"$`+key+`"`)
 		} else {
 			refspecs = append(refspecs, shellEscapeArg(refspec))
@@ -631,8 +628,7 @@ func writeFetchRefspecEnv(sb *strings.Builder, refs []string) string {
 	return strings.Join(refspecs, " ")
 }
 
-// generateFetchStepLines generates a "Fetch additional refs" YAML step for the given checkout
-// entry when it has fetch refs configured. Returns an empty string when there are no fetch refs.
+// fetchStep fetches additional refs when configured.
 // The index parameter identifies the checkout's position in the ordered list, used to
 // reference the correct app token minting step when app authentication is configured.
 //
@@ -642,9 +638,9 @@ func writeFetchRefspecEnv(sb *strings.Builder, refs []string) string {
 // policy. Note that http.extraheader values are visible in the git process's environment
 // (like all GitHub Actions environment variables containing secrets); GitHub Actions
 // automatically masks secret values in logs.
-func (cm *CheckoutManager) generateFetchStepLines(entry *resolvedCheckout, index int) string {
+func (cm *CheckoutManager) fetchStep(entry *resolvedCheckout, index int) actions.Step {
 	if len(entry.FetchRefs) == 0 {
-		return ""
+		return nil
 	}
 
 	checkoutManagerLog.Printf("Generating fetch step for index=%d, refs=%v", index, entry.FetchRefs)
@@ -655,11 +651,10 @@ func (cm *CheckoutManager) generateFetchStepLines(entry *resolvedCheckout, index
 		name = "Fetch additional refs for " + entry.Repository
 	}
 
-	// Build the git command, navigating to the checkout directory when needed
-	gitPrefix := "git"
-	if entry.Path != "" {
-		gitPrefix = fmt.Sprintf(`git -C "${{ github.workspace }}/%s"`, entry.Path)
-	}
+	step := cm.checkoutScript(name)
+	step.SetEnv("GH_AW_FETCH_TOKEN", actions.Literal(resolveCheckoutTokenExpression(entry, index, true)))
+	gitPrefix := checkoutGit(&step, entry.Path)
+	refspecs := writeFetchRefspecEnv(&step, entry.FetchRefs)
 
 	// Mirror the fetch-depth from the actions/checkout step so this fetch doesn't
 	// expand a shallow clone into a full-history fetch.
@@ -675,35 +670,30 @@ func (cm *CheckoutManager) generateFetchStepLines(entry *resolvedCheckout, index
 		depthFlag = fmt.Sprintf(" --depth=%d", effectiveDepth)
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "      - name: %s\n", name)
-	sb.WriteString(cm.prFields())
-	sb.WriteString("        env:\n")
-	fmt.Fprintf(&sb, "          GH_AW_FETCH_TOKEN: %s\n", resolveCheckoutTokenExpression(entry, index, true))
-	refspecs := writeFetchRefspecEnv(&sb, entry.FetchRefs)
-	sb.WriteString("        run: |\n")
-	sb.WriteString("          set -o pipefail\n")
-	sb.WriteString("          header=$(printf \"x-access-token:%s\" \"${GH_AW_FETCH_TOKEN}\" | base64 -w 0)\n")
-	sb.WriteString("          refspecs=(" + refspecs + ")\n")
-	sb.WriteString("          for refspec in \"${refspecs[@]}\"; do\n")
-	sb.WriteString("            source_ref=${refspec%%:*}\n")
-	sb.WriteString("            source_ref=${source_ref#+}\n")
-	sb.WriteString("            if matched=$(" + gitPrefix + " -c \"http.extraheader=Authorization: Basic ${header}\" ls-remote --exit-code origin \"$source_ref\" | {\n")
-	sb.WriteString("              found=0\n")
-	sb.WriteString("              while read -r _ remote_ref; do\n")
-	sb.WriteString("                # Match the configured ref glob, not a literal string.\n")
-	sb.WriteString("                # shellcheck disable=SC2254\n")
-	sb.WriteString("                case \"$remote_ref\" in ($source_ref) found=1 ;; esac\n")
-	sb.WriteString("              done\n")
-	sb.WriteString("              printf '%s' \"$found\"\n")
-	sb.WriteString("            }); then\n")
-	sb.WriteString("              if [ \"$matched\" -eq 0 ]; then continue; fi\n")
-	sb.WriteString("              " + gitPrefix + " -c \"http.extraheader=Authorization: Basic ${header}\" fetch origin" + depthFlag + " \"$refspec\"\n")
-	sb.WriteString("            else\n")
-	sb.WriteString("              status=$?\n")
-	sb.WriteString("              if [ \"$status\" -ne 2 ]; then exit \"$status\"; fi\n")
-	sb.WriteString("            fi\n")
-	sb.WriteString("          done\n")
-	return sb.String()
+	sb.WriteString("set -o pipefail\n")
+	sb.WriteString("header=$(printf \"x-access-token:%s\" \"${GH_AW_FETCH_TOKEN}\" | base64 -w 0)\n")
+	sb.WriteString("refspecs=(" + refspecs + ")\n")
+	sb.WriteString("for refspec in \"${refspecs[@]}\"; do\n")
+	sb.WriteString("  source_ref=${refspec%%:*}\n")
+	sb.WriteString("  source_ref=${source_ref#+}\n")
+	sb.WriteString("  if matched=$(" + gitPrefix + " -c \"http.extraheader=Authorization: Basic ${header}\" ls-remote --exit-code origin \"$source_ref\" | {\n")
+	sb.WriteString("    found=0\n")
+	sb.WriteString("    while read -r _ remote_ref; do\n")
+	sb.WriteString("      # Match the configured ref glob, not a literal string.\n")
+	sb.WriteString("      # shellcheck disable=SC2254\n")
+	sb.WriteString("      case \"$remote_ref\" in ($source_ref) found=1 ;; esac\n")
+	sb.WriteString("    done\n")
+	sb.WriteString("    printf '%s' \"$found\"\n")
+	sb.WriteString("  }); then\n")
+	sb.WriteString("    if [ \"$matched\" -eq 0 ]; then continue; fi\n")
+	sb.WriteString("    " + gitPrefix + " -c \"http.extraheader=Authorization: Basic ${header}\" fetch origin" + depthFlag + " \"$refspec\"\n")
+	sb.WriteString("  else\n")
+	sb.WriteString("    status=$?\n")
+	sb.WriteString("    if [ \"$status\" -ne 2 ]; then exit \"$status\"; fi\n")
+	sb.WriteString("  fi\n")
+	sb.WriteString("done\n")
+	step.Run = sb.String()
+	return step
 }
 
 func resolveCheckoutTokenExpression(entry *resolvedCheckout, checkoutIndex int, defaultWhenEmpty bool) string {

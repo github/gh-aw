@@ -85,7 +85,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 
 	// Add artifact download steps once (shared by noop and conclusion steps).
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	steps := append(mint, buildAgentOutputDownloadSteps(prefix, c.getActionPin)...)
 	steps = append(steps, buildWorkflowInfoDownloadSteps(prefix, c.getActionPin)...)
 
@@ -112,7 +112,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(prefix)...)
 	}
 	steps = append(steps, c.buildAzureBrokerEvidenceDownloadSteps(prefix, routes)...)
-	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
+	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	return setup
 }
 
@@ -163,25 +163,26 @@ func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 	return conclusionPermissions(data, false)
 }
 
-func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) ([]actions.Step, []string) {
+func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) []actions.Step {
 	if !isWorkQueueEnabled(data) {
-		return nil, nil
+		return nil
 	}
 	steps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String(),
+		ArtifactName: artifactPrefixExprForDownstreamJob(data.Triggers.YAML) + constants.ActivationArtifactName.String(),
 		DownloadPath: conclusionWorkQueueActivationArtifactDir,
 		StepName:     "Download activation artifact for work queue summary",
 		IfCondition:  conclusionActivationRanCondition,
 	}, c.getActionPin)
-	return steps, workQueueStep{
+	return append(steps, workQueueStep{
 		Name:            "Summarize work queue activity",
 		If:              conclusionActivationRanCondition,
 		ContinueOnError: true,
 		Uses:            c.getCachedActionPin("actions/github-script"),
 		Token:           workQueueDefaultToken,
 		Step:            "summary",
-		Options:         "{ snapshot: '" + conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json' }",
-	}.Lines()
+		Env:             []workQueueEnv{{Key: "GH_AW_WORK_QUEUE_SNAPSHOT", Value: conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json"}},
+		Options:         "{ snapshot: process.env.GH_AW_WORK_QUEUE_SNAPSHOT }",
+	}.Action())
 }
 
 // serializeConclusionMessagesJSON serializes safe-output messages once for reuse.
@@ -213,7 +214,7 @@ func (c *compilation) buildAgentFailureCoreVars(in outputJobInputs, data *Workfl
 	if !conclusionReportFailureAsIssueEnabled(data.SafeOutputs) {
 		expiresHours = 0
 	} else {
-		repoConfig, err := c.settings.loadRepoConfig()
+		repoConfig, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 		if err != nil {
 			notifyCommentLog.Printf("Warning: failed to load repo config for action failure issue expiration (using default %d hours): %v. Check that %s exists and matches schema requirements", DefaultActionFailureIssueExpiresHours, err, RepoConfigFileName)
 		} else {
@@ -297,7 +298,7 @@ func buildAgentFailureEngineDetectionVars(engine CodingAgentEngine, data *Workfl
 // buildAgentFailureActivationStatusVars appends status outputs from safe outputs and activation jobs.
 func buildAgentFailureActivationStatusVars(data *WorkflowData) scriptEnv {
 	var envVars scriptEnv
-	if isSteeringIssueEnabled(data) {
+	if isSteeringIssueEnabled(data.SafeOutputs) {
 		envVars.output("GH_AW_FAILURE_ISSUE_NUMBER", "activation", "steering_issue_number")
 	}
 	if data.SafeOutputs.AssignToAgent != nil {
@@ -328,7 +329,7 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) scriptEnv {
 		envVars.output("GH_AW_SKILL_INSTALL_FAILURE_COUNT", "activation", "skill_install_failure_count || '0'")
 		envVars.output("GH_AW_SKILL_INSTALL_ERRORS", "activation", "skill_install_errors || ''")
 	}
-	if hasMaxDailyAICGuardrail(data) {
+	if data.DailyAICredits.GuardrailEnabled() {
 		for _, suffix := range []string{"exceeded", "guardrail_status", "guardrail_error", "total", "estimated", "threshold"} {
 			envVars.output("GH_AW_DAILY_AI_CREDITS_"+strings.ToUpper(suffix), "activation", "daily_ai_credits_"+suffix)
 		}
@@ -379,7 +380,7 @@ func buildAgentFailureTargetVars(data *WorkflowData) scriptEnv {
 			envVars.add("GH_AW_FAILURE_ISSUE_REPO_FROM_EXPRESSION", "true")
 		}
 	}
-	if timeoutValue := strings.TrimPrefix(data.TimeoutMinutes, "timeout-minutes: "); timeoutValue != "" {
+	if timeoutValue := data.TimeoutMinutes; timeoutValue != "" {
 		envVars.add("GH_AW_TIMEOUT_MINUTES", timeoutValue)
 	}
 	return envVars
@@ -423,7 +424,7 @@ func (c *compilation) buildAgentFailureStep(in outputJobInputs, data *WorkflowDa
 }
 
 func (c *compilation) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
-	if c.settings.trialMode || !c.shouldAddCheckoutStep(data) {
+	if c.settings.trialMode || !shouldAddCheckoutStep(data) {
 		return false
 	}
 	override := data.Checkout.Merge().Default()
@@ -454,7 +455,7 @@ func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobNa
 	if slices.Contains(inputs.safeOutputJobNames, string(constants.SafeOutputsJobName)) {
 		envVars.add("GH_AW_SAFE_OUTPUTS_RESULT", "${{ needs.safe_outputs.result }}")
 		notifyCommentLog.Print("Added safe_outputs job result environment variable to conclusion job")
-		if exportsActivationCommentLinks(data) {
+		if exportsActivationCommentLinks(data.SafeOutputs) {
 			envVars.output("GH_AW_ACTIVATION_COMMENT_LINKS", "safe_outputs", "activation_comment_links")
 		}
 	}
@@ -535,7 +536,7 @@ func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJo
 		secretVerificationFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.secret_verification_result", constants.ActivationJobName)), BuildStringLiteral("failed"))
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, secretVerificationFailed)
 	}
-	if hasMaxDailyAICGuardrail(data) {
+	if data.DailyAICredits.GuardrailEnabled() {
 		dailyAICExceeded := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.daily_ai_credits_exceeded", constants.ActivationJobName)), BuildStringLiteral("true"))
 		dailyAICStatus := BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.daily_ai_credits_guardrail_status", constants.ActivationJobName))
 		dailyAICFailed := BuildOr(
@@ -552,7 +553,7 @@ func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJo
 		)
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, skillInstallFailed)
 	}
-	if isSteeringIssueEnabled(data) {
+	if isSteeringIssueEnabled(data.SafeOutputs) {
 		steeringIssueExists := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.steering_issue_number", constants.ActivationJobName)), BuildStringLiteral(""))
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, steeringIssueExists)
 	}
@@ -564,7 +565,7 @@ func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJo
 	if commentCondition := buildConclusionJobCommentCondition(data, safeOutputJobNames); commentCondition != nil {
 		condition = BuildAnd(condition, commentCondition)
 	}
-	return withReactionCleanupCondition(data, condition)
+	return withReactionCleanupCondition(data.Triggers, condition)
 }
 
 func buildConclusionJobCommentCondition(data *WorkflowData, safeOutputJobNames []string) conditions.ConditionNode {
@@ -572,7 +573,7 @@ func buildConclusionJobCommentCondition(data *WorkflowData, safeOutputJobNames [
 		return nil
 	}
 	commentCondition := buildConclusionCommentCondition(data.SafeOutputs)
-	if isSteeringIssueEnabled(data) {
+	if isSteeringIssueEnabled(data.SafeOutputs) {
 		steeringIssueExists := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.steering_issue_number", constants.ActivationJobName)), BuildStringLiteral(""))
 		commentCondition = BuildOr(commentCondition, steeringIssueExists)
 	}
@@ -588,7 +589,7 @@ func buildConclusionCommentCondition(so *SafeOutputsConfig) conditions.Condition
 }
 
 func conclusionReportStepCondition(data *WorkflowData, condition string, hasAddCommentJob bool) string {
-	if !isSteeringIssueEnabled(data) {
+	if !isSteeringIssueEnabled(data.SafeOutputs) {
 		return condition
 	}
 	return conclusionCommentStepCondition(condition, hasAddCommentJob)
@@ -639,7 +640,7 @@ func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *W
 		&conditions.NotNode{Child: BuildFunctionCall("cancelled")},
 		BuildEquals(BuildPropertyAccess("needs.activation.result"), BuildStringLiteral("success")),
 	)
-	if hasMaxDailyAICGuardrail(data) && !data.DailyAICredits.ContinueOnError {
+	if data.DailyAICredits.GuardrailEnabled() && !data.DailyAICredits.ContinueOnError {
 		gate = BuildAnd(gate, BuildNotEquals(BuildPropertyAccess("needs.activation.outputs.daily_ai_credits_guardrail_status"), BuildStringLiteral("quota_blocked")))
 	}
 	return BuildAnd(gate, failed)
@@ -660,11 +661,11 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 }
 
 // buildConclusionJobConcurrency builds workflow-specific concurrency config.
-func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
+func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) any {
 	// Build concurrency config for the conclusion job using the workflow ID.
 	// This prevents concurrent agents on the same workflow from interfering with each other.
 	if data.WorkflowID == "" {
-		return ""
+		return nil
 	}
 	group := "gh-aw-conclusion-" + data.WorkflowID
 	// Failure incidents are shared across runs, regardless of the job discriminator.
@@ -675,12 +676,7 @@ func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
 		notifyCommentLog.Printf("Appending job discriminator to conclusion job concurrency group: %s", data.ConcurrencyJobDiscriminator)
 		group = fmt.Sprintf("%s-%s", group, data.ConcurrencyJobDiscriminator)
 	}
-	concurrencyValue := fmt.Sprintf("concurrency:\n  group: %q\n  cancel-in-progress: false", group)
-	if isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features) {
-		concurrencyValue += "\n  queue: max"
-	}
-	notifyCommentLog.Printf("Configuring conclusion job concurrency group: %s", group)
-	return c.indentYAMLLines(concurrencyValue, "    ")
+	return serializedJobGroup(group, isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features))
 }
 
 // buildConclusionReportFailedJobsStep builds the step that queries the workflow run's jobs,
@@ -743,7 +739,7 @@ func (jm *JobManager) finalizeConclusionJobInventory() error {
 	eligible := make(map[string]bool, len(jobs))
 	for id, job := range jobs {
 		_, static := names[id]
-		eligible[id] = static && job.Strategy == "" && job.Uses == ""
+		eligible[id] = static && job.Strategy == nil && job.Uses == ""
 	}
 	for key, inventory := range map[string]any{
 		"GH_AW_JOB_DISPLAY_NAMES":   names,

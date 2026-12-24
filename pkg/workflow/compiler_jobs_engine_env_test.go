@@ -28,7 +28,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
@@ -77,7 +77,7 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
@@ -172,7 +172,7 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
@@ -198,7 +198,7 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
@@ -317,7 +317,7 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
@@ -385,7 +385,7 @@ func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",

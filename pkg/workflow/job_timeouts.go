@@ -1,13 +1,13 @@
 package workflow
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/goccy/go-yaml"
 )
 
 var jobTimeoutsLog = logger.New("workflow:job_timeouts")
@@ -112,20 +112,13 @@ func agentStepHeadroomCapMinutes(data *EngineRun) int {
 // expression-based.
 func agentRunnerMaxTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-	if data == nil || strings.TrimSpace(data.RunsOn()) == "" {
+	if data == nil || isEmptyRunsOnValue(data.RunsOn()) {
 		return githubHostedRunnerMaxJobTimeoutMinutes
 	}
-	if strings.Contains(data.RunsOn(), "${{") {
+	if strings.Contains(fmt.Sprint(data.RunsOn()), "${{") {
 		return 0
 	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(data.RunsOn()), &parsed); err != nil {
-		return 0
-	}
-	runsOn, exists := parsed["runs-on"]
-	if !exists || runsOn == nil {
-		return 0
-	}
+	runsOn := data.RunsOn()
 	if usesUbuntuSlim(runsOn) {
 		return ubuntuSlimMaxTimeoutMinutes
 	}

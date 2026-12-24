@@ -115,11 +115,11 @@ This is a test without container.`,
 
 			// Check if container is correctly extracted
 			if tt.expected == "" {
-				if workflowData.Container != "" {
+				if workflowData.Container != nil {
 					t.Errorf("Expected no container, but got: %s", workflowData.Container)
 				}
 			} else {
-				if !strings.Contains(workflowData.Container, strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
+				if !strings.Contains(renderedSetting(t, "container", workflowData.Container), strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
 					t.Errorf("Expected container to contain '%s', but got: %s", tt.expected, workflowData.Container)
 				}
 			}
@@ -276,11 +276,11 @@ This is a test without services.`,
 
 			// Check if services is correctly extracted
 			if tt.expected == "" {
-				if workflowData.Services != "" {
+				if workflowData.Services != nil {
 					t.Errorf("Expected no services, but got: %s", workflowData.Services)
 				}
 			} else {
-				if !strings.Contains(workflowData.Services, strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
+				if !strings.Contains(renderedSetting(t, "services", workflowData.Services), strings.TrimSpace(strings.Split(tt.expected, "\n")[0])) {
 					t.Errorf("Expected services to contain '%s', but got: %s", tt.expected, workflowData.Services)
 				}
 			}

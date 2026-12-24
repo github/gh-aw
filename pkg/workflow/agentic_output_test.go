@@ -97,7 +97,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 			} else {
 				assert.Contains(t, output, "- name: Generate GitHub App token for mention resolution\n")
 			}
-			assert.Equal(t, tt.token, safeOutputMentionsGitHubToken(&WorkflowData{SafeOutputs: data.SafeOutputs}))
+			assert.Equal(t, tt.token, safeOutputMentionsGitHubToken(data.SafeOutputs))
 			assert.Nil(t, app.Permissions, "minting must not mutate the configured app")
 		})
 	}

@@ -72,6 +72,8 @@ func TestPiDurableRejectsConflictingNativeSessionSelection(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}, Config: `{"session":{"enabled":true}}`}}
 	_, err := NewPiEngine().GetDurableExecutionPlan(data, "")
 	require.ErrorContains(t, err, "remove engine.config.session")
+	c := NewCompiler()
+	require.ErrorContains(t, c.validateEngineDurable(data, c.pinServices()), "remove engine.config.session")
 }
 
 func TestCompilePiDurableSandboxRuntimes(t *testing.T) {

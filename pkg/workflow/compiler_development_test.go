@@ -8,15 +8,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestDevelopmentPushJobs(t *testing.T) {
@@ -27,7 +28,7 @@ func TestDevelopmentPushJobs(t *testing.T) {
 			job := &Job{Name: name, If: "${{ always() }}", Needs: []string{"agent"}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 		}
-		compiler.disableDryRunPushJobs(compiler.jobManager)
+		disableDryRunPushJobs(compiler.settings.dryRunEffects().DisablePushJobs, compiler.jobManager)
 		for name, job := range compiler.jobManager.GetAllJobs() {
 			if enabled && (strings.HasPrefix(name, "push_") || name == "update_cache_memory" || name == "update_drive_memory") {
 				assert.Equal(t, "${{ !always() }}", job.If, name)
@@ -147,7 +148,7 @@ Test dry-run cache isolation.
 				require.NoError(t, err)
 				var compiled map[string]any
 				require.NoError(t, yaml.Unmarshal(content, &compiled))
-				require.NoError(t, compiler.standaloneSteps().validateGitHubActionsSchemaFromParsed(compiled))
+				require.NoError(t, validateGitHubActionsSchemaFromParsed(compiled))
 				if dryRun && host == "github.com" {
 					assert.Equal(t, "read", compiled["cache-mode"])
 				} else {

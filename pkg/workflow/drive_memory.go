@@ -322,7 +322,7 @@ func buildUpdateDriveMemoryJob(refs actionrefs.References, setup setupResult, dr
 	job := &Job{
 		Name:    updateDriveMemoryJobName,
 		storage: storageRequirements{drive: PermissionWrite},
-		RunsOn:  "runs-on: ubuntu-latest",
+		RunsOn:  "ubuntu-latest",
 		If:      condition,
 		Needs:   []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 	}

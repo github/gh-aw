@@ -46,7 +46,7 @@ func (c *compilation) addBoundHandlerManagerConfigEnvVar(engines engineBinding, 
 	// instruction files (e.g. CLAUDE.md, .claude/, AGENTS.md) are automatically protected.
 	extraManifestFiles, extraPathPrefixes := engines.getEngineAgentFileInfo(data)
 	protection := safeoutputs.ProtectedFiles{
-		Files: getAllManifestFiles(extraManifestFiles...), Prefixes: getProtectedPathPrefixes(extraPathPrefixes...), Exclusions: c.protectedFileExclusions(),
+		Files: getAllManifestFiles(extraManifestFiles...), Prefixes: getProtectedPathPrefixes(extraPathPrefixes...), Exclusions: c.settings.protectedFileExclusions(),
 	}
 
 	// For workflow_call relay workflows, inject the resolved platform repo and ref into the

@@ -123,7 +123,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	}
 
 	// Validate the runtime profile and the properties that depend on it.
-	if err := validateSandboxRuntimeProfile(workflowData, agentConfig); err != nil {
+	if err := validateSandboxRuntimeProfile(workflowData.ServicePortExpressions, agentConfig); err != nil {
 		return err
 	}
 	if err := validateNVXRuntimeConfig(workflowData, agentConfig); err != nil {
@@ -243,7 +243,7 @@ func explicitlySelfHostedRunner(input engineInput) bool {
 	if data == nil {
 		return false
 	}
-	runsOn := parseRunsOnSnippetValue(data.RunsOn())
+	runsOn := data.RunsOn()
 	if group, ok := runsOn.(map[string]any); ok {
 		// A group may contain GitHub-hosted larger runners. Only its labels
 		// can establish self-hosting before the workflow runs.
@@ -260,8 +260,8 @@ func validateMicroVMRunner(input engineInput, runtime AgentRuntime) error {
 		return NewValidationError("sandbox.agent.runtime", string(runtime), string(runtime)+" is incompatible with runner.topology: arc-dind",
 			"Run the agent job directly on the host without ARC DinD. "+microVMRunnerRequirements)
 	}
-	if data != nil && data.Container() != "" {
-		return NewValidationError("container", data.Container(), string(runtime)+" cannot run inside a containerized workflow job",
+	if data != nil && data.Container() != nil {
+		return NewValidationError("container", fmt.Sprint(data.Container()), string(runtime)+" cannot run inside a containerized workflow job",
 			"Remove container and run the agent job directly on the host. "+microVMRunnerRequirements)
 	}
 	if explicitlySelfHostedRunner(data) && !supportsSelfHostedMicroVM(data) {
@@ -283,7 +283,7 @@ func validateAllowHostPorts(ports []int) error {
 
 // validateSandboxRuntimeProfile validates sandbox.agent.runtime and the properties
 // whose behavior depends on the selected runtime profile.
-func validateSandboxRuntimeProfile(workflowData *WorkflowData, agentConfig *AgentSandboxConfig) error {
+func validateSandboxRuntimeProfile(servicePorts string, agentConfig *AgentSandboxConfig) error {
 	if agentConfig == nil || agentConfig.Disabled {
 		return nil
 	}
@@ -300,10 +300,10 @@ func validateSandboxRuntimeProfile(workflowData *WorkflowData, agentConfig *Agen
 		return nil
 	}
 
-	if workflowData != nil && workflowData.ServicePortExpressions != "" {
+	if servicePorts != "" {
 		return NewValidationError(
 			"services",
-			workflowData.ServicePortExpressions,
+			servicePorts,
 			fmt.Sprintf("GitHub Actions services: with published ports require sandbox.agent.runtime: %s (current runtime: %s)", AgentRuntimeDockerSudoIptables, profile.Runtime),
 			fmt.Sprintf("The agent can only reach service containers in the %s runtime profile:\n\nsandbox:\n  agent:\n    runtime: %s\n\nOr remove the port mappings from services: if the agent does not need to reach them.\n\nSee: %s", AgentRuntimeDockerSudoIptables, AgentRuntimeDockerSudoIptables, constants.DocsSandboxURL),
 		)

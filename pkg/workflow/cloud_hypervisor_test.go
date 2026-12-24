@@ -68,7 +68,7 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 	}
 	enclave := cloudHypervisorEnclaveWorkflowData(true, false)
 	enclave.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-	enclave.RunsOn = "runs-on: self-hosted"
+	enclave.RunsOn = "self-hosted"
 	for _, pin := range []string{"v0.29.26", "v0.29.29", "v0.29.30", "latest", "v0.30.0-rc.1"} {
 		enclave.Sandbox.Agent.Version = pin
 		err := validateCloudHypervisorEnclaves(enclave)
@@ -574,7 +574,7 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
 			Engine:         &EngineConfig{ID: "copilot"},
-			TimeoutMinutes: "timeout-minutes: 60",
+			TimeoutMinutes: "60",
 			Tools:          NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},

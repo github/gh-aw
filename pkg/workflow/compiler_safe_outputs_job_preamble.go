@@ -9,10 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
-// stepNameLinePrefix matches the canonical YAML line emitted by this compiler for
-// step starts in the job (6-space indent + "- name: ").
-const stepNameLinePrefix = "      - name: "
-
 // buildPreambleTokenSteps builds GitHub App token minting steps that must be inserted before
 // checkout and safe-output handler steps. It also mutates outputs to track minting failures.
 func (c *compilation) buildPreambleTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, outputs map[string]string) []actions.Step {
@@ -77,7 +73,6 @@ func (c *compilation) buildPreambleTokenSteps(appTokens *appTokenOrigins, data *
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
 func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, job *Job, agentArtifactPrefix string) {
-	var steps []string
 	hasMasks := false
 	isStaged := c.settings.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
@@ -88,9 +83,9 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 			sources := job.stepsForInspection()
 			fields := c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(), data, nil)
 			job.steps.Append(jobsteps.LegacyText([]string{redaction.String()}, &jobsteps.Legacy{Tokens: fields}))
-			hasMasks = hasSecretMaskingSteps(data)
+			hasMasks = len(data.SecretMasking.Steps) > 0
 		}
-		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)
+		job.steps.Append(generatedSteps(buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)))
 	}
 	var cleanup []actions.Step
 	if usesTokenBrokerSafeOutputs(data) {
@@ -98,14 +93,13 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	} else {
 		cleanup = c.jobRefs().buildTokenBrokerInvalidationStep(data)
 	}
-	job.steps.Append(jobsteps.LegacyText(steps, nil))
 	job.steps.Append(generatedSteps(cleanup))
 	if c.settings.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
 		job.steps.Append(jobsteps.Generated(c.generateRestoreActionsSetupStep(), nil))
 		consolidatedSafeOutputsJobLog.Print("Added restore actions folder step to safe_outputs job (dev mode with checkout)")
 	}
 	if c.settings.GetActionMode().IsScript() {
-		job.steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
+		job.steps.Append(jobsteps.Generated(generateScriptModeCleanupStep(data), nil))
 	}
 	job.hasSecretMaskingSteps = hasMasks
 }

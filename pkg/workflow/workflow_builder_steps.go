@@ -6,9 +6,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/goccy/go-yaml"
 )
 
 // CollectImportedMarkdownSteps returns the raw steps for source-level codemods.
@@ -31,12 +32,12 @@ func CollectImportedMarkdownSteps(frontmatters []parser.ImportedFrontmatter, sec
 	return collected, nil
 }
 
-func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, name string, raw any) (stepList, error) {
+func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, data *WorkflowData, name string, raw any) (stepList, error) {
 	steps, ok := raw.([]any)
 	if !ok {
 		return nil, fmt.Errorf("%s YAML is not recognized, expected a valid list of GitHub Actions steps", name)
 	}
-	expanded, err := ctx.sandboxedSteps.expandSandboxedRunSteps(steps, name, ctx.workflowData, c.actionCache)
+	expanded, pending, err := ctx.sandboxedSteps.prepareSandboxedSteps(steps, name, data, c.actionCache)
 	if err != nil {
 		return nil, err
 	}
@@ -44,13 +45,16 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 	if err != nil {
 		return nil, fmt.Errorf("%s could not be converted to typed steps: %w", name, err)
 	}
-	typed, err = c.applySourceActionPins(typed, ctx.workflowData)
+	typed, err = c.applySourceActionPins(typed, data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	result := make(stepList, len(typed))
 	for i, step := range typed {
 		result[i] = agentStepFields(step)
+		if sandbox, ok := pending[i]; ok {
+			result[i]["sandbox"] = sandbox
+		}
 	}
 	if name == "post-steps" {
 		rawSteps := make([]any, len(result))
@@ -112,11 +116,11 @@ func mainStepFields(raw any) any {
 	return raw
 }
 
-func (c *resolver) mergeAgentSection(ctx *workflowBuildContext, name string) (stepList, error) {
+func (c *resolver) mergeAgentSection(ctx *workflowBuildContext, data *WorkflowData, name string) (stepList, error) {
 	imports := ctx.engineSetup.importsResult
 	var imported stepList
 	add := func(path string, raw any) error {
-		steps, err := c.prepareAgentSteps(ctx, name, raw)
+		steps, err := c.prepareAgentSteps(ctx, data, name, raw)
 		if err != nil {
 			return fmt.Errorf("imported %w in %q", err, path)
 		}
@@ -153,7 +157,7 @@ func (c *resolver) mergeAgentSection(ctx *workflowBuildContext, name string) (st
 	var main stepList
 	if raw, exists := ctx.frontmatter.Frontmatter[name]; exists {
 		var err error
-		main, err = c.prepareAgentSteps(ctx, name, mainStepFields(raw))
+		main, err = c.prepareAgentSteps(ctx, data, name, mainStepFields(raw))
 		if err != nil {
 			return nil, err
 		}
@@ -177,29 +181,29 @@ type resolvedAgentSteps struct {
 	sandbox                                   sandboxedStepExpansion
 }
 
-func (c *resolver) resolveAgentSteps(ctx *workflowBuildContext) (*resolvedAgentSteps, error) {
-	jobs, err := c.mergeJobsFromImports(c.extractJobsFromFrontmatter(ctx.frontmatter.Frontmatter), ctx.engineSetup.importsResult)
+func (c *resolver) resolveAgentSteps(ctx *workflowBuildContext, data *WorkflowData) (*resolvedAgentSteps, error) {
+	jobs, err := c.mergeJobsFromImports(extractJobsFromFrontmatter(ctx.frontmatter.Frontmatter), ctx.engineSetup.importsResult)
 	if err != nil {
 		return nil, err
 	}
 	result := &resolvedAgentSteps{jobs: jobs}
-	result.steps, err = c.mergeAgentSection(ctx, "steps")
+	result.steps, err = c.mergeAgentSection(ctx, data, "steps")
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	result.preSteps, err = c.mergeAgentSection(ctx, "pre-steps")
+	result.preSteps, err = c.mergeAgentSection(ctx, data, "pre-steps")
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	result.prerequisites, err = c.resolveEnginePrerequisites(ctx)
+	result.prerequisites, err = c.resolveEnginePrerequisites(ctx, data)
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	result.preAgentSteps, err = c.mergeAgentSection(ctx, "pre-agent-steps")
+	result.preAgentSteps, err = c.mergeAgentSection(ctx, data, "pre-agent-steps")
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	result.postSteps, err = c.mergeAgentSection(ctx, "post-steps")
+	result.postSteps, err = c.mergeAgentSection(ctx, data, "post-steps")
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
@@ -214,8 +218,8 @@ func (c *resolver) resolveAgentSteps(ctx *workflowBuildContext) (*resolvedAgentS
 	return result, nil
 }
 
-func (c *resolver) resolveEnginePrerequisites(ctx *workflowBuildContext) (map[string]enginePrerequisites, error) {
-	result := maps.Clone(ctx.workflowData.EnginePrerequisites)
+func (c *resolver) resolveEnginePrerequisites(ctx *workflowBuildContext, data *WorkflowData) (map[string]enginePrerequisites, error) {
+	result := maps.Clone(data.EnginePrerequisites)
 	for id, prereqs := range result {
 		var steps []any
 		if prereqs.PreAgentSteps != "" {
@@ -226,7 +230,7 @@ func (c *resolver) resolveEnginePrerequisites(ctx *workflowBuildContext) (map[st
 				return nil, err
 			}
 		}
-		pinned, err := c.prepareAgentSteps(ctx, "pre-agent-steps", steps)
+		pinned, err := c.prepareAgentSteps(ctx, data, "pre-agent-steps", steps)
 		if err != nil {
 			return nil, fmt.Errorf("engine %q prerequisites: %w", id, err)
 		}

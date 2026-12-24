@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
@@ -17,7 +18,7 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: &GitHubAppConfig{
 		AppID: "${{ secrets.PROJECTOR_APP_ID }}", PrivateKey: "${{ secrets.PROJECTOR_APP_KEY }}",
 	}}}
-	steps := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data, "conclusion")
+	steps := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data.SafeOutputs, "conclusion")
 	var document map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+workflowyaml.SharedSteps(steps...)), &document))
 	minted := document["steps"].([]any)[0].(map[string]any)
@@ -31,7 +32,7 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 	require.Contains(t, result, "permission-contents: write")
 	require.Contains(t, result, "permission-issues: write")
 	require.Contains(t, result, "permission-actions: read")
-	require.Equal(t, "${{ steps.work-queue-projector-token.outputs.token }}", compiler.workQueueProjectorToken(data, "conclusion"))
+	require.Equal(t, "${{ steps.work-queue-projector-token.outputs.token }}", workQueueProjectorToken(data, "conclusion"))
 	require.NotContains(t, result, "steps.safe-outputs-app-token.outputs.token")
 	require.Contains(t, result, "if: always()")
 
@@ -43,7 +44,7 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 				Optional bool   `yaml:"continue-on-error"`
 			} `yaml:"steps"`
 		}
-		lines := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data, job)
+		lines := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data.SafeOutputs, job)
 		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+workflowyaml.SharedSteps(lines...)), &guarded))
 		require.Len(t, guarded.Steps, 2)
 		require.True(t, guarded.Steps[0].Optional)
@@ -62,8 +63,8 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 	}
 	require.NoError(t, prepareWorkQueueConfiguration(data))
-	ctx := &activationJobBuildContext{data: data, outputs: map[string]string{}}
-	compiler.addWorkQueueSnapshotStep(ctx)
+	ctx := &activationJobBuildContext{outputs: map[string]string{}}
+	compiler.addWorkQueueSnapshotStep(data, ctx)
 	var activation []struct {
 		ID   string            `yaml:"id"`
 		If   string            `yaml:"if"`

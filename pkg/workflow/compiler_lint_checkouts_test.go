@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCompilerLintRetainedCheckoutException(t *testing.T) {
@@ -38,9 +39,9 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 			block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
-			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest"}
+			job := &Job{Name: tc.job, RunsOn: "ubuntu-latest"}
 			if tc.windows {
-				job.RunsOn = "runs-on: windows-latest"
+				job.RunsOn = "windows-latest"
 			}
 			if tc.sameFragment {
 				job.steps.Append(jobsteps.LegacyText([]string{block + block}, &jobsteps.Legacy{CheckoutFragments: true}))
@@ -65,7 +66,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			job.steps.Append(jobsteps.LegacyText([]string{tc.after}, nil))
 			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
-				doc := yamlFinalization{data: data, content: source, header: compiler.headerInputs(data), pins: compiler.finalPinContext()}
+				doc := yamlFinalization{data: data, content: source, header: compiler.settings.headerInputs(compiler.engines, compiler.settings.workflowStrict(data.WorkflowPolicy), compiler.settings.effectiveUseSamples(data)), pins: compiler.finalPinContext()}
 				var err error
 				source, _, _, err = doc.finalize("checkout.md")
 				require.NoError(t, err)

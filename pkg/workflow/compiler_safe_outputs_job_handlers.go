@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -21,26 +22,28 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 	if err := c.appendCustomScriptFilesStep(data, &state, in.routes); err != nil {
 		return nil, err
 	}
-	c.appendUploadArtifactStagingDownloadStep(data, agentArtifactPrefix, &state)
+	c.appendUploadArtifactStagingDownloadStep(data.SafeOutputs, agentArtifactPrefix, &state)
 	if err := c.appendHandlerManagerStep(appTokens, in.engines, data, &state); err != nil {
 		return nil, err
 	}
 	if step := c.buildWorkQueueFinishStep(in.engines, data); step != nil {
-		state.slots = append(state.slots, generatedAt(len(state.steps), step))
+		state.steps = append(state.steps, step)
 	}
 	c.appendLedgerTransactionsArtifactUpload(data, &state)
 	c.appendSarifArtifactUploadStep(data, agentArtifactPrefix, &state)
 	if err := c.appendCustomActionSteps(data, &state); err != nil {
 		return nil, err
 	}
-	addNamedSafeOutputHandlerOutputs(data, state.outputs)
+	addNamedSafeOutputHandlerOutputs(data.SafeOutputs, state.outputs)
 
 	return &state, nil
 }
 
 type safeOutputsHandlerOutputsAndActionState struct {
-	slots               []jobsteps.Slot
-	steps               []string
+	connectors          []actions.Step
+	scripts             []string
+	steps               []actions.Step
+	customActions       jobsteps.List
 	outputs             map[string]string
 	safeOutputStepNames []string
 }
@@ -62,15 +65,13 @@ func (c *compilation) appendLedgerTransactionsArtifactUpload(data *WorkflowData,
 	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return
 	}
-	state.steps = append(state.steps,
-		"      - name: Upload validated ledger transactions\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
-		"        with:\n",
-		fmt.Sprintf("          name: %s\n", ledgerTransactionsArtifactName),
-		fmt.Sprintf("          path: %s\n", ledgerTransactionsArtifactPath),
-		"          if-no-files-found: error\n",
-		"          retention-days: 1\n",
-	)
+	step := actions.ActionStep{Uses: c.getActionPin("actions/upload-artifact")}
+	step.Name = "Upload validated ledger transactions"
+	step.SetWith("name", actions.Literal(ledgerTransactionsArtifactName))
+	step.SetWith("path", actions.Literal(ledgerTransactionsArtifactPath))
+	step.SetWith("if-no-files-found", actions.Literal("error"))
+	step.SetWith("retention-days", actions.Number(1))
+	state.steps = append(state.steps, step)
 }
 
 // appendCustomScriptFilesStep appends the setup step(s) for writing custom safe-output scripts to
@@ -90,14 +91,14 @@ func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *saf
 			timeout = override
 		}
 	}
-	state.slots = append(state.slots, generatedAt(len(state.steps), c.connectorSteps(data.Connectors.Resolved, data.Engine, "safe-output", routes, timeout)...))
+	state.connectors = c.connectorSteps(data.Connectors.Resolved, data.Engine, "safe-output", routes, timeout)
 	if !isWorkQueueParticipant(data) && len(data.SafeOutputs.Scripts) > 0 {
 		consolidatedSafeOutputsJobLog.Printf("Adding setup step for %d custom safe-output script(s)", len(data.SafeOutputs.Scripts))
 		scriptSetupSteps, err := buildCustomScriptFilesStep(data.SafeOutputs.Scripts)
 		if err != nil {
 			return fmt.Errorf("failed to build custom script files step: %w", err)
 		}
-		state.steps = append(state.steps, scriptSetupSteps...)
+		state.scripts = scriptSetupSteps
 	}
 	return nil
 }
@@ -105,8 +106,8 @@ func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *saf
 // appendUploadArtifactStagingDownloadStep appends a step that downloads the upload-artifact
 // staging artifact produced by the agent job, when the workflow uses the upload_artifact safe
 // output, so the handler manager can process staged files.
-func (c *compilation) appendUploadArtifactStagingDownloadStep(data *WorkflowData, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
-	types := safeOutputsArtifactStagingTypes(data.SafeOutputs)
+func (c *compilation) appendUploadArtifactStagingDownloadStep(outputs *SafeOutputsConfig, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
+	types := safeOutputsArtifactStagingTypes(outputs)
 	if len(types) != 0 {
 		consolidatedSafeOutputsJobLog.Print("Adding upload-artifact staging download step")
 		condition := BuildSafeOutputType(types[0])
@@ -114,15 +115,13 @@ func (c *compilation) appendUploadArtifactStagingDownloadStep(data *WorkflowData
 			condition = BuildOr(condition, BuildSafeOutputType(outputType))
 		}
 		stagingArtifactName := agentArtifactPrefix + SafeOutputsUploadArtifactStagingArtifactName
-		state.steps = append(state.steps,
-			"      - name: Download upload-artifact staging\n",
-			fmt.Sprintf("        if: %s\n", RenderCondition(condition)),
-			"        continue-on-error: true\n",
-			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/download-artifact")),
-			"        with:\n",
-			fmt.Sprintf("          name: %s\n", stagingArtifactName),
-			fmt.Sprintf("          path: %s\n", artifactStagingDirExpr),
-		)
+		step := actions.ActionStep{Uses: c.getActionPin("actions/download-artifact")}
+		step.Name = "Download upload-artifact staging"
+		step.If = actions.Context(RenderCondition(condition))
+		step.ContinueOnError = actions.Boolean(true)
+		step.SetWith("name", actions.Literal(stagingArtifactName))
+		step.SetWith("path", actions.Literal(artifactStagingDirExpr))
+		state.steps = append(state.steps, step)
 	}
 }
 
@@ -131,15 +130,15 @@ func (c *compilation) appendUploadArtifactStagingDownloadStep(data *WorkflowData
 func (c *compilation) appendHandlerManagerStep(appTokens *appTokenOrigins, engines engineBinding, data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
 	if hasHandlerManagerTypes(data) {
 		consolidatedSafeOutputsJobLog.Print("Using handler manager for safe outputs")
-		state.slots = append(state.slots, jobsteps.Slot{Before: len(state.steps), Steps: c.addAppTokenMintingSteps(appTokens, data)})
-		handlerManagerSteps, err := c.buildBoundHandlerManagerStep(engines, data)
+		state.steps = append(state.steps, c.addAppTokenMintingSteps(appTokens, data)...)
+		handlerManagerStep, err := c.buildBoundHandlerManagerStep(engines, data)
 		if err != nil {
 			return err
 		}
-		state.steps = append(state.steps, handlerManagerSteps...)
+		state.steps = append(state.steps, handlerManagerStep)
 		checkouts := NewCheckoutManager(data.Checkout.Entries)
 		checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
-		state.slots = append(state.slots, generatedAt(len(state.steps), checkouts.unsignedPushCleanupSteps()...))
+		state.steps = append(state.steps, checkouts.unsignedPushCleanupSteps()...)
 		state.safeOutputStepNames = append(state.safeOutputStepNames, "process_safe_outputs")
 		addHandlerManagerOutputs(data, state.outputs)
 	}
@@ -153,7 +152,7 @@ func (c *compilation) appendSarifArtifactUploadStep(data *WorkflowData, agentArt
 	if !isWorkQueueParticipant(data) && data.SafeOutputs.CreateCodeScanningAlerts != nil && !safeoutputs.IsHandlerStaged(c.settings.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
 		consolidatedSafeOutputsJobLog.Print("Exposing sarif_file output for upload_code_scanning_sarif job")
 		state.outputs["sarif_file"] = "${{ steps.process_safe_outputs.outputs.sarif_file }}"
-		state.steps = append(state.steps, buildSarifArtifactUploadStep(agentArtifactPrefix, c.getActionPin)...)
+		state.steps = append(state.steps, buildSarifArtifactUploadStep(agentArtifactPrefix, c.getActionPin))
 	}
 }
 
@@ -164,11 +163,11 @@ func (c *compilation) appendCustomActionSteps(data *WorkflowData, state *safeOut
 		return nil
 	}
 	if len(data.SafeOutputs.Actions) > 0 {
-		actionStepYAML, err := c.buildActionSteps(data)
+		err := c.appendActionSteps(data, state)
 		if err != nil {
 			return err
 		}
-		state.steps = append(state.steps, actionStepYAML...)
+
 		for actionName := range data.SafeOutputs.Actions {
 			normalizedName := stringutil.NormalizeSafeOutputIdentifier(actionName)
 			state.safeOutputStepNames = append(state.safeOutputStepNames, "action_"+normalizedName)
@@ -215,16 +214,16 @@ func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]
 
 }
 
-func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]string) {
+func addNamedSafeOutputHandlerOutputs(so *SafeOutputsConfig, outputs map[string]string) {
 
-	for name, source := range safeoutputs.NamedOutputs(data.SafeOutputs) {
+	for name, source := range safeoutputs.NamedOutputs(so) {
 		outputs[name] = "${{ steps.process_safe_outputs.outputs." + source + " }}"
 	}
-	if exportsActivationCommentLinks(data) {
+	if exportsActivationCommentLinks(so) {
 		outputs["activation_comment_links"] = "${{ steps.process_safe_outputs.outputs.activation_comment_links }}"
 	}
 
-	if data.SafeOutputs.CallWorkflow != nil && data.SafeOutputs.AuthorizationRequirements["call_workflow"] != nil {
+	if so.CallWorkflow != nil && so.AuthorizationRequirements["call_workflow"] != nil {
 		outputs["call_workflow_record_index"] = "${{ steps.process_safe_outputs.outputs.call_workflow_record_index }}"
 	}
 }
@@ -233,6 +232,6 @@ func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]str
 // (created pull requests, fallback issues, pushed commits) to the activation comment.
 // Those links are exported so the conclusion job can preserve them when it re-renders
 // the activation comment with the final run status.
-func exportsActivationCommentLinks(data *WorkflowData) bool {
-	return data.SafeOutputs != nil && (data.SafeOutputs.CreatePullRequests != nil || data.SafeOutputs.PushToPullRequestBranch != nil)
+func exportsActivationCommentLinks(so *SafeOutputsConfig) bool {
+	return so != nil && (so.CreatePullRequests != nil || so.PushToPullRequestBranch != nil)
 }

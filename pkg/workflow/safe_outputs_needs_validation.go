@@ -16,22 +16,22 @@ func validateSafeOutputsNeeds(data *WorkflowData) error {
 
 	safeOutputsNeedsValidationLog.Printf("Validating safe-outputs needs: %d need(s) declared", len(data.SafeOutputs.Needs))
 
-	if err := validateSafeOutputsNeedsField(data, "needs", data.SafeOutputs.Needs); err != nil {
+	if err := validateSafeOutputsNeedsField(data.Jobs, "needs", data.SafeOutputs.Needs); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func validateSafeOutputsNeedsField(data *WorkflowData, fieldName string, needs []string) error {
+func validateSafeOutputsNeedsField(jobs map[string]any, fieldName string, needs []string) error {
 	if len(needs) == 0 {
 		return nil
 	}
 
 	customJobs := make(map[string]struct {
-	}, len(data.Jobs))
-	for jobName := range data.Jobs {
-		if isReservedOnNeedsTarget(jobName, data.Jobs) {
+	}, len(jobs))
+	for jobName := range jobs {
+		if isReservedOnNeedsTarget(jobName, jobs) {
 			continue
 		}
 		customJobs[jobName] = struct {
@@ -40,7 +40,7 @@ func validateSafeOutputsNeedsField(data *WorkflowData, fieldName string, needs [
 	safeOutputsNeedsValidationLog.Printf("Found %d custom job(s) available as needs targets", len(customJobs))
 
 	for _, need := range needs {
-		if isReservedOnNeedsTarget(need, data.Jobs) {
+		if isReservedOnNeedsTarget(need, jobs) {
 			safeOutputsNeedsValidationLog.Printf("Validation failed: %q is a reserved job name", need)
 			return fmt.Errorf(
 				"safe-outputs.%s: built-in job %q is not allowed. Expected one of the workflow's custom jobs. Example: safe-outputs.%s: [secrets_fetcher]",

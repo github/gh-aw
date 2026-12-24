@@ -116,7 +116,7 @@ func (c *resolver) extractGlobalConfigFields(outputMap map[string]any, config *S
 
 	// Handle runs-on configuration
 	if runsOn, exists := outputMap["runs-on"]; exists {
-		config.RunsOn = renderRunsOnSnippet(runsOn)
+		config.RunsOn = runsOn
 	}
 
 	// Handle timeout-minutes configuration
@@ -292,8 +292,8 @@ func (c *resolver) extractGlobalConfigFields(outputMap map[string]any, config *S
 	}
 
 	// Handle environment configuration (override for safe-outputs job; falls back to top-level environment)
-	config.Environment = c.extractTopLevelYAMLSection(outputMap, "environment")
-	if config.Environment != "" {
+	config.Environment = outputMap["environment"]
+	if config.Environment != nil && config.Environment != "" {
 		safeOutputsConfigLog.Printf("Configured environment override for safe-outputs job: %s", config.Environment)
 	}
 

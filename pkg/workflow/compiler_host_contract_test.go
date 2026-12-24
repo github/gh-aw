@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -26,7 +28,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-	"github.com/stretchr/testify/require"
 )
 
 const hostContractEngine = `---
@@ -58,7 +59,7 @@ func TestCompilerPublicHostSurvivesCLIDefaultChange(t *testing.T) {
 	SetDefaultGHHost("later.example.com")
 
 	require.Contains(t, ExecGH("auth", "status").Environ(), "GH_HOST=later.example.com")
-	require.NotContains(t, ExecGHContext(c.requestContext(), "auth", "status").Environ(), "GH_HOST=later.example.com")
+	require.NotContains(t, ExecGHContext(c.requestContext(c.ctx), "auth", "status").Environ(), "GH_HOST=later.example.com")
 	// A lookup that inherits the enterprise default would discard the public token.
 	fakeGHBin(t, `test "$GH_HOST" = github.com && test "$GH_TOKEN" = public-token && printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tcommit\n'`)
 	sha, err := resolver.ResolveSHA(t.Context(), "octo/action", "v1")
@@ -120,9 +121,9 @@ func TestCompilerHostServices(t *testing.T) {
 		require.NoError(t, tc.result.err)
 		require.Contains(t, tc.result.yaml, "GH_AW_VERSION: \""+tc.version+"\"")
 		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
-		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
+		cmd := ExecGHContext(tc.c.requestContext(tc.c.ctx), "auth", "status")
 		require.Contains(t, cmd.Environ(), "GH_HOST="+tc.host)
-		ghcli.ForceGitHubComGHEnvContext(tc.c.requestContext(), cmd)
+		ghcli.ForceGitHubComGHEnvContext(tc.c.requestContext(tc.c.ctx), cmd)
 		require.Equal(t, tc.host == "github.com", slices.Contains(cmd.Environ(), "GH_TOKEN=test-token"))
 		alias, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: host-engine\n---\nRun.\n", "alias.md")
 		require.NoError(t, err)
@@ -228,7 +229,7 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 			for _, host := range []string{"string", "verification"} {
 				c := newHostContractCompiler(t, host, path, WithVersion("v4.5.6"))
 				working := new(*data)
-				build := c.testBuild(t, working, c.inputsFor(path))
+				build := c.testBuild(t, working, c.inputsFor(c.split, path))
 				engines := build.engines
 				require.Equal(t, host == "verification", engines.engineCatalog.offline)
 				require.Equal(t, c.version, engines.engineCatalog.version)
@@ -358,7 +359,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	data.EngineDefinitions = EngineDefinitions{ByID: map[string]*EngineDefinition{
 		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
 	}}
-	build := c.testBuild(t, data, c.inputsFor(path))
+	build := c.testBuild(t, data, c.inputsFor(c.split, path))
 	in := jobInputs{engineBinding: build.engines, markdownPath: path}
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 
@@ -382,10 +383,10 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
 
 	next, order := NewJobManager(), NewStepOrderTracker()
-	installed, result, err := build.buildInitialJobs(in, data, next, order)
+	_, result, err := build.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
-	require.Equal(t, "local-alias", installed.data.Engine.ID)
+	require.Equal(t, "local-alias", data.Engine.ID)
 	require.Equal(t, firstOrder.steps, order.steps)
 	require.NoError(t, order.ValidateStepOrdering())
 	require.Same(t, existing, first.GetAllJobs()["agent"])
@@ -605,7 +606,7 @@ Run the task.
 	require.Equal(t, 4, data.SandboxedAgentStepCount)
 	require.Equal(t, "pre-steps", data.SandboxedInstallSection)
 	for i, section := range []stepList{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
-		require.Equal(t, fmt.Sprintf("%06d", i+1), section[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
+		require.Equal(t, i+1, section[0]["sandbox"].(pendingSandbox).index)
 	}
 
 	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
@@ -623,7 +624,7 @@ Run the task.
 	require.NoError(t, err)
 	require.Equal(t, 1, retry.SandboxedAgentStepCount)
 	require.Equal(t, "post-steps", retry.SandboxedInstallSection)
-	require.Equal(t, "000001", retry.PostSteps[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
+	require.Equal(t, 1, retry.PostSteps[0]["sandbox"].(pendingSandbox).index)
 
 	// Fail after building jobs, then compile an already parsed workflow.
 	// Use a different release so the batch's once-per-release warning still fires for valid.md.

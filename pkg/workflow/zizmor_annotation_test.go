@@ -8,7 +8,6 @@ import (
 )
 
 func TestAddZizmorIgnoreForWorkflowRun(t *testing.T) {
-	c := NewCompiler()
 
 	tests := []struct {
 		name     string
@@ -108,7 +107,7 @@ func TestAddZizmorIgnoreForWorkflowRun(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := c.addZizmorIgnoreForWorkflowRun(tt.input)
+			result := addZizmorIgnoreForWorkflowRun(tt.input)
 			if result != tt.expected {
 				t.Errorf("Expected:\n%s\n\nGot:\n%s", tt.expected, result)
 			}
@@ -128,7 +127,7 @@ func TestJobHasWorkflowRunSafetyChecks(t *testing.T) {
 				Name:                       "activation",
 				HasWorkflowRunSafetyChecks: true,
 				If:                         "github.event.workflow_run.repository.id == github.repository_id",
-				RunsOn:                     "runs-on: ubuntu-latest",
+				RunsOn:                     "ubuntu-latest",
 			},
 			expectField: true,
 		},
@@ -138,7 +137,7 @@ func TestJobHasWorkflowRunSafetyChecks(t *testing.T) {
 				Name:                       "build",
 				HasWorkflowRunSafetyChecks: false,
 				If:                         "github.event_name == 'push'",
-				RunsOn:                     "runs-on: ubuntu-latest",
+				RunsOn:                     "ubuntu-latest",
 			},
 			expectField: false,
 		},

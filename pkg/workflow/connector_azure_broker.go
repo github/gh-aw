@@ -238,7 +238,7 @@ func (routes connectorRoutes) validateConnectorAzureBrokerRunners(jobs *JobManag
 			continue
 		}
 		job, ok := jobs.GetJob(phase.job)
-		if ok && strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" {
+		if ok && isWindowsWSLRunner(job.RunsOn) {
 			return fmt.Errorf("connector Azure OIDC %s requires a non-Windows runner; Windows WSL broker lifecycle is not supported", phase.name)
 		}
 	}
@@ -253,10 +253,10 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	}
 	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, ResolveEngineID(data)) ||
 		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) ||
-		data.Container != "" || data.Services != "" || enclavesEnabled(data) {
+		data.Container != nil || data.Services != nil || enclavesEnabled(data) {
 		return errHost
 	}
-	if len(data.AgentStepSections()) > 0 || hasSecretMaskingSteps(data) {
+	if len(data.AgentStepSections()) > 0 || len(data.SecretMasking.Steps) > 0 {
 		return errors.New("connector Azure OIDC readers cannot grant job credentials to authored runner steps")
 	}
 	if engine != nil && len(engine.Env) != 0 {

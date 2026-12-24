@@ -97,7 +97,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 	}
 	compilerYamlPromptLog.Printf("Collected %d built-in prompt sections", len(builtinSections))
 
-	userPromptChunks, expressionMappings, err := processPromptImportEntries(c.settings.sink(), in.markdownPath, data)
+	userPromptChunks, expressionMappings, err := processPromptImportEntries(diagnosticSink(c.settings.report.Sink), in.markdownPath, data)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		return nil, err
 	}
 
-	prompt, expressionMappings, err := buildMainWorkflowPromptChunks(c.settings.sink(), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), in.markdownPath, data.Prompt, userPromptChunks, expressionMappings)
+	prompt, expressionMappings, err := buildMainWorkflowPromptChunks(diagnosticSink(c.settings.report.Sink), usesInlinePrompt(c.settings.inlinePrompt, c.settings.stringInput), in.markdownPath, data.Prompt, userPromptChunks, expressionMappings)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (c *compilation) generatePrompt(in jobInputs, output *promptSteps, data *Wo
 		return strings.Contains(chunk, "{{#runtime-import ") || strings.Contains(chunk, "{{#runtime-import? ")
 	})
 	output.actions = append(output.actions, creation)
-	output.envNames = c.workflowEnvForJobs(data).names
+	output.envNames = c.workflowEnvForJobs(data.Env).names
 	if step := c.generateInterpolationAndTemplateStep(in.engineBinding, allExpressionMappings, data, hasRuntimeImports); step != nil {
 		output.actions = append(output.actions, *step)
 	}
@@ -166,7 +166,7 @@ func usesInlinePrompt(inline, stringInput bool) bool {
 func (c *operation) enrichExpressionMappings(markdownPath string, data *WorkflowData, expressionMappings []*ExpressionMapping) ([]*ExpressionMapping, error) {
 	if !usesInlinePrompt(c.inlinePrompt, c.stringInput) && !data.Prompt.InlinedImports && data.Prompt.MainWorkflowMarkdown != "" {
 		compilerYamlPromptLog.Printf("Extracting expressions from main workflow markdown (%d bytes)", len(data.Prompt.MainWorkflowMarkdown))
-		mainExtractor := newExpressionExtractor(c.sink())
+		mainExtractor := newExpressionExtractor(diagnosticSink(c.report.Sink))
 		mainExprMappings, err := mainExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(removeXMLComments(data.Prompt.MainWorkflowMarkdown)))
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract main workflow prompt expressions: %w", err)
@@ -177,7 +177,7 @@ func (c *operation) enrichExpressionMappings(markdownPath string, data *Workflow
 		}
 	}
 	if runtimeImportMarkdown := promptExpressionImports(&c.workflowReads, markdownPath, data.Prompt); runtimeImportMarkdown != "" {
-		runtimeImportExtractor := newExpressionExtractor(c.sink())
+		runtimeImportExtractor := newExpressionExtractor(diagnosticSink(c.report.Sink))
 		runtimeImportExprMappings, err := runtimeImportExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(runtimeImportMarkdown))
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract runtime-import prompt expressions: %w", err)

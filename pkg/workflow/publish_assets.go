@@ -49,7 +49,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 		publishAssetsLog.Print("Added restore actions folder step to upload_assets job (dev mode)")
 	}
 
-	config := assetJobConfig(data, mainJobName, threatDetectionEnabled)
+	config := assetJobConfig(data.SafeOutputs, mainJobName, threatDetectionEnabled)
 	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
 	parts.pre, parts.restore = pre, restore
 	var actionRef string
@@ -63,7 +63,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 		CustomEnvVars: assetGitEnv(env, token), CustomToken: token,
 	}
 	parts = prepareAssetPublishing(refs, data, parts, script, brokered, actionRef)
-	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath)), nil
+	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.settings.outputAuthorizationEnv(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath)), nil
 }
 
 func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData, installed string) ([]actions.Step, scriptEnv, error) {
@@ -79,7 +79,7 @@ func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath strin
 	}
 	preSteps := append([]actions.Step{repo}, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		StepName:     "Download assets",
-		ArtifactName: artifactPrefixExprForAgentDownstreamJob(data) + "safe-outputs-assets",
+		ArtifactName: artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML) + "safe-outputs-assets",
 		DownloadPath: constants.TmpGhAwAssetsDirSlash,
 	}, refs.StrictPin)...)
 	list := actions.RunStep{Run: "echo \"Downloaded asset files:\"\nfind " + constants.TmpGhAwAssetsDirSlash + " -maxdepth 1 -ls\n"}
@@ -109,9 +109,9 @@ func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath strin
 	return preSteps, customEnvVars, nil
 }
 
-func assetJobConfig(data *WorkflowData, mainJobName string, threatDetectionEnabled bool) SafeOutputJobConfig {
+func assetJobConfig(outputs *SafeOutputsConfig, mainJobName string, threatDetectionEnabled bool) SafeOutputJobConfig {
 	// Create outputs for the job
-	outputs := map[string]string{
+	jobOutputs := map[string]string{
 		"published_count": "${{ steps.upload_assets.outputs.published_count }}",
 		"branch_name":     "${{ steps.upload_assets.outputs.branch_name }}",
 	}
@@ -120,9 +120,9 @@ func assetJobConfig(data *WorkflowData, mainJobName string, threatDetectionEnabl
 	jobCondition := BuildSafeOutputType("upload_asset")
 	if threatDetectionEnabled {
 		detectionGate := buildDetectionAcceptedCondition()
-		if IsConditionalDetection(data.SafeOutputs) {
+		if IsConditionalDetection(outputs) {
 			// A skipped job is only acceptable when the author explicitly opted out at runtime.
-			enabledExpr := extractRawExpression(*data.SafeOutputs.ThreatDetection.EnabledExpr)
+			enabledExpr := extractRawExpression(*outputs.ThreatDetection.EnabledExpr)
 			detectionGate = BuildOr(detectionGate, BuildAnd(
 				BuildEquals(
 					BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.DetectionJobName)),
@@ -133,7 +133,7 @@ func assetJobConfig(data *WorkflowData, mainJobName string, threatDetectionEnabl
 		}
 		jobCondition = BuildAnd(jobCondition, detectionGate)
 	}
-	jobCondition = requireSafeOutputsAgentSuccess(jobCondition, data.SafeOutputs)
+	jobCondition = requireSafeOutputsAgentSuccess(jobCondition, outputs)
 
 	// Build job dependencies — always include activation job for OTLP trace ID correlation
 	needs := []string{mainJobName, string(constants.ActivationJobName)}
@@ -142,13 +142,13 @@ func assetJobConfig(data *WorkflowData, mainJobName string, threatDetectionEnabl
 	}
 
 	perms := permissions.NewContentsWrite()
-	if data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil && safeoutputs.IsSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadAssets") {
+	if outputs.AuthorizationRequirements["upload_asset"] != nil && safeoutputs.IsSafeOutputHandlerEnabledAndUnstaged(outputs, "UploadAssets") {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Preserve both the asset and single-output success guards in generated YAML.
 	return SafeOutputJobConfig{
-		JobName: "upload_assets", Permissions: perms, Outputs: outputs,
-		Condition: requireSafeOutputsAgentSuccess(jobCondition, data.SafeOutputs), Needs: needs,
+		JobName: "upload_assets", Permissions: perms, Outputs: jobOutputs,
+		Condition: requireSafeOutputsAgentSuccess(jobCondition, outputs), Needs: needs,
 	}
 }
 
@@ -197,7 +197,7 @@ func prepareAssetCredentials(refs jobActionRefs, data *WorkflowData, trial trial
 
 func prepareAssetPublishing(refs jobActionRefs, data *WorkflowData, parts singleOutputSteps, script GitHubScriptStepConfig, brokered bool, actionRef string) singleOutputSteps {
 	asset := assetAction{
-		prefix: artifactPrefixExprForAgentDownstreamJob(data), ref: actionRef,
+		prefix: artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML), ref: actionRef,
 		env: safeOutputEnv(data.SafeOutputs, data.Connectors.Resolved),
 	}
 	if actionRef != "" {
@@ -244,23 +244,18 @@ func assetGitEnv(env scriptEnv, token string) scriptEnv {
 // This artifact is then downloaded by the upload_assets job to publish files to orphaned branches.
 // In workflow_call context, the artifact name is prefixed to avoid clashes.
 // pinAction resolves the upload-artifact action reference; pass c.getActionPin from Compiler methods.
-func generateSafeOutputsAssetsArtifactUpload(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
+func generateSafeOutputsAssetsArtifactUpload(data *WorkflowData, pinAction func(string) string) actions.Step {
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadAssets == nil {
-		return
+		return nil
 	}
 
 	publishAssetsLog.Print("Generating safe-outputs assets artifact upload step")
 
 	// In workflow_call context, apply the per-invocation prefix to avoid artifact name clashes.
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
-	builder.WriteString("      # Upload safe-outputs assets for upload_assets job\n")
-	builder.WriteString("      - name: Upload Safe Outputs Assets\n")
-	builder.WriteString("        if: always() && " + secretRedactionSuccessCondition(data) + "\n")
-	builder.WriteString("        uses: " + pinAction("actions/upload-artifact") + "\n")
-	builder.WriteString("        with:\n")
-	builder.WriteString("          name: " + prefix + "safe-outputs-assets\n")
-	builder.WriteString("          path: ${{ runner.temp }}/gh-aw/safeoutputs/assets/\n")
-	builder.WriteString("          retention-days: 1\n")
-	builder.WriteString("          if-no-files-found: ignore\n")
+	step := stagingUpload(pinAction("actions/upload-artifact"), prefix+"safe-outputs-assets", "${{ runner.temp }}/gh-aw/safeoutputs/assets/", "always() && "+secretRedactionSuccessCondition(data))
+	step.Name = "Upload Safe Outputs Assets"
+	step.Comment = "Upload safe-outputs assets for upload_assets job"
+	return step
 }

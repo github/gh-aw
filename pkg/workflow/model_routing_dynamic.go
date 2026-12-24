@@ -61,11 +61,10 @@ func isModelRoutingDynamic(input engineInput) bool {
 	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Selector != ""
 }
 
-func (c *resolver) dynamicModelChoice(ctx *workflowBuildContext, choice modelChoice) modelChoice {
+func (c *resolver) dynamicModelChoice(ctx *workflowBuildContext, data *WorkflowData, choice modelChoice) modelChoice {
 	if !conditions.ContainsExpression(choice.model) {
 		return choice
 	}
-	data := ctx.workflowData
 	trial := choice
 	trial.routing = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, Selector: choice.model}
 	reason := dynamicModelRoutingIneligibility(data)

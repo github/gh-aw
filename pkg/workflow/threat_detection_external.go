@@ -320,7 +320,7 @@ func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *Wo
 	if isGitHubCLIModeEnabled(data) {
 		opts.GitHubMode = GitHubMCPModeGHProxy
 	}
-	detectionData := agentrun.NewDetection(data, opts)
+	detectionData := agentrun.DetectionSettings(data, opts)
 	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.settings.GetActionMode(), pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
@@ -445,9 +445,9 @@ func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData)
 	// how AWF is invoked in this job. Passing nil would install without --rootless
 	// while the execution step still runs the rootless `awf` command, which breaks on
 	// runners where /usr/local is not writable by the runner user.
-	detectionData := newDetectionBase(data, "", c.detectorSetupPins())
+	agent := detectionBaseOptions(data, "", c.detectorSetupPins()).Agent
 	threatLog.Printf("Building AWF installation step for external detector (version=%s)", version)
-	step, ok := generateAWFInstallationStep(version, getAgentConfig(detectionData)).(actions.RunStep)
+	step, ok := generateAWFInstallationStep(version, agent).(actions.RunStep)
 	if !ok {
 		return nil
 	}
@@ -503,7 +503,7 @@ func detectorInstallation(steps installation, needsNode bool, data *WorkflowData
 
 // installDetectorEngine installs the selected detection
 // engine in the external detector path so threat-detect can invoke the engine binary.
-func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBinding, data *WorkflowData, engineID string) []string {
+func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBinding, data *WorkflowData, engineID string, threatDetectionData *EngineRun) []string {
 	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		threatLog.Printf("Failed to resolve detection engine %q for external detector installation: %v (compilation will continue without engine install steps; threat-detect will only succeed if the engine binary is already available at runtime)", engineID, err)
@@ -511,7 +511,6 @@ func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBi
 	}
 
 	pins := c.pinServicesFor(engines)
-	threatDetectionData := engines.externalDetectorSetupData(data, engineID, pins)
 
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engineID) {
 		return c.buildImportedDetectorInstallation(mixed, data, threatDetectionData, imported, pins)
@@ -525,12 +524,6 @@ func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBi
 	}
 	emitRuntimeSetupSteps(mixed, &yaml, installSteps, arcDind)
 	return []string{yaml.String()}
-}
-
-func (c engineBinding) externalDetectorSetupData(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
-	opts := bundledDetectorOptions(data, engineID, pins)
-	c.resolveDetectorVersion(data, opts.EngineConfig)
-	return agentrun.NewDetection(data, opts)
 }
 
 func (c engineBinding) resolveDetectorVersion(data *WorkflowData, config *EngineConfig) {
@@ -612,7 +605,7 @@ func combineInstallCondition(condition string, existing any) string {
 // detector. Imported harnesses and AWF-confined Codex submit candidates for host publication.
 //
 //nolint:largefunc // Existing external detector assembly is intentionally kept together.
-func (c *compilation) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []actions.Step {
+func (c *compilation) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string, threatDetectionData *EngineRun) []actions.Step {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.EngineDisabled {
 		return nil
 	}
@@ -623,7 +616,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	pins := c.pinServicesFor(engines)
-	threatDetectionData := engines.newDetectionEngineRun(data, engine, pins)
+
 	// The bundled launcher selects its protocol by ID, even if an import
 	// replaced the workflow's runtime adapter under that same ID.
 	builtin := builtinEngine(engineID)

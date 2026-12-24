@@ -30,7 +30,7 @@ func assertInvalidAWJSONWarning(t *testing.T, content string) {
 		err error
 	)
 	stderr := captureStderr(func() {
-		cfg, err = compiler.loadRepoConfig()
+		cfg, err = compiler.loadRepoConfig(compiler.gitRoot, &compiler.report)
 	})
 
 	if err == nil {
@@ -65,7 +65,7 @@ func TestCompilerLoadRepoConfig_CachesResult(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = gitRoot
 
-	cfg1, err := compiler.loadRepoConfig()
+	cfg1, err := compiler.loadRepoConfig(compiler.gitRoot, &compiler.report)
 	if err != nil {
 		t.Fatalf("Expected first loadRepoConfig call to succeed: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestCompilerLoadRepoConfig_CachesResult(t *testing.T) {
 		t.Fatalf("Failed to overwrite aw.json: %v", err)
 	}
 
-	cfg2, err := compiler.loadRepoConfig()
+	cfg2, err := compiler.loadRepoConfig(compiler.gitRoot, &compiler.report)
 	if err != nil {
 		t.Fatalf("Expected second loadRepoConfig call to use cached config without error: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestCompilerLoadRepoConfig_CachesError(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = gitRoot
 
-	cfg1, err1 := compiler.loadRepoConfig()
+	cfg1, err1 := compiler.loadRepoConfig(compiler.gitRoot, &compiler.report)
 	if err1 == nil {
 		t.Fatal("Expected first loadRepoConfig call to fail for invalid config")
 	}
@@ -139,7 +139,7 @@ func TestCompilerLoadRepoConfig_CachesError(t *testing.T) {
 		t.Fatalf("Failed to overwrite aw.json with valid config: %v", err)
 	}
 
-	cfg2, err2 := compiler.loadRepoConfig()
+	cfg2, err2 := compiler.loadRepoConfig(compiler.gitRoot, &compiler.report)
 	if err2 == nil {
 		t.Fatal("Expected second loadRepoConfig call to return cached error")
 	}
@@ -178,7 +178,7 @@ func TestCompilerLoadRepoConfig_EmptyGitRoot(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = ""
 
-	cfg, err := compiler.loadRepoConfig()
+	cfg, err := compiler.loadRepoConfig(compiler.gitRoot, &compiler.report)
 	if err != nil {
 		t.Fatalf("Expected loadRepoConfig with empty gitRoot to succeed when aw.json is absent: %v", err)
 	}

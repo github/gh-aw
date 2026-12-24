@@ -78,7 +78,7 @@ func (c *resolver) warnCopilotCLIBashWildcardPatterns(commands []string) {
 		if len(words) <= 1 || (len(words) == 2 && constants.CopilotStemCommands[words[0]] && !strings.HasPrefix(words[1], "-")) {
 			continue
 		}
-		c.emitCountedWarning(formatCompilerMessage(c.markdownPath, "warning", fmt.Sprintf(
+		c.report.Warning(formatCompilerMessage(c.markdownPath, "warning", fmt.Sprintf(
 			"tools.bash pattern %q may not match in Copilot CLI: ':*' is supported after a command and may work after a recognized first-level subcommand (for example, 'git status:*' or 'npm test:*'). The compiler does not verify subcommand recognition. Use an explicit command entry without ':*' for a narrow grant.", command)))
 	}
 }

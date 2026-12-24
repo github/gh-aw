@@ -274,7 +274,9 @@ test("both code-health reviews publish from a read-only checkout without duplica
     const content = readFileSync(join(WORKFLOWS_DIR, name), "utf8");
     // Shell redirection and utility output flags are writes at the filesystem layer, not SDK edit requests.
     const agent = content.split(/\r?\n/).find(line => line.includes("awf --config"));
-    assert.ok(agent?.includes('--mount "${{ github.workspace }}:${{ github.workspace }}:ro"'), `${name}: agent shell must not be able to write to the checkout`);
+    const workspace = new Set(Array.from(content.matchAll(/^\s+(GH_AW_LAUNCH_VALUE_\d+): \$\{\{ github\.workspace \}\}$/gm), match => match[1]));
+    const mount = agent?.match(/--mount "\$\{(\w+)\}:\$\{(\w+)\}:ro"/);
+    assert.ok(mount && workspace.has(mount[1]) && workspace.has(mount[2]), `${name}: agent shell must not be able to write to the checkout`);
     assert.ok(agent.includes("--mount /tmp/gh-aw:/tmp/gh-aw:rw"), `${name}: sampler must be able to update cache memory`);
 
     const match = content.match(/^\s+GH_AW_COPILOT_SDK_TOOL_CONFIG: (".+")$/m);

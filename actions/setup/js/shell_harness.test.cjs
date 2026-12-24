@@ -9,6 +9,13 @@ const { spawnSync } = require("child_process");
 describe("shell_harness.cjs", () => {
   const harnessPath = path.join(__dirname, "shell_harness.cjs");
 
+  it("passes values as positional arguments, not shell source", () => {
+    const value = `two "words" $(printf expanded)`;
+    const result = spawnSync(process.execPath, [harnessPath, "test", 'printf "%s" "$1"', "bash", value], { encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(value);
+  });
+
   it("runs a shell command through the shared process runner", () => {
     const result = spawnSync(process.execPath, [harnessPath, "test", "printf hello"], { encoding: "utf8" });
 

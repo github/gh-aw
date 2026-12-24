@@ -12,11 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestEngineCooldownParsingAndValidation(t *testing.T) {
@@ -225,7 +226,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	}
 
 	output := captureStderrOutput(t, func() {
-		compiler.standaloneSteps().warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
+		warnLegacyBehaviorInstallationCooldown(&compiler.report, data.SelectedEngine(), "workflow.md")
 	})
 	assert.Contains(t, output, `engine definition "legacy" uses deprecated behaviors.installation.cooldown, which is ignored`)
 	assert.Contains(t, output, "set workflow engine.cooldown instead")
@@ -235,7 +236,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	compiler.ResetWarningCount()
 	data.SelectedEngine().Behaviors.Installation.Cooldown = nil
 	output = captureStderrOutput(t, func() {
-		compiler.standaloneSteps().warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
+		warnLegacyBehaviorInstallationCooldown(&compiler.report, data.SelectedEngine(), "workflow.md")
 	})
 	assert.Empty(t, output)
 	assert.Zero(t, compiler.BatchReport().WarningCount)
@@ -280,7 +281,7 @@ func TestEngineCooldownImportOverrides(t *testing.T) {
 		c := NewCompiler()
 		c.strictMode = strict
 		for _, value := range []string{"0", "7", "-1", "false", `"3"`} {
-			config, _, err := c.extractEngineConfigFromJSON(`{"id":"codex","cooldown":` + value + `}`)
+			config, _, err := extractEngineConfigFromJSON(`{"id":"codex","cooldown":` + value + `}`)
 			if value != "7" && value != "0" {
 				require.Error(t, err)
 				continue
@@ -294,7 +295,7 @@ func TestEngineCooldownImportOverrides(t *testing.T) {
 	applyMainWorkflowEngineOverrides(imported, &EngineConfig{Cooldown: &overrideDays})
 	assert.Equal(t, &overrideDays, imported.Cooldown, "explicit zero must not be lost when overriding an import")
 	for _, invalid := range []string{`{"id":"codex","cooldown":0} {}`, `{"id":"codex","cooldown":0} trailing`} {
-		_, _, err := NewCompiler().extractEngineConfigFromJSON(invalid)
+		_, _, err := extractEngineConfigFromJSON(invalid)
 		require.Error(t, err, "imported engine configuration must remain a single JSON document")
 	}
 }

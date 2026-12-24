@@ -12,7 +12,7 @@ import (
 
 func (c *compilation) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []actions.Step {
 	steps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
+		ArtifactName: artifactPrefixExprForActivationJob(data.Triggers.YAML) + constants.ActivationArtifactName.String(),
 		DownloadPath: constants.TmpGhAwDirSlash,
 		SetupEnvStep: false,
 		StepName:     "Download activation artifact for work queue",
@@ -57,8 +57,8 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 		return nil
 	}
 	env := workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON)
-	if c.workQueueProjectsIssues(data) {
-		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
+	if workQueueProjectsIssues(data, c.settings.trialMode) {
+		env = append(env, workQueueProjectorEnv(workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env,
 		workQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
@@ -84,7 +84,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) (a
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return nil, nil
 	}
-	names := workQueueControlWorkflows(data)
+	names := workQueueControlWorkflows(data.SafeOutputs)
 	config := map[string]any{"work_queue_enabled": true, "work_queue_workflows": names, "aw_context_workflows": names}
 	if data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil {
 		config = safeoutputs.DispatchWorkflowSettings(data.SafeOutputs)
@@ -100,12 +100,12 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) (a
 		return nil, fmt.Errorf("work-queue: serialize protected control configuration: %w", err)
 	}
 	env := workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON)
-	if c.workQueueProjectsIssues(data) {
-		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
+	if workQueueProjectsIssues(data, c.settings.trialMode) {
+		env = append(env, workQueueProjectorEnv(workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env, workQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"})
 	env = append(env, workQueueStagedEnv(c.settings.trialMode, data.SafeOutputs)...)
-	env = append(env, workQueueEnv{Key: "GH_AW_GITHUB_TOKEN_SOURCE", Value: strings.Trim(c.safeOutputGitHubTokenSource(data), `"`)})
+	env = append(env, workQueueEnv{Key: "GH_AW_GITHUB_TOKEN_SOURCE", Value: strings.Trim(safeOutputGitHubTokenSource(data.SafeOutputs), `"`)})
 	if dispatchToken != "" {
 		env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_DISPATCH_TOKEN", Value: dispatchToken})
 	}
@@ -125,14 +125,14 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) (a
 	return step.Action(), nil
 }
 
-func (c *compilation) workQueueProjectsIssues(data *WorkflowData) bool {
+func workQueueProjectsIssues(data *WorkflowData, trial bool) bool {
 	return isWorkQueueParticipant(data) && workQueueIssuesConfig(data) != nil &&
-		!c.settings.trialMode && (data.SafeOutputs == nil || !safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
+		!trial && (data.SafeOutputs == nil || !safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 }
 
-func workQueueControlWorkflows(data *WorkflowData) []string {
-	if data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil {
-		return slices.Clone(data.SafeOutputs.DispatchWorkflow.Workflows)
+func workQueueControlWorkflows(so *SafeOutputsConfig) []string {
+	if so != nil && so.DispatchWorkflow != nil {
+		return slices.Clone(so.DispatchWorkflow.Workflows)
 	}
 	return nil
 }

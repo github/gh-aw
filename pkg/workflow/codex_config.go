@@ -368,7 +368,9 @@ func (e *CodexEngine) renderConfigurationStep(workflowData *EngineRun, mcpTools 
 	}
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Model metadata can force code mode even when its feature flags are off.
-		command = "set -o pipefail\n" + e.codexCommandName(workflowData) + ` debug models --bundled | "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools` + "\n" + command
+		var values launchValues
+		command = "set -o pipefail\n" + simpleLaunchArgs(e.codexCommandName(workflowData), values.bind) + ` debug models --bundled | "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools` + "\n" + command
+		command = values.finish(command, env)
 	}
 	return installCommandStep("Configure Codex", command, env), nil
 }
@@ -407,7 +409,7 @@ func (c *compilation) validateCodexCompatibility(engines engineBinding, workflow
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
 	if tools := workflowData.Tools; tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
-		c.settings.emitCountedWarning(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
+		c.settings.report.Warning(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 	}
 	return nil
 }

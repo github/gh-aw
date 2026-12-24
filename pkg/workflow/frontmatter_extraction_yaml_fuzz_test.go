@@ -14,7 +14,6 @@ func FuzzCommentOutProcessedFieldsInOnSectionTopLevelLabels(f *testing.F) {
 	f.Add("panel-review", "can't-repro", "nested-1", "nested-2")
 	f.Add("", "", "", "")
 
-	compiler := NewCompiler()
 	f.Fuzz(func(t *testing.T, topLevelLabelA, topLevelLabelB, nestedLabelA, nestedLabelB string) {
 		topAQuoted := strconv.Quote(topLevelLabelA)
 		topBQuoted := strconv.Quote(topLevelLabelB)
@@ -38,7 +37,7 @@ func FuzzCommentOutProcessedFieldsInOnSectionTopLevelLabels(f *testing.F) {
           core.info('label')
 `, topAQuoted, topBQuoted, nestedAQuoted, nestedBQuoted)
 
-		result := compiler.commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
+		result := commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
 
 		mustContain := func(expected string) {
 			if !strings.Contains(result, expected) {
@@ -72,7 +71,6 @@ func FuzzCommentOutProcessedFieldsInOnSectionNoTopLevelLabels(f *testing.F) {
 	f.Add("triage", "needs-info")
 	f.Add("", "")
 
-	compiler := NewCompiler()
 	f.Fuzz(func(t *testing.T, nestedA, nestedB string) {
 		nestedAQuoted := strconv.Quote(nestedA)
 		nestedBQuoted := strconv.Quote(nestedB)
@@ -91,7 +89,7 @@ func FuzzCommentOutProcessedFieldsInOnSectionNoTopLevelLabels(f *testing.F) {
           core.info('label')
 `, nestedAQuoted, nestedBQuoted)
 
-		result := compiler.commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
+		result := commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
 
 		// Commented on.steps content is the trailing block of the on: section, so it is
 		// de-indented to column 0 (yamllint comments-indentation).

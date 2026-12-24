@@ -7,14 +7,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	runnerfeature "github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestDetectionJobLevelCondition verifies that the detection job-level `if:` condition
@@ -570,7 +571,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 		t.Fatal("Expected agent usage cleanup to run with always(), independently of run_detection")
 	}
 
-	downloadSteps := renderedSharedSteps(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), compiler.getActionPin))
+	downloadSteps := renderedSharedSteps(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML), compiler.getActionPin))
 	if !strings.Contains(steps, downloadSteps+cleanup) {
 		t.Error("Agent usage cleanup should run immediately after the agent artifact download steps")
 	}
@@ -581,9 +582,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 }
 
 func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(t *testing.T) {
-	steps := renderedSharedSteps(buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(&WorkflowData{
-		Triggers: TriggerSummary{YAML: "workflow_call"},
-	}), getActionPin))
+	steps := renderedSharedSteps(buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob("workflow_call"), getActionPin))
 
 	expected := "name: ${{ needs.activation.outputs.artifact_prefix }}activation"
 	if !strings.Contains(steps, expected) {
@@ -664,27 +663,27 @@ func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 	tests := []struct {
 		name            string
-		topLevelEnv     string
+		topLevelEnv     any
 		detectionEnv    string
 		wantContains    []string
 		wantNotContains []string
 	}{
 		{
 			name:            "no environment configured",
-			topLevelEnv:     "",
+			topLevelEnv:     nil,
 			detectionEnv:    "",
 			wantNotContains: []string{"environment:"},
 		},
 		{
 			name:            "inherits top-level simple environment",
-			topLevelEnv:     "environment: production",
+			topLevelEnv:     "production",
 			detectionEnv:    "",
 			wantContains:    []string{"    environment: production"},
 			wantNotContains: []string{},
 		},
 		{
 			name:         "inherits top-level multi-line environment and indents correctly",
-			topLevelEnv:  "environment:\n  name: production\n  url: https://example.com",
+			topLevelEnv:  map[string]any{"name": "production", "url": "https://example.com"},
 			detectionEnv: "",
 			// After indentYAMLLines("    "), lines 2+ gain 4 extra spaces.
 			wantContains: []string{
@@ -696,14 +695,14 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 		},
 		{
 			name:            "threat-detection environment override normalises raw name",
-			topLevelEnv:     "",
+			topLevelEnv:     nil,
 			detectionEnv:    "aoai-model",
 			wantContains:    []string{"    environment: aoai-model"},
 			wantNotContains: []string{},
 		},
 		{
 			name:            "threat-detection environment override takes precedence over top-level",
-			topLevelEnv:     "environment: production",
+			topLevelEnv:     "production",
 			detectionEnv:    "aoai-model",
 			wantContains:    []string{"    environment: aoai-model"},
 			wantNotContains: []string{"environment: production"},

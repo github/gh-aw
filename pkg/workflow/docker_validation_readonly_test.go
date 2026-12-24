@@ -82,14 +82,12 @@ func TestValidateContainerImages_ReadOnly(t *testing.T) {
 			t.Setenv("FAKE_DOCKER_PULL_RESULT", tt.pullResult)
 
 			compiler := NewFileCompiler(CompilerOptions{NoEmit: tt.noEmit, ReadOnly: tt.readOnly, RequireDocker: tt.requireDocker})
-			err := compiler.standaloneSteps().validateContainerImages(&WorkflowData{
-				Tools: NewTools(map[string]any{
-					"test-mcp": map[string]any{
-						"container": "example/mcp",
-						"version":   "latest",
-					},
-				}),
-			})
+			err := validateContainerImages(&compiler.report, compiler.buildSettings, NewTools(map[string]any{
+				"test-mcp": map[string]any{
+					"container": "example/mcp",
+					"version":   "latest",
+				},
+			}))
 			if tt.errorContains != "" {
 				require.ErrorContains(t, err, tt.errorContains)
 				require.ErrorContains(t, err, "tool 'test-mcp'")

@@ -57,7 +57,7 @@ func durableCheckpointName(data *EngineRun) string {
 	return "pi-durable-" + durableWorkflowID(data) + ".json"
 }
 
-func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
+func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins actionPinServices) error {
 	if data.Engine == nil {
 		return nil
 	}
@@ -70,17 +70,25 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	if data.Engine.Durable.RetentionDays < 1 || data.Engine.Durable.RetentionDays > 90 {
 		return errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 	}
-	if data.Concurrency != "" || data.Engine.Concurrency != "" {
+	if data.Concurrency != "" || data.Engine.Concurrency.Group != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := c.engines.getAgenticEngine(ResolveEngineID(data))
+	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return err
 	}
-	_, err = validatedDurablePlan(engine, data, c.enginePins())
+	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
+		_, _, err := imported.durableInputs(pins.settings(data), pins)
+		return err
+	}
+	if _, builtin := engine.(actionPinDurableEngine); builtin {
+		return validateSessionDurable(engine.GetID(), data)
+	}
+	// Registered engines own their validation through the public plan hook.
+	_, err = validatedDurablePlan(engine, data, pins)
 	return err
 }
 

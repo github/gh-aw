@@ -285,8 +285,8 @@ func TestExtractIfConditionMergesWorkflowRunConclusion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			got, _, err := compiler.extractIfCondition(tt.frontmatter)
+
+			got, _, err := extractIfCondition(tt.frontmatter)
 			if tt.wantErr {
 				assert.Error(t, err, "should propagate error for invalid conclusion value")
 				return
@@ -356,7 +356,7 @@ func TestWorkflowRunConclusionCommentedInYAML(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetWorkflowIdentifier("test.md")
 
-			onSection := compiler.extractTopLevelYAMLSection(tt.frontmatter, "on")
+			onSection := extractTopLevelYAMLSection(tt.frontmatter, "on")
 			require.NotEmpty(t, onSection, "on section should not be empty")
 
 			if tt.wantCommented {

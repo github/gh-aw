@@ -18,7 +18,6 @@ import (
 func TestExtractTopLevelYAMLSection_NestedEnvIssue(t *testing.T) {
 	// This test verifies the fix for the nested env issue where
 	// tools.mcps.*.env was being confused with top-level env
-	compiler := NewCompiler()
 
 	// Create frontmatter with nested env under tools.notionApi.env
 	// but NO top-level env section
@@ -94,7 +93,7 @@ func TestExtractTopLevelYAMLSection_NestedEnvIssue(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.extractTopLevelYAMLSection(frontmatter, tt.key)
+			result := extractTopLevelYAMLSection(frontmatter, tt.key)
 
 			if tt.expected == "" {
 				if result != "" {
@@ -414,7 +413,7 @@ jobs:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := compiler.standaloneSteps().validateGitHubActionsSchema(tt.yaml)
+			err := validateGitHubActionsSchema(tt.yaml)
 
 			if tt.wantErr {
 				if err == nil {

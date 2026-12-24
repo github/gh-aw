@@ -23,7 +23,7 @@ type repositoryVisibilityResponse struct {
 // call fails (e.g. no authentication, network error). This fail-safe default
 // ensures safety warnings are always shown when visibility cannot be determined.
 func (c *compilation) computeRepositoryVisibility() string {
-	slug := c.settings.currentInputs().repositorySlug
+	slug := c.settings.repositorySlug
 	if slug == "" || strings.Count(slug, "/") != 1 {
 		pushToPullRequestBranchValidationLog.Printf("Skipping repository visibility check: slug %q is not in owner/repo format", slug)
 		return ""
@@ -115,7 +115,7 @@ func (c *compilation) validatePushToPullRequestBranchWarnings(safeOutputs *SafeO
 				"    fetch: [\"*\"]      # fetch all remote branches",
 				"    fetch-depth: 0   # fetch full history",
 			}, "\n")
-			c.settings.emitCountedWarning(console.FormatWarningMessageStderr(msg))
+			c.settings.report.Warning(console.FormatWarningMessageStderr(msg))
 		}
 	}
 
@@ -133,7 +133,7 @@ func (c *compilation) validatePushToPullRequestBranchWarnings(safeOutputs *SafeO
 			"    required-title-prefix: \"[bot] \"  # only PRs whose title starts with this prefix",
 			"    required-labels: [automated]      # only PRs that carry all of these labels",
 		}, "\n")
-		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(msg))
+		c.settings.report.Warning(console.FormatWarningMessageStderr(msg))
 	}
 }
 

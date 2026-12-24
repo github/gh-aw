@@ -65,7 +65,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 	}
 	sections = append(sections, PromptSection{Content: tempFolderPromptFile, IsFile: true})
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
-		sections = append(sections, webhookPromptSection(webhookTriggerExpression(data)))
+		sections = append(sections, webhookPromptSection(webhookTriggerExpression(data.WorkflowID)))
 	}
 	sections = append(sections, PromptSection{Content: markdownPromptFile, IsFile: true})
 	if hasPlaywrightTool(data.Tools) {
@@ -82,7 +82,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 	cliProxy := isGitHubCLIModeEnabled(data)
 	safeOutputsEnabled := HasSafeOutputsEnabled(data.SafeOutputs)
 	if safeOutputsEnabled || data.EffectiveTools().Memory.Comment != nil || data.EffectiveTools().Memory.Ledger.Enabled() {
-		sections = append(sections, buildSafeOutputsPromptSections(c.settings.sink(), data.SafeOutputs, safeOutputsPromptOptions{
+		sections = append(sections, buildSafeOutputsPromptSections(diagnosticSink(c.settings.report.Sink), data.SafeOutputs, safeOutputsPromptOptions{
 			commentMemory: data.EffectiveTools().Memory.Comment,
 			ledger:        data.EffectiveTools().Memory.Ledger,
 			cliOnly: !engineSupportsMCPToolCalls(catalog, data) ||
@@ -100,7 +100,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 
 	githubEnabled := hasGitHubTool(data.Tools)
 	if githubEnabled {
-		if section := buildGitHubContextSection(c.settings.sink(), data.Checkout.Entries, c.settings.effectiveTrial()); section != nil {
+		if section := buildGitHubContextSection(diagnosticSink(c.settings.report.Sink), data.Checkout.Entries, c.settings.effectiveTrial()); section != nil {
 			unifiedPromptLog.Print("Adding GitHub context section")
 			sections = append(sections, *section)
 		}
@@ -108,7 +108,7 @@ func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *W
 	if cliProxy || githubEnabled {
 		sections = append(sections, buildGitHubToolSection(cliProxy, githubCLIOnly, safeOutputsEnabled))
 	}
-	if c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && data.Permissions.HasContentsReadAccess() {
+	if c.hasCommentRelatedTriggers(data) && shouldAddCheckoutStep(data) && data.Permissions.HasContentsReadAccess() {
 		sections = append(sections, buildPRContextSections(data.SafeOutputs)...)
 	}
 	if unifiedPromptLog.Enabled() {
@@ -327,7 +327,7 @@ await main(core);
 		step.Env["GH_AW_SAFE_OUTPUTS"] = "${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl"
 	}
 	if mode := systemPromptMode(data); mode != "" {
-		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data).values)
+		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data.Env).values)
 		features, err := json.Marshal(c.systemPromptFeatures(catalog, data, checkouts))
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))

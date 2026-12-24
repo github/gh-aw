@@ -90,7 +90,7 @@ This workflow dispatches to ci workflow.
 	assert.Equal(t, []string{"ci"}, workflowData.SafeOutputs.DispatchWorkflow.Workflows)
 
 	// Validate the workflow - should find ci in .github/workflows
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	assert.NoError(t, err, "Validation should succeed - ci workflow should be found in .github/workflows")
 }
 
@@ -290,7 +290,7 @@ This workflow tries to dispatch to a non-existent workflow.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validate the workflow - should fail because nonexistent workflow is not found
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail - workflow not found")
 	require.ErrorContains(t, err, "not found", "Error should mention workflow not found")
 	require.ErrorContains(t, err, "nonexistent", "Error should mention the workflow name")
@@ -358,7 +358,7 @@ This workflow tries to dispatch to ci workflow.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validate the workflow - should fail because ci doesn't support workflow_dispatch
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail - workflow doesn't support workflow_dispatch")
 	require.ErrorContains(t, err, "workflow_dispatch", "Error should mention workflow_dispatch")
 }
@@ -592,7 +592,7 @@ This workflow has multiple validation errors.
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validate the workflow - should return multiple errors
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail with multiple errors")
 
 	// Check that all three errors are present in the aggregated error
@@ -652,7 +652,7 @@ safe-outputs:
 	require.NoError(t, err, "Failed to parse workflow")
 
 	// Validate the workflow - should fail fast with first error only
-	err = compiler.standaloneSteps().validateDispatchWorkflow(workflowData, dispatcherFile)
+	err = testWorkflowTargets(compiler).validateDispatchWorkflow(workflowData, dispatcherFile, compiler.repositorySlug)
 	require.Error(t, err, "Validation should fail")
 
 	// In fail-fast mode, only the first error should be returned

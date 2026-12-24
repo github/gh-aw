@@ -26,10 +26,10 @@ func (c *Compiler) applyDefaultTools(input map[string]any, outputs *SafeOutputsC
 func resolveTestDefaults(t *testing.T, data *WorkflowData) {
 	t.Helper()
 	d, err := applyDefaults(&workflowBuildContext{
-		workflowData: data,
-		frontmatter:  &parser.FrontmatterResult{},
-		engineSetup:  &engineSetupResult{importsResult: &parser.ImportsResult{}},
-	}, &triggerResult{summary: data.Triggers}, data.SafeOutputs)
+
+		frontmatter: &parser.FrontmatterResult{},
+		engineSetup: &engineSetupResult{importsResult: &parser.ImportsResult{}},
+	}, data, &triggerResult{summary: data.Triggers}, data.SafeOutputs)
 	require.NoError(t, err)
 	*data = *assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: &resolvedAgentSteps{}, triggers: &triggerResult{summary: data.Triggers, condition: data.If}, defaults: d, env: data.Env, network: data.Network})
 }
@@ -325,5 +325,5 @@ func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {
 	}
 
 	resolveTestDefaults(t, data)
-	assert.Equal(t, "timeout-minutes: ${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}", data.TimeoutMinutes)
+	assert.Equal(t, "${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}", data.TimeoutMinutes)
 }
