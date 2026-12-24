@@ -304,7 +304,7 @@ func TestPrepareCustomJobSteps_AllThreeStepTypes(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, prepared.steps)
-	all := strings.Join(prepared.steps, "\n")
+	all := strings.Join(testRenderedList(prepared.steps), "\n")
 	// setup step name, pre step name, and regular step name should all appear
 	assert.Contains(t, all, "echo setup")
 	assert.Contains(t, all, "echo pre")

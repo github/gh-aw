@@ -444,7 +444,7 @@ Inspect code.
 
 func renderAnalysisSetup(data *WorkflowData) string {
 	runtimes, steps := buildLSPAnalysisSetupSteps(data.EffectiveTools().LSP)
-	return stepsToString(runtimes) + renderLSPInstalls(steps)
+	return stepsToString(runtimes.actions()) + renderLSPInstalls(steps)
 }
 
 func renderLSPInstalls(steps []actions.RunStep) string {

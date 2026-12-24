@@ -58,6 +58,11 @@ type GeneratedOptions struct {
 	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
 }
 
+// Authored keeps user steps separate from generated steps and their token bindings.
+func Authored(input actions.RawStep) List {
+	return List{steps: []step{{typed: input, fields: input.Fields, authored: true}}}
+}
+
 func Generated(input actions.Step, opts *GeneratedOptions) List {
 	if _, raw := input.(actions.RawStep); raw {
 		return List{err: errors.New("cannot use an authored mapping as a generated step")}
@@ -129,7 +134,7 @@ func (job *List) LowerSlot(name string, slot Slot, resolved *actions.Workflow, r
 }
 
 func (s *step) lower(name string, resolved *actions.Workflow, render Renderer) error {
-	if _, raw := s.typed.(actions.RawStep); raw {
+	if _, raw := s.typed.(actions.RawStep); raw && !s.authored {
 		return fmt.Errorf("job %q cannot use an authored mapping as a generated step", name)
 	}
 	fields, err := actions.LowerStep(s.typed, actions.JobID(name), resolved)

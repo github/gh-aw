@@ -85,17 +85,22 @@ func escapeGraderJSON(payload []byte) string {
 	return strings.ReplaceAll(string(payload), "$", `\u0024`)
 }
 
-func writeGraderEnvironment(yaml *strings.Builder, variable string, payload []byte) {
-	runes := []rune(escapeGraderJSON(payload))
+func graderChunks(payload string, variable string, emit func(string, string)) {
+	runes := []rune(payload)
 	index := 0
 	for len(runes) > 0 {
-		chunkSize := min(len(runes), graderPayloadChunkSize)
-		chunk := strings.ReplaceAll(string(runes[:chunkSize]), "'", "''")
-		yaml.WriteString("          " + variable + "_" + strconv.Itoa(index) + ": '" + chunk + "'\n")
-		runes = runes[chunkSize:]
+		size := min(len(runes), graderPayloadChunkSize)
+		emit(variable+"_"+strconv.Itoa(index), string(runes[:size]))
+		runes = runes[size:]
 		index++
 	}
-	yaml.WriteString("          " + variable + "_CHUNKS: '" + strconv.Itoa(index) + "'\n")
+	emit(variable+"_CHUNKS", strconv.Itoa(index))
+}
+
+func writeGraderEnvironment(yaml *strings.Builder, variable string, payload []byte) {
+	graderChunks(escapeGraderJSON(payload), variable, func(key, value string) {
+		yaml.WriteString("          " + key + ": '" + strings.ReplaceAll(value, "'", "''") + "'\n")
+	})
 }
 
 // Grader options travel as data to conclusion's session collection step.
@@ -103,11 +108,15 @@ func graderEnvironment(cfg *GradersConfig) (string, error) {
 	return graderEnvironmentForJob(cfg, false)
 }
 
-func graderEnvironmentForJob(cfg *GradersConfig, custom bool) (string, error) {
+func graderPayload(cfg *GradersConfig, custom bool) ([]byte, error) {
 	if err := graders.LoadErr(); err != nil {
-		return "", err
+		return nil, err
 	}
-	payload, err := json.Marshal(buildGraderManifest(cfg, custom))
+	return json.Marshal(buildGraderManifest(cfg, custom))
+}
+
+func graderEnvironmentForJob(cfg *GradersConfig, custom bool) (string, error) {
+	payload, err := graderPayload(cfg, custom)
 	if err != nil {
 		return "", err
 	}

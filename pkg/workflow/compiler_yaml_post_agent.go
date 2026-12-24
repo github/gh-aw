@@ -319,17 +319,23 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Add safe-outputs assets artifact upload (after agent execution)
 	// This creates a separate artifact for assets that will be downloaded by upload_assets job
-	generateSafeOutputsAssetsArtifactUpload(yaml, data, c.getActionPin)
+	if upload := generateSafeOutputsAssetsArtifactUpload(data, c.getActionPin); upload != nil {
+		result.insert(yaml, "assets-staging", upload)
+	}
 
 	// Add safe-outputs upload-artifact staging upload (after agent execution)
 	// This creates a separate artifact for files the model staged for artifact upload,
 	// to be downloaded and processed by the upload_artifact job
-	generateSafeOutputsArtifactStagingUpload(yaml, data, c.getActionPin)
+	if upload := generateSafeOutputsArtifactStagingUpload(data, c.getActionPin); upload != nil {
+		result.insert(yaml, "artifacts-staging", upload)
+	}
 
 	// Add safe-outputs upload-code-coverage staging upload (after agent execution)
 	// This creates a separate artifact for the coverage report file the model staged,
 	// to be downloaded and processed by the upload_code_coverage job
-	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
+	if upload := generateSafeOutputsCodeCoverageStagingUpload(data, c.getActionPin); upload != nil {
+		result.insert(yaml, "code_coverage-staging", upload)
+	}
 
 	// Add post-steps (if any) after AI execution
 	if err := result.writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {

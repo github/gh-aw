@@ -1704,7 +1704,7 @@ func TestAssetPublicationWithoutCompiler(t *testing.T) {
 	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: app, UploadAssets: &UploadAssetsConfig{}}}
 	trial := trialPolicy{Enabled: true, LogicalRepo: "example/trial"}
-	config := assetJobConfig(data, "agent", false)
+	config := assetJobConfig(data.SafeOutputs, "agent", false)
 	parts, token, brokered := prepareAssetCredentials(refs, data, trial, config.Permissions)
 	require.False(t, brokered)
 	require.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)

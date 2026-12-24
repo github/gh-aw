@@ -119,6 +119,14 @@ func (setup setupResult) preStepSlots() []jobsteps.Slot {
 	return append(setup.stepSlots, preStepsAt(len(setup.steps))...)
 }
 
+func (setup setupResult) generatedSteps() []actions.Step {
+	var steps []actions.Step
+	for _, slot := range setup.stepSlots {
+		steps = append(steps, slot.Steps...)
+	}
+	return steps
+}
+
 func (setup setupResult) slotsAt(start int) []jobsteps.Slot {
 	slots := slices.Clone(setup.stepSlots)
 	for i := range slots {

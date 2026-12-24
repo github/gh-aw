@@ -647,7 +647,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 
 	// Add AI execution step using the agentic engine
-	if err := c.generateStructuralSnapshotStep(yaml, data, "before"); err != nil {
+	if err := c.generateStructuralSnapshotStep(result, yaml, data, "before"); err != nil {
 		return nil, "", err
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
@@ -667,7 +667,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 		result.insert(yaml, step.Name, step)
 	}
 
-	if err := c.generateStructuralSnapshotStep(yaml, data, "after"); err != nil {
+	if err := c.generateStructuralSnapshotStep(result, yaml, data, "after"); err != nil {
 		return nil, "", err
 	}
 
@@ -749,7 +749,10 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 	fields := c.writeTrackedSecretRedactionStep(order, yaml, result.secrets(redactionSources), data, staged)
 	c.compileState.agentTokenFields = append(c.compileState.agentTokenFields, fields...)
-	c.generateStructuralSnapshotUpload(order, yaml, data)
+	if upload := c.structuralSnapshotUploadStep(data); upload != nil {
+		order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
+		result.insert(yaml, "structural-snapshot-upload", upload)
+	}
 	if plan := agent.durablePlan; plan != nil {
 		result.insert(yaml, "durable-validate", plan.validateStep(c.getActionPin("actions/github-script"), data.Engine.ID, secretRedactionSuccessCondition(data)))
 		upload := durableUploadStep(c.getActionPin("actions/upload-artifact"), data.Engine.Durable.RetentionDays)

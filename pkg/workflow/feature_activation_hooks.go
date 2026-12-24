@@ -106,9 +106,9 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.S
 	}
 
 	if plan.Comment {
-		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
+		if config, ok := c.commentMemoryEarlyConfig(data); ok {
 			*slots = append(*slots, jobsteps.Slot{Before: len(steps), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)})
-			steps = append(steps, strings.Join(configLines, ""))
+			*slots = append(*slots, generatedAt(len(steps), config))
 			var commentMemorySteps strings.Builder
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
 			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

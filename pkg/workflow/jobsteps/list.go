@@ -20,6 +20,7 @@ type step struct {
 	fields   map[string]any
 	typed    actions.Step
 	render   Renderer
+	authored bool
 	checkout bool
 	tokens   map[string]TokenField
 	internal bool

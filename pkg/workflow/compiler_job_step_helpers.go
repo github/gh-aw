@@ -3,6 +3,8 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -61,32 +63,32 @@ func validateRestrictedBuiltinSteps(jobName string, targetJobName string, hasSte
 	)
 }
 
-func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, configMap map[string]any, data *WorkflowData) ([]string, error) {
+func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, configMap map[string]any, data *WorkflowData) (jobsteps.List, error) {
 	raw, hasField := configMap[fieldName]
 	if !hasField {
-		return nil, nil
+		return jobsteps.List{}, nil
 	}
 
 	stepsList, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%s for job '%s' expects an array of step objects. Example: %s:\n  - run: echo hello", fieldName, jobName, fieldName)
+		return jobsteps.List{}, fmt.Errorf("%s for job '%s' expects an array of step objects. Example: %s:\n  - run: echo hello", fieldName, jobName, fieldName)
 	}
 
-	pinnedSteps := make([]string, 0, len(stepsList))
+	var pinnedSteps jobsteps.List
 	for i, step := range stepsList {
 		stepMap, ok := step.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("%s for job '%s' has a step at index %d that is not an object. Expected each entry to be a step mapping. Example: %s:\n  - run: echo hello", fieldName, jobName, i, fieldName)
+			return jobsteps.List{}, fmt.Errorf("%s for job '%s' has a step at index %d that is not an object. Expected each entry to be a step mapping. Example: %s:\n  - run: echo hello", fieldName, jobName, i, fieldName)
 		}
 
 		typedStep, err := MapToStep(stepMap)
 		if err != nil {
-			return nil, fmt.Errorf("%s entry for job '%s' could not be converted to a step: %w. Check that each step has valid fields such as run, uses, or with", fieldName, jobName, err)
+			return jobsteps.List{}, fmt.Errorf("%s entry for job '%s' could not be converted to a step: %w. Check that each step has valid fields such as run, uses, or with", fieldName, jobName, err)
 		}
 
 		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
-			return nil, fmt.Errorf("action in %s for job '%s' could not be pinned: %w. Check that the 'uses' field references a valid action and version", fieldName, jobName, err)
+			return jobsteps.List{}, fmt.Errorf("action in %s for job '%s' could not be pinned: %w. Check that the 'uses' field references a valid action and version", fieldName, jobName, err)
 		}
 		finalStepMap := pinnedStep.ToMap()
 		ensureCheckoutPersistCredentials(finalStepMap)
@@ -94,11 +96,7 @@ func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, co
 		for _, w := range warnings {
 			compilerJobsLog.Printf("sanitized run: expression in job '%s' step: %s", jobName, w)
 		}
-		stepYAML, err := ConvertStepToYAML(sanitizedMap)
-		if err != nil {
-			return nil, fmt.Errorf("%s for job '%s' could not be converted to YAML: %w. Check that each step is a valid object", fieldName, jobName, err)
-		}
-		pinnedSteps = append(pinnedSteps, stepYAML)
+		pinnedSteps.Append(jobsteps.Authored(actions.AuthoredStep(sanitizedMap)))
 	}
 
 	return pinnedSteps, nil

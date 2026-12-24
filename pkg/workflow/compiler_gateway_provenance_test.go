@@ -160,7 +160,7 @@ func TestGatewayProvenanceGuardsLoweredTypedAndStatusConditions(t *testing.T) {
 	}))
 	require.NoError(t, compiler.jobManager.resolveActions())
 	data := &WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}}
-	require.NoError(t, compiler.jobManager.guardGatewayProvenanceJobs(data))
+	require.NoError(t, compiler.jobManager.guardGatewayProvenanceJobs(len(data.Connectors.WebhookSubscriptions) != 0))
 	require.NoError(t, compiler.jobManager.ValidateDependencies())
 	content := renderActionsASTJobs(compiler.jobManager)
 	var parsed struct {
@@ -206,7 +206,7 @@ func TestGatewayProvenanceRejectsInterpolatedConditions(t *testing.T) {
 			compiler := withTestJobs(newWebhookCompiler())
 
 			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "custom", If: condition}))
-			err := compiler.jobManager.guardGatewayProvenanceJobs(&WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}})
+			err := compiler.jobManager.guardGatewayProvenanceJobs(true)
 			require.ErrorContains(t, err, "jobs.custom.if must be one GitHub Actions expression")
 		})
 	}

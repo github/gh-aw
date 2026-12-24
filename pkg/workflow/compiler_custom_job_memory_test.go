@@ -10,7 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -701,9 +701,8 @@ func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {
 		},
 	}}}
 
-	var slots []jobsteps.Slot
-	setup, body := compiler.buildRestoreMemorySteps(&slots, 0, new(appTokenOrigins), &restoreMemoryConfig{CommentMemory: true}, "custom_job", data)
-	lines := strings.Join(testRenderedList(jobsteps.LegacyText(append(setup.steps, body...), &jobsteps.Legacy{Slots: slots})), "")
+	setup, body := compiler.buildRestoreMemorySteps(new(appTokenOrigins), &restoreMemoryConfig{CommentMemory: true}, "custom_job", data)
+	lines := strings.Join(testRenderedList(generatedSteps(append(setup.generatedSteps(), body...))), "")
 	require.Contains(t, lines, "id: comment-memory-restore-app-token")
 	require.Contains(t, lines, "client-id: ${{ vars.MEMORY_CLIENT_ID }}")
 	require.Contains(t, lines, "owner: octo")

@@ -59,9 +59,10 @@ func configureCustomReusableWorkflow(job *Job, jobName string, usesStr string, c
 
 type customJobSteps struct {
 	appTokens appTokenOrigins
-	preparedJobSteps
-	storage storageRequirements
-	cacheID string
+	steps     jobsteps.List
+	setup     setupRequirements
+	storage   storageRequirements
+	cacheID   string
 }
 
 func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
@@ -87,7 +88,7 @@ func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 	job.setup = prepared.setup
 	job.appTokens = prepared.appTokens
 	job.storage = prepared.storage
-	job.steps.Append(jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}))
+	job.steps.Append(prepared.steps)
 }
 
 func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string]any, data *WorkflowData, container, defaults bool) (customJobSteps, error) {
@@ -96,9 +97,9 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	// `setup-steps` and `pre-steps` stay distinct so setup-steps can remain the
 	// first injected steps in the job, followed by compiler scaffolding,
 	// `pre-steps`, and the regular `steps` list.
-	var setupSteps []string
-	var preSteps []string
-	var regularSteps []string
+	var setupSteps jobsteps.List
+	var preSteps jobsteps.List
+	var regularSteps jobsteps.List
 	_, hasSetupStepsField := configMap["setup-steps"]
 	_, hasPreStepsField := configMap["pre-steps"]
 	_, hasStepsField := configMap["steps"]
@@ -143,141 +144,54 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	if hasRestoreMemory && restoreMemCfg.CacheMemory && data.WorkflowID != "" {
 		result.cacheID = SanitizeWorkflowIDForCacheKey(data.WorkflowID)
 	}
-	if hasSetupStepsField || hasPreStepsField || hasStepsField || hasRestoreMemory {
-		result.steps = append(result.steps, setupSteps...)
-		// Prepend GH_HOST configuration step for GHES/GHEC compatibility.
-		// Custom frontmatter jobs run as independent GitHub Actions jobs that
-		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
-		// know which host to target without this step.
-		host := generateGHESHostConfigurationStep(container)
-		result.stepSlots = []jobsteps.Slot{{Before: len(result.steps), Steps: []actions.Step{host}}}
-		var scaffold []string
-		addScaffold := func(setup setupResult, lines []string) {
-			if len(setup.stepSlots) > 0 {
-				result.stepSlots = append(result.stepSlots, setup.slotsAt(len(result.steps)+len(scaffold))...)
-				result.setup = setup.requirements
-				scaffold = append(scaffold, setup.steps...)
-			}
-			scaffold = append(scaffold, lines...)
-		}
-
-		// Inject gh-aw setup + memory restore steps when restore-memory is requested.
-		// Setup lines come first (they install scripts needed by repo/comment memory).
-		// Memory lines follow immediately after (restore/clone/prepare steps).
-		hasSetupAction := false
-		if hasRestoreMemory {
-			var memorySlots []jobsteps.Slot
-			memorySetup, memoryRestoreLines := c.buildRestoreMemorySteps(&memorySlots, len(result.steps)+len(scaffold), &result.appTokens, restoreMemCfg, jobName, data)
-			hasSetupAction = len(memorySetup.stepSlots) > 0
-			addScaffold(memorySetup, memoryRestoreLines)
-			result.stepSlots = append(result.stepSlots, memorySlots...)
-			if restoreMemCfg.DriveMemory {
-				result.storage.drive = PermissionRead
-			}
-		}
-
-		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.
-		if hasSandboxedRunSteps && !hasSetupAction {
-			addScaffold(c.workflowSetup(c.engines, data, jobSetup{jobName: jobName}), nil)
-		}
-
-		if defaults {
-			// Only the scaffold builders above reserve slots. Their positions start
-			// after setupSteps and end at or before the current scaffold boundary.
-			scaffold = isolateCustomScaffold(scaffold, result.stepSlots, len(result.steps), container)
-		}
-		result.steps = append(result.steps, scaffold...)
-		if hasSandboxedRunSteps {
-			install := sandboxedRunAWFInstallStep(data)
-			if defaults {
-				install.WorkingDirectory = "${{ github.workspace }}"
-			}
-			result.stepSlots = append(result.stepSlots, generatedAt(len(result.steps), install))
-		}
-		result.steps = append(result.steps, preSteps...)
-		result.steps = append(result.steps, regularSteps...)
+	if !hasSetupStepsField && !hasPreStepsField && !hasStepsField && !hasRestoreMemory {
+		return result, nil
 	}
-
+	setup, memory := c.buildRestoreMemorySteps(&result.appTokens, restoreMemCfg, jobName, data)
+	if hasRestoreMemory && restoreMemCfg.DriveMemory {
+		result.storage.drive = PermissionRead
+	}
+	if hasSandboxedRunSteps && len(setup.stepSlots) == 0 {
+		setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
+	}
+	result.setup = setup.requirements
+	scaffold := []actions.Step{generateGHESHostConfigurationStep(container)}
+	scaffold = append(scaffold, setup.generatedSteps()...)
+	scaffold = append(scaffold, memory...)
+	if hasSandboxedRunSteps {
+		scaffold = append(scaffold, sandboxedRunAWFInstallStep(data))
+	}
+	if defaults {
+		isolateCustomJobRunSteps(scaffold, container)
+	}
+	result.steps.Append(setupSteps)
+	result.steps.Append(generatedSteps(scaffold))
+	result.steps.Append(preSteps)
+	result.steps.Append(regularSteps)
 	return result, nil
 }
 
-// Isolate between insertion points so added lines never move a mint past its consumer.
-func isolateCustomScaffold(chunks []string, slots []jobsteps.Slot, start int, container bool) []string {
-	offsets := make([]int, len(chunks)+1)
-	for i, chunk := range chunks {
-		offsets[i+1] = offsets[i] + len(chunk)
-	}
-	for i := range slots {
-		slot := &slots[i]
-		slot.Offset += offsets[slot.Before-start]
-	}
-	slices.SortStableFunc(slots, func(a, b jobsteps.Slot) int { return a.Offset - b.Offset })
-	source := strings.Join(chunks, "")
-	var result []string
-	last := 0
-	for i := range slots {
-		slot := &slots[i]
-		result = append(result, isolateCustomJobRunSteps([]string{source[last:slot.Offset]}, nil, container)...)
-		last = slot.Offset
-		slot.Before, slot.Offset = start+len(result), 0
-	}
-	return append(result, isolateCustomJobRunSteps([]string{source[last:]}, slots, container)...)
-}
-
-// isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.
-func isolateCustomJobRunSteps(chunks []string, slots []jobsteps.Slot, container bool) []string {
-	lines := strings.SplitAfter(strings.Join(chunks, ""), "\n")
+// Authored defaults must not change how the compiler's own run steps execute.
+func isolateCustomJobRunSteps(steps []actions.Step, container bool) {
 	shell := "bash"
 	if container {
 		shell = "sh"
 	}
-	for _, slot := range slots {
-		for i, step := range slot.Steps {
-			run, ok := step.(actions.RunStep)
-			if !ok {
-				continue
-			}
-			if run.Shell == "" {
-				run.Shell = shell
-			}
-			if run.WorkingDirectory == "" {
-				run.WorkingDirectory = "${{ github.workspace }}"
-			}
-			slot.Steps[i] = run
+	for i, step := range steps {
+		run, ok := step.(actions.RunStep)
+		if !ok {
+			continue
 		}
+		if run.Shell == "" {
+			run.Shell = shell
+		}
+		if run.WorkingDirectory == "" {
+			run.WorkingDirectory = "${{ github.workspace }}"
+		}
+		steps[i] = run
 	}
-	var result []string
-	for start := 0; start < len(lines); {
-		end := start + 1
-		for end < len(lines) && !strings.HasPrefix(lines[end], "      - ") {
-			end++
-		}
-		step := lines[start:end]
-		hasRun, hasShell, hasDirectory := false, false, false
-		for _, line := range step {
-			hasRun = hasRun || strings.HasPrefix(line, "        run:")
-			hasShell = hasShell || strings.HasPrefix(line, "        shell:")
-			hasDirectory = hasDirectory || strings.HasPrefix(line, "        working-directory:")
-		}
-		for _, line := range step {
-			if hasRun && strings.HasPrefix(line, "        run:") {
-				if !hasShell {
-					result = append(result, "        shell: "+shell+"\n")
-				}
-				if !hasDirectory {
-					result = append(result, "        working-directory: ${{ github.workspace }}\n")
-				}
-			}
-			result = append(result, line)
-		}
-		start = end
-	}
-	return result
 }
 
-// expandCustomJobSandboxedRunSteps rewrites sandboxed run steps in a custom
-// job's pre-steps and steps. It returns a shallow copy of configMap so the
-// frontmatter job definition is left untouched.
 func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *WorkflowData, cache *actioncache.ActionCache) (map[string]any, bool, error) {
 	if setupSteps, ok := configMap["setup-steps"].([]any); ok {
 		for i, raw := range setupSteps {

@@ -156,7 +156,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 		return err
 	}
 
-	if err := jobs.guardGatewayProvenanceJobs(data); err != nil {
+	if err := jobs.guardGatewayProvenanceJobs(len(data.Connectors.WebhookSubscriptions) != 0); err != nil {
 		return err
 	}
 	if err := jobs.guardWorkQueueScheduleJobs(data); err != nil {
@@ -463,7 +463,7 @@ type yamlFinalization struct {
 	envPrefix      string
 	inventory      headerInventory
 	header         headerInputs
-	snapshotUpload string
+	snapshotUpload actions.Step
 	stripTelemetry bool
 	readOnlyCache  bool
 	trial          bool

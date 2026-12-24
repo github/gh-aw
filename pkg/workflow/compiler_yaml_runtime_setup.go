@@ -298,7 +298,7 @@ func (c *compilation) generateActivationArtifactAndCommentMemorySteps(result *ag
 	// Write a minimal comment-memory config so setup_comment_memory_files.cjs can locate the
 	// comment_memory section. The full safeoutputs config (generated in MCP setup) is written
 	// later; comment-backed ledger projections already wrote this shared config.
-	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() && !c.generateCommentMemoryEarlyConfigStep(yaml, data) {
+	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() && !c.generateCommentMemoryEarlyConfigStep(result, yaml, data) {
 		return
 	}
 
@@ -317,28 +317,15 @@ func (c *compilation) generateActivationArtifactAndCommentMemorySteps(result *ag
 	yaml.WriteString("            await main();\n")
 }
 
-// generateCommentMemoryEarlyConfigStep emits a step that writes a minimal comment-memory
-// configuration to ${RUNNER_TEMP}/gh-aw/safeoutputs/config.json so that the
-// "Prepare comment memory files" step can read the comment_memory handler config before the
-// full "Generate Safe Outputs Config" step runs later in MCP setup.
-// The full safeoutputs config written by MCP setup will overwrite this file.
-// Returns true if the step was emitted, false if the step was skipped (e.g. handler missing).
-func (c *compilation) generateCommentMemoryEarlyConfigStep(yaml *strings.Builder, data *WorkflowData) bool {
-	lines, ok := c.generateCommentMemoryEarlyConfigLines(data)
-	if !ok {
-		return false
+func (c *compilation) generateCommentMemoryEarlyConfigStep(result *agentResult, yaml *strings.Builder, data *WorkflowData) bool {
+	step, ok := c.commentMemoryEarlyConfig(data)
+	if ok {
+		result.insert(yaml, "comment-memory-config", step)
 	}
-	for _, line := range lines {
-		yaml.WriteString(line)
-	}
-	return true
+	return ok
 }
 
-// generateCommentMemoryEarlyConfigLines returns the formatted YAML lines for the
-// early comment-memory config write step. This is shared by the agent job, custom
-// jobs, and pre-activation memory restore so all deterministic paths can prepare
-// comment-memory files before the full safe-outputs config exists.
-func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) ([]string, bool) {
+func (c *compilation) commentMemoryEarlyConfig(data *WorkflowData) (actions.Step, bool) {
 	var globalFooter *bool
 	var globalBodyFooter string
 	if data.SafeOutputs != nil {
@@ -364,17 +351,13 @@ func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) 
 		compilerYamlLog.Printf("Warning: failed to marshal comment-memory config: %v", err)
 		return nil, false
 	}
-	configJSON := string(jsonBytes)
-	var lines []string
-	lines = append(lines, "      - name: Write comment-memory configuration\n")
-	lines = append(lines, "        env:\n")
-	lines = append(lines, fmt.Sprintf("          GH_AW_EARLY_COMMENT_MEMORY_CONFIG: %q\n", configJSON))
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	lines = append(lines, "        with:\n")
-	lines = append(lines, "          script: |\n")
-	lines = append(lines, "            const { renderFiles } = require('${{ runner.temp }}/gh-aw/actions/create_files.cjs');\n")
-	lines = append(lines, "            renderFiles({ files: [{ path: \"gh-aw/safeoutputs/config.json\", content_env: \"GH_AW_EARLY_COMMENT_MEMORY_CONFIG\" }] }, process.env, process.env.RUNNER_TEMP);\n")
-	return lines, true
+	step := runnerTempScriptStep(c.getCachedActionPin("actions/github-script"),
+		`const { renderFiles } = require('${{ runner.temp }}/gh-aw/actions/create_files.cjs');
+renderFiles({ files: [{ path: "gh-aw/safeoutputs/config.json", content_env: "GH_AW_EARLY_COMMENT_MEMORY_CONFIG" }] }, process.env, process.env.RUNNER_TEMP);
+`)
+	step.Name = "Write comment-memory configuration"
+	step.SetEnv("GH_AW_EARLY_COMMENT_MEMORY_CONFIG", actions.Literal(jsonBytes))
+	return step, true
 }
 
 func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
