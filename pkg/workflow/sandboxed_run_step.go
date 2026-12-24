@@ -189,6 +189,11 @@ func expandSandboxedRunStep(step map[string]any, workflowData engineInput, stepI
 	if err != nil {
 		return nil, err
 	}
+	return cfg.lower(step, workflowData, stepIndex, cache)
+}
+
+// Lower at the authored step boundary, before implicit routing selects agent images.
+func (cfg *sandboxedRunStepConfig) lower(step map[string]any, workflowData engineInput, stepIndex int, cache *actioncache.ActionCache) (map[string]any, error) {
 	innerShell, _ := step["shell"].(string)
 	workingDir, _ := step["working-directory"].(string)
 	command, err := buildSandboxedRunStepCommand(innerShell, workingDir)
@@ -648,26 +653,11 @@ func (s *sandboxedStepExpansion) firstSandboxedSection() string {
 
 // sandboxedRunAWFInstallStep returns the private AWF install step used only by
 // sandboxed run steps in agent and custom jobs.
-func sandboxedRunInstaller(workflowData engineInput) *WorkflowStep {
+func sandboxedRunAWFInstallStep(workflowData engineInput) actions.RunStep {
 	firewallConfig := getFirewallConfig(workflowData)
 	version := ""
 	if firewallConfig != nil {
 		version = firewallConfig.Version
 	}
-	installCfg := &AgentSandboxConfig{Runtime: AgentRuntimeDocker}
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
-		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
-	}
-	return generateSandboxedRunAWFInstallationStep(version, installCfg)
-}
-
-func sandboxedRunAWFInstallStep(data engineInput) actions.RunStep {
-	install := sandboxedRunInstaller(data)
-	step := actions.RunStep{Shell: install.Shell, Run: install.Run}
-	step.Name = install.Name
-	step.If = actions.Context(install.If)
-	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
-		step.SetEnv(name, actions.Literal(install.Env[name]))
-	}
-	return step
+	return generateSandboxedRunAWFInstallationStep(version, getAgentConfig(workflowData))
 }
