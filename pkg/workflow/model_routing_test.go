@@ -122,7 +122,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			} {
 				t.Run(path, func(t *testing.T) {
 					steps := strings.Join(build(data), "")
-					require.Contains(t, steps, "COPILOT_MODEL: gpt-5.4-mini")
+					require.Contains(t, steps, `COPILOT_MODEL: "gpt-5.4-mini"`)
 					require.NotContains(t, steps, "GH_AW_MODEL_ROUTING")
 					require.NotContains(t, steps, "modelRouting")
 					require.NotContains(t, steps, `"routing"`)

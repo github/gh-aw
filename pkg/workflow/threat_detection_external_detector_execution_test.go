@@ -284,7 +284,7 @@ func TestBuildExternalDetectorExecutionStepDefaultsHarnessMaxRetriesToZero(t *te
 	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
-	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 0") {
+	if !strings.Contains(allSteps, `GH_AW_HARNESS_MAX_RETRIES: "0"`) {
 		t.Fatalf("expected external detector execution to default GH_AW_HARNESS_MAX_RETRIES to 0, got:\n%s", allSteps)
 	}
 }
@@ -305,7 +305,7 @@ func TestBuildExternalDetectorExecutionStepRespectsExplicitHarnessMaxRetries(t *
 	steps := compiler.buildExternalDetectorExecutionStep(data)
 	allSteps := strings.Join(steps, "")
 
-	if !strings.Contains(allSteps, "GH_AW_HARNESS_MAX_RETRIES: 5") {
+	if !strings.Contains(allSteps, `GH_AW_HARNESS_MAX_RETRIES: "5"`) {
 		t.Fatalf("expected external detector execution to honor explicit GH_AW_HARNESS_MAX_RETRIES=5, got:\n%s", allSteps)
 	}
 }
@@ -400,7 +400,7 @@ func TestBuildExternalDetectorExecutionStepEmitsTimeoutMinutes(t *testing.T) {
 	if !strings.Contains(joined, "        timeout-minutes: "+expectedTimeout+"\n") {
 		t.Errorf("expected external detector execution step to declare timeout-minutes: %s;\ngot:\n%s", expectedTimeout, joined)
 	}
-	if !strings.Contains(joined, "GH_AW_TIMEOUT_MINUTES: "+expectedTimeout) {
+	if detectorEnv(t, joined)["GH_AW_TIMEOUT_MINUTES"] != expectedTimeout {
 		t.Errorf("expected external detector execution step to keep GH_AW_TIMEOUT_MINUTES aligned with the step timeout;\ngot:\n%s", joined)
 	}
 }

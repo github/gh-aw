@@ -48,7 +48,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 			job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
 			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
-			assert.Equal(t, tt.requests, strings.Contains(job, "NPM_METADATA_ALLOWED: 'true'"))
+			assert.Equal(t, tt.requests, strings.Contains(job, `NPM_METADATA_ALLOWED: "true"`))
 			execution := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
 			if strings.Contains(execution, "allowDomains") {
 				for _, rule := range firewallDomainRules(t, execution, "allowDomains") {
@@ -70,7 +70,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
 	job := strings.Join(c.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
-	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")
+	assert.Contains(t, job, `NPM_METADATA_ALLOWED: "false"`)
 }
 
 func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
@@ -141,7 +141,7 @@ func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 	if !strings.Contains(joined, "conclude_threat_detection.sh") {
 		t.Error("Expected bundled steps to reference conclude_threat_detection.sh in combined conclusion step")
 	}
-	if !strings.Contains(joined, "id: parse_detection_token_usage") || !strings.Contains(joined, "GH_AW_PHASE: detection") {
+	if !strings.Contains(joined, "id: parse_detection_token_usage") || !strings.Contains(joined, `GH_AW_PHASE: "detection"`) {
 		t.Error("Expected bundled detection to collect Detection-phase usage evidence")
 	}
 }

@@ -94,7 +94,7 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	}
 	c.buildInstallDetectionEngineForExternalDetectorStep(data)
 	step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
+	require.Contains(t, detectorEnv(t, step)["GH_AW_GEMINI_BASE_CONFIG"], `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
 	require.Len(t, overrides, 1, "generated Gemini settings must stay out of the authored detector environment")
 	require.Contains(t, step, "GEMINI_API_KEY: ${{ secrets.DETECTOR_KEY }}")
 	require.Contains(t, step, "--exclude-env GEMINI_API_KEY")
@@ -102,7 +102,7 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	data.Engine = &EngineConfig{ID: "gemini", Env: map[string]string{"LANG": "C"}}
 	c.buildInstallDetectionEngineForExternalDetectorStep(data)
 	step = strings.Join(c.buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
+	require.Contains(t, detectorEnv(t, step)["GH_AW_GEMINI_BASE_CONFIG"], `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
 }
 
 type replacementDetector struct{ *CopilotEngine }
@@ -148,10 +148,13 @@ func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {
 				run := c.newDetectionEngineRun(data, engine, c.pinServices())
 				steps := engine.GetExecutionSteps(run, "detection.log")
 				launch := steps[len(steps)-1]
-				start := slices.Index(launch, "        env:")
-				require.GreaterOrEqual(t, start, 0)
+				expected := detectionReviewSteps(t, strings.Join(launch, "\n")+"\n")
+				require.Len(t, expected, 1)
 				detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
-				require.Contains(t, detector, strings.Join(launch[start:], "\n")+"\n")
+				env := detectorEnv(t, detector)
+				for key, value := range expected[0]["env"].(map[string]any) {
+					require.Equal(t, value, env[key], key)
+				}
 				require.NotContains(t, detector, "main-only")
 			})
 		}

@@ -560,6 +560,17 @@ func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	return result
 }
 
+func detectorEnv(t *testing.T, content string) map[string]any {
+	t.Helper()
+	for _, step := range detectionReviewSteps(t, content) {
+		if step["id"] == "detection_agentic_execution" {
+			return step["env"].(map[string]any)
+		}
+	}
+	t.Fatal("missing detector execution step")
+	return nil
+}
+
 func detectionTestSteps(steps ...actions.Step) []string {
 	var list jobsteps.List
 	list.Reserve(generatedAt(0, steps...))
