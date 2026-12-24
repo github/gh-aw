@@ -87,18 +87,32 @@ func (job *Job) formatField(field jobField) (string, error) {
 		}
 		return text, nil
 	}
-	return formatIndentedYAMLField(field.key, field.value, true)
+	// Workflow runners use indentless sequences; custom mappings keep
+	// their separating blank line in the published lock format.
+	if field.key == "runs-on" && job.workflowRunner {
+		return encodeJobField(field.key, field.value, DefaultMarshalOptions)
+	}
+	blank := job.customFields && (field.key == "services" || field.key == "container" || field.key == "concurrency")
+	return formatIndentedYAMLField(field.key, field.value, !blank)
 }
 
 func formatIndentedYAMLField(fieldName string, value any, trimTrailingNewline bool) (string, error) {
 	opts := append(append([]yaml.EncodeOption{}, DefaultMarshalOptions...), yaml.IndentSequence(true))
+	text, err := encodeJobField(fieldName, value, opts)
+	if err != nil {
+		return "", err
+	}
+	if !trimTrailingNewline {
+		text += "\n"
+	}
+	return text, nil
+}
+
+func encodeJobField(fieldName string, value any, opts []yaml.EncodeOption) (string, error) {
 	encoded, err := marshalYAMLWithOptions(map[string]any{fieldName: value}, opts...)
 	if err != nil {
 		return "", err
 	}
 	text := strings.ReplaceAll(strings.TrimSuffix(string(encoded), "\n"), "\n", "\n    ")
-	if !trimTrailingNewline {
-		text += "\n"
-	}
 	return text, nil
 }

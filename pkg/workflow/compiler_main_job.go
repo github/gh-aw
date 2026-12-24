@@ -100,6 +100,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
 		RunsOn:                runsOn,
+		workflowRunner:        true,
 		Environment:           data.Environment,
 		Container:             data.Container,
 		Services:              data.Services,

@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"

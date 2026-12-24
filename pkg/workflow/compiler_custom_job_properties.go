@@ -17,6 +17,7 @@ func extractCustomJobProperties(job *Job, jobName string, configMap map[string]a
 	if err := extractCustomJobCoreProperties(job, jobName, configMap); err != nil {
 		return err
 	}
+	job.customFields = true
 	extractCustomJobOutputs(job, jobName, configMap)
 	return nil
 }

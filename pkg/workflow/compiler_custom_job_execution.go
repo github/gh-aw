@@ -65,6 +65,7 @@ type customJobSteps struct {
 
 func finishCustomJob(job *Job, runsOn any, prepared customJobSteps) {
 	if isEmptyRunsOnValue(job.RunsOn) {
+		job.workflowRunner = true
 		job.RunsOn = runsOn
 		if isEmptyRunsOnValue(job.RunsOn) {
 			job.RunsOn = "ubuntu-latest"

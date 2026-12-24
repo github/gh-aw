@@ -3,39 +3,8 @@ package model
 import (
 	"strings"
 
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/goccy/go-yaml"
 )
-
-var runsOnSnippetLog = logger.New("workflow:runs_on_snippet")
-
-func runsOnMarshalOptions() []yaml.EncodeOption {
-	opts := append([]yaml.EncodeOption{}, DefaultMarshalOptions...)
-	return append(opts, yaml.IndentSequence(true))
-}
-
-// RenderRunsOnSnippet serializes a runs-on value into a "runs-on: ..." YAML snippet.
-// Returns empty string for empty/unset values.
-func RenderRunsOnSnippet(value any) string {
-	if IsEmptyRunsOnValue(value) {
-		return ""
-	}
-
-	var yamlBytes []byte
-	var err error
-	if valueMap, ok := value.(map[string]any); ok {
-		orderedValue := OrderMapFields(valueMap, []string{})
-		yamlBytes, err = MarshalYAMLWithOptions(yaml.MapSlice{{Key: "runs-on", Value: orderedValue}}, runsOnMarshalOptions()...)
-	} else {
-		yamlBytes, err = MarshalYAMLWithOptions(map[string]any{"runs-on": value}, runsOnMarshalOptions()...)
-	}
-	if err != nil {
-		runsOnSnippetLog.Printf("Failed to marshal runs-on snippet: %v", err)
-		return ""
-	}
-
-	return strings.TrimSuffix(string(yamlBytes), "\n")
-}
 
 func IsEmptyRunsOnValue(value any) bool {
 	switch v := value.(type) {

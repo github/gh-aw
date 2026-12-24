@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -19,5 +18,3 @@ import (
 func FormatRunsOn(runsOn RunsOnValue, defaultRunsOn string) string {
 	return workflowyaml.FormatRunsOn(runsOn, defaultRunsOn)
 }
-
-func renderRunsOnSnippet(value any) string { return model.RenderRunsOnSnippet(value) }

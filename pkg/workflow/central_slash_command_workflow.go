@@ -101,11 +101,15 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 	helpCommands := buildHelpCommandEntries(workflowDataList)
 	helpCommandEnabled := repoConfig.IsHelpCommandEnabled()
 
+	runner, err := resolveCentralSlashRunsOn(workflowDataList)
+	if err != nil {
+		return err
+	}
 	content, err := buildCentralSlashCommandWorkflowYAML(
 		slashRoutesByCommand,
 		labelRoutesByCommand,
 		mergedEvents,
-		resolveCentralSlashRunsOn(workflowDataList),
+		runner,
 		setupActionRef,
 		actionrefs.Resolve("actions/checkout", pinContext, cache),
 		actionrefs.Resolve("actions/github-script", pinContext, cache),
@@ -138,9 +142,10 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 }
 
 type CommandWorkflowInput struct {
-	WorkflowID, Description, Emoji, Runner string
-	Commands                               commands.Config
-	Feedback                               activationfeedback.Config
+	WorkflowID, Description, Emoji string
+	Runner                         any
+	Commands                       commands.Config
+	Feedback                       activationfeedback.Config
 }
 
 func CommandWorkflowInputs(list []*WorkflowData) []CommandWorkflowInput {
@@ -153,7 +158,7 @@ func CommandWorkflowInputs(list []*WorkflowData) []CommandWorkflowInput {
 		if wd.SafeOutputs != nil && !isEmptyRunsOnValue(wd.SafeOutputs.RunsOn) {
 			runner = wd.SafeOutputs.RunsOn
 		}
-		inputs = append(inputs, CommandWorkflowInput{WorkflowID: wd.WorkflowID, Description: wd.Description, Emoji: wd.Emoji, Runner: formatRunsOnSnippetForInlineValue(renderRunsOnSnippet(runner)), Commands: wd.Triggers.Commands, Feedback: wd.Triggers.ActivationFeedback})
+		inputs = append(inputs, CommandWorkflowInput{WorkflowID: wd.WorkflowID, Description: wd.Description, Emoji: wd.Emoji, Runner: runner, Commands: wd.Triggers.Commands, Feedback: wd.Triggers.ActivationFeedback})
 	}
 	return inputs
 }
@@ -610,7 +615,7 @@ func buildCommandsHeaderMetadata(slashRoutesByCommand map[string][]slashCommandR
 	}
 }
 
-func resolveCentralSlashRunsOn(workflowDataList []CommandWorkflowInput) string {
+func resolveCentralSlashRunsOn(workflowDataList []CommandWorkflowInput) (string, error) {
 	counts := map[string]int{}
 	for _, wd := range workflowDataList {
 		cmds := wd.Commands
@@ -619,9 +624,10 @@ func resolveCentralSlashRunsOn(workflowDataList []CommandWorkflowInput) string {
 			continue
 		}
 
-		resolved := wd.Runner
-		if resolved == "" {
-			resolved = constants.DefaultActivationJobRunnerImage
+		// Use the emitted value for both counting and the lexical tie-break.
+		resolved, err := centralRunnerValue(wd.Runner)
+		if err != nil {
+			return "", fmt.Errorf("rendering runner for %s: %w", wd.WorkflowID, err)
 		}
 		counts[resolved]++
 	}
@@ -634,30 +640,21 @@ func resolveCentralSlashRunsOn(workflowDataList []CommandWorkflowInput) string {
 			bestCount = count
 		}
 	}
-	return best
+	return best, nil
 }
 
-func formatRunsOnSnippetForInlineValue(runsOn string) string {
-	runsOn = strings.TrimSpace(runsOn)
-	if !strings.HasPrefix(runsOn, "runs-on:") {
-		return runsOn
+func centralRunnerValue(runner any) (string, error) {
+	if isEmptyRunsOnValue(runner) {
+		return constants.DefaultActivationJobRunnerImage, nil
 	}
-
-	value := strings.TrimPrefix(runsOn, "runs-on:")
-	if !strings.HasPrefix(value, "\n") {
-		return strings.TrimSpace(value)
+	if label, ok := runner.(string); ok {
+		return authorYAMLString(label), nil
 	}
-
-	value = strings.TrimPrefix(value, "\n")
-	lines := strings.Split(value, "\n")
-	for i, line := range lines {
-		// The 2-space strip matches DefaultMarshalOptions map indentation.
-		// The 6-space re-indent aligns with the central slash command template,
-		// where runs-on: lives at 4-space job-level indent (4 + 2 = 6).
-		line = strings.TrimPrefix(line, "  ")
-		lines[i] = "      " + line
+	text, err := formatIndentedYAMLField("runs-on", runner, true)
+	if err != nil {
+		return "", err
 	}
-	return "\n" + strings.Join(lines, "\n")
+	return strings.TrimPrefix(text, "runs-on:"), nil
 }
 
 func writeCentralSlashEventsYAML(b *strings.Builder, mergedEvents map[string]map[string]struct{}) {

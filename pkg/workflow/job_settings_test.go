@@ -39,3 +39,32 @@ func TestJobSettingsRemainValuesUntilRendering(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte(b.String()), &got))
 	require.Equal(t, fields, got)
 }
+
+func TestJobFieldLayout(t *testing.T) {
+	var b strings.Builder
+	main := &Job{RunsOn: []any{"self-hosted", "linux"}, workflowRunner: true}
+	require.NoError(t, main.writePlacement(&b))
+	require.Equal(t, "    runs-on:\n    - self-hosted\n    - linux\n", b.String())
+
+	b.Reset()
+	custom := &Job{Name: "build"}
+	require.NoError(t, extractCustomJobProperties(custom, custom.Name, map[string]any{
+		"container":   map[string]any{"image": "node:20"},
+		"services":    map[string]any{"db": "postgres"},
+		"concurrency": map[string]any{"group": "deploy"},
+	}))
+	require.NoError(t, custom.writePlacement(&b))
+	require.NoError(t, custom.writeLimits(&b))
+	require.Equal(t, "    container:\n      image: node:20\n\n    services:\n      db:\n        image: postgres\n\n    concurrency:\n      cancel-in-progress: false\n      group: deploy\n\n", b.String())
+}
+
+func TestJobDisplayNameRoundTrip(t *testing.T) {
+	for _, name := range []string{"Deploy: production", "Deploy #1", "Deploy\nblue", "1.10"} {
+		var b strings.Builder
+		job := &Job{Name: "deploy", DisplayName: name}
+		require.NoError(t, (&JobManager{}).renderJobWithOrigins(&b, job, nil))
+		var got map[string]map[string]any
+		require.NoError(t, yaml.Unmarshal([]byte(b.String()), &got))
+		require.Equal(t, name, got["deploy"]["name"])
+	}
+}

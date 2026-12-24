@@ -1,11 +1,12 @@
 package workflow
 
 import (
-	"github.com/goccy/go-yaml"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml"
 
 	"github.com/stretchr/testify/require"
 )

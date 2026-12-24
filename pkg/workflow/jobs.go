@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -60,6 +61,8 @@ type Job struct {
 	DisplayName                string // Optional display name for the job (name property in YAML)
 	RunsOn                     any
 	RunnerComment              string
+	workflowRunner             bool
+	customFields               bool
 	quoteEnvironment           bool
 	If                         string
 	HasWorkflowRunSafetyChecks bool // If true, the job's if condition includes workflow_run safety checks
@@ -278,7 +281,7 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 	w := workflowyaml.JobWriter{Builder: b}
 	// Add display name if present
 	if job.DisplayName != "" {
-		w.Field("name", job.DisplayName)
+		w.Field("name", authorYAMLString(job.DisplayName))
 	}
 
 	// Add needs clause if there are dependencies
