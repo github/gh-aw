@@ -147,7 +147,7 @@ func TestApplyContainerPins_DefaultFirewallVersion(t *testing.T) {
 			require.NotEmpty(t, pin.Digest, "Digest must be non-empty for %s", image)
 			require.NotEmpty(t, pin.PinnedImage, "PinnedImage must be non-empty for %s", image)
 
-			refs, pinEntries := applyContainerPins([]string{image}, nil)
+			refs, pinEntries := applyContainerPins([]string{image})
 			require.Len(t, refs, 1)
 			assert.Equal(t, pin.PinnedImage, refs[0], "resolved ref for %s", image)
 			assert.Equal(t, pin.Digest, pinEntries[0].Digest, "digest in manifest entry for %s", image)
@@ -352,8 +352,8 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
-		assert.Contains(t, images, resolveContainerImage(defaultAWFImageForRole(awfImageRoleEnclaveScript, "0.28.4"), data))
-		assert.Contains(t, images, resolveContainerImage(defaultAWFImageForRole(awfImageRoleEnclaveMcpServer, "0.28.4"), data))
+		assert.Contains(t, images, resolveContainerImageWithPins(defaultAWFImageForRole(awfImageRoleEnclaveScript, "0.28.4"), nil, actionPinServices{}))
+		assert.Contains(t, images, resolveContainerImageWithPins(defaultAWFImageForRole(awfImageRoleEnclaveMcpServer, "0.28.4"), nil, actionPinServices{}))
 	})
 
 	t.Run("raw DIFC proxy configuration includes the CLI proxy sidecar", func(t *testing.T) {
@@ -364,7 +364,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
-		assert.Contains(t, images, resolveContainerImage(defaultAWFImageForRole(awfImageRoleCliProxy, "0.28.4"), data))
+		assert.Contains(t, images, resolveContainerImageWithPins(defaultAWFImageForRole(awfImageRoleCliProxy, "0.28.4"), nil, actionPinServices{}))
 	})
 
 	t.Run("legacy DNS-over-HTTPS includes the DoH sidecar", func(t *testing.T) {
@@ -378,7 +378,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
-		assert.Contains(t, images, resolveContainerImage(defaultAWFImageForRole(awfImageRoleDohProxy, "0.28.4"), data))
+		assert.Contains(t, images, resolveContainerImageWithPins(defaultAWFImageForRole(awfImageRoleDohProxy, "0.28.4"), nil, actionPinServices{}))
 	})
 
 	t.Run("DinD pre-staging includes its helper image", func(t *testing.T) {
@@ -387,7 +387,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
-		assert.Contains(t, images, resolveContainerImage(defaultAWFImageForRole(awfImageRoleDindStaging, "0.28.4"), data))
+		assert.Contains(t, images, resolveContainerImageWithPins(defaultAWFImageForRole(awfImageRoleDindStaging, "0.28.4"), nil, actionPinServices{}))
 	})
 }
 
@@ -405,7 +405,7 @@ func TestCollectDockerImages_SafeOutputsAddsGhAwNodeImage(t *testing.T) {
 
 	images, imagePins := collectDockerImagesWithInventory(map[string]any{}, workflowData, ActionModeRelease, actionPinServices{})
 
-	pinnedGhAwNodeImage := resolveContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 	ghAwNodePin, ok := getEmbeddedContainerPin(constants.DefaultGhAwNodeImage)
 	require.True(t, ok, "embedded pin must exist for %s", constants.DefaultGhAwNodeImage)
 	assert.Contains(t, images, pinnedGhAwNodeImage,
@@ -571,28 +571,28 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	image := "example.com/server:v1"
 	pinned := image + "@sha256:" + strings.Repeat("a", 64)
 	t.Run("explicit digest", func(t *testing.T) {
-		assert.Equal(t, pinned, resolveMCPGatewayContainerImage(pinned, nil))
+		assert.Equal(t, pinned, resolveContainerImageWithPins(pinned, nil, actionPinServices{}))
 	})
 	t.Run("cached digest", func(t *testing.T) {
 		cache := actioncache.NewActionCache(t.TempDir())
 		cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
-		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, &WorkflowData{}, actionPinServices{actionReferences: actionReferences{cache: cache}}))
+		assert.Equal(t, pinned, resolveContainerImageWithPins(image, nil, actionPinServices{actionReferences: actionReferences{cache: cache}}))
 	})
 	t.Run("embedded digest", func(t *testing.T) {
 		pin, ok := getEmbeddedContainerPin(constants.DefaultGhAwNodeImage)
 		require.True(t, ok)
 		require.Contains(t, pin.PinnedImage, "@sha256:")
-		assert.Equal(t, pin.PinnedImage, resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, nil))
+		assert.Equal(t, pin.PinnedImage, resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{}))
 	})
 	t.Run("default gateway reviewed digest", func(t *testing.T) {
 		image := string(constants.DefaultMCPGatewayContainer) + ":" + string(constants.DefaultMCPGatewayVersion)
 		assert.Equal(t, image+"@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630",
-			resolveMCPGatewayContainerImage(image, nil))
+			resolveContainerImageWithPins(image, nil, actionPinServices{}))
 	})
 	t.Run("mapped digest", func(t *testing.T) {
 		data := &WorkflowData{}
 		pins := actionPinServices{containers: map[string]string{image: pinned}}
-		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, data, pins))
+		assert.Equal(t, pinned, resolveContainerImageWithPins(image, pins.settings(data), pins))
 	})
 }
 

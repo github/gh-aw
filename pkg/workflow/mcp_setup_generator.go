@@ -113,7 +113,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 	dockerRun := run.WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.settings.GetActionMode(), pins)
+	dockerImages := collectRunDockerImages(tools, dockerRun, workflowLSPImage(workflowData), c.settings.GetActionMode(), pins)
 	if len(dockerImages) > 0 {
 		result.insert(yaml, "download-images", generateDownloadDockerImagesStep(dockerImages, string(workflowData.Sandbox.DockerImagePullPolicy), authoritativeMicroVMProbeImage(dockerRun, pins)))
 	}

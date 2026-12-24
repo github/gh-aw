@@ -36,8 +36,8 @@ func rewriteArcDindEngineCommand(command string) string {
 //	<tag>,squid=sha256:...,agent=sha256:...,api-proxy=sha256:...,cli-proxy=sha256:...,build-tools=sha256:...
 //
 // This keeps AWF sidecar configuration aligned with digest-pinned pre-download images.
-func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) string {
-	return buildAWFImageTagWithDigestsWithCache(imageTag, workflowEngineSettings(workflowData), nil)
+func buildAWFImageTagWithDigests(imageTag string) string {
+	return buildAWFImageTagWithDigestsWithCache(imageTag, nil, nil)
 }
 
 func buildAWFImageTagWithDigestsWithCache(imageTag string, workflowData *EngineRun, cache *actioncache.ActionCache) string {
@@ -90,8 +90,8 @@ func awfImageTagWithRoles(imageTag string, workflowData *EngineRun, roles []stri
 
 // AWF v0.29.5 public-debug accepts compiler-resolved enclave pins through the
 // legacy imageTag metadata, not through container.images enclave overrides.
-func defaultDockerEnclaveImageRoles(data *WorkflowData) []string {
-	return defaultDockerEnclaveImageRolesWithCache(workflowEngineSettings(data), nil)
+func defaultDockerEnclaveImageRoles(data *EngineRun) []string {
+	return defaultDockerEnclaveImageRolesWithCache(data, nil)
 }
 
 func defaultDockerEnclaveImageRolesWithCache(data *EngineRun, cache *actioncache.ActionCache) []string {
@@ -126,8 +126,8 @@ func dockerEnclaveImageRoles(data *EngineRun) []string {
 	return roles
 }
 
-func validateDefaultDockerEnclaveImagePins(data *WorkflowData) error {
-	return validateDefaultDockerEnclaveImagePinsWithCache(workflowEngineSettings(data), nil)
+func validateDefaultDockerEnclaveImagePins(data *EngineRun) error {
+	return validateDefaultDockerEnclaveImagePinsWithCache(data, nil)
 }
 
 func validateDefaultDockerEnclaveImagePinsWithCache(data *EngineRun, cache *actioncache.ActionCache) error {

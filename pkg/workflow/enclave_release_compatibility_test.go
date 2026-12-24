@@ -14,7 +14,7 @@ func TestDockerEnclaveSetupPreservesLegacyConfig(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 180)
 			data.Sandbox.Agent.Version = version
 			data.Network.Firewall.Version = version
-			require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
+			require.NoError(t, validateDefaultDockerEnclaveImagePins(workflowEngineSettings(data)))
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 			require.NoError(t, err)
 			require.NotContains(t, config, `"enclaveDebugPublic"`)

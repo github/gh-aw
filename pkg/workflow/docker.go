@@ -27,17 +27,17 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 }
 
 func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) []string {
-	return collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
+	return collectRunDockerImages(tools, pins.settings(workflowData), workflowLSPImage(workflowData), actionMode, pins)
 }
 
 func collectDockerImagesWithInventory(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) ([]string, []lockmanifest.Container) {
 	var inventory pinEvidence
 	pins.recordDockerImages = inventory.recordDockerImages
-	collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
+	collectRunDockerImages(tools, pins.settings(workflowData), workflowLSPImage(workflowData), actionMode, pins)
 	return inventory.dockerImages, inventory.dockerImagePins
 }
 
-func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
+func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, lspImage string, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
 	var images []string
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
 	var authoritativeProbeImages []string
@@ -232,10 +232,9 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
 	if tools := workflowData.EffectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
-		pinned := workflowLSPImage(inventory)
-		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
-		image, _, _ := strings.Cut(pinned, "@")
-		imagePins = mergeDockerImagePins(imagePins, []lockmanifest.Container{{Image: image, PinnedImage: pinned}})
+		pinnedImages = mergeDockerImages(pinnedImages, []string{lspImage})
+		image, _, _ := strings.Cut(lspImage, "@")
+		imagePins = mergeDockerImagePins(imagePins, []lockmanifest.Container{{Image: image, PinnedImage: lspImage}})
 	}
 
 	// Record pinned image refs and full pin info on the compile phase owner so they
@@ -252,8 +251,8 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 // Images without a cached pin are returned unchanged.
 // Returns both the resolved image strings (for script args) and full lockmanifest.Container
 // entries (for the manifest).
-func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, []lockmanifest.Container) {
-	return applyContainerPinsWithPins(images, workflowEngineSettings(workflowData), actionPinServices{})
+func applyContainerPins(images []string) ([]string, []lockmanifest.Container) {
+	return applyContainerPinsWithPins(images, nil, actionPinServices{})
 }
 
 func applyContainerPinsWithPins(images []string, workflowData *EngineRun, pins actionPinServices) ([]string, []lockmanifest.Container) {

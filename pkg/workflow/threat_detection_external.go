@@ -321,7 +321,7 @@ func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *Wo
 		opts.GitHubMode = GitHubMCPModeGHProxy
 	}
 	detectionData := agentrun.DetectionSettings(data, opts)
-	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.settings.GetActionMode(), pins)
+	images := collectRunDockerImages(map[string]any{}, detectionData, workflowLSPImage(data), c.settings.GetActionMode(), pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil

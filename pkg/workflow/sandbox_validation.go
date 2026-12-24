@@ -36,24 +36,23 @@ func validateMountsSyntax(mounts []string) error {
 // validateSandboxConfig validates the sandbox configuration
 // Returns an error if the configuration is invalid
 func validateSandboxConfig(workflowData *WorkflowData) error {
-	return validateSandboxConfigWithCache(workflowData, nil)
+	return validateSandboxConfigWithCache(workflowEngineSettings(workflowData), nil)
 }
 
-func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncache.ActionCache) error { //nolint:largefunc // Existing sandbox validation remains centralized.
-	if workflowData == nil {
+func validateSandboxConfigWithCache(run *EngineRun, cache *actioncache.ActionCache) error { //nolint:largefunc // Existing sandbox validation remains centralized.
+	if run == nil {
 		return nil
 	}
 
-	if !workflowData.Sandbox.Configured() {
+	sandboxConfig := run.Sandbox()
+	if !sandboxConfig.Configured() {
 		return nil // No sandbox config is valid
 	}
 
-	sandboxConfig := &workflowData.Sandbox
-	run := workflowEngineSettings(workflowData)
 	if err := validateHostGitHubTokenConfig(run); err != nil {
 		return err
 	}
-	sidecar := hasAWFRouterSidecarWithCache(workflowData, cache)
+	sidecar := hasAWFRouterSidecarWithCache(run, cache)
 	if err := validateEnclaveDiagnosticsForSidecar(run, sidecar); err != nil {
 		return err
 	}
@@ -65,7 +64,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	// This requires the "dangerously-disable-sandbox-agent" feature to be explicitly enabled.
 	if sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled {
 		flag := string(constants.DangerouslyDisableSandboxAgentFeatureFlag)
-		value, found := getFeatureValueCaseInsensitive(workflowData.WorkflowPolicy.Features, flag)
+		value, found := getFeatureValueCaseInsensitive(run.Features(), flag)
 		enabled, isBoolean := value.(bool)
 		if !found || !isBoolean || !enabled {
 			return NewValidationError(
@@ -77,7 +76,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 		}
 		sandboxValidationLog.Printf("sandbox.agent: false permitted by features.%s: true", flag)
 
-		if ResolveEngineID(workflowData) == string(constants.CodexEngine) &&
+		if ResolveEngineID(run) == string(constants.CodexEngine) &&
 			NewCodexEngine().ResolveLLMProvider(run) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
@@ -86,7 +85,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 				"Enable the agent sandbox or select a non-Copilot model.",
 			)
 		}
-		if ResolveEngineID(workflowData) == string(constants.ClaudeEngine) &&
+		if ResolveEngineID(run) == string(constants.ClaudeEngine) &&
 			NewClaudeEngine().ResolveLLMProvider(run) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
@@ -98,7 +97,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	}
 
 	// Validate mounts syntax if specified in agent config
-	agentConfig := workflowData.Sandbox.Agent
+	agentConfig := sandboxConfig.Agent
 	if agentConfig != nil && len(agentConfig.Mounts) > 0 {
 		if err := validateMountsSyntax(agentConfig.Mounts); err != nil {
 			return err
@@ -124,7 +123,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	}
 
 	// Validate the runtime profile and the properties that depend on it.
-	if err := validateSandboxRuntimeProfile(workflowData.ServicePortExpressions, agentConfig); err != nil {
+	if err := validateSandboxRuntimeProfile(run.ServicePortExpressions(), agentConfig); err != nil {
 		return err
 	}
 	if err := validateNVXRuntimeConfig(run, agentConfig); err != nil {
@@ -137,7 +136,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 			return err
 		}
 
-		firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
+		firewallConfig := effectiveFirewallConfig(sandboxConfig, run.Network())
 		var configuredVersion string
 		if firewallConfig != nil {
 			configuredVersion = firewallConfig.Version
@@ -189,7 +188,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 		// ports that would push the derived control port past the valid TCP range,
 		// rather than silently emitting an unusable MCP_GATEWAY_DELEGATION_CONTROL_LISTEN
 		// value at runtime.
-		if workflowData.Enclaves.DynamicPolicyEnabled() &&
+		if run.Enclaves().DynamicPolicyEnabled() &&
 			sandboxConfig.MCP.Port+enclaveDelegationControlPortOffset > constants.MaxNetworkPort {
 			return NewConfigurationError(
 				"sandbox.mcp.port",
@@ -213,7 +212,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	// Note: Even if agent sandbox is disabled (sandbox.agent: false), the MCP gateway
 	// must still be enabled. Agent sandbox and MCP gateway are now independent.
 	if sandboxConfig.Agent != nil && !sandboxConfig.Agent.Disabled {
-		if !HasMCPServers(workflowData) {
+		if !HasMCPServers(run) {
 			return NewConfigurationError(
 				"sandbox",
 				"enabled without MCP servers",

@@ -37,7 +37,7 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := enclaveWorkflowData(tc.script, tc.agent, 30, 30)
-			require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
+			require.NoError(t, validateDefaultDockerEnclaveImagePins(workflowEngineSettings(data)))
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			var config AWFConfigFile
@@ -58,7 +58,7 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 func TestDefaultDockerEnclavePinsFailClosed(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 30)
 	data.Network.Firewall.Version = "v99.99.99"
-	require.ErrorContains(t, validateDefaultDockerEnclaveImagePins(data), "immutable same-release pin")
+	require.ErrorContains(t, validateDefaultDockerEnclaveImagePins(workflowEngineSettings(data)), "immutable same-release pin")
 	require.ErrorContains(t, validateSandboxConfig(data), "immutable same-release pin")
 	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.ErrorContains(t, err, "immutable same-release pin")
@@ -87,8 +87,8 @@ func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 	data.Sandbox.Agent.Images = map[string]string{
 		awfImageRoleEnclaveAgent: "registry.example.com/custom/agent:fixed@sha256:" + strings.Repeat("a", 64),
 	}
-	assert.Empty(t, defaultDockerEnclaveImageRoles(data))
-	require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
+	assert.Empty(t, defaultDockerEnclaveImageRoles(workflowEngineSettings(data)))
+	require.NoError(t, validateDefaultDockerEnclaveImagePins(workflowEngineSettings(data)))
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	var config AWFConfigFile

@@ -258,7 +258,7 @@ func TestArcDindEngineExecutionPrompt(t *testing.T) {
 func TestBuildAWFImageTagWithDigests(t *testing.T) {
 	t.Run("includes digest metadata for known firewall images", func(t *testing.T) {
 		imageTag := strings.TrimPrefix(string(constants.DefaultFirewallVersion), "v")
-		tag := buildAWFImageTagWithDigests(imageTag, nil)
+		tag := buildAWFImageTagWithDigests(imageTag)
 
 		assert.Contains(t, tag, imageTag, "should keep original AWF tag")
 		assert.Contains(t, tag, "squid=sha256:", "should include squid digest metadata")
@@ -268,7 +268,7 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 	})
 
 	t.Run("leaves tag unchanged when digests are unavailable", func(t *testing.T) {
-		tag := buildAWFImageTagWithDigests("0.0.1", nil)
+		tag := buildAWFImageTagWithDigests("0.0.1")
 		assert.Equal(t, "0.0.1", tag, "should not append digest metadata when no pins are available")
 	})
 
@@ -291,7 +291,7 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 
 	t.Run("excludes build-tools digest without arc-dind topology", func(t *testing.T) {
 		imageTag := strings.TrimPrefix(string(constants.DefaultFirewallVersion), "v")
-		tag := buildAWFImageTagWithDigests(imageTag, nil)
+		tag := buildAWFImageTagWithDigests(imageTag)
 
 		assert.NotContains(t, tag, "build-tools=", "should not include build-tools digest metadata without arc-dind topology")
 	})

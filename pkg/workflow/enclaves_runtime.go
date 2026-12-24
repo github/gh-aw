@@ -23,21 +23,21 @@ func canAttemptSelfHostedEnclaves(data *EngineRun) bool {
 		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.30") > 0
 }
 
-func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
-	if isCloudHypervisorRuntime(workflowData.Sandbox.Agent) && workflowData.Enclaves.Server() != nil {
-		return validateCloudHypervisorEnclaveVersion(effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network), constants.AWFEnclaveBackendMatchMinVersion)
+func validateCloudHypervisorEnclavePrimaryRuntime(run *EngineRun) error {
+	agent := getAgentConfig(run)
+	if isCloudHypervisorRuntime(agent) && run.Enclaves().Server() != nil {
+		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(run), constants.AWFEnclaveBackendMatchMinVersion)
 	}
-	if !workflowData.Enclaves.HasCloudHypervisor() {
+	if !run.Enclaves().HasCloudHypervisor() {
 		return nil
 	}
-	agent := workflowData.Sandbox.Agent
 	if agent != nil {
 		switch agent.Runtime {
 		case AgentRuntimeDockerSudoIptables, "sbx", "nvx":
 			return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s", agent.Runtime)
 		}
 	}
-	if !isCloudHypervisorRuntime(workflowData.Sandbox.Agent) && awfVersionAtLeast(effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network), constants.AWFEnclaveBackendMatchMinVersion) {
+	if !isCloudHypervisorRuntime(agent) && awfVersionAtLeast(getFirewallConfig(run), constants.AWFEnclaveBackendMatchMinVersion) {
 		return errors.New("cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor; for a Docker primary, select docker on every enclave, including server.runtime")
 	}
 	return nil

@@ -493,7 +493,7 @@ func TestBuildDynamicEnclaveExpiryScriptResolvesMinOfConfiguredAndJobExpiry(t *t
 
 	runScript := func(t *testing.T, workflowData *WorkflowData, enclave *EnclaveConfig) string {
 		t.Helper()
-		script, err := buildDynamicEnclaveExpiryScript(workflowData, enclave)
+		script, err := buildDynamicEnclaveExpiryScript(resolveStepTimeoutValue(workflowData), enclave)
 		require.NoError(t, err)
 		cmd := exec.Command("bash", "-c", "set -eo pipefail\n"+script+"echo \"$MCP_GATEWAY_DELEGATION_EXPIRES_AT\"\n")
 		output, err := cmd.Output()
@@ -533,7 +533,7 @@ func TestBuildDynamicEnclaveExpiryScriptResolvesMinOfConfiguredAndJobExpiry(t *t
 
 	t.Run("non-RFC3339 expires-at (bypassing compile-time validation) surfaces an internal error", func(t *testing.T) {
 		enclave := newEnclave("not-a-timestamp", 30)
-		_, err := buildDynamicEnclaveExpiryScript(nil, enclave)
+		_, err := buildDynamicEnclaveExpiryScript("", enclave)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "internal error")
 	})

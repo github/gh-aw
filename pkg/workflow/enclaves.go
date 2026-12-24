@@ -163,10 +163,11 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 		return nil
 	}
 	enclavesLog.Printf("Validating %d enclave config(s)", len(workflowData.Enclaves.Entries))
-	if err := validateCloudHypervisorEnclavePrimaryRuntime(workflowData); err != nil {
+	run := workflowEngineSettings(workflowData)
+	if err := validateCloudHypervisorEnclavePrimaryRuntime(run); err != nil {
 		return err
 	}
-	if !isAWFNetworkIsolationEnabled(workflowEngineSettings(workflowData)) {
+	if !isAWFNetworkIsolationEnabled(run) {
 		enclavesLog.Print("Rejecting enclaves: AWF network isolation is not enabled")
 		return errors.New("enclaves requires AWF network isolation; enable the agent sandbox with a network-isolated runtime such as sandbox.agent.runtime: docker")
 	}
@@ -191,17 +192,17 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 				if err := validateEnclaveBrowserImageCompatibility(workflowData.Sandbox, workflowData.Network); err != nil {
 					return err
 				}
-				return validateEnclaveComponentVersions(workflowData, "enclaves[].server.browser", constants.AWFBrowserEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
+				return validateEnclaveComponentVersions(run, "enclaves[].server.browser", constants.AWFBrowserEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
 			}
-			return validateEnclaveComponentVersions(workflowData, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
+			return validateEnclaveComponentVersions(run, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
 		default:
 			return fmt.Errorf("enclaves[].server.sensitivity %q requires disclosure controls unavailable for HTTP responses; use a repository enclave for restricted data", server.Sensitivity)
 		}
 	}
-	if err := validateEnclaveTrustedSensitivityVersion(workflowData); err != nil {
+	if err := validateEnclaveTrustedSensitivityVersion(run); err != nil {
 		return err
 	}
-	if err := validateEnclaveGitHubIssuesVersions(workflowData); err != nil {
+	if err := validateEnclaveGitHubIssuesVersions(run); err != nil {
 		return err
 	}
 	return nil
@@ -245,8 +246,8 @@ func staticEnclaveGitHubScopeOverrideWarning(workflowData *WorkflowData) string 
 		"identity only."
 }
 
-func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
-	if enclave := workflowData.Enclaves.StaticGitHubAgent(); enclave != nil {
+func validateEnclaveGitHubIssuesVersions(run *EngineRun) error {
+	if enclave := run.Enclaves().StaticGitHubAgent(); enclave != nil {
 		awfMinVersion := constants.AWFEnclaveGitHubIssuesMinVersion
 		mcpgMinVersion := constants.MCPGEnclaveGitHubIssuesMinVersion
 		fieldPath := fmt.Sprintf("enclaves[].agent.github.cli %q", enclaveGitHubIssuesProfile)
@@ -255,13 +256,13 @@ func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
 			mcpgMinVersion = constants.MCPGEnclaveAgentToolsMinVersion
 			fieldPath = "enclaves[].agent.tools.github"
 		}
-		if err := validateEnclaveComponentVersions(workflowData, fieldPath, awfMinVersion, mcpgMinVersion); err != nil {
+		if err := validateEnclaveComponentVersions(run, fieldPath, awfMinVersion, mcpgMinVersion); err != nil {
 			return err
 		}
 	}
-	if workflowData.Enclaves.DynamicPolicyEnabled() {
+	if run.Enclaves().DynamicPolicyEnabled() {
 		return validateEnclaveComponentVersions(
-			workflowData,
+			run,
 			"enclaves[].dynamic",
 			constants.AWFDynamicRepositoryEnclaveMinVersion,
 			constants.MCPGDynamicRepositoryDelegationMinVersion,
@@ -270,8 +271,8 @@ func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
 	return nil
 }
 
-func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath string, awfMinVersion, mcpgMinVersion constants.Version) error {
-	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
+func validateEnclaveComponentVersions(run *EngineRun, fieldPath string, awfMinVersion, mcpgMinVersion constants.Version) error {
+	firewallConfig := getFirewallConfig(run)
 	if !awfVersionAtLeast(firewallConfig, awfMinVersion) {
 		effectiveVersion := string(constants.DefaultFirewallVersion)
 		if firewallConfig != nil && firewallConfig.Version != "" {
@@ -280,18 +281,18 @@ func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath stri
 		return fmt.Errorf("%s requires AWF %s or newer, but the effective version is %s", fieldPath, awfMinVersion, effectiveVersion)
 	}
 
-	effectiveVersion := effectiveMCPGatewayVersion(workflowData)
-	if !versionAtLeast(effectiveVersion, defaultMCPGatewayVersionForWorkflow(workflowData), string(mcpgMinVersion)) {
+	effectiveVersion := effectiveMCPGatewayVersion(run)
+	if !versionAtLeast(effectiveVersion, defaultMCPGatewayVersionForWorkflow(run), string(mcpgMinVersion)) {
 		return fmt.Errorf("%s requires MCPG %s or newer, but the effective version is %s; set sandbox.mcp.version to %s or newer", fieldPath, mcpgMinVersion, effectiveVersion, mcpgMinVersion)
 	}
 	return nil
 }
 
-func validateEnclaveTrustedSensitivityVersion(workflowData *WorkflowData) error {
-	if workflowData == nil || !workflowData.Enclaves.HasTrustedSensitivity() {
+func validateEnclaveTrustedSensitivityVersion(run *EngineRun) error {
+	if run == nil || !run.Enclaves().HasTrustedSensitivity() {
 		return nil
 	}
-	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
+	firewallConfig := getFirewallConfig(run)
 	if !awfVersionAtLeast(firewallConfig, constants.AWFEnclaveTrustedSensitivityMinVersion) {
 		effectiveVersion := string(constants.DefaultFirewallVersion)
 		if firewallConfig != nil && firewallConfig.Version != "" {
@@ -443,7 +444,7 @@ func buildMCPGatewayDelegationEnvelope(enclave *EnclaveConfig) map[string]any {
 // earlier of the compiled enclaves[].dynamic.expires-at upper bound and
 // job-start + workflow timeout, so it can never exceed the job lifetime
 // regardless of how stale a checked-in absolute timestamp has grown.
-func buildDynamicEnclaveExpiryScript(workflowData *WorkflowData, enclave *EnclaveConfig) (string, error) {
+func buildDynamicEnclaveExpiryScript(timeout string, enclave *EnclaveConfig) (string, error) {
 	var script strings.Builder
 	// Canonicalize the compiled expires-at to a UTC whole-second RFC3339 "...Z"
 	// value before embedding it: validateEnclavesConfig accepts any RFC3339
@@ -462,7 +463,7 @@ func buildDynamicEnclaveExpiryScript(workflowData *WorkflowData, enclave *Enclav
 	expiresAt := parsed.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	escapedExpiresAt := shellEscapeArg(expiresAt)
 	fallbackTimeoutMinutes := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-	if timeoutValue := strings.TrimSpace(resolveStepTimeoutValue(workflowData)); timeoutValue != "" {
+	if timeoutValue := strings.TrimSpace(timeout); timeoutValue != "" {
 		if timeoutMinutes, err := strconv.Atoi(timeoutValue); err == nil && timeoutMinutes > 0 {
 			fallbackTimeoutMinutes = timeoutMinutes
 		}

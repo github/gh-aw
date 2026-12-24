@@ -343,7 +343,9 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		logMessage string
 		validateFn func() error
 	}{
-		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfigWithCache(workflowData, c.settings.actionCache) }},
+		{logMessage: "Validating sandbox configuration", validateFn: func() error {
+			return validateSandboxConfigWithCache(workflowEngineSettings(workflowData), c.settings.actionCache)
+		}},
 		{logMessage: "Validating GitHub CLI proxy version", validateFn: func() error { return validateGitHubCLIProxyVersion(workflowData) }},
 		{logMessage: "Validating safe-outputs target fields", validateFn: func() error { return validateSafeOutputsTarget(workflowData.SafeOutputs) }},
 		{logMessage: "Validating create-pull-request review credentials", validateFn: func() error { return validateCreatePullRequestReview(workflowData.SafeOutputs) }},
@@ -496,8 +498,8 @@ func validateWorkflowConcurrency(concurrency string, markdownPath string) error 
 
 // emitSandboxRuntimeWarnings warns about deprecated sandbox runtime choices or
 // configurations the compiler cannot honour.
-func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, workflowData *WorkflowData, markdownPath string) {
-	if declaresIgnoredFilesystemAllowWrite(workflowData.Sandbox.Agent) {
+func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, agent *AgentSandboxConfig, markdownPath string) {
+	if declaresIgnoredFilesystemAllowWrite(agent) {
 		report.Warning(formatCompilerMessage(markdownPath, "warning",
 			"sandbox.agent.config.filesystem.allow-write is ignored for this runtime and was not written to the AWF config. "+
 				"Only sandbox.agent.runtime: cloud-hypervisor enforces the policy without breaking the agent container: "+
@@ -521,7 +523,7 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 				"group expression to route bot-triggered runs to a unique key and prevent self-cancellation.\n"+
 				"See: https://gh.io/gh-aw/reference/concurrency for details."))
 	}
-	emitSandboxRuntimeWarnings(&c.settings.report, workflowData, markdownPath)
+	emitSandboxRuntimeWarnings(&c.settings.report, workflowData.Sandbox.Agent, markdownPath)
 	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
 	emitContextWindowSupportWarning(&c.settings.report, engines, workflowData)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
