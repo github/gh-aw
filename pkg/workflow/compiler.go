@@ -276,7 +276,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	if err := c.validateExpressions(workflowData, markdownPath); err != nil {
 		return err
 	}
-	c.validatePromptTools(engines, workflowData, markdownPath)
+	c.settings.validatePromptTools(engines, workflowData, markdownPath)
 	if err := c.validateActivationChecksForCompile(workflowData, markdownPath); err != nil {
 		return err
 	}
@@ -353,7 +353,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 	// Always validate expression sizes - this is a hard limit from GitHub Actions (21KB)
 	// that cannot be bypassed, so we validate it unconditionally
 	workflowLog.Print("Validating expression sizes")
-	if err := c.validateExpressionSizes(yamlContent); err != nil {
+	if err := validateExpressionSizes(yamlContent); err != nil {
 		// Store error first so we can write invalid YAML before returning
 		formattedErr := formatCompilerError(markdownPath, "error", fmt.Sprintf("expression size validation failed: %v", err), err)
 		output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
@@ -440,12 +440,12 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 		workflowLog.Print("Validating workflow against GitHub Actions schema")
 		var schemaErr error
 		if parsedWorkflow != nil {
-			schemaErr = c.validateGitHubActionsSchemaFromParsed(parsedWorkflow)
+			schemaErr = validateGitHubActionsSchemaFromParsed(parsedWorkflow)
 			if schemaErr == nil {
 				schemaErr = actionslanguageservice.ValidateWorkflowWithCacheMode(lockFile, yamlContent)
 			}
 		} else {
-			schemaErr = c.validateGitHubActionsSchema(yamlContent)
+			schemaErr = validateGitHubActionsSchema(yamlContent)
 		}
 		if schemaErr != nil {
 			// Try to point at the exact line of the failing field in the source markdown.
@@ -468,7 +468,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 
 		// Validate container images used in MCP configurations
 		workflowLog.Print("Validating container images")
-		if err := c.validateContainerImages(workflowData); err != nil {
+		if err := validateContainerImages(&c.settings.report, c.settings.buildSettings, workflowData.Tools); err != nil {
 			// Treat container image validation failures as warnings, not errors
 			// This is because validation may fail due to auth issues locally (e.g., private registries)
 			c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", fmt.Sprintf("container image validation failed: %v", err)))
@@ -488,7 +488,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 
 		// Validate repository features (discussions, issues)
 		workflowLog.Print("Validating repository features")
-		if err := c.validateRepositoryFeatures(workflowData); err != nil {
+		if err := c.settings.validateRepositoryFeatures(workflowData.SafeOutputs); err != nil {
 			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.settings.verbose {

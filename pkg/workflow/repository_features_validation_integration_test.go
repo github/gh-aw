@@ -66,7 +66,7 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 		}
 
 		compiler := NewCompiler()
-		err := compiler.standaloneSteps().validateRepositoryFeatures(workflowData)
+		err := compiler.validateRepositoryFeatures(workflowData.SafeOutputs)
 
 		// After the fix, validation should never return an error for discussions
 		// It should only issue warnings and let runtime handle the actual creation
@@ -92,7 +92,7 @@ func TestRepositoryFeaturesValidationIntegration(t *testing.T) {
 		}
 
 		compiler := NewCompiler()
-		err := compiler.standaloneSteps().validateRepositoryFeatures(workflowData)
+		err := compiler.validateRepositoryFeatures(workflowData.SafeOutputs)
 
 		hasIssues, checkErr := checkRepositoryHasIssuesOnHost(diagnosticSink{}, repo.name, repo.host, false)
 		if checkErr != nil {

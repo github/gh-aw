@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
 
 func TestExtractEngineConfig_InlineDriverSource(t *testing.T) {
@@ -53,15 +54,13 @@ func TestExtractEngineConfig_InlineDriverEmptySourcePreserved(t *testing.T) {
 }
 
 func TestValidateEngineDriver_EmptyInlineSourceIsRejected(t *testing.T) {
-	err := NewCompiler().validateEngineDriver(&WorkflowData{
-		Engine: &EngineConfig{
-			ID: "copilot",
-			InlineDriver: &InlineEngineDriver{
-				Runtime: "python",
-				Source:  "",
-			},
-			Driver: inlineCopilotSDKDriverWrapperPath,
+	err := validateEngineDriver(&EngineConfig{
+		ID: "copilot",
+		InlineDriver: &InlineEngineDriver{
+			Runtime: "python",
+			Source:  "",
 		},
+		Driver: inlineCopilotSDKDriverWrapperPath,
 	})
 
 	require.Error(t, err)
@@ -69,15 +68,13 @@ func TestValidateEngineDriver_EmptyInlineSourceIsRejected(t *testing.T) {
 }
 
 func TestValidateEngineDriver_InlineSourceRejectsNonCopilot(t *testing.T) {
-	err := NewCompiler().validateEngineDriver(&WorkflowData{
-		Engine: &EngineConfig{
-			ID: "claude",
-			InlineDriver: &InlineEngineDriver{
-				Runtime: "node",
-				Source:  "console.log('hi')",
-			},
-			Driver: inlineCopilotSDKDriverWrapperPath,
+	err := validateEngineDriver(&EngineConfig{
+		ID: "claude",
+		InlineDriver: &InlineEngineDriver{
+			Runtime: "node",
+			Source:  "console.log('hi')",
 		},
+		Driver: inlineCopilotSDKDriverWrapperPath,
 	})
 
 	require.Error(t, err)
@@ -239,16 +236,14 @@ func flattenStepText(steps []GitHubActionStep) string {
 func TestValidateEngineDriver_MultipleRuntimeKeysRejected(t *testing.T) {
 	// A driver map containing more than one runtime key should be rejected with a clear error,
 	// not silently pick the first key.
-	err := NewCompiler().validateEngineDriver(&WorkflowData{
-		Engine: &EngineConfig{
-			ID: "copilot",
-			InlineDriver: &InlineEngineDriver{
-				Runtime:         "node",
-				Source:          "console.log('hi')",
-				MultipleRuntime: true,
-			},
-			Driver: inlineCopilotSDKDriverWrapperPath,
+	err := validateEngineDriver(&EngineConfig{
+		ID: "copilot",
+		InlineDriver: &InlineEngineDriver{
+			Runtime:         "node",
+			Source:          "console.log('hi')",
+			MultipleRuntime: true,
 		},
+		Driver: inlineCopilotSDKDriverWrapperPath,
 	})
 
 	require.Error(t, err)

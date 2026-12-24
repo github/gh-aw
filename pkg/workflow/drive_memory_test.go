@@ -130,7 +130,7 @@ func TestDriveMemoryPathsRejectUnsafeIDs(t *testing.T) {
 func TestDriveMemoryEmitsExperimentalWarning(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.batchMode = true
-	compiler.standaloneSteps().emitExperimentalFeatureWarnings(&WorkflowData{
+	emitExperimentalFeatureWarnings(&compiler.report, compiler.batchMode, &WorkflowData{
 		Tools: &ToolsConfig{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}}},
 	})
 

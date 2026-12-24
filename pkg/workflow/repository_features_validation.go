@@ -51,6 +51,7 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/cli/go-gh/v2/pkg/repository"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/syncutil"
@@ -93,8 +94,8 @@ type currentRepository struct {
 
 // validateRepositoryFeatures validates that required repository features are enabled
 // when safe-outputs are configured that depend on them (discussions, issues)
-func (c *compilation) validateRepositoryFeatures(workflowData *WorkflowData) error {
-	if workflowData.SafeOutputs == nil {
+func (c *operation) validateRepositoryFeatures(outputs *SafeOutputsConfig) error {
+	if outputs == nil {
 		return nil
 	}
 
@@ -102,7 +103,7 @@ func (c *compilation) validateRepositoryFeatures(workflowData *WorkflowData) err
 
 	// Get the repository from the current git context
 	// This will work when running in a git repository
-	repo, err := c.currentRepositoryDetails()
+	repo, err := currentRepositoryDetails(c.requestContext())
 	if err != nil {
 		repositoryFeaturesLog.Printf("Could not determine repository: %v", err)
 		// Don't fail if we can't determine the repository (e.g., not in a git repo)
@@ -113,20 +114,20 @@ func (c *compilation) validateRepositoryFeatures(workflowData *WorkflowData) err
 	repositoryFeaturesLog.Printf("Checking repository features for: %s", repo.name)
 
 	// Collect all validation errors using ErrorCollector
-	collector := NewErrorCollector(c.settings.failFast)
+	collector := NewErrorCollector(c.failFast)
 
 	// Check if discussions are enabled when create-discussion is configured
-	needsDiscussions := workflowData.SafeOutputs.CreateDiscussions != nil
+	needsDiscussions := outputs.CreateDiscussions != nil
 
 	if needsDiscussions {
-		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.settings.sink(), repo.name, repo.host, c.settings.verbose)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.sink(), repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			// This could happen due to network issues or auth problems
 			repositoryFeaturesLog.Printf("Warning: Could not check if discussions are enabled: %v", err)
-			if c.settings.verbose {
-				c.settings.emitDiagnostic(console.FormatWarningMessage(
+			if c.verbose {
+				c.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if discussions are enabled: %v", err)))
 			}
 			// Continue checking other features even if this check fails
@@ -136,22 +137,22 @@ func (c *compilation) validateRepositoryFeatures(workflowData *WorkflowData) err
 			// The runtime create_discussion handler will provide better error messages if creation fails
 			warningMsg := fmt.Sprintf("Repository %s may not have discussions enabled. The workflow will attempt to create discussions at runtime. If creation fails, enable discussions in repository settings.", repo.name)
 			repositoryFeaturesLog.Printf("Warning: %s", warningMsg)
-			if c.settings.verbose {
-				c.settings.emitDiagnostic(console.FormatWarningMessage(warningMsg))
+			if c.verbose {
+				c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 			}
 			// Don't add to error collector - this is a warning, not an error
 		}
 	}
 
 	// Check if issues are enabled when create-issue is configured
-	if workflowData.SafeOutputs.CreateIssues != nil {
-		hasIssues, err := checkRepositoryHasIssuesOnHost(c.settings.sink(), repo.name, repo.host, c.settings.verbose)
+	if outputs.CreateIssues != nil {
+		hasIssues, err := checkRepositoryHasIssuesOnHost(c.sink(), repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			repositoryFeaturesLog.Printf("Warning: Could not check if issues are enabled: %v", err)
-			if c.settings.verbose {
-				c.settings.emitDiagnostic(console.FormatWarningMessage(
+			if c.verbose {
+				c.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if issues are enabled: %v", err)))
 			}
 			// Continue to return aggregated errors even if this check fails
@@ -174,8 +175,8 @@ func (c *compilation) validateRepositoryFeatures(workflowData *WorkflowData) err
 	return collector.FormattedError("repository features")
 }
 
-func (c *compilation) currentRepositoryDetails() (currentRepository, error) {
-	host := ghcli.RequestHost(c.settings.requestContext())
+func currentRepositoryDetails(ctx context.Context) (currentRepository, error) {
+	host := ghcli.RequestHost(ctx)
 	if host == "" {
 		if lookupProcessEnv("GH_REPO") != "" {
 			return getCurrentRepositoryUncached()

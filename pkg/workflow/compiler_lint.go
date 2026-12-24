@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
@@ -42,7 +43,7 @@ func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath 
 	checkouts, checkoutErr := artipackedCheckoutLintPaths(graph, origins.checkouts)
 	warned := c.compileState.pullRequestTargetWarned
 	suppressions := data.ThreatDetectionSuppressions
-	report := func(parent *operation, diagnostics []workflowlint.Diagnostic, analysisErr error) error {
+	report := func(parent *diagnostics.Reporter, diagnostics []workflowlint.Diagnostic, analysisErr error) error {
 		var failures []error
 		if analysisErr != nil {
 			failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", analysisErr))
@@ -54,7 +55,7 @@ func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath 
 			if omitCompilerLintWarning(diagnostic, checkouts, warned) {
 				continue
 			}
-			if err := parent.reportCompilerLintDiagnostic(sourcePath, diagnostic, suppressions); err != nil {
+			if err := reportCompilerLintDiagnostic(parent, sourcePath, diagnostic, suppressions); err != nil {
 				failures = append(failures, err)
 			}
 		}
@@ -65,17 +66,17 @@ func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath 
 	}
 	if c.worker != nil {
 		finish := runner.PrepareWorkerLint(c.settings.requestContext(), input)
-		c.worker.finishLint = func(parent *Compiler) error {
+		c.worker.finishLint = func(parent *diagnostics.Reporter) error {
 			diagnostics, err := finish()
-			return report(&parent.operation, diagnostics, err)
+			return report(parent, diagnostics, err)
 		}
 		return nil
 	}
 	diagnostics, err := runner.Run(c.settings.requestContext(), input)
-	return report(&c.settings, diagnostics, err)
+	return report(&c.settings.report, diagnostics, err)
 }
 
-func (c *operation) reportCompilerLintDiagnostic(sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
+func reportCompilerLintDiagnostic(report *diagnostics.Reporter, sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
 	message := fmt.Sprintf("[%s] %s at %s (script line %d)",
 		diagnostic.RuleID, diagnostic.Message, diagnostic.Path, diagnostic.Line)
 	if diagnostic.ThreatRuleID != "" {
@@ -88,8 +89,8 @@ func (c *operation) reportCompilerLintDiagnostic(sourcePath string, diagnostic w
 	if diagnostic.Severity == workflowlint.Error {
 		return errors.New(message)
 	}
-	err := c.report.WriteChecked("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message))
-	c.IncrementWarningCount()
+	err := report.WriteChecked("write workflow lint warning", formatCompilerMessage(sourcePath, "warning", message))
+	report.IncrementWarningCount()
 	return err
 }
 
@@ -165,10 +166,10 @@ func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workf
 	}
 	resolvedAgentSandbox := isSandboxEnabled(&data.Sandbox, &data.Network)
 	input := workflowlint.Input{
-		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
+		Workflow: graph, Document: lintPolicyDocument(data.Document.Source, c.settings.workflowStrict(data)), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: access.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
-		AllowActionRefs:      c.settings.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data),
+		AllowActionRefs:      c.settings.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data.SafeOutputs),
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
@@ -263,22 +264,22 @@ func removeAuthoredActionRef(generated map[string]struct{}, value map[string]any
 	}
 }
 
-func (c *compilation) lintPolicyDocument(data *WorkflowData) *aw.Document {
-	if data.Document.Source == nil {
+func lintPolicyDocument(source *aw.Document, strict bool) *aw.Document {
+	if source == nil {
 		return nil
 	}
-	document := data.Document.Source.Snapshot()
+	document := source.Snapshot()
 	if document.Frontmatter == nil {
 		document.Frontmatter = make(map[string]any)
 	}
-	document.Frontmatter["strict"] = c.settings.workflowStrict(data)
+	document.Frontmatter["strict"] = strict
 	return document
 }
 
-func safeOutputLintJobs(data *WorkflowData) []string {
+func safeOutputLintJobs(outputs *SafeOutputsConfig) []string {
 	var jobs []string
-	if data.SafeOutputs != nil {
-		for name := range data.SafeOutputs.Jobs {
+	if outputs != nil {
+		for name := range outputs.Jobs {
 			jobs = append(jobs, stringutil.NormalizeSafeOutputIdentifier(name))
 		}
 	}

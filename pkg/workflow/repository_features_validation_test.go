@@ -94,7 +94,7 @@ func TestValidateRepositoryFeatures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			err := compiler.standaloneSteps().validateRepositoryFeatures(tt.workflowData)
+			err := compiler.validateRepositoryFeatures(tt.workflowData.SafeOutputs)
 
 			if tt.expectError && err == nil {
 				t.Errorf("%s: expected error but got none", tt.description)

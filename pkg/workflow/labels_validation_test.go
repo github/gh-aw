@@ -71,7 +71,7 @@ func TestValidateLabels(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{Labels: tt.labels}
 
-			err := validateLabels(workflowData)
+			err := validateLabels(workflowData.Labels)
 
 			if tt.shouldErr {
 				require.Error(t, err, "Expected validation to fail")
@@ -88,7 +88,7 @@ func TestValidateLabels(t *testing.T) {
 func TestValidateLabels_EmptyFrontmatter(t *testing.T) {
 	workflowData := &WorkflowData{}
 
-	err := validateLabels(workflowData)
+	err := validateLabels(workflowData.Labels)
 	assert.NoError(t, err, "Should handle empty frontmatter gracefully")
 }
 

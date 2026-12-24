@@ -316,7 +316,7 @@ func TestWebhookExperimentalNotices(t *testing.T) {
 			}
 			compiler := NewCompiler()
 			var output bytes.Buffer
-			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &output)
+			emitExperimentalFeatureWarningsTo(&compiler.report, compiler.batchMode, data, &output)
 			expected := len(events)
 			if len(events) > 0 {
 				expected++

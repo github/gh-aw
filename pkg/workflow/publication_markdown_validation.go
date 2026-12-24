@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/contentscan"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 var (
@@ -67,7 +68,7 @@ func nestedPublicationAlertLine(source string, afterLine int) int {
 	return 0
 }
 
-func (c *compilation) warnNestedPublicationAlerts(config *SafeOutputsConfig, path string) {
+func warnNestedPublicationAlerts(report *diagnostics.Reporter, config *SafeOutputsConfig, path string) {
 	if config == nil {
 		return
 	}
@@ -75,7 +76,7 @@ func (c *compilation) warnNestedPublicationAlerts(config *SafeOutputsConfig, pat
 		afterLine := strings.Count(prefix, "\n")
 		if line := nestedPublicationAlertLine(prefix+source, afterLine); line != 0 {
 			message := fmt.Sprintf("%s (template line %d): GitHub alerts must be top-level blocks. Move the alert outside its container or use a labeled quote such as '> **Warning:** Check the run logs.'", field, line-afterLine)
-			c.settings.emitCountedWarning(formatCompilerMessage(path, "warning", message))
+			report.Warning(formatCompilerMessage(path, "warning", message))
 		}
 	}
 	var header string

@@ -103,7 +103,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")
-	if err := c.validateWorkflowRunBranches(workflowData, markdownPath); err != nil {
+	if err := validateWorkflowRunBranches(&c.settings.report, c.settings.effectiveStrictMode(), c.settings.verbose, workflowData.Triggers.YAML, markdownPath); err != nil {
 		return nil, err
 	}
 	c.warnWorkflowRunDispatchToken(workflowData, markdownPath)

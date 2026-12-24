@@ -14,12 +14,8 @@ var labelsValidationLog = logger.New("workflow:labels_validation")
 // 1. Labels is an array (if present)
 // 2. Each label is a non-empty string
 // 3. Labels don't have leading or trailing whitespace
-func validateLabels(workflowData *WorkflowData) error {
-	if workflowData == nil {
-		return nil
-	}
+func validateLabels(labels []string) error {
 
-	labels := workflowData.Labels
 	if len(labels) == 0 {
 		return nil
 	}

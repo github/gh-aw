@@ -62,11 +62,11 @@ func validatePipCommandPackageArg(pkgName string) error {
 
 // validatePythonPackagesWithPip is a generic helper that validates Python packages using pip index.
 // It accepts a package list, package type name for error messaging, and a validated pip executable path.
-func (c *compilation) validatePythonPackagesWithPip(packages []string, packageType string, pipPath string) {
+func validatePythonPackagesWithPip(sink diagnosticSink, verbose bool, packages []string, packageType string, pipPath string) {
 	validatedPipPath, err := fileutil.ValidateExecutablePath(pipPath)
 	if err != nil {
 		pipValidationLog.Printf("Invalid pip executable path: %v", err)
-		c.settings.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package validation skipped: invalid pip executable path: %v", packageType, err)))
+		sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package validation skipped: invalid pip executable path: %v", packageType, err)))
 		return
 	}
 
@@ -80,7 +80,7 @@ func (c *compilation) validatePythonPackagesWithPip(packages []string, packageTy
 		// Validate the package name against PyPI naming rules (PEP 508), even
 		// though the option terminator below also prevents option parsing.
 		if err := validatePipCommandPackageArg(pkgName); err != nil {
-			c.settings.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package name '%s' is invalid: %v", packageType, pkg, err)))
+			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package name '%s' is invalid: %v", packageType, pkg, err)))
 			continue
 		}
 
@@ -99,21 +99,21 @@ func (c *compilation) validatePythonPackagesWithPip(packages []string, packageTy
 			pipValidationLog.Printf("Package validation failed for %s: %v", pkg, err)
 			// Treat all pip validation errors as warnings, not compilation failures
 			// The package may be experimental, not yet published, or will be installed at runtime
-			c.settings.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package '%s' validation failed - skipping verification. Package may or may not exist on PyPI.", packageType, pkg)))
-			if c.settings.verbose {
-				c.settings.emitDiagnostic(console.FormatWarningMessage("  Details: " + outputStr))
+			sink.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("%s package '%s' validation failed - skipping verification. Package may or may not exist on PyPI.", packageType, pkg)))
+			if verbose {
+				sink.emitDiagnostic(console.FormatWarningMessage("  Details: " + outputStr))
 			}
 		} else {
 			pipValidationLog.Printf("Package validated successfully: %s", pkg)
-			if c.settings.verbose {
-				c.settings.emitDiagnostic(console.FormatSuccessMessage(fmt.Sprintf("%s package validated: %s", packageType, pkg)))
+			if verbose {
+				sink.emitDiagnostic(console.FormatSuccessMessage(fmt.Sprintf("%s package validated: %s", packageType, pkg)))
 			}
 		}
 	}
 }
 
 // validatePipPackages validates that pip packages are available on PyPI
-func (c *compilation) validatePipPackages(workflowData *WorkflowData) error {
+func validatePipPackages(sink diagnosticSink, verbose bool, workflowData *WorkflowData) error {
 	packages := extractPipPackages(workflowData)
 	if len(packages) == 0 {
 		pipValidationLog.Print("No pip packages to validate")
@@ -129,13 +129,13 @@ func (c *compilation) validatePipPackages(workflowData *WorkflowData) error {
 		pipPath, err = fileutil.ResolveExecutablePath("pip3")
 		if err != nil {
 			pipValidationLog.Print("pip command not found, skipping validation")
-			c.settings.emitDiagnostic(console.FormatWarningMessage("pip command not found - skipping pip package validation. Install Python/pip for full validation"))
+			sink.emitDiagnostic(console.FormatWarningMessage("pip command not found - skipping pip package validation. Install Python/pip for full validation"))
 			return nil
 		}
 		pipValidationLog.Print("Using pip3 command for validation")
 	}
 
-	c.validatePythonPackagesWithPip(packages, "pip", pipPath)
+	validatePythonPackagesWithPip(sink, verbose, packages, "pip", pipPath)
 	return nil
 }
 
@@ -178,7 +178,7 @@ func validateUvPackageNames(packages []string) error {
 }
 
 // validateUvPackages validates that uv packages are available
-func (c *compilation) validateUvPackages(workflowData *WorkflowData) error {
+func validateUvPackages(sink diagnosticSink, verbose bool, workflowData *WorkflowData) error {
 	packages := extractUvPackages(workflowData)
 	if len(packages) == 0 {
 		pipValidationLog.Print("No uv packages to validate")
@@ -222,14 +222,14 @@ func (c *compilation) validateUvPackages(workflowData *WorkflowData) error {
 			pipValidationLog.Print("Using pip3 for validation")
 		}
 
-		return c.validateUvPackagesWithPip(packages, pipPath)
+		return validateUvPackagesWithPip(sink, verbose, packages, pipPath)
 	}
 
 	pipValidationLog.Print("Using uv command for validation")
-	return c.validateUvPackagesWithExecutable(packages, uvPath)
+	return validateUvPackagesWithExecutable(sink, verbose, packages, uvPath)
 }
 
-func (c *compilation) validateUvPackagesWithExecutable(packages []string, uvPath string) error {
+func validateUvPackagesWithExecutable(sink diagnosticSink, verbose bool, packages []string, uvPath string) error {
 	validatedUvPath, err := fileutil.ValidateExecutablePath(uvPath)
 	if err != nil {
 		return NewOperationError(
@@ -263,8 +263,8 @@ func (c *compilation) validateUvPackagesWithExecutable(packages []string, uvPath
 		if err != nil {
 			// Package not installed, try to check if it's available
 			errors = append(errors, fmt.Sprintf("uv package '%s' validation requires network access or local cache", pkg))
-		} else if c.settings.verbose {
-			c.settings.emitDiagnostic(console.FormatSuccessMessage("uv package validated: " + pkg))
+		} else if verbose {
+			sink.emitDiagnostic(console.FormatSuccessMessage("uv package validated: " + pkg))
 		}
 	}
 
@@ -281,7 +281,7 @@ func (c *compilation) validateUvPackagesWithExecutable(packages []string, uvPath
 }
 
 // validateUvPackagesWithPip validates uv packages using pip index
-func (c *compilation) validateUvPackagesWithPip(packages []string, pipPath string) error {
-	c.validatePythonPackagesWithPip(packages, "uv", pipPath)
+func validateUvPackagesWithPip(sink diagnosticSink, verbose bool, packages []string, pipPath string) error {
+	validatePythonPackagesWithPip(sink, verbose, packages, "uv", pipPath)
 	return nil
 }
