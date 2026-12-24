@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,11 +23,11 @@ func TestCopilotAssignmentEnvVarIsSet(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
-	stepsStr := strings.Join(steps, "")
+	stepsStr := steps.rendered()
 
 	assert.Contains(t, stepsStr, "GH_AW_ASSIGN_COPILOT", "Expected GH_AW_ASSIGN_COPILOT to be set when copilot is in assignees")
 	assert.Contains(t, stepsStr, `GH_AW_ASSIGN_COPILOT: "true"`, "Expected GH_AW_ASSIGN_COPILOT to be set to 'true'")
@@ -49,11 +48,11 @@ func TestCopilotAssignmentEnvVarNotSetWithoutCopilot(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
-	stepsStr := strings.Join(steps, "")
+	stepsStr := steps.rendered()
 
 	assert.NotContains(t, stepsStr, "GH_AW_ASSIGN_COPILOT", "Expected GH_AW_ASSIGN_COPILOT not to be set when copilot is not in assignees")
 }
@@ -73,11 +72,11 @@ func TestCopilotAssignmentEnvVarWithMixedAssignees(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
-	stepsStr := strings.Join(steps, "")
+	stepsStr := steps.rendered()
 
 	assert.Contains(t, stepsStr, "GH_AW_ASSIGN_COPILOT", "Expected GH_AW_ASSIGN_COPILOT to be set when copilot is among multiple assignees")
 	assert.Contains(t, stepsStr, `GH_AW_ASSIGN_COPILOT: "true"`, "Expected GH_AW_ASSIGN_COPILOT to be set to 'true'")
@@ -98,11 +97,11 @@ func TestCopilotAssignmentEnvVarWithNilAssignees(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
-	stepsStr := strings.Join(steps, "")
+	stepsStr := steps.rendered()
 
 	assert.NotContains(t, stepsStr, "GH_AW_ASSIGN_COPILOT", "Expected GH_AW_ASSIGN_COPILOT not to be set when assignees is nil")
 }
@@ -122,11 +121,11 @@ func TestCopilotAssignmentEnvVarWithEmptyAssignees(t *testing.T) {
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
 	// Join steps to search for the env var
-	stepsStr := strings.Join(steps, "")
+	stepsStr := steps.rendered()
 
 	assert.NotContains(t, stepsStr, "GH_AW_ASSIGN_COPILOT", "Expected GH_AW_ASSIGN_COPILOT not to be set when assignees is empty")
 }
@@ -146,10 +145,10 @@ func TestCopilotAssignmentEnvVarSetForCreatePullRequestWithCopilotAssignee(t *te
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
-	stepsStr := strings.Join(steps, "")
+	stepsStr := steps.rendered()
 
 	assert.Contains(t, stepsStr, "GH_AW_ASSIGN_COPILOT", "Expected GH_AW_ASSIGN_COPILOT to be set when copilot is in create-pull-request assignees")
 	assert.Contains(t, stepsStr, `GH_AW_ASSIGN_COPILOT: "true"`, "Expected GH_AW_ASSIGN_COPILOT to be 'true'")
@@ -170,10 +169,10 @@ func TestCopilotAssignmentEnvVarNotSetForCreatePullRequestWithoutCopilotAssignee
 		},
 	}
 
-	var steps []string
-	compiler.standaloneSteps().addAllSafeOutputConfigEnvVars(&steps, data)
+	var steps scriptEnv
+	addAllSafeOutputConfigEnvVars(&steps, compiler.trialMode, data.SafeOutputs)
 
-	stepsStr := strings.Join(steps, "")
+	stepsStr := steps.rendered()
 
 	assert.NotContains(t, stepsStr, "GH_AW_ASSIGN_COPILOT", "Expected GH_AW_ASSIGN_COPILOT not to be set when copilot is absent")
 }

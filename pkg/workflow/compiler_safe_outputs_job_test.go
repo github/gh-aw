@@ -158,8 +158,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 		t.Run(configuration.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 			state := &safeOutputsHandlerOutputsAndActionState{}
-			data := &WorkflowData{SafeOutputs: configuration.config}
-			compiler.appendUploadArtifactStagingDownloadStep(data, "fixture-", state)
+			compiler.appendUploadArtifactStagingDownloadStep(configuration.config, "fixture-", state)
 			var parsed struct {
 				Steps []struct {
 					Name string         `yaml:"name"`
@@ -167,7 +166,7 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 					With map[string]any `yaml:"with"`
 				} `yaml:"steps"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(state.steps, "")), &parsed))
+			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+renderedSharedSteps(state.steps)), &parsed))
 			require.Len(t, parsed.Steps, 1)
 			step := parsed.Steps[0]
 			require.Equal(t, "fixture-"+SafeOutputsUploadArtifactStagingArtifactName, step.With["name"])
@@ -208,9 +207,9 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	t.Run("no staged-file consumer emits no download", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
 		state := &safeOutputsHandlerOutputsAndActionState{}
-		compiler.appendUploadArtifactStagingDownloadStep(&WorkflowData{SafeOutputs: &SafeOutputsConfig{
+		compiler.appendUploadArtifactStagingDownloadStep(&SafeOutputsConfig{
 			Scripts: map[string]*SafeScriptConfig{"unrelated": {}},
-		}}, "", state)
+		}, "", state)
 		assert.Empty(t, state.steps)
 	})
 }
@@ -799,7 +798,7 @@ func TestAddHandlerManagerOutputs(t *testing.T) {
 	outputs := make(map[string]string)
 
 	addHandlerManagerOutputs(data, outputs)
-	addNamedSafeOutputHandlerOutputs(data, outputs)
+	addNamedSafeOutputHandlerOutputs(data.SafeOutputs, outputs)
 
 	assert.Equal(t, "${{ steps.process_safe_outputs.outputs.processed_count }}", outputs["process_safe_outputs_processed_count"])
 	assert.Equal(t, "${{ steps.process_safe_outputs.outputs.items_applied }}", outputs["process_safe_outputs_items_applied"])
@@ -847,7 +846,7 @@ func TestActivationCommentCallersExportLinks(t *testing.T) {
 			config, ok := callerConfigs[name]
 			require.True(t, ok, "new activation-comment caller: add its standalone safe-output configuration here and update exportsActivationCommentLinks")
 			outputs := make(map[string]string)
-			addNamedSafeOutputHandlerOutputs(&WorkflowData{SafeOutputs: config}, outputs)
+			addNamedSafeOutputHandlerOutputs(config, outputs)
 			assert.Equal(t, "${{ steps.process_safe_outputs.outputs.activation_comment_links }}", outputs["activation_comment_links"],
 				"activation-comment callers must export links for the conclusion job")
 		})
@@ -1176,6 +1175,32 @@ jobs:
 	}
 	assert.True(t, foundMint)
 	assert.True(t, foundUpload)
+}
+
+func TestCompileSafeOutputScriptPreservesAuthorExpression(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "inline.md")
+	const source = `---
+on: workflow_dispatch
+permissions:
+  contents: read
+safe-outputs:
+  scripts:
+    note:
+      description: Record repository
+      script: |
+        core.info("${{ github.repository }}");
+        return { success: true };
+---
+Record the repository.
+`
+	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+	require.NoError(t, NewCompiler().CompileWorkflow(path))
+	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
+	require.NoError(t, err)
+	_, scripts, found := strings.Cut(string(lock), "      - name: Configure Safe Output Scripts\n")
+	require.True(t, found)
+	scripts, _, _ = strings.Cut(scripts, "\n      - ")
+	require.Contains(t, scripts, `core.info("${{ github.repository }}");`)
 }
 
 func TestCompileSafeOutputsTimeoutMinutesFromFrontmatter(t *testing.T) {
@@ -2657,7 +2682,7 @@ func TestBuildSafeOutputItemsManifestUploadStep(t *testing.T) {
 		return action + "@test-pin"
 	}, false, &WorkflowData{}, true)
 
-	content := strings.Join(steps, "")
+	content := renderedSharedSteps(steps)
 
 	assert.Contains(t, content, "Upload Safe Outputs Items")
 	assert.Contains(t, content, "if: always()")
@@ -2672,7 +2697,7 @@ func TestBuildMergePullRequestDecisionUploadStep(t *testing.T) {
 	for _, claims := range []bool{false, true} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{MergePullRequest: &MergePullRequestConfig{}}}
 		steps := buildSafeOutputManifestUploadStep("", func(action string) string { return action + "@test-pin" }, claims, data, true)
-		content := strings.Join(steps, "")
+		content := renderedSharedSteps(steps)
 		assert.Contains(t, content, "if: always()")
 		assert.Contains(t, content, "/tmp/gh-aw/merge-pull-request-decisions.jsonl")
 		assert.Equal(t, claims, strings.Contains(content, "/tmp/gh-aw/claims/*/merge-pull-request-decisions.jsonl"))
@@ -2822,7 +2847,7 @@ func TestClaimDiagnosticRetentionPreservesRepositoryOverrides(t *testing.T) {
 			steps := buildSafeOutputManifestUploadStep("", func(action string) string {
 				return action + "@v4"
 			}, true, &WorkflowData{}, true)
-			output, err := applyArtifactRetention("jobs:\n  test:\n    steps:\n"+strings.Join(steps, ""), test.config)
+			output, err := applyArtifactRetention("jobs:\n  test:\n    steps:\n"+renderedSharedSteps(steps), test.config)
 			require.NoError(t, err)
 			uploads := retentionTestSteps(t, output)
 			require.Len(t, uploads, 1)

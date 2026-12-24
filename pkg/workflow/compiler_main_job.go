@@ -33,7 +33,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		hasDependencyCaches = len(caches) > 0
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
-	steps := setup.steps
+	var steps []string
 	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
 	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
 	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)

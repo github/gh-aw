@@ -156,7 +156,6 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 	}
 	setup := c.workflowSetup(ctx.inputs.engineBinding, ctx.data, request)
 	ctx.stepSlots = append(ctx.stepSlots, setup.slotsAt(len(ctx.steps))...)
-	ctx.steps = append(ctx.steps, setup.steps...)
 	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
 	ctx.outputs["setup-span-id"] = "${{ steps.setup.outputs.span-id }}"

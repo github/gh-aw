@@ -32,7 +32,7 @@ func TestEnginePathValidationOrderAndDiagnostics(t *testing.T) {
 			if tt.field == "engine.harness" {
 				err = validateEngineScriptFilename(tt.field, tt.value)
 			} else {
-				err = NewCompiler().validateEngineDriver(&WorkflowData{Engine: &EngineConfig{ID: tt.engine, Driver: tt.value}})
+				err = validateEngineDriver(&EngineConfig{ID: tt.engine, Driver: tt.value})
 			}
 			var validationErr *WorkflowValidationError
 			require.ErrorAs(t, err, &validationErr)
@@ -230,8 +230,8 @@ func TestValidateEngineHarnessScript(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			err := compiler.validateEngineHarnessScript(tt.workflow)
+
+			err := validateEngineHarnessScript(tt.workflow.Engine)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected validation error")
@@ -413,8 +413,8 @@ func TestValidateEngineCopilotSDKDriver_Copilot(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			err := compiler.validateEngineDriver(tt.workflow)
+
+			err := validateEngineDriver(tt.workflow.Engine)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected validation error")

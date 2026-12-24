@@ -12,11 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestEngineCooldownParsingAndValidation(t *testing.T) {
@@ -225,7 +226,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	}
 
 	output := captureStderrOutput(t, func() {
-		compiler.standaloneSteps().warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
+		warnLegacyBehaviorInstallationCooldown(&compiler.report, data.SelectedEngine(), "workflow.md")
 	})
 	assert.Contains(t, output, `engine definition "legacy" uses deprecated behaviors.installation.cooldown, which is ignored`)
 	assert.Contains(t, output, "set workflow engine.cooldown instead")
@@ -235,7 +236,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	compiler.ResetWarningCount()
 	data.SelectedEngine().Behaviors.Installation.Cooldown = nil
 	output = captureStderrOutput(t, func() {
-		compiler.standaloneSteps().warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
+		warnLegacyBehaviorInstallationCooldown(&compiler.report, data.SelectedEngine(), "workflow.md")
 	})
 	assert.Empty(t, output)
 	assert.Zero(t, compiler.BatchReport().WarningCount)
