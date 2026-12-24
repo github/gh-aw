@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -47,11 +48,11 @@ func hasNetworkRestrictions(networkPermissions *NetworkPermissions) bool {
 
 // checkNetworkSupport validates that the selected engine supports network restrictions
 // when network restrictions are defined in the workflow
-func (c *resolver) checkNetworkSupport(strict bool, engine CodingAgentEngine, networkPermissions *NetworkPermissions) error {
+func checkNetworkSupport(report *diagnostics.Reporter, strict bool, engine CodingAgentEngine, networkPermissions *NetworkPermissions) error {
 	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), strict)
 
 	// First, check for explicit firewall disable
-	if err := c.checkFirewallDisable(strict, networkPermissions); err != nil {
+	if err := checkFirewallDisable(report, strict, networkPermissions); err != nil {
 		return err
 	}
 
@@ -69,7 +70,7 @@ func (c *resolver) checkNetworkSupport(strict bool, engine CodingAgentEngine, ne
 // checkFirewallDisable validates firewall: "disable" configuration
 // - Warning if allowed != * (unrestricted)
 // - Error in strict mode if allowed is not *
-func (c *resolver) checkFirewallDisable(strict bool, networkPermissions *NetworkPermissions) error {
+func checkFirewallDisable(report *diagnostics.Reporter, strict bool, networkPermissions *NetworkPermissions) error {
 	if networkPermissions == nil || networkPermissions.Firewall == nil {
 		return nil
 	}
@@ -88,7 +89,7 @@ func (c *resolver) checkFirewallDisable(strict bool, networkPermissions *Network
 			}
 
 			// In non-strict mode, emit a warning
-			c.emitCountedWarning(console.FormatWarningMessage(message))
+			report.Warning(console.FormatWarningMessage(message))
 		}
 	}
 

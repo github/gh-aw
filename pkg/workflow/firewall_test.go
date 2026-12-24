@@ -253,8 +253,7 @@ func TestValidateFirewallConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			err := compiler.standaloneSteps().validateFirewallConfig(tt.workflowData)
+			err := validateFirewallConfig(tt.workflowData.Network.Firewall)
 			if tt.expectErr {
 				if err == nil {
 					t.Errorf("validateFirewallConfig() expected error but got none")
@@ -305,8 +304,6 @@ func TestValidateLogLevelErrorMessageQuality(t *testing.T) {
 
 // TestValidateFirewallConfigIntegration tests the integration with workflow compilation
 func TestValidateFirewallConfigIntegration(t *testing.T) {
-	compiler := NewCompiler()
-
 	// Test that valid log-level passes through compilation validation
 	validWorkflow := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -318,7 +315,7 @@ func TestValidateFirewallConfigIntegration(t *testing.T) {
 		},
 	}
 
-	err := compiler.standaloneSteps().validateFirewallConfig(validWorkflow)
+	err := validateFirewallConfig(validWorkflow.Network.Firewall)
 	if err != nil {
 		t.Errorf("Valid firewall config should not produce error: %v", err)
 	}
@@ -334,7 +331,7 @@ func TestValidateFirewallConfigIntegration(t *testing.T) {
 		},
 	}
 
-	err = compiler.standaloneSteps().validateFirewallConfig(invalidWorkflow)
+	err = validateFirewallConfig(invalidWorkflow.Network.Firewall)
 	if err == nil {
 		t.Error("Invalid firewall config should produce error")
 	} else if !strings.Contains(err.Error(), "verbose") {

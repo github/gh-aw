@@ -30,7 +30,7 @@ func actionModeOverride(features map[string]any) ActionMode {
 // Routing must be bound before computing the generation hash, not just before
 // job assembly. Explicit choices already passed declaration validation.
 func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveSetting {
-	repo, err := c.loadRepoConfig()
+	repo, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	adaptive := modelpolicy.Bind(data.ModelPolicy, err == nil && repo != nil && repo.AdaptiveRouting)
 	if adaptive.Enabled && !adaptive.Explicit {
 		if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
@@ -144,7 +144,7 @@ func (c *operation) hostStrictForced() bool {
 	if c.effectiveStrictMode() {
 		return true
 	}
-	repoConfig, err := c.loadRepoConfig()
+	repoConfig, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	return err == nil && repoConfig != nil && repoConfig.Strict
 }
 
@@ -190,7 +190,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		data = new(*authored)
 	}
 	if scope != policyBinding {
-		settings, bound, err := c.workQueueDefaults(data, scope != queueDeclaration)
+		settings, bound, err := c.settings.workQueueDefaults(data.EffectiveTools().WorkQueue, c.settings.gitRoot, &c.settings.report, scope != queueDeclaration)
 		if err != nil {
 			return nil, err
 		}
@@ -221,7 +221,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			data.SafeOutputs = &outputs
 		}
 
-		if queue.Enabled() && queue.IsParticipant(hasWorkQueueDispatchTargets(data)) {
+		if queue.Enabled() && queue.IsParticipant(hasWorkQueueDispatchTargets(data.SafeOutputs)) {
 			if err := validateWorkQueueSafeOutputs(data); err != nil {
 				return nil, err
 			}
@@ -254,7 +254,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if data.EngineDefinitions.ByID == nil && c.engines.engineCatalog != nil {
 			data.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
 		}
-		if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
+		if err := validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
 			return nil, formatCompilerError(path, "error", err.Error(), err)
 		}
 		if err := c.prepareWorkflow(data, path); err != nil {
@@ -266,7 +266,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		// Samples suppress detection, but dry-run must still reject authored detector steps.
-		if err := c.validateDryRunEffects(data); err != nil {
+		if err := validateDryRunEffects(c.settings.dryRun, data); err != nil {
 			return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 		}
 	}
@@ -305,7 +305,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if features.queue.Issues != nil {
 			data.Tools.WorkQueue.Config.Issues = features.queue.Issues
 		}
-		repo, err := c.settings.loadRepoConfig()
+		repo, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 		if err != nil {
 			return nil, err
 		}
@@ -380,7 +380,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		data.Triggers.ActivationChecks.StaleCheck = activationchecks.StaleCheckDisabled
-		c.settings.warnSplitPortability(data, path)
+		warnSplitPortability(c.settings.report.Warning, data, path)
 	}
 	// Dynamic tools need action input schemas before the first job is built.
 	actions, err := c.resolveAllActions(data, path)

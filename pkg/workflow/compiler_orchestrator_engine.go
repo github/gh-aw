@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -45,7 +46,7 @@ type engineResolution struct {
 }
 
 func (c *resolver) newEngineResolution() engineResolution {
-	return engineResolution{resolver: c, engines: c.newEngineBinding()}
+	return engineResolution{resolver: c, engines: c.engineCatalog.newEngineBinding(c.buildSettings)}
 }
 
 func (c engineResolution) enginePins() actionPinServices {
@@ -154,7 +155,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	networkSlice, sandboxSlice, err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
+	networkSlice, sandboxSlice, err := runPostEngineValidations(&c.report, result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +215,7 @@ func (c *resolver) emitGeminiDeprecationNotice(engine CodingAgentEngine) {
 	if c.batchMode {
 		c.report.FeatureUsage["gemini deprecation"]++
 	} else if !c.quiet {
-		c.emitDiagnostic(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
+		c.report.Notice(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
 	}
 }
 
@@ -267,7 +268,7 @@ func (c engineBinding) validateAndRegisterInlineEngineConfig(engineConfig *Engin
 
 func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine engineconfig.Declaration, strict bool, features map[string]any) error {
 	orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", strict)
-	if err := c.validateStrictMode(strict, frontmatter, networkPermissions, features); err != nil {
+	if err := validateStrictMode(c.failFast, strict, frontmatter, networkPermissions, features); err != nil {
 		orchestratorEngineLog.Printf("Strict mode validation failed: %v", err)
 		return err
 	}
@@ -279,7 +280,7 @@ func (c *resolver) applyEngineOverride(engineSetting string, engineConfig *Engin
 		return engineSetting, engineConfig
 	}
 	if engineSetting != "" && engineSetting != c.engineOverride {
-		c.emitCountedWarning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
+		c.report.Warning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
 	}
 	if engineConfig != nil {
 		engineConfig.ID = c.engineOverride
@@ -324,7 +325,7 @@ func (c *resolver) processEngineImportsAndMerge(
 		}
 		return nil, network.Config{}, err
 	}
-	if err := scanImportedMarkdownFiles(c.sink(), importsResult.ImportedFiles, markdownDir, importCache); err != nil {
+	if err := scanImportedMarkdownFiles(diagnosticSink(c.report.Sink), importsResult.ImportedFiles, markdownDir, importCache); err != nil {
 		return nil, network.Config{}, err
 	}
 	resolvedNetwork, err := c.resolveNetwork(strict, mainNetwork, importsResult)
@@ -332,11 +333,11 @@ func (c *resolver) processEngineImportsAndMerge(
 		orchestratorEngineLog.Printf("Network permissions resolution failed: %v", err)
 		return nil, network.Config{}, err
 	}
-	if err := c.validateImportedPermissions(result.Frontmatter, importsResult.Frontmatters); err != nil {
+	if err := validateImportedPermissions(result.Frontmatter, importsResult.Frontmatters); err != nil {
 		orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
 		return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
 	}
-	if err := c.validateAgentSteps(strict, result.Frontmatter, importsResult); err != nil {
+	if err := validateAgentSteps(&c.report, strict, result.Frontmatter, importsResult); err != nil {
 		return nil, network.Config{}, err
 	}
 	return importsResult, resolvedNetwork, nil
@@ -632,15 +633,16 @@ func (c engineResolution) resolveEngineRuntimeConfig(engineSetting string, engin
 	}
 	workflowLog.Printf("AI engine: %s (%s)", agenticEngine.GetDisplayName(), engineSetting)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
-		c.emitDiagnostic(console.FormatInfoMessageStderr("Using experimental engine: " + agenticEngine.GetDisplayName() + " (Gemini API key only; retain engine: gemini for WIF)"))
+		c.report.Notice(console.FormatInfoMessageStderr("Using experimental engine: " + agenticEngine.GetDisplayName() + " (Gemini API key only; retain engine: gemini for WIF)"))
 	} else if agenticEngine.IsExperimental() && c.verbose {
-		c.emitDiagnostic(console.FormatWarningMessage("Using experimental engine: " + agenticEngine.GetDisplayName()))
-		c.IncrementExperimentalWarningCount()
+		c.report.Notice(console.FormatWarningMessage("Using experimental engine: " + agenticEngine.GetDisplayName()))
+		c.report.IncrementExperimentalWarningCount()
 	}
 	return agenticEngine, nil
 }
 
-func (c *resolver) runPostEngineValidations(
+func runPostEngineValidations(
+	report *diagnostics.Reporter,
 	frontmatter map[string]any,
 	engineSetting string,
 	engineConfig *EngineConfig,
@@ -678,7 +680,7 @@ func (c *resolver) runPostEngineValidations(
 		return networkSlice, sandboxSlice, err
 	}
 	orchestratorEngineLog.Printf("Validating strict firewall (strict=%v)", strict)
-	if err := c.validateStrictFirewall(strict, engineSetting, &networkSlice, sandboxConfig); err != nil {
+	if err := validateStrictFirewall(strict, engineSetting, &networkSlice, sandboxConfig); err != nil {
 		orchestratorEngineLog.Printf("Strict firewall validation failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}
@@ -689,17 +691,12 @@ func (c *resolver) runPostEngineValidations(
 		return networkSlice, sandboxSlice, err
 	}
 	sandboxSlice = resolvedSandbox
-	if err := c.checkNetworkSupport(strict, agenticEngine, &networkSlice); err != nil {
+	if err := checkNetworkSupport(report, strict, agenticEngine, &networkSlice); err != nil {
 		orchestratorEngineLog.Printf("Network support check failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}
-	orchestratorEngineLog.Printf("Validating imported steps for agentic secrets (strict=%v)", strict)
-	if err := c.validateImportedStepsNoAgenticSecrets(engineConfig, engineSetting); err != nil {
-		orchestratorEngineLog.Printf("Imported steps validation failed: %v", err)
-		return networkSlice, sandboxSlice, err
-	}
 	orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", strict)
-	if err := c.validateCheckoutPersistCredentials(strict, frontmatter, importsResult); err != nil {
+	if err := validateCheckoutPersistCredentials(report, strict, frontmatter["steps"], importsResult); err != nil {
 		orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}

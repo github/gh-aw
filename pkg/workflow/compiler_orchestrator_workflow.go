@@ -90,8 +90,8 @@ func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *reso
 	settings.split = file.split
 	r := &resolver{engineBinding: c.engineBinding, operation: operation{
 		buildSettings: settings, compilerServices: c.compilerServices,
-		ctx: file.ctx, markdownPath: file.path, stringInput: c.stringInput,
-		workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug,
+		stringInput: c.stringInput,
+		fileContext: fileContext{ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug},
 		importCache: cache.WithContext(file.ctx),
 		report:      diagnostics.Reporter{Sink: c.report.Sink, Batch: diagnostics.NewBatch()},
 	}}
@@ -171,7 +171,7 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	if frontmatterDeclaresImports(fm) {
-		if err := c.validateEnvSecretsSection(c.bindStrictMode(r.policy.Strict()), map[string]any{"env": ctx.envValues}, "env", nil); err != nil {
+		if err := validateEnvSecretsSection(&c.report, c.bindStrictMode(r.policy.Strict()), ctx.envValues, true, "env"); err != nil {
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}

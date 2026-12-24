@@ -118,7 +118,7 @@ func (c *compilation) actionAdvisoryIndex(content string) map[string][]workflowl
 
 func (c *operation) warnAdvisoryUnavailable(err error) {
 	if c.actionAdvisories.AcceptWarning(err) != nil {
-		c.emitDiagnostic(console.FormatWarningMessage(
+		c.report.Notice(console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
 				". " + actioncache.ActionAdvisoryUnavailableHint + "."))
 	}

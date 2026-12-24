@@ -264,7 +264,7 @@ func formatMissingPermissionsMessage(result *PermissionsValidationResult) string
 
 // validateImportedPermissions validates that the main workflow permissions satisfy
 // all imported workflow permission maps from ordered imported frontmatters.
-func (c *resolver) validateImportedPermissions(mainFrontmatter map[string]any, imports []parser.ImportedFrontmatter) error {
+func validateImportedPermissions(mainFrontmatter map[string]any, imports []parser.ImportedFrontmatter) error {
 	var importedMaps []map[string]any
 	for _, imp := range imports {
 		if permsMap, ok := imp.Frontmatter["permissions"].(map[string]any); ok && len(permsMap) > 0 {
@@ -286,6 +286,10 @@ func (c *resolver) validateImportedPermissions(mainFrontmatter map[string]any, i
 // GitHub MCP toolsets. Use ValidateIncludedPermissions (this function) when validating permissions
 // from included/imported workflow files.
 func (c *Compiler) ValidateIncludedPermissions(topPermissionsYAML string, importedPermissionsJSON string) error {
+	return validateIncludedPermissions(topPermissionsYAML, importedPermissionsJSON)
+}
+
+func validateIncludedPermissions(topPermissionsYAML, importedPermissionsJSON string) error {
 	permissionsValidationLog.Print("Validating included workflow permissions")
 
 	// If no imported permissions, no validation needed

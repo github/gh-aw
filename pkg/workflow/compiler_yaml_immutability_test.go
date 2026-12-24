@@ -442,7 +442,7 @@ func TestWorkflowChecksAreReadOnly(t *testing.T) {
 	const plugin = "octo-org/agent-plugin@" + testPluginSHA
 	data.Plugins = testPlugins(plugin, plugin)
 	before := snapshotWorkflowData(data)
-	build := compiler.testBuild(t, data, compiler.inputsFor(path))
+	build := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 	working, err := bindWorkflow(build, data, path, buildBinding)
 	require.NoError(t, err)
 	require.Equal(t, workQueueWorkerRunName, working.RunName)
@@ -522,7 +522,7 @@ Inspect the repository and report findings.
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	run := compiler.testBuild(t, data, compiler.inputsFor(path))
+	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 	require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -571,7 +571,7 @@ Check dynamic secret handling.
 		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -608,7 +608,7 @@ Check dynamic secret handling.
 		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -693,7 +693,7 @@ Run checks and open a pull request.
 				compiler := NewFileCompiler(tc.opts)
 				data, err := compiler.ParseWorkflowFile(path)
 				require.NoError(t, err)
-				run := compiler.testBuild(t, data, compiler.inputsFor(path))
+				run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 				require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -715,7 +715,7 @@ Run checks and open a pull request.
 			compiler := NewFileCompiler(CompilerOptions{NoEmit: true, DryRun: true})
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			run := compiler.testBuild(t, data, compiler.inputsFor(path))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput
@@ -747,7 +747,7 @@ Diagnose issue.
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
 		data.Env.YAML = ""
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -791,7 +791,7 @@ Update repository and create a pull request.
 		compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -838,7 +838,7 @@ Test failure immutability.
 
 		t.Run("missing dependency", func(t *testing.T) {
 
-			run := compiler.testBuild(t, data, compiler.inputsFor(path))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput

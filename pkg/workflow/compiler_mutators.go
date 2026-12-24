@@ -29,7 +29,7 @@ func (c *operation) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
-	return ghcli.WithHost(c.currentInputs().ctx, c.defaultGHHost)
+	return ghcli.WithHost(c.ctx, c.defaultGHHost)
 }
 
 // IsNoEmit reports whether compilation skips generating lock files.
@@ -72,8 +72,8 @@ func (c *Compiler) GetVersion() string {
 }
 
 func (c *compilation) recordLowSeverityWarning(path, message string) {
-	c.settings.recordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
-	c.settings.IncrementWarningCount()
+	c.settings.report.RecordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
+	c.settings.report.IncrementWarningCount()
 	c.settings.report.LowSeverityWarnings++
 }
 
@@ -173,7 +173,7 @@ func (c *operation) getSharedImportCache() *parser.ImportCache {
 			baseDir = cwd
 		}
 		c.importCache = parser.NewImportCache(baseDir)
-		c.importCache.SetContext(c.currentInputs().ctx)
+		c.importCache.SetContext(c.ctx)
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
@@ -255,7 +255,7 @@ func (c *compilation) getActionPin(repo string) string {
 }
 
 func (c *operation) engineServices(engines engineBinding, refs actionReferences) actionPinServices {
-	services := actionPinServices{diagnosticSink: c.sink(), actionReferences: refs, containers: c.repositoryPins.containers}
+	services := actionPinServices{diagnosticSink: diagnosticSink(c.report.Sink), actionReferences: refs, containers: c.repositoryPins.containers}
 	services.validateAWF = !c.skipValidation
 	services.useSamples = c.useSamples
 	services.trial = c.effectiveTrial()
@@ -281,11 +281,11 @@ func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 }
 
 func (c *operation) pinWarningServices() actionPinServices {
-	services := actionPinServices{diagnosticSink: c.sink()}
+	services := actionPinServices{diagnosticSink: diagnosticSink(c.report.Sink)}
 	if c.pinWarning != nil {
 		services.warnings = c.report.ActionPinWarnings
 		services.emitWarning = c.pinWarning
-	} else if sink := c.sink(); sink.Writer != nil {
+	} else if sink := diagnosticSink(c.report.Sink); sink.Writer != nil {
 		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}
 	return services

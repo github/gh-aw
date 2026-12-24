@@ -43,7 +43,7 @@ jobs:
 `), "version-check.md")
 	require.NoError(t, err)
 
-	run := compiler.testBuild(t, data, compiler.inputsFor("version-check.md"))
+	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "version-check.md"))
 	output, err := run.compileToYAML(data)
 	require.NoError(t, err)
 	var compiled struct {

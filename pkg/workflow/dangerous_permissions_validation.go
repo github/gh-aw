@@ -22,17 +22,11 @@ var dangerousPermissionsLog = logger.New("workflow:dangerous_permissions_validat
 //
 // The caller must pass the pre-parsed permissions to avoid redundant YAML parsing.
 // Returns an error if write permissions are found.
-func validateDangerousPermissions(workflowData *WorkflowData, permissions *Permissions) error {
+func validateDangerousPermissions(permissions *Permissions) error {
 	dangerousPermissionsLog.Print("Starting dangerous permissions validation")
 
-	// Parse the top-level workflow permissions
-	if workflowData.Permissions == nil {
-		dangerousPermissionsLog.Print("No permissions defined, validation passed")
-		return nil
-	}
-
 	if permissions == nil {
-		dangerousPermissionsLog.Print("Could not parse permissions, validation passed")
+		dangerousPermissionsLog.Print("No permissions defined, validation passed")
 		return nil
 	}
 

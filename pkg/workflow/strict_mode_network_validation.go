@@ -15,7 +15,7 @@ import (
 // Note: networkPermissions should never be nil at this point because the compiler orchestrator
 // applies defaults (Allowed: ["defaults"]) when no network configuration is specified in frontmatter.
 // This automatic default application means users don't need to explicitly declare network in strict mode.
-func (c *resolver) validateStrictNetwork(networkPermissions *NetworkPermissions) error {
+func validateStrictNetwork(networkPermissions *NetworkPermissions) error {
 	if err := network.ValidateStrict(networkPermissions); err != nil {
 		strictModeValidationLog.Printf("Network validation failed: %v", err)
 		return wrapNetworkValidationError(err)
@@ -25,9 +25,8 @@ func (c *resolver) validateStrictNetwork(networkPermissions *NetworkPermissions)
 }
 
 // validateStrictMCPNetwork requires top-level network configuration when custom MCP servers use containers
-func (c *resolver) validateStrictMCPNetwork(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
+func validateStrictMCPNetwork(mcpServersValue any, exists bool, networkPermissions *NetworkPermissions) error {
 	// Check mcp-servers section (new format)
-	mcpServersValue, exists := frontmatter["mcp-servers"]
 	if !exists {
 		strictModeValidationLog.Print("No mcp-servers section, skipping MCP network validation")
 		return nil
@@ -76,8 +75,7 @@ func (c *resolver) validateStrictMCPNetwork(frontmatter map[string]any, networkP
 }
 
 // validateStrictTools validates tools configuration in strict mode
-func (c *resolver) validateStrictTools(frontmatter map[string]any) error {
-	toolsValue, exists := frontmatter["tools"]
+func validateStrictTools(toolsValue any, exists bool) error {
 	if !exists {
 		strictModeValidationLog.Print("No tools section, skipping strict tools validation")
 		return nil
@@ -207,11 +205,11 @@ func validateStrictCacheMemoryTools(toolsMap map[string]any) error {
 
 // validatePrivateToPublicFlowsStringValue validates that the string form of
 // private-to-public-flows uses the only supported value: "allow".
-func validatePrivateToPublicFlowsStringValue(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
+func validatePrivateToPublicFlowsStringValue(tools *Tools) error {
+	if tools == nil || tools.GitHub == nil {
 		return nil
 	}
-	value, ok := workflowData.Tools.GitHub.PrivateToPublicFlows.(string)
+	value, ok := tools.GitHub.PrivateToPublicFlows.(string)
 	if !ok || value == "" || value == "allow" {
 		return nil
 	}
@@ -227,21 +225,21 @@ func validatePrivateToPublicFlowsStringValue(workflowData *WorkflowData) error {
 // validatePrivateToPublicFlowsServerIDs validates that every server ID in the list form of
 // private-to-public-flows matches a declared MCP server in the workflow's tools list.
 // Per MCP Gateway Specification Section 10.9.2, unknown IDs must be rejected at compile time.
-func validatePrivateToPublicFlowsServerIDs(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
+func validatePrivateToPublicFlowsServerIDs(tools *Tools) error {
+	if tools == nil || tools.GitHub == nil {
 		return nil
 	}
 
-	servers, ok := workflowData.Tools.GitHub.PrivateToPublicFlows.([]string)
+	servers, ok := tools.GitHub.PrivateToPublicFlows.([]string)
 	if !ok || len(servers) == 0 {
 		return nil
 	}
-	validIDs := workflowData.Tools.ToMap()
+	validIDs := tools.ToMap()
 	// Feature-owned declarations are no longer in Tools. Check declaration
 	// presence, not dry-run suppression or the generated backend list.
-	memory := workflowData.EffectiveTools().Memory
+	memory := tools.Memory
 	for name, declared := range map[string]bool{
-		"work-queue":     workflowData.EffectiveTools().WorkQueue.Config.Enabled,
+		"work-queue":     tools.WorkQueue.Config.Enabled,
 		"cache-memory":   memory.Cache != nil,
 		"drive-memory":   memory.Drive != nil,
 		"comment-memory": memory.Comment != nil,

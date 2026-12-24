@@ -300,11 +300,11 @@ func workQueueRuntimeRole(data *WorkflowData) string {
 	if data == nil {
 		return "observer"
 	}
-	return data.EffectiveTools().WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
+	return data.EffectiveTools().WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data.SafeOutputs))
 }
 
 func isWorkQueueParticipant(data *WorkflowData) bool {
-	return data != nil && data.EffectiveTools().WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
+	return data != nil && data.EffectiveTools().WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data.SafeOutputs))
 }
 
 func workQueueRequiresAssignment(data *WorkflowData) bool {

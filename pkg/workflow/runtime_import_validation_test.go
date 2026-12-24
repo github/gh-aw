@@ -216,7 +216,7 @@ func TestValidateExpressionsValidatesGeneratedRuntimeImportMacros(t *testing.T) 
 		Prompt: PromptConfig{MarkdownContent: "No inline runtime imports.", ImportPaths: []string{".github/shared/unsafe.md"}},
 	}
 
-	err := compiler.standaloneSteps().validateExpressions(data, filepath.Join(workflowsDir, "workflow.md"))
+	err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(data), data, filepath.Join(workflowsDir, "workflow.md"))
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "FRONTMATTER_IMPORT_TOKEN")
@@ -235,7 +235,7 @@ func TestValidateExpressionsValidatesLegacyRuntimeImportMacros(t *testing.T) {
 		Prompt: PromptConfig{MarkdownContent: "{{#import: shared/unsafe.md}}"},
 	}
 
-	err := compiler.standaloneSteps().validateExpressions(data, filepath.Join(workflowsDir, "workflow.md"))
+	err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(data), data, filepath.Join(workflowsDir, "workflow.md"))
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "LEGACY_IMPORT_TOKEN")

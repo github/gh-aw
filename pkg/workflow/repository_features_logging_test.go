@@ -22,10 +22,10 @@ func TestGetRepositoryFeaturesLogOnce(t *testing.T) {
 	parent := NewCompiler(WithDiagnosticSink(&output))
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
-	parent.CloneForWorker().sink().reportRepositoryFeatures(key, repo, features, true)
+	diagnosticSink(parent.CloneForWorker().report.Sink).reportRepositoryFeatures(key, repo, features, true)
 	for range 2 {
 		worker := parent.CloneForWorker()
-		_, err := getRepositoryFeaturesOnHost(worker.sink(), repo, "github.com", true)
+		_, err := getRepositoryFeaturesOnHost(diagnosticSink(worker.report.Sink), repo, "github.com", true)
 		require.NoError(t, err)
 		_, err = parent.MergeBatchState(worker.WorkerOutcome())
 		require.NoError(t, err)

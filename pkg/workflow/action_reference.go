@@ -56,7 +56,15 @@ func (c *compilation) resolveActionReference(localActionPath string, data *Workf
 
 	// For ./actions/setup, check for compiler-level actionTag override first
 	if localActionPath == "./actions/setup" {
-		return c.resolveSetupReference(data, hasActionTag, frontmatterActionTag)
+		var resolver SHAResolver
+		if c.settings.actionResolver != nil {
+			resolver = c.settings.actionResolver
+		}
+		mode, tag := c.settings.GetActionMode(), c.settings.actionTag
+		if tag == "" && hasActionTag {
+			mode, tag = ActionModeAction, frontmatterActionTag
+		}
+		return actionrefs.Setup(c.settings.ctx, mode, c.settings.version, tag, resolver, c.settings.effectiveActionsRepo())
 	}
 
 	if c.settings.GetActionMode() == ActionModeAction || hasActionTag {
@@ -95,23 +103,8 @@ func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
 	return false, ""
 }
 
-func (c *compilation) resolveSetupReference(data *WorkflowData, hasActionTag bool, frontmatterActionTag string) string {
-	var resolver SHAResolver
-	if c.settings.actionResolver != nil {
-		resolver = c.settings.actionResolver
-	}
-	ctx := c.settings.currentInputs().ctx
-	if c.settings.actionTag != "" {
-		return actionrefs.Setup(ctx, c.settings.GetActionMode(), c.settings.version, c.settings.actionTag, resolver, c.settings.effectiveActionsRepo())
-	}
-	if !hasActionTag {
-		return actionrefs.Setup(ctx, c.settings.GetActionMode(), c.settings.version, "", resolver, c.settings.effectiveActionsRepo())
-	}
-	return actionrefs.Setup(ctx, ActionModeAction, c.settings.version, frontmatterActionTag, resolver, c.settings.effectiveActionsRepo())
-}
-
 func (c *compilation) resolveReleaseActionReference(localActionPath string, data *WorkflowData) string {
-	remoteRef := c.convertToRemoteActionRef(localActionPath, data)
+	remoteRef := c.settings.convertToRemoteActionRef(localActionPath, getActionTagFromFeatures(data))
 	if remoteRef == "" {
 		actionRefLog.Printf("WARNING: Could not resolve remote reference for %s", localActionPath)
 		return ""
@@ -144,7 +137,7 @@ func (c *compilation) resolveReleaseActionReference(localActionPath string, data
 // Uses the action-tag from WorkflowData.Features if specified (for testing), otherwise uses the version stored in the compiler binary.
 // If compiler has actionTag set, it takes priority over both.
 // Example: "./actions/create-issue" -> "github/gh-aw/actions/create-issue@v1.0.0"
-func (c *compilation) convertToRemoteActionRef(localPath string, data *WorkflowData) string {
+func (settings buildSettings) convertToRemoteActionRef(localPath, featureTag string) string {
 	// Strip the leading "./" if present
 	actionPath := strings.TrimPrefix(localPath, "./")
 
@@ -155,17 +148,17 @@ func (c *compilation) convertToRemoteActionRef(localPath string, data *WorkflowD
 	var tag string
 
 	// Check compiler actionTag first (highest priority)
-	if c.settings.actionTag != "" {
-		tag = c.settings.actionTag
+	if settings.actionTag != "" {
+		tag = settings.actionTag
 		actionRefLog.Printf("Using action-tag from compiler: %s", tag)
-	} else if featureTag := getActionTagFromFeatures(data); featureTag != "" {
+	} else if featureTag != "" {
 		tag = featureTag
 		actionRefLog.Printf("Using action-tag from features: %s", tag)
 	}
 
 	// Fall back to compiler version if no tag specified
 	if tag == "" {
-		tag = c.settings.version
+		tag = settings.version
 		if tag == "" || tag == "dev" {
 			actionRefLog.Print("WARNING: No release tag available in binary version (version is 'dev' or empty)")
 			return ""

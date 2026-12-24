@@ -53,7 +53,7 @@ func TestAgenticWorkflowsActionModeOverride(t *testing.T) {
 	data.Engine = &EngineConfig{ID: "copilot"}
 	data.Prompt.MarkdownContent = "Review the repository."
 	data.WorkflowPolicy.Features = map[string]any{"action-mode": "dev"}
-	build := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	build := c.testBuild(t, data, c.inputsFor(c.split, "workflow.md"))
 	require.NoError(t, build.prepareWorkflow(data, "workflow.md"))
 	require.NoError(t, build.validateWorkflowData(build.engines, data, "workflow.md"))
 	renderer := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: build.pinServices()})(true)

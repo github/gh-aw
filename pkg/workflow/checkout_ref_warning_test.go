@@ -297,7 +297,7 @@ func TestCheckoutRefWithStepsWarningMergedCheckouts(t *testing.T) {
 					Steps:         testSteps(t, steps),
 					PreAgentSteps: testSteps(t, tt.preAgentSteps),
 				}
-				build.settings.warnCheckoutRefWithSteps(data, "workflow.md", build.shouldAddCheckoutStep(data))
+				warnCheckoutRefWithSteps(build.settings.report.Warning, data, "workflow.md", build.shouldAddCheckoutStep(data))
 			})
 			assert.Equal(t, tt.warn, compiler.BatchReport().WarningCount > 0)
 			assert.Equal(t, tt.warn, strings.Contains(output, "uses checkout.ref"))

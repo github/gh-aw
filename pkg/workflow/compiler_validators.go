@@ -33,7 +33,7 @@ func wrapConditionValidationError(err error) error {
 // validateExpressions checks expression safety and runtime-import file references
 // embedded in the workflow's markdown content. It is the first validator called in
 // validateWorkflowData and guards against unsafe GitHub Actions expressions.
-func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPath string) error {
+func validateExpressions(reads *workflowReadRecorder, report *diagnostics.Reporter, strict, effectiveStrict bool, workflowData *WorkflowData, markdownPath string) error {
 	// Both checks need the original values, before any dry-run filtering.
 	env := parseEnvYAMLSection(workflowData.Env.YAML)
 	if err := wrapConditionValidationError(conditions.ValidateTopLevelEnvExpressions(env)); err != nil {
@@ -45,7 +45,7 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	// In strict mode this returns an error that stops further validation.
 	// In non-strict mode it emits a warning and continues.
 	markdown := workflowData.Prompt.MarkdownContent + "\n" + workflowData.Prompt.PromptMarkdown
-	if err := c.validateSecretsSerializationExpressions(workflowData); err != nil {
+	if err := validateSecretsSerializationExpressions(report, strict, effectiveStrict, workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -53,7 +53,7 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	// In non-strict mode, ${{ toJSON(secrets) }} occurrences were already warned about above;
 	// neutralize them so the allowlist does not re-surface them as errors.
 	markdownForAllowlist := removeXMLComments(markdown)
-	if !c.settings.workflowStrict(workflowData) {
+	if !effectiveStrict {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
 	if err := wrapConditionValidationError(conditions.ValidateExpressionSafety(markdownForAllowlist)); err != nil {
@@ -65,24 +65,24 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	if strings.Contains(runtimeImportValidationSeed, "{{#runtime-import") || strings.Contains(runtimeImportValidationSeed, "{{#import") {
 		workflowLog.Printf("Validating runtime-import files")
 		workspaceDir := resolveWorkspaceRoot(markdownPath)
-		subAgentWarnings, err := validateRuntimeImportFiles(&c.settings.workflowReads, runtimeImportValidationSeed, workspaceDir)
+		subAgentWarnings, err := validateRuntimeImportFiles(reads, runtimeImportValidationSeed, workspaceDir)
 		// Emit best-effort sub-agent frontmatter warnings through the normal warning path
 		// so they are counted and consistently formatted with all other warnings.
 		for _, w := range subAgentWarnings {
 			expressionValidationLog.Printf("%s", w)
-			c.settings.emitCountedWarning(console.FormatWarningMessageStderr(w))
+			report.Warning(console.FormatWarningMessageStderr(w))
 		}
 		if err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
 
-	if err := validatePromptSecretBindings(&workflowData.Prompt, promptExpressionImports(&c.settings.workflowReads, markdownPath, workflowData.Prompt), env); err != nil {
+	if err := validatePromptSecretBindings(&workflowData.Prompt, promptExpressionImports(reads, markdownPath, workflowData.Prompt), env); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	// Warn when the prompt explicitly references /tmp/ or /tmp/gh-aw/ directly instead
 	// of the recommended /tmp/gh-aw/agent/ subtree.
-	validatePromptTmpPaths(&c.settings.report, workflowData.Prompt.MarkdownContent, markdownPath)
+	validatePromptTmpPaths(report, workflowData.Prompt.MarkdownContent, markdownPath)
 
 	// Detect agent-job step outputs referenced in the prompt. The prompt is rendered
 	// in the activation job; agent-job steps run later and their outputs are not
@@ -183,7 +183,7 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 		return "", formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", message))
 	}
 
 	for feature := range features {
@@ -191,7 +191,7 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 			if c.settings.batchMode {
 				c.settings.report.FeatureUsage[DetectionFlagDeprecationWarning]++
 			} else {
-				c.settings.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
+				c.settings.report.Notice(formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
 			}
 			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
 			break
@@ -290,13 +290,13 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	workflowLog.Printf("Validating agent file if specified")
-	if err := validateAgentFile(c.settings.sink(), c.settings.verbose, workflowData.AgentFile, markdownPath); err != nil {
+	if err := validateAgentFile(diagnosticSink(c.settings.report.Sink), c.settings.verbose, workflowData.AgentFile, markdownPath); err != nil {
 		return err
 	}
 	if err := c.validateCoreToolConfiguration(engines, workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := c.validatePrivateToPublicFlowsPolicy(workflowData); err != nil {
+	if err := validatePrivateToPublicFlowsPolicy(&c.settings.report, c.settings.workflowStrict(workflowData), workflowData.Tools); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateSteeringIssuePermissions(workflowData, workflowPermissions); err != nil {
@@ -312,7 +312,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := validateThreatDetectionSandboxRequirement(workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := validateGitHubToolsAndPermissions(c.settings.sink(), workflowData.Tools, markdownPath, workflowPermissions); err != nil {
+	if err := validateGitHubToolsAndPermissions(diagnosticSink(c.settings.report.Sink), workflowData.Tools, markdownPath, workflowPermissions); err != nil {
 		return err
 	}
 	targets := workflowTargetChecks{
@@ -365,7 +365,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating on.needs declarations", validateFn: func() error { return c.validateOnNeeds(workflowData) }},
 		{logMessage: "Validating safe-job needs declarations", validateFn: func() error { return validateSafeJobNeeds(workflowData) }},
 		{logMessage: "Validating safe-outputs allowed-labels glob scope", validateFn: func() error { return validateSafeOutputsAllowedLabelsGlobScope(workflowData.SafeOutputs) }},
-		{logMessage: "Validating network allowed domains", validateFn: func() error { return c.validateNetworkAllowedDomains(&workflowData.Network) }},
+		{logMessage: "Validating network allowed domains", validateFn: func() error { return validateNetworkAllowedDomains(c.settings.failFast, &workflowData.Network) }},
 		{logMessage: "Validating hosted web policy", validateFn: func() error { return engines.validateHostedWebPolicy(workflowData) }},
 		{logMessage: "Validating network firewall configuration", validateFn: func() error { return validateNetworkFirewallConfig(&workflowData.Network) }},
 		{logMessage: "Validating safe-outputs allow-workflows", validateFn: func() error { return validateSafeOutputsAllowWorkflows(workflowData.SafeOutputs) }},
@@ -376,8 +376,8 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating labels", validateFn: func() error { return validateLabels(workflowData.Labels) }},
 		{logMessage: "Validating workflow_dispatch input requirements for command triggers", validateFn: func() error { return validateCommandWorkflowDispatchInputs(workflowData.Triggers) }},
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
-		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData) }},
-		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
+		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData.Tools) }},
+		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData.Tools) }},
 		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, workflowData) }},
 		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
 		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},
@@ -392,16 +392,16 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		if c.settings.effectiveStrictMode() {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", err.Error()))
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", err.Error()))
 	}
 	workflowLog.Printf("Validating BYOK provider host firewall coverage")
 	if err := c.validateBYOKProviderHostAllowlist(engines, workflowData, markdownPath); err != nil {
 		return err
 	}
 	for _, warning := range c.compileState.checkoutPathWarnings {
-		c.settings.emitCountedWarning(warning)
+		c.settings.report.Warning(warning)
 	}
-	c.settings.warnCheckoutRefWithSteps(workflowData, markdownPath, c.shouldAddCheckoutStep(workflowData))
+	warnCheckoutRefWithSteps(c.settings.report.Warning, workflowData, markdownPath, c.shouldAddCheckoutStep(workflowData))
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
 	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Checkout.Entries)
@@ -508,12 +508,12 @@ func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, workflowData *Work
 
 func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowData *WorkflowData, markdownPath string) {
 	if workflowData.SafeOutputs != nil && workflowData.Triggers.HasDispatchInputs && workflowData.ConcurrencyJobDiscriminator == "" {
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning",
 			"workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. "+
 				"Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot."))
 	}
 	if workflowData.Concurrency != "" && strings.Contains(workflowData.Concurrency, "cancel-in-progress: true") && hasBotSelfCancelRisk(workflowData) {
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning",
 			"Custom workflow-level concurrency with cancel-in-progress: true may cause self-cancellation.\n"+
 				"safe-outputs.github-app can post comments that re-trigger this workflow via issue_comment,\n"+
 				"and those passive bot-authored runs can collide with the primary run's concurrency group.\n"+
@@ -526,7 +526,7 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 	emitContextWindowSupportWarning(&c.settings.report, engines, workflowData)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {
-		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(
+		c.settings.report.Warning(console.FormatWarningMessageStderr(
 			"assign-to-agent does not support GitHub App tokens. " +
 				"The Copilot assignment API requires a fine-grained PAT. " +
 				"The token fallback chain (GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN) will be used automatically. " +
@@ -535,11 +535,11 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 
 	emitExperimentalFeatureWarnings(&c.settings.report, c.settings.batchMode, workflowData)
 	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.EffectiveTools().Memory.Repo) {
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", warning))
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", warning))
 	}
 	emitSamplesCoverageWarnings(&c.settings.report, c.settings.effectiveUseSamples(workflowData), workflowData.SafeOutputs, markdownPath)
 	if workflowData.Triggers.Commands.Slash.Enabled() && len(workflowData.Triggers.TriggerAccess.Bots) > 0 {
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
 				"it will trigger the workflow and occupy the concurrency slot, potentially "+
@@ -547,7 +547,7 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 				"explicit user commands, remove the 'bots:' field."))
 	}
 	if workflowData.Redirect != "" {
-		c.settings.emitDiagnostic(formatCompilerMessage(markdownPath, "info", "workflow redirect configured: updates move to "+workflowData.Redirect))
+		c.settings.report.Notice(formatCompilerMessage(markdownPath, "info", "workflow redirect configured: updates move to "+workflowData.Redirect))
 	}
 }
 
