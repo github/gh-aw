@@ -50,6 +50,15 @@ collection time is not a substitute.
 A recorded skipped safe-output job can establish zero deliveries. Missing optional
 artifacts do not discard execution evidence already present in the download cache.
 
+When a run has no execution artifact or retained record, for example because its
+artifacts expired, the CLI checks the selected attempt's `safe_outputs` job. The
+run has complete zero delivery, with `.delivery[].source` set to `job_log`, when
+the job was skipped, its items upload found no manifest, or its log shows a
+complete processing summary with no failures, only non-effect messages (such as
+`noop` or `report_incomplete`), and no manifest entry. Any other job state,
+including an unreadable log or a log showing applied outputs, leaves coverage
+`unavailable`. Delivered items are never reconstructed from job logs.
+
 When `create_pull_request` creates a fallback issue, the manifest preserves
 `metadata.fallback_used: true` from the handler result. The CLI validates the
 issue URL against its host, repository, and number and records delivery as
