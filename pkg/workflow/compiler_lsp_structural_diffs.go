@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"

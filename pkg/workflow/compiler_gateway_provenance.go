@@ -2,9 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"

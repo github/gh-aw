@@ -10,8 +10,9 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
-	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/goccy/go-yaml"
+
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 func configureCustomReusableWorkflow(job *Job, jobName string, usesStr string, configMap map[string]any) error {

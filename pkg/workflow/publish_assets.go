@@ -111,7 +111,7 @@ func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath strin
 
 func assetJobConfig(outputs *SafeOutputsConfig, mainJobName string, threatDetectionEnabled bool) SafeOutputJobConfig {
 	// Create outputs for the job
-	outputs := map[string]string{
+	jobOutputs := map[string]string{
 		"published_count": "${{ steps.upload_assets.outputs.published_count }}",
 		"branch_name":     "${{ steps.upload_assets.outputs.branch_name }}",
 	}
@@ -147,7 +147,7 @@ func assetJobConfig(outputs *SafeOutputsConfig, mainJobName string, threatDetect
 	}
 	// Preserve both the asset and single-output success guards in generated YAML.
 	return SafeOutputJobConfig{
-		JobName: "upload_assets", Permissions: perms, Outputs: outputs,
+		JobName: "upload_assets", Permissions: perms, Outputs: jobOutputs,
 		Condition: requireSafeOutputsAgentSuccess(jobCondition, outputs), Needs: needs,
 	}
 }

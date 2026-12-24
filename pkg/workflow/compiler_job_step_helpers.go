@@ -3,9 +3,10 @@ package workflow
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 )

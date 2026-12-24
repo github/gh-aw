@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 func (list *List) Index(job *actions.Job) error {
