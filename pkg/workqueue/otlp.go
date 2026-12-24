@@ -51,17 +51,21 @@ type otlpAttribute struct {
 	Value otlpValue `json:"value"`
 }
 
-func otlpAttr(key string, value any) otlpAttribute {
-	switch typed := value.(type) {
-	case bool:
-		return otlpAttribute{key, otlpValue{"boolValue": typed}}
-	case int64:
-		return otlpAttribute{key, otlpValue{"intValue": typed}}
-	case int:
-		return otlpAttribute{key, otlpValue{"intValue": int64(typed)}}
+func otlpAttr(key string, value telemetryValue) otlpAttribute {
+	switch value.kind {
+	case telemetryBoolKind:
+		return otlpAttribute{key, otlpValue{"boolValue": value.flag}}
+	case telemetryIntKind:
+		return otlpAttribute{key, otlpValue{"intValue": value.num}}
+	case telemetryStringKind:
+		return otlpAttribute{key, otlpValue{"stringValue": value.text}}
 	default:
-		return otlpAttribute{key, otlpValue{"stringValue": fmt.Sprint(typed)}}
+		panic("invalid workqueue telemetry value kind")
 	}
+}
+
+func otlpStringAttr(key, value string) otlpAttribute {
+	return otlpAttr(key, stringValue(value))
 }
 
 // sanitizeOTLPAttributes redacts sensitive keys and truncates long string values.
@@ -114,20 +118,20 @@ func otlpResourceAttributes(getenv func(string) string, staged bool) []otlpAttri
 		decodedKey, keyErr := url.PathUnescape(strings.TrimSpace(key))
 		decodedValue, valueErr := url.PathUnescape(strings.TrimSpace(value))
 		if ok && decodedKey != "" && keyErr == nil && valueErr == nil {
-			upsert(otlpAttr(decodedKey, decodedValue))
+			upsert(otlpStringAttr(decodedKey, decodedValue))
 		}
 	}
 	repository, runID := getenv("GITHUB_REPOSITORY"), getenv("GITHUB_RUN_ID")
 	runAttempt := cmp.Or(getenv("GITHUB_RUN_ATTEMPT"), "1")
 	serverURL := strings.TrimRight(getenv("GITHUB_SERVER_URL"), "/")
 	serverURL = cmp.Or(serverURL, "https://github.com")
-	upsert(otlpAttr("github.repository", repository))
-	upsert(otlpAttr("github.run_id", runID))
-	upsert(otlpAttr("github.run_attempt", runAttempt))
+	upsert(otlpStringAttr("github.repository", repository))
+	upsert(otlpStringAttr("github.run_id", runID))
+	upsert(otlpStringAttr("github.run_attempt", runAttempt))
 	runURL := ""
 	if owner, name, ok := strings.Cut(repository, "/"); ok && owner != "" && name != "" && runID != "" {
 		runURL = serverURL + "/" + repository + "/actions/runs/" + runID
-		upsert(otlpAttr("github.actions.run_url", runURL))
+		upsert(otlpStringAttr("github.actions.run_url", runURL))
 	}
 	workflowRef := cmp.Or(getenv("GH_AW_CURRENT_WORKFLOW_REF"), getenv("GITHUB_WORKFLOW_REF"))
 	for _, pair := range [][2]string{
@@ -137,7 +141,7 @@ func otlpResourceAttributes(getenv func(string) string, staged bool) []otlpAttri
 		{"runner.arch", getenv("RUNNER_ARCH")}, {"runner.name", getenv("RUNNER_NAME")}, {"runner.environment", getenv("RUNNER_ENVIRONMENT")},
 	} {
 		if pair[1] != "" {
-			upsert(otlpAttr(pair[0], pair[1]))
+			upsert(otlpStringAttr(pair[0], pair[1]))
 		}
 	}
 	environment := "production"
@@ -145,24 +149,24 @@ func otlpResourceAttributes(getenv func(string) string, staged bool) []otlpAttri
 		environment = "staging"
 	}
 	if !otlpGenAIV1(getenv) {
-		upsert(otlpAttr("deployment.environment", environment))
+		upsert(otlpStringAttr("deployment.environment", environment))
 	}
 	optional := func(key, value string) {
 		if value != "" {
-			addIfAbsent(otlpAttr(key, value))
+			addIfAbsent(otlpStringAttr(key, value))
 		}
 	}
 	optional("cicd.pipeline.name", getenv("GITHUB_WORKFLOW"))
 	optional("cicd.pipeline.run.id", runID)
 	optional("cicd.pipeline.run.url.full", runURL)
 	optional("cicd.pipeline.task.name", getenv("GITHUB_JOB"))
-	addIfAbsent(otlpAttr("vcs.provider.name", "github"))
+	addIfAbsent(otlpStringAttr("vcs.provider.name", "github"))
 	if repository != "" {
-		addIfAbsent(otlpAttr("vcs.repository.url.full", serverURL+"/"+repository))
+		addIfAbsent(otlpStringAttr("vcs.repository.url.full", serverURL+"/"+repository))
 	}
 	optional("vcs.ref.head.name", getenv("GITHUB_REF_NAME"))
 	optional("vcs.ref.head.revision", getenv("GITHUB_SHA"))
-	addIfAbsent(otlpAttr("deployment.environment.name", environment))
+	addIfAbsent(otlpStringAttr("deployment.environment.name", environment))
 	return attributes
 }
 
@@ -272,9 +276,9 @@ func defaultSpanExporter(getenv func(string) string, name string, attributes []t
 	if parent := getenv("GITHUB_AW_OTEL_PARENT_SPAN_ID"); otlpSpanIDPattern.MatchString(parent) && parent != strings.Repeat("0", 16) {
 		span["parentSpanId"] = parent
 	}
-	resource := []otlpAttribute{otlpAttr("service.name", serviceName)}
+	resource := []otlpAttribute{otlpStringAttr("service.name", serviceName)}
 	if scopeVersion != "unknown" {
-		resource = append(resource, otlpAttr("service.version", scopeVersion))
+		resource = append(resource, otlpStringAttr("service.version", scopeVersion))
 	}
 	resource = append(resource, otlpResourceAttributes(getenv, awInfo.Staged || getenv("GH_AW_INFO_STAGED") == "true")...)
 	scope := map[string]any{"scope": map[string]any{"name": "gh-aw", "version": scopeVersion}, "spans": []any{span}}

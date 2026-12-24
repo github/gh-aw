@@ -29,10 +29,37 @@ var (
 	telemetryQueueErrors    = runtimeEnums["TelemetryQueueError"]
 )
 
-// telemetryAttribute is one span attribute; Value is a string, int64 or bool.
+type telemetryValueKind uint8
+
+const (
+	telemetryStringKind telemetryValueKind = iota
+	telemetryIntKind
+	telemetryBoolKind
+)
+
+type telemetryValue struct {
+	kind telemetryValueKind
+	text string
+	num  int64
+	flag bool
+}
+
+func stringValue(value string) telemetryValue {
+	return telemetryValue{kind: telemetryStringKind, text: value}
+}
+
+func intValue(value int64) telemetryValue {
+	return telemetryValue{kind: telemetryIntKind, num: value}
+}
+
+func boolValue(value bool) telemetryValue {
+	return telemetryValue{kind: telemetryBoolKind, flag: value}
+}
+
+// telemetryAttribute is one span attribute.
 type telemetryAttribute struct {
 	Key   string
-	Value any
+	Value telemetryValue
 }
 
 // spanExporter exports one queue span: OTLP (otlp.go), or nothing in WASM
@@ -53,13 +80,13 @@ type telemetryResult struct {
 // queueOperation accumulates the attributes of one outermost operation.
 type queueOperation struct {
 	names      []string
-	attributes map[string]any
+	attributes map[string]telemetryValue
 	snapshot   *protocol.Projection
 }
 
 type queueOperationKey struct{}
 
-func (operation *queueOperation) set(key string, value any) {
+func (operation *queueOperation) set(key string, value telemetryValue) {
 	name := telemetryPrefix + key
 	if _, ok := operation.attributes[name]; !ok {
 		operation.names = append(operation.names, name)
@@ -68,8 +95,11 @@ func (operation *queueOperation) set(key string, value any) {
 }
 
 func (operation *queueOperation) increment(key string) {
-	current, _ := operation.attributes[telemetryPrefix+key].(int64)
-	operation.set(key, current+1)
+	current, ok := operation.attributes[telemetryPrefix+key]
+	if ok && current.kind != telemetryIntKind {
+		panic("workqueue telemetry counter is not an integer")
+	}
+	operation.set(key, intValue(current.num+1))
 }
 
 func activeQueueOperation(ctx context.Context) *queueOperation {
@@ -112,10 +142,10 @@ func (operation *queueOperation) capture(result telemetryResult) {
 		operation.increment("publication.recovered")
 	}
 	if result.Commit != nil && containsString(telemetryRequests, result.Commit.Request.Kind) {
-		operation.set("request.kind", result.Commit.Request.Kind)
+		operation.set("request.kind", stringValue(result.Commit.Request.Kind))
 	}
 	if containsString(telemetryReasons, result.Reason) {
-		operation.set("reason", result.Reason)
+		operation.set("reason", stringValue(result.Reason))
 	}
 }
 
@@ -137,9 +167,9 @@ func snapshotAttributes(state *protocol.Projection) []telemetryAttribute {
 	for _, dispatch := range state.Dispatches {
 		counts["dispatches."+dispatch.State]++
 	}
-	attributes := []telemetryAttribute{{"work.total", int64(len(state.Works))}}
+	attributes := []telemetryAttribute{{"work.total", intValue(int64(len(state.Works)))}}
 	for _, key := range []string{"work.available", "work.claimed", "work.completed", "work.cancelled", "claims.open", "dispatches.reserved", "dispatches.started", "dispatches.bound"} {
-		attributes = append(attributes, telemetryAttribute{key, counts[key]})
+		attributes = append(attributes, telemetryAttribute{key, intValue(counts[key])})
 	}
 	return attributes
 }
@@ -171,29 +201,29 @@ func observeQueueOperation(ctx context.Context, getenv func(string) string, repo
 		return err
 	}
 	start := time.Now()
-	current := &queueOperation{attributes: map[string]any{}}
-	current.set("operation", operation)
+	current := &queueOperation{attributes: map[string]telemetryValue{}}
+	current.set("operation", stringValue(operation))
 	for _, key := range []string{"publication.attempts", "publication.conflict", "publication.ambiguous", "publication.commits", "publication.recovered"} {
-		current.set(key, int64(0))
+		current.set(key, intValue(0))
 	}
 	result, err := execute(context.WithValue(ctx, queueOperationKey{}, current))
 	isError := false
 	if err != nil {
 		isError = true
-		current.set("error.type", telemetryErrorType(err))
+		current.set("error.type", stringValue(telemetryErrorType(err)))
 	} else {
 		current.capture(result)
 		if containsString(telemetryOutcomes, result.Outcome) {
-			current.set("outcome", result.Outcome)
+			current.set("outcome", stringValue(result.Outcome))
 			isError = result.Outcome == "blocked"
 		}
 	}
 	owner, repo, _ := strings.Cut(repository, "/")
 	if identity, err := json.Marshal([]string{strings.ToLower(owner), strings.ToLower(repo), branch}); err == nil {
 		sum := sha256.Sum256(identity)
-		current.set("queue.id", hex.EncodeToString(sum[:]))
+		current.set("queue.id", stringValue(hex.EncodeToString(sum[:])))
 	}
-	current.set("snapshot.present", current.snapshot != nil)
+	current.set("snapshot.present", boolValue(current.snapshot != nil))
 	if current.snapshot != nil {
 		for _, attribute := range snapshotAttributes(current.snapshot) {
 			current.set(attribute.Key, attribute.Value)
