@@ -265,9 +265,9 @@ func TestApplySafeOutputEnvToMap(t *testing.T) {
 			},
 			expected: map[string]string{
 				"GH_AW_SAFE_OUTPUTS":        "${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}",
-				"GH_AW_ASSETS_BRANCH":       "\"gh-aw-assets\"",
+				"GH_AW_ASSETS_BRANCH":       "gh-aw-assets",
 				"GH_AW_ASSETS_MAX_SIZE_KB":  "10240",
-				"GH_AW_ASSETS_ALLOWED_EXTS": "\".png,.jpg,.jpeg\"",
+				"GH_AW_ASSETS_ALLOWED_EXTS": ".png,.jpg,.jpeg",
 			},
 		},
 		{

@@ -3,17 +3,18 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestCheckoutPathSurvivesJobAssembly(t *testing.T) {
@@ -999,7 +1000,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		got := renderFetchStep(&resolvedCheckout{
 			FetchRefs: []string{"main", "${{ github.head_ref }}"},
 		}, 0)
-		assert.Contains(t, got, `GH_AW_FETCH_REFSPEC_1: "+refs/heads/${{ github.head_ref }}:refs/remotes/origin/${{ github.head_ref }}"`)
+		assert.Contains(t, got, `GH_AW_FETCH_REFSPEC_1: +refs/heads/${{ github.head_ref }}:refs/remotes/origin/${{ github.head_ref }}`)
 		assert.Contains(t, got, `"$GH_AW_FETCH_REFSPEC_1"`)
 		_, run, ok := strings.Cut(got, "        run: |\n")
 		require.True(t, ok)
