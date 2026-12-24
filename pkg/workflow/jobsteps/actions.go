@@ -109,6 +109,14 @@ func (job *List) Lower(name string, trailing []actions.Step, resolved *actions.W
 		if s.legacy != nil || s.render != nil {
 			continue
 		}
+		if _, authored := s.typed.(actions.RawStep); authored {
+			s.fields, job.err = actions.LowerStep(s.typed, actions.JobID(name), resolved)
+			if job.err != nil {
+				return job.err
+			}
+			s.render = render
+			continue
+		}
 		if err := s.lower(name, resolved, render); err != nil {
 			return err
 		}

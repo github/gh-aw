@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -330,7 +331,6 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 }
 
 func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("injects detection guard condition when no if: present", func(t *testing.T) {
 		steps := []any{
@@ -339,7 +339,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 				"run":  "echo hello",
 			},
 		}
-		result := compiler.standaloneSteps().buildCustomThreatDetectionSteps(steps)
+		result := detectionTestSteps(buildCustomThreatDetectionSteps(steps)...)
 		stepsStr := strings.Join(result, "")
 		if !strings.Contains(stepsStr, "if: "+detectionPreparedCondition+"\n") {
 			t.Errorf("Expected detection guard and preparation condition to be injected, got:\n%s", stepsStr)
@@ -355,7 +355,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 				"run":  "echo hello",
 			},
 		}
-		result := compiler.standaloneSteps().buildCustomThreatDetectionSteps(steps)
+		result := detectionTestSteps(buildCustomThreatDetectionSteps(steps)...)
 		stepsStr := strings.Join(result, "")
 		if strings.Contains(stepsStr, detectionStepCondition) {
 			t.Error("Expected detection guard condition NOT to be injected when user provides if:")
@@ -404,40 +404,19 @@ func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 }
 
 func TestBuildWorkflowContextEnvVarsExcludesMarkdown(t *testing.T) {
-	compiler := NewCompiler()
-
-	data := &WorkflowData{
-		DisplayName: "Test Workflow",
-		Description: "Test Description",
-		Prompt:      PromptConfig{MarkdownContent: "This should not be included"},
-	}
-
-	envVars := compiler.standaloneSteps().buildWorkflowContextEnvVars(data)
-
-	// Join all env vars into a single string for easier verification
-	envVarsString := strings.Join(envVars, "")
-
-	// Verify WORKFLOW_NAME and WORKFLOW_DESCRIPTION are present
-	if !strings.Contains(envVarsString, "WORKFLOW_NAME:") {
-		t.Error("Expected env vars to include WORKFLOW_NAME")
-	}
-	if !strings.Contains(envVarsString, "WORKFLOW_DESCRIPTION:") {
-		t.Error("Expected env vars to include WORKFLOW_DESCRIPTION")
-	}
-
-	// Verify WORKFLOW_MARKDOWN is NOT present
-	if strings.Contains(envVarsString, "WORKFLOW_MARKDOWN") {
-		t.Error("Environment variables should not include WORKFLOW_MARKDOWN")
-	}
+	var step actions.RunStep
+	setDetectionContext(&step, "Test Workflow", "Test Description", &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}})
+	require.Equal(t, actions.Literal("Test Workflow"), step.Env["WORKFLOW_NAME"])
+	require.Equal(t, actions.Literal("Test Description"), step.Env["WORKFLOW_DESCRIPTION"])
+	require.NotContains(t, step.Env, "WORKFLOW_MARKDOWN")
 }
 
 // TestDetectionGuardStepCondition verifies that the detection guard step
 // has the correct conditional logic to skip when there are no safe outputs and no patches
 func TestDetectionGuardStepCondition(t *testing.T) {
-	compiler := NewCompiler()
 
 	// Build the detection guard step
-	steps := compiler.standaloneSteps().buildDetectionGuardStep(false)
+	steps := detectionTestSteps(buildDetectionGuardStep(false))
 
 	if len(steps) == 0 {
 		t.Fatal("Expected non-empty guard steps")
@@ -484,10 +463,10 @@ func TestPrepareDetectionFilesShellRegression(t *testing.T) {
 }
 
 func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
-	joined := strings.Join(buildPrepareDetectionFilesStep(activationResult{
+	joined := strings.Join(detectionTestSteps(buildPrepareDetectionFilesStep(activationResult{
 		hasActivation: true,
 		bindings:      []*ExpressionMapping{{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"}},
-	}), "")
+	})), "")
 	require.Contains(t, joined, "          GH_AW_DEFERRED_0A: ${{ needs.release.outputs.release_id }}\n")
 	require.Contains(t, joined, `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_0A`)
 	require.NotContains(t, joined, "continue-on-error")

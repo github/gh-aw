@@ -7,7 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	yamlparser "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -112,7 +112,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		require.True(t, found)
 		steps = nil
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(c.executeDetectorEngine(new(jobsteps.Slot), engines, data, id), "")), &steps))
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(detectionTestSteps(c.executeDetectorEngine(engines, data, id)...), "")), &steps))
 		found = false
 		for _, step := range steps {
 			if step.ID == "detection_agentic_execution" {

@@ -59,6 +59,10 @@ func (job *List) Reserve(slots ...Slot) {
 		}
 		var steps List
 		for _, input := range slot.Steps {
+			if authored, ok := input.(actions.RawStep); ok {
+				steps.Append(List{steps: []step{{typed: authored, fields: authored.Fields}}})
+				continue
+			}
 			steps.Append(Generated(input, nil))
 		}
 		if steps.err != nil {

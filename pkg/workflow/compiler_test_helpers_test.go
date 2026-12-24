@@ -211,9 +211,7 @@ func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *W
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	var request jobsteps.Slot
-	lines := c.executeDetectorEngine(&request, c.engines, data, c.engines.getThreatDetectionEngineID(data))
-	return append(standaloneCheckoutMints(request.Steps), lines...)
+	return testRenderedList(generatedSteps(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))))
 }
 
 func (c *compilation) builderInputs() jobInputs {
@@ -560,4 +558,10 @@ func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		panic(err)
 	}
 	return result
+}
+
+func detectionTestSteps(steps ...actions.Step) []string {
+	var list jobsteps.List
+	list.Reserve(generatedAt(0, steps...))
+	return testRenderedList(list)
 }

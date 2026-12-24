@@ -92,14 +92,14 @@ Attach a report to a pull request.
 
 func TestCreatePullRequestArtifactHostDetection(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{}}}
-	assert.Contains(t, buildPublishDetectionCandidateStep(data), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
+	assert.Contains(t, strings.Join(detectionTestSteps(buildPublishDetectionCandidateStep(data.SafeOutputs)), ""), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
 
 	maxArtifacts := 1
 	data = &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{MaxArtifacts: &maxArtifacts}}}
-	assert.Contains(t, buildPublishDetectionCandidateStep(data), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
+	assert.Contains(t, strings.Join(detectionTestSteps(buildPublishDetectionCandidateStep(data.SafeOutputs)), ""), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
 
 	data.SafeOutputs.CreatePullRequests.MaxArtifacts = new(int)
-	assert.NotContains(t, buildPublishDetectionCandidateStep(data), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
+	assert.NotContains(t, strings.Join(detectionTestSteps(buildPublishDetectionCandidateStep(data.SafeOutputs)), ""), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
 }
 
 func TestCreatePullRequestArtifactWildcard(t *testing.T) {

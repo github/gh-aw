@@ -115,7 +115,7 @@ func TestCustomDetectionCredentialGateConditionFormats(t *testing.T) {
 	for _, original := range []any{"always()", "always()\n&& true\n", "${{ always() }}", "${{\n always()\n}}", true, false} {
 		t.Run(fmt.Sprint(original), func(t *testing.T) {
 			input := map[string]any{"if": original, "run": "echo custom"} // No name: if serializes first.
-			steps := detectionReviewSteps(t, strings.Join(NewCompiler().standaloneSteps().buildCustomThreatDetectionSteps([]any{input}), ""))
+			steps := detectionReviewSteps(t, strings.Join(detectionTestSteps(buildCustomThreatDetectionSteps([]any{input})...), ""))
 			require.Len(t, steps, 1)
 			require.Equal(t, original, input["if"], "generation must not mutate the source map")
 			condition := steps[0]["if"].(string)

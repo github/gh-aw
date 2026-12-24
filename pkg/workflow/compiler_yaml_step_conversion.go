@@ -66,6 +66,9 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 }
 
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
+	if _, authored := step.(actions.RawStep); authored {
+		return ConvertStepToYAML(fields)
+	}
 	if action, ok := step.(actions.ActionStep); ok {
 		const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
 		for _, prefix := range unverifiedCreatorActionPrefixes {

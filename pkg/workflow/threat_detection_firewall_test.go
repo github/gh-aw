@@ -75,7 +75,6 @@ func TestCleanFirewallDirsStepOrdering(t *testing.T) {
 }
 
 func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("returns nil when firewall disabled", func(t *testing.T) {
 		data := &WorkflowData{
@@ -83,7 +82,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
-		if steps := compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
+		if steps := buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
 			t.Fatalf("expected nil steps when firewall is disabled, got %v", steps)
 		}
 	})
@@ -98,7 +97,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
+		steps := strings.Join(detectionTestSteps(buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data))), "")
 		if !strings.Contains(steps, "Copy detection firewall logs") {
 			t.Fatalf("expected copy step to be present, got:\n%s", steps)
 		}
@@ -130,7 +129,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
+		steps := strings.Join(detectionTestSteps(buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data))), "")
 		if !strings.Contains(steps, `${RUNNER_TEMP}/gh-aw/sandbox/firewall/logs`) {
 			t.Fatalf("expected arc-dind logs source path under ${RUNNER_TEMP}/gh-aw, got:\n%s", steps)
 		}
