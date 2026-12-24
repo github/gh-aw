@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
@@ -581,8 +582,8 @@ func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *Engi
 	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
 	action := actions.GitHubScript(step.Uses, step.With["script"].(string))
 	action.Name, action.ID = step.Name, actions.StepID(step.ID)
-	for key, value := range step.Env {
-		action.SetEnv(key, actions.Literal(value))
+	for _, key := range sliceutil.SortedKeys(step.Env) {
+		action.SetEnv(key, actions.Literal(step.Env[key]))
 	}
 	yaml.WriteString(renderedSharedStep(action))
 	content := map[string]string{}

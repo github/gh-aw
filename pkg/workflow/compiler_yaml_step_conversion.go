@@ -82,12 +82,16 @@ func renderGeneratedStep(step actions.Step, fields map[string]any) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if action, ok := step.(actions.ActionStep); ok && action.Name == "Create prompt with built-in context" {
+	env, _ := fields["env"].(map[string]any)
+	if _, prompt := env["GH_AW_PROMPT_CONFIG"]; prompt {
 		intended := map[string]string{}
-		env, _ := fields["env"].(map[string]any)
 		for key, value := range env {
 			if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
-				intended[key] = value.(string)
+				content, ok := value.(string)
+				if !ok {
+					return "", fmt.Errorf("prompt content %s must be a string", key)
+				}
+				intended[key] = content
 			}
 		}
 		if err := validatePromptContentRoundTrip([]byte(text), 1, intended); err != nil {
