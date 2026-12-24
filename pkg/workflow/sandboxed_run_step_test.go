@@ -52,6 +52,31 @@ func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, s
 	return config, command
 }
 
+func TestSandboxedRunStepBuildSettings(t *testing.T) {
+	source := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
+	steps, err := new(sandboxedStepExpansion).prepareSandboxedSteps([]any{
+		map[string]any{"run": "echo hi", "network": map[string]any{}},
+	}, "steps", source, nil)
+	require.NoError(t, err)
+	section := stepList{steps[0].(map[string]any)}
+	source.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
+	source.Network.Firewall = &FirewallConfig{Enabled: true, Version: "v0.29.25"}
+	settings := actionPinServices{validateAWF: true}.settings(source)
+	bound, err := bindSandboxedSteps(section, settings, nil)
+	require.NoError(t, err)
+	config, _ := decodeSandboxedRunStep(t, bound[0])
+	require.Contains(t, config.Schema, "/v0.29.25/")
+	require.Empty(t, config.Container.Images)
+	require.NotEmpty(t, config.Container.ImageTag)
+
+	// Simulate invalid compiler output, not an invalid author setting.
+	section[0]["sandbox"].(pendingSandbox).config.LogLevel = "invalid"
+	_, err = bindSandboxedSteps(section, settings, nil)
+	require.ErrorContains(t, err, "invalid generated AWF config")
+	_, err = bindSandboxedSteps(section, workflowEngineSettings(source), nil)
+	require.NoError(t, err)
+}
+
 func TestSandboxedRunStepShell(t *testing.T) {
 	shell := sandboxedRunStepShell()
 	withoutPlaceholder := strings.ReplaceAll(shell, "{0}", "")

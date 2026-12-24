@@ -81,7 +81,8 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 		return err
 	}
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
-		_, _, _, err := imported.durableInputs(workflowEngineSettings(data))
+		pins := c.enginePins()
+		_, _, err := imported.durableInputs(pins.settings(data), pins)
 		return err
 	}
 	if _, builtin := engine.(actionPinDurableEngine); builtin {

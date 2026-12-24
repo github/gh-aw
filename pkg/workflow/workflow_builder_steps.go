@@ -6,9 +6,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/goccy/go-yaml"
 )
 
 // CollectImportedMarkdownSteps returns the raw steps for source-level codemods.
