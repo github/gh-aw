@@ -159,7 +159,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	assert.Contains(t, setup, `"private:github"`)
 	assert.Contains(t, setup, `"sink-visibility": "${GH_AW_SINK_VISIBILITY}"`)
 	assert.Contains(t, setup, `"required": false`)
-	assert.Contains(t, setup, `GH_AW_TIMEOUT_MINUTES: 20`)
+	assert.Contains(t, setup, `GH_AW_TIMEOUT_MINUTES: "20"`)
 	assert.NotContains(t, setup, `$GITHUB_MCP_GUARD_MIN_INTEGRITY`)
 	assert.NotContains(t, setup, `$GITHUB_MCP_GUARD_REPOS`)
 }

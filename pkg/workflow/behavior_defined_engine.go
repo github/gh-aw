@@ -299,6 +299,10 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 }
 
 func verificationStep(name, command, site string) installStep {
+	// The previous expression path used a clipped literal block, even for one line.
+	if strings.Contains(command, "${{") && !strings.HasSuffix(command, "\n") {
+		command += "\n"
+	}
 	step := actions.RunStep{StepOptions: actions.StepOptions{Name: name}, Run: command}
 	if site != "" {
 		step.SetEnv("GH_AW_PYTHON_PACKAGES", actions.Literal(site))

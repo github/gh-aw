@@ -38,7 +38,8 @@ func executionHeader(data *EngineRun, name, toolComment string) actions.RunStep 
 	if toolComment != "" {
 		step.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
 	}
-	if config := data.EngineConfig(); config != nil && (config.Command != "" || len(config.Args) != 0) {
+	config, agent := data.EngineConfig(), getAgentConfig(data)
+	if (config != nil && (config.Command != "" || len(config.Args) != 0)) || (agent != nil && agent.Command != "") {
 		step = actions.WithAuthorText(step)
 	}
 	return step

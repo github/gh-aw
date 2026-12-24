@@ -79,6 +79,17 @@ func TestMainLaunchAuthoredArguments(t *testing.T) {
 	}
 }
 
+func TestMainLaunchSandboxCommand(t *testing.T) {
+	const command = "${{ vars.AWF_COMMAND }}"
+	run := NewMainEngineRun(&WorkflowData{
+		Engine:  &EngineConfig{ID: "claude"},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: command}},
+	})
+	launch := NewClaudeEngine().prepareExecution(run, "agent.log", actionPinServices{})
+	require.Contains(t, stepsToString(launch.steps(nil)), command)
+	require.Contains(t, stepsToString(launch.prepared(&mainLaunch{}).actions()), command)
+}
+
 func TestMainLaunchAuthorCommandOnly(t *testing.T) {
 	const command = `check "${{ github.ref }}"`
 	_, err := actions.LowerStep(actions.RunStep{Run: command}, "", &actions.Workflow{})
@@ -87,7 +98,8 @@ func TestMainLaunchAuthorCommandOnly(t *testing.T) {
 		step := verificationStep("Check", command, site)
 		fields, err := actions.LowerStep(step.typed, "", &actions.Workflow{})
 		require.NoError(t, err)
-		require.Equal(t, command, fields["run"])
+		require.Equal(t, command+"\n", fields["run"])
+		require.Contains(t, renderedSharedStep(step.typed), "run: |\n          "+command+"\n")
 	}
 }
 
