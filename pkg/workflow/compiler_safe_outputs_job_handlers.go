@@ -156,7 +156,7 @@ func (c *compilation) appendCustomActionSteps(data *WorkflowData, markdownPath s
 		return nil
 	}
 	if len(data.SafeOutputs.Actions) > 0 {
-		if err := c.resolveAllActions(data, markdownPath); err != nil {
+		if err := c.resolveSafeOutputActionSchemas(data, markdownPath); err != nil {
 			return err
 		}
 		actionStepYAML, err := c.buildActionSteps(data)

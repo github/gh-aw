@@ -474,7 +474,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 				result := new(agentResult)
 				_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
 				require.NoError(t, err)
-				steps := assembledAgentSteps(t, yaml.String(), result)
+				steps := renderAgentSteps(t, result, yaml.String())
 				const restoreStepName = "Restore agent config folders from base branch"
 				restore := strings.Index(steps, restoreStepName)
 				assert.Equal(t, tt.want, restore >= 0)
@@ -509,7 +509,7 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 	result := new(agentResult)
 	_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), &yaml, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
-	steps := assembledAgentSteps(t, yaml.String(), result)
+	steps := renderAgentSteps(t, result, yaml.String())
 	restoreStep := extractWorkflowStepByName(t, steps, "Restore agent config folders from base branch")
 	assert.Contains(t, restoreStep, `GH_AW_AGENT_FOLDERS: ".agents .claude .github"`)
 	assert.Contains(t, restoreStep, `GH_AW_AGENT_FILES: "AGENTS.md CLAUDE.md"`)
