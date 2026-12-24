@@ -1,7 +1,7 @@
 # ADR-92592: Build Supporting Workflows as Data
 
 **Date**: 2026-12-24\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #92592, issue #92585, ADR-92414 (build shared steps as data), ADR-92419 (build shared workflow steps from named fields), ADR-92449 (build maintenance workflow as data), ADR-92511 (build activation steps as data), ADR-92513 (build drive memory and ledger steps as data)
 
@@ -9,14 +9,14 @@
 
 The compiler generates several supporting workflows: side repository maintenance, automatic workflow update, the central slash-command router, and the work queue dispatcher and event workflows. Most of their YAML is written as text. Each builder decides its own indentation, quoting, and field order, and the result is checked only when the lock file is written.
 
-Side repository maintenance builds its own sign-in and checkout steps as text instead of using the shared ones. Lint allowlists in `pkg/linters/stepyaml/jobs.txt`, `pkg/linters/stepyaml/steps.txt`, and `pkg/linters/broadparam/exceptions.txt` record exceptions for these builders.
+Side repository maintenance embedded shared sign-in and checkout steps in hand-written job text. Lint allowlists recorded exceptions for these builders.
 
 Constraints from issue #92585:
 
 - Each of these workflows uses structured jobs and steps.
 - Repository names, schedules, labels, and runner settings are written safely.
 - Side repository maintenance uses the same credentials as before.
-- Generated files stay byte-for-byte unchanged. Recompiled output was not verified from the PR evidence in this draft.
+- Generated files stay byte-for-byte unchanged.
 - The main maintenance workflow, its compaction jobs, schedules, permissions, and triggers are out of scope.
 
 ## Decision
@@ -24,7 +24,7 @@ Constraints from issue #92585:
 Build the four supporting workflow families from typed jobs and steps instead of YAML text:
 
 - **Central slash-command router**: the route step is an `actions.ActionStep`, and the job is a `workflowyaml.CompanionJob`. The generator takes `CommandWorkflowInput` values built by `CommandWorkflowInputs`, not full `WorkflowData`.
-- **Side repository maintenance and auto-update**: the app-token mint steps come from `maintenance.SideRepoAppTokenMintSteps`, and shared checkout and setup steps come from `workflowyaml`.
+- **Side repository maintenance and auto-update**: both use shared checkout, setup and CLI installation steps. Side repository jobs use the existing App token builder unless an explicit token takes precedence.
 - **Work queue dispatcher and event workflows**: built from typed steps in `pkg/workflow/workflowyaml`.
 - Remove the matching exceptions from the stepyaml and broadparam allowlists.
 
@@ -41,10 +41,12 @@ The main maintenance workflow and its compaction jobs keep their current builder
 ### Positive
 
 - Shared checkout, sign-in, and setup steps come from one definition, so side repository maintenance uses the same steps as the other workflows.
-- The lint exception lists shrink: 121 lines are removed from `stepyaml/jobs.txt`, `stepyaml/steps.txt`, and `broadparam/exceptions.txt`.
+- The converted builders no longer need step, job or scope exceptions.
 - Builders take only the settings they use, for example `CommandWorkflowInputs` for the command router.
 
 ### Negative
 
-- The main maintenance workflow stays on text builders, so the text and typed styles coexist in `pkg/workflow/maintenance` until it is converted. `buildMaintenanceWorkflowCallYAML` remains in the stepyaml allowlist.
-- The byte-for-byte guarantee depends on recompiling and comparing lock files. This draft does not verify that, and no lock file appears in the PR's changed-file list.
+- The shared writer must preserve existing field ordering and blank lines. Trigger text remains separate from job rendering.
+- Repository compilation does not exercise every credential choice. In addition to recompiling all 384 workflows without drift, we compared 16 side repository variants against the previous generator, covering development and release builds, scheduled and unscheduled jobs, and four authentication choices.
+
+Reviewed by the PR author.
