@@ -159,7 +159,7 @@ func driveMemorySteps(drives []DriveMemoryEntry, setup driveSetup) []actions.Ste
 		steps = append(steps, checkout)
 		if setup.detection && writable {
 			baseline := driveMemoryBaselinePathFor(drive.ID)
-			capture := actions.GitHubScript(setup.pin("actions/github-script"), driveDigestPrelude+`fs.writeFileSync(process.env.BASELINE_PATH, memoryTreeDigest(process.env.MEMORY_DIR) + '\n', 'utf8');`)
+			capture := runnerTempScriptStep(setup.pin("actions/github-script"), driveDigestPrelude+`fs.writeFileSync(process.env.BASELINE_PATH, memoryTreeDigest(process.env.MEMORY_DIR) + '\n', 'utf8');`)
 			capture.Name = "Capture drive-memory baseline (" + drive.ID + ")"
 			capture.SetEnv("MEMORY_DIR", actions.Literal("${{ github.workspace }}/"+mount))
 			capture.SetEnv("BASELINE_PATH", actions.Literal(baseline))
@@ -212,7 +212,7 @@ func driveValidation(drive DriveMemoryEntry, dir, ref string, writeMarker bool) 
 	if writeMarker {
 		call = "validateMemoryStep(core, { kind: 'drive', writeMarker: true });"
 	}
-	step := actions.GitHubScript(ref, workflowyaml.GitHubScriptSetupBody(false)+
+	step := runnerTempScriptStep(ref, workflowyaml.GitHubScriptSetupBody(false)+
 		"const { validateMemoryStep } = require('${{ runner.temp }}/gh-aw/actions/validate_memory_step.cjs');\n"+call)
 	step.Name = "Validate drive-memory before commit (" + drive.ID + ")"
 	if writeMarker {
@@ -273,7 +273,7 @@ func drivePersistenceSteps(drives []DriveMemoryEntry, policy drivePersistence) (
 		id := SanitizeWorkflowIDForCacheKey(drive.ID)
 		guardID := "validate_recovery_drive_" + id
 		root := "${{ github.workspace }}/" + mount
-		guard := actions.GitHubScript(policy.pin("actions/github-script"), `const { main } = require('${{ runner.temp }}/gh-aw/actions/validate_recovery_envelopes.cjs');
+		guard := runnerTempScriptStep(policy.pin("actions/github-script"), `const { main } = require('${{ runner.temp }}/gh-aw/actions/validate_recovery_envelopes.cjs');
 main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });`)
 		guard.Name = "Validate recovery envelopes for drive memory (" + id + ")"
 		guard.ID = actions.StepID(guardID)
@@ -369,7 +369,7 @@ func buildDriveMemoryUpdateSteps(refs actionrefs.References, prefix string, driv
 	baseline.Name = "Download drive-memory baseline (" + drive.ID + ")"
 	baseline.SetWith("name", actions.Literal(prefix+"drive-memory-baseline-"+drive.ID))
 	baseline.SetWith("path", actions.Literal(baselineDir))
-	check := actions.GitHubScript(refs.StrictPin("actions/github-script"), driveDigestPrelude+`const expected = fs.readFileSync(process.env.BASELINE_PATH, 'utf8').trim();
+	check := runnerTempScriptStep(refs.StrictPin("actions/github-script"), driveDigestPrelude+`const expected = fs.readFileSync(process.env.BASELINE_PATH, 'utf8').trim();
 const actual = memoryTreeDigest(process.env.MEMORY_DIR);
 if (actual !== expected) core.setFailed('Drive memory changed during threat detection; refusing to overwrite a newer version');`)
 	check.Name = "Check drive-memory for concurrent updates (" + drive.ID + ")"

@@ -34,7 +34,7 @@ func ledgerAuditMergeSteps(repo *RepoMemoryConfig, pin func(string) string) []ac
 	if !repoMemoryLedgerEnabled(repo) {
 		return nil
 	}
-	step := actions.GitHubScript(pin("actions/github-script"), workflowyaml.GitHubScriptSetupBody(false)+
+	step := runnerTempScriptStep(pin("actions/github-script"), workflowyaml.GitHubScriptSetupBody(false)+
 		"const { main } = require('${{ runner.temp }}/gh-aw/actions/merge_ledger_transactions.cjs');\nawait main();")
 	step.Name = "Merge ledger audit entries"
 	step.If = actions.Context("always()")
