@@ -214,6 +214,9 @@ This workflow uses a PostgreSQL service.`,
 on:
   issues:
     types: [opened]
+sandbox:
+  agent:
+    runtime: docker-sudo-iptables
 services:
   postgres:
     image: postgres:13
@@ -328,6 +331,9 @@ func TestContainerAndServicesIndentation(t *testing.T) {
 on:
   issues:
     types: [opened]
+sandbox:
+  agent:
+    runtime: docker-sudo-iptables
 container:
   image: node:18
   env:
