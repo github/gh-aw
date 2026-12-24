@@ -82,12 +82,4 @@ func buildTemplatableBoolEnvVar(envVarName string, value *string) []string {
 	return buildTemplatableEnvVar(envVarName, value)
 }
 
-// buildTemplatableIntEnvVar returns a YAML environment variable entry for a
-// templatable integer field. If value is a GitHub Actions expression it is
-// embedded unquoted so that GitHub Actions can evaluate it at runtime;
-// otherwise the literal string is quoted. Returns nil if value is nil.
-func buildTemplatableIntEnvVar(envVarName string, value *string) []string {
-	return buildTemplatableEnvVar(envVarName, value)
-}
-
 type TemplatableBoolOrInt = model.TemplatableBoolOrInt
