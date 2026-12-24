@@ -303,7 +303,7 @@ func TestRoutingAllowedModelsRejectsUnknownName(t *testing.T) {
 	require.ErrorContains(t, err, `"smal"`)
 
 	// Exact ids are not checked against a live catalogue.
-	data := routedPolicyWorkflowData("copilot", "", nil, nil, []string{"gpt-9.9-future"})
+	data = routedPolicyWorkflowData("copilot", "", nil, nil, []string{"gpt-9.9-future"})
 	require.NoError(t, validateModelRoutingWithCache(workflowEngineSettings(data), "copilot", nil))
 }
 

@@ -418,7 +418,9 @@ func argsMayChooseModel(args []string) bool {
 func modelRoutingValidationFailure(c *resolver, data *WorkflowData, formatErr func(error) string) string {
 	engineID := data.Engine.ID
 	validators := []func() error{
-		func() error { return validateModelRoutingWithCache(workflowEngineSettings(data), engineID, c.actionCache) },
+		func() error {
+			return validateModelRoutingWithCache(workflowEngineSettings(data), engineID, c.actionCache)
+		},
 		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },
 		func() error { return c.validatePiEngineConfig(data) },
 		func() error { return c.validateEngineFallbackModels(data) },
