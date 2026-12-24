@@ -64,7 +64,7 @@ func (m *LSPManager) GenerateInstallSteps(data *WorkflowData) []GitHubActionStep
 		opts.pins = data.EffectiveTools().LSP.Pins
 		opts.windows = isWindowsWSLRunner(data.RunsOn)
 		opts.runInstallScripts = data.Runtimes.RunInstallScripts
-		opts.disableCooldown = !resolveRuntimeCooldown(data, "node")
+		opts.disableCooldown = !resolveRuntimeCooldown(data.Runtimes, "node")
 	}
 	var steps []GitHubActionStep
 	for _, step := range m.generateInstallSteps(opts) {

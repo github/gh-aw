@@ -46,8 +46,7 @@ var trustedNVXSignerWorkflows = map[string]struct{}{
 	"github/gh-aw-firewall/.github/workflows/smoke-nvx-build-test.lock.yml": {},
 }
 
-func validateNVXRuntimeConfig(input engineInput, agentConfig *AgentSandboxConfig) error {
-	workflowData := engineSettings(input)
+func validateNVXRuntimeConfig(workflowData *EngineRun, agentConfig *AgentSandboxConfig) error {
 	if agentConfig == nil {
 		return nil
 	}
@@ -133,7 +132,7 @@ func validateNVXResourceOptions(nvx *AgentNVXConfig) error {
 }
 
 func getNVXGuestLibc(workflowData *EngineRun) string {
-	if !isNVXRuntime(workflowData) {
+	if !isNVXRuntime(getAgentConfig(workflowData)) {
 		return ""
 	}
 	return "musl"
@@ -147,7 +146,7 @@ func validateNVXCompatibility(workflowData *EngineRun, agentConfig *AgentSandbox
 		strings.EqualFold(getAWFImageTag(getFirewallConfig(workflowData)), "latest") {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), fmt.Sprintf("NVX requires a versioned AWF release %s or newer", constants.AWFNVXMinVersion), "Set firewall.version or sandbox.agent.version to a concrete AWF release that supports NVX.")
 	}
-	if ResolveEngineID(workflowData) == "claude" {
+	if runEngineID(workflowData) == "claude" {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX does not support TTY or interactive agent execution", "Select a non-interactive engine or a different sandbox runtime.")
 	}
 	if agentConfig.Command != "" || len(agentConfig.Args) > 0 || len(agentConfig.Env) > 0 {

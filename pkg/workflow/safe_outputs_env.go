@@ -248,7 +248,7 @@ keys:
 }
 
 func resolveSafeOutputGitHubTokenForConfig(data *WorkflowData, configToken string, resolver func(string) string, allowGitHubApp bool) string {
-	if allowGitHubApp && usesTokenBrokerSafeOutputs(data) && configToken == "" {
+	if allowGitHubApp && usesTokenBrokerSafeOutputs(data.SafeOutputs) && configToken == "" {
 		return "${{ steps.safe-outputs-app-token.outputs.token }}"
 	}
 	var safeOutputsToken string

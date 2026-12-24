@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
@@ -33,14 +34,14 @@ var optionalPRHeadEnvVars = []string{
 	"GH_AW_PR_HEAD_REPO",
 }
 
-func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
+func generateMCPGatewaySetupWithPins(result *agentResult, yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	for _, name := range mcpTools {
 		config, ok := tools[name].(map[string]any)
 		if !ok {
 			continue
 		}
 		if _, hasCA := config["ca-cert-file"]; hasCA &&
-			!versionAtLeast(effectiveMCPGatewayVersion(workflowData), string(constants.DefaultMCPGatewayVersion), "v0.4.35") {
+			!versionAtLeast(effectiveMCPGatewayVersion(workflowData.Sandbox.MCP, workflowData.Enclaves.DynamicPolicyEnabled()), string(constants.DefaultMCPGatewayVersion), "v0.4.35") {
 			return fmt.Errorf("mcp-servers.%s.ca-cert-file requires MCP Gateway v0.4.35 or newer; update sandbox.mcp.version", name)
 		}
 	}
@@ -62,15 +63,19 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
 	run := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 	var expiryScript string
-	if dynamic := enclaveDynamicRepositoryPolicyConfig(workflowData); dynamic != nil {
+	if dynamic := workflowData.Enclaves.DynamicPolicyEntry(); dynamic != nil {
 		var err error
-		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData, dynamic)
+		expiryScript, err = buildDynamicEnclaveExpiryScript(workflowData.TimeoutMinutes, dynamic)
 		if err != nil {
 			return err
 		}
 	}
 	// The engine continues the same shell step to provide the gateway config on stdin.
-	if err := fields.writeGatewayBootstrap(yaml, gatewayBootstrap{
+	step := actions.RunStep{}
+	step.Name = "Start MCP Gateway"
+	step.ID = "start-mcp-gateway"
+	var script strings.Builder
+	if err := writeGatewayBootstrap(&step, &script, gatewayBootstrap{
 		run: run, engine: engine, servers: gatewayServers{names: mcpTools, tools: tools},
 		mcpEnvVars: mcpEnvVars, safeOutputsInputEnvVars: safeOutputsInputEnvVars, pins: pins,
 		otel:              observabilityPrimaryEndpoint(workflowData).URL != "",
@@ -80,9 +85,19 @@ func (fields *tokenFields) generateMCPGatewaySetupWithPins(result *agentResult, 
 	}); err != nil {
 		return err
 	}
-	return renderEngineMCPConfig(engine, yaml, tools, mcpTools, workflowData, mcpRenderInputs{
+	if err := renderEngineMCPConfig(engine, &script, tools, mcpTools, workflowData, mcpRenderInputs{
 		pins: pins, safeOutputInputs: safeOutputsInputEnvVars,
-	})
+	}); err != nil {
+		return err
+	}
+	// Engine callbacks supply the config continuation at the public run-block indent.
+	var body strings.Builder
+	for line := range strings.Lines(script.String()) {
+		body.WriteString(strings.TrimPrefix(line, "          "))
+	}
+	step.Run = body.String()
+	result.insertList(yaml, "gateway", gatewayStep(step, run))
+	return nil
 }
 
 type gatewayBootstrap struct {
@@ -98,9 +113,7 @@ type gatewayBootstrap struct {
 	expiryScript            string
 }
 
-func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup gatewayBootstrap) error {
-	step.WriteString("      - name: Start MCP Gateway\n")
-	step.WriteString("        id: start-mcp-gateway\n")
+func writeGatewayBootstrap(step *actions.RunStep, yaml *strings.Builder, setup gatewayBootstrap) error {
 	run := setup.run
 	config := *run.Sandbox().MCP
 	gatewayConfig := &config
@@ -135,8 +148,7 @@ func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup ga
 			stepEnvVars["OTEL_RESOURCE_ATTRIBUTES"] = "${{ env.OTEL_RESOURCE_ATTRIBUTES }}"
 		}
 	}
-	yaml := &strings.Builder{}
-	yaml.WriteString("        run: |\n")
+
 	yaml.WriteString("          set -eo pipefail\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
 	if setup.arcExchange {
@@ -197,16 +209,21 @@ func (fields *tokenFields) writeGatewayBootstrap(step *strings.Builder, setup ga
 	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(containerCmd)
 	yaml.WriteString("          export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
 	yaml.WriteString("          \n")
-	fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(step, stepEnvVars, setup.safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID, run)
-	step.WriteString(yaml.String())
+	setGatewayEnv(step, stepEnvVars, setup.safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID)
 	return nil
 }
 
-func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string, data engineInput) {
-	if len(mcpEnvVars) == 0 && len(safeOutputsInputEnvVars) == 0 && len(customEnvVarNames) == 0 && configuredAgentID == "" {
-		return
+func gatewayStep(step actions.RunStep, data *EngineRun) jobsteps.List {
+	var options jobsteps.GeneratedOptions
+	const key = "GITHUB_MCP_SERVER_TOKEN"
+	fallback := resolveGitHubToken("")
+	if step.Env[key] == actions.Literal(fallback) && usesDefaultGatewayToken(data) {
+		options.Tokens = map[string]jobsteps.TokenField{key: {Fallback: fallback, Minted: combineTokenExpressions(mintedToken, fallback)}}
 	}
-	yaml.WriteString("        env:\n")
+	return jobsteps.Generated(actions.WithAuthorText(step), &options)
+}
+
+func setGatewayEnv(step *actions.RunStep, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string) {
 	overriddenNames := make(map[string]struct{}, len(customEnvVarNames))
 	for _, name := range customEnvVarNames {
 		overriddenNames[name] = struct{}{}
@@ -221,18 +238,7 @@ func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml 
 		if isReservedMCPGatewayEnvVar(envVarName) {
 			continue
 		}
-		if strings.HasPrefix(envVarName, mcpconfig.ExpressionEnvPrefix) {
-			writeYAMLEnv(yaml, "          ", envVarName, mcpEnvVars[envVarName])
-		} else {
-			value := mcpEnvVars[envVarName]
-			yaml.WriteString("          " + envVarName + ": ")
-			// Custom servers also contribute secret names to this map. Only
-			// the built-in GitHub server owns a default token binding.
-			if fields != nil && envVarName == "GITHUB_MCP_SERVER_TOKEN" && value == resolveGitHubToken("") && usesDefaultGatewayToken(data) {
-				fields.add(yaml.Len(), value, combineTokenExpressions(mintedToken, value))
-			}
-			yaml.WriteString(value + "\n")
-		}
+		step.SetEnv(envVarName, actions.Literal(mcpEnvVars[envVarName]))
 	}
 	// Write safe-outputs input env vars (sorted); these must also be present in the
 	// runner step environment so the docker -e flag can forward them to the container.
@@ -244,7 +250,7 @@ func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml 
 		if isReservedMCPGatewayEnvVar(envVarName) {
 			continue
 		}
-		fmt.Fprintf(yaml, "          %s: %s\n", envVarName, safeOutputsInputEnvVars[envVarName])
+		step.SetEnv(envVarName, actions.Literal(safeOutputsInputEnvVars[envVarName]))
 	}
 	// Use compiler-controlled transport names so special environment variables such
 	// as BASH_ENV cannot affect the host shell before the run script starts.
@@ -255,13 +261,13 @@ func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml 
 			// always serialises successfully; this branch is unreachable in practice.
 			panic(fmt.Sprintf("BUG: failed to marshal MCP gateway environment variable names: %v", err))
 		}
-		yaml.WriteString(formatYAMLEnv("          ", mcpGatewayCustomEnvNamesVar, string(customEnvNamesJSON)))
+		step.SetEnv(mcpGatewayCustomEnvNamesVar, actions.Literal(string(customEnvNamesJSON)))
 		for i, envVarName := range customEnvVarNames {
-			yaml.WriteString(formatYAMLEnv("          ", mcpGatewayCustomEnvTransportName(i), gatewayEnvVars[envVarName]))
+			step.SetEnv(mcpGatewayCustomEnvTransportName(i), actions.Literal(gatewayEnvVars[envVarName]))
 		}
 	}
 	if configuredAgentID != "" {
-		yaml.WriteString(formatYAMLEnv("          ", mcpGatewayConfiguredAgentIDVar, configuredAgentID))
+		step.SetEnv(mcpGatewayConfiguredAgentIDVar, actions.Literal(configuredAgentID))
 	}
 }
 
@@ -292,8 +298,7 @@ func sanitizedGatewayEnvNames(gatewayEnvVars map[string]string) []string {
 	return names
 }
 
-func usesDefaultGatewayToken(input engineInput) bool {
-	data := engineSettings(input)
+func usesDefaultGatewayToken(data *EngineRun) bool {
 	if data == nil || getEngineEnvOverrides(data)["GITHUB_MCP_SERVER_TOKEN"] != "" {
 		return false
 	}
@@ -309,8 +314,7 @@ func isReservedMCPGatewayEnvVar(name string) bool {
 	return strings.HasPrefix(name, mcpGatewayReservedEnvPrefix)
 }
 
-func resolveMCPGatewayValues(input engineInput, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
-	workflowData := engineSettings(input)
+func resolveMCPGatewayValues(workflowData *EngineRun, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
 	port := gatewayConfig.Port
 	if port == 0 {
 		port = int(DefaultMCPGatewayPort)
@@ -496,7 +500,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	}
 	if usesWebFetchMCPForEngine(engine, run) {
 		yaml.WriteString("          export GH_AW_WEB_FETCH_MCP=1\n")
-		if isNVXRuntime(run) {
+		if isNVXRuntime(getAgentConfig(run)) {
 			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=1\n")
 		} else {
 			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=0\n")
@@ -553,7 +557,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	if gatewayConfig.Version != "" {
 		containerImage += ":" + gatewayConfig.Version
 	} else {
-		containerImage += ":" + effectiveMCPGatewayVersion(run)
+		containerImage += ":" + runMCPGatewayVersion(run)
 	}
 	containerImage = resolveContainerImageWithPins(containerImage, run, opts.actionPins)
 	if opts.bind != nil {

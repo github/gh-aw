@@ -126,8 +126,7 @@ func computeGeminiShellTools(bashConfig any) []string {
 //     may have been written by convert_gateway_config_gemini.sh with MCP server
 //     configuration. The merge preserves the MCP server config while adding
 //     the context and tools settings.
-func (e *GeminiEngine) geminiBaseConfigJSON(input engineInput) string {
-	workflowData := engineSettings(input)
+func (e *GeminiEngine) geminiBaseConfigJSON(workflowData *EngineRun) string {
 	geminiToolsLog.Printf("Generating Gemini settings step for: %s", workflowData.Name())
 
 	tools := withMountedCLIShellCommandsInRestrictedBash(workflowData)
@@ -194,7 +193,7 @@ fi`
 // explicit literal engine settings after agent overrides, never credentials or
 // runtime expressions.
 func (e *GeminiEngine) geminiShellEnvironment(data *EngineRun) []string {
-	excluded := ComputeAWFExcludeEnvVarNames(data, e.GetRequiredSecretNames(data))
+	excluded := ComputeAWFExcludeEnvVarNamesForRun(data, e.GetRequiredSecretNames(data))
 	agentConfig := getAgentConfig(data)
 	var allowed []string
 	if data.EngineConfig() != nil {

@@ -41,7 +41,7 @@ func TestPiSubagentValidation(t *testing.T) {
 				Engine:    &EngineConfig{ID: "pi", Driver: test.driver},
 				SubAgents: []parser.InlineSubAgent{{Name: "reader", Content: "---\n" + test.frontmatter + "\n---\nRead."}},
 			}
-			err := validatePiSubagents(data)
+			err := validatePiSubagents(workflowEngineSettings(data))
 			if test.wantError == "" {
 				require.NoError(t, err)
 			} else {
@@ -62,7 +62,7 @@ func TestPiSubagentsFromImports(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, data.SubAgents, 1)
 	require.Equal(t, "reader", data.SubAgents[0].Name)
-	require.NoError(t, validatePiSubagents(data))
+	require.NoError(t, validatePiSubagents(workflowEngineSettings(data)))
 	generated, err := NewCompiler().CompileToYAML(data, source)
 	require.NoError(t, err)
 	require.Contains(t, generated, "GH_AW_INFO_SUB_AGENT_MODELS")
@@ -87,7 +87,7 @@ func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 	require.NotContains(t, args, "parent.jsonl")
 	require.NotContains(t, args, "rpc")
 	require.NotContains(t, args, "custom.cjs")
-	require.True(t, piSessionSettings(data).Enabled, "child isolation must not mutate the parent configuration")
+	require.True(t, piSessionSettings(workflowEngineSettings(data)).Enabled, "child isolation must not mutate the parent configuration")
 }
 
 func TestPiDurableSubagentsRemainEphemeral(t *testing.T) {
@@ -119,7 +119,7 @@ func TestPiCompiledDisabledBash(t *testing.T) {
 	require.Contains(t, generated, "--exclude-tools bash")
 	data.Engine.Driver = "custom.cjs"
 	data.Tools.Edit = nil
-	require.ErrorContains(t, compiler.validatePiEngineConfig(data), "tool restrictions require")
+	require.ErrorContains(t, validatePiEngineConfig(workflowEngineSettings(data)), "tool restrictions require")
 }
 
 func TestPiInlineActivationTargets(t *testing.T) {

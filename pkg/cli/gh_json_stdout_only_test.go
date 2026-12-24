@@ -63,3 +63,20 @@ func TestFetchRateLimitForHostErrorIncludesStderr(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a new release of gh is available", "stderr should be attached to the error")
 }
+
+func TestResolveDefaultBranchIgnoresStderrNoiseOnSuccess(t *testing.T) {
+	installFakeGH(t, "trunk\n", "0")
+
+	c := &AddInteractiveConfig{RepoOverride: "octo/repo"}
+
+	assert.Equal(t, "trunk", c.resolveDefaultBranch(), "gh stderr warnings must not be spliced into the branch name")
+}
+
+func TestResolveRunStateBranchRefIgnoresStderrNoiseOnSuccess(t *testing.T) {
+	installFakeGH(t, `[{"sha":"abc123","commit":{"message":"Update evals results from workflow run 123"}}]`, "0")
+
+	ref, err := resolveRunStateBranchRef(context.Background(), "github/gh-aw", "evals/workflow", 123, "", "evals results")
+
+	require.NoError(t, err, "gh stderr warnings must not corrupt the commits JSON")
+	assert.Equal(t, "abc123", ref)
+}

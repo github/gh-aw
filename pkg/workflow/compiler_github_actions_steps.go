@@ -7,32 +7,11 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
-
-var compilerGitHubActionsStepsLog = logger.New("workflow:compiler_github_actions_steps")
-
-// generateGitHubScriptWithRequire generates a github-script step that loads a module using require().
-// Instead of repeating the global variable assignments inline, it uses the setup_globals helper function.
-//
-// Parameters:
-//   - scriptPath: The path to the .cjs file to require (e.g., "check_stop_time.cjs")
-//
-// Returns a string containing the complete script content to be used in a github-script action's "script:" field.
-func generateGitHubScriptWithRequire(scriptPath string) string {
-	return generateGitHubScriptWithCredentialSource(scriptPath, false)
-}
-
-func generateGitHubScriptWithCredentialSource(scriptPath string, withCredentialSource bool) string {
-	compilerGitHubActionsStepsLog.Printf("Generating GitHub script step with require: %s", scriptPath)
-	return generateGitHubScriptSetup(withCredentialSource) +
-		"            const { main } = require('" + path.Join(SetupActionDestination, scriptPath) + "');\n" +
-		"            await main();\n"
-}
 
 func scriptMain(module string) string {
 	return workflowyaml.RunnerTempScript(workflowyaml.GitHubScriptSetupBody(false) +
@@ -42,10 +21,6 @@ func scriptMain(module string) string {
 func generateCommandFailureStatusScript() string {
 	return workflowyaml.RunnerTempScript(workflowyaml.GitHubScriptSetupBody(false) +
 		"const { postFailureStatusComment } = require('" + SetupActionDestination + "/add_workflow_run_comment.cjs');\nawait postFailureStatusComment();\n")
-}
-
-func generateGitHubScriptSetup(withCredentialSource bool) string {
-	return workflowyaml.GitHubScriptSetup(withCredentialSource)
 }
 
 func placeholderEnvironment(mappings []*ExpressionMapping, file string) map[string]string {

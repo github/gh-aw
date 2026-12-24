@@ -36,7 +36,7 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 	//
 	// When the firewall is disabled, both steps use the runner's default HOME (/home/runner),
 	// and no override is needed because they already agree on the path.
-	if isArcDindTopology(workflowData) && workflowFirewallEnabled(workflowData) {
+	if workflowData.Runner.IsArcDind() && workflowFirewallEnabled(workflowData) {
 		fmt.Fprintf(yaml, "          export HOME=%s\n", awfArcDindHomePathExpr)
 	}
 
@@ -49,10 +49,9 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 	yaml.WriteString("          mkdir -p \"$HOME/.copilot\"\n")
 
 	// Copilot uses JSON format with type and tools fields, and inline args
-	return renderStandardJSONMCPConfig(yaml, renderStandardJSONMCPConfigOptions{
+	return renderStandardJSONMCPConfig(yaml, workflowData, renderStandardJSONMCPConfigOptions{
 		tools:                tools,
 		mcpTools:             mcpTools,
-		workflowData:         workflowData,
 		configPath:           "$HOME/.copilot/mcp-config.json",
 		includeCopilotFields: true,
 		inlineArgs:           true,

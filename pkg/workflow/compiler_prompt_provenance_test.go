@@ -39,7 +39,7 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 	var generated strings.Builder
 	compiler := newJobBuilderCompiler()
 	compiler.testInterpolationStep(compiler.engines, &generated, mappings, data, false)
-	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", data)
+	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", &data.Document)
 	compiler.generateDeferredPromptSubstitutionStep(compiler.engines, &generated, data, []*ExpressionMapping{
 		{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
 	})

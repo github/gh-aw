@@ -56,7 +56,7 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			policy := enclaveGitHubMCPAgentPolicy(tt.data)
+			policy := enclaveGitHubMCPAgentPolicy(tt.data.Enclaves.StaticGitHubAgent())
 			assert.Equal(t, []string{"github"}, policy.Servers)
 			assert.Equal(t, map[string][]string{"github": tt.wantTools}, policy.Tools)
 			assert.Equal(t, map[string]any{
@@ -95,7 +95,7 @@ func TestToolsWithEnclaveGitHubIssuesUnionsTypedToolsets(t *testing.T) {
 		"github": map[string]any{"toolsets": []string{"context"}},
 	}
 
-	updated := toolsWithEnclaveGitHubIssues(tools, data)
+	updated := toolsWithEnclaveGitHubIssues(tools, workflowEngineSettings(data))
 
 	assert.Equal(t, []string{"context", "issues"}, updated["github"].(map[string]any)["toolsets"])
 	assert.Equal(t, []string{"context"}, tools["github"].(map[string]any)["toolsets"], "original tools must remain unchanged")
@@ -106,7 +106,7 @@ func TestToolsWithEnclaveGitHubIssuesPreservesCallLimits(t *testing.T) {
 	capped := map[string]any{"name": "issue_read", "max-calls": 2}
 	tools := map[string]any{"github": map[string]any{"allowed": []any{capped}}}
 
-	updated := toolsWithEnclaveGitHubIssues(tools, data)
+	updated := toolsWithEnclaveGitHubIssues(tools, workflowEngineSettings(data))
 
 	assert.Equal(t, []any{capped, "list_issues"}, updated["github"].(map[string]any)["allowed"])
 	assert.Equal(t, []any{capped}, tools["github"].(map[string]any)["allowed"])
@@ -119,7 +119,7 @@ func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	// The GitHub backend stays registered so mcpg's delegation controller can
 	// issue delegated identities for it, but the primary agent identity must
 	// not gain GitHub MCP access merely because a dynamic enclave is enabled.
-	assert.Contains(t, gatewaySetupServers(data).names, "github")
+	assert.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, "github")
 	assert.NotContains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
 }
 
@@ -147,10 +147,11 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	compiler := withTestJobs(&Compiler{})
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, engine, workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
 
-	setup := yaml.String()
+	setup := renderAgentSteps(t, mixed, yaml.String())
 	assert.Contains(t, setup, `ghcr.io/github/gh-aw-mcpg:`+string(constants.DefaultMCPGatewayVersion))
 	assert.Contains(t, setup, `"min-integrity": "approved"`)
 	assert.Contains(t, setup, `"github/*"`)
@@ -158,7 +159,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	assert.Contains(t, setup, `"private:github"`)
 	assert.Contains(t, setup, `"sink-visibility": "${GH_AW_SINK_VISIBILITY}"`)
 	assert.Contains(t, setup, `"required": false`)
-	assert.Contains(t, setup, `GH_AW_TIMEOUT_MINUTES: 20`)
+	assert.Contains(t, setup, `GH_AW_TIMEOUT_MINUTES: "20"`)
 	assert.NotContains(t, setup, `$GITHUB_MCP_GUARD_MIN_INTEGRITY`)
 	assert.NotContains(t, setup, `$GITHUB_MCP_GUARD_REPOS`)
 }

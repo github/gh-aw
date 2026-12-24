@@ -139,7 +139,8 @@ func defaultGetSquidLogsSteps(run *EngineRun, debugLog *logger.Logger) []GitHubA
 	}
 	debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", run.Name())
 	arcDind := isArcDindTopology(run)
-	pin := getCachedActionPinWithPins("actions/upload-artifact", run, actionPinServices{})
+	pins := actionPinServices{}
+	pin := pins.cachedActionPin("actions/upload-artifact", pins.runPinContext(run))
 	return []GitHubActionStep{
 		workflowyaml.EngineStep(generateSquidLogsUploadStep(run.Name(), pin, arcDind)),
 		workflowyaml.EngineStep(generateFirewallLogParsingStep(getAgentConfig(run), arcDind, hasCloudHypervisorEnclaves(run))),

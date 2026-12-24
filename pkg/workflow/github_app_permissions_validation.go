@@ -227,7 +227,7 @@ func warnGitHubAppPermissionsUnsupportedContexts(sink diagnosticSink, workflowDa
 }
 
 func hasGitHubAppConfigured(workflowData *WorkflowData) bool {
-	if usesTokenBrokerGitHubTool(workflowData) || usesTokenBrokerSafeOutputs(workflowData) {
+	if usesTokenBrokerGitHubTool(workflowEngineSettings(workflowData)) || usesTokenBrokerSafeOutputs(workflowData.SafeOutputs) {
 		return true
 	}
 	// Check tools.github.github-app

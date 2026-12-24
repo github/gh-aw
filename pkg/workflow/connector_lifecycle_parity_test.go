@@ -200,7 +200,7 @@ func TestConnectorLifecycleFiltersFrozenThroughGateway(t *testing.T) {
 	trigger["filters"] = map[string]any{"sender": map[string]any{"path": "/actor/id", "type": "string"}}
 	content, err := yaml.Marshal(document)
 	require.NoError(t, err)
-	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
 	data, err := compiler.ParseWorkflowString("---\n"+string(content)+"---\nUse references only.\n", filepath.Join(root, "filtered.md"))
 	require.NoError(t, err)
 	require.Len(t, data.Connectors.WebhookSubscriptions, 1)

@@ -67,9 +67,10 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 
 	for i := 0; i < iterations; i++ {
 		var yaml strings.Builder
-		_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+		mixed := new(agentResult)
+		_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 		require.NoError(t, setupErr)
-		outputs[i] = yaml.String()
+		outputs[i] = renderAgentSteps(t, mixed, yaml.String())
 	}
 
 	// All iterations should produce identical output
@@ -247,9 +248,10 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 			var yaml strings.Builder
 			mockEngine := NewClaudeEngine()
 
-			_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+			mixed := new(agentResult)
+			_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 			require.NoError(t, setupErr)
-			setupOutput := yaml.String()
+			setupOutput := renderAgentSteps(t, mixed, yaml.String())
 
 			// The setup output should contain the container image with the correct version
 			assert.Contains(t, setupOutput, expectedImage,
@@ -958,7 +960,7 @@ Test that GH_AW_SAFE_OUTPUTS is passed to the HTTP server startup step.
 	content, err := os.ReadFile(outputFile)
 	require.NoError(t, err, "Failed to read output file")
 	yamlStr := string(content)
-	pinnedGhAwNodeImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 
 	assert.Contains(t, yamlStr, `"safeoutputs": {`,
 		"Should configure safeoutputs as an MCP server")

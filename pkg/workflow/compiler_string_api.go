@@ -25,7 +25,7 @@ func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	c.settings.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, c.settings.markdownPath)
+	reportAutoModelRouting(&c.settings.report, workflowData.ModelPolicy.AutoRouting, c.settings.markdownPath)
 	return content, nil
 }
 

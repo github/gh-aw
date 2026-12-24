@@ -9,12 +9,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCodexEngine_ResolveLLMProvider_DefaultOpenAI(t *testing.T) {
@@ -119,7 +120,7 @@ func TestCodexEngineFeaturesParse(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.name == "enabled", codexDaybreakBlueEnabled(data))
+			assert.Equal(t, tt.name == "enabled", codexDaybreakBlueEnabled(workflowEngineSettings(data)))
 		})
 	}
 }
@@ -515,13 +516,13 @@ func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
 
-	compiler.generateDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
+	compiler.testDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
 
 	step := yaml.String()
 	for _, expected := range []string{
 		"uses: actions/github-script@",
 		"setupGlobals(core, github, context, exec, io, getOctokit);",
-		"const { main } = require('${{ runner.temp }}/gh-aw/actions/detect_agent_errors.cjs');",
+		"const { main } = require(path.join(actionsDir, 'detect_agent_errors.cjs'));",
 		"await main();",
 	} {
 		if !strings.Contains(step, expected) {
@@ -630,7 +631,7 @@ func TestCodexEngineOpenAIProxyProviderBaseURL(t *testing.T) {
 		expected := "http://" + net.JoinHostPort(constants.AWFAPIProxyContainerIP, strconv.Itoa(constants.CodexLLMGatewayPort))
 		workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}}
 
-		if actual := engine.getOpenAIProxyProviderBaseURL(workflowData); actual != expected {
+		if actual := engine.getOpenAIProxyProviderBaseURL(workflowEngineSettings(workflowData)); actual != expected {
 			t.Errorf("Expected OpenAI proxy provider base URL %q, got %q", expected, actual)
 		}
 	})
@@ -639,7 +640,7 @@ func TestCodexEngineOpenAIProxyProviderBaseURL(t *testing.T) {
 		expected := "http://" + net.JoinHostPort(constants.AWFAPIProxyContainerIP, strconv.Itoa(constants.CopilotLLMGatewayPort))
 		workflowData := &WorkflowData{Engine: &EngineConfig{ID: "codex"}, Model: "copilot/mai-code-1.1-flash"}
 
-		if actual := engine.getOpenAIProxyProviderBaseURL(workflowData); actual != expected {
+		if actual := engine.getOpenAIProxyProviderBaseURL(workflowEngineSettings(workflowData)); actual != expected {
 			t.Errorf("Expected Copilot proxy provider base URL %q, got %q", expected, actual)
 		}
 	})

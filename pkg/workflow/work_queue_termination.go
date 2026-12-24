@@ -13,17 +13,17 @@ func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, 
 	token := workQueueDefaultToken
 	projectorStep := false
 	if issues {
-		projectorSteps := c.workQueueProjectorTokenSteps(appTokens, data, "conclusion")
+		projectorSteps := c.workQueueProjectorTokenSteps(appTokens, data.SafeOutputs, "conclusion")
 		projectorStep = len(projectorSteps) > 0
 		steps = projectorSteps
-		token = c.workQueueProjectorToken(data, "conclusion")
+		token = workQueueProjectorToken(data, "conclusion")
 		if projectorStep {
 			token = combineTokenExpressions(token, workQueueDefaultToken)
 		}
 	}
 	env := workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON)
 	if projectorStep {
-		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "conclusion"), true)...)
+		env = append(env, workQueueProjectorEnv(workQueueProjectorToken(data, "conclusion"), true)...)
 	}
 	if issues {
 		env = append(env, workQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"})

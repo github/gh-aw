@@ -7,6 +7,20 @@ import (
 	"testing"
 )
 
+func TestWindowsCustomSecretMaskingBindings(t *testing.T) {
+	c := newJobBuilderCompiler()
+	step := generateCustomSecretMaskingStep(NewStepOrderTracker(), map[string]any{
+		"name": "Mask title",
+		"run":  `echo "${{ github.event.issue.title }}"`,
+	}, &c.settings.report)
+	legacy := strings.Join(testRenderedList(step), "")
+	rendered := renderStepForRunner("  agent:\n    steps:\n"+legacy, "windows-latest", "agent")
+	script := decodeWindowsWSLRunScript(t, rendered)
+	if !strings.Contains(rendered, "${{ github.event.issue.title }}") || strings.TrimSpace(script) != `echo "$GH_AW_GITHUB_EVENT_ISSUE_TITLE"` {
+		t.Fatalf("expected the event title to reach WSL through the environment, got %q", script)
+	}
+}
+
 func TestGenerateCustomSecretMaskingStep(t *testing.T) {
 	tests := []struct {
 		name                string
@@ -47,7 +61,7 @@ func TestGenerateCustomSecretMaskingStep(t *testing.T) {
 				"run":  "echo conditional",
 			},
 			expectedContains: []string{
-				"- name: Conditional step",
+				"name: Conditional step",
 				"if: always()",
 				"run: echo conditional",
 			},
@@ -58,12 +72,7 @@ func TestGenerateCustomSecretMaskingStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := newJobBuilderCompiler()
 			c.stepOrderTracker = NewStepOrderTracker()
-			var yaml strings.Builder
-
-			data := &WorkflowData{}
-			c.generateCustomSecretMaskingStep(c.stepOrderTracker, &yaml, tt.step, data)
-
-			result := yaml.String()
+			result := strings.Join(testRenderedList(generateCustomSecretMaskingStep(c.stepOrderTracker, tt.step, &c.settings.report)), "")
 
 			for _, expected := range tt.expectedContains {
 				if !strings.Contains(result, expected) {

@@ -41,7 +41,7 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 
 type safeOutputsHandlerOutputsAndActionState struct {
 	connectors          []actions.Step
-	scripts             []string
+	scripts             actions.Step
 	steps               []actions.Step
 	customActions       jobsteps.List
 	outputs             map[string]string
@@ -86,8 +86,8 @@ func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *saf
 	}
 	timeout := ""
 	if len(routes["safe-output"].brokers) > 0 {
-		timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
-		if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
+		timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data.SafeOutputs))
+		if override, ok := builtinJobTimeoutOverride(data.Jobs, string(constants.SafeOutputsJobName)); ok {
 			timeout = override
 		}
 	}

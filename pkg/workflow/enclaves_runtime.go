@@ -10,8 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
-func hasCloudHypervisorEnclaves(input engineInput) bool {
-	workflowData := engineSettings(input)
+func hasCloudHypervisorEnclaves(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Enclaves().HasCloudHypervisor()
 }
 
@@ -19,51 +18,50 @@ const selfHostedEnclaveRequirement = "self-hosted cloud-hypervisor enclaves requ
 
 // AWF through v0.29.30 rejects enclaves on its self-hosted profile. For newer
 // pins, require AWF itself to accept the profile rather than assuming support.
-func canAttemptSelfHostedEnclaves(input engineInput) bool {
-	data := engineSettings(input)
-	return hasCloudHypervisorEnclaves(data) && isCloudHypervisorRuntime(data) && supportsSelfHostedMicroVM(data) &&
+func canAttemptSelfHostedEnclaves(data *EngineRun) bool {
+	return hasCloudHypervisorEnclaves(data) && isCloudHypervisorRuntime(getAgentConfig(data)) && supportsSelfHostedMicroVM(data) &&
 		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.30") > 0
 }
 
-func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
-	if isCloudHypervisorRuntime(workflowData) && workflowData.Enclaves.Server() != nil {
-		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion)
+func validateCloudHypervisorEnclavePrimaryRuntime(run *EngineRun) error {
+	agent := getAgentConfig(run)
+	if isCloudHypervisorRuntime(agent) && run.Enclaves().Server() != nil {
+		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(run), constants.AWFEnclaveBackendMatchMinVersion)
 	}
-	if !hasCloudHypervisorEnclaves(workflowData) {
+	if !run.Enclaves().HasCloudHypervisor() {
 		return nil
 	}
-	agent := getAgentConfig(workflowData)
 	if agent != nil {
 		switch agent.Runtime {
 		case AgentRuntimeDockerSudoIptables, "sbx", "nvx":
 			return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s", agent.Runtime)
 		}
 	}
-	if !isCloudHypervisorRuntime(workflowData) && awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion) {
+	if !isCloudHypervisorRuntime(agent) && awfVersionAtLeast(getFirewallConfig(run), constants.AWFEnclaveBackendMatchMinVersion) {
 		return errors.New("cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor; for a Docker primary, select docker on every enclave, including server.runtime")
 	}
 	return nil
 }
 
 func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
-	if !hasCloudHypervisorEnclaves(workflowData) && (!enclavesEnabled(workflowData) || !isCloudHypervisorRuntime(workflowData)) {
+	if !workflowData.Enclaves.HasCloudHypervisor() && (!workflowData.Enclaves.Enabled() || !isCloudHypervisorRuntime(workflowData.Sandbox.Agent)) {
 		return nil
 	}
-	if isArcDindTopology(workflowData) {
+	if workflowData.Runner.IsArcDind() {
 		return errors.New("enclaves cloud-hypervisor runtime is incompatible with runner.topology: arc-dind; run directly on an Ubuntu x86_64 KVM host")
 	}
 	if workflowData.Container != nil {
 		return errors.New("enclaves cloud-hypervisor runtime requires running directly on the host without container")
 	}
-	if explicitlySelfHostedRunner(workflowData) && !canAttemptSelfHostedEnclaves(workflowData) {
+	if explicitlySelfHostedRunner(workflowData.RunsOn) && !canAttemptSelfHostedEnclaves(workflowEngineSettings(workflowData)) {
 		return errors.New(selfHostedEnclaveRequirement)
 	}
-	if isCliProxyNeeded(workflowData) {
+	if isCliProxyNeeded(workflowEngineSettings(workflowData)) {
 		return errors.New("enclaves cloud-hypervisor runtime is incompatible with tools.github.mode: gh-proxy and integrity-reactions; remove those settings")
 	}
-	args := customAWFArgs(workflowData)
+	args := customAWFArgs(workflowData.Sandbox, workflowData.Network)
 	primaryRuntime := string(AgentRuntimeDocker)
-	if isCloudHypervisorRuntime(workflowData) {
+	if isCloudHypervisorRuntime(workflowData.Sandbox.Agent) {
 		primaryRuntime = string(AgentRuntimeCloudHypervisor)
 	}
 	if err := validateCloudHypervisorEnclaveAWFArgs(args, primaryRuntime); err != nil {
@@ -73,7 +71,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 		if !enclave.IsCloudHypervisor() {
 			return errors.New("enclaves cloud-hypervisor runtime cannot be mixed with Docker or default enclave runtimes; set runtime: cloud-hypervisor on every enclave entry")
 		}
-		if isCloudHypervisorRuntime(workflowData) && enclave.Agent != nil {
+		if isCloudHypervisorRuntime(workflowData.Sandbox.Agent) && enclave.Agent != nil {
 			if err := validateCloudHypervisorAgentAcceptance(workflowData, enclave); err != nil {
 				return fmt.Errorf("enclaves[%d] agent runtime: cloud-hypervisor is not supported with a cloud-hypervisor primary outside the experimental acceptance fixture; use a static script enclave: %w", i, err)
 			}
@@ -97,16 +95,16 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 			if hasEnabledAWFArg(args, "--no-enable-api-proxy") {
 				return fmt.Errorf("enclaves[%d] cloud-hypervisor agent runtime requires the API proxy; remove --no-enable-api-proxy", i)
 			}
-			if !cloudHypervisorEnclaveCopilotRouteConfigured(workflowData) {
+			if !cloudHypervisorEnclaveCopilotRouteConfigured(workflowEngineSettings(workflowData)) {
 				return fmt.Errorf("enclaves[%d] cloud-hypervisor agent runtime requires a configured Copilot API proxy provider route (COPILOT_GITHUB_TOKEN or COPILOT_PROVIDER_API_KEY); use a GitHub-backed primary engine or configure Copilot BYOK credentials", i)
 			}
 		}
 	}
 	minVersion := constants.AWFEnclaveCloudHypervisorMinVersion
-	if isCloudHypervisorRuntime(workflowData) {
+	if isCloudHypervisorRuntime(workflowData.Sandbox.Agent) {
 		minVersion = constants.AWFCloudHypervisorPrimaryEnclaveMinVersion
 	}
-	return validateCloudHypervisorEnclaveVersion(getFirewallConfig(workflowData), minVersion)
+	return validateCloudHypervisorEnclaveVersion(effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network), minVersion)
 }
 
 const (
@@ -145,7 +143,7 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 			return fmt.Errorf("agent acceptance requires only the static public %s repository", cloudHypervisorAgentAcceptanceRepo)
 		}
 	}
-	if ResolveEngineID(data) != cloudHypervisorAgentAcceptanceEngine || enclave.Agent.Engine != cloudHypervisorAgentAcceptanceEngine ||
+	if engineConfigID(data.Engine) != cloudHypervisorAgentAcceptanceEngine || enclave.Agent.Engine != cloudHypervisorAgentAcceptanceEngine ||
 		enclave.Agent.Model != cloudHypervisorAgentAcceptanceModel || enclave.Agent.Profile != "" {
 		return fmt.Errorf("agent acceptance requires a Copilot primary and agent.engine: %s, agent.model: %s without a profile override", cloudHypervisorAgentAcceptanceEngine, cloudHypervisorAgentAcceptanceModel)
 	}
@@ -163,7 +161,7 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 			cloudHypervisorAgentAcceptanceMaxModelRequests,
 			cloudHypervisorAgentAcceptanceMaxModelTokens)
 	}
-	if firewall := getFirewallConfig(data); firewall == nil || firewall.Version != cloudHypervisorAgentAcceptanceAWFVersion {
+	if firewall := effectiveFirewallConfig(data.Sandbox, data.Network); firewall == nil || firewall.Version != cloudHypervisorAgentAcceptanceAWFVersion {
 		return fmt.Errorf("agent acceptance requires sandbox.agent.version: %s and its release-attested guests; branch-built host acceptance is not a released runtime capability", cloudHypervisorAgentAcceptanceAWFVersion)
 	}
 	return nil
@@ -201,22 +199,21 @@ func validateCloudHypervisorEnclaveVersion(firewallConfig *FirewallConfig, minVe
 	return nil
 }
 
-func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bool {
+func cloudHypervisorEnclaveCopilotRouteConfigured(run *EngineRun) bool {
 	env := make(map[string]string)
-	run := workflowEngineSettings(workflowData)
 	engine := run.ResolvedRuntime()
-	if engine == nil && ResolveEngineID(run) == "" {
+	if engine == nil && runEngineID(run) == "" {
 		engine = NewCopilotEngine()
 	}
 	if engine == nil {
 		return false
 	}
 	if copilot, ok := engine.(*CopilotEngine); ok {
-		env = copilot.buildCopilotBaseStepEnv(workflowData, copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
+		env = copilot.buildCopilotBaseStepEnv(run, copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(run, true), hasCopilotRequestsWritePermission(run))
 	} else if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(run) == LLMProviderGitHub {
-		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
+		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, run)
 	}
-	applyEngineAndAgentEnv(env, workflowData, enclavesLog)
+	applyEngineAndAgentEnv(env, run, enclavesLog)
 	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(run))
 	// Provider routes are configured by credentials in the emitted step environment,
 	// not by apiProxy.providers (pricing overlays) or a target hostname alone.

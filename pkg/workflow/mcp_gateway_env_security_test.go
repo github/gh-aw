@@ -11,11 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 func writeMCPGatewayStepEnvForTest(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string) {
-	(*tokenFields)(nil).writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars, sanitizedGatewayEnvNames(gatewayEnvVars), "", nil)
+	step := actions.RunStep{Run: "true"}
+	setGatewayEnv(&step, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars, sanitizedGatewayEnvNames(gatewayEnvVars), "")
+	if len(step.Env) > 0 {
+		yaml.WriteString(renderedSharedStep(step))
+	}
 }
 
 func TestMCPGatewayCustomEnvValuesStayOutOfRunScript(t *testing.T) {
@@ -39,7 +44,7 @@ func TestMCPGatewayCustomEnvValuesStayOutOfRunScript(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{Env: gatewayEnv},
 		port:          8080,
 		domain:        "localhost",
@@ -96,7 +101,7 @@ func TestMCPGatewayCustomEnvPreservesGitHubExpressionAsData(t *testing.T) {
 		"API_TOKEN": "${{ inputs.api_token }}",
 	})
 
-	assert.Contains(t, yaml.String(), `GH_AW_MCP_GATEWAY_ENV_0: "${{ inputs.api_token }}"`)
+	assert.Contains(t, yaml.String(), `GH_AW_MCP_GATEWAY_ENV_0: ${{ inputs.api_token }}`)
 	assert.NotContains(t, yaml.String(), "API_TOKEN:")
 }
 
@@ -140,7 +145,7 @@ func TestMCPGatewayCustomEnvCommandContract(t *testing.T) {
 
 	command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 		engine:                NewCopilotEngine(),
-		run:                   engineSettings(workflowData),
+		run:                   workflowEngineSettings(workflowData),
 		gatewayConfig:         gatewayConfig,
 		customGatewayEnvNames: sanitizedGatewayEnvNames(gatewayConfig.Env),
 	})
@@ -192,7 +197,7 @@ func TestMCPGatewayDockerCommandUsesPinnedImage(t *testing.T) {
 				gatewayConfig: config,
 			})
 			image := tt.image + ":" + tt.version
-			expected := resolveContainerImageWithPins(image, data, pins)
+			expected := resolveContainerImageWithPins(image, pins.settings(data), pins)
 			assert.Contains(t, command, " "+expected)
 			if tt.expected != "" {
 				assert.Equal(t, tt.expected, expected)
@@ -265,14 +270,16 @@ func TestMCPGatewayConfiguredAgentIDPassedViaStepEnv(t *testing.T) {
 	configuredAgentID := `my-agent-id"; touch /tmp/pwned; #`
 
 	var stepEnv strings.Builder
-	(*tokenFields)(nil).writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&stepEnv, nil, nil, nil, nil, configuredAgentID, nil)
+	step := actions.RunStep{Run: "true"}
+	setGatewayEnv(&step, nil, nil, nil, nil, configuredAgentID)
+	stepEnv.WriteString(renderedSharedStep(step))
 
 	assert.Contains(t, stepEnv.String(), `GH_AW_MCP_GATEWAY_CONFIGURED_AGENT_ID: "my-agent-id\"; touch /tmp/pwned; #"`)
 
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{AgentID: configuredAgentID},
 		port:          8080,
 		domain:        "localhost",

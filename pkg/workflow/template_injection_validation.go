@@ -439,7 +439,7 @@ func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
 			runBlocks = append(runBlocks, extractRunBlocks(detection.PostSteps)...)
 		}
 	}
-	for _, step := range secretMaskingSteps(data) {
+	for _, step := range data.SecretMasking.Steps {
 		runBlocks = append(runBlocks, extractRunBlocks(step)...)
 	}
 	scripts, err := collectAgentJobScripts(data)

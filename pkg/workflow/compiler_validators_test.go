@@ -118,7 +118,7 @@ func TestValidateExpressions(t *testing.T) {
 				Engine:      &EngineConfig{ID: "copilot"},
 			}
 
-			err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData), workflowData, markdownPath)
+			err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData, markdownPath)
 			if tt.shouldError {
 				require.Error(t, err, "Expected validateExpressions to return an error")
 				if tt.errorContains != "" {
@@ -190,7 +190,8 @@ func TestValidateFeatureConfig(t *testing.T) {
 
 			before := compiler.GetActionMode()
 			mode, err := compiler.standaloneSteps().validateFeatureConfig(workflowData, markdownPath)
-			assert.False(t, compiler.repoConfigLoaded, "checking dry-run features should not load repository strictness")
+			assert.Nil(t, compiler.repoConfig, "checking dry-run features should not load repository strictness")
+			require.NoError(t, compiler.repoConfigErr)
 			assert.Equal(t, before, compiler.GetActionMode(), "validation must not change the host mode")
 			if tt.shouldError {
 				assert.Empty(t, mode)
@@ -298,7 +299,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 			workflowData := &WorkflowData{
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
-			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData))
+			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData.WorkflowPolicy.Features))
 
 			for _, batchMode := range []bool{false, true} {
 				compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})

@@ -208,7 +208,7 @@ func TestRoutingAllowedModelsReportsFullyBlockedAlias(t *testing.T) {
 
 func mustRoutingGroups(t *testing.T, data *WorkflowData, engine string) []modelRoutingCandidateGroup {
 	t.Helper()
-	groups, err := resolveModelRoutingCandidateGroups(data, engine)
+	groups, err := resolveModelRoutingCandidateGroups(workflowEngineSettings(data), engine)
 	require.NoError(t, err)
 	return groups
 }
@@ -278,7 +278,7 @@ func TestRoutingAllowedModelsIntersectsExpandedPolicy(t *testing.T) {
 
 	t.Run("AWF without candidateModels never widens models.allowed", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "v0.28.31", []string{"claude-sonnet-5", "gpt-*"}, nil, []string{"sonnet"})
-		require.False(t, apiProxySupportsRoutingCandidateModels(data))
+		require.False(t, apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil))
 		proxy := buildRoutedAPIProxyConfig(t, "copilot", data)
 		require.Equal(t, []any{"github-copilot/claude-sonnet-5"}, proxy["allowedModels"])
 	})
@@ -303,7 +303,8 @@ func TestRoutingAllowedModelsRejectsUnknownName(t *testing.T) {
 	require.ErrorContains(t, err, `"smal"`)
 
 	// Exact ids are not checked against a live catalogue.
-	require.NoError(t, validateModelRouting(routedPolicyWorkflowData("copilot", "", nil, nil, []string{"gpt-9.9-future"}), "copilot"))
+	data = routedPolicyWorkflowData("copilot", "", nil, nil, []string{"gpt-9.9-future"})
+	require.NoError(t, validateModelRoutingWithCache(workflowEngineSettings(data), "copilot", nil))
 }
 
 func TestRoutingModelConfigRecordsAuthoredAndExpandedCandidates(t *testing.T) {

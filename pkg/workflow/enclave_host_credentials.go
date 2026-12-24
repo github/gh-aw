@@ -6,8 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func validateHostGitHubTokenConfig(input engineInput) error {
-	data := engineSettings(input)
+func validateHostGitHubTokenConfig(data *EngineRun) error {
 	agent := getAgentConfig(data)
 	if agent == nil || agent.HostGitHubToken == "" {
 		return nil

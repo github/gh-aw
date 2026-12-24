@@ -14,7 +14,7 @@ import (
 var frontmatterLog = logger.New("workflow:frontmatter_extraction")
 
 // indentYAMLLines adds indentation to all lines of a multi-line YAML string except the first
-func (c *compilation) indentYAMLLines(yamlContent, indent string) string {
+func indentYAMLLines(yamlContent, indent string) string {
 	if yamlContent == "" {
 		return yamlContent
 	}
@@ -42,16 +42,16 @@ func (c *compilation) indentYAMLLines(yamlContent, indent string) string {
 }
 
 // extractTopLevelYAMLSection extracts a top-level YAML section from frontmatter
-func (c *resolver) extractTopLevelYAMLSection(frontmatter map[string]any, key string) string {
+func extractTopLevelYAMLSection(frontmatter map[string]any, key string) string {
 	yamlStr := renderTopLevelYAMLSection(frontmatter, key)
 	if yamlStr == "" {
 		return ""
 	}
 	// Special handling for "on" section - comment out draft and fork fields from pull_request
 	if key == "on" {
-		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
+		yamlStr = commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
 		// Add zizmor ignore comment if workflow_run trigger is present
-		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
+		yamlStr = addZizmorIgnoreForWorkflowRun(yamlStr)
 	}
 
 	return yamlStr
@@ -149,7 +149,7 @@ func extractPermissions(frontmatter map[string]any) *Permissions {
 
 // Keep the workflow_run filter separate as well: pre-activation cannot
 // evaluate the merged expression when it depends on that job's own outputs.
-func (c *resolver) extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
+func extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
 	if value, exists := frontmatter["if"]; exists {
 		if strValue, ok := value.(string); ok {
 			// Strip "if: " prefix and ${{ }} wrapper to get a bare expression for safe merging

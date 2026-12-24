@@ -37,7 +37,7 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 	parent.readOnly, parent.verifyAuthorization, parent.strictMode, parent.allowActionRefs = true, true, true, true
 	parent.approve, parent.forceStaged, parent.dryRun, parent.trialMode = true, true, true, true
 	parent.useSamples, parent.refreshStopTime, parent.forceRefreshActionPins, parent.failFast = true, true, true, true
-	parent.skipHeader, parent.noLogo, parent.inlinePrompt, parent.ghesCompatFromCLI = true, true, true, true
+	parent.skipHeader, parent.noLogo, parent.inlinePrompt, parent.ghesCompat = true, true, true, true
 	parent.split, parent.splitSet = true, true
 	parent.requireDocker, parent.requireSelfHosted, parent.repositorySlugLocked = true, true, true
 	parent.repositorySlug, parent.trialLogicalRepoSlug = "locked/repo", "trial/repo"
@@ -135,7 +135,7 @@ func TestResolverIsolatesReadsAndReports(t *testing.T) {
 	require.Equal(t, 3, host.report.WarningCount)
 	require.Equal(t, 2, host.report.FeatureUsage["old"])
 	require.True(t, host.report.TipsShown["new"])
-	host.acceptResolution(parse)
+	host.acceptResolution(&parse.operation)
 	require.Equal(t, 4, host.report.WarningCount)
 	require.Equal(t, 3, host.report.FeatureUsage["old"])
 	require.Equal(t, []CompilerDiagnostic{{Path: "old.md"}, {Path: file.path}}, host.report.Diagnostics)
@@ -244,18 +244,18 @@ Save the report to /tmp/report.txt.
 	}
 	compile := func(c *Compiler, path string) error {
 		c.SetWorkflowIdentifier(path)
-		c.standaloneSteps().recordLowSeverityWarning(path, "before")
+		recordLowSeverityWarning(&c.standaloneSteps().settings.report, path, "before")
 		warnEngineReleaseCooldown(&c.report, engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
-		c.standaloneSteps().recordLowSeverityWarning(path, "after")
+		recordLowSeverityWarning(&c.standaloneSteps().settings.report, path, "after")
 		emitTipOnce(&c.report, c.quiet, path, "shared tip")
-		c.addScheduleWarning(path)
+		addScheduleWarning(&c.report, path)
 		c.report.FeatureUsage["example"]++
 		c.IncrementExperimentalWarningCount()
 		data := &WorkflowData{}
 		pins := c.pinServices()
 		pins.prefixes = map[string]string{"example/": "mirror/"}
 		warnIfOutdatedActionVersion("example/action", "v1", "v2", pins)
-		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(data))
+		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(&data.Document))
 		return c.CompileWorkflow(path)
 	}
 	serial := setup()
@@ -361,7 +361,7 @@ func TestCompilerWorkerPostLintReport(t *testing.T) {
 				// The caller can reuse the nested settings before either file is accepted.
 				data.Engine.ID = "changed"
 				if path == "implicit.md" {
-					require.True(t, isModelRoutingImplicit(data))
+					require.True(t, isModelRoutingImplicit(workflowEngineSettings(data)))
 					data.Engine.ModelRouting.Implicit = false
 				} else {
 					require.NotNil(t, data.ModelPolicy.AutoRouting)
@@ -863,7 +863,7 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 	first, second := parent.CloneForWorker(), parent.CloneForWorker()
 	before := testutil.CaptureStderr(t, func() {
 		render(parent.CloneForWorker()) // discarded
-		resolveContainerImageWithPins(github, data, first.pinServices())
+		resolveContainerImageWithPins(github, first.pinServices().settings(data), first.pinServices())
 		render(first)
 		render(second)
 	})

@@ -111,11 +111,11 @@ func resolveEnclaves(frontmatter map[string]any) (enclaves.Config, error) {
 	return decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
 }
 
-func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPolicy {
+func enclaveGitHubMCPAgentPolicy(enclave *EnclaveConfig) MCPGatewayAgentPolicy {
 	repos := make([]string, 0)
 	tools := enclaves.DefaultAgentGitHubTools()
 	minIntegrity := string(GitHubIntegrityApproved)
-	if enclave := enclaveStaticGitHubAgentConfig(workflowData); enclave != nil {
+	if enclave != nil {
 		repos = enclave.GitHubAllowedRepos()
 		if github := enclave.GitHubTools(); github != nil {
 			tools = append([]string(nil), github.Allowed...)
@@ -134,44 +134,12 @@ func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPoli
 	}
 }
 
-func enclavesEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
+func enclavesEnabled(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Enclaves().Enabled()
 }
 
-func enclaveGitHubIssuesEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
-	return workflowData != nil && workflowData.Enclaves().GitHubIssuesEnabled()
-}
-
-func enclaveDynamicRepositoryPolicyConfig(workflowData *WorkflowData) *EnclaveConfig {
-	if workflowData == nil {
-		return nil
-	}
-	return workflowData.Enclaves.DynamicPolicyEntry()
-}
-
-func enclaveDynamicRepositoryPolicyEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
+func enclaveDynamicRepositoryPolicyEnabled(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Enclaves().DynamicPolicyEnabled()
-}
-
-func enclaveGitHubDelegationEnabled(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.Enclaves.GitHubDelegationEnabled()
-}
-
-func enclaveStaticGitHubAgentConfig(workflowData *WorkflowData) *EnclaveConfig {
-	if workflowData == nil {
-		return nil
-	}
-	return workflowData.Enclaves.StaticGitHubAgent()
-}
-
-func enabledEnclaveTools(workflowData *WorkflowData) []string {
-	if workflowData == nil {
-		return nil
-	}
-	return workflowData.Enclaves.EnabledTools()
 }
 
 func enclaveReadinessTimeoutMS(server *enclaves.ServerConfig) int {
@@ -183,22 +151,23 @@ func enclaveReadinessTimeoutMS(server *enclaves.ServerConfig) int {
 	return min(600000, max(enclaveMCPReadinessTimeoutMS, seconds*1000))
 }
 
-func enclaveToolTimeout(workflowData *WorkflowData) int {
-	if !enclavesEnabled(workflowData) {
+func enclaveToolTimeout(config enclaves.Config) int {
+	if !config.Enabled() {
 		return 0
 	}
 	return maxEnclaveTimingBucketSeconds + enclaveMCPTransportAllowance
 }
 
 func validateEnclavesConfig(workflowData *WorkflowData) error {
-	if !enclavesEnabled(workflowData) {
+	if workflowData == nil || !workflowData.Enclaves.Enabled() {
 		return nil
 	}
 	enclavesLog.Printf("Validating %d enclave config(s)", len(workflowData.Enclaves.Entries))
-	if err := validateCloudHypervisorEnclavePrimaryRuntime(workflowData); err != nil {
+	run := workflowEngineSettings(workflowData)
+	if err := validateCloudHypervisorEnclavePrimaryRuntime(run); err != nil {
 		return err
 	}
-	if !isAWFNetworkIsolationEnabled(workflowData) {
+	if !isAWFNetworkIsolationEnabled(run) {
 		enclavesLog.Print("Rejecting enclaves: AWF network isolation is not enabled")
 		return errors.New("enclaves requires AWF network isolation; enable the agent sandbox with a network-isolated runtime such as sandbox.agent.runtime: docker")
 	}
@@ -211,7 +180,7 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if err := validateCloudHypervisorEnclaves(workflowData); err != nil {
 		return err
 	}
-	if !awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
+	if !awfSupportsExcludeEnv(effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)) {
 		return fmt.Errorf("enclaves requires AWF %s or newer to exclude gateway credentials from the agent; update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 	}
 	if server := workflowData.Enclaves.Server(); server != nil {
@@ -220,33 +189,33 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 		switch server.Sensitivity {
 		case "public", "trusted":
 			if server.Browser != nil {
-				if err := validateEnclaveBrowserImageCompatibility(workflowData); err != nil {
+				if err := validateEnclaveBrowserImageCompatibility(workflowData.Sandbox, workflowData.Network); err != nil {
 					return err
 				}
-				return validateEnclaveComponentVersions(workflowData, "enclaves[].server.browser", constants.AWFBrowserEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
+				return validateEnclaveComponentVersions(run, "enclaves[].server.browser", constants.AWFBrowserEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
 			}
-			return validateEnclaveComponentVersions(workflowData, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
+			return validateEnclaveComponentVersions(run, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
 		default:
 			return fmt.Errorf("enclaves[].server.sensitivity %q requires disclosure controls unavailable for HTTP responses; use a repository enclave for restricted data", server.Sensitivity)
 		}
 	}
-	if err := validateEnclaveTrustedSensitivityVersion(workflowData); err != nil {
+	if err := validateEnclaveTrustedSensitivityVersion(run); err != nil {
 		return err
 	}
-	if err := validateEnclaveGitHubIssuesVersions(workflowData); err != nil {
+	if err := validateEnclaveGitHubIssuesVersions(run); err != nil {
 		return err
 	}
 	return nil
 }
 
-func validateEnclaveBrowserImageCompatibility(workflowData *WorkflowData) error {
-	firewall := getFirewallConfig(workflowData)
+func validateEnclaveBrowserImageCompatibility(sandbox SandboxConfig, net NetworkPermissions) error {
+	firewall := effectiveFirewallConfig(sandbox, net)
 	awfVersion := getAWFImageTag(firewall)
 	if !pinnedReleaseVersionPattern.MatchString(awfVersion) {
 		return fmt.Errorf("enclaves[].server.browser requires a pinned AWF release; set sandbox.agent.version to a concrete semantic version at least %s", constants.AWFBrowserEnclaveMinVersion)
 	}
 
-	if agent := getAgentConfig(workflowData); agent != nil {
+	if agent := sandbox.Agent; agent != nil {
 		if image, ok := agent.Images[awfImageRoleEnclaveMcpServer]; ok {
 			tag, found := imageReferenceTag(image)
 			if !found || !pinnedReleaseVersionPattern.MatchString(tag) ||
@@ -267,7 +236,7 @@ func validateEnclaveBrowserImageCompatibility(workflowData *WorkflowData) error 
 // which silently discards enclaves[].agent.tools.github.allowed-repos and leaves the enclave
 // unable to read the declared private repositories.
 func staticEnclaveGitHubScopeOverrideWarning(workflowData *WorkflowData) string {
-	if !enclaveGitHubIssuesEnabled(workflowData) || !primaryGitHubMCPEnabled(workflowData) {
+	if !workflowData.Enclaves.GitHubIssuesEnabled() || !primaryGitHubMCPEnabled(workflowData) {
 		return ""
 	}
 	return "enclaves: a static GitHub agent enclave is combined with primary 'tools.github'. In a public repository " +
@@ -277,8 +246,8 @@ func staticEnclaveGitHubScopeOverrideWarning(workflowData *WorkflowData) string 
 		"identity only."
 }
 
-func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
-	if enclave := enclaveStaticGitHubAgentConfig(workflowData); enclave != nil {
+func validateEnclaveGitHubIssuesVersions(run *EngineRun) error {
+	if enclave := run.Enclaves().StaticGitHubAgent(); enclave != nil {
 		awfMinVersion := constants.AWFEnclaveGitHubIssuesMinVersion
 		mcpgMinVersion := constants.MCPGEnclaveGitHubIssuesMinVersion
 		fieldPath := fmt.Sprintf("enclaves[].agent.github.cli %q", enclaveGitHubIssuesProfile)
@@ -287,13 +256,13 @@ func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
 			mcpgMinVersion = constants.MCPGEnclaveAgentToolsMinVersion
 			fieldPath = "enclaves[].agent.tools.github"
 		}
-		if err := validateEnclaveComponentVersions(workflowData, fieldPath, awfMinVersion, mcpgMinVersion); err != nil {
+		if err := validateEnclaveComponentVersions(run, fieldPath, awfMinVersion, mcpgMinVersion); err != nil {
 			return err
 		}
 	}
-	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {
+	if run.Enclaves().DynamicPolicyEnabled() {
 		return validateEnclaveComponentVersions(
-			workflowData,
+			run,
 			"enclaves[].dynamic",
 			constants.AWFDynamicRepositoryEnclaveMinVersion,
 			constants.MCPGDynamicRepositoryDelegationMinVersion,
@@ -302,8 +271,8 @@ func validateEnclaveGitHubIssuesVersions(workflowData *WorkflowData) error {
 	return nil
 }
 
-func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath string, awfMinVersion, mcpgMinVersion constants.Version) error {
-	firewallConfig := getFirewallConfig(workflowData)
+func validateEnclaveComponentVersions(run *EngineRun, fieldPath string, awfMinVersion, mcpgMinVersion constants.Version) error {
+	firewallConfig := getFirewallConfig(run)
 	if !awfVersionAtLeast(firewallConfig, awfMinVersion) {
 		effectiveVersion := string(constants.DefaultFirewallVersion)
 		if firewallConfig != nil && firewallConfig.Version != "" {
@@ -312,18 +281,18 @@ func validateEnclaveComponentVersions(workflowData *WorkflowData, fieldPath stri
 		return fmt.Errorf("%s requires AWF %s or newer, but the effective version is %s", fieldPath, awfMinVersion, effectiveVersion)
 	}
 
-	effectiveVersion := effectiveMCPGatewayVersion(workflowData)
-	if !versionAtLeast(effectiveVersion, defaultMCPGatewayVersionForWorkflow(workflowData), string(mcpgMinVersion)) {
+	effectiveVersion := runMCPGatewayVersion(run)
+	if !versionAtLeast(effectiveVersion, defaultMCPGatewayVersion(run.Enclaves().DynamicPolicyEnabled()), string(mcpgMinVersion)) {
 		return fmt.Errorf("%s requires MCPG %s or newer, but the effective version is %s; set sandbox.mcp.version to %s or newer", fieldPath, mcpgMinVersion, effectiveVersion, mcpgMinVersion)
 	}
 	return nil
 }
 
-func validateEnclaveTrustedSensitivityVersion(workflowData *WorkflowData) error {
-	if workflowData == nil || !workflowData.Enclaves.HasTrustedSensitivity() {
+func validateEnclaveTrustedSensitivityVersion(run *EngineRun) error {
+	if run == nil || !run.Enclaves().HasTrustedSensitivity() {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := getFirewallConfig(run)
 	if !awfVersionAtLeast(firewallConfig, constants.AWFEnclaveTrustedSensitivityMinVersion) {
 		effectiveVersion := string(constants.DefaultFirewallVersion)
 		if firewallConfig != nil && firewallConfig.Version != "" {
@@ -475,7 +444,7 @@ func buildMCPGatewayDelegationEnvelope(enclave *EnclaveConfig) map[string]any {
 // earlier of the compiled enclaves[].dynamic.expires-at upper bound and
 // job-start + workflow timeout, so it can never exceed the job lifetime
 // regardless of how stale a checked-in absolute timestamp has grown.
-func buildDynamicEnclaveExpiryScript(workflowData *WorkflowData, enclave *EnclaveConfig) (string, error) {
+func buildDynamicEnclaveExpiryScript(timeout string, enclave *EnclaveConfig) (string, error) {
 	var script strings.Builder
 	// Canonicalize the compiled expires-at to a UTC whole-second RFC3339 "...Z"
 	// value before embedding it: validateEnclavesConfig accepts any RFC3339
@@ -494,7 +463,7 @@ func buildDynamicEnclaveExpiryScript(workflowData *WorkflowData, enclave *Enclav
 	expiresAt := parsed.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	escapedExpiresAt := shellEscapeArg(expiresAt)
 	fallbackTimeoutMinutes := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-	if timeoutValue := strings.TrimSpace(resolveStepTimeoutValue(workflowData)); timeoutValue != "" {
+	if timeoutValue := strings.TrimSpace(resolveStepTimeoutValue(timeout)); timeoutValue != "" {
 		if timeoutMinutes, err := strconv.Atoi(timeoutValue); err == nil && timeoutMinutes > 0 {
 			fallbackTimeoutMinutes = timeoutMinutes
 		}
@@ -533,13 +502,13 @@ func addEnclaveInt(values map[string]any, key string, value int) {
 	}
 }
 
-func writeEnclaveMCPJSON(yaml *strings.Builder, workflowData *WorkflowData, isLast bool) {
+func writeEnclaveMCPJSON(yaml *strings.Builder, config enclaves.Config, isLast bool) {
 	fmt.Fprintf(yaml, "              %q: {\n", enclaveMCPServerName)
 	yaml.WriteString("                \"type\": \"http\",\n")
 	fmt.Fprintf(yaml, "                \"url\": %q,\n", enclaveMCPUpstreamURL)
 	fmt.Fprintf(yaml, "                \"headers\": {\"Authorization\": \"Bearer \\${%s}\"},\n", enclaveMCPCapabilityEnv)
 	fmt.Fprintf(yaml, "                \"tools\": [")
-	for i, tool := range enabledEnclaveTools(workflowData) {
+	for i, tool := range config.EnabledTools() {
 		if i > 0 {
 			yaml.WriteString(", ")
 		}
@@ -547,7 +516,7 @@ func writeEnclaveMCPJSON(yaml *strings.Builder, workflowData *WorkflowData, isLa
 	}
 	yaml.WriteString("],\n")
 	fmt.Fprintf(yaml, "                \"connectTimeout\": %d,\n", enclaveMCPConnectTimeout)
-	fmt.Fprintf(yaml, "                \"toolTimeout\": %d\n", enclaveToolTimeout(workflowData))
+	fmt.Fprintf(yaml, "                \"toolTimeout\": %d\n", enclaveToolTimeout(config))
 	yaml.WriteString("              }")
 	if !isLast {
 		yaml.WriteString(",")

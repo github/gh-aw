@@ -36,12 +36,11 @@ func rewriteArcDindEngineCommand(command string) string {
 //	<tag>,squid=sha256:...,agent=sha256:...,api-proxy=sha256:...,cli-proxy=sha256:...,build-tools=sha256:...
 //
 // This keeps AWF sidecar configuration aligned with digest-pinned pre-download images.
-func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) string {
-	return buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, nil)
+func buildAWFImageTagWithDigests(imageTag string) string {
+	return buildAWFImageTagWithDigestsWithCache(imageTag, nil, nil)
 }
 
-func buildAWFImageTagWithDigestsWithCache(imageTag string, input engineInput, cache *actioncache.ActionCache) string {
-	workflowData := engineSettings(input)
+func buildAWFImageTagWithDigestsWithCache(imageTag string, workflowData *EngineRun, cache *actioncache.ActionCache) string {
 	return awfImageTagWithRoles(imageTag, workflowData, defaultDockerEnclaveImageRolesWithCache(workflowData, cache), cache)
 }
 
@@ -91,12 +90,11 @@ func awfImageTagWithRoles(imageTag string, workflowData *EngineRun, roles []stri
 
 // AWF v0.29.5 public-debug accepts compiler-resolved enclave pins through the
 // legacy imageTag metadata, not through container.images enclave overrides.
-func defaultDockerEnclaveImageRoles(data *WorkflowData) []string {
+func defaultDockerEnclaveImageRoles(data *EngineRun) []string {
 	return defaultDockerEnclaveImageRolesWithCache(data, nil)
 }
 
-func defaultDockerEnclaveImageRolesWithCache(input engineInput, cache *actioncache.ActionCache) []string {
-	data := engineSettings(input)
+func defaultDockerEnclaveImageRolesWithCache(data *EngineRun, cache *actioncache.ActionCache) []string {
 	if len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
 		return nil
 	}
@@ -128,12 +126,11 @@ func dockerEnclaveImageRoles(data *EngineRun) []string {
 	return roles
 }
 
-func validateDefaultDockerEnclaveImagePins(data *WorkflowData) error {
+func validateDefaultDockerEnclaveImagePins(data *EngineRun) error {
 	return validateDefaultDockerEnclaveImagePinsWithCache(data, nil)
 }
 
-func validateDefaultDockerEnclaveImagePinsWithCache(input engineInput, cache *actioncache.ActionCache) error {
-	data := engineSettings(input)
+func validateDefaultDockerEnclaveImagePinsWithCache(data *EngineRun, cache *actioncache.ActionCache) error {
 	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFDockerEnclaveSetupMinVersion) {
 		return nil
 	}
@@ -158,7 +155,7 @@ func validateDefaultDockerEnclaveImagePinsWithCache(input engineInput, cache *ac
 }
 
 // lookupContainerDigest resolves a container image digest from embedded container pins.
-func lookupContainerDigest(image string, _ *WorkflowData) string {
+func lookupContainerDigest(image string) string {
 	return lookupContainerDigestWithCache(image, nil)
 }
 

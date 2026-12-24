@@ -57,10 +57,10 @@ func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	other := &WorkflowData{}
 	other.WorkflowPolicy, err = resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
 	require.NoError(t, err)
-	assert.True(t, build.settings.workflowStrict(other))
+	assert.True(t, build.settings.workflowStrict(other.WorkflowPolicy))
 	assert.True(t, build.settings.effectiveUseSamples(other))
 	assert.True(t, build.settings.split)
-	assert.False(t, host.workflowStrict(other))
+	assert.False(t, host.workflowStrict(other.WorkflowPolicy))
 	assert.False(t, host.effectiveUseSamples(other))
 	assert.False(t, host.split)
 }
@@ -70,7 +70,8 @@ func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) 
 	c.useSamples = true
 
 	assert.True(t, c.pinServices().useSamples)
-	assert.False(t, c.repoConfigLoaded, "reading the samples flag must not replace the repository pins")
+	assert.Nil(t, c.repoConfig, "reading the samples flag must not replace the repository pins")
+	require.NoError(t, c.repoConfigErr)
 }
 
 func TestCompilePolicy_BoundGatesAcrossDryRun(t *testing.T) {

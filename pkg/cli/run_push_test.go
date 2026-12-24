@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -428,6 +429,33 @@ jobs:
 	mismatch, err = checkFrontmatterHashMismatch(workflowPath, lockFilePath)
 	require.NoError(t, err)
 	assert.True(t, mismatch, "Should detect mismatch when JSON metadata hash differs")
+}
+
+func TestPushWorkflowFiles_IgnoresStderrWarningWhenNothingStaged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake git uses a shell script")
+	}
+
+	binDir := t.TempDir()
+	logPath := filepath.Join(binDir, "git.log")
+	script := `#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_GIT_LOG"
+case "$*" in
+  "add workflow.md") exit 0 ;;
+  "diff --cached --name-only") echo "warning: git warning" >&2; exit 0 ;;
+  *) exit 1 ;;
+esac
+`
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "git"), []byte(script), 0o755))
+	t.Setenv("FAKE_GIT_LOG", logPath)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	err := pushWorkflowFiles(context.Background(), "test-workflow", []string{"workflow.md"}, "", false)
+
+	require.NoError(t, err)
+	commands, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.Equal(t, "add workflow.md\ndiff --cached --name-only\n", string(commands))
 }
 
 func TestPushWorkflowFiles_CancelledContext(t *testing.T) {

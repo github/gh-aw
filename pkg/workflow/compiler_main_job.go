@@ -22,6 +22,7 @@ func isBuiltinJobName(jobName string) bool {
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
 func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
+	run := workflowEngineSettings(data)
 	var appTokens appTokenOrigins
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
@@ -34,14 +35,13 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
 	var steps []string
-	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
-	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
-	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)
+	jobCondition := buildMainJobCondition(data, activation.hasActivation)
+	depends, engineEnvContent := buildMainJobDependencies(data, activation.hasActivation)
+	warnBuiltinJobEnvReferences(c.settings.report.Warning, depends, engineEnvContent)
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 
-	c.compileState.agentTokenFields = nil
 	result, err := c.generateMainJobSteps(&appTokens, in, order, &stepBuilder, data, depends, activation.bindings)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
@@ -51,31 +51,26 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if data.SafeOutputs != nil {
 		slots = append([]jobsteps.Slot{{Before: agentStart, Steps: []actions.Step{runtimePathsStep()}}}, slots...)
 	}
-	fields := c.compileState.agentTokenFields
-	for i := range fields {
-		fields[i].TokenPosition = jobsteps.TokenPosition{Fragment: agentStart, Offset: fields[i].Offset}
-	}
-	if stepsContent := stepBuilder.String(); stepsContent != "" {
-		steps = append(steps, stepsContent)
-	}
+	// Keep the agent fragment boundary even when all its steps occupy typed slots.
+	steps = append(steps, stepBuilder.String())
 
 	outputs := c.buildMainJobOutputs(in.engineBinding, data)
-	env := c.buildMainJobEnv(data)
+	env := buildMainJobEnv(c.engines, getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)), data)
 	agentConcurrency := GenerateJobConcurrencyConfig(data)
 	permissions, err := c.buildMainJobPermissions(data, setup.requirements.actionsCheckout)
 	if err != nil {
 		return nil, nil, err
 	}
 	layout := standardPermissions
-	if usesTokenBrokerGitHubTool(data) {
+	if usesTokenBrokerGitHubTool(run) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 		layout = wideAgentPermissions
-		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildBrokerInvalidationStep(data)})
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildBrokerInvalidationStep(run)})
 	}
 
 	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
-		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
+		slots = append(slots, generatedAt(len(steps), generateScriptModeCleanupStep(data)))
 	}
 
 	cacheMode := ""
@@ -87,7 +82,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...)})
+	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(setup.preStepSlots(), slots...)})
 	if err := result.fillSteps(&list); err != nil {
 		return nil, nil, err
 	}
@@ -112,7 +107,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		steps:                 list,
 		setup:                 setup.requirements,
 		storage:               result.storage,
-		hasSecretMaskingSteps: hasSecretMaskingSteps(data),
+		hasSecretMaskingSteps: len(data.SecretMasking.Steps) > 0,
 
 		Needs:                    depends,
 		Outputs:                  outputs,

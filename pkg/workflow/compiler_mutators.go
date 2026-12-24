@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
@@ -24,36 +25,33 @@ func (c *Compiler) SetContext(ctx context.Context) {
 }
 
 // requestContext returns the active request context for network operations,
-// defaulting to context.Background() when the compiler or its context is nil.
-func (c *operation) requestContext() context.Context {
-	if c == nil {
-		return context.Background()
-	}
-	return ghcli.WithHost(c.ctx, c.defaultGHHost)
+// using the host captured in the build settings.
+func (c *buildSettings) requestContext(ctx context.Context) context.Context {
+	return ghcli.WithHost(ctx, c.defaultGHHost)
 }
 
 // IsNoEmit reports whether compilation skips generating lock files.
-func (c *Compiler) IsNoEmit() bool {
+func (c *buildSettings) IsNoEmit() bool {
 	return c.noEmit
 }
 
 // GetActionMode returns the current action mode
-func (c *operation) GetActionMode() ActionMode {
+func (c *buildSettings) GetActionMode() ActionMode {
 	return c.actionMode
 }
 
-func (c *operation) effectiveStrictMode() bool {
+func (c *buildSettings) effectiveStrictMode() bool {
 	return c.strictMode
 }
 
 // GetActionTag returns the action tag override (empty if not set)
-func (c *Compiler) GetActionTag() string {
+func (c *buildSettings) GetActionTag() string {
 	return c.actionTag
 }
 
 // effectiveActionsRepo returns the actions repository to use for action mode references.
 // Returns the override if set, otherwise returns the default GitHubActionsOrgRepo constant.
-func (c *operation) effectiveActionsRepo() string {
+func (c *buildSettings) effectiveActionsRepo() string {
 	if c.actionsRepo != "" {
 		return c.actionsRepo
 	}
@@ -67,30 +65,30 @@ func (c *Compiler) EffectiveActionsRepo() string {
 }
 
 // GetVersion returns the version string used by the compiler
-func (c *Compiler) GetVersion() string {
+func (c *buildSettings) GetVersion() string {
 	return c.version
 }
 
-func (c *compilation) recordLowSeverityWarning(path, message string) {
-	c.settings.report.RecordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
-	c.settings.report.IncrementWarningCount()
-	c.settings.report.LowSeverityWarnings++
+func recordLowSeverityWarning(report *diagnostics.Reporter, path, message string) {
+	report.RecordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
+	report.IncrementWarningCount()
+	report.LowSeverityWarnings++
 }
 
 // SetWorkflowIdentifier sets the default schedule identity until replaced.
-func (c *Compiler) SetWorkflowIdentifier(identifier string) {
+func (c *fileContext) SetWorkflowIdentifier(identifier string) {
 	c.workflowIdentifier = identifier
 }
 
 // SetRepositorySlug sets the default for scheduling, repository checks and
 // post-processing. Parsing and compiling do not clear or replace this default.
-func (c *Compiler) SetRepositorySlug(slug string) {
+func (c *fileContext) SetRepositorySlug(slug string) {
 	c.repositorySlug = slug
 }
 
 // IsRepositorySlugLocked reports whether the repository slug has been locked
 // via the schedule seed and must not be overridden by per-file detection.
-func (c *Compiler) IsRepositorySlugLocked() bool {
+func (c *buildSettings) IsRepositorySlugLocked() bool {
 	return c.repositorySlugLocked
 }
 
@@ -104,7 +102,7 @@ func (c *Compiler) SetRepositorySlugIfUnlocked(slug string) {
 }
 
 // GetRepositorySlug returns the repository slug (owner/repo) set on this compiler instance.
-func (c *Compiler) GetRepositorySlug() string {
+func (c *fileContext) GetRepositorySlug() string {
 	return c.repositorySlug
 }
 
@@ -117,22 +115,21 @@ var newCompilerActionResolver = actioncache.NewActionResolverForHost
 // in-memory cache.
 func (c *Compiler) ensureSharedActionCacheAndResolver() (*actioncache.ActionCache, *actioncache.ActionResolver) {
 	if c.actionCache == nil {
-		c.actionCache = c.loadActionCache()
-		c.actionCacheCleared = c.forceRefreshActionPins
+		c.actionCache = c.loadActionCache(c.forceRefreshActionPins)
 		c.actionResolver = newCompilerActionResolver(c.actionCache, c.defaultGHHost)
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
-	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
+	} else if c.forceRefreshActionPins {
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
 		c.actionCache.ClearEntries()
 		if c.actionResolver != nil {
 			c.actionResolver.ResetResolutionMemo()
 		}
-		c.actionCacheCleared = true
 	}
+	c.forceRefreshActionPins = false
 	return c.actionCache, c.actionResolver
 }
 
-func (c *buildSettings) loadActionCache() *actioncache.ActionCache {
+func (c *buildSettings) loadActionCache(forceRefresh bool) *actioncache.ActionCache {
 	// Use git root if provided, otherwise fall back to current working directory
 	baseDir := c.gitRoot
 	if baseDir == "" {
@@ -145,7 +142,7 @@ func (c *buildSettings) loadActionCache() *actioncache.ActionCache {
 	cache := actioncache.NewActionCache(baseDir)
 
 	// Load existing cache unless force refresh is enabled
-	if !c.forceRefreshActionPins {
+	if !forceRefresh {
 		_ = cache.Load() // Ignore errors if cache doesn't exist
 	} else {
 		logTypes.Print("Force refresh action pins enabled: skipping cache load and will resolve all actions dynamically")
@@ -159,12 +156,16 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 	if c.activeImports != nil {
 		return c.activeImports
 	}
-	return c.resolver.getSharedImportCache()
+	return c.operation.getSharedImportCache()
 }
 
 func (c *operation) getSharedImportCache() *parser.ImportCache {
+	return c.sharedImports(c.gitRoot, c.readOnly, &c.report)
+}
+
+func (c *fileContext) sharedImports(root string, readOnly bool, report *diagnostics.Reporter) *parser.ImportCache {
 	if c.importCache == nil {
-		baseDir := c.gitRoot
+		baseDir := root
 		if baseDir == "" {
 			cwd, err := os.Getwd()
 			if err != nil {
@@ -176,8 +177,8 @@ func (c *operation) getSharedImportCache() *parser.ImportCache {
 		c.importCache.SetContext(c.ctx)
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
-	c.importCache.SetReadOnly(c.readOnly)
-	c.importCache.SetDiagnosticSink(c.report.Notice)
+	c.importCache.SetReadOnly(readOnly)
+	c.importCache.SetDiagnosticSink(report.Notice)
 	return c.importCache
 }
 
@@ -200,10 +201,14 @@ func (c *Compiler) GetSharedActionResolver() *actioncache.ActionResolver {
 // GetSharedActionPinWarnings returns the shared action pin warning deduplication map
 // used by this compiler instance across all workflows in a batch compile.
 func (c *operation) GetSharedActionPinWarnings() map[string]bool {
-	if c.report.ActionPinWarnings == nil {
-		c.report.ActionPinWarnings = make(map[string]bool)
+	return actionPinWarnings(&c.report)
+}
+
+func actionPinWarnings(report *diagnostics.Reporter) map[string]bool {
+	if report.ActionPinWarnings == nil {
+		report.ActionPinWarnings = make(map[string]bool)
 	}
-	return c.report.ActionPinWarnings
+	return report.ActionPinWarnings
 }
 
 // pinServices returns the compiler's currently attached action-pinning services
@@ -224,8 +229,8 @@ func (c *operation) newActionReferences(evidence *pinEvidence) actionReferences 
 		actions: c.repositoryPins.actions, prefixes: c.repositoryPins.prefixes,
 		actionMode: c.GetActionMode(), strict: c.effectiveStrictMode(),
 		allowRefs: c.allowActionRefs, ghes: c.ghesArtifactCompat,
-		ctx: c.requestContext(), cache: c.actionCache, resolver: c.actionResolver,
-		warnings: c.GetSharedActionPinWarnings(), emitWarning: c.pinWarningServices().emitWarning,
+		ctx: c.requestContext(c.ctx), cache: c.actionCache, resolver: c.actionResolver,
+		warnings: actionPinWarnings(&c.report), emitWarning: pinWarningServices(&c.report, c.pinWarning).emitWarning,
 	}
 	if evidence != nil {
 		refs.recordGeneratedRef = evidence.recordGeneratedActionRef
@@ -241,7 +246,7 @@ func (c *compilation) references() actionReferences {
 	if c.refs.ctx == nil {
 		if c.settings.actionResolver == nil {
 			if c.settings.actionCache == nil {
-				c.settings.actionCache = c.settings.loadActionCache()
+				c.settings.actionCache = c.settings.loadActionCache(c.settings.forceRefreshActionPins)
 			}
 			c.settings.actionResolver = actioncache.NewOfflineActionResolver(c.settings.actionCache)
 		}
@@ -280,12 +285,12 @@ func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 	return services
 }
 
-func (c *operation) pinWarningServices() actionPinServices {
-	services := actionPinServices{diagnosticSink: diagnosticSink(c.report.Sink)}
-	if c.pinWarning != nil {
-		services.warnings = c.report.ActionPinWarnings
-		services.emitWarning = c.pinWarning
-	} else if sink := diagnosticSink(c.report.Sink); sink.Writer != nil {
+func pinWarningServices(report *diagnostics.Reporter, pinWarning func(key, message string)) actionPinServices {
+	services := actionPinServices{diagnosticSink: diagnosticSink(report.Sink)}
+	if pinWarning != nil {
+		services.warnings = report.ActionPinWarnings
+		services.emitWarning = pinWarning
+	} else if sink := diagnosticSink(report.Sink); sink.Writer != nil {
 		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}
 	return services

@@ -175,7 +175,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, getMCPCLIExcludeFromAgentConfig(tt.data))
+			assert.Equal(t, tt.expected, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(tt.data)))
 		})
 	}
 }
@@ -190,7 +190,7 @@ func TestLSPMCPAddsRestrictedBashGrant(t *testing.T) {
 	}
 	data.Tools.LSP = lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}
 
-	got := withMountedCLIShellCommandsInRestrictedBash(data)
+	got := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(data))
 
 	assert.Equal(t, []any{"echo", "lsp:*"}, got["bash"])
 }
@@ -261,7 +261,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 				},
 			}),
 		}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		require.NotNil(t, result, "result should not be nil")
 		bash, ok := result["bash"].([]any)
 		require.True(t, ok, "bash should be a []any")
@@ -278,7 +278,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 				},
 			}),
 		}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		require.NotNil(t, result, "result should not be nil")
 		// bash is nil (unrestricted), so tools map should be unchanged
 		bash, hasBash := result["bash"]
@@ -295,7 +295,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 				},
 			}),
 		}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		require.NotNil(t, result, "result should not be nil")
 		bash, ok := result["bash"].([]any)
 		require.True(t, ok, "bash should be a []any")
@@ -310,7 +310,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 				"playwright": true,
 			}),
 		}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		require.NotNil(t, result, "result should not be nil")
 		bash, ok := result["bash"].([]any)
 		require.True(t, ok, "bash should be a []any")
@@ -326,7 +326,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 				},
 			}),
 		}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		require.NotNil(t, result, "result should not be nil")
 		bash, ok := result["bash"].([]any)
 		require.True(t, ok, "bash should be a []any")
@@ -348,7 +348,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 				},
 			}),
 		}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		require.NotNil(t, result, "result should not be nil")
 		bash, ok := result["bash"].([]any)
 		require.True(t, ok, "bash should be a []any")
@@ -365,7 +365,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 				},
 			}),
 		}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		require.NotNil(t, result, "result should not be nil")
 		bash, ok := result["bash"].([]any)
 		require.True(t, ok, "bash should be a []any")
@@ -379,7 +379,7 @@ func TestWithMountedCLIShellCommandsInRestrictedBash_PlaywrightCLIMode(t *testin
 
 	t.Run("workflowData with nil tools returns nil tools", func(t *testing.T) {
 		workflowData := &WorkflowData{Tools: nil}
-		result := withMountedCLIShellCommandsInRestrictedBash(workflowData)
+		result := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(workflowData))
 		assert.Nil(t, result, "nil tools should be returned unchanged")
 	})
 }
@@ -391,7 +391,7 @@ func TestBuildMCPCLIPromptSection_PromptFileUsesNonHeadingLabels(t *testing.T) {
 		},
 	}
 
-	section := buildMCPCLIPromptSection(data)
+	section := buildMCPCLIPromptSection(workflowEngineSettings(data))
 	require.NotNil(t, section)
 	assert.Equal(t, mcpCLIToolsWithSafeOutputsPromptFile, section.Content)
 	// GH_AW_MCP_CLI_SERVERS_LIST must be a compile-time static value, NOT a step output
@@ -422,7 +422,7 @@ func TestBuildMCPCLIPromptSection_UsesBaseTemplateWithoutSafeOutputs(t *testing.
 		},
 	}
 
-	section := buildMCPCLIPromptSection(data)
+	section := buildMCPCLIPromptSection(workflowEngineSettings(data))
 	require.NotNil(t, section)
 	assert.Equal(t, mcpCLIToolsPromptFile, section.Content)
 }
@@ -433,7 +433,7 @@ func TestBuildMCPCLIPromptSection_StaticEnclaveBudgetGuidance(t *testing.T) {
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
 	data.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/private-service", Sensitivity: "confidential"}}
 
-	section := buildMCPCLIPromptSection(data)
+	section := buildMCPCLIPromptSection(workflowEngineSettings(data))
 	require.NotNil(t, section)
 
 	serversList := section.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"]
@@ -450,7 +450,7 @@ func TestBuildMCPCLIPromptSection_SealedRepoGuidance(t *testing.T) {
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
 	data.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/sealed-service", Sensitivity: "sealed"}}
 
-	section := buildMCPCLIPromptSection(data)
+	section := buildMCPCLIPromptSection(workflowEngineSettings(data))
 	require.NotNil(t, section)
 
 	serversList := section.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"]
@@ -473,7 +473,7 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 			},
 		}
 
-		servers := getMCPCLIServerNames(data)
+		servers := getMCPCLIServerNames(workflowEngineSettings(data))
 		assert.Equal(t,
 			[]string{"azure-devops", constants.GitHubMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 			servers,
@@ -496,7 +496,7 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 			// No SafeOutputs, no MCPScripts → servers is empty before the Copilot block
 		}
 
-		servers := getMCPCLIServerNames(data)
+		servers := getMCPCLIServerNames(workflowEngineSettings(data))
 		assert.Equal(t,
 			[]string{"azure-devops", constants.GitHubMCPServerID.String()},
 			servers,
@@ -513,7 +513,7 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 			// SafeOutputs intentionally nil, CLIProxy false
 		}
 
-		servers := getMCPCLIServerNames(data)
+		servers := getMCPCLIServerNames(workflowEngineSettings(data))
 		assert.Nil(t, servers, "no CLI mount trigger active → Copilot block skipped, github not advertised")
 	})
 
@@ -526,7 +526,7 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 			},
 		}
 
-		servers := getMCPCLIServerNames(data)
+		servers := getMCPCLIServerNames(workflowEngineSettings(data))
 		assert.Equal(t, []string{constants.SafeOutputsMCPServerID.String()}, servers)
 	})
 }
@@ -539,8 +539,8 @@ func TestBuildMCPCLIPromptSection_OmittedWhenBashDisabled(t *testing.T) {
 		},
 	}
 
-	require.NotEmpty(t, getMCPCLIServerNames(data), "safeoutputs is still CLI-mounted")
-	assert.Nil(t, buildMCPCLIPromptSection(data), "CLI-only instructions must be omitted when the agent has no shell")
+	require.NotEmpty(t, getMCPCLIServerNames(workflowEngineSettings(data)), "safeoutputs is still CLI-mounted")
+	assert.Nil(t, buildMCPCLIPromptSection(workflowEngineSettings(data)), "CLI-only instructions must be omitted when the agent has no shell")
 }
 
 func TestMCPCLIMountEngineCapabilities(t *testing.T) {
@@ -573,10 +573,10 @@ func TestMCPCLIMountEngineCapabilities(t *testing.T) {
 				Tools:       NewTools(tools),
 				SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}
-			servers := getMCPCLIServerNames(data)
+			servers := getMCPCLIServerNames(workflowEngineSettings(data))
 			assert.Equal(t, tc.wantGitHub, slices.Contains(servers, "github"))
 			assert.Equal(t, tc.wantCustom, slices.Contains(servers, "custom"))
-			assert.Equal(t, tc.wantGitHub && tc.cliProxy, slices.Contains(getMCPCLIExcludeFromAgentConfig(data), "github"))
+			assert.Equal(t, tc.wantGitHub && tc.cliProxy, slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "github"))
 		})
 	}
 }
@@ -601,16 +601,16 @@ func TestCodexGitHubCLIReadTransport(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}
 			githubPolicy := data.Tools.ToMap()["github"]
-			servers := getMCPCLIServerNames(data)
-			section := buildMCPCLIPromptSection(data)
+			servers := getMCPCLIServerNames(workflowEngineSettings(data))
+			section := buildMCPCLIPromptSection(workflowEngineSettings(data))
 			require.NotNil(t, section)
 			if tc.wantBridge {
 				assert.Contains(t, servers, "github")
-				assert.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "github")
+				assert.Contains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "github")
 				assert.Contains(t, section.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"], "`github --help`")
 			} else {
 				assert.NotContains(t, servers, "github")
-				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "github")
+				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "github")
 				assert.NotContains(t, section.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"], "`github --help`")
 			}
 			assert.Equal(t, githubPolicy, data.Tools.ToMap()["github"], "transport selection must not alter GitHub policy")
@@ -626,13 +626,13 @@ func TestDailyReadWorkflowsExposeCLITransport(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(filepath.Join(workflowsDir, name+".md"))
 			require.NoError(t, err)
 			require.True(t, data.Tools.CLIProxy)
-			section := buildMCPCLIPromptSection(data)
+			section := buildMCPCLIPromptSection(workflowEngineSettings(data))
 			require.NotNil(t, section)
 			assert.Contains(t, section.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"], "`github --help`")
-			assert.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "github")
+			assert.Contains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "github")
 			if name == "daily-spending-forecast" {
 				assert.Contains(t, section.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"], "`agenticworkflows --help`")
-				assert.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "agenticworkflows")
+				assert.Contains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "agenticworkflows")
 			} else {
 				assert.Equal(t, "approved", data.Tools.ToMap()["github"].(map[string]any)["min-integrity"])
 				assert.Contains(t, data.Tools.ToMap()["github"].(map[string]any)["approval-labels"], "cookie")
@@ -675,11 +675,11 @@ func TestWorkQueueCLIMountSelection(t *testing.T) {
 			if tc.enabled != false {
 				data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, tc.enabled)
 			}
-			require.Equal(t, tc.expected, getMCPCLIServerNames(data))
+			require.Equal(t, tc.expected, getMCPCLIServerNames(workflowEngineSettings(data)))
 
-			section := buildMCPCLIPromptSection(data)
+			section := buildMCPCLIPromptSection(workflowEngineSettings(data))
 			require.NotNil(t, section)
-			commands := withMountedCLIShellCommandsInRestrictedBash(data)["bash"]
+			commands := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(data))["bash"]
 			if len(tc.expected) == 2 {
 				require.Contains(t, section.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"], "`work-queue --help`")
 				require.Contains(t, commands, "work-queue:*")

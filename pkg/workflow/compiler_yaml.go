@@ -134,7 +134,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 
 	compilerYamlLog.Printf("Built %d jobs successfully", len(jobs.GetAllJobs()))
 
-	c.disableDryRunPushJobs(jobs)
+	disableDryRunPushJobs(c.settings.dryRunEffects().DisablePushJobs, jobs)
 	c.disableDryRunCustomJobs(jobs, data)
 
 	if err := jobs.applyEnvironmentOverride(c.settings.environmentOverride); err != nil {
@@ -152,7 +152,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	if err := jobs.wireCreateTokenJobs(data, c.federatedAppTokenPin()); err != nil {
 		return err
 	}
-	if err := jobs.guardCustomJobDetection(data); err != nil {
+	if err := jobs.guardCustomJobDetection(data.Jobs); err != nil {
 		return err
 	}
 
@@ -193,7 +193,7 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	// can receive caller metadata (repo, run_id, actor, etc.) from dispatch_workflow.
 	// String-based injection preserves existing YAML comments and formatting.
 	onSection = injectAwContextIntoOnYAML(onSection)
-	if isWorkQueueEnabled(data) && isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() && data.EffectiveTools().WorkQueue.IsWorker() {
 		onSection = injectWorkQueueClaimIntoOnYAML(onSection)
 	}
 	onSection = injectNetworkAllowedIntoOnYAML(onSection, data.Network)
@@ -219,8 +219,7 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	yaml.WriteString("\n\n")
 }
 
-func (c *compilation) generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) (checkoutPositions, error) {
-	c.compileState.jobBodyRenderCount++
+func generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) (checkoutPositions, error) {
 	// Add env section if present
 	if data.Env.YAML != "" {
 		yaml.WriteString(data.Env.YAML)
@@ -419,7 +418,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
-	checkouts, err := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
+	checkouts, err := generateWorkflowJobsBody(&jobsBody, renderData, jobs)
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +430,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		checkouts:      checkouts,
 		appTokens:      jobs.appTokenOrigins(),
 		inventory:      c.compileState.headerInventory(renderData.Document.UnresolvedActions, *fullMetadata),
-		header:         c.headerInputs(renderData),
+		header:         c.settings.headerInputs(c.engines, c.settings.workflowStrict(renderData.WorkflowPolicy), c.settings.effectiveUseSamples(renderData)),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
 		stripTelemetry: effects.StripTelemetry,
 		readOnlyCache:  effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,

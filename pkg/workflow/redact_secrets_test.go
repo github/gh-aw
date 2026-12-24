@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
-	"github.com/goccy/go-yaml"
 )
 
 func TestCollectSecretReferences(t *testing.T) {
@@ -87,13 +88,6 @@ func TestCollectSecretReferences(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestEscapeSingleQuoteBackslash(t *testing.T) {
-	got := escapeSingleQuoteBackslash(`owner's\workflow`)
-	if got != `owner\'s\\workflow` {
-		t.Fatalf("escapeSingleQuoteBackslash() = %q", got)
 	}
 }
 
@@ -375,7 +369,7 @@ func TestSecretRedactionRunsWithoutWorkflowSecrets(t *testing.T) {
 	compiler.generateSecretRedactionStep(compiler.stepOrderTracker, &builder, "", &WorkflowData{}, nil)
 
 	output := builder.String()
-	if !strings.Contains(output, "const { main } = require('${{ runner.temp }}/gh-aw/actions/redact_secrets.cjs');") {
+	if !strings.Contains(output, "const { main } = require(path.join(actionsDir, 'redact_secrets.cjs'));") {
 		t.Error("Expected redaction script to run without workflow secret references")
 	}
 	if strings.Contains(output, "No secrets to redact") {

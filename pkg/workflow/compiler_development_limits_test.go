@@ -7,12 +7,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestDryRunCreditLimits(t *testing.T) {
@@ -51,10 +52,10 @@ func TestDryRunCreditLimits(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{DryRun: true})
 			result := compiler.standaloneSteps().dryRunWorkflowData(data)
 			assert.Equal(t, dailyaicredits.Resolved{Disabled: true}, result.DailyAICredits)
-			assert.False(t, hasMaxDailyAICGuardrail(result))
+			assert.False(t, result.DailyAICredits.GuardrailEnabled())
 			assert.Equal(t, tc.expected, result.Budgets.MaxAICredits.Numeric)
 			env := make(map[string]string)
-			applyDefaultMaxAICreditsEnvToMap(env, result)
+			applyDefaultMaxAICreditsEnvToMap(env, workflowEngineSettings(result))
 			if tc.expression != "" {
 				assert.Equal(t, tc.expression, env[awfMaxAICreditsVarName])
 				assert.Equal(t, tc.expression, result.Budgets.MaxAICredits.Expression)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -112,14 +113,12 @@ func (e *ClaudeEngine) secretValidationConfig(run *EngineRun) EngineSecretValida
 	}
 }
 
-func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
-	workflowData := engineSettings(input)
+func claudeSkipsStaticSecret(provider LLMProvider, workflowData *EngineRun) bool {
 	return provider == LLMProviderAnthropic && anthropicUsesOIDC(workflowData) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
-func isDatabricksOIDC(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isDatabricksOIDC(workflowData *EngineRun) bool {
 	return workflowData != nil && hasDatabricksOIDC(workflowData.EngineConfig())
 }
 
@@ -129,8 +128,7 @@ func hasDatabricksOIDC(engine *EngineConfig) bool {
 
 // isAnthropicWIF returns true when the workflow is configured to use Anthropic
 // Workload Identity Federation (github-oidc auth type with provider=anthropic).
-func isAnthropicWIF(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isAnthropicWIF(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Auth == nil {
 		return false
 	}
@@ -171,7 +169,7 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 			CooldownDays:      &cooldownDays,
 		},
 	)
-	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+	if isCloudHypervisorRuntime(getAgentConfig(workflowData)) || isNVXRuntime(getAgentConfig(workflowData)) {
 		npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 			claudeNpmPackageName,
 			version,
@@ -189,7 +187,7 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 // Claude Code loads plugin directories through the --plugin-dir flag added by
 // appendClaudePluginArgs, so no CLI installation command is required.
 func (e *ClaudeEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
+	return e.getPluginInstallationSteps(workflowEngineSettings(workflowData), actionPinServices{}).actions()
 }
 
 func (e *ClaudeEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
@@ -239,10 +237,14 @@ func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string,
 	// Build the full command based on whether firewall is enabled
 	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile, pins)
 
-	comment := e.generateAllowedToolsComment(allowedTools, "        ")
+	comment := e.generateAllowedToolsComment(allowedTools, "")
+	header := executionHeader(workflowData, "Execute Claude Code CLI", comment)
+	if conditions.ContainsExpression(allowedTools) {
+		header = actions.WithAuthorText(header)
+	}
 	return engineExecution{
 		values:  pins.launch,
-		header:  executionHeader(workflowData, "Execute Claude Code CLI", comment),
+		header:  header,
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}
@@ -272,7 +274,7 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *EngineRun, logFile strin
 	}
 
 	// Keep --mcp-config outside shellJoinArgs so ${RUNNER_TEMP} expands at runtime.
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		claudeLog.Print("Adding MCP configuration")
 		mcpConfigArg = ` --mcp-config "${RUNNER_TEMP}/gh-aw/mcp-config/mcp-servers.json"`
 	}
@@ -442,7 +444,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCom
 			claudeCommandWithPath = fmt.Sprintf("%s && %s", microVMCLIPath, claudeCommandWithPath)
 		}
 		// Add MCP CLI bin directory to PATH when cli-proxy is enabled.
-		if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+		if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 			claudeCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, claudeCommandWithPath)
 		}
 
@@ -456,7 +458,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCom
 			PathSetup:      "mkdir -p " + constants.TmpGhAwDir + " && (umask 177 && touch " + claudeDebugLogFile + ") && touch " + AgentStepSummaryPath, // Runs BEFORE AWF on the host
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
-			ExcludeEnvVarNames:   ComputeAWFExcludeEnvVarNames(workflowData, claudeSecretEnvVarNames(workflowData)),
+			ExcludeEnvVarNames:   ComputeAWFExcludeEnvVarNamesForRun(workflowData, claudeSecretEnvVarNames(workflowData)),
 			RetryStartupFailures: true,
 			actionPins:           pins,
 		})
@@ -491,8 +493,7 @@ func (e *ClaudeEngine) claudeAllowedDomains(data *EngineRun, pins actionPinServi
 	return domains
 }
 
-func claudeSecretEnvVarNames(input engineInput) []string {
-	data := engineSettings(input)
+func claudeSecretEnvVarNames(data *EngineRun) []string {
 	return append(engineCoreSecretVarNames("claude"), llmProviderSecretNames(NewClaudeEngine().ResolveLLMProvider(data))...)
 }
 
@@ -521,7 +522,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *EngineRun) map[string
 		env[claudeSettingsEnvVar] = settings
 	}
 	env["GH_AW_VERSION"] = workflowData.EmittedVersion()
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = constants.McpServersJsonPathExpr
 	}
 	// In sandbox (AWF) mode, set git identity so the first commit succeeds inside the container
@@ -565,7 +566,7 @@ func buildClaudeBaseEnvMap(provider LLMProvider, workflowData *EngineRun) map[st
 		// in Agent SDK contexts; without this Claude Code 2.1.120+ crashes mid-session.
 		"CLAUDE_CODE_DISABLE_FAST_MODE": "1",
 		"GH_AW_PROMPT":                  constants.AwPromptsFile,
-		"GH_AW_TIMEOUT_MINUTES":         resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES":         resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"GITHUB_AW":                     "true",
 		// Override GITHUB_STEP_SUMMARY with a sandbox-visible path; the real runner path is
 		// unreachable inside AWF. The file is created before the agent starts and appended
@@ -665,7 +666,7 @@ func (e *ClaudeEngine) GetHarnessScriptName() string {
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *ClaudeEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(engineSettings(workflowData), claudeLog)
+	return defaultGetSquidLogsSteps(workflowEngineSettings(workflowData), claudeLog)
 }
 
 func isEditToolExplicitlyDisabled(tools map[string]any) bool {

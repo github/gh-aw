@@ -43,7 +43,7 @@ func connectorConfigWorkflow(t *testing.T, on string) string {
 func parseConnectorConfigWorkflow(t *testing.T, on string) (*WorkflowData, error) {
 	t.Helper()
 	compiler, root := awConnectorCompiler(t)
-	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
 	return compiler.ParseWorkflowString(connectorConfigWorkflow(t, on), filepath.Join(root, ".github", "workflows", "connector-config.md"))
 }
 
@@ -119,7 +119,7 @@ func TestConnectorTriggerConfigLocatesShorthandAndRepeatedProperties(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			compiler, root := awConnectorCompiler(t)
-			compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+			compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
 			source := connectorConfigWorkflow(t, test.on)
 			_, err := compiler.ParseWorkflowString(source, filepath.Join(root, ".github", "workflows", "connector-config.md"))
 			require.Error(t, err)
@@ -160,7 +160,7 @@ func TestConnectorTriggerConfigSchemaValidatesEmptyMappings(t *testing.T) {
 
 func TestConnectorTriggerConfigSchemaPreservesExplicitEmptySchema(t *testing.T) {
 	compiler, root := awConnectorCompiler(t)
-	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
 	source := connectorConfigWorkflow(t, "on:\n  tracker-issue-created:\n    project: 9007199254740993\n")
 	var document map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(strings.Split(source, "---\n")[1]), &document))
@@ -247,7 +247,7 @@ func TestCollectConnectorConfigsForManifest(t *testing.T) {
 	data, err := parseConnectorConfigWorkflow(t, "on:\n  tracker-issue-created:\n    project: ENG\n")
 	require.NoError(t, err)
 
-	configs := collectConnectorConfigsForManifest(data)
+	configs := collectConnectorConfigsForManifest(data.Connectors)
 	require.Equal(t, []lockmanifest.ConnectorConfig{{
 		Alias: "tracker", Trigger: "issue-created", Config: map[string]any{"project": "ENG"},
 	}}, configs)

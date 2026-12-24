@@ -309,9 +309,9 @@ describe("git simulator memory isolation", () => {
     expect(execFileSync("git", ["--git-dir", privateGitDir, "--work-tree", memoryDir, "diff", "--cached", "--name-only"], { encoding: "utf8" }).trim().split("\n").sort()).toEqual(["git-sim-state.json", "git-sim-strategies.md"]);
     expect(source).toContain("overwrite: true");
     expect(source).toContain('memoryPhase === "push" && memorySourceJobResult !== "success"');
-    const compiler = fs.readFileSync(path.join(process.cwd(), "../../../pkg/workflow/compiler_yaml_post_agent.go"), "utf8");
-    const uploadIndex = compiler.search(/(?:generateRepoMemoryArtifactUpload\(yaml|uploads\.repo\(stores\.Repo\))/);
-    const postStepsIndex = compiler.indexOf('writeAgentSection(yaml, data, "post-steps"');
+    const lock = fs.readFileSync(path.join(process.cwd(), "../../../.github/workflows/daily-safeoutputs-git-simulator.lock.yml"), "utf8");
+    const uploadIndex = lock.indexOf("name: Upload repo-memory artifact (default)");
+    const postStepsIndex = lock.indexOf("name: Restore producer evidence and validate final memory");
     expect(uploadIndex).toBeGreaterThanOrEqual(0);
     expect(postStepsIndex).toBeGreaterThan(uploadIndex);
   });

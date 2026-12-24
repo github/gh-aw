@@ -237,7 +237,7 @@ func TestValidateCopilotSDKEngineArgs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateCopilotSDKEngineArgs(&WorkflowData{Engine: tt.config})
+			err := validateCopilotSDKEngineArgs(workflowEngineSettings(&WorkflowData{Engine: tt.config}))
 			if tt.wantError != "" && (err == nil || !strings.Contains(err.Error(), tt.wantError)) {
 				t.Fatalf("validateCopilotSDKEngineArgs() error = %v, want %q", err, tt.wantError)
 			}

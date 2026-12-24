@@ -38,7 +38,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	if err := engines.validateBundledDetectionEngine(data); err != nil {
 		return nil, err
 	}
-	checkouts, err := replayCheckouts(selected, c.workflowEnvForJobs(data))
+	checkouts, err := replayCheckouts(selected, c.workflowEnvForJobs(data.Env))
 	if err != nil {
 		return nil, err
 	}
@@ -107,12 +107,12 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
 	if prompt.hasActivation {
-		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...))
+		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data.Triggers.YAML), c.getActionPin)...))
 	}
 
 	// Download agent output artifact to access output files (agent_output.json, patches).
 	// Use agent-downstream prefix since this job depends on the agent job.
-	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
 	slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...))
 	// Do not attribute the agent's usage to detection, even when its scan is skipped.
 	clear := actions.RunStep{Run: "rm -f /tmp/gh-aw/agent_usage.json"}
@@ -161,8 +161,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		engineConfigBuilder.WriteByte('\n')
 		engineConfigBuilder.WriteString(envValue)
 	}
-	if ResolveEngineID(data) == detectionEngineID {
-		if agentConfig := getAgentConfig(data); agentConfig != nil {
+	if engineConfigID(data.Engine) == detectionEngineID {
+		if agentConfig := data.Sandbox.Agent; agentConfig != nil {
 			for _, targetName := range sliceutil.SortedKeys(agentConfig.Targets) {
 				target := agentConfig.Targets[targetName]
 				if target == nil {
@@ -250,7 +250,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	//   ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are not set in the runner environment and the
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
 	detectionAuthData := detector.setup
-	if engineEnabled && data.SafeOutputs.ThreatDetection.Model == "" && isModelRoutingDynamic(data) {
+	if engineEnabled && data.SafeOutputs.ThreatDetection.Model == "" && isModelRoutingDynamic(workflowEngineSettings(data)) {
 		detectionAuthData = detectionAuthData.WithModel(inheritedDetectionModel(data, detectionEngineID))
 	}
 
@@ -300,7 +300,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,
-		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
+		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data.Jobs),
 	}
 
 	if err := custom.fill(&job.steps); err != nil {

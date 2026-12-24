@@ -38,7 +38,7 @@ func generateSafeOutputsArtifactStagingUpload(data *WorkflowData, pinAction func
 
 	publishArtifactsLog.Print("Generating safe-outputs artifact staging upload step")
 
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
 	step := stagingUpload(pinAction("actions/upload-artifact"), prefix+SafeOutputsUploadArtifactStagingArtifactName, artifactStagingDirExpr, "always() && "+secretRedactionSuccessCondition(data)+" && steps.collect_output.outputs.staging_requested == 'true'")
 	step.Name = "Upload upload-artifact staging"

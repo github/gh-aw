@@ -10,29 +10,32 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // compiler_activation_steps contains activation job step generation helpers.
 
-func addActivationSecretValidationStep(ctx *activationJobBuildContext) {
+func addActivationSecretValidationStep(data *WorkflowData, ctx *activationJobBuildContext) {
 	var stepIDs []string
-	run := workflowEngineSettings(ctx.data)
+	run := workflowEngineSettings(data)
 	if engine, ok := typedSecretValidation(ctx.engine); ok {
 		config := engine.secretValidationConfig(run)
-		if config.required(ctx.data.Engine, ctx.data.Environment) {
+		if config.required(data.Engine, data.Environment) {
 			ctx.addGenerated(secretValidationStep(config, getEngineEnvOverrides(run), "validate-secret"))
 			stepIDs = append(stepIDs, "validate-secret")
 		}
-	} else if legacy := ctx.engine.GetSecretValidationStep(ctx.data); len(legacy) > 0 {
+	} else if legacy := ctx.engine.GetSecretValidationStep(data); len(legacy) > 0 {
 		for _, line := range legacy {
 			ctx.steps = append(ctx.steps, line+"\n")
 		}
 		stepIDs = append(stepIDs, "validate-secret")
 	}
-	additional := buildFallbackProviderValidationSteps(run, ctx.data.Environment)
-	additional = append(additional, buildSafeOutputSecretValidationSteps(getSafeOutputSecretRequirements(ctx.data))...)
+	additional := buildFallbackProviderValidationSteps(run, data.Environment)
+	additional = append(additional, buildSafeOutputSecretValidationSteps(getSafeOutputSecretRequirements(data))...)
 	for _, step := range additional {
 		ctx.addGenerated(step)
 		stepIDs = append(stepIDs, string(step.ID))
@@ -66,16 +69,16 @@ func activationScript(pin, name string, id actions.StepID, file, token string) a
 	return step
 }
 
-func (ctx *activationJobBuildContext) customActivationToken() string {
-	token := resolveActivationToken(ctx.data)
+func customActivationToken(creds activationcredentials.Config) string {
+	token := resolveActivationToken(creds)
 	if token == "${{ secrets.GITHUB_TOKEN }}" {
 		return ""
 	}
 	return token
 }
 
-func (ctx *activationJobBuildContext) quotaCondition() actions.Expression {
-	if condition := dailyAICQuotaStepCondition(ctx.data, nil); condition != nil {
+func quotaCondition(credits dailyaicredits.Resolved) actions.Expression {
+	if condition := dailyAICQuotaStepCondition(credits, nil); condition != nil {
 		return actions.Context(RenderCondition(condition))
 	}
 	return nil
@@ -122,43 +125,41 @@ func buildPolicyStrictEnforcementStep() actions.RunStep {
 }
 
 // addActivationRepositoryAndOutputSteps appends checkout, validation, sanitization, comment, and lock steps.
-func (c *compilation) addActivationRepositoryAndOutputSteps(ctx *activationJobBuildContext) error {
-	data := ctx.data
+func (c *compilation) addActivationRepositoryAndOutputSteps(data *WorkflowData, ctx *activationJobBuildContext) error {
 	compilerActivationJobLog.Printf("Adding activation repository/output steps: stale_check_disabled=%t, needs_text_output=%t, lock_for_agent=%t",
 		!data.Triggers.ActivationChecks.StaleCheckEnabled(), data.NeedsTextOutput, data.Triggers.ActivationFeedback.LockForAgent)
-	c.addActivationCheckoutAndBaseRestoreStep(ctx)
+	c.addActivationCheckoutAndBaseRestoreStep(data, ctx)
 	refs := c.jobRefs()
 	pin := refs.Pin("actions/github-script")
-	steering, err := refs.activationSteeringIssueSteps(ctx)
+	steering, err := refs.activationSteeringIssueSteps(data, ctx)
 	if err != nil {
 		return err
 	}
 	ctx.addGenerated(steering...)
 	if data.Triggers.ActivationChecks.StaleCheckEnabled() {
-		ctx.addGenerated(ctx.lockFileStep(pin))
+		ctx.addGenerated(ctx.lockFileStep(data, pin))
 	}
 	if data.Triggers.ActivationChecks.UpdateCheckEnabled() && c.settings.release {
-		ctx.addGenerated(ctx.versionCheckStep(pin, c.settings.version))
+		ctx.addGenerated(versionCheckStep(data, pin, c.settings.version))
 	}
-	if err := c.addActivationTextOutputStep(ctx); err != nil {
+	if err := c.addActivationTextOutputStep(data, ctx); err != nil {
 		return err
 	}
 	if ctx.hasStatusComment {
-		step, err := ctx.statusCommentStep(pin)
+		step, err := ctx.statusCommentStep(data, pin)
 		if err != nil {
 			return err
 		}
 		ctx.addGenerated(step)
 	}
 	if data.Triggers.ActivationFeedback.LockForAgent {
-		ctx.addGenerated(ctx.issueLockStep(pin))
+		ctx.addGenerated(ctx.issueLockStep(data.DailyAICredits, pin))
 	}
 	ensureActivationCommentOutputs(ctx)
 	return nil
 }
 
-func (c *compilation) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
-	data := ctx.data
+func (c *compilation) addActivationCheckoutAndBaseRestoreStep(data *WorkflowData, ctx *activationJobBuildContext) {
 	stageCopilotSDKAgents := data.Engine != nil && data.Engine.CopilotSDK
 	saveBase := shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
 	// Symlink targets may be anywhere in the trusted repository, including outside
@@ -179,24 +180,24 @@ func (c *compilation) addActivationCheckoutAndBaseRestoreStep(ctx *activationJob
 	}
 }
 
-func (ctx *activationJobBuildContext) lockFileStep(pin string) actions.ActionStep {
-	step := activationScript(pin, "Check workflow lock file", "check-lock-file", "check_workflow_timestamp_api.cjs", ctx.customActivationToken())
-	step.If = ctx.quotaCondition()
+func (ctx *activationJobBuildContext) lockFileStep(data *WorkflowData, pin string) actions.ActionStep {
+	step := activationScript(pin, "Check workflow lock file", "check-lock-file", "check_workflow_timestamp_api.cjs", customActivationToken(data.Triggers.ActivationCredentials))
+	step.If = quotaCondition(data.DailyAICredits)
 	step.SetEnv("GH_AW_WORKFLOW_FILE", actions.Literal(ctx.lockFilename))
 	step.SetEnv("GH_AW_CONTEXT_WORKFLOW_REF", actions.Context("github.workflow_ref"))
-	if ctx.data.Triggers.ActivationChecks.StaleCheckFull() {
+	if data.Triggers.ActivationChecks.StaleCheckFull() {
 		step.SetEnv("GH_AW_STALE_CHECK_FULL", actions.Literal("true"))
 	}
 	return step
 }
 
-func (ctx *activationJobBuildContext) versionCheckStep(pin, version string) actions.ActionStep {
+func versionCheckStep(data *WorkflowData, pin, version string) actions.ActionStep {
 	step := activationScript(pin, "Check compile-agentic version", "", "check_version_updates.cjs", "")
-	step.If = ctx.quotaCondition()
+	step.If = quotaCondition(data.DailyAICredits)
 	step.SetEnv("GH_AW_COMPILED_VERSION", actions.Literal(version))
-	step.SetEnv("GH_AW_HAS_SAFE_OUTPUTS", actions.Literal(strconv.FormatBool(ctx.data.SafeOutputs != nil)))
-	step.SetEnv("GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE", actions.Literal(activationBlockedVersionReportAsIssueValue(ctx)))
-	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(ctx.data.DisplayName))
+	step.SetEnv("GH_AW_HAS_SAFE_OUTPUTS", actions.Literal(strconv.FormatBool(data.SafeOutputs != nil)))
+	step.SetEnv("GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE", actions.Literal(activationBlockedVersionReportAsIssueValue(data)))
+	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(data.DisplayName))
 	return step
 }
 
@@ -216,7 +217,7 @@ func frontmatterSkillStepName(skill string, stepNumber int) string {
 	return "Install frontmatter skill: " + identifier
 }
 
-func (ctx *activationJobBuildContext) skillPrerequisites(pin string, skillRefs []skills.Reference) ([]actions.Step, error) {
+func skillPrerequisites(cfg experiments.Config, pin string, skillRefs []skills.Reference) ([]actions.Step, error) {
 	var steps []actions.Step
 	var upgradeConditions []string
 	conditions := make(map[int]*skills.Condition)
@@ -230,13 +231,13 @@ func (ctx *activationJobBuildContext) skillPrerequisites(pin string, skillRefs [
 		encoded, err := json.Marshal(struct {
 			Conditions map[int]*skills.Condition `json:"conditions"`
 			Variants   map[string][]string       `json:"variants"`
-		}{conditions, ctx.data.Experiments.Variants()})
+		}{conditions, cfg.Variants()})
 		if err != nil {
 			return nil, fmt.Errorf("encode skill conditions: %w", err)
 		}
 		step := activationScript(pin, "Resolve skill enablement", "resolve-skills", "resolve_skills.cjs", "")
 		step.SetEnv("GH_AW_SKILL_CONDITIONS", actions.Literal(strings.ReplaceAll(string(encoded), "$", "\\u0024")))
-		if len(ctx.data.Experiments.Experiments) > 0 {
+		if len(cfg.Experiments) > 0 {
 			step.SetEnv("GH_AW_SKILL_ASSIGNMENTS", actions.Context("steps.pick-experiment.outputs.experiments"))
 		}
 		steps = append(steps, step)
@@ -249,23 +250,23 @@ func (ctx *activationJobBuildContext) skillPrerequisites(pin string, skillRefs [
 	return append(steps, upgrade), nil
 }
 
-func (refs jobActionRefs) activationSkillInstallSteps(ctx *activationJobBuildContext) ([]actions.Step, error) {
-	skillRefs := ctx.data.Skills.References
+func (refs jobActionRefs) activationSkillInstallSteps(data *WorkflowData, ctx *activationJobBuildContext) ([]actions.Step, error) {
+	skillRefs := data.Skills.References
 	if len(skillRefs) == 0 {
 		return nil, nil
 	}
 	pin := refs.Pin("actions/github-script")
-	steps, err := ctx.skillPrerequisites(pin, skillRefs)
+	steps, err := skillPrerequisites(data.Experiments, pin, skillRefs)
 	if err != nil {
 		return nil, err
 	}
-	engineID := resolveActivationEngineID(ctx.data)
+	engineID := resolveActivationEngineID(data)
 	skillDir := path.Join(ctx.inputs.engineConfigBaseDir(engineID), "skills")
 	skillInstallAgentName := ""
 	if engine, err := ctx.inputs.engineRegistry.GetEngine(strings.ToLower(ctx.inputs.engineRuntimeID(engineID))); err == nil {
 		skillInstallAgentName = engine.GetGHSkillAgentName()
 	}
-	fallback := resolveActivationToken(ctx.data)
+	fallback := resolveActivationToken(data.Triggers.ActivationCredentials)
 	for i, ref := range skillRefs {
 		n := i + 1
 		step := activationScript(pin, frontmatterSkillStepName(ref.Skill, n), "", "install_frontmatter_skills.cjs", "")
@@ -301,15 +302,15 @@ func (refs jobActionRefs) activationSkillInstallSteps(ctx *activationJobBuildCon
 	return append(steps, collect), nil
 }
 
-func (c *compilation) addActivationTextOutputStep(ctx *activationJobBuildContext) error {
-	if !ctx.data.NeedsTextOutput {
+func (c *compilation) addActivationTextOutputStep(data *WorkflowData, ctx *activationJobBuildContext) error {
+	if !data.NeedsTextOutput {
 		return nil
 	}
-	domains, err := c.computeActivationSanitizationDomains(ctx.data)
+	domains, err := c.computeActivationSanitizationDomains(data)
 	if err != nil {
 		return err
 	}
-	ctx.addGenerated(activationTextStep(c.getCachedActionPin("actions/github-script"), ctx.quotaCondition(), ctx.data.Triggers.TriggerAccess.Bots, domains))
+	ctx.addGenerated(activationTextStep(c.getCachedActionPin("actions/github-script"), quotaCondition(data.DailyAICredits), data.Triggers.TriggerAccess.Bots, domains))
 	ctx.outputs["text"] = "${{ steps.sanitized.outputs.text }}"
 	ctx.outputs["title"] = "${{ steps.sanitized.outputs.title }}"
 	ctx.outputs["body"] = "${{ steps.sanitized.outputs.body }}"

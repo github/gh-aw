@@ -17,19 +17,17 @@ const (
 	enclaveDiagnosticsInstallerSHA = "10408aa198071a605e3f6492c6a6071fb785376a58f32924e71ab6303ebb0599"
 )
 
-func enclaveDiagnosticsEnabled(input engineInput) bool {
-	data := engineSettings(input)
-	agent := getAgentConfig(data)
+func enclaveDiagnosticsEnabled(agent *AgentSandboxConfig) bool {
 	return agent != nil && agent.EnclaveDebugPublic != nil && *agent.EnclaveDebugPublic
 }
 
-func validateEnclaveDiagnostics(data engineInput) error {
-	run := engineSettings(data)
+func validateEnclaveDiagnostics(data *WorkflowData) error {
+	run := workflowEngineSettings(data)
 	return validateEnclaveDiagnosticsForSidecar(run, hasAWFRouterSidecar(run))
 }
 
 func validateEnclaveDiagnosticsForSidecar(data *EngineRun, sidecar bool) error {
-	if !enclaveDiagnosticsEnabled(data) {
+	if !enclaveDiagnosticsEnabled(getAgentConfig(data)) {
 		return nil
 	}
 	reject := func(reason string) error {

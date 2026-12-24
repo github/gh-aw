@@ -92,7 +92,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.4.1"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.30.2"
+const DefaultFirewallVersion Version = "v0.30.3"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
@@ -345,7 +345,7 @@ const CopilotNoAskUserMinVersion Version = "1.0.19"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultMCPGatewayVersion Version = "v0.6.0"
+const DefaultMCPGatewayVersion Version = "v0.6.1"
 
 // MCPGServerEnclaveMinVersion is the gateway baseline for standalone HTTP servers.
 const MCPGServerEnclaveMinVersion Version = "v0.5.20"

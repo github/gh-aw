@@ -11,82 +11,64 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"go.yaml.in/yaml/v3"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
-var windowsRunnerLog = logger.New("workflow:windows_runner")
-
-const windowsWSLBootstrapStep = `      - name: Initialize WSL runtime
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
-          if (-not $wsl) { throw 'WSL is required for Windows agentic workflows, but wsl.exe was not found.' }
-          & $wsl.Source --status *> $null
-          if ($LASTEXITCODE -ne 0) { throw 'WSL is unavailable. Enable WSL2 and install a Linux distribution on this runner.' }
-          & $wsl.Source --set-default-version 2
-          if ($LASTEXITCODE -ne 0) { throw 'WSL2 is unavailable. Enable the Windows Virtual Machine Platform feature.' }
-          $distros = @(& $wsl.Source --list --quiet 2>$null) | ForEach-Object { ([string]$_).Replace([string][char]0, '').Trim() } | Where-Object { $_ }
-          if ($distros -notcontains 'Ubuntu') {
-            & $wsl.Source --install --web-download --distribution Ubuntu --no-launch
-            if ($LASTEXITCODE -ne 0) { throw 'WSL could not install the Ubuntu distribution required by Windows agentic workflows.' }
-          }
-          & $wsl.Source --set-default Ubuntu
-          if ($LASTEXITCODE -ne 0) { throw 'WSL could not select the Ubuntu distribution.' }
-          $env:WSLENV = 'GITHUB_WORKSPACE/p:RUNNER_TEMP/p:RUNNER_TOOL_CACHE/p'
-          & $wsl.Source --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; test -d "$GITHUB_WORKSPACE"; test -d "$RUNNER_TEMP"; mkdir -p "$RUNNER_TEMP/gh-aw"; if [ -L /tmp/gh-aw ]; then [ "$(readlink -f /tmp/gh-aw)" = "$(readlink -f "$RUNNER_TEMP/gh-aw")" ]; elif [ -e /tmp/gh-aw ]; then echo "WSL bootstrap cannot map /tmp/gh-aw: the path already exists."; exit 1; else ln -s "$RUNNER_TEMP/gh-aw" /tmp/gh-aw; fi; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y --no-install-recommends ca-certificates curl docker.io gh git gpgv jq nodejs npm xz-utils; if ! pgrep -x dockerd >/dev/null; then nohup dockerd --host=unix:///var/run/docker.sock >"$RUNNER_TEMP/gh-aw/dockerd.log" 2>&1 </dev/null & fi; for attempt in $(seq 1 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; echo "WSL Docker daemon did not become ready." >&2; tail -n 50 "$RUNNER_TEMP/gh-aw/dockerd.log"; exit 1'
-          if ($LASTEXITCODE -ne 0) { throw 'WSL bootstrap failed to install Linux tools, start Docker, or map required paths.' }
-`
-
-// When updating this pin, select an audited nodejs/release-keys commit and use
-// gpg/pubring.kbx so signatures from retired release keys remain verifiable.
-func windowsWSLNodeBootstrapStep(nodeSetupID string) string {
-	return fmt.Sprintf(`      - name: Setup Node.js in WSL
-        shell: pwsh
-        env:
-          GH_AW_WSL_NODE_VERSION: ${{ steps.%s.outputs.node-version }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # runner-guard:ignore RGS-006 -- downloads are written to a staging directory and never piped to a shell; the Node.js archive is only extracted after gpgv verifies the signed SHASUMS256 manifest and sha256sum matches.
-          # runner-guard:ignore RGS-012 -- GET-only downloads from nodejs.org and a commit-pinned nodejs/release-keys keyring; no secrets or job data are sent in the requests.
-          $env:WSLENV = 'RUNNER_TEMP/p:GH_AW_WSL_NODE_VERSION'
-          & wsl.exe --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; version="${GH_AW_WSL_NODE_VERSION#v}"; if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Invalid WSL Node.js version." >&2; exit 1; fi; archive="node-v${version}-linux-x64.tar.xz"; staging="$(mktemp -d)"; trap ''rm -rf "$staging"'' EXIT; curl -fsSL "https://nodejs.org/dist/v${version}/$archive" -o "$staging/$archive"; curl -fsSL "https://nodejs.org/dist/v${version}/SHASUMS256.txt.asc" -o "$staging/SHASUMS256.txt.asc"; curl -fsSL "https://raw.githubusercontent.com/nodejs/release-keys/481637f813e912c4aa3622d7964ab426c97b8e8d/gpg/pubring.kbx" -o "$staging/nodejs-release-keyring.kbx"; gpgv --keyring "$staging/nodejs-release-keyring.kbx" --output "$staging/SHASUMS256.txt" "$staging/SHASUMS256.txt.asc"; cd "$staging"; grep -F "  $archive" SHASUMS256.txt | sha256sum -c -; install_dir="/usr/local/lib/nodejs/node-v${version}-linux-x64"; mkdir -p "$install_dir"; tar -xJf "$archive" -C "$install_dir" --strip-components=1; ln -sfn "$install_dir" /usr/local/lib/nodejs/current; ln -sfn "$install_dir/bin/node" /usr/local/bin/node; ln -sfn "$install_dir/bin/npm" /usr/local/bin/npm; ln -sfn "$install_dir/bin/npx" /usr/local/bin/npx'
-          if ($LASTEXITCODE -ne 0) { throw 'WSL could not install the pinned Linux Node.js runtime.' }
-`, nodeSetupID)
+func windowsWSLBootstrapStep() actions.RunStep {
+	step := actions.RunStep{Shell: "pwsh", Run: `$ErrorActionPreference = 'Stop'
+$wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
+if (-not $wsl) { throw 'WSL is required for Windows agentic workflows, but wsl.exe was not found.' }
+& $wsl.Source --status *> $null
+if ($LASTEXITCODE -ne 0) { throw 'WSL is unavailable. Enable WSL2 and install a Linux distribution on this runner.' }
+& $wsl.Source --set-default-version 2
+if ($LASTEXITCODE -ne 0) { throw 'WSL2 is unavailable. Enable the Windows Virtual Machine Platform feature.' }
+$distros = @(& $wsl.Source --list --quiet 2>$null) | ForEach-Object { ([string]$_).Replace([string][char]0, '').Trim() } | Where-Object { $_ }
+if ($distros -notcontains 'Ubuntu') {
+  & $wsl.Source --install --web-download --distribution Ubuntu --no-launch
+  if ($LASTEXITCODE -ne 0) { throw 'WSL could not install the Ubuntu distribution required by Windows agentic workflows.' }
+}
+& $wsl.Source --set-default Ubuntu
+if ($LASTEXITCODE -ne 0) { throw 'WSL could not select the Ubuntu distribution.' }
+$env:WSLENV = 'GITHUB_WORKSPACE/p:RUNNER_TEMP/p:RUNNER_TOOL_CACHE/p'
+& $wsl.Source --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; test -d "$GITHUB_WORKSPACE"; test -d "$RUNNER_TEMP"; mkdir -p "$RUNNER_TEMP/gh-aw"; if [ -L /tmp/gh-aw ]; then [ "$(readlink -f /tmp/gh-aw)" = "$(readlink -f "$RUNNER_TEMP/gh-aw")" ]; elif [ -e /tmp/gh-aw ]; then echo "WSL bootstrap cannot map /tmp/gh-aw: the path already exists."; exit 1; else ln -s "$RUNNER_TEMP/gh-aw" /tmp/gh-aw; fi; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y --no-install-recommends ca-certificates curl docker.io gh git gpgv jq nodejs npm xz-utils; if ! pgrep -x dockerd >/dev/null; then nohup dockerd --host=unix:///var/run/docker.sock >"$RUNNER_TEMP/gh-aw/dockerd.log" 2>&1 </dev/null & fi; for attempt in $(seq 1 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; echo "WSL Docker daemon did not become ready." >&2; tail -n 50 "$RUNNER_TEMP/gh-aw/dockerd.log"; exit 1'
+if ($LASTEXITCODE -ne 0) { throw 'WSL bootstrap failed to install Linux tools, start Docker, or map required paths.' }
+`}
+	step.Name = "Initialize WSL runtime"
+	return step
 }
 
-func renderStepForRunner(jobYAML, runsOn, jobName string) string {
-	rendered, _ := renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName, nil)
-	return rendered
+// Pin the keyring to an audited nodejs/release-keys commit (gpg/pubring.kbx includes retired keys).
+func windowsWSLNodeBootstrapStep(id string) actions.RunStep {
+	step := actions.RunStep{Shell: "pwsh", Run: `$ErrorActionPreference = 'Stop'
+# runner-guard:ignore RGS-006 -- downloads are written to a staging directory and never piped to a shell; the Node.js archive is only extracted after gpgv verifies the signed SHASUMS256 manifest and sha256sum matches.
+# runner-guard:ignore RGS-012 -- GET-only downloads from nodejs.org and a commit-pinned nodejs/release-keys keyring; no secrets or job data are sent in the requests.
+$env:WSLENV = 'RUNNER_TEMP/p:GH_AW_WSL_NODE_VERSION'
+& wsl.exe --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; version="${GH_AW_WSL_NODE_VERSION#v}"; if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Invalid WSL Node.js version." >&2; exit 1; fi; archive="node-v${version}-linux-x64.tar.xz"; staging="$(mktemp -d)"; trap ''rm -rf "$staging"'' EXIT; curl -fsSL "https://nodejs.org/dist/v${version}/$archive" -o "$staging/$archive"; curl -fsSL "https://nodejs.org/dist/v${version}/SHASUMS256.txt.asc" -o "$staging/SHASUMS256.txt.asc"; curl -fsSL "https://raw.githubusercontent.com/nodejs/release-keys/481637f813e912c4aa3622d7964ab426c97b8e8d/gpg/pubring.kbx" -o "$staging/nodejs-release-keyring.kbx"; gpgv --keyring "$staging/nodejs-release-keyring.kbx" --output "$staging/SHASUMS256.txt" "$staging/SHASUMS256.txt.asc"; cd "$staging"; grep -F "  $archive" SHASUMS256.txt | sha256sum -c -; install_dir="/usr/local/lib/nodejs/node-v${version}-linux-x64"; mkdir -p "$install_dir"; tar -xJf "$archive" -C "$install_dir" --strip-components=1; ln -sfn "$install_dir" /usr/local/lib/nodejs/current; ln -sfn "$install_dir/bin/node" /usr/local/bin/node; ln -sfn "$install_dir/bin/npm" /usr/local/bin/npm; ln -sfn "$install_dir/bin/npx" /usr/local/bin/npx'
+if ($LASTEXITCODE -ne 0) { throw 'WSL could not install the pinned Linux Node.js runtime.' }
+`}
+	step.Name = "Setup Node.js in WSL"
+	step.SetEnv("GH_AW_WSL_NODE_VERSION", actions.Literal("${{ steps."+id+".outputs.node-version }}"))
+	return step
 }
 
-func isWindowsWSLRunner(runsOn any) bool {
-	return runsOn == "windows-latest"
-}
+func isWindowsWSLRunner(runsOn any) bool { return runsOn == "windows-latest" }
 
 func (jm *JobManager) validateWindowsStepEnvironments() error {
 	for _, job := range jm.ordered {
-		if _, frameworkJob := runtimeFeaturesBuiltInJobNames[job.Name]; !frameworkJob || !isWindowsWSLRunner(job.RunsOn) {
+		if _, framework := runtimeFeaturesBuiltInJobNames[job.Name]; !framework || !isWindowsWSLRunner(job.RunsOn) {
 			continue
 		}
-		var jobSteps strings.Builder
-		if err := job.steps.WriteYAML(&jobSteps); err != nil {
-			return fmt.Errorf("validating Windows step environments in job %q: %w", job.Name, err)
-		}
-		var steps []map[string]any
-		if err := yaml.Unmarshal([]byte(jobSteps.String()), &steps); err != nil {
+		steps, err := job.steps.Fields()
+		if err != nil {
 			return fmt.Errorf("validating Windows step environments in job %q: %w", job.Name, err)
 		}
 		for i, fields := range steps {
 			step := aw.ExecutionStep{Path: fmt.Sprintf("jobs.%s.steps[%d]", job.Name, i), Fields: fields}
 			for child := range step.WithParallel() {
-				_, run := child.Fields["run"].(string)
-				_, opaque := child.Fields["env"].(string)
-				shell, _ := child.Fields["shell"].(string)
-				if run && opaque && isWindowsPOSIXShell(shell) {
+				if _, opaque := child.Fields["env"].(string); opaque && isWindowsPOSIXRunStep(child.Fields) {
 					return fmt.Errorf("%s.env must be a mapping for Windows WSL environment forwarding; whole-expression env is not supported on POSIX run steps", child.Path)
 				}
 			}
@@ -95,138 +77,50 @@ func (jm *JobManager) validateWindowsStepEnvironments() error {
 	return nil
 }
 
-func renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName string, origins []int) (string, []int) {
-	if !isWindowsWSLRunner(runsOn) {
-		return jobYAML, origins
+func windowsSteps(job *Job) (jobsteps.List, error) {
+	if _, framework := runtimeFeaturesBuiltInJobNames[job.Name]; !framework || !isWindowsWSLRunner(job.RunsOn) ||
+		(job.Name == string(constants.ReportExperimentsJobName) && !job.experimentsBrokerReporter) {
+		return job.steps, nil
 	}
-	if _, isFrameworkJob := runtimeFeaturesBuiltInJobNames[jobName]; !isFrameworkJob {
-		return jobYAML, origins
+	steps, err := job.steps.Fields()
+	if err != nil {
+		return jobsteps.List{}, fmt.Errorf("adapting Windows job %q: %w", job.Name, err)
 	}
-
-	stepsHeader := "    steps:\n"
-	headerIndex := strings.Index(jobYAML, stepsHeader)
-	jobEnvironmentVariables := windowsJobEnvironmentVariableNames(jobYAML)
-	if headerIndex < 0 {
-		rendered, _, renderedOrigins := renderWindowsSteps(jobYAML, jobEnvironmentVariables, origins)
-		return rendered, renderedOrigins
+	if !slices.ContainsFunc(steps, isWindowsPOSIXRunStep) {
+		return job.steps, nil
 	}
-
-	headerEnd := headerIndex + len(stepsHeader)
-	renderedSteps, hasWSLRun, renderedOrigins := renderWindowsSteps(jobYAML[headerEnd:], jobEnvironmentVariables, origins)
-	if !hasWSLRun {
-		windowsRunnerLog.Printf("No WSL run steps found; skipping WSL bootstrap: job=%s", jobName)
-		return jobYAML, renderedOrigins
-	}
-	windowsRunnerLog.Printf("Injecting WSL bootstrap step: job=%s", jobName)
-	if renderedOrigins != nil {
-		renderedOrigins = slices.Insert(renderedOrigins, 0, 0)
-	}
-	return jobYAML[:headerEnd] + windowsWSLBootstrapStep + renderedSteps, renderedOrigins
-}
-
-func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, origins []int) (string, bool, []int) {
-	var steps []string
-	var currentStep strings.Builder
-	for _, line := range strings.SplitAfter(stepsYAML, "\n") {
-		if strings.HasPrefix(line, "      - ") && currentStep.Len() > 0 {
-			steps = append(steps, currentStep.String())
-			currentStep.Reset()
+	env := validWindowsEnvironmentVariableNames(buildRenderedJobEnv(job))
+	out := jobsteps.Generated(windowsWSLBootstrapStep(), nil)
+	for i, fields := range steps {
+		updated := windowsStepFields(fields, env)
+		uses, _ := updated["uses"].(string)
+		node := strings.HasPrefix(uses, "actions/setup-node@")
+		id, _ := updated["id"].(string)
+		if node && id == "" {
+			id = "wsl_setup_node"
+			updated["id"] = id
 		}
-		currentStep.WriteString(line)
-	}
-	if currentStep.Len() > 0 {
-		steps = append(steps, currentStep.String())
-	}
-
-	hasWSLRun := slices.ContainsFunc(steps, isWindowsPOSIXRunStep)
-	if !hasWSLRun {
-		return stepsYAML, false, origins
-	}
-
-	var renderedSteps strings.Builder
-	var renderedOrigins []int
-	// If the renderer's physical boundaries disagree with the parsed sequence,
-	// leave provenance unavailable so final lint reports the mismatch.
-	trackOrigins := origins != nil && len(origins) == len(steps)
-	line := 1
-	for i, step := range steps {
-		if trackOrigins {
-			origin := origins[i] //nolint:uncheckedsliceindex // The lengths match above.
-			trackOrigins = origin == 0 || origin == line
-			renderedOrigins = append(renderedOrigins, origin)
-			line += jobsteps.LineBreaks(step)
+		out.Append(job.steps.WithFields(i, fields, updated, renderGeneratedStep))
+		if node {
+			out.Append(jobsteps.Generated(windowsWSLNodeBootstrapStep(id), nil))
 		}
-		step = rewriteWindowsSetupActionPath(step)
-		step = rewriteWindowsActionTempPath(step)
-		if isWindowsNodeSetupStep(step) {
-			step, nodeSetupID := addWindowsNodeSetupID(step)
-			renderedSteps.WriteString(step)
-			renderedSteps.WriteString(windowsWSLNodeBootstrapStep(nodeSetupID))
-			if trackOrigins {
-				renderedOrigins = append(renderedOrigins, 0)
+		if vars, ok := updated["env"].(map[string]any); ok {
+			if _, staged := vars["GH_AW_ROUTING_SUBAGENTS_AUTO"]; staged {
+				// The host stager publishes admitted role/alias pairs via GITHUB_ENV.
+				env = append(env, "GH_AW_ROUTED_SIZE_ALIASES")
 			}
-			continue
-		}
-		renderedSteps.WriteString(renderWindowsPOSIXRunStep(step, jobEnvironmentVariables))
-		if strings.Contains(step, "\n          GH_AW_ROUTING_SUBAGENTS_AUTO: ") {
-			// The host stager publishes admitted role/alias pairs via GITHUB_ENV.
-			jobEnvironmentVariables = append(slices.Clone(jobEnvironmentVariables), "GH_AW_ROUTED_SIZE_ALIASES")
 		}
 	}
-	if !trackOrigins {
-		windowsRunnerLog.Printf("Step origin tracking unavailable after Windows rewrite: steps=%d", len(steps))
-		renderedOrigins = nil
+	if err := out.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+		return jobsteps.List{}, err
 	}
-	return renderedSteps.String(), true, renderedOrigins
+	return out, nil
 }
 
-func isWindowsNodeSetupStep(step string) bool {
-	fields, ok := parseWindowsStep(step)
-	if !ok {
-		return false
-	}
-	uses, ok := fields["uses"].(string)
-	return ok && strings.HasPrefix(uses, "actions/setup-node@")
-}
-
-func addWindowsNodeSetupID(step string) (string, string) {
-	fields, ok := parseWindowsStep(step)
-	if ok {
-		if id, ok := fields["id"].(string); ok && id != "" {
-			return step, id
-		}
-	}
-
-	const nodeSetupID = "wsl_setup_node"
-	var rendered strings.Builder
-	inserted := false
-	for _, line := range strings.SplitAfter(step, "\n") {
-		if !inserted && strings.HasPrefix(strings.TrimSpace(line), "uses:") {
-			indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
-			rendered.WriteString(indent + "id: " + nodeSetupID + "\n")
-			inserted = true
-		}
-		rendered.WriteString(line)
-	}
-	if !inserted {
-		return step, ""
-	}
-	return rendered.String(), nodeSetupID
-}
-
-func isWindowsPOSIXRunStep(step string) bool {
-	fields, ok := parseWindowsStep(step)
-	if !ok {
-		return false
-	}
-	if _, ok := fields["run"].(string); !ok {
-		return false
-	}
-	shell, ok := fields["shell"].(string)
-	if !ok {
-		shell = ""
-	}
-	return isWindowsPOSIXShell(shell)
+func isWindowsPOSIXRunStep(fields map[string]any) bool {
+	_, run := fields["run"].(string)
+	shell, _ := fields["shell"].(string)
+	return run && isWindowsPOSIXShell(shell)
 }
 
 func isWindowsPOSIXShell(shell string) bool {
@@ -234,35 +128,7 @@ func isWindowsPOSIXShell(shell string) bool {
 	return shell == "" || shell == "bash" || strings.HasPrefix(shell, "bash ") || shell == "sh" || strings.HasPrefix(shell, "sh ")
 }
 
-func windowsJobEnvironmentVariableNames(jobYAML string) []string {
-	var document map[string]any
-	if err := yaml.Unmarshal([]byte(jobYAML), &document); err != nil {
-		return nil
-	}
-	if environment, ok := document["env"].(map[string]any); ok {
-		return validWindowsEnvironmentVariableNames(environment)
-	}
-	for _, value := range document {
-		job, ok := value.(map[string]any)
-		if !ok {
-			continue
-		}
-		if environment, ok := job["env"].(map[string]any); ok {
-			return validWindowsEnvironmentVariableNames(environment)
-		}
-	}
-	return nil
-}
-
-func windowsStepEnvironmentVariableNames(fields map[string]any) []string {
-	environment, ok := fields["env"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	return validWindowsEnvironmentVariableNames(environment)
-}
-
-func validWindowsEnvironmentVariableNames(environment map[string]any) []string {
+func validWindowsEnvironmentVariableNames[V any](environment map[string]V) []string {
 	names := make([]string, 0, len(environment))
 	for name := range environment {
 		if isWindowsEnvironmentVariableName(name) {
@@ -291,210 +157,88 @@ func isWindowsEnvironmentVariableName(name string) bool {
 	return true
 }
 
-func parseWindowsStep(step string) (map[string]any, bool) {
-	var yamlStep strings.Builder
-	yamlStep.WriteString("steps:\n")
-	for _, line := range strings.SplitAfter(step, "\n") {
-		yamlStep.WriteString("  ")
-		yamlStep.WriteString(strings.TrimPrefix(line, "    "))
+func windowsMapping(fields map[string]any) map[string]any {
+	out := make(map[string]any, len(fields))
+	for key, value := range fields {
+		out[key] = windowsValue(value)
 	}
-
-	var parsed struct {
-		Steps []map[string]any `yaml:"steps"`
+	// Normalize helper imports before relocating the setup directory,
+	// including in authored parallel children.
+	inputs, _ := fields["with"].(map[string]any)
+	if script, ok := inputs["script"].(string); ok && strings.Contains(script, "require('${{ runner.temp }}/gh-aw/actions/") {
+		if with, ok := out["with"].(map[string]any); ok {
+			with["script"] = windowsValue(workflowyaml.RunnerTempScript(script))
+		}
 	}
-	if err := yaml.Unmarshal([]byte(yamlStep.String()), &parsed); err != nil || len(parsed.Steps) != 1 {
-		return nil, false
-	}
-	for _, parsedStep := range parsed.Steps {
-		return parsedStep, true
-	}
-	return nil, false
+	return out
 }
 
-func rewriteWindowsActionTempPath(step string) string {
-	fields, ok := parseWindowsStep(step)
-	if !ok {
-		return step
-	}
-	if _, ok := fields["uses"].(string); !ok {
-		return step
-	}
-	pathValue := ""
-	if with, ok := fields["with"].(map[string]any); ok {
-		if path, ok := with["path"].(string); ok {
-			pathValue = path
+func windowsValue(value any) any {
+	switch v := value.(type) {
+	case string:
+		v = strings.ReplaceAll(v, "gh-aw/actions", "gh-aw-setup/actions")
+		return strings.ReplaceAll(v, "'gh-aw', 'actions'", "'gh-aw-setup', 'actions'")
+	case map[string]any:
+		return windowsMapping(v)
+	case map[string]string:
+		out := make(map[string]any, len(v))
+		for key, text := range v {
+			out[key] = windowsValue(text)
 		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, child := range v {
+			out[i] = windowsValue(child)
+		}
+		return out
 	}
-	rewriteActionPath := pathValue == constants.TmpGhAwDir || strings.HasPrefix(pathValue, constants.TmpGhAwDirSlash)
-	_, rewriteEnvironmentPaths := fields["env"].(map[string]any)
-	if !rewriteActionPath && !rewriteEnvironmentPaths {
-		return step
-	}
+	return value
+}
 
-	var rendered strings.Builder
-	pathBlockIndent := -1
-	environmentIndent := -1
-	for _, line := range strings.SplitAfter(step, "\n") {
-		trimmed := strings.TrimSpace(line)
-		indent := len(line) - len(strings.TrimLeft(line, " "))
-		if pathBlockIndent >= 0 {
-			if trimmed == "" || indent > pathBlockIndent {
-				rendered.WriteString(rewriteWindowsArtifactPathLine(line))
-				continue
+func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
+	updated := windowsMapping(fields)
+	env, _ := updated["env"].(map[string]any)
+	if _, action := updated["uses"].(string); action {
+		for k, v := range env {
+			if text, ok := v.(string); ok {
+				env[k] = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
 			}
-			pathBlockIndent = -1
 		}
-		if rewriteActionPath && strings.HasPrefix(trimmed, "path:") {
-			value := strings.TrimSpace(strings.TrimPrefix(trimmed, "path:"))
-			if strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">") {
-				pathBlockIndent = indent
-				rendered.WriteString(line)
-				continue
-			}
-			path := strings.Trim(value, `"'`)
-			if path == constants.TmpGhAwDir || strings.HasPrefix(path, constants.TmpGhAwDirSlash) {
-				newline := ""
-				if strings.HasSuffix(line, "\n") {
-					newline = "\n"
-					line = strings.TrimSuffix(line, "\n")
+		with, _ := updated["with"].(map[string]any)
+		if paths, ok := with["path"].(string); ok && windowsArtifactPath(paths) {
+			lines := strings.Split(paths, "\n")
+			for i, line := range lines {
+				if windowsArtifactPath(strings.TrimSpace(line)) {
+					lines[i] = strings.Replace(line, constants.TmpGhAwDir, constants.GhAwRootDir, 1)
 				}
-				indentation := line[:len(line)-len(strings.TrimLeft(line, " "))]
-				replacement := constants.GhAwRootDir + strings.TrimPrefix(path, constants.TmpGhAwDir)
-				line = indentation + "path: " + replacement + newline
 			}
+			with["path"] = strings.Join(lines, "\n")
 		}
-		if rewriteEnvironmentPaths {
-			line = rewriteWindowsActionEnvironmentLine(line, &environmentIndent)
-		}
-		rendered.WriteString(line)
 	}
-	return rendered.String()
+	shell, _ := updated["shell"].(string)
+	if script, ok := updated["run"].(string); ok && isWindowsPOSIXShell(shell) && !windowsRunFirst(updated) {
+		name, _ := updated["name"].(string)
+		script = rewriteWindowsPathOutputs(name, script)
+		vars := append(validWindowsEnvironmentVariableNames(env), jobEnv...)
+		updated["shell"] = "pwsh"
+		updated["run"] = strings.Join(windowsWSLRunWrapper(script, vars), "\n") + "\n"
+	}
+	return updated
 }
 
-func rewriteWindowsActionEnvironmentLine(line string, environmentIndent *int) string {
-	trimmed := strings.TrimSpace(line)
-	indent := len(line) - len(strings.TrimLeft(line, " "))
-	if *environmentIndent < 0 && trimmed == "env:" {
-		*environmentIndent = indent
-	} else if *environmentIndent >= 0 {
-		if trimmed != "" && indent <= *environmentIndent {
-			*environmentIndent = -1
-		} else {
-			line = strings.ReplaceAll(line, constants.TmpGhAwDir, constants.GhAwRootDir)
+// The previous adapter left a leading "- run:" unwrapped.
+func windowsRunFirst(fields map[string]any) bool {
+	for _, key := range constants.PriorityStepFields {
+		if _, exists := fields[key]; exists {
+			return key == "run"
 		}
 	}
-	return line
+	return false
 }
 
-func rewriteWindowsSetupActionPath(step string) string {
-	step = strings.ReplaceAll(step, "gh-aw/actions", "gh-aw-setup/actions")
-	return strings.ReplaceAll(step, "'gh-aw', 'actions'", "'gh-aw-setup', 'actions'")
-}
-
-func rewriteWindowsArtifactPathLine(line string) string {
-	newline := ""
-	if strings.HasSuffix(line, "\n") {
-		newline = "\n"
-		line = strings.TrimSuffix(line, "\n")
-	}
-	indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
-	path := strings.TrimSpace(line)
-	if path != constants.TmpGhAwDir && !strings.HasPrefix(path, constants.TmpGhAwDirSlash) {
-		return line + newline
-	}
-	return indent + constants.GhAwRootDir + strings.TrimPrefix(path, constants.TmpGhAwDir) + newline
-}
-
-func renderWindowsPOSIXRunStep(step string, additionalEnvironmentVariables []string) string {
-	fields, ok := parseWindowsStep(step)
-	if !ok {
-		return step
-	}
-	script, ok := fields["run"].(string)
-	if !ok {
-		return step
-	}
-	shell, ok := fields["shell"].(string)
-	if !ok {
-		shell = ""
-	}
-	if !isWindowsPOSIXShell(shell) {
-		return step
-	}
-	stepName, ok := fields["name"].(string)
-	if !ok {
-		stepName = ""
-	}
-	script = rewriteWindowsPathOutputs(stepName, script)
-
-	lines := strings.SplitAfter(step, "\n")
-	runLine, shellLine, runIndent, runEnd, found := windowsRunStepBounds(lines)
-	if !found {
-		return step
-	}
-
-	environmentVariables := append(windowsStepEnvironmentVariableNames(fields), additionalEnvironmentVariables...)
-	wrapper := windowsWSLRunWrapper(script, environmentVariables)
-	var rendered strings.Builder
-	for i, line := range lines {
-		if i > runLine && i < runEnd {
-			continue
-		}
-		switch i {
-		case shellLine:
-			indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
-			rendered.WriteString(indent + "shell: pwsh\n")
-		case runLine:
-			if shellLine < 0 {
-				rendered.WriteString(strings.Repeat(" ", runIndent) + "shell: pwsh\n")
-			}
-			rendered.WriteString(strings.Repeat(" ", runIndent) + "run: |\n")
-			for _, wrapperLine := range wrapper {
-				rendered.WriteString(strings.Repeat(" ", runIndent+2) + wrapperLine + "\n")
-			}
-		default:
-			rendered.WriteString(line)
-		}
-	}
-	return rendered.String()
-}
-
-func windowsRunStepBounds(lines []string) (int, int, int, int, bool) {
-	runLine := -1
-	shellLine := -1
-	runIndent := 0
-	blockRun := false
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if _, value, ok := strings.Cut(trimmed, "run:"); ok && strings.HasPrefix(trimmed, "run:") {
-			runLine = i
-			runIndent = len(line) - len(strings.TrimLeft(line, " "))
-			value = strings.TrimSpace(value)
-			blockRun = strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">")
-		}
-		if _, _, ok := strings.Cut(trimmed, "shell:"); ok && strings.HasPrefix(trimmed, "shell:") {
-			shellLine = i
-		}
-	}
-	if runLine < 0 {
-		return 0, 0, 0, 0, false
-	}
-
-	runEnd := runLine + 1
-	if blockRun {
-		for i, line := range lines {
-			if i <= runLine {
-				continue
-			}
-			line = strings.TrimSuffix(line, "\n")
-			if strings.TrimSpace(line) != "" && len(line)-len(strings.TrimLeft(line, " ")) <= runIndent {
-				runEnd = i
-				break
-			}
-			runEnd = i + 1
-		}
-	}
-	return runLine, shellLine, runIndent, runEnd, true
+func windowsArtifactPath(value string) bool {
+	return value == constants.TmpGhAwDir || strings.HasPrefix(value, constants.TmpGhAwDirSlash)
 }
 
 func rewriteWindowsPathOutputs(stepName, script string) string {

@@ -59,7 +59,7 @@ func TestConformanceTransportsWithoutGitHubMCP(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
 	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, source.Tools["work-queue"])
-	require.ElementsMatch(t, []string{"mcpscripts", "safeoutputs", "work-queue"}, getMCPCLIServerNames(data))
+	require.ElementsMatch(t, []string{"mcpscripts", "safeoutputs", "work-queue"}, getMCPCLIServerNames(workflowEngineSettings(data)))
 	require.False(t, primaryGitHubMCPEnabled(data))
 }
 

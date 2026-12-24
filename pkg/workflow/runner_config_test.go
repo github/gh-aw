@@ -40,7 +40,7 @@ func TestParseWorkflowFileDecodesRunnerSlice(t *testing.T) {
 			Installation: runner.InstallationRootless,
 		}
 		assert.Equal(t, want, data.Runner)
-		assert.True(t, isArcDindTopology(data))
+		assert.True(t, data.Runner.IsArcDind())
 		assert.True(t, data.Runner.UseRootlessCLIInstallation())
 
 		detectionData := newDetectionBase(data, "", actionPinServices{})
@@ -67,13 +67,13 @@ func TestIsArcDindTopology(t *testing.T) {
 	})
 
 	t.Run("false when runner slice is zero", func(t *testing.T) {
-		assert.False(t, isArcDindTopology(&WorkflowData{}))
+		assert.False(t, isArcDindTopology(workflowEngineSettings(&WorkflowData{})))
 	})
 
 	t.Run("true when topology is arc-dind", func(t *testing.T) {
-		assert.True(t, isArcDindTopology(&WorkflowData{
+		assert.True(t, isArcDindTopology(workflowEngineSettings(&WorkflowData{
 			Runner: runner.Config{Topology: runner.TopologyArcDind},
-		}))
+		})))
 	})
 }
 

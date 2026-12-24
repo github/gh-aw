@@ -11,7 +11,7 @@ import (
 )
 
 // Run after all job augmentation and typed output-derived dependency lowering.
-func (jm *JobManager) guardCustomJobDetection(data *WorkflowData) error {
+func (jm *JobManager) guardCustomJobDetection(jobs map[string]any) error {
 	detection := string(constants.DetectionJobName)
 	if _, enabled := jm.GetJob(detection); !enabled {
 		return nil
@@ -24,7 +24,7 @@ func (jm *JobManager) guardCustomJobDetection(data *WorkflowData) error {
 	allowedOutputJobs := make(map[string]struct{})
 	preAgentOutputJobs := make(map[string]struct{})
 	for id, job := range allJobs {
-		_, authored := data.Jobs[id]
+		_, authored := jobs[id]
 		if authored && graph.IsPreAgentCustomJob(id) {
 			allowedOutputJobs[id] = struct{}{}
 			preAgentOutputJobs[id] = struct{}{}
@@ -32,7 +32,7 @@ func (jm *JobManager) guardCustomJobDetection(data *WorkflowData) error {
 			allowedOutputJobs[id] = struct{}{}
 		}
 	}
-	for _, id := range sliceutil.SortedKeys(data.Jobs) {
+	for _, id := range sliceutil.SortedKeys(jobs) {
 		if isBuiltinJobName(id) {
 			continue
 		}
@@ -49,13 +49,13 @@ func (jm *JobManager) guardCustomJobDetection(data *WorkflowData) error {
 		if graph.DependsOn(detection, id) {
 			return fmt.Errorf("jobs.%s.needs: custom jobs must run before agent or after detection, not between them; remove this job from detection's dependencies", id)
 		}
-		config, ok := data.Jobs[id].(map[string]any)
+		config, ok := jobs[id].(map[string]any)
 		if !ok {
 			return fmt.Errorf("jobs.%s: custom job configuration must be an object", id)
 		}
 		statusOnly := aw.IsStatusOnlyJob(config)
 		if statusOnly {
-			for _, dependent := range sliceutil.SortedKeys(data.Jobs) {
+			for _, dependent := range sliceutil.SortedKeys(jobs) {
 				if dependent != id && !isBuiltinJobName(dependent) && graph.DependsOn(dependent, id) {
 					return fmt.Errorf("jobs.%s.detection-gate: status-only jobs cannot have dependent custom job %s; apply the same contract to a leaf job instead", id, dependent)
 				}

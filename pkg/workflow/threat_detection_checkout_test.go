@@ -4,17 +4,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
-
 	yaml "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 // Standalone detector tests have no preceding agent build.
 func (c *compilation) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	sections := prepareDetectionCheckoutStepSections(data)
-	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: c.shouldAddCheckoutStep(data)}
+	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: shouldAddCheckoutStep(data)}
 	return selected.workspaceCheckouts(sections)
 }
 
@@ -46,8 +46,8 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.checkouts, 3)
 	agent := strings.Join(job.stepFragments(), "")
-	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = nil, nil, nil
-	detector, err := c.assembleDetectionJob(c.engines, result.data, activationResult{}, result.checkouts)
+	data.PreSteps, data.Steps, data.PreAgentSteps = nil, nil, nil
+	detector, err := c.assembleDetectionJob(c.engines, data, activationResult{}, result.checkouts)
 	require.NoError(t, err)
 	replay := strings.Join(detector.stepFragments(), "")
 	for _, item := range result.checkouts {
@@ -92,7 +92,7 @@ func TestDetectionTrialAdditionalRefs(t *testing.T) {
 	replay, err := replayCheckouts(selected, readWorkflowEnv(WorkflowEnv{}))
 	require.NoError(t, err)
 	c := newJobBuilderCompiler()
-	require.Contains(t, captureCheckoutStateStep(c.getActionPin, selected), `GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH: "0"`)
+	require.Contains(t, renderedSharedStep(captureCheckoutStateStep(c.getActionPin, selected)), `GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH: "0"`)
 	lines, _ := renderDetectionCheckouts(c.jobRefs(), c.getActionPin, new(appTokenOrigins), nil, replay)
 	rendered := testRenderedList(generatedSteps(lines))
 	steps := strings.Join(rendered, "")
@@ -338,7 +338,7 @@ func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
 	data.Checkout.Entries = []*CheckoutConfig{request()}
 	selected, err := c.testWorkspaceCheckouts(data)
 	require.NoError(t, err)
-	capture := detectionReviewSteps(t, captureCheckoutStateStep(c.getActionPin, selected))
+	capture := detectionReviewSteps(t, renderedSharedStep(captureCheckoutStateStep(c.getActionPin, selected)))
 	env := capture[0]["env"].(map[string]any)
 	require.Equal(t, "checkout_0", env["GH_AW_CHECKOUT_STATE_0_KEY"])
 	require.Equal(t, "0", env["GH_AW_CHECKOUT_STATE_0_DYNAMIC"])
@@ -388,7 +388,7 @@ func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
 	checkouts, err := c.detectionCheckouts(data)
 	require.NoError(t, err)
 	require.Len(t, checkouts, 1)
-	capture := captureCheckoutStateStep(c.getActionPin, checkouts)
+	capture := renderedSharedStep(captureCheckoutStateStep(c.getActionPin, checkouts))
 	require.Contains(t, capture, "steps.select.outputs.repo")
 	require.Contains(t, capture, "steps.select.outputs.path")
 	replay := strings.Join(c.testReplaySteps(t, data), "")

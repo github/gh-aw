@@ -31,66 +31,66 @@ type preparedDurablePlan struct {
 	capture      []actions.Step
 }
 
+func (plan *preparedDurablePlan) setExecution(launch engineExecution, main *mainLaunch) {
+	if main == nil {
+		plan.ExecutionSteps = launch.steps(nil)
+		return
+	}
+	plan.setup = launch.prepared(main)
+}
+
 func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionPlan, error) {
 	if err != nil {
 		return nil, err
 	}
 	result := &DurableExecutionPlan{Files: plan.Files, InstallationSteps: plan.installation.actions()}
-	result.ExecutionSteps = append(plan.setup.actions(), plan.ExecutionSteps...)
+	result.ExecutionSteps = plan.ExecutionSteps
 	for _, step := range plan.capture {
 		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
 	}
 	return result, nil
 }
 
-func durableWorkflowID(input engineInput) string {
-	data := engineSettings(input)
-	id := data.WorkflowID()
+func durableWorkflowID(id, name string) string {
 	if id == "" {
-		id = data.Name()
+		id = name
 	}
 	return strings.ReplaceAll(stringutil.SanitizeForFilename(id), ".", "-")
 }
 
 func durableCheckpointName(data *EngineRun) string {
 	// Preserve the checkpoint path contract used by imported native engines.
-	return "pi-durable-" + durableWorkflowID(data) + ".json"
+	return "pi-durable-" + durableWorkflowID(data.WorkflowID(), data.Name()) + ".json"
 }
 
-func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
-	if data.Engine == nil {
+func validateEngineDurable(engine CodingAgentEngine, run *EngineRun, pins actionPinServices, concurrency string, workflowCall bool) error {
+	config := run.EngineConfig()
+	if config == nil {
 		return nil
 	}
-	if data.Engine.DurableError != nil {
-		return data.Engine.DurableError
+	if config.DurableError != nil {
+		return config.DurableError
 	}
-	if data.Engine.Durable == nil {
+	if config.Durable == nil {
 		return nil
 	}
-	if data.Engine.Durable.RetentionDays < 1 || data.Engine.Durable.RetentionDays > 90 {
+	if config.Durable.RetentionDays < 1 || config.Durable.RetentionDays > 90 {
 		return errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 	}
-	if data.Concurrency != "" || data.Engine.Concurrency.Group != "" {
+	if concurrency != "" || config.Concurrency.Group != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
-	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {
+	if workflowCall || run.WorkQueue().HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := c.engines.getAgenticEngine(ResolveEngineID(data))
-	if err != nil {
-		return err
-	}
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
-		pins := c.enginePins()
-		_, _, err := imported.durableInputs(pins.settings(data), pins)
+		_, _, err := imported.durableInputs(run, pins)
 		return err
 	}
 	if _, builtin := engine.(actionPinDurableEngine); builtin {
-		return validateSessionDurable(engine.GetID(), data)
+		return validateSessionDurable(engine.GetID(), run)
 	}
-	// Registered engines own their validation through the public plan hook.
-	_, err = validatedDurablePlan(engine, data, c.enginePins())
-	return err
+	return nil
 }
 
 func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*preparedDurablePlan, error) {
@@ -98,7 +98,7 @@ func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins act
 	if err != nil {
 		return nil, err
 	}
-	if plan == nil || plan.DurableExecutionPlan == nil || len(plan.ExecutionSteps) == 0 {
+	if plan == nil || plan.DurableExecutionPlan == nil || (len(plan.setup) == 0 && len(plan.ExecutionSteps) == 0) {
 		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
 	if err := validateDurableFiles(plan.Files); err != nil {
@@ -126,8 +126,7 @@ func validateDurableFiles(files []string) error {
 	return nil
 }
 
-func durableExecutionEnv(input engineInput) (map[string]string, error) {
-	data := engineSettings(input)
+func durableExecutionEnv(data *EngineRun) (map[string]string, error) {
 	if data.EngineConfig() == nil || data.EngineConfig().Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}

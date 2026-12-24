@@ -92,17 +92,16 @@ func TestConvertToRemoteActionRef(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithVersion(tt.version))
 
-			var data *WorkflowData
+			var features map[string]any
 			if !tt.nilData {
-				data = &WorkflowData{}
 				if tt.actionTag != "" {
-					data.WorkflowPolicy.Features = map[string]any{"action-tag": tt.actionTag}
+					features = map[string]any{"action-tag": tt.actionTag}
 				} else if tt.setEmptyTag {
-					data.WorkflowPolicy.Features = map[string]any{"action-tag": ""}
+					features = map[string]any{"action-tag": ""}
 				}
 			}
 
-			ref := compiler.convertToRemoteActionRef(tt.localPath, getActionTagFromFeatures(data))
+			ref := compiler.convertToRemoteActionRef(tt.localPath, getActionTagFromFeatures(features))
 
 			if tt.shouldBeEmpty {
 				assert.Empty(t, ref, "should return empty string for invalid/dev version")
@@ -273,7 +272,7 @@ func TestCompilerActionTag(t *testing.T) {
 			if tt.useResolve {
 				ref = compiler.resolveActionReference(tt.localPath, data)
 			} else {
-				ref = compiler.settings.convertToRemoteActionRef(tt.localPath, getActionTagFromFeatures(data))
+				ref = compiler.settings.convertToRemoteActionRef(tt.localPath, getActionTagFromFeatures(data.WorkflowPolicy.Features))
 			}
 
 			assert.Equal(t, tt.expectedRef, ref, "should use correct tag priority order")

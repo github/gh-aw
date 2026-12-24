@@ -258,7 +258,9 @@ func (c *AddInteractiveConfig) configureRepositorySecret(secretName, secretValue
 // resolveDefaultBranch queries GitHub and falls back to the local origin, then main on failure.
 func (c *AddInteractiveConfig) resolveDefaultBranch() string {
 	// Get the default branch name using gh
-	output, err := ghcli.RunGHCombined("Getting default branch...", "repo", "view", "--repo", c.RepoOverride, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
+	// Use stdout only: the --jq result is used as a branch name, and gh warnings
+	// on stderr must not be spliced into it.
+	output, err := ghcli.RunGH("Getting default branch...", "repo", "view", "--repo", c.RepoOverride, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
 	defaultBranch := ""
 	if err == nil {
 		defaultBranch = strings.TrimSpace(string(output))

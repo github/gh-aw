@@ -9,10 +9,11 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"go.yaml.in/yaml/v3"
 )
 
 // Keep event facts intact for authorization and event-specific job conditions.
@@ -53,7 +54,7 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "repository-only imports"
 	case data.AgentFile != "" || data.Document.AgentImportSpec != "":
 		return "external agent files"
-	case isWorkQueueEnabled(data):
+	case data.EffectiveTools().WorkQueue.Enabled():
 		return "tools.work-queue"
 	case data.Network.AllowedInput:
 		return "network.allowed-input"
@@ -109,7 +110,7 @@ func splitStepSections(data *WorkflowData) []string {
 			}
 		}
 	}
-	if hasSecretMaskingSteps(data) {
+	if len(data.SecretMasking.Steps) > 0 {
 		paths = append(paths, "secret-masking.steps")
 	}
 	if outputs := data.SafeOutputs; outputs != nil {

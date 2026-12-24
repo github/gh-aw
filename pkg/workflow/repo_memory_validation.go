@@ -27,7 +27,7 @@ func validateRepoMemoryLedgerIsolation(workflowData *WorkflowData) error {
 	if memory == nil {
 		return nil
 	}
-	if !isCloudHypervisorRuntime(workflowData) {
+	if !isCloudHypervisorRuntime(workflowData.Sandbox.Agent) {
 		return errors.New("tools.repo-memory.ledger requires sandbox.agent.runtime: cloud-hypervisor so AWF can deny the agent write access to ledger storage")
 	}
 	if workflowData.Sandbox.Agent == nil ||

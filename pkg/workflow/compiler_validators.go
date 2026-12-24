@@ -182,7 +182,7 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 	if err := validateFeatures(workflowData); err != nil {
 		return "", formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
+	if message := codexDaybreakBlueAWFVersionWarning(workflowEngineSettings(workflowData)); message != "" {
 		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", message))
 	}
 
@@ -193,7 +193,7 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 			} else {
 				c.settings.report.Notice(formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
 			}
-			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
+			recordLowSeverityWarning(&c.settings.report, markdownPath, DetectionFlagDeprecationWarning)
 			break
 		}
 	}
@@ -209,19 +209,19 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 	return mode, nil
 }
 
-func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
+func codexDaybreakBlueAWFVersionWarning(workflowData *EngineRun) string {
 	if workflowData == nil ||
-		workflowData.Engine == nil ||
-		workflowData.Engine.ID != "codex" ||
+		workflowData.EngineConfig() == nil ||
+		workflowData.EngineConfig().ID != "codex" ||
 		!codexDaybreakBlueEnabled(workflowData) ||
-		!workflowFirewallEnabled(workflowData) ||
-		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderOpenAI ||
+		!runFirewallEnabled(workflowData) ||
+		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI ||
 		codexOIDCAuthMode(workflowData) != "" {
 		return ""
 	}
 
 	firewallVersion := string(constants.DefaultFirewallVersion)
-	if config := getFirewallConfig(workflowData); config != nil && config.Version != "" {
+	if config := effectiveFirewallConfig(workflowData.Sandbox(), workflowData.Network()); config != nil && config.Version != "" {
 		firewallVersion = config.Version
 	}
 	if isUnsupportedDaybreakBlueVersion(firewallVersion) {
@@ -231,7 +231,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 			"Upgrade sandbox.agent.version or network.firewall.version to a release that includes the proxy transform."
 	}
 
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+	if agentConfig := workflowData.Sandbox().Agent; agentConfig != nil {
 		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
 			if tag, found := imageReferenceTag(image); found && isUnsupportedDaybreakBlueVersion(tag) {
 				return "engine.features.codex-daybreak-blue is enabled, but the API proxy image tag " +
@@ -296,7 +296,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := c.validateCoreToolConfiguration(engines, workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := validatePrivateToPublicFlowsPolicy(&c.settings.report, c.settings.workflowStrict(workflowData), workflowData.Tools); err != nil {
+	if err := validatePrivateToPublicFlowsPolicy(&c.settings.report, c.settings.workflowStrict(workflowData.WorkflowPolicy), workflowData.Tools); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateSteeringIssuePermissions(workflowData, workflowPermissions); err != nil {
@@ -343,7 +343,9 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		logMessage string
 		validateFn func() error
 	}{
-		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfigWithCache(workflowData, c.settings.actionCache) }},
+		{logMessage: "Validating sandbox configuration", validateFn: func() error {
+			return validateSandboxConfigWithCache(workflowEngineSettings(workflowData), c.settings.actionCache)
+		}},
 		{logMessage: "Validating GitHub CLI proxy version", validateFn: func() error { return validateGitHubCLIProxyVersion(workflowData) }},
 		{logMessage: "Validating safe-outputs target fields", validateFn: func() error { return validateSafeOutputsTarget(workflowData.SafeOutputs) }},
 		{logMessage: "Validating create-pull-request review credentials", validateFn: func() error { return validateCreatePullRequestReview(workflowData.SafeOutputs) }},
@@ -372,15 +374,15 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating safe-outputs approve-workflow-run authentication", validateFn: func() error { return validateSafeOutputsApproveWorkflowRun(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs create-security-advisory authentication", validateFn: func() error { return validateSafeOutputsCreateSecurityAdvisory(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs add-security-advisory-comment authentication", validateFn: func() error { return validateSafeOutputsAddSecurityAdvisoryComment(workflowData.SafeOutputs) }},
-		{logMessage: "Validating OTLP resource attributes", validateFn: func() error { return validateOTLPResourceAttributes(workflowData) }},
+		{logMessage: "Validating OTLP resource attributes", validateFn: func() error { return validateOTLPResourceAttributes(workflowData.Observability) }},
 		{logMessage: "Validating labels", validateFn: func() error { return validateLabels(workflowData.Labels) }},
 		{logMessage: "Validating workflow_dispatch input requirements for command triggers", validateFn: func() error { return validateCommandWorkflowDispatchInputs(workflowData.Triggers) }},
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
 		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData.Tools) }},
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData.Tools) }},
 		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, workflowData) }},
-		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
-		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},
+		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData.Observability) }},
+		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData.Observability) }},
 		{logMessage: "Validating default AI credits pricing values", validateFn: func() error { return validateDefaultAiCreditsPricing(workflowData) }},
 		{logMessage: "Validating enclaves configuration", validateFn: func() error { return validateEnclavesConfig(workflowData) }},
 		{logMessage: "Validating drive-memory runtime", validateFn: func() error { return validateDriveMemoryRuntime(workflowData) }},
@@ -401,8 +403,8 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 	for _, warning := range c.compileState.checkoutPathWarnings {
 		c.settings.report.Warning(warning)
 	}
-	warnCheckoutRefWithSteps(c.settings.report.Warning, workflowData, markdownPath, c.shouldAddCheckoutStep(workflowData))
-	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
+	warnCheckoutRefWithSteps(c.settings.report.Warning, workflowData, markdownPath, shouldAddCheckoutStep(workflowData))
+	warnActivationContextCurrentPullRequest(c.settings.report.Warning, workflowData.Triggers, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
 	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Checkout.Entries)
 	warnNestedPublicationAlerts(&c.settings.report, workflowData.SafeOutputs, markdownPath)
@@ -423,10 +425,10 @@ func validateStaticEnclaveGitHubScopeOverrideWarning(report *diagnostics.Reporte
 }
 
 func validateGitHubCLIProxyVersion(workflowData *WorkflowData) error {
-	if !isGitHubCLIModeEnabled(workflowData) {
+	if !isGitHubCLIModeEnabled(workflowData.EffectiveTools()) {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if awfVersionAtLeast(firewallConfig, constants.AWFCliProxyGHListMinVersion) {
 		return nil
 	}
@@ -496,8 +498,8 @@ func validateWorkflowConcurrency(concurrency string, markdownPath string) error 
 
 // emitSandboxRuntimeWarnings warns about deprecated sandbox runtime choices or
 // configurations the compiler cannot honour.
-func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, workflowData *WorkflowData, markdownPath string) {
-	if declaresIgnoredFilesystemAllowWrite(workflowData) {
+func emitSandboxRuntimeWarnings(report *diagnostics.Reporter, agent *AgentSandboxConfig, markdownPath string) {
+	if declaresIgnoredFilesystemAllowWrite(agent) {
 		report.Warning(formatCompilerMessage(markdownPath, "warning",
 			"sandbox.agent.config.filesystem.allow-write is ignored for this runtime and was not written to the AWF config. "+
 				"Only sandbox.agent.runtime: cloud-hypervisor enforces the policy without breaking the agent container: "+
@@ -521,9 +523,9 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 				"group expression to route bot-triggered runs to a unique key and prevent self-cancellation.\n"+
 				"See: https://gh.io/gh-aw/reference/concurrency for details."))
 	}
-	emitSandboxRuntimeWarnings(&c.settings.report, workflowData, markdownPath)
+	emitSandboxRuntimeWarnings(&c.settings.report, workflowData.Sandbox.Agent, markdownPath)
 	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
-	emitContextWindowSupportWarning(&c.settings.report, engines, workflowData)
+	emitContextWindowSupportWarning(&c.settings.report, engines, workflowData.Engine)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {
 		c.settings.report.Warning(console.FormatWarningMessageStderr(
@@ -570,7 +572,7 @@ func experimentalFeatureChecks(w *WorkflowData) []experimentalFeatureCheck {
 	tools := w.EffectiveTools()
 	return []experimentalFeatureCheck{
 		{"sandboxed-run-steps", hasSandboxedRunSteps(w)},
-		{"copilot-dynamic-workflows", ResolveEngineID(w) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
+		{"copilot-dynamic-workflows", engineConfigID(w.Engine) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
 		{"rate-limit", w.Triggers.TriggerAccess.RateLimit != nil},
 		{"skip-if-decision", isSkipIfDecisionEnabled(workflowEngineSettings(w))},
 		{"token-broker", isTokenBrokerEnabled(workflowEngineSettings(w))},
@@ -587,8 +589,8 @@ func experimentalFeatureChecks(w *WorkflowData) []experimentalFeatureCheck {
 		{draftIssueStatusFeature, so != nil && so.AllowDraftIssueStatus},
 		{"security-advisory-safe-outputs", so != nil && (so.CreateSecurityAdvisory != nil || so.AddSecurityAdvisoryComment != nil)},
 		{"lsp", tools.LSP.Enabled()},
-		{"enclaves", hasCloudHypervisorEnclaves(w)},
-		{"plugins", isPluginsEnabled(w)},
+		{"enclaves", w.Enclaves.HasCloudHypervisor()},
+		{"plugins", isPluginsEnabled(workflowEngineSettings(w))},
 		{"drive-memory", tools.Memory.Drive != nil && len(tools.Memory.Drive.Drives) > 0},
 		{"continual-experiments", hasContinualExperiment(w.Experiments.Experiments)},
 		{"issue-intent", hasIssueIntentEnabled(so)},
@@ -784,10 +786,11 @@ func validateGCPWIFEngineAuth(engine *EngineConfig) error {
 }
 
 func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData *WorkflowData) error {
-	if err := validateDatabricksOIDC(workflowData); err != nil {
+	run := workflowEngineSettings(workflowData)
+	if err := validateDatabricksOIDC(run); err != nil {
 		return err
 	}
-	if err := validateClaudeAzureOIDC(workflowData, "engine"); err != nil {
+	if err := validateClaudeAzureOIDC(run, "engine"); err != nil {
 		return err
 	}
 	var detectionData *EngineRun
@@ -802,7 +805,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
-	if err := validateTargetAuthSchemes(workflowData); err != nil {
+	if err := validateTargetAuthSchemes(run); err != nil {
 		return err
 	}
 	if err := validateAzureWIFEngineAuth(workflowData.Engine); err != nil {
@@ -811,7 +814,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if err := validateGCPWIFEngineAuth(workflowData.Engine); err != nil {
 		return err
 	}
-	if err := validateOpenAIWIFEngineAuthAtPath(workflowData, "engine"); err != nil {
+	if err := validateOpenAIWIFEngineAuthAtPath(run, "engine"); err != nil {
 		return err
 	}
 	if detectionData != nil {
@@ -820,8 +823,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	return nil
 }
 
-func validateDatabricksOIDC(input engineInput) error {
-	data := engineSettings(input)
+func validateDatabricksOIDC(data *EngineRun) error {
 	if data == nil || data.EngineConfig() == nil {
 		return nil
 	}
@@ -868,14 +870,14 @@ func validateDatabricksOIDC(input engineInput) error {
 	if err := validateDatabricksURLs(auth.DatabricksHost, hostValue, config.Env["ANTHROPIC_BASE_URL"]); err != nil {
 		return err
 	}
-	for _, arg := range customAWFArgs(data) {
+	for _, arg := range customAWFArgs(data.Sandbox(), data.Network()) {
 		name, _, _ := strings.Cut(arg, "=")
 		switch name {
 		case "--config", "--anthropic-api-target", "--anthropic-api-base-path":
 			return fmt.Errorf("%s cannot be used with Databricks OIDC; configure the gateway through engine.env.ANTHROPIC_BASE_URL", name)
 		}
 	}
-	return validateAWFFeatureVersion(data, "engine.auth", "Databricks OIDC", string(constants.AWFDatabricksOIDCMinVersion))
+	return validateAWFFeatureVersion(data.Sandbox(), data.Network(), "engine.auth", "Databricks OIDC", string(constants.AWFDatabricksOIDCMinVersion))
 }
 
 func effectiveDatabricksAuthProvider(data *EngineRun) string {
@@ -941,10 +943,10 @@ func httpsPort(u *url.URL) string {
 	return u.Port()
 }
 
-func validateTargetAuthSchemes(data *WorkflowData) error {
+func validateTargetAuthSchemes(data *EngineRun) error {
 	for _, provider := range []string{"openai", "anthropic"} {
 		if target := extractAPITargetConfig(data, provider); target != nil && target.AuthScheme != "" {
-			if err := validateAWFFeatureVersion(data, "sandbox.agent.targets."+provider+".auth-scheme", "static authentication schemes", string(constants.AWFDatabricksOIDCMinVersion)); err != nil {
+			if err := validateAWFFeatureVersion(data.Sandbox(), data.Network(), "sandbox.agent.targets."+provider+".auth-scheme", "static authentication schemes", string(constants.AWFDatabricksOIDCMinVersion)); err != nil {
 				return err
 			}
 		}
@@ -952,8 +954,7 @@ func validateTargetAuthSchemes(data *WorkflowData) error {
 	return nil
 }
 
-func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath string) error {
-	workflowData := engineSettings(input)
+func validateOpenAIWIFEngineAuthAtPath(workflowData *EngineRun, engineConfigPath string) error {
 	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return nil
 	}
@@ -990,12 +991,11 @@ func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath strin
 	return nil
 }
 
-func validateOpenAIWIFVersionSupport(workflowData engineInput, engineConfigPath string) error {
-	return validateAWFFeatureVersion(workflowData, engineConfigPath+".auth", "OpenAI WIF", string(constants.AWFOpenAIWIFMinVersion))
+func validateOpenAIWIFVersionSupport(workflowData *EngineRun, engineConfigPath string) error {
+	return validateAWFFeatureVersion(workflowData.Sandbox(), workflowData.Network(), engineConfigPath+".auth", "OpenAI WIF", string(constants.AWFOpenAIWIFMinVersion))
 }
 
-func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, minVersion string) error {
-	sandbox, net := firewallSettings(workflowData)
+func validateAWFFeatureVersion(sandbox SandboxConfig, net NetworkPermissions, configPath, feature, minVersion string) error {
 	effectiveVersion := string(constants.DefaultFirewallVersion)
 	if config := effectiveFirewallConfig(sandbox, net); config != nil && config.Version != "" {
 		effectiveVersion = config.Version
@@ -1022,7 +1022,7 @@ func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, mi
 			}
 		}
 	}
-	for _, arg := range customAWFArgs(workflowData) {
+	for _, arg := range customAWFArgs(sandbox, net) {
 		name, _, _ := strings.Cut(arg, "=")
 		switch name {
 		case "--image-tag", "--image-registry", "--build-local", "--config":
@@ -1073,8 +1073,7 @@ func validateAzureWIFEngineAuth(engine *EngineConfig) error {
 	return nil
 }
 
-func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
-	data := engineSettings(input)
+func validateClaudeAzureOIDC(data *EngineRun, engineConfigPath string) error {
 	if data == nil || data.EngineConfig() == nil {
 		return nil
 	}
@@ -1087,7 +1086,7 @@ func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
 		return nil
 	}
 	if NewClaudeEngine().ResolveLLMProvider(data) != LLMProviderAnthropic {
-		if !slices.Contains(fallbackModelProviders(input), LLMProviderAnthropic) {
+		if !slices.Contains(fallbackModelProviders(data), LLMProviderAnthropic) {
 			return nil
 		}
 	}
@@ -1132,7 +1131,7 @@ func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
 	if err := validateClaudeAzureOIDCTargets(engineConfigPath, config.Env["ANTHROPIC_BASE_URL"], config.Env["OPENAI_BASE_URL"]); err != nil {
 		return err
 	}
-	for _, arg := range customAWFArgs(data) {
+	for _, arg := range customAWFArgs(data.Sandbox(), data.Network()) {
 		name, _, _ := strings.Cut(arg, "=")
 		switch name {
 		case "--config", "--anthropic-api-target", "--anthropic-api-base-path", "--openai-api-target":
@@ -1140,7 +1139,7 @@ func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
 		}
 	}
 
-	return validateAWFFeatureVersion(input, engineConfigPath+".auth", "Claude Azure OIDC", string(constants.AWFClaudeAzureOIDCMinVersion))
+	return validateAWFFeatureVersion(data.Sandbox(), data.Network(), engineConfigPath+".auth", "Claude Azure OIDC", string(constants.AWFClaudeAzureOIDCMinVersion))
 }
 
 func validateClaudeAzureOIDCTargets(engineConfigPath, anthropicBaseURL, openaiBaseURL string) error {

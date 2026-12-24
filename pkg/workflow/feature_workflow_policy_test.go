@@ -56,7 +56,7 @@ func TestResolveWorkflowPolicy_RepoStrictOverridesFrontmatterAndMergesImports(t 
 	require.NoError(t, err)
 
 	assert.False(t, policy.Strict(), "workflowpolicy.Resolve must preserve pure authored strict: false")
-	assert.True(t, compiler.workflowStrict(&WorkflowData{WorkflowPolicy: policy}), "aw.json strict: true must override frontmatter strict: false at compile time")
+	assert.True(t, compiler.workflowStrict(policy), "aw.json strict: true must override frontmatter strict: false at compile time")
 	assert.True(t, policy.SamplesEnabled())
 
 	assert.Equal(t, map[string]any{

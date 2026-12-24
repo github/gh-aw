@@ -160,7 +160,6 @@ func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
 	data := &WorkflowData{}
 	ctx := stepBuildContext(
 		map[string]any{"post-steps": []any{map[string]any{"name": "Cleanup", "run": "echo done"}}},
-		data,
 		&parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
 				{
@@ -174,7 +173,7 @@ func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
 			},
 		},
 	)
-	_, err := c.mergeAgentSection(ctx, "post-steps")
+	_, err := c.mergeAgentSection(ctx, data, "post-steps")
 	require.ErrorContains(t, err, "shared.md")
 	require.ErrorContains(t, err, `post-steps step 1 ("Read output")`)
 	require.ErrorContains(t, err, "safe-outputs")
@@ -186,10 +185,9 @@ func TestProcessAndMergePostStepsRejectsMainIssueCreation(t *testing.T) {
 	data := &WorkflowData{}
 	ctx := stepBuildContext(
 		map[string]any{"post-steps": []any{map[string]any{"name": "Publish", "run": "gh issue create --title bug"}}},
-		data,
 		&parser.ImportsResult{},
 	)
-	_, err := c.mergeAgentSection(ctx, "post-steps")
+	_, err := c.mergeAgentSection(ctx, data, "post-steps")
 	require.ErrorContains(t, err, "safe-outputs.create-issue")
 	require.ErrorContains(t, err, "Publish")
 }

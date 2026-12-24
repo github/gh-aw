@@ -31,14 +31,14 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 
 	permissions, threatDetectionEnabled := safeOutputsJobPermissions(data)
 	if workQueueProjectsIssues(data, c.settings.trialMode) && workQueueRequiresAssignment(data) &&
-		!usesTokenBrokerSafeOutputs(data) &&
+		!usesTokenBrokerSafeOutputs(data.SafeOutputs) &&
 		(data.SafeOutputs.GitHubApp == nil || data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey()) {
 		// Without a mandatory App token, the projector can fall back to GITHUB_TOKEN.
 		permissions.Set(PermissionIssues, PermissionWrite)
 	}
 
 	// Compute artifact prefix once; it is referenced in all three phases.
-	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 
 	// Phase 1: Setup action, artifact downloads, and user-provided steps
 	job := &Job{Name: "safe_outputs"}
@@ -62,8 +62,8 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 
 	// Combine the setup steps with the handler steps
 	job.steps.Append(generatedSteps(handler.connectors))
-	if len(handler.scripts) > 0 {
-		job.steps.Append(jobsteps.LegacyText(handler.scripts, nil))
+	if handler.scripts != nil {
+		job.steps.Append(jobsteps.Generated(handler.scripts, nil))
 	}
 	job.steps.Append(generatedSteps(handler.steps))
 	job.steps.Append(handler.customActions)
@@ -124,7 +124,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
 	if workQueueProjectsIssues(data, c.settings.trialMode) {
-		job.steps.Append(generatedSteps(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs")))
+		job.steps.Append(generatedSteps(c.workQueueProjectorTokenSteps(&job.appTokens, data.SafeOutputs, "safe_outputs")))
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
@@ -183,7 +183,7 @@ func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArt
 	// Add artifact download steps after setup.
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
 	steps := buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		steps = append(steps, c.buildWorkQueueSafeOutputDownloadSteps(data, agentArtifactPrefix)...)
 	}
 
@@ -266,7 +266,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	}
 	safeOutputStepNames := opts.safeOutputStepNames
 	permissions := opts.permissions
-	if usesTokenBrokerTasks(data) || usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs) || usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	threatDetectionEnabled := opts.threatDetectionEnabled
@@ -283,7 +283,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
 	needs := buildSafeOutputsJobNeeds(opts.in.jobs, data, mainJobName, threatDetectionEnabled)
-	jobEnv := c.buildJobLevelSafeOutputEnvVars(data, opts.in.markdownPath)
+	jobEnv := c.settings.buildJobLevelSafeOutputEnvVars(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, opts.in.markdownPath)
 
 	concurrencyConfig, err := generateSafeOutputsConcurrencyConfig(data)
 	if err != nil {
@@ -295,7 +295,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
 	job.Environment = resolveSafeOutputsEnvironment(data)
 	job.Permissions = permissions
-	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data)
+	job.TimeoutMinutes = safeOutputsJobTimeoutMinutes(data.SafeOutputs)
 	job.Concurrency = concurrency
 	job.Env = jobEnv
 	job.Outputs = outputs

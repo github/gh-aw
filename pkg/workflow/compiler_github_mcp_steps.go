@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -11,29 +10,28 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
-	setup := gatewaySetupServers(data)
+	setup := gatewaySetupServers(workflowEngineSettings(data))
 	if !slices.Contains(setup.names, "github") {
 		return executionStepPair{}
 	}
 	// Both snapshots must observe the same identity and token precedence as GitHub MCP.
 	token := collectMCPEnvironmentVariables(setup.tools, setup.names, data, false)["GITHUB_MCP_SERVER_TOKEN"]
 	pin := c.getCachedActionPin("actions/github-script")
-	snapshot := func(phase, condition string) string {
-		return "      - name: Log GitHub rate limits at agent " + phase + "\n" + condition +
-			"        continue-on-error: true\n" +
-			"        uses: " + pin + "\n" +
-			"        with:\n" +
-			"          github-token: " + token + "\n" +
-			"          script: |\n" +
-			"            const { setupGlobals } = require('" + path.Join(SetupActionDestination, "setup_globals.cjs") + "');\n" +
-			"            setupGlobals(core, github, context, exec, io, getOctokit);\n" +
-			"            const { fetchAndLogRateLimit } = require('" + path.Join(SetupActionDestination, "github_rate_limit_logger.cjs") + "');\n" +
-			"            await fetchAndLogRateLimit(github, 'agent_" + phase + "', true);\n"
+	snapshot := func(phase string) actions.ActionStep {
+		step := actions.ActionStep{Uses: pin}
+		step.Name = "Log GitHub rate limits at agent " + phase
+		step.ContinueOnError = actions.Boolean(true)
+		step.SetWith("github-token", actions.Literal(token))
+		step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(workflowyaml.GitHubScriptSetupBody(false)+"const { fetchAndLogRateLimit } = require('"+SetupActionDestination+"/github_rate_limit_logger.cjs');\nawait fetchAndLogRateLimit(github, 'agent_"+phase+"', true);\n")))
+		return step
 	}
-	return executionStepPair{before: snapshot("start", ""), after: snapshot("end", "        if: always()\n")}
+	after := snapshot("end")
+	after.If = actions.Context("always()")
+	return executionStepPair{before: snapshot("start"), after: after}
 }
 
 // githubLockdownDetectionStepEnabled reports whether the determine-automatic-lockdown step
@@ -46,7 +44,7 @@ func githubLockdownDetectionStepEnabled(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	if enclaveDynamicRepositoryPolicyEnabled(data) {
+	if data.Enclaves.DynamicPolicyEnabled() {
 		return true
 	}
 	// A static enclave-only GitHub backend still needs the target repository's visibility
@@ -110,7 +108,7 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 // repos to "all" if they are not already configured.
 // This applies regardless of whether a GitHub App token is configured, because repo-scoping
 // is not a substitute for author-integrity filtering inside a repository.
-func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Builder, data *WorkflowData) error {
+func (c *compilation) generateGitHubMCPLockdownDetectionStep(result *agentResult, yaml *strings.Builder, data *WorkflowData) error {
 	githubTool := data.EffectiveTools().GitHub.ToMap()
 	if !githubLockdownDetectionStepEnabled(data) {
 		githubConfigLog.Print("Skipping GitHub MCP lockdown detection step: GitHub tool not enabled")
@@ -126,7 +124,7 @@ func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Build
 	githubConfigLog.Print("Generating automatic guard policy determination step for GitHub MCP server")
 
 	configuredMinIntegrity, configuredRepos, privateToPublicFlowsAllow := githubLockdownStepConfiguredGuardValues(githubTool)
-	stepName := "      - name: Determine automatic lockdown mode for GitHub MCP Server"
+	stepName := "Determine automatic lockdown mode for GitHub MCP Server"
 	const actionRepo = "actions/github-script"
 	const actionVersion = string(constants.DefaultGitHubScriptVersion)
 	pinnedAction := c.getActionPin(actionRepo)
@@ -142,25 +140,20 @@ func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Build
 		pinnedAction = mapped
 		stepName += exactPinMappingMarker
 	}
-	yaml.WriteString(stepName + "\n")
-	yaml.WriteString("        id: determine-automatic-lockdown\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", pinnedAction)
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}\n")
-	yaml.WriteString("          GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}\n")
+	step := runnerTempScriptStep(pinnedAction, "const determineAutomaticLockdown = require('"+SetupActionDestination+"/determine_automatic_lockdown.cjs');\nawait determineAutomaticLockdown(github, context, core);\n")
+	step.Name, step.ID = stepName, "determine-automatic-lockdown"
+	step.SetEnv("GH_AW_GITHUB_TOKEN", actions.Literal("${{ secrets.GH_AW_GITHUB_TOKEN }}"))
+	step.SetEnv("GH_AW_GITHUB_MCP_SERVER_TOKEN", actions.Literal("${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}"))
 	if configuredMinIntegrity != "" {
-		fmt.Fprintf(yaml, "          GH_AW_GITHUB_MIN_INTEGRITY: %s\n", quoteYAMLEnvValue(configuredMinIntegrity))
+		step.SetEnv("GH_AW_GITHUB_MIN_INTEGRITY", actions.Literal(configuredMinIntegrity))
 	}
 	if configuredRepos != "" {
-		fmt.Fprintf(yaml, "          GH_AW_GITHUB_REPOS: %s\n", quoteYAMLEnvValue(configuredRepos))
+		step.SetEnv("GH_AW_GITHUB_REPOS", actions.Literal(configuredRepos))
 	}
 	if privateToPublicFlowsAllow {
-		yaml.WriteString("          GH_AW_PRIVATE_TO_PUBLIC_FLOWS: " + quoteYAMLEnvValue("allow") + "\n")
+		step.SetEnv("GH_AW_PRIVATE_TO_PUBLIC_FLOWS", actions.Literal("allow"))
 	}
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const determineAutomaticLockdown = require('${{ runner.temp }}/gh-aw/actions/determine_automatic_lockdown.cjs');\n")
-	yaml.WriteString("            await determineAutomaticLockdown(github, context, core);\n")
+	result.insert(yaml, "github-lockdown", step)
 	return nil
 }
 
@@ -200,7 +193,8 @@ func quoteYAMLEnvValue(s string) string {
 // actions/create-github-app-token calls ::add-mask:: on the produced token, and the
 // GitHub Actions runner silently drops masked values when used as job outputs (runner v2.308+).
 func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
-	if usesTokenBrokerGitHubTool(data) {
+	run := workflowEngineSettings(data)
+	if usesTokenBrokerGitHubTool(run) {
 		return c.jobRefs().buildGitHubBrokerTokenStep("github-mcp-app-token")
 	}
 	if data.Tools == nil || data.Tools.GitHub == nil || data.Tools.GitHub.GitHubApp == nil {
@@ -209,7 +203,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(appTokens *appTokenO
 	}
 
 	app := data.Tools.GitHub.GitHubApp
-	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(data) && app.ShouldIgnoreMissingKey() {
+	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(run) && app.ShouldIgnoreMissingKey() {
 		appCopy := *app
 		appCopy.IgnoreIfMissing = false
 		app = &appCopy

@@ -47,7 +47,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	}
 	engineEnabled := !config.EngineDisabled
 	engineID := engines.getThreatDetectionEngineID(data)
-	add(buildResetDetectionResultsStep(isArcDindTopology(data), hasSetup),
+	add(buildResetDetectionResultsStep(data.Runner.IsArcDind(), hasSetup),
 		executionEvidenceStep("detection", detectionExecutionEvidencePath),
 		buildClearInheritedCopilotSessionStateStep(), buildCleanFirewallDirsStep())
 
@@ -72,7 +72,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	// Step 4: Prepare files - copies agent output files to expected paths
 	add(buildPrepareDetectionFilesStep(prompt))
 	if engineEnabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
-		add(buildNpmLockfileMetadataStep(data.Network, getFirewallConfig(data), len(customAWFArgs(data)) > 0, config.NpmLockfilePackages))
+		add(buildNpmLockfileMetadataStep(data.Network, effectiveFirewallConfig(data.Sandbox, data.Network), len(customAWFArgs(data.Sandbox, data.Network)) > 0, config.NpmLockfilePackages))
 	}
 
 	// Step 5: Custom pre-steps if configured (run before engine execution)
@@ -111,7 +111,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
 			add(buildPublishDetectionCandidateStep(data.SafeOutputs))
-		} else if isArcDindTopology(data) {
+		} else if data.Runner.IsArcDind() {
 			add(buildCollectArcDindDetectionResultsStep())
 		}
 	}
@@ -127,7 +127,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 
 	scriptRef := c.getCachedActionPin("actions/github-script")
 	uploadRef := c.getActionPin("actions/upload-artifact")
-	artifact := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
+	artifact := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML) + constants.DetectionArtifactName.String()
 	var publication []actions.Step
 	if !engineEnabled {
 		// Custom-only scanners must not publish raw logs.
@@ -138,7 +138,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 		validate.ID = "validate_detection_results"
 		validate.If = actions.Context(detectionArtifactsRedactedCondition + " && steps.detection_staging_reset.outcome == 'success'")
 		validate.SetEnv("DETECTION_AGENTIC_EXECUTION_OUTCOME", actions.Literal("${{ steps.detection_agentic_execution.outcome }}"))
-		publication = append(publication, validate, buildUploadDetectionArtifactStep(uploadRef, artifact, workflowFirewallEnabled(data)), buildExternalDetectorConcludeStep(config, isArcDindTopology(data), c.hasExternalDetectorAWFInstallStep(data)))
+		publication = append(publication, validate, buildUploadDetectionArtifactStep(uploadRef, artifact, workflowFirewallEnabled(data)), buildExternalDetectorConcludeStep(config, data.Runner.IsArcDind(), c.hasExternalDetectorAWFInstallStep(data)))
 	}
 	publication = append(publication, buildUploadSkippedDetectionEvidenceStep(uploadRef, artifact))
 	accounting := buildDetectionTokenUsageSummaryStep(scriptRef)

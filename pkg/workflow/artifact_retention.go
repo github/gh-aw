@@ -41,7 +41,7 @@ func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowD
 		if !strings.EqualFold(extractActionRepo(source), "actions/upload-artifact") {
 			continue
 		}
-		pin, err := actionpins.ResolveActionPin(extractActionRepo(source), extractActionVersion(source), pins.pinContext(data))
+		pin, err := actionpins.ResolveActionPin(extractActionRepo(source), extractActionVersion(source), pins.pinContext(&data.Document))
 		if err != nil {
 			return nil, fmt.Errorf("cannot resolve artifact retention action mapping for %s: %w", source, err)
 		}

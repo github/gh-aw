@@ -120,7 +120,7 @@ func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	assert.False(t, isArcDindTopology(data))
+	assert.False(t, data.Runner.IsArcDind())
 	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		assert.NotContains(t, strings.Join(step, "\n"), "install_copilot_cli.sh")
 	}
@@ -441,7 +441,7 @@ func TestBuildExternalDetectorExecutionStepEmitsTimeoutMinutes(t *testing.T) {
 	}
 	joined := strings.Join(steps, "")
 
-	expectedTimeout := resolveDetectionJobTimeoutValue(data)
+	expectedTimeout := resolveDetectionJobTimeoutValue(data.Jobs)
 	if !strings.Contains(joined, "        timeout-minutes: "+expectedTimeout+"\n") {
 		t.Errorf("expected external detector execution step to declare timeout-minutes: %s;\ngot:\n%s", expectedTimeout, joined)
 	}

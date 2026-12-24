@@ -8,8 +8,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
-	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/actionpins"
 )
 
 func TestYAMLFinalizationUsesPreparedInputs(t *testing.T) {
@@ -34,7 +35,6 @@ Inspect the issue.
 	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 	doc, err := run.prepareWorkflowYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path})
 	require.NoError(t, err)
-	require.Equal(t, 1, run.compileState.jobBodyRenderCount)
 
 	compiler.skipHeader = true
 	compiler.trialMode = false
@@ -115,7 +115,7 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure, generated: true})
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure})
 	doc := yamlFinalization{
-		header:    run.headerInputs(data),
+		header:    run.settings.headerInputs(run.engines, run.settings.workflowStrict(data.WorkflowPolicy), run.settings.effectiveUseSamples(data)),
 		data:      data,
 		inventory: run.compileState.headerInventory(data.Document.UnresolvedActions, lockmanifest.MarkdownMetadata{}),
 		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",

@@ -21,7 +21,7 @@ func TestCompiler_PinContext_SkipHardcodedFallback(t *testing.T) {
 		t.Setenv("GH_HOST", "myorg.ghe.com")
 
 		d := &WorkflowData{}
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(&d.Document)
 
 		require.NotNil(t, ctx)
 		assert.True(t, ctx.SkipHardcodedFallback, "Expected SkipHardcodedFallback to be true when GH_HOST is a GHE host")
@@ -31,7 +31,7 @@ func TestCompiler_PinContext_SkipHardcodedFallback(t *testing.T) {
 		t.Setenv("GH_HOST", "github.com")
 
 		d := &WorkflowData{}
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(&d.Document)
 
 		require.NotNil(t, ctx)
 		assert.False(t, ctx.SkipHardcodedFallback, "Expected SkipHardcodedFallback to be false when GH_HOST is github.com")
@@ -43,7 +43,7 @@ func TestCompiler_PinContext_SkipHardcodedFallback(t *testing.T) {
 		t.Cleanup(func() { SetDefaultGHHost("") })
 
 		d := &WorkflowData{}
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(&d.Document)
 
 		require.NotNil(t, ctx)
 		assert.False(t, ctx.SkipHardcodedFallback, "Expected SkipHardcodedFallback to be false when GH_HOST=github.com even if default host is GHE")
@@ -54,7 +54,7 @@ func TestCompiler_PinContext_SkipHardcodedFallback(t *testing.T) {
 		SetDefaultGHHost("")
 
 		d := &WorkflowData{}
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(&d.Document)
 
 		require.NotNil(t, ctx)
 		assert.False(t, ctx.SkipHardcodedFallback, "Expected SkipHardcodedFallback to be false when GH_HOST is not set")
@@ -65,7 +65,7 @@ func TestCompiler_PinContext_SkipHardcodedFallback(t *testing.T) {
 		SetDefaultGHHost("myorg.ghe.com")
 
 		d := &WorkflowData{}
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(&d.Document)
 
 		require.NotNil(t, ctx)
 		assert.True(t, ctx.SkipHardcodedFallback, "Expected SkipHardcodedFallback to be true when default GH host is a GHE host")
@@ -76,15 +76,14 @@ func TestCompiler_PinContext_SkipHardcodedFallback(t *testing.T) {
 		SetDefaultGHHost("github.com")
 
 		d := &WorkflowData{}
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(&d.Document)
 
 		require.NotNil(t, ctx)
 		assert.False(t, ctx.SkipHardcodedFallback, "Expected SkipHardcodedFallback to be false when default GH host is github.com")
 	})
 
 	t.Run("returns nil for nil WorkflowData", func(t *testing.T) {
-		var d *WorkflowData
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(nil)
 		assert.Nil(t, ctx)
 	})
 }
@@ -94,7 +93,7 @@ func TestCompiler_PinContext_ActionPinMappings(t *testing.T) {
 		mappings := map[string]string{
 			"actions/checkout@v4": "acme-corp/checkout@v4",
 		}
-		ctx := actionPinServices{actionReferences: actionReferences{actions: mappings}}.pinContext(&WorkflowData{})
+		ctx := actionPinServices{actionReferences: actionReferences{actions: mappings}}.pinContext(&WorkflowDocument{})
 
 		require.NotNil(t, ctx)
 		assert.Equal(t, mappings, ctx.Mappings, "ActionPinMappings should be forwarded to PinContext.Mappings")
@@ -103,7 +102,7 @@ func TestCompiler_PinContext_ActionPinMappings(t *testing.T) {
 	t.Run("nil ActionPinMappings results in nil Mappings", func(t *testing.T) {
 		d := &WorkflowData{}
 
-		ctx := actionPinServices{}.pinContext(d)
+		ctx := actionPinServices{}.pinContext(&d.Document)
 
 		require.NotNil(t, ctx)
 		assert.Nil(t, ctx.Mappings, "Mappings should be nil when ActionPinMappings is not set")

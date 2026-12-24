@@ -155,13 +155,13 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	data := &WorkflowData{}
 	run := c.testBuild(t, data, c.inputsFor(c.split, "first.md"))
 	first := run.pinServices()
-	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", pinContext: first.pinContext(data), actionPins: first.actionReferences}
+	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", pinContext: first.pinContext(&data.Document), actionPins: first.actionReferences}
 	uncached, err := resolveGhAwSetupActionRef(setup)
 	require.NoError(t, err)
 	require.Equal(t, repo+"@"+sha+" # v1", uncached)
 	run = c.testBuild(t, data, c.inputsFor(c.split, "retry.md"))
 	setup.actionPins = run.pinServices().actionReferences
-	setup.pinContext = run.pinServices().pinContext(data)
+	setup.pinContext = run.pinServices().pinContext(&data.Document)
 	cached, err := resolveGhAwSetupActionRef(setup)
 	require.NoError(t, err)
 	require.Equal(t, uncached, cached)
@@ -169,7 +169,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 
 	// Finish work through the first build's services after the retry has started.
 	_, err = resolveGhAwSetupActionRef(ghAwSetupStepConfig{
-		actionRepo: "example/missing", cliVersion: "v2", pinContext: first.pinContext(data), actionPins: first.actionReferences,
+		actionRepo: "example/missing", cliVersion: "v2", pinContext: first.pinContext(&data.Document), actionPins: first.actionReferences,
 	})
 	require.Error(t, err)
 	collectDockerImagesWithPins(map[string]any{
@@ -273,13 +273,13 @@ Body
 	pluginData := &WorkflowData{
 		Plugins: testPlugins("octo-org/canceled-plugin@v1"),
 	}
-	_, err = c.standaloneSteps().resolveFrontmatterPluginRefs(pluginData.Plugins, ResolveEngineID(pluginData))
+	_, err = c.resolveFrontmatterPluginRefs(c.requestContext(c.ctx), c.actionResolver, pluginData.Plugins, ResolveEngineID(pluginData))
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
 	skillData := &WorkflowData{Skills: testSkills("octo-org/canceled-skill@v1")}
 	stderr := withCapturedStderr(t, func() {
-		c.standaloneSteps().resolveFrontmatterSkillRefs(skillData.Skills, "canceled.md")
+		resolveFrontmatterSkillRefs(c.requestContext(c.ctx), c.actionResolver, &c.report, skillData.Skills, "canceled.md")
 	})
 	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Skills.References[0].Skill)
 	assert.Contains(t, stderr, context.Canceled.Error())

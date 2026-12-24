@@ -17,7 +17,7 @@ import (
 )
 
 func TestDockerImagePredownload(t *testing.T) {
-	pinnedGhAwNodeImage := resolveContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 
 	// Representative sample - tests key docker image predownload scenarios
 	tests := []struct {
@@ -280,7 +280,7 @@ func TestMCPGatewayDockerCommandMatchesPredownloadImage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	image := resolveContainerImage(constants.DefaultMCPGatewayContainer+":"+string(constants.DefaultMCPGatewayVersion), nil)
+	image := resolveContainerImageWithPins(constants.DefaultMCPGatewayContainer+":"+string(constants.DefaultMCPGatewayVersion), nil, actionPinServices{})
 	if !strings.Contains(image, "@sha256:") {
 		t.Fatalf("Default gateway image is not pinned: %s", image)
 	}

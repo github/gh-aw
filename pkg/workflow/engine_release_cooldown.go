@@ -72,7 +72,7 @@ func (c *operation) validateEngineReleaseCooldowns(engines engineBinding, data *
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		id := engines.getThreatDetectionEngineID(data)
 		var def *EngineDefinition
-		if ResolveEngineID(data) == id {
+		if engineConfigID(data.Engine) == id {
 			def = data.SelectedEngine()
 		}
 		if err := c.validateReleaseCooldown(engines, bundledDetectorConfig(data, id, engines.installedVersion), def, markdownPath); err != nil {
@@ -160,7 +160,7 @@ func (c *operation) validateReleaseCooldown(engines engineBinding, config *Engin
 	}
 	now := releaseCheckTime(c.engineReleaseNow)
 	metadata := c.engineReleaseMetadata(target, c.stringInput)
-	if err := c.requestContext().Err(); err != nil {
+	if err := c.requestContext(c.ctx).Err(); err != nil {
 		return err
 	}
 	if metadata.err != nil {
@@ -200,7 +200,7 @@ func (c *operation) engineReleaseMetadata(target engineReleaseTarget, stringSour
 	}
 	cache := c.ensureEngineReleaseCache()
 	key := target.endpoint + "@" + target.version
-	ctx := c.requestContext()
+	ctx := c.requestContext(c.ctx)
 	// A canceled caller may reuse its Compiler before the fetch unwinds.
 	lookup := releaseLookup{ctx: ctx, engineReleaseClient: c.engineReleaseClient, now: c.engineReleaseNow}
 	for ctx.Err() == nil {

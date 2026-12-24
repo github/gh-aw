@@ -231,7 +231,7 @@ func renderAuthorizationEvidenceUploadStep(pin func(string) string, data *Workfl
 	step := actions.ActionStep{Uses: pin("actions/upload-artifact")}
 	step.Name = "Upload safe-output authorization evidence"
 	step.If = actions.Context("always()")
-	step.SetWith("name", actions.Literal(artifactPrefixExprForAgentDownstreamJob(data)+"safe-output-authorization-"+stringutil.NormalizeSafeOutputIdentifier(name)))
+	step.SetWith("name", actions.Literal(artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)+"safe-output-authorization-"+stringutil.NormalizeSafeOutputIdentifier(name)))
 	step.SetWith("path", actions.Literal("${{ runner.temp }}/gh-aw/safe-output-authorization.jsonl"))
 	step.SetWith("if-no-files-found", actions.Literal("ignore"))
 	step.SetWith("retention-days", actions.Number(1))

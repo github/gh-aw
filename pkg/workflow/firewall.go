@@ -15,8 +15,7 @@ var firewallLog = logger.New("workflow:firewall")
 type FirewallConfig = network.FirewallConfig
 
 // isFirewallDisabledBySandboxAgent checks if the firewall is disabled via sandbox.agent: false
-func isFirewallDisabledBySandboxAgent(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isFirewallDisabledBySandboxAgent(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.Sandbox().AgentDisabled()
 }
 
@@ -54,27 +53,11 @@ func isFirewallEnabled(sandbox SandboxConfig, net network.Config) bool {
 	return false
 }
 
-// Validation reads resolved workflow settings; rendering reads the selected
-// role's settings. Neither needs to construct a main-agent run.
-func firewallSettings(input engineInput) (SandboxConfig, network.Config) {
-	switch data := input.(type) {
-	case *WorkflowData:
-		if data != nil {
-			return data.Sandbox.Clone(), data.Network.Clone()
-		}
-	case *EngineRun:
-		if data != nil {
-			return data.Sandbox(), data.Network()
-		}
-	case nil:
-	default:
-		firewallLog.Printf("Cannot read firewall settings from unsupported input %T", input)
+func getFirewallConfig(run *EngineRun) *FirewallConfig {
+	if run == nil {
+		return nil
 	}
-	return SandboxConfig{}, network.Config{}
-}
-
-func getFirewallConfig(input engineInput) *FirewallConfig {
-	return effectiveFirewallConfig(firewallSettings(input))
+	return effectiveFirewallConfig(run.Sandbox(), run.Network())
 }
 
 // sandbox.agent.version overrides only the version, never the network's
@@ -107,42 +90,39 @@ func effectiveFirewallConfig(sandbox SandboxConfig, net network.Config) *Firewal
 }
 
 // getAgentConfig returns the agent sandbox configuration from sandbox config
-func getAgentConfig(input engineInput) *AgentSandboxConfig {
-	if run, ok := input.(*EngineRun); ok && run != nil {
-		return run.Sandbox().Agent
+func getAgentConfig(run *EngineRun) *AgentSandboxConfig {
+	if run == nil {
+		return nil
 	}
-	sandbox, _ := firewallSettings(input)
-	return sandbox.Agent
+	return run.Sandbox().Agent
 }
 
 // isCloudHypervisorRuntime returns true when the agent should run inside a Cloud
 // Hypervisor microVM (preview).
-func isCloudHypervisorRuntime(input engineInput) bool {
-	return activeSandboxProfile(getAgentConfig(input)).Runtime == AgentRuntimeCloudHypervisor
+func isCloudHypervisorRuntime(agent *AgentSandboxConfig) bool {
+	return activeSandboxProfile(agent).Runtime == AgentRuntimeCloudHypervisor
 }
 
-func isNVXRuntime(input engineInput) bool {
-	return activeSandboxProfile(getAgentConfig(input)).Runtime == AgentRuntimeNVX
+func isNVXRuntime(agent *AgentSandboxConfig) bool {
+	return activeSandboxProfile(agent).Runtime == AgentRuntimeNVX
 }
 
 // declaresIgnoredFilesystemAllowWrite returns true when a workflow declares
 // sandbox.agent.config.filesystem.allow-write on a runtime where the compiler drops
 // it (see awfEmitsFilesystemAllowWrite). Only explicit opt-ins are reported: the
 // implicit defaults are seeded for the Cloud Hypervisor runtime alone.
-func declaresIgnoredFilesystemAllowWrite(workflowData *WorkflowData) bool {
-	if isCloudHypervisorRuntime(workflowData) {
+func declaresIgnoredFilesystemAllowWrite(agentConfig *AgentSandboxConfig) bool {
+	if isCloudHypervisorRuntime(agentConfig) {
 		return false
 	}
-	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled || agentConfig.Config == nil || agentConfig.Config.Filesystem == nil {
 		return false
 	}
 	return agentConfig.Config.Filesystem.AllowWrite != nil
 }
 
-func isAWFNetworkIsolationEnabled(input engineInput) bool {
-	run, _ := input.(*EngineRun)
-	return activeSandboxProfile(getAgentConfig(input)).isolateSidecars(workflowRunPhase(run))
+func isAWFNetworkIsolationEnabled(run *EngineRun) bool {
+	return activeSandboxProfile(getAgentConfig(run)).isolateSidecars(workflowRunPhase(run))
 }
 
 // enableFirewallByDefaultForCopilot enables firewall by default for copilot and codex engines

@@ -161,7 +161,7 @@ func (targets workflowTargetChecks) validateDispatchWorkflow(data *WorkflowData,
 }
 
 func validateDispatchWorkQueueTarget(data *WorkflowData, workflowName string, fileResult *findWorkflowFileResult, caches ...*parser.ImportCache) error {
-	if !isWorkQueueEnabled(data) || !fileResult.mdExists {
+	if !data.EffectiveTools().WorkQueue.Enabled() || !fileResult.mdExists {
 		return nil
 	}
 	queueEnabled, worker, err := mdWorkQueueDeclaration(fileResult.mdPath, caches...)

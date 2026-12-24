@@ -62,7 +62,7 @@ func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
 	env, script, ok := strings.Cut(output.String(), "        run: |\n")
 	require.True(t, ok)
-	require.Contains(t, env, `: "${{ github.workspace }}"`)
+	require.Contains(t, env, `: ${{ github.workspace }}`)
 	require.NotContains(t, script, "${{")
 	require.Equal(t, mount, data.Sandbox.MCP.Mounts[0])
 	_, continuation, ok := strings.Cut(script, ` -v '"${GH_AW_`)
@@ -246,7 +246,7 @@ func TestWriteMCPGatewayExportsIncludesAllowedMountRoots(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{},
 		port:          8080,
 		domain:        "localhost",
@@ -265,7 +265,7 @@ func TestWriteMCPGatewayExportsIncludesCustomServerMounts(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{},
 		tools: map[string]any{
 			"my-custom-server": map[string]any{

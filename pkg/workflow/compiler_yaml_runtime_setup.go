@@ -43,7 +43,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	temp.Name = "Create gh-aw temp directory"
 	result.addGenerated(yaml, []actions.Step{temp})
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
-		result.addGenerated(yaml, []actions.Step{buildWebhookEventStagingStep(webhookTriggerExpression(data))})
+		result.addGenerated(yaml, []actions.Step{buildWebhookEventStagingStep(webhookTriggerExpression(data.WorkflowID))})
 	}
 
 	// Set GH_HOST for enterprise hosts before custom steps invoke gh.
@@ -55,13 +55,13 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// Start DIFC proxy for pre-agent gh CLI calls (only when guard policies are configured
 	// and pre-agent steps with GH_TOKEN are present). The proxy routes gh CLI calls through
 	// integrity filtering before the agent runs. Must start before custom steps.
-	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), data, effectiveCustomSteps))
+	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), effectiveCustomSteps))
 
 	// Download the activation artifact and prepare comment-memory files BEFORE user steps
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
 	// turn. Unlike cache-memory/repo-memory (pure restores), comment-memory fetches comment
 	// content via the GitHub API, which is available at this point in the job.
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	compilerYamlLog.Print("Adding activation artifact download step")
 	result.addGenerated(yaml, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		StepName:        "Download activation artifact",
@@ -69,7 +69,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 		DownloadPath:    "/tmp/gh-aw",
 		ContinueOnError: new(false),
 	}, c.getActionPin))
-	result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
+	result.addGenerated(yaml, restoreAmbientFoldersStep(data.AmbientFolders.Folders))
 	// Split prompts before comment-memory appends guidance to the combined prompt.
 	if len(bindings) > 0 {
 		engineID := ""
@@ -81,7 +81,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	tools := data.EffectiveTools()
 	if tools.Memory.Comment != nil {
 		result.addGenerated(yaml, agentCommentMemorySteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin,
-			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data) != ""))
+			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data.WorkflowPolicy.Features) != ""))
 	}
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
@@ -161,15 +161,16 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	}
 
 	// Generate runtime setup steps (after filtering out user-customized ones)
-	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, data, c.pinServicesFor(engines), "")
+	pins := c.pinServicesFor(engines)
+	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, pins.pinContext(&data.Document), pins, "")
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	layout := customStepLayout{
-		runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
-		guarded: hasDIFCGuardsConfigured(data), proxy: hasDIFCProxyNeeded(data, customSteps),
+		runtimeSteps: runtimeSetupSteps, arc: data.Runner.IsArcDind(),
+		guarded: hasDIFCGuardsConfigured(data.EffectiveTools().GitHub), proxy: hasDIFCProxyNeeded(data.EffectiveTools().GitHub, customSteps),
 	}
 	if customStepsContainCheckout {
-		layout.postLast = restoreAmbientFoldersStep(ambientFolders(data))
+		layout.postLast = restoreAmbientFoldersStep(data.AmbientFolders.Folders)
 	}
 	if data.SandboxedInstallSection == "steps" {
 		install := sandboxedRunAWFInstallStep(data)

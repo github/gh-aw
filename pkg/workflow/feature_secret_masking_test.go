@@ -8,16 +8,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestResolveSecretMasking(t *testing.T) {
 	t.Run("merges main steps first followed by imports in order", func(t *testing.T) {
-		data := &WorkflowData{}
 		frontmatter := map[string]any{
 			"secret-masking": map[string]any{
 				"steps": []any{
@@ -53,14 +53,12 @@ func TestResolveSecretMasking(t *testing.T) {
 
 		resolvedSecretMasking, resolveErr := resolveSecretMasking(frontmatter, imports)
 		require.NoError(t, resolveErr)
-		data.SecretMasking = resolvedSecretMasking
-		steps := secretMaskingSteps(data)
+		steps := resolvedSecretMasking.Steps
 		require.Len(t, steps, 4)
 		assert.Equal(t, "Main mask", steps[0]["name"])
 		assert.Equal(t, "First import 1", steps[1]["name"])
 		assert.Equal(t, "First import 2", steps[2]["name"])
 		assert.Equal(t, "Second import", steps[3]["name"])
-		assert.True(t, hasSecretMaskingSteps(data))
 	})
 
 	t.Run("rejects malformed imported secret-masking naming the import", func(t *testing.T) {
@@ -113,12 +111,6 @@ func TestResolveSecretMasking(t *testing.T) {
 		assert.Contains(t, err.Error(), "would run without AWF")
 	})
 
-	t.Run("zero-value and nil WorkflowData helpers are safe", func(t *testing.T) {
-		assert.Nil(t, secretMaskingSteps(nil))
-		assert.False(t, hasSecretMaskingSteps(nil))
-		assert.Nil(t, secretMaskingSteps(&WorkflowData{}))
-		assert.False(t, hasSecretMaskingSteps(&WorkflowData{}))
-	})
 }
 
 func TestSecretMaskingCompileImportedOrderAndMalformedError(t *testing.T) {

@@ -19,22 +19,22 @@ import (
 // buildMainJobCondition computes the if-condition string for the main agent job.
 // When the activation job exists it clears or rewrites the condition appropriately,
 // and appends the daily-AIC-guardrail guard expression when configured.
-func (c *compilation) buildMainJobCondition(data *WorkflowData, activationJobCreated bool) string {
-	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
+func buildMainJobCondition(data *WorkflowData, activationJobCreated bool) string {
+	customJobsBeforeActivation := getCustomJobsDependingOnPreActivation(data.Jobs)
 
 	jobCondition := data.If
 	if activationJobCreated {
 		// If the if condition references custom jobs that run before activation,
 		// the activation job handles the condition, so clear it here
-		if c.referencesCustomJobOutputs(data.If, data.Jobs) && len(customJobsBeforeActivation) > 0 {
+		if referencesCustomJobOutputs(data.If, data.Jobs) && len(customJobsBeforeActivation) > 0 {
 			jobCondition = "" // Activation job handles this condition
-		} else if !c.referencesCustomJobOutputs(data.If, data.Jobs) {
+		} else if !referencesCustomJobOutputs(data.If, data.Jobs) {
 			jobCondition = "" // Main job depends on activation job, so no need for inline condition
 		}
 		// Note: If data.If references custom jobs that DON'T depend on pre_activation,
 		// we keep the condition on the agent job
 	}
-	if activationJobCreated && hasMaxDailyAICGuardrail(data) {
+	if activationJobCreated && data.DailyAICredits.GuardrailEnabled() {
 		compilerMainJobLog.Print("Applying daily-AIC guardrail to main job condition")
 		guardExpression := fmt.Sprintf("needs.%s.outputs.daily_ai_credits_exceeded != 'true'", constants.ActivationJobName)
 		if !data.DailyAICredits.ContinueOnError {
@@ -63,7 +63,7 @@ func (c *compilation) buildMainJobCondition(data *WorkflowData, activationJobCre
 
 // buildMainJobDependencies builds the list of jobs that the main agent job depends on and
 // returns the engine.env content string so that callers can warn about built-in job references.
-func (c *compilation) buildMainJobDependencies(data *WorkflowData, activationJobCreated bool) (depends []string, engineEnvContent string) {
+func buildMainJobDependencies(data *WorkflowData, activationJobCreated bool) (depends []string, engineEnvContent string) {
 	if activationJobCreated {
 		depends = []string{string(constants.ActivationJobName)} // Depend on the activation job only if it exists
 	}
@@ -127,7 +127,7 @@ func (c *compilation) buildMainJobDependencies(data *WorkflowData, activationJob
 // warnBuiltinJobEnvReferences emits a warning when engine.env values reference built-in
 // job names in needs expressions.  Built-in jobs are managed by the compiler and cannot be
 // added as direct agent dependencies, so such expressions silently evaluate to empty at runtime.
-func (c *compilation) warnBuiltinJobEnvReferences(depends []string, engineEnvContent string) {
+func warnBuiltinJobEnvReferences(warn func(string), depends []string, engineEnvContent string) {
 	if engineEnvContent == "" {
 		return
 	}
@@ -150,7 +150,7 @@ func (c *compilation) warnBuiltinJobEnvReferences(depends []string, engineEnvCon
 					"this expression will silently evaluate to an empty string at runtime.",
 				builtinJobName,
 			)
-			c.settings.report.Warning(console.FormatWarningMessage(warningMsg))
+			warn(console.FormatWarningMessage(warningMsg))
 		}
 	}
 }
@@ -158,7 +158,7 @@ func (c *compilation) warnBuiltinJobEnvReferences(depends []string, engineEnvCon
 // buildMainJobCoreOutputs returns the fixed output declarations that every main agent job exposes.
 func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 	usageStepID := constants.ParseMCPGatewayStepID
-	if workflowFirewallEnabled(data) || ResolveEngineID(data) == string(constants.CopilotEngine) {
+	if workflowFirewallEnabled(data) || runEngineID(workflowEngineSettings(data)) == string(constants.CopilotEngine) {
 		usageStepID = constants.ParseTokenUsageStepID
 	}
 	outputs := map[string]string{
@@ -182,7 +182,7 @@ func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 		// setup-parent-span-id propagates the global setup parent span ID across jobs.
 		"setup-parent-span-id": "${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}",
 	}
-	if isModelRoutingEnabled(data) {
+	if isModelRoutingEnabled(workflowEngineSettings(data)) {
 		outputs["model"] = fmt.Sprintf("${{ steps.%s.outputs.model || needs.%s.outputs.model }}", constants.ParseTokenUsageStepID, constants.ActivationJobName)
 		outputs["model_effort"] = fmt.Sprintf("${{ steps.%s.outputs.model_effort }}", constants.ParseTokenUsageStepID)
 		outputs["model_routing_status"] = fmt.Sprintf("${{ steps.%s.outputs.model_routing_status }}", constants.ParseTokenUsageStepID)
@@ -200,7 +200,7 @@ func (c engineBinding) addMainJobEngineErrorOutputs(outputs map[string]string, d
 	// These outputs are written by the host-runner detect-agent-errors step (via the
 	// engine's GetErrorDetectionScriptId script) rather than from inside the AWF container,
 	// because GITHUB_OUTPUT is not accessible inside the sandbox.
-	engine, engineErr := c.getAgenticEngine(ResolveEngineID(data))
+	engine, engineErr := c.getAgenticEngine(runEngineID(workflowEngineSettings(data)))
 	if engineErr != nil {
 		return
 	}
@@ -308,13 +308,13 @@ func (c *compilation) buildMainJobOutputs(engines engineBinding, data *WorkflowD
 }
 
 // buildMainJobEnv builds the job-level environment variable map for the main agent job.
-func (c *compilation) buildMainJobEnv(data *WorkflowData) map[string]string { //nolint:largefunc // Existing environment assembly remains explicit.
+func buildMainJobEnv(engines engineBinding, utcOffset string, data *WorkflowData) map[string]string { //nolint:largefunc // Existing environment assembly remains explicit.
 	var env map[string]string
-	if data != nil && data.Engine != nil && c.engines.installedConfig(data.Engine).Version != "" {
+	if data != nil && data.Engine != nil && engines.installedConfig(data.Engine).Version != "" {
 		env = make(map[string]string)
-		env["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", c.engines.installedConfig(data.Engine).Version)
+		env["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", engines.installedConfig(data.Engine).Version)
 	}
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		if env == nil {
 			env = make(map[string]string)
 		}
@@ -394,7 +394,7 @@ func (c *compilation) buildMainJobEnv(data *WorkflowData) map[string]string { //
 
 	// Bake the repository project UTC offset (from aw.json) into job env so runtime
 	// JavaScript helpers do not need to read aw.json on the runner.
-	if utcOffset := getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)); utcOffset != "" {
+	if utcOffset != "" {
 		if env == nil {
 			env = make(map[string]string)
 		}
