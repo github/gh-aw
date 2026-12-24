@@ -207,16 +207,16 @@ func prepareDetectionTargetConfig(targets map[string]*AgentAPIProxyTargetConfig)
 		}
 		target.AuthHeader = addBinding([]string{"apiProxy", "targets", provider, "authHeader"}, target.AuthHeader)
 		target.AuthScheme = addBinding([]string{"apiProxy", "targets", provider, "authScheme"}, target.AuthScheme)
-		if provider != "copilot" {
-			continue
-		}
+	}
+	// Only Copilot has supplemental fields in the AWF target schema.
+	if target := targets["copilot"]; target != nil {
 		for _, key := range sliceutil.SortedKeys(target.ExtraHeaders) {
-			target.ExtraHeaders[key] = addBinding([]string{"apiProxy", "targets", provider, "extraHeaders", key}, target.ExtraHeaders[key])
+			target.ExtraHeaders[key] = addBinding([]string{"apiProxy", "targets", "copilot", "extraHeaders", key}, target.ExtraHeaders[key])
 		}
 		for _, key := range sliceutil.SortedKeys(target.ExtraBodyFields) {
-			target.ExtraBodyFields[key] = addBinding([]string{"apiProxy", "targets", provider, "extraBodyFields", key}, target.ExtraBodyFields[key])
+			target.ExtraBodyFields[key] = addBinding([]string{"apiProxy", "targets", "copilot", "extraBodyFields", key}, target.ExtraBodyFields[key])
 		}
-		target.SessionId = addBinding([]string{"apiProxy", "targets", provider, "sessionId"}, target.SessionId)
+		target.SessionId = addBinding([]string{"apiProxy", "targets", "copilot", "sessionId"}, target.SessionId)
 	}
 	return bindings
 }
