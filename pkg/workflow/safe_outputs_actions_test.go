@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actioncache"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // TestParseActionsConfig verifies parsing of safe-outputs.actions configuration
@@ -274,6 +275,17 @@ func TestBuildCustomSafeOutputActionsJSONEmpty(t *testing.T) {
 }
 
 // TestBuildActionSteps verifies step generation for configured actions
+func (c *compilation) buildActionSteps(data *WorkflowData) ([]string, error) {
+	var state safeOutputsHandlerOutputsAndActionState
+	if err := c.appendActionSteps(data, &state); err != nil {
+		return nil, err
+	}
+	if len(state.slots) == 0 {
+		return state.steps, nil
+	}
+	return testPrepared(preparedJobSteps{steps: state.steps, stepSlots: state.slots}), nil
+}
+
 func TestBuildActionSteps(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{

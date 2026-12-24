@@ -77,7 +77,7 @@ func TestAuthorizationGateInitializesSharedGlobals(t *testing.T) {
 		&WorkflowData{SafeOutputs: config}, "create_issue", "job", nil, nil, authorizationGateOptions{},
 	)
 	require.NoError(t, err)
-	parsed := authorizationExecutorSteps(t, steps)
+	parsed := authorizationExecutorSteps(t, []string{renderedSharedStep(steps)})
 	require.Len(t, parsed, 1)
 	script := parsed[0]["with"].(map[string]any)["script"].(string)
 	require.Contains(t, script, "require(`${process.env.RUNNER_TEMP}/gh-aw/actions/setup_globals.cjs`)")

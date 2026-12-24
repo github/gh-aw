@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -1754,11 +1756,11 @@ func TestUnlockJobWithoutCompiler(t *testing.T) {
 		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
 	}, cache)
 	job := buildUnlockJob(refs, unlockJobInputs{
-		setup: setupResult{steps: []string{"      - run: setup\n"}}, runsOn: "ubuntu-latest", detection: true,
+		setup: setupResult{stepSlots: []jobsteps.Slot{generatedAt(0, actions.RunStep{Run: "setup"})}}, runsOn: "ubuntu-latest", detection: true,
 	})
 	require.Equal(t, "ubuntu-latest", job.RunsOn)
 	require.Contains(t, job.Needs, "detection")
-	require.Equal(t, "      - run: setup\n", job.stepFragments()[0])
+	require.Contains(t, job.stepFragments()[0], "setup")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "uses: actions/github-script@"+sha+" # v999.0.0")
 }
 

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
@@ -69,15 +71,17 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 		return nil, err
 	}
 	implementation := map[string]any{"adapter": string(configuration), "setup": scriptSetup, "steps": rendered}
-	authorizationSteps, err := c.buildWorkQueuePreparedAuthorization(data, name, &access, implementation)
+	gate, err := c.buildWorkQueuePreparedAuthorization(data, name, &access, implementation)
 	if err != nil {
 		return nil, err
 	}
-	steps = append(steps, authorizationSteps...)
+	if gate != nil {
+		prepared.stepSlots = append(prepared.stepSlots, generatedAt(len(steps), gate))
+	}
 	steps = append(steps, rendered...)
 	prepared.steps = c.finishWorkQueuePreparedAdapterSteps(in.order, data, name, steps, &prepared.stepSlots)
 	if data.SafeOutputs.AuthorizationRequirements[name] != nil {
-		prepared.steps = append(prepared.steps, c.buildAuthorizationEvidenceUploadStep(data, workQueuePreparedJobName(name))...)
+		prepared.stepSlots = append(prepared.stepSlots, generatedAt(len(prepared.steps), c.buildAuthorizationEvidenceUploadStep(data, workQueuePreparedJobName(name))))
 	}
 	return newWorkQueuePreparedAdapterJob(name, threatDetectionEnabled, access, prepared, hasSecretMaskingSteps(data)), nil
 }
@@ -104,7 +108,7 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	return nil, nil, fmt.Errorf("safe-output %q has no configured Claim adapter executor", name)
 }
 
-func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, access *adapterAccess, implementation map[string]any) ([]string, error) {
+func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, access *adapterAccess, implementation map[string]any) (actions.Step, error) {
 	if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
 		access.env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}

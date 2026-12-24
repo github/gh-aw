@@ -579,9 +579,8 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		if err != nil {
 			return safeJobSteps{}, err
 		}
-		steps = slices.Insert(steps, authorStepOffset, gate...)
-		authorStepOffset += len(gate)
-		steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)...)
+		slots = append(slots, generatedAt(authorStepOffset, gate))
+		slots = append(slots, generatedAt(len(steps), c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)))
 	}
 	if mintApp {
 		slots = append(slots, jobsteps.Slot{Before: authorStepOffset, Steps: mint})
