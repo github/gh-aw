@@ -31,7 +31,6 @@ import (
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/goccy/go-yaml"
 )
 
 var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
