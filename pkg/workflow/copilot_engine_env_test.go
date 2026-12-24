@@ -56,7 +56,7 @@ func TestCopilotEngineEnvOverridesTokenExpression(t *testing.T) {
 
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
-		if !strings.Contains(stepContent, "CUSTOM_VAR: custom-value") {
+		if !containsEnvValue(stepContent, "CUSTOM_VAR", "custom-value") {
 			t.Errorf("Expected engine.env to add CUSTOM_VAR, got:\n%s", stepContent)
 		}
 	})
@@ -178,8 +178,7 @@ func TestCopilotEngineSetsDummyAPIKey(t *testing.T) {
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
 		// COPILOT_DUMMY_BYOK holds the literal sentinel in the env: block (not *_API_KEY shaped).
-		expectedDummyVar := constants.CopilotBYOKDummyAPIKeyEnvVar + ": " + constants.CopilotBYOKDummyAPIKey
-		if !strings.Contains(stepContent, expectedDummyVar) {
+		if !containsEnvValue(stepContent, constants.CopilotBYOKDummyAPIKeyEnvVar, constants.CopilotBYOKDummyAPIKey) {
 			t.Errorf("Expected %s to be set in env: block when AWF sandbox is enabled, got:\n%s", constants.CopilotBYOKDummyAPIKeyEnvVar, stepContent)
 		}
 
@@ -196,7 +195,7 @@ func TestCopilotEngineSetsDummyAPIKey(t *testing.T) {
 			t.Errorf("COPILOT_API_KEY must not appear as an env: key; got:\n%s", stepContent)
 		}
 
-		if !strings.Contains(stepContent, "AWF_REFLECT_ENABLED: 1") {
+		if !containsEnvValue(stepContent, "AWF_REFLECT_ENABLED", "1") {
 			t.Errorf("Expected AWF_REFLECT_ENABLED to be set when AWF sandbox is enabled, got:\n%s", stepContent)
 		}
 	})
@@ -249,13 +248,13 @@ func TestCopilotEngineLLMProviderAnthropicAutoBYOK(t *testing.T) {
 	}
 	stepContent := strings.Join([]string(steps[0]), "\n")
 
-	if !strings.Contains(stepContent, "GH_AW_LLM_PROVIDER: anthropic") {
+	if !containsEnvValue(stepContent, "GH_AW_LLM_PROVIDER", "anthropic") {
 		t.Errorf("Expected GH_AW_LLM_PROVIDER override, got:\n%s", stepContent)
 	}
 	if !strings.Contains(stepContent, "COPILOT_PROVIDER_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}") {
 		t.Errorf("Expected COPILOT_PROVIDER_API_KEY derived from Anthropic secret, got:\n%s", stepContent)
 	}
-	expectedBaseURL := "COPILOT_PROVIDER_BASE_URL: http://api-proxy:" + strconv.Itoa(constants.ClaudeLLMGatewayPort)
+	expectedBaseURL := `COPILOT_PROVIDER_BASE_URL: "http://api-proxy:` + strconv.Itoa(constants.ClaudeLLMGatewayPort) + `"`
 	if !strings.Contains(stepContent, expectedBaseURL) {
 		t.Errorf("Expected COPILOT_PROVIDER_BASE_URL for anthropic gateway, got:\n%s", stepContent)
 	}
@@ -280,7 +279,7 @@ func TestCopilotEngineLLMProviderOpenAIAutoBYOKUsesIsolatedGateway(t *testing.T)
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
 	stepContent := strings.Join([]string(steps[0]), "\n")
-	if !strings.Contains(stepContent, "COPILOT_PROVIDER_BASE_URL: http://api-proxy:"+strconv.Itoa(constants.CodexLLMGatewayPort)) {
+	if !containsEnvValue(stepContent, "COPILOT_PROVIDER_BASE_URL", "http://api-proxy:"+strconv.Itoa(constants.CodexLLMGatewayPort)) {
 		t.Errorf("Expected isolated OpenAI gateway URL, got:\n%s", stepContent)
 	}
 	if !strings.Contains(stepContent, "COPILOT_PROVIDER_API_KEY: ${{ secrets.CODEX_API_KEY || secrets.OPENAI_API_KEY }}") {

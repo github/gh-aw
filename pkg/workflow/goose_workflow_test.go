@@ -52,11 +52,11 @@ func TestGooseSampleExecution(t *testing.T) {
 		Budgets:     budgets.Config{MaxTurns: "30"},
 	}), "/tmp/gh-aw/agent-stdio.log")
 	execution := strings.Join(steps[len(steps)-1], "\n")
-	assert.Contains(t, execution, "GH_AW_ENGINE_VERSION: 1.54.0")
-	assert.Contains(t, execution, "GH_AW_MAX_TURNS: 30")
-	assert.Contains(t, execution, "GOOSE_MODEL: copilot/auto")
-	assert.Contains(t, execution, "GH_AW_LLM_PROVIDER: github")
-	assert.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
+	assert.Contains(t, execution, `GH_AW_ENGINE_VERSION: "1.54.0"`)
+	assert.Contains(t, execution, `GH_AW_MAX_TURNS: "30"`)
+	assert.Contains(t, execution, `GOOSE_MODEL: "copilot/auto"`)
+	assert.Contains(t, execution, `GH_AW_LLM_PROVIDER: "github"`)
+	assert.Contains(t, execution, `AWF_REFLECT_ENABLED: "1"`)
 	assert.NotContains(t, def.Behaviors.HarnessScript, "172.30.0.30")
 	assert.NotContains(t, def.Behaviors.HarnessScript, `"-t", prompt`)
 }

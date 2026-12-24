@@ -139,11 +139,18 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) installation 
 	inlineDriverLog.Printf("Building inline Copilot SDK driver write step: runtime=%s source=%s goVersion=%s", inlineDriver.Runtime, sourcePath, goVersion)
 
 	var script strings.Builder
+	env := make(map[string]string)
 	fmt.Fprintf(&script, "mkdir -p \"${GITHUB_WORKSPACE}/%s\"\n", inlineCopilotSDKDriverDir)
 
 	appendHeredocWrite := func(path, content string, chmod bool) {
-		delimiter := GenerateHeredocDelimiterFromContent("INLINE_COPILOT_SDK_DRIVER", content)
-		fmt.Fprintf(&script, "cat > \"${GITHUB_WORKSPACE}/%s\" << '%s'\n%s\n%s\n", path, delimiter, strings.TrimRight(content, "\n"), delimiter) //nolint:generatedyamlheredoc // Preserve the existing inline-driver script until its JavaScript migration.
+		if strings.Contains(content, "${{") {
+			key := fmt.Sprintf("GH_AW_DRIVER_FILE_%d", len(env))
+			env[key] = strings.TrimRight(content, "\n")
+			fmt.Fprintf(&script, "printf '%%s\\n' \"$%s\" > \"${GITHUB_WORKSPACE}/%s\"\n", key, path)
+		} else {
+			delimiter := GenerateHeredocDelimiterFromContent("INLINE_COPILOT_SDK_DRIVER", content)
+			fmt.Fprintf(&script, "cat > \"${GITHUB_WORKSPACE}/%s\" << '%s'\n%s\n%s\n", path, delimiter, strings.TrimRight(content, "\n"), delimiter) //nolint:generatedyamlheredoc // Preserve the existing inline-driver script until its JavaScript migration.
+		}
 		if chmod {
 			fmt.Fprintf(&script, "chmod +x \"${GITHUB_WORKSPACE}/%s\"\n", path)
 		}
@@ -155,5 +162,5 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) installation 
 	}
 	appendHeredocWrite(inlineCopilotSDKDriverWrapperPath, inlineDriverWrapperScript(inlineDriver), true)
 
-	return installation{installCommandStep("Write Inline Copilot SDK Driver", strings.TrimSuffix(script.String(), "\n"), nil)}
+	return installation{installCommandStep("Write Inline Copilot SDK Driver", strings.TrimSuffix(script.String(), "\n"), env)}
 }

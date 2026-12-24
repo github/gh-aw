@@ -91,7 +91,7 @@ func TestClaudeMemoryOnlyWorkflowDeniesOtherEditorsWithPermissionOverrides(t *te
 			assert.Contains(t, step, "Edit(//tmp/gh-aw/cache-memory/**)")
 			assert.Contains(t, step, "--disallowed-tools AskUserQuestion,WebFetch,WebSearch,Write,MultiEdit,NotebookEdit")
 			assert.Contains(t, step, "--permission-mode "+mode)
-			assert.Contains(t, step, "GH_AW_CLAUDE_DISABLE_REPO_EDITS: true")
+			assert.Contains(t, step, `GH_AW_CLAUDE_DISABLE_REPO_EDITS: "true"`)
 		})
 	}
 }
@@ -112,10 +112,10 @@ func TestClaudeUsesNativeCLIRetryControl(t *testing.T) {
 		Engine:      &EngineConfig{ID: "claude"},
 	}
 	step := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
-	assert.Contains(t, step, "CLAUDE_CODE_MAX_RETRIES: 0")
+	assert.Contains(t, step, `CLAUDE_CODE_MAX_RETRIES: "0"`)
 	assert.NotContains(t, step, "ANTHROPIC_MAX_RETRIES:")
 
 	data.Engine.Env = map[string]string{"CLAUDE_CODE_MAX_RETRIES": "2"}
 	override := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
-	assert.Contains(t, override, "CLAUDE_CODE_MAX_RETRIES: 2")
+	assert.Contains(t, override, `CLAUDE_CODE_MAX_RETRIES: "2"`)
 }

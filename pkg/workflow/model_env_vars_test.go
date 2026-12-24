@@ -324,7 +324,7 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 	stepsContent := stepsStr.String()
 
 	// "auto" is a native Copilot model ID and must be passed as-is via COPILOT_MODEL
-	expectedEnvLine := constants.CopilotCLIModelEnvVar + ": auto"
+	expectedEnvLine := constants.CopilotCLIModelEnvVar + `: "auto"`
 	if !strings.Contains(stepsContent, expectedEnvLine) {
 		t.Errorf("Expected '%s' not found in steps (auto must be passed as-is to Copilot):\n%s", expectedEnvLine, stepsContent)
 	}

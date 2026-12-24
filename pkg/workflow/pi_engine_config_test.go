@@ -89,7 +89,7 @@ func TestPiEngineMCPExposureAcrossDrivers(t *testing.T) {
 		t.Run(driver, func(t *testing.T) {
 			data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Driver: driver}}
 			steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
-			assert.Contains(t, strings.Join(steps[0], "\n"), `GH_AW_PI_CONFIG: '{"mcp":{"exposure":"direct"}}'`)
+			assert.Equal(t, `{"mcp":{"exposure":"direct"}}`, renderedStepEnvByID(t, strings.Join(steps[0], "\n"), "agentic_execution")["GH_AW_PI_CONFIG"])
 		})
 	}
 }
@@ -167,7 +167,7 @@ func TestPiEngineToolPolicyAndRPC(t *testing.T) {
 	steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	rendered := strings.Join(steps[0], "\n")
 	assert.Contains(t, rendered, "pi_rpc_driver.cjs")
-	assert.Contains(t, rendered, "GH_AW_MAX_TOOL_CALLS: 20")
+	assert.Contains(t, rendered, `GH_AW_MAX_TOOL_CALLS: "20"`)
 	assert.Contains(t, rendered, "GH_AW_PI_TOOL_POLICY")
 	assert.Contains(t, piToolPolicyJSON(NewMainEngineRun(data)), `"bash":["echo"]`)
 }

@@ -143,7 +143,7 @@ func TestImportedVerificationExpressions(t *testing.T) {
 			engine, err := NewBehaviorDefinedEngine(def)
 			require.NoError(t, err)
 			run := NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: def.ID}})
-			require.Contains(t, stepsToString(engine.GetInstallationSteps(run)), install.VerifyCommand)
+			require.Contains(t, stepsToString(engine.GetInstallationSteps(run)), `echo "${GH_AW_LAUNCH_VALUE_0}"`)
 			steps := engine.detectorPrerequisites(run, actionPinServices{}, detectionStepCondition)
 			var decoded []struct {
 				If  string            `yaml:"if"`
@@ -153,7 +153,8 @@ func TestImportedVerificationExpressions(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(stepsToString(steps.actions())), &decoded))
 			verify := decoded[len(decoded)-1]
 			require.Equal(t, detectionStepCondition, verify.If)
-			require.Equal(t, install.VerifyCommand, strings.TrimSpace(verify.Run))
+			require.NotContains(t, verify.Run, "${{")
+			require.Equal(t, "${{ github.ref }}", verify.Env["GH_AW_LAUNCH_VALUE_0"])
 			if manager == "pip" {
 				require.NotEmpty(t, verify.Env["GH_AW_PYTHON_PACKAGES"])
 			}

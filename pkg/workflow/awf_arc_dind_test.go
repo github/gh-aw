@@ -241,7 +241,7 @@ func TestArcDindEngineExecutionPrompt(t *testing.T) {
 				},
 			}
 			const promptExport = `export GH_AW_PROMPT="${RUNNER_TEMP}/gh-aw/aw-prompts/prompt.txt"`
-			const promptEnv = "GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt"
+			const promptEnv = `GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"`
 			logFile := "/tmp/gh-aw/test.log"
 
 			standard := strings.Join(flattenSteps(engine.GetExecutionSteps(NewMainEngineRun(data), logFile)), "\n")

@@ -190,7 +190,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 		assert.Contains(t, stepContent, "shell_harness.cjs", "Should run the CLI through the shared shell harness")
 		assert.Contains(t, stepContent, "/tmp/test.log", "Should include log file")
 		assert.Contains(t, stepContent, "GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}", "Should set GEMINI_API_KEY env var")
-		assert.Contains(t, stepContent, "GH_AW_TIMEOUT_MINUTES: 20", "Should expose the step timeout to the shared harness")
+		assert.Contains(t, stepContent, `GH_AW_TIMEOUT_MINUTES: "20"`, "Should expose the step timeout to the shared harness")
 	})
 
 	t.Run("with model", func(t *testing.T) {
@@ -206,7 +206,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 		stepContent := strings.Join(steps[1], "\n")
 
 		// Model is passed via the native GEMINI_MODEL env var (not as a --model flag)
-		assert.Contains(t, stepContent, "GEMINI_MODEL: gemini-1.5-pro", "Should set GEMINI_MODEL env var")
+		assert.Contains(t, stepContent, `GEMINI_MODEL: "gemini-1.5-pro"`, "Should set GEMINI_MODEL env var")
 		assert.NotContains(t, stepContent, "--model gemini-1.5-pro", "Should not embed model in command")
 	})
 
@@ -257,8 +257,8 @@ func TestGeminiEngineExecution(t *testing.T) {
 		assert.Contains(t, stepContent, "GEMINI_API_KEY:", "Should include GEMINI_API_KEY")
 		assert.Contains(t, stepContent, "GH_AW_PROMPT:", "Should include GH_AW_PROMPT")
 		assert.Contains(t, stepContent, "GITHUB_WORKSPACE:", "Should include GITHUB_WORKSPACE")
-		assert.Contains(t, stepContent, "DEBUG: gemini-cli:*", "Should include DEBUG env var for verbose diagnostics")
-		assert.Contains(t, stepContent, "GEMINI_CLI_TRUST_WORKSPACE: true", "Should include GEMINI_CLI_TRUST_WORKSPACE")
+		assert.Contains(t, stepContent, `DEBUG: "gemini-cli:*"`, "Should include DEBUG env var for verbose diagnostics")
+		assert.Contains(t, stepContent, `GEMINI_CLI_TRUST_WORKSPACE: "true"`, "Should include GEMINI_CLI_TRUST_WORKSPACE")
 	})
 
 	t.Run("model environment variables", func(t *testing.T) {
@@ -285,7 +285,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 		steps = engine.GetExecutionSteps(NewMainEngineRun(modelWorkflow), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 		stepContent = strings.Join(steps[1], "\n")
-		assert.Contains(t, stepContent, "GEMINI_MODEL: gemini-2.0-flash", "Should set GEMINI_MODEL when model is explicitly configured")
+		assert.Contains(t, stepContent, `GEMINI_MODEL: "gemini-2.0-flash"`, "Should set GEMINI_MODEL when model is explicitly configured")
 	})
 
 	t.Run("engine env overrides default token expression", func(t *testing.T) {
@@ -323,7 +323,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 
 		stepContent := strings.Join(steps[1], "\n")
 
-		assert.Contains(t, stepContent, "CUSTOM_VAR: custom-value", "engine.env non-secret vars should be included")
+		assert.Contains(t, stepContent, `CUSTOM_VAR: "custom-value"`, "engine.env non-secret vars should be included")
 	})
 
 	t.Run("settings step is first", func(t *testing.T) {
@@ -372,7 +372,7 @@ func TestGeminiEngineFirewallIntegration(t *testing.T) {
 		// With config file support, domains and apiProxy are in the JSON config
 		assert.Contains(t, stepContent, "allowDomains", "Should include allowDomains in config JSON")
 		assert.Contains(t, stepContent, `\"enabled\":true`, "Should include apiProxy enabled in config JSON")
-		assert.Contains(t, stepContent, "GEMINI_API_BASE_URL: http://api-proxy:10003", "Should use the isolated AWF API proxy hostname")
+		assert.Contains(t, stepContent, `GEMINI_API_BASE_URL: "http://api-proxy:10003"`, "Should use the isolated AWF API proxy hostname")
 	})
 
 	t.Run("firewall disabled", func(t *testing.T) {
@@ -716,9 +716,9 @@ func TestGeminiVertexWIF(t *testing.T) {
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
-		assert.Contains(t, stepContent, "GOOGLE_GENAI_USE_VERTEXAI: true", "Should set Vertex AI backend env var to 'true'")
-		assert.Contains(t, stepContent, "GOOGLE_CLOUD_PROJECT: my-project", "Should set project env var")
-		assert.Contains(t, stepContent, "GOOGLE_CLOUD_LOCATION: us-central1", "Should set location env var")
+		assert.Contains(t, stepContent, `GOOGLE_GENAI_USE_VERTEXAI: "true"`, "Should set Vertex AI backend env var to 'true'")
+		assert.Contains(t, stepContent, `GOOGLE_CLOUD_PROJECT: "my-project"`, "Should set project env var")
+		assert.Contains(t, stepContent, `GOOGLE_CLOUD_LOCATION: "us-central1"`, "Should set location env var")
 		assert.NotContains(t, stepContent, "GEMINI_API_KEY", "Should not include GEMINI_API_KEY with Vertex WIF")
 	})
 
@@ -728,9 +728,9 @@ func TestGeminiVertexWIF(t *testing.T) {
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
-		assert.Contains(t, stepContent, "GOOGLE_GENAI_USE_VERTEXAI: true", "Should set Vertex AI backend env var to 'true'")
-		assert.Contains(t, stepContent, "GOOGLE_CLOUD_PROJECT: my-project", "Should set project env var")
-		assert.Contains(t, stepContent, "GOOGLE_CLOUD_LOCATION: us-central1", "Should default location to us-central1")
+		assert.Contains(t, stepContent, `GOOGLE_GENAI_USE_VERTEXAI: "true"`, "Should set Vertex AI backend env var to 'true'")
+		assert.Contains(t, stepContent, `GOOGLE_CLOUD_PROJECT: "my-project"`, "Should set project env var")
+		assert.Contains(t, stepContent, `GOOGLE_CLOUD_LOCATION: "us-central1"`, "Should default location to us-central1")
 		assert.NotContains(t, stepContent, "GEMINI_API_KEY", "Should not include GEMINI_API_KEY with Vertex WIF")
 	})
 
@@ -755,8 +755,8 @@ func TestGeminiVertexWIF(t *testing.T) {
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
-		assert.Contains(t, stepContent, "GOOGLE_GENAI_USE_VERTEXAI: true", "WIF env var must not be overridden by engine.env")
-		assert.Contains(t, stepContent, "GOOGLE_CLOUD_PROJECT: my-project", "WIF project must not be overridden by engine.env")
+		assert.Contains(t, stepContent, `GOOGLE_GENAI_USE_VERTEXAI: "true"`, "WIF env var must not be overridden by engine.env")
+		assert.Contains(t, stepContent, `GOOGLE_CLOUD_PROJECT: "my-project"`, "WIF project must not be overridden by engine.env")
 	})
 }
 

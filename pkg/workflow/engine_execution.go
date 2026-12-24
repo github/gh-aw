@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
@@ -25,7 +26,7 @@ func executionHeader(data *EngineRun, name, toolComment string) actions.StepOpti
 		header.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
 	}
 	timeout := resolveExecutionStepTimeoutValue(data)
-	if minutes, err := strconv.Atoi(timeout); err == nil {
+	if minutes, err := strconv.Atoi(timeout); err == nil && minutes > 0 {
 		header.TimeoutMinutes = minutes
 	} else {
 		header.TimeoutMinutesExpression = actions.Literal(timeout)
@@ -86,27 +87,43 @@ func (e engineExecution) prepared(main *mainLaunch) installation {
 	return append(e.setup, installStep{typed: step})
 }
 
-// AWF arguments and its JSON printf argument are double quoted. Keep these
-// values available to the shell, but out of the environment inherited by AWF
-// and the agent, even on direct launches without a firewall.
+// Keep values available to the host shell but out of the environment inherited
+// by AWF and the agent, even on direct launches without a firewall.
 func bindLaunchExpressions(step *actions.RunStep, command string) string {
+	if !strings.Contains(command, "${{") {
+		return command
+	}
+	quotes := shelltext.ExpressionQuotes(command)
 	var names []string
-	index := 0
-	command = conditions.ExpressionPattern.ReplaceAllStringFunc(command, func(expression string) string {
+	var out strings.Builder
+	index, last := 0, 0
+	for _, match := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(command, -1) {
+		start, end := match[0], match[1]
+		out.WriteString(command[last:start])
 		key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
 		for step.Env[key] != nil {
 			index++
 			key = "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(index)
 		}
 		index++
-		step.SetEnv(key, actions.Literal(expression))
+		step.SetEnv(key, actions.Literal(command[start:end]))
 		names = append(names, key)
-		return "${" + key + "}"
-	})
+		ref := "${" + key + "}"
+		switch quotes[start] {
+		case '"':
+			out.WriteString(ref)
+		case '\'':
+			out.WriteString(`'"` + ref + `"'`)
+		default:
+			out.WriteString(`"` + ref + `"`)
+		}
+		last = end
+	}
 	if len(names) == 0 {
 		return command
 	}
-	return "export -n " + strings.Join(names, " ") + "\n" + command
+	out.WriteString(command[last:])
+	return "export -n " + strings.Join(names, " ") + "\n" + out.String()
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

@@ -72,7 +72,12 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 		script,
 		delimiter,
 	)
-	return actions.RunStep{StepOptions: installHeader(stepName, condition), Run: command + "\n"}
+	step := actions.RunStep{StepOptions: installHeader(stepName, condition), Run: command + "\n"}
+	if strings.Contains(script, "${{") {
+		step.SetEnv("GH_AW_ENGINE_SCRIPT", actions.Literal(script))
+		step.Run = fmt.Sprintf("mkdir -p \"%[1]s\"\nprintf '%%s\\n' \"$GH_AW_ENGINE_SCRIPT\" > \"%[1]s/%[2]s\"\nchmod 755 \"%[1]s/%[2]s\"\n", SetupActionDestinationShell, filename)
+	}
+	return step
 }
 
 // buildHarnessWriteStep generates a GitHub Actions step that writes the behavior-defined

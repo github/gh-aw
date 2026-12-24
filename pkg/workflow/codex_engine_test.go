@@ -42,7 +42,7 @@ func TestCodexDaybreakBlue(t *testing.T) {
 	const trustedKey = "${{ secrets.OPENAI_TRUSTED_API_KEY }}"
 	data.Engine.Env = map[string]string{"CODEX_API_KEY": trustedKey, "OPENAI_API_KEY": trustedKey}
 	step := execution()
-	assert.Contains(t, step, program+": daybreak_blue")
+	assert.Contains(t, step, program+`: "daybreak_blue"`)
 	assert.Contains(t, step, "CODEX_API_KEY: "+trustedKey)
 	assert.Contains(t, step, "OPENAI_API_KEY: "+trustedKey)
 	assert.Contains(t, step, "--exclude-env CODEX_API_KEY")
@@ -214,12 +214,12 @@ func TestCodexEngineCopilotModelUsesGitHubInference(t *testing.T) {
 
 	stepContent := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
 	expected := []string{
-		`GH_AW_LLM_PROVIDER: github`,
-		`AWF_REFLECT_ENABLED: 1`,
+		`GH_AW_LLM_PROVIDER: "github"`,
+		`AWF_REFLECT_ENABLED: "1"`,
 		`COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}`,
-		constants.CopilotBYOKDummyAPIKeyEnvVar + `: ` + constants.CopilotBYOKDummyAPIKey,
+		constants.CopilotBYOKDummyAPIKeyEnvVar + `: "` + constants.CopilotBYOKDummyAPIKey + `"`,
 		`export CODEX_API_KEY="$` + constants.CopilotBYOKDummyAPIKeyEnvVar + `"`,
-		`GH_AW_MODEL_AGENT_CODEX: auto`,
+		`GH_AW_MODEL_AGENT_CODEX: "auto"`,
 		`${GH_AW_MODEL_AGENT_CODEX:+ --model "$GH_AW_MODEL_AGENT_CODEX"}`,
 	}
 	for _, value := range expected {
@@ -454,7 +454,7 @@ func TestCodexEngineExecutionIncludesGitHubAWPrompt(t *testing.T) {
 	foundMCPConfigEnv := false
 	for _, step := range steps {
 		stepContent := strings.Join([]string(step), "\n")
-		if strings.Contains(stepContent, "GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt") {
+		if containsEnvValue(stepContent, "GH_AW_PROMPT", "/tmp/gh-aw/aw-prompts/prompt.txt") {
 			foundPromptEnv = true
 		}
 		if strings.Contains(stepContent, "GH_AW_MCP_CONFIG: ${{ runner.temp }}/gh-aw/mcp-config/config.toml") {
@@ -480,7 +480,7 @@ func TestCodexEngineExecutionUsesWritableCodexHome(t *testing.T) {
 	}
 
 	stepContent := strings.Join([]string(steps[0]), "\n")
-	if !strings.Contains(stepContent, "CODEX_HOME: /tmp/gh-aw/mcp-config") {
+	if !containsEnvValue(stepContent, "CODEX_HOME", "/tmp/gh-aw/mcp-config") {
 		t.Errorf("Expected CODEX_HOME to use writable /tmp path, got:\n%s", stepContent)
 	}
 }
@@ -1191,7 +1191,7 @@ func TestCodexEngineEnvOverridesTokenExpression(t *testing.T) {
 
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
-		if !strings.Contains(stepContent, "CUSTOM_VAR: custom-value") {
+		if !containsEnvValue(stepContent, "CUSTOM_VAR", "custom-value") {
 			t.Errorf("Expected engine.env to add CUSTOM_VAR, got:\n%s", stepContent)
 		}
 	})

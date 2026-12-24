@@ -28,18 +28,12 @@ type installStep struct {
 
 type installation []installStep
 
-// User-supplied scripts containing Actions expressions still need the text
-// renderer until their inputs can be passed through environment bindings.
 func engineScriptStep(step actions.Step) installStep {
-	run, ok := step.(actions.RunStep)
-	if !ok || !strings.Contains(run.Run, "${{") {
-		return installStep{typed: step}
+	if run, ok := step.(actions.RunStep); ok && strings.Contains(run.Run, "${{") {
+		run.Run = bindLaunchExpressions(&run, run.Run)
+		step = run
 	}
-	legacy := installCommandStep(run.Name, strings.TrimSuffix(run.Run, "\n"), nil)
-	if condition, ok := run.If.(actions.Context); ok {
-		legacy = legacy.withCondition(string(condition))
-	}
-	return legacy
+	return installStep{typed: step}
 }
 
 func (steps installation) emit(result *agentResult, yaml *strings.Builder) {
@@ -124,7 +118,7 @@ func (step installStep) withCondition(gate string) installStep {
 	return step
 }
 
-// Expression-bearing commands still have a text header without a condition.
+// Registered engines can supply their own text steps.
 func acceptConditionalAction(action GitHubActionStep, gate string) installStep {
 	lines := slices.Insert(slices.Clone(action), 1, stepIndent(action)+"if: "+gate)
 	return installStep{lines: lines, condition: gate}

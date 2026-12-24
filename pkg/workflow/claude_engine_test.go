@@ -131,7 +131,7 @@ func TestClaudeEngine(t *testing.T) {
 		t.Errorf("Expected ANTHROPIC_API_KEY environment variable in step: %s", stepContent)
 	}
 
-	if !strings.Contains(stepContent, "GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt") {
+	if !containsEnvValue(stepContent, "GH_AW_PROMPT", "/tmp/gh-aw/aw-prompts/prompt.txt") {
 		t.Errorf("Expected GH_AW_PROMPT environment variable in step: %s", stepContent)
 	}
 
@@ -140,7 +140,7 @@ func TestClaudeEngine(t *testing.T) {
 		t.Errorf("Did not expect GH_AW_MCP_CONFIG environment variable in step (no MCP servers): %s", stepContent)
 	}
 
-	if !strings.Contains(stepContent, "MCP_TIMEOUT: 120000") {
+	if !containsEnvValue(stepContent, "MCP_TIMEOUT", "120000") {
 		t.Errorf("Expected MCP_TIMEOUT environment variable in step: %s", stepContent)
 	}
 
@@ -215,11 +215,11 @@ func TestClaudeEngineLLMProviderGitHubUsesCopilotCredentials(t *testing.T) {
 	require.Len(t, steps, 1)
 	stepContent := strings.Join([]string(steps[0]), "\n")
 
-	assert.Contains(t, stepContent, "GH_AW_LLM_PROVIDER: github")
+	assert.Contains(t, stepContent, `GH_AW_LLM_PROVIDER: "github"`)
 	assert.Contains(t, stepContent, "COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}")
 	assert.NotContains(t, stepContent, "ANTHROPIC_API_KEY:")
 	assert.Contains(t, stepContent, `export ANTHROPIC_API_KEY="$COPILOT_DUMMY_BYOK"`)
-	assert.Contains(t, stepContent, fmt.Sprintf("ANTHROPIC_BASE_URL: http://api-proxy:%d", constants.CopilotLLMGatewayPort))
+	assert.Contains(t, stepContent, fmt.Sprintf("ANTHROPIC_BASE_URL: \"http://api-proxy:%d\"", constants.CopilotLLMGatewayPort))
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", Run: NewMainEngineRun(workflowData)})
 	require.NoError(t, err)
@@ -240,8 +240,8 @@ func TestClaudeEngineCopilotModelPrefixUsesIsolatedGateway(t *testing.T) {
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	require.Len(t, steps, 1)
 	stepContent := strings.Join([]string(steps[0]), "\n")
-	assert.Contains(t, stepContent, "GH_AW_LLM_PROVIDER: github")
-	assert.Contains(t, stepContent, fmt.Sprintf("ANTHROPIC_BASE_URL: http://api-proxy:%d", constants.CopilotLLMGatewayPort))
+	assert.Contains(t, stepContent, `GH_AW_LLM_PROVIDER: "github"`)
+	assert.Contains(t, stepContent, fmt.Sprintf("ANTHROPIC_BASE_URL: \"http://api-proxy:%d\"", constants.CopilotLLMGatewayPort))
 	assert.NotContains(t, stepContent, "ANTHROPIC_BASE_URL: http://host.docker.internal:")
 }
 
@@ -326,7 +326,7 @@ func TestClaudeEngineCopilotCustomCommandUsesIsolatedGatewayBootstrap(t *testing
 	require.Len(t, steps, 1)
 	stepContent := strings.Join([]string(steps[0]), "\n")
 	assert.Contains(t, stepContent, "custom-claude")
-	assert.Contains(t, stepContent, fmt.Sprintf("ANTHROPIC_BASE_URL: http://api-proxy:%d", constants.CopilotLLMGatewayPort))
+	assert.Contains(t, stepContent, fmt.Sprintf("ANTHROPIC_BASE_URL: \"http://api-proxy:%d\"", constants.CopilotLLMGatewayPort))
 }
 
 func TestClaudeEngineDoesNotSetGatewayURLWithoutFirewall(t *testing.T) {
@@ -700,7 +700,7 @@ func TestClaudeEngineWithVersion(t *testing.T) {
 	}
 
 	// Check that model is set via ANTHROPIC_MODEL env var (not as --model flag)
-	if !strings.Contains(stepContent, "ANTHROPIC_MODEL: claude-3-5-sonnet-20241022") {
+	if !containsEnvValue(stepContent, "ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022") {
 		t.Errorf("Expected ANTHROPIC_MODEL env var for model 'claude-3-5-sonnet-20241022' in step content:\n%s", stepContent)
 	}
 	if strings.Contains(stepContent, "--model claude-3-5-sonnet-20241022") {
@@ -1065,7 +1065,7 @@ func TestClaudeEngineEnvOverridesTokenExpression(t *testing.T) {
 
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
-		if !strings.Contains(stepContent, "CUSTOM_VAR: custom-value") {
+		if !containsEnvValue(stepContent, "CUSTOM_VAR", "custom-value") {
 			t.Errorf("Expected engine.env to add CUSTOM_VAR, got:\n%s", stepContent)
 		}
 	})
@@ -1198,7 +1198,7 @@ func TestClaudeEngineModelRoutingExecutionStep(t *testing.T) {
 	require.NotContains(t, step, "ANTHROPIC_MODEL:")
 	require.NotContains(t, step, "GH_AW_MODEL_AGENT_CLAUDE:")
 	require.NotContains(t, step, "--model")
-	require.Contains(t, step, "AWF_REFLECT_ENABLED: 1")
+	require.Contains(t, step, `AWF_REFLECT_ENABLED: "1"`)
 }
 
 func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
@@ -1210,7 +1210,7 @@ func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
 		Tools:       NewTools(map[string]any{}),
 	}
 	sandboxedStep := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(sandboxed), "test-log")[0]), "\n")
-	require.Contains(t, sandboxedStep, "AWF_REFLECT_ENABLED: 1")
+	require.Contains(t, sandboxedStep, `AWF_REFLECT_ENABLED: "1"`)
 
 	unsandboxed := &WorkflowData{
 		DisplayName: "unsandboxed-claude",

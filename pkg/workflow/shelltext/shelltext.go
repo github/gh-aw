@@ -111,6 +111,37 @@ func TransformOutsideQuotedAt(content string, transform func(segment string, off
 	return result.String()
 }
 
+// ExpressionQuotes identifies the surrounding shell quotes for generated
+// arguments. Mask Actions syntax first so quotes in an expression are data.
+func ExpressionQuotes(content string) map[int]byte {
+	quotes := make(map[int]byte)
+	file, err := syntax.NewParser().Parse(bytes.NewReader(maskShellActionsExpressions(content)), "")
+	if err != nil {
+		return quotes
+	}
+	expressions := conditions.ExpressionPattern.FindAllStringSubmatchIndex(content, -1)
+	syntax.Walk(file, func(node syntax.Node) bool {
+		var quote byte
+		switch node.(type) {
+		case *syntax.SglQuoted:
+			quote = '\''
+		case *syntax.DblQuoted:
+			quote = '"'
+		case *syntax.CmdSubst:
+			// A nested command starts a new quoting context.
+		default:
+			return true
+		}
+		for _, match := range expressions {
+			if int(node.Pos().Offset()) <= match[0] && match[0] < int(node.End().Offset()) {
+				quotes[match[0]] = quote
+			}
+		}
+		return true
+	})
+	return quotes
+}
+
 // UnquotedExpressionStarts returns the byte offsets of Actions expressions that
 // Bash would word-split and glob after expansion, because they appear in an
 // unquoted word. Expressions in quotes, heredoc bodies, comments and arithmetic

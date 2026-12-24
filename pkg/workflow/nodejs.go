@@ -285,19 +285,7 @@ func installCommandStep(name, command string, env map[string]string) installStep
 	for _, key := range sliceutil.SortedKeys(env) {
 		setEngineStepEnv(&step, key, env[key])
 	}
-	if strings.Contains(command, "${{") {
-		// Authored installation scripts retain their original shell syntax.
-		fields := map[string]any{"name": name, "run": step.Run}
-		if len(env) > 0 {
-			values := make(map[string]any, len(env))
-			for key, value := range env {
-				values[key] = value
-			}
-			fields["env"] = values
-		}
-		return installStep{lines: workflowyaml.EngineStep(actions.AuthoredStep(fields))}
-	}
-	return installStep{typed: step}
+	return engineScriptStep(step)
 }
 
 func appendAWFInstallationSteps(steps installation, workflowData *EngineRun, includeCompose bool) installation {

@@ -1058,8 +1058,7 @@ func TestEngineConfigurationWithModel(t *testing.T) {
 			case "claude":
 				if tt.expectedModel != "" {
 					// Claude passes model via native ANTHROPIC_MODEL env var
-					expectedEnvLine := "ANTHROPIC_MODEL: " + tt.expectedModel
-					if !strings.Contains(stepContent, expectedEnvLine) {
+					if !containsEnvValue(stepContent, "ANTHROPIC_MODEL", tt.expectedModel) {
 						t.Errorf("Expected step to contain env var for model %s, got step content:\n%s", tt.expectedModel, stepContent)
 					}
 					// Should NOT embed --model in the shell command
@@ -1071,8 +1070,7 @@ func TestEngineConfigurationWithModel(t *testing.T) {
 			case "codex":
 				if tt.expectedModel != "" {
 					// Codex passes model via GH_AW_MODEL_*_CODEX with shell expansion
-					expectedEnvLine := constants.EnvVarModelAgentCodex + ": " + tt.expectedModel
-					if !strings.Contains(stepContent, expectedEnvLine) {
+					if !containsEnvValue(stepContent, constants.EnvVarModelAgentCodex, tt.expectedModel) {
 						t.Errorf("Expected step to contain env var for model %s, got step content:\n%s", tt.expectedModel, stepContent)
 					}
 				}
@@ -1165,8 +1163,7 @@ func TestEngineConfigurationWithCustomEnvVars(t *testing.T) {
 				if tt.engineConfig != nil && len(tt.engineConfig.Env) > 0 {
 					foundEnvVar := false
 					for key, expectedValue := range tt.engineConfig.Env {
-						envLine := key + ": " + expectedValue
-						if strings.Contains(stepContent, envLine) {
+						if containsEnvValue(stepContent, key, expectedValue) {
 							foundEnvVar = true
 							break
 						}

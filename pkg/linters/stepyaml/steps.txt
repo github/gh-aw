@@ -177,7 +177,6 @@ step threat_detection_checkout.go captureCheckoutStateStep 40a4d91643e1ca31
 step threat_detection_checkout.go captureCheckoutStateStep 533314552227b83b
 step threat_detection_checkout.go captureCheckoutStateStep 8aa7752e4827b4b8
 step threat_detection_checkout.go captureCheckoutStateStep ba58c91c8665a391
-step threat_detection_external.go buildInstallAWFForExternalDetectorStep cc340bab66fb1713
 step windows_runner.go package 0ce4374895a16baf
 step windows_runner.go package 157f1d5220552fe6
 step windows_runner.go package 267265c6c970a03b

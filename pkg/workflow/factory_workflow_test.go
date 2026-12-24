@@ -74,12 +74,12 @@ func TestFactorySampleExecution(t *testing.T) {
 		execution.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, execution.String(), "factory_harness.cjs")
-	assert.Contains(t, execution.String(), "FACTORY_MODEL: copilot/gpt-5.2")
+	assert.Contains(t, execution.String(), `FACTORY_MODEL: "copilot/gpt-5.2"`)
 	assert.NotContains(t, execution.String(), "FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}")
 	for _, name := range data.ExcludedEnv.Names {
 		assert.Contains(t, execution.String(), "--exclude-env "+name)
 	}
-	assert.Contains(t, execution.String(), "GH_AW_ENGINE_VERSION: "+def.Version)
+	assert.Contains(t, execution.String(), "GH_AW_ENGINE_VERSION: \""+def.Version+"\"")
 	assert.Equal(t, "copilot", def.DetectionEngine)
 	assert.Empty(t, def.Behaviors.Network.Defaults, "the engine must not add unrelated network defaults")
 	assert.NotContains(t, def.Behaviors.Network.ProviderDomains, "factory")

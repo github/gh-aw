@@ -452,14 +452,8 @@ func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData)
 		return nil
 	}
 	// Execution and conclusion both consume the install outcome.
-	install := engineScriptStep(step)
-	if install.typed != nil {
-		step.ID = detectionAWFInstallStepID
-		install.typed = step
-	} else {
-		install.lines = slices.Insert(install.lines, 1, "        id: "+detectionAWFInstallStepID)
-	}
-	return installation{install}
+	step.ID = detectionAWFInstallStepID
+	return installation{engineScriptStep(step)}
 }
 
 // detectionAWFInstallStepID identifies the external detector's AWF installation step.
