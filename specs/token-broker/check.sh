@@ -29,7 +29,7 @@ run_model() {
     local output="$RESULTS_DIR/$config.log"
     local status=0
     "$JAVA_BIN" -Djava.io.tmpdir="$RESULTS_DIR/java" -XX:+UseParallelGC -Xmx2g -cp "$TLA2TOOLS_JAR" tlc2.TLC \
-        -workers "${TLC_WORKERS:-2}" -seed 1 -fp 0 -deadlock -noGenerateSpecTE -config "$SPEC_DIR/$config.cfg" \
+        -workers "${TLC_WORKERS:-2}" -seed 1 -fp 0 -deadlock -config "$SPEC_DIR/$config.cfg" \
         -metadir "$RESULTS_DIR/$config" "$SPEC_DIR/TokenBrokerThreatModel.tla" \
         >"$output" 2>&1 || status=$?
     if [ -z "$violation" ]; then

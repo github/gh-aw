@@ -407,13 +407,13 @@ These risks are accepted. Documentation MUST describe them.
 
 [`specs/sandboxed-run-step/`](sandboxed-run-step/README.md) contains a bounded TLA+ model, `SandboxedRunStep.tla`. It models compile-time placement, the AWF install, the staging directory, live home tool directories and the agent's host launch. An attacker inside any sandboxed step (or the agent) interleaves with them, and can optionally keep acting after its step ends (`Lingering`). Configuration profiles:
 
-- `Hardened.cfg` enables SRS-020, SRS-060, SRS-064 and SRS-070 to SRS-072. It checks `IsolationHonored`, `NoStepToHost` and termination.
+- `Hardened.cfg` enables SRS-020, SRS-060, SRS-064 and SRS-070 to SRS-072. It checks `IsolationHonored`, `NoStepToHost` and termination. It intentionally leaves `FixHostPath` false to isolate step-to-host protections; `Implemented.cfg` enables it and also checks agent-to-host protection.
 - `HardenedHostPath.cfg` also enables SRS-067 and additionally checks `NoAgentToHost`.
 - `Implemented.cfg` matches the reference implementation: placement checks, per-step staging and `--home`, plus the private runner-temp AWF install invoked by absolute path with a fixed host `PATH` (SRS-067, SRS-070, SRS-071). It checks `IsolationHonored`, `NoStepToHost`, `NoAgentToHost` and termination. `BrokenInstallAgentReuse.cfg` and `DiscoverAgentPathPlant.cfg` are counterfactuals with the corresponding install or `PATH` mitigation disabled; they show why SRS-T10 needs both protections.
 - `Discover*.cfg` and `BrokenInstallAgentReuse.cfg` disable one mitigation at a time. Each MUST produce a counterexample for threat SRS-T1, SRS-T2, SRS-T3, SRS-T5 or SRS-T10.
 - `WitnessSequentialStaging.cfg` shows that the fixed staging path is only exploitable by code that outlives its step.
 
-The prior TLC 1.8.0 run on 2026-12-02 checked the then-current profiles. `Implemented.cfg` has since been updated to model the private install and check `NoAgentToHost`; that profile must be rerun to confirm its expected result. The model is informative and does not replace the compliance tests in §14.
+On 2026-12-24, TLC 2.19 (TLA+ Tools v1.7.4) exhausted the current `Implemented.cfg` state space: 18 states generated, 15 distinct, none remaining, with no errors in `TypeOK`, `IsolationHonored`, `NoStepToHost`, `NoAgentToHost` or `Terminates`. The model SHA-256 was `530f9984d25c100f5c3d61fdee923a0a9af5daad03b6d1aa796671702e5b39a2` and the configuration SHA-256 was `4dab69d8c312a14c903ecf5e92f83d79d7156fad8f0491305e50a9ed51402808`. Deadlock checking was disabled by the wrapper. The prior TLC 1.8.0 run on 2026-12-02 covered the then-current profiles. These bounded results are informative and do not replace the compliance tests in §14.
 
 ---
 
@@ -441,7 +441,7 @@ The prior TLC 1.8.0 run on 2026-12-02 checked the then-current profiles. `Implem
 
 #### 14.1.4 Installation and Isolation
 
-- **T-SRS-030**: Each sandboxed step uses a fresh `mktemp` staging directory under `$RUNNER_TEMP`, passes `--home`, mounts the script read-only, and passes user mounts as sorted `--mount` flags. (`TestExpandSandboxedRunSteps`, `TestExpandSandboxedRunStepsPassesMountsAsSortedFlags`, `TestSandboxedRunStepsRunnerEmulation`)
+- **T-SRS-030**: Each sandboxed step uses a fresh `mktemp` staging directory under `$RUNNER_TEMP`, passes `--home`, and mounts the script read-only; non-empty user mounts are rejected. (`TestExpandSandboxedRunSteps`, `TestExpandSandboxedRunStepsRejectsCustomMounts`, `TestSandboxedRunStepsRunnerEmulation`)
 - **T-SRS-031**: A custom job with sandboxed steps gets its own AWF install. (`TestSandboxedRunStepsCompileInCustomJob`)
 - **T-SRS-032**: AWF versions older than v0.29.15 and ARC/DinD runners are rejected when sandboxed steps are present. (`TestExpandSandboxedRunStepRequiresAWFHomeSupport`, `TestExpandSandboxedRunStepRejectsArcDind`)
 - **T-SRS-033**: The sandboxed-run AWF install uses `$RUNNER_TEMP/gh-aw-sandboxed-run-awf` and is not added to `PATH`. The installer and launcher use a fixed host `PATH`, and the launcher invokes AWF by absolute path. (`TestSandboxedRunInstallerClearsShellStartupEnvironment`, `TestSandboxedRunStepShell`, `TestSandboxedRunStepsCompile`, `install_awf_binary_test.sh`)
