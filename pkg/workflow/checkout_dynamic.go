@@ -2,12 +2,12 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, gate string, pin func(string) string) actions.ActionStep {

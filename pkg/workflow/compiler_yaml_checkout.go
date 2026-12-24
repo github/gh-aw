@@ -143,6 +143,7 @@ func importCheckout(pin func(string) string, spec, kind, dir string) []actions.S
 	step.SetWith("persist-credentials", actions.Boolean(false))
 	return []actions.Step{step}
 }
+
 func parseRepositoryImportSpec(importSpec string) (owner, repo, ref string) {
 	// Remove section reference if present (file.md#Section)
 	cleanSpec := importSpec
@@ -169,6 +170,7 @@ func parseRepositoryImportSpec(importSpec string) (owner, repo, ref string) {
 
 	return owner, repo, ref
 }
+
 func devModeCLIBuildSteps(pin func(string) string) []actions.Step {
 	setup := actions.ActionStep{Uses: pin("actions/setup-go")}
 	setup.Name = "Setup Go for CLI build"

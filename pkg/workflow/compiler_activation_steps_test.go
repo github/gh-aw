@@ -206,7 +206,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
 		require.NoError(t, err)
-		steps := strings.Join(ctx.steps, "")
+		steps := strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
 		assert.Contains(t, steps, "Checkout base repository snapshot")
 		assert.Contains(t, steps, "Check workflow lock file")
 		assert.Contains(t, steps, "Check compile-agentic version")
@@ -239,7 +239,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
-		steps := strings.Join(ctx.steps, "")
+		steps := strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
 		assert.Contains(t, steps, "Checkout base repository snapshot")
 		assert.Contains(t, steps, "Save agent config folders for base branch restoration")
 		assert.Contains(t, steps, "save_base_github_folders.sh")
@@ -257,7 +257,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
-		steps := strings.Join(ctx.steps, "")
+		steps := strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
 		assert.Contains(t, steps, "repository: ${{ steps.resolve-host-repo.outputs.target_repo }}")
 		assert.Contains(t, steps, "steps.resolve-host-repo.outputs.target_repo == github.repository && "+pullRequestBaseSHAExpression)
 		assert.Contains(t, steps, `GH_AW_STAGE_COPILOT_SDK_AGENTS: "true"`)
@@ -277,7 +277,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
-		steps := strings.Join(ctx.steps, "")
+		steps := strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
 		assert.Contains(t, steps, "ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
 		assert.NotContains(t, steps, pullRequestBaseSHAExpression)
 	})
@@ -292,6 +292,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
 		assert.Empty(t, ctx.steps)
+		assert.Empty(t, ctx.stepSlots)
 	})
 }
 

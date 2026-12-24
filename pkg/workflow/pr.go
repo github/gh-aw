@@ -1,8 +1,6 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"path"
 	"regexp"
 	"slices"
@@ -10,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var prLog = logger.New("workflow:pr")

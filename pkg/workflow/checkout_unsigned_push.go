@@ -1,13 +1,13 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 

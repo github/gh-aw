@@ -266,6 +266,7 @@ await main();
 	}
 	return step
 }
+
 func checkoutManifestValue(value string) string {
 	if strings.Contains(value, "${{") {
 		return githubExpressionWhitespaceReplacer.Replace(value)

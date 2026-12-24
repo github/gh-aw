@@ -398,6 +398,7 @@ func TestCreateTokenManifestKeepsExplicitCredential(t *testing.T) {
 	cm := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/other", Path: "./other", GitHubToken: fallback}})
 	job := &Job{Name: "safe_outputs", steps: jobsteps.LegacyText([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n"}, nil)}
 	job.steps.Append(cm.checkoutManifest(getActionPin))
+	job.steps = job.loweredTestSteps()
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, jobs.wireCreateTokenJobs(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: fallback}}))

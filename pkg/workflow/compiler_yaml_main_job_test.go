@@ -743,10 +743,9 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	_, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
-
-	require.NoError(t, err, "generateMainJobSteps should not error in dev mode")
-	result := yaml.String()
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
+	require.NoError(t, err)
+	result := assembledAgentSteps(t, yaml.String(), built)
 
 	// Verify dev mode build steps are included
 	expectedDevModeSteps := []string{

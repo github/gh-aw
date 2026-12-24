@@ -85,6 +85,7 @@ func (result *agentResult) generatedSlots(start int) []jobsteps.Slot {
 	}
 	return slots
 }
+
 func (result *agentResult) insert(yaml *strings.Builder, name string, step actions.Step) {
 	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
 }

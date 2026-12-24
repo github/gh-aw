@@ -2,8 +2,9 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 func (cm *CheckoutManager) writeDefaultCheckoutInputs(step *actions.ActionStep, override *resolvedCheckout, trialMode bool, trialRepository string) bool {

@@ -51,7 +51,7 @@ func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) 
 	if c.settings.trialMode && !workspace.HasExternalRoot {
 		rootRepo = "${{ github.repository }}"
 		if c.settings.trialLogicalRepoSlug != "" {
-			rootRepo = fmt.Sprintf("%q", c.settings.trialLogicalRepoSlug)
+			rootRepo = c.settings.trialLogicalRepoSlug
 		}
 	}
 	job.steps.Append(jobsteps.Generated(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo), nil))

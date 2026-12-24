@@ -213,6 +213,7 @@ func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 func renderCheckoutLintTestJob(t *testing.T, job *Job) (string, checkoutPositions) {
 	t.Helper()
 	jobs := NewJobManager()
+	job.steps = job.loweredTestSteps()
 	require.NoError(t, jobs.AddJob(job))
 	var out strings.Builder
 	positions, err := jobs.writeJobsYAML(&out)

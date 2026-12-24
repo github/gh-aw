@@ -15,6 +15,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCheckoutPathSurvivesJobAssembly(t *testing.T) {
+	for _, path := range []string{"libs/a #2", "${{ inputs.folder }}/a #2"} {
+		manager := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/libs", Path: path, Ref: "feature/a #2"}})
+		job := &Job{Name: "agent", steps: manager.additionalCheckoutSteps(getActionPin).list()}
+		require.True(t, job.steps.HasTypedSteps())
+		require.True(t, job.steps.HasCheckouts())
+		var steps []struct {
+			Name string            `yaml:"name"`
+			With map[string]string `yaml:"with"`
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(strings.Join(job.stepFragments(), "")), &steps))
+		require.Len(t, steps, 1)
+		assert.Equal(t, "Checkout owner/libs into "+path, steps[0].Name)
+		assert.Equal(t, path, steps[0].With["path"])
+		assert.Equal(t, "feature/a #2", steps[0].With["ref"])
+	}
+}
+
 // TestNewCheckoutManager verifies that a CheckoutManager can be created with user configs.
 func TestNewCheckoutManager(t *testing.T) {
 	t.Run("empty configs produces empty manager", func(t *testing.T) {
@@ -161,7 +179,7 @@ func TestGenerateDefaultCheckoutStep(t *testing.T) {
 		})
 		lines := cm.GenerateDefaultCheckoutStep(false, "", getPin)
 		combined := strings.Join(lines, "")
-		assert.Contains(t, combined, "ref: \"develop\"", "should include ref override")
+		assert.Contains(t, combined, "ref: develop", "should include ref override")
 	})
 
 	t.Run("trial mode overrides user config", func(t *testing.T) {
@@ -184,7 +202,7 @@ func TestGenerateDefaultCheckoutStep(t *testing.T) {
 		assert.Contains(t, combined, "sparse-checkout: |", "should include sparse-checkout header")
 		assert.Contains(t, combined, ".github/", "should include first pattern")
 		assert.Contains(t, combined, "src/", "should include second pattern")
-		assert.Contains(t, combined, "filter: 'blob:limit=1073741824'", "sparse-checkout should emit blob:limit filter to ensure blobs are fetched")
+		assert.Contains(t, combined, "filter: blob:limit=1073741824", "sparse-checkout should emit blob:limit filter to ensure blobs are fetched")
 		assert.Contains(t, combined, "Clear partial clone markers after sparse checkout", "sparse-checkout should repair partial clone state after checkout")
 		assert.Contains(t, combined, "git config --local --unset-all remote.origin.promisor || true", "default checkout repair should target workspace root")
 		assert.Contains(t, combined, "git config --local --unset-all remote.origin.partialclonefilter || true", "default checkout repair should clear partial clone filter")
@@ -197,7 +215,7 @@ func TestGenerateDefaultCheckoutStep(t *testing.T) {
 		lines := cm.GenerateDefaultCheckoutStep(false, "", getPin)
 		combined := strings.Join(lines, "")
 		// blob:limit filter ensures all blobs are fetched during checkout even without additional refs
-		assert.Contains(t, combined, "filter: 'blob:limit=1073741824'", "sparse-checkout should use blob:limit to fetch all blobs")
+		assert.Contains(t, combined, "filter: blob:limit=1073741824", "sparse-checkout should use blob:limit to fetch all blobs")
 		assert.Contains(t, combined, "Clear partial clone markers after sparse checkout", "repair step should run even without fetch refs")
 		assert.NotContains(t, combined, "Fetch additional refs", "should not emit fetch step when no refs configured")
 	})
@@ -339,7 +357,7 @@ func TestGenerateAdditionalCheckoutSteps(t *testing.T) {
 		combined := strings.Join(lines, "")
 		assert.Contains(t, combined, "repository: owner/libs", "should include repo")
 		assert.Contains(t, combined, "path: ./libs/owner-libs", "should include path")
-		assert.Contains(t, combined, "ref: \"main\"", "should include ref")
+		assert.Contains(t, combined, "ref: main", "should include ref")
 		assert.Contains(t, combined, "persist-credentials: false", "must always have persist-credentials: false")
 	})
 
@@ -388,7 +406,7 @@ func TestGenerateAdditionalCheckoutSteps(t *testing.T) {
 		lines := cm.GenerateAdditionalCheckoutSteps(getPin)
 		combined := strings.Join(lines, "")
 		assert.Contains(t, combined, "sparse-checkout: |", "should include sparse-checkout header")
-		assert.Contains(t, combined, "filter: 'blob:limit=1073741824'", "sparse-checkout should emit blob:limit filter to ensure blobs are fetched")
+		assert.Contains(t, combined, "filter: blob:limit=1073741824", "sparse-checkout should emit blob:limit filter to ensure blobs are fetched")
 		assert.Contains(t, combined, "Clear partial clone markers after sparse checkout", "sparse-checkout should repair partial clone state after checkout")
 		assert.Contains(t, combined, `git -C "${{ github.workspace }}/./libs" config --local --unset-all remote.origin.promisor || true`, "additional checkout repair should target checkout path")
 		assert.Contains(t, combined, `git -C "${{ github.workspace }}/./libs" config --local --unset-all remote.origin.partialclonefilter || true`, "additional checkout repair should clear partial clone filter")
