@@ -4,24 +4,20 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const threatDetectionRWMount = constants.ThreatDetectionDir + ":" + constants.ThreatDetectionDir + ":rw"
 
-func buildPublishDetectionCandidateStep(data *WorkflowData) []string {
-	steps := []string{
-		"      - name: Validate and publish detector candidate\n",
-		"        id: detection_collect\n",
-		"        if: always() && steps.detection_staging_reset.outcome == 'success' && steps.detection_agentic_execution.outcome == 'success'\n",
-		"        continue-on-error: true\n",
-		"        env:\n",
-		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
-	}
-	steps = append(steps, artifactDetectionEnv(data)...)
-	return append(steps,
-		"        run: |\n",
-		`          "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "`+detectorCandidateDir+`/report.json" `+constants.ThreatDetectionInputDir+` `+constants.ThreatDetectionResultPath+"\n",
-	)
+func buildPublishDetectionCandidateStep(outputs *SafeOutputsConfig) actions.RunStep {
+	step := actions.RunStep{Run: `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "` + detectorCandidateDir + `/report.json" ` + constants.ThreatDetectionInputDir + ` ` + constants.ThreatDetectionResultPath + "\n"}
+	step.Name = "Validate and publish detector candidate"
+	step.ID = "detection_collect"
+	step.If = actions.Context("always() && steps.detection_staging_reset.outcome == 'success' && steps.detection_agentic_execution.outcome == 'success'")
+	step.ContinueOnError = actions.Boolean(true)
+	step.SetEnv("HAS_PATCH", actions.Literal("${{ needs.agent.outputs.has_patch }}"))
+	setArtifactDetectionEnv(&step, outputs)
+	return step
 }
 
 // The external detector adds this mount to its synthetic workflow data. Keep
@@ -35,31 +31,23 @@ func usesArcDindDetectionMount(data *EngineRun) bool {
 	return agent != nil && slices.Contains(agent.Mounts, threatDetectionRWMount)
 }
 
-func buildResetDetectionResultsStep(data *WorkflowData, hasSetup bool) []string {
-	arcDind := isArcDindTopology(data)
-	steps := []string{
-		"      - name: Reset threat detection staging\n",
-		"        id: detection_staging_reset\n",
-		"        if: " + detectionSetupCondition(arcDind && hasSetup) + "\n",
-		"        run: |\n",
-		"          rm -rf /tmp/gh-aw/threat-detection /tmp/gh-aw/threat-detection-inputs\n",
-	}
+func buildResetDetectionResultsStep(arcDind, hasSetup bool) actions.RunStep {
+	step := actions.RunStep{Run: "rm -rf /tmp/gh-aw/threat-detection /tmp/gh-aw/threat-detection-inputs\n"}
+	step.Comment = "--- Threat Detection ---"
+	step.Name = "Reset threat detection staging"
+	step.ID = "detection_staging_reset"
+	step.If = actions.Context(detectionSetupCondition(arcDind && hasSetup))
 	if arcDind {
-		steps = append(steps, "          bash \"${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh\" reset\n")
+		step.Run += "bash \"${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh\" reset\n"
 	}
-	return steps
+	return step
 }
 
-func buildCollectArcDindDetectionResultsStep(data *WorkflowData) []string {
-	if !isArcDindTopology(data) {
-		return nil
-	}
-	return []string{
-		"      - name: Collect ARC/DinD threat detection results\n",
-		"        id: detection_collect\n",
-		"        if: always() && steps.detection_staging_reset.outcome == 'success' && (steps.detection_agentic_execution.outcome == 'success' || steps.detection_agentic_execution.outcome == 'failure')\n",
-		"        continue-on-error: true\n",
-		"        run: |\n",
-		"          bash \"${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh\" collect\n",
-	}
+func buildCollectArcDindDetectionResultsStep() actions.RunStep {
+	step := actions.RunStep{Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh\" collect\n"}
+	step.Name = "Collect ARC/DinD threat detection results"
+	step.ID = "detection_collect"
+	step.If = actions.Context("always() && steps.detection_staging_reset.outcome == 'success' && (steps.detection_agentic_execution.outcome == 'success' || steps.detection_agentic_execution.outcome == 'failure')")
+	step.ContinueOnError = actions.Boolean(true)
+	return step
 }

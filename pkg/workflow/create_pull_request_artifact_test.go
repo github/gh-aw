@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -92,14 +93,14 @@ Attach a report to a pull request.
 
 func TestCreatePullRequestArtifactHostDetection(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{}}}
-	assert.Contains(t, buildPublishDetectionCandidateStep(data), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
+	assert.Equal(t, actions.Literal("true"), buildPublishDetectionCandidateStep(data.SafeOutputs).Env["GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT"])
 
 	maxArtifacts := 1
 	data = &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{MaxArtifacts: &maxArtifacts}}}
-	assert.Contains(t, buildPublishDetectionCandidateStep(data), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
+	assert.Equal(t, actions.Literal("true"), buildPublishDetectionCandidateStep(data.SafeOutputs).Env["GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT"])
 
 	data.SafeOutputs.CreatePullRequests.MaxArtifacts = new(int)
-	assert.NotContains(t, buildPublishDetectionCandidateStep(data), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
+	assert.NotContains(t, buildPublishDetectionCandidateStep(data.SafeOutputs).Env, "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
 }
 
 func TestCreatePullRequestArtifactWildcard(t *testing.T) {
