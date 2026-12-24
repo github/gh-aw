@@ -377,6 +377,17 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 }
 
 // TestBuildHandlerManagerStep tests handler manager step generation
+func TestHandlerManagerRejectsDuplicateEnv(t *testing.T) {
+	for _, key := range []string{"GH_AW_AGENT_OUTPUT", "GH_AW_GITHUB_TOKEN_SOURCE"} {
+		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
+			CreateIssues: &CreateIssuesConfig{},
+			Env:          map[string]string{key: "override"},
+		}}
+		_, err := newJobBuilderCompiler().buildHandlerManagerStep(data)
+		require.ErrorContains(t, err, key)
+	}
+}
+
 func TestBuildHandlerManagerStep(t *testing.T) {
 	tests := []struct {
 		name             string

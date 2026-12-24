@@ -157,21 +157,26 @@ type adapterSteps struct {
 	authored jobsteps.List
 }
 
-func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, data *WorkflowData, name string, threatDetectionEnabled bool, access adapterAccess, parts adapterSteps) *Job {
+func workQueueAdapterJob(name string, access adapterAccess, threatDetectionEnabled, secretMasking bool) *Job {
 	job := &Job{
 		Name: workQueuePreparedJobName(name), RunsOn: access.runsOn,
 		Needs:       []string{string(constants.AgentJobName), string(constants.ActivationJobName)},
 		If:          "always() && needs.agent.result == 'success' && needs.activation.result == 'success'",
 		Permissions: access.permissions, permissionLayout: contentsFirstPermissions,
 		TimeoutMinutes: 10, Env: access.env,
-		setup:                 parts.setup.requirements,
-		hasSecretMaskingSteps: hasSecretMaskingSteps(data),
+		hasSecretMaskingSteps: secretMasking,
 	}
 	if threatDetectionEnabled {
 		job.Needs = append(job.Needs, string(constants.DetectionJobName))
 		job.If += " && (needs.detection.result == 'success' || needs.detection.result == 'skipped')"
 	}
 	job.Outputs = map[string]string{"artifact_id": "${{ steps.claim_adapter_artifact.outputs.artifact-id }}"}
+	return job
+}
+
+func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, data *WorkflowData, name string, threatDetectionEnabled bool, access adapterAccess, parts adapterSteps) *Job {
+	job := workQueueAdapterJob(name, access, threatDetectionEnabled, hasSecretMaskingSteps(data))
+	job.setup = parts.setup.requirements
 	job.steps.Reserve(parts.setup.stepSlots...)
 	legacy := func(lines []string) jobsteps.List { return jobsteps.LegacyText(lines, nil) }
 	if len(parts.scripts) > 0 {

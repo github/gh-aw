@@ -203,6 +203,9 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 	step := actions.ActionStep{Uses: c.getCachedActionPin("actions/github-script")}
 	step.Name, step.ID = "Process Safe Outputs", "process_safe_outputs"
 	for _, entry := range env {
+		if _, exists := step.Env[entry.key]; exists {
+			return nil, fmt.Errorf("duplicate safe output environment key %q", entry.key)
+		}
 		step.SetEnv(entry.key, actions.Literal(entry.value))
 	}
 	step.SetWith("github-token", actions.Literal(apiToken))
