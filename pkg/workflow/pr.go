@@ -165,7 +165,8 @@ func generatePRReadyForReviewCheckout(data *WorkflowData, useRequire bool, pins 
 	)
 	step := writePRReadyForReviewCheckoutAction(data, useRequire, pins)
 	step.Name, step.ID = "Checkout PR branch", "checkout-pr"
-	step.If = actions.Context(RenderCondition(condition) + "\n")
+	step.If = actions.Context(RenderCondition(condition))
+	step.BlockIf = true
 	return step
 }
 

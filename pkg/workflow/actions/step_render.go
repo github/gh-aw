@@ -92,10 +92,11 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 				if !ok {
 					return "", errors.New("step condition must be a string")
 				}
-				value = conditions.StripExpressionWrapper(condition)
-				if source, ok := opts.If.(Context); ok && strings.HasSuffix(string(source), "\n") {
-					value = conditions.StripExpressionWrapper(condition) + "\n"
+				condition = conditions.StripExpressionWrapper(condition)
+				if opts.BlockIf {
+					condition += "\n"
 				}
+				value = condition
 			case "run":
 				comment = run.RunComment
 			}

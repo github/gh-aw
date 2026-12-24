@@ -11,14 +11,11 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
-
-var windowsRunnerLog = logger.New("workflow:windows_runner")
 
 func windowsWSLBootstrapStep() actions.RunStep {
 	step := actions.RunStep{Shell: "pwsh", Run: `$ErrorActionPreference = 'Stop'

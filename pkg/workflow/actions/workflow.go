@@ -69,6 +69,7 @@ type StepOptions struct {
 	ID                       StepID
 	Name                     string
 	If                       Expression
+	BlockIf                  bool // Preserve literal block layout without embedding newlines in expressions.
 	Env                      map[string]Expression
 	ContinueOnError          Expression
 	TimeoutMinutes           int
