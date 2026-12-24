@@ -24,6 +24,16 @@ func TestGeminiEngineParseLogMetrics(t *testing.T) {
 		}, toolCallCountsByName(metrics.ToolCalls))
 	})
 
+	t.Run("counts responses without stats as turns", func(t *testing.T) {
+		logContent := `{"response":"no stats here"}`
+
+		metrics := Lookup("gemini")(logContent, false)
+
+		assert.Equal(t, 1, metrics.Turns)
+		assert.Equal(t, 0, metrics.TokenUsage)
+		assert.Empty(t, metrics.ToolCalls)
+	})
+
 	t.Run("returns zero metrics for empty input", func(t *testing.T) {
 		metrics := Lookup("gemini")("", false)
 		assert.Equal(t, LogMetrics{
