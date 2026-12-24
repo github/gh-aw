@@ -765,7 +765,7 @@ func TestModelRoutingModelAttributionOutputs(t *testing.T) {
 			require.Equal(t, "${{ steps.parse-token-usage.outputs.model_routing_status }}", outputs["model_routing_status"])
 
 			jobEnv := make(map[string]string)
-			addJobLevelEngineMetadata(jobEnv, data)
+			addJobLevelEngineMetadata(jobEnv, data, "")
 			require.Equal(t, "${{ needs.agent.outputs.model }}", jobEnv["GH_AW_ENGINE_MODEL"])
 			require.Equal(t, "${{ needs.agent.outputs.model_effort }}", jobEnv["GH_AW_ENGINE_MODEL_EFFORT"])
 			require.Equal(t, "${{ needs.agent.outputs.model_routing_status }}", jobEnv["GH_AW_MODEL_ROUTING_STATUS"])

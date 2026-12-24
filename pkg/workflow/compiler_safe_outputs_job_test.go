@@ -2770,7 +2770,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 				data.Tools.WorkQueue = wq
 			}
 			if test.dryRun {
-				applyDryRunWorkQueue(data)
+				data.Tools.WorkQueue = data.Tools.WorkQueue.DryRun()
 			}
 			before := []string{
 				"      - name: Process Safe Outputs\n",

@@ -159,6 +159,7 @@ func (setup setupResult) fragments() []string {
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
+ if data.SafeOutputs == nil && isWorkQueueParticipant(data) { data = new(*data); data.SafeOutputs = &SafeOutputsConfig{} }
 	in := c.outputInputs(path)
 	in.routes = c.bindConnectorRoutes(data)
 	return c.assembleConsolidatedSafeOutputsJob(in, data, name)
@@ -224,14 +225,14 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 	return c.builderInputs().buildActivationJob(c, data, preActivation, safety, lock)
 }
 
-func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, string, error) {
 	in := c.builderInputs()
 	in.routes = c.bindConnectorRoutes(data)
 	job, result, err := in.buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
 	if err != nil {
-		return nil, nil, err
+		return nil, "", err
 	}
-	return job, result.data, nil
+	return job, result.installedVersion, nil
 }
 
 func (c *compilation) collectPromptSections(data *WorkflowData) []PromptSection {
@@ -514,4 +515,26 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 		data = &WorkflowData{}
 	}
 	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
+}
+
+func prepareWorkQueueConfiguration(data *WorkflowData) error {
+	_, err := bindWorkflow(NewCompiler().standaloneSteps(),data,"",queueBinding)
+	return err
+}
+
+func configureWorkQueueMemory(data *WorkflowData) error {
+	outputs, err := workQueueMemoryOutputs(data)
+	if err == nil { data.SafeOutputs = outputs }
+	return err
+}
+
+func (c *compilation) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,error) {
+	if !c.settings.dryRun {return data,nil}
+	return bindWorkflow(c,data,"",policyBinding)
+}
+
+func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
+	result,err := c.prepareDryRunWorkflowData(data)
+	if err != nil {panic(err)}
+	return result
 }

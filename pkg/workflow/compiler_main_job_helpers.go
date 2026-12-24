@@ -310,9 +310,9 @@ func (c *compilation) buildMainJobOutputs(engines engineBinding, data *WorkflowD
 // buildMainJobEnv builds the job-level environment variable map for the main agent job.
 func (c *compilation) buildMainJobEnv(data *WorkflowData) map[string]string { //nolint:largefunc // Existing environment assembly remains explicit.
 	var env map[string]string
-	if data != nil && data.Engine != nil && data.Engine.Version != "" {
+	if data != nil && data.Engine != nil && c.engines.installedConfig(data.Engine).Version != "" {
 		env = make(map[string]string)
-		env["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", data.Engine.Version)
+		env["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", c.engines.installedConfig(data.Engine).Version)
 	}
 	if isWorkQueueEnabled(data) {
 		if env == nil {

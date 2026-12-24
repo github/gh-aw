@@ -1067,6 +1067,17 @@ func (e *versionRecordingEngine) GetExecutionSteps(run *EngineRun, logFile strin
 	return e.configRenderingEngine.GetExecutionSteps(run, logFile)
 }
 
+func TestBuiltinEngineUsesBoundWorkflow(t *testing.T) {
+	data := &WorkflowData{Engine: &EngineConfig{ID: "gemini"}}
+	binding := engineBinding{installedVersion: "2.0.0"}
+	for _, id := range []string{"gemini", "copilot", "claude", "codex", "pi", "agy"} {
+		engine, err := NewEngineRegistry().GetEngine(id)
+		require.NoError(t, err)
+		require.Same(t, data, binding.callbackWorkflow(engine, data), id)
+	}
+	require.Empty(t, data.Engine.Version)
+}
+
 func TestPreparedAgentVersionInputs(t *testing.T) {
 	for _, tc := range []struct {
 		name, declared, fallback, want string
@@ -1110,7 +1121,7 @@ func TestPreparedAgentVersion(t *testing.T) {
 			data := &WorkflowData{Engine: cfg, Permissions: permissions.NewContentsRead()}
 			job, installed, err := newJobBuilderCompiler().buildMainJob(data, activationResult{})
 			require.NoError(t, err)
-			require.Equal(t, tc.want, installed.Engine.Version)
+			require.Equal(t, tc.want, installed)
 			require.Same(t, cfg, data.Engine)
 			require.Equal(t, tc.declared, cfg.Version)
 
@@ -1230,7 +1241,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, fresh.String(), setup.String())
 	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
-	require.Equal(t, string(constants.DefaultGeminiVersion), agent.data.Engine.Version)
+	require.Equal(t, string(constants.DefaultGeminiVersion), agent.installedVersion)
 	require.Same(t, cfg, data.Engine)
 	require.Empty(t, cfg.Version)
 }

@@ -32,35 +32,34 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
 			return "", nil
 		}
-		copied := *data
-		copied.SafeOutputs = &SafeOutputsConfig{}
-		data = &copied
 	}
+	outputs := data.SafeOutputs
+	if outputs == nil { outputs = &SafeOutputsConfig{} }
 	safeOutputsConfigLog.Print("Generating safe outputs configuration for workflow")
 
 	safeOutputsConfig := make(map[string]any)
-	addStandardHandlerConfigs(safeOutputsConfig, data, exclusions)
-	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
+	addStandardHandlerConfigs(safeOutputsConfig, data, outputs, exclusions)
+	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, outputs.Footer, outputs.BodyFooter); handlerConfig != nil {
 		delete(handlerConfig, "github-token")
 		safeOutputsConfig[safeoutputs.CommentMemoryHandlerKey] = handlerConfig
 	}
 
-	addSafeJobsConfig(safeOutputsConfig, data.SafeOutputs.Jobs)
-	if isWorkQueueParticipant(data) && len(data.SafeOutputs.Steps) > 0 {
+	addSafeJobsConfig(safeOutputsConfig, outputs.Jobs)
+	if isWorkQueueParticipant(data) && len(outputs.Steps) > 0 {
 		safeOutputsConfig["raw_steps"] = map[string]any{"description": "Trusted Claim-scoped custom step preparation"}
 	}
-	addSafeScriptsConfig(safeOutputsConfig, data.SafeOutputs.Scripts)
-	if err := addSafeActionsConfig(safeOutputsConfig, data.SafeOutputs.Actions); err != nil {
+	addSafeScriptsConfig(safeOutputsConfig, outputs.Scripts)
+	if err := addSafeActionsConfig(safeOutputsConfig, outputs.Actions); err != nil {
 		return "", err
 	}
-	addMentionsConfig(safeOutputsConfig, data.SafeOutputs)
+	addMentionsConfig(safeOutputsConfig, outputs)
 	addPushRepoMemoryConfig(safeOutputsConfig, data.EffectiveTools().Memory.Repo)
 	if ledgerConfig := buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo); ledgerConfig != nil {
 		safeOutputsConfig[safeoutputs.LedgerMutationHandlerKey] = ledgerConfig
 		safeOutputsConfigLog.Print("Added ledger_mutation config so ledger audit entries are ingested")
 	}
 	addStandaloneLedgerConfigs(safeOutputsConfig, data.EffectiveTools().Memory.Ledger)
-	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(safeOutputsConfig, data.SafeOutputs)
+	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(safeOutputsConfig, outputs)
 	// Global authority is handler-manager metadata, not an agent-callable tool.
 	delete(safeOutputsConfig, "authorization")
 
@@ -70,8 +69,8 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 	// Custom jobs listed in safe-outputs.needs are wired onto the later safe_outputs handler job,
 	// not automatically onto the agent job. Neutralize expressions for those jobs unless the
 	// agent already directly depends on them; the handler job's own config is unaffected.
-	unresolvableJobs := make([]string, 0, len(data.SafeOutputs.Needs))
-	for _, job := range data.SafeOutputs.Needs {
+	unresolvableJobs := make([]string, 0, len(outputs.Needs))
+	for _, job := range outputs.Needs {
 		if !slices.Contains(agentJobNeeds, job) {
 			unresolvableJobs = append(unresolvableJobs, job)
 		}
@@ -111,14 +110,14 @@ func addStandaloneLedgerConfigs(safeOutputsConfig map[string]any, config *Ledger
 
 // addStandardHandlerConfigs adds config for every registered standard safe-output
 // handler (same source as GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG) to safeOutputsConfig.
-func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowData, exclusions []string) {
+func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowData, outputs *SafeOutputsConfig, exclusions []string) {
 	engineManifestFiles, engineManifestPathPrefixes := getEngineAgentFileInfoFromWorkflowData(data)
 
 	protection := safeoutputs.ProtectedFiles{
 		Files: getAllManifestFiles(engineManifestFiles...), Prefixes: getProtectedPathPrefixes(engineManifestPathPrefixes...), Exclusions: exclusions,
 	}
-	for handlerName, settings := range safeoutputs.RuntimeSettings(data.SafeOutputs) {
-		handlerCfg := protection.AgentHandler(handlerName, settings, data.SafeOutputs)
+	for handlerName, settings := range safeoutputs.RuntimeSettings(outputs) {
+		handlerCfg := protection.AgentHandler(handlerName, settings, outputs)
 		injectCheckoutMapping(handlerName, handlerCfg, data)
 		safeOutputsConfig[handlerName] = handlerCfg
 	}

@@ -40,8 +40,3 @@ func dailyAICLimitPtr(data *WorkflowData) *string {
 	return &limit
 }
 
-// applyDryRunDailyAICredits suppresses the daily guardrail in dry-run mode.
-// Per-run credit-limit fallback conversion is owned by the budgets slice.
-func applyDryRunDailyAICredits(result, original *WorkflowData) {
-	result.DailyAICredits = original.DailyAICredits.DryRun()
-}

@@ -16,37 +16,6 @@ type dryRunEnvEdit struct {
 	content    string
 }
 
-func (c *compilation) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
-	if !c.settings.dryRun {
-		return data, nil
-	}
-	result := applyDryRunSemanticNarrowing(data)
-	defer logDryRunWorkflowChanges(data, result)
-	// Remove authored code and credentials before job construction and token wiring.
-	result.Steps = nil
-	result.PostSteps = nil
-	result.SandboxedInstallSection = ""
-	if err := prepareDryRunWorkflowDispatch(result); err != nil {
-		return nil, err
-	}
-	env, err := filterDryRunWorkflowEnv(result.Env)
-	if err != nil {
-		return nil, err
-	}
-	result.Env = env
-	if result.Engine != nil {
-		engine := *result.Engine
-		engine.Env = maps.Clone(engine.Env)
-		for name := range engine.Env {
-			if isDryRunTelemetryEnv(name) {
-				delete(engine.Env, name)
-			}
-		}
-		result.Engine = &engine
-	}
-	return result, nil
-}
-
 func filterDryRunWorkflowEnv(env WorkflowEnv) (WorkflowEnv, error) {
 	if env.YAML != "" {
 		filtered, err := removeDryRunTelemetryEnv(env.YAML)
@@ -60,9 +29,9 @@ func filterDryRunWorkflowEnv(env WorkflowEnv) (WorkflowEnv, error) {
 	return env, nil
 }
 
-func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
+func prepareDryRunWorkflowDispatch(triggers *TriggerSummary) error {
 	var document yaml.Node
-	if err := yaml.Unmarshal([]byte(data.Triggers.YAML), &document); err != nil {
+	if err := yaml.Unmarshal([]byte(triggers.YAML), &document); err != nil {
 		return fmt.Errorf("cannot enable dry-run workflow_dispatch: %w", err)
 	}
 	root := &yaml.Node{Kind: yaml.MappingNode}
@@ -91,11 +60,11 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 			}
 		}
 		on.Content = append(on.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "workflow_dispatch"}, dispatch)
-		data.Triggers.DispatchInputs = data.Triggers.CallInputs
-		data.Triggers.HasDispatchInputs = len(data.Triggers.CallInputs) > 0
+		triggers.DispatchInputs = triggers.CallInputs
+		triggers.HasDispatchInputs = len(triggers.CallInputs) > 0
 		changed = true
 	}
-	data.Triggers.AddDispatch()
+	triggers.AddDispatch()
 	if changed {
 		var rendered strings.Builder
 		encoder := yaml.NewEncoder(&rendered)
@@ -103,7 +72,7 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 		if err := encoder.Encode(root); err != nil {
 			return fmt.Errorf("cannot render dry-run workflow_dispatch: %w", err)
 		}
-		data.Triggers.YAML = strings.TrimSuffix(rendered.String(), "\n")
+		triggers.YAML = strings.TrimSuffix(rendered.String(), "\n")
 	}
 
 	return nil

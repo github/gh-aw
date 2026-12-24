@@ -476,32 +476,37 @@ func (c *compilation) collectRuntimeImportMarkdownForPromptExpressions(markdownP
 	if data == nil {
 		return ""
 	}
-	promptData := *data
-	promptData.Prompt.MainWorkflowMarkdown += "\n" + data.Prompt.PromptMarkdown
-	return c.collectRuntimeImportMarkdownForCompilerAnalysis(markdownPath, &promptData)
+	prompt := data.Prompt
+ prompt.MainWorkflowMarkdown += "\n" + prompt.PromptMarkdown
+ return collectRuntimePrompt(&c.settings.workflowReads, markdownPath, prompt)
 }
 
 func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(markdownPath string, data *WorkflowData) string {
 	if data == nil || markdownPath == "" {
 		return ""
 	}
-	workspaceRoot := resolveWorkspaceRoot(markdownPath)
-	var seed strings.Builder
-	seed.WriteString(data.Prompt.MarkdownContent)
-	if data.Prompt.ImportedMarkdown != "" {
+	return collectRuntimePrompt(&c.settings.workflowReads, markdownPath, data.Prompt)
+}
+
+func collectRuntimePrompt(reads *workflowReadRecorder, markdownPath string, prompt PromptConfig) string {
+ if markdownPath == "" { return "" }
+ workspaceRoot := resolveWorkspaceRoot(markdownPath)
+ var seed strings.Builder
+	seed.WriteString(prompt.MarkdownContent)
+	if prompt.ImportedMarkdown != "" {
 		seed.WriteByte('\n')
-		seed.WriteString(data.Prompt.ImportedMarkdown)
+		seed.WriteString(prompt.ImportedMarkdown)
 	}
-	if data.Prompt.MainWorkflowMarkdown != "" {
+	if prompt.MainWorkflowMarkdown != "" {
 		seed.WriteByte('\n')
-		seed.WriteString(data.Prompt.MainWorkflowMarkdown)
+		seed.WriteString(prompt.MainWorkflowMarkdown)
 	}
-	for _, importPath := range data.Prompt.ImportPaths {
+	for _, importPath := range prompt.ImportPaths {
 		seed.WriteString("\n{{#runtime-import ")
 		seed.WriteString(filepath.ToSlash(importPath))
 		seed.WriteString("}}")
 	}
-	for _, entry := range data.Prompt.PromptImports {
+	for _, entry := range prompt.PromptImports {
 		if entry.Markdown != "" {
 			seed.WriteByte('\n')
 			seed.WriteString(entry.Markdown)
@@ -516,7 +521,7 @@ func (c *compilation) collectRuntimeImportMarkdownForCompilerAnalysis(markdownPa
 	if !strings.Contains(seedContent, "{{#runtime-import") && !strings.Contains(seedContent, "{{#import") {
 		return ""
 	}
-	return collectRuntimeImportMarkdownContent(&c.settings.workflowReads, seedContent, workspaceRoot, map[string]struct{}{})
+	return collectRuntimeImportMarkdownContent(reads, seedContent, workspaceRoot, map[string]struct{}{})
 }
 
 func collectRuntimeImportMarkdownContent(reads *workflowReadRecorder, markdownContent, workspaceRoot string, seen map[string]struct{}) string {

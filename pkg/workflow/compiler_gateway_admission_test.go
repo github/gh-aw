@@ -44,7 +44,7 @@ jobs:
 	require.NoError(t, err)
 
 	run := compiler.testBuild(t, data, compiler.inputsFor("version-check.md"))
-	output, err := run.compileToYAML(workflowForCompile(data))
+	output, err := run.compileToYAML(data)
 	require.NoError(t, err)
 	var compiled struct {
 		Jobs map[string]struct {

@@ -28,42 +28,43 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 	}
 	build := c.standaloneSteps()
 	build.settings.workflowReads = c.workflowReads
-	policy, err := build.prepareWorkQueuePolicy(data, markdownPath)
+	_, err := bindWorkflow(build, data, markdownPath, queueBinding)
 	c.workflowReads = build.settings.workflowReads
-	return policy, err
+	return build.compileState.features.queue, err
 }
 
-func (c *compilation) prepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
+func (c *compilation) workQueueDefaults(data *WorkflowData) (workqueue.Settings,workqueueslice.Bound, error) {
 	var bound workqueueslice.Bound
 	var settings workqueue.Settings
 	if isWorkQueueEnabled(data) {
 		config, err := c.settings.loadRepoConfig()
 		if err != nil {
-			return bound, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
+			return settings,bound, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
 		}
 		settings, err = workqueue.ParseSettings(config.WorkQueue)
 		if err != nil {
-			return bound, fmt.Errorf("%s: %w", RepoConfigFileName, err)
+			return settings,bound, fmt.Errorf("%s: %w", RepoConfigFileName, err)
 		}
 		var fields struct {
 			Issues any `json:"issues"`
 		}
 		if len(config.WorkQueue) != 0 {
 			if err := json.Unmarshal(config.WorkQueue, &fields); err != nil {
-				return bound, fmt.Errorf("%s work_queue: %w", RepoConfigFileName, err)
+				return settings,bound, fmt.Errorf("%s work_queue: %w", RepoConfigFileName, err)
 			}
 		}
 		bound, err = workqueueslice.Bind(data.EffectiveTools().WorkQueue, fields.Issues, RepoConfigFileName)
 		if err != nil {
-			return bound, err
+			return settings,bound, err
 		}
 		if fields.Issues == nil {
 			c.warnLegacyWorkQueueIssues(data)
 		}
 	}
-	if err := prepareWorkQueueConfiguration(data); err != nil {
-		return bound, err
-	}
+	return settings,bound,nil
+}
+
+func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath string, settings workqueue.Settings, bound workqueueslice.Bound) (workqueueslice.Bound,error) {
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}

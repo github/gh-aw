@@ -37,7 +37,8 @@ func TestExtractSafeOutputsConfig_UseSamplesDisablesThreatDetection(t *testing.T
 			t.Fatal("expected parse-time extraction to preserve authored threat-detection")
 		}
 		data := &WorkflowData{SafeOutputs: cfg}
-		compiled := c.standaloneSteps().applyCompileTimeSamplesPolicy(data)
+		compiled, err := bindWorkflow(c.standaloneSteps(),data,"",policyBinding)
+ if err != nil { t.Fatal(err) }
 		if compiled.SafeOutputs.ThreatDetection != nil {
 			t.Fatal("expected threat-detection to be force-disabled on the compile copy under --use-samples")
 		}
@@ -66,7 +67,8 @@ func TestExtractSafeOutputsConfig_UseSamplesDisablesThreatDetection(t *testing.T
 			t.Fatal("expected parse-time extraction to preserve explicit threat-detection")
 		}
 		data := &WorkflowData{SafeOutputs: cfg}
-		compiled := c.standaloneSteps().applyCompileTimeSamplesPolicy(data)
+		compiled, err := bindWorkflow(c.standaloneSteps(),data,"",policyBinding)
+ if err != nil { t.Fatal(err) }
 		if compiled.SafeOutputs.ThreatDetection != nil {
 			t.Fatal("expected explicit threat-detection: true to be force-disabled on the compile copy under --use-samples")
 		}

@@ -98,6 +98,7 @@ func (c *operation) currentInputs() fileInputs {
 // Resolution records declarations, not adapters. Each build binds them to
 // its receiving host, even when another compiler parsed the workflow.
 type engineBinding struct {
+ installedVersion string
 	engineRegistry *EngineRegistry
 	engineCatalog  *EngineCatalog
 }

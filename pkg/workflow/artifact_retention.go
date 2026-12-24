@@ -12,12 +12,12 @@ import (
 
 var artifactRetentionLog = logger.New("workflow:artifact_retention")
 
-func workflowDataWithArtifactRetention(data *WorkflowData, config *RepoConfig) *WorkflowData {
-	if data.SafeOutputs == nil || data.SafeOutputs.UploadArtifact == nil {
-		return data
+func withArtifactRetention(outputs *SafeOutputsConfig, config *RepoConfig) *SafeOutputsConfig {
+	if outputs == nil || outputs.UploadArtifact == nil {
+		return outputs
 	}
-	renderData := *data
-	safeOutputs := *data.SafeOutputs
+	
+	safeOutputs := *outputs
 	upload := *safeOutputs.UploadArtifact
 	fallback := "30"
 	if upload.RetentionDays != nil {
@@ -25,8 +25,7 @@ func workflowDataWithArtifactRetention(data *WorkflowData, config *RepoConfig) *
 	}
 	upload.RetentionDays = new(artifactRetentionDays(config, fallback))
 	safeOutputs.UploadArtifact = &upload
-	renderData.SafeOutputs = &safeOutputs
-	return &renderData
+	return &safeOutputs
 }
 
 func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowData, pins actionPinServices) (*RepoConfig, error) {

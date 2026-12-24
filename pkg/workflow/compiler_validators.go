@@ -42,16 +42,15 @@ func (c *compilation) validateExpressions(workflowData *WorkflowData, markdownPa
 	// to provide a specific, actionable error/warning message.
 	// In strict mode this returns an error that stops further validation.
 	// In non-strict mode it emits a warning and continues.
-	expressionData := *workflowData
-	expressionData.Prompt.MarkdownContent += "\n" + workflowData.Prompt.PromptMarkdown
-	if err := c.validateSecretsSerializationExpressions(&expressionData); err != nil {
+	markdown := workflowData.Prompt.MarkdownContent + "\n" + workflowData.Prompt.PromptMarkdown
+	if err := c.validateSecretsSerializationExpressions(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
 	// Validate expression safety - check that all GitHub Actions expressions are in the allowed list.
 	// In non-strict mode, ${{ toJSON(secrets) }} occurrences were already warned about above;
 	// neutralize them so the allowlist does not re-surface them as errors.
-	markdownForAllowlist := removeXMLComments(expressionData.Prompt.MarkdownContent)
+	markdownForAllowlist := removeXMLComments(markdown)
 	if !c.settings.workflowStrict(workflowData) {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
@@ -260,20 +259,19 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 		err := errors.New("safe-output authorization requires id-token: write; remove safe-outputs.id-token: none")
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	runtimeData := c.applyCompileTimeSamplesPolicy(workflowData)
-	if err := engines.validateBundledDetectionEngine(runtimeData); err != nil {
+	if err := engines.validateBundledDetectionEngine(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateEngineCooldown(workflowData.Engine); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	c.warnLegacyBehaviorInstallationCooldown(engines.selectedDefinition(workflowData), markdownPath)
-	if runtimeData.SafeOutputs != nil && runtimeData.SafeOutputs.ThreatDetection != nil {
-		if err := validateEngineCooldown(runtimeData.SafeOutputs.ThreatDetection.EngineConfig); err != nil {
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+		if err := validateEngineCooldown(workflowData.SafeOutputs.ThreatDetection.EngineConfig); err != nil {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection: "+err.Error(), err)
 		}
 	}
-	if cfg := runtimeData.SafeOutputs; cfg != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
+	if cfg := workflowData.SafeOutputs; cfg != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
 		if cfg.CreateIssueArtifact != nil {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
 		}
@@ -283,10 +281,10 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 		}
 	}
 	workflowLog.Printf("Validating release checksum pins")
-	if err := engines.validateReleaseIntegrityPins(runtimeData); err != nil {
+	if err := engines.validateReleaseIntegrityPins(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.settings.validateEngineReleaseCooldowns(engines, runtimeData, markdownPath); err != nil {
+	if err := c.settings.validateEngineReleaseCooldowns(engines, workflowData, markdownPath); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateExperimentalSubagentModels(workflowData); err != nil {
@@ -312,7 +310,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := c.validateThreatDetectionSandboxRequirement(runtimeData, markdownPath); err != nil {
+	if err := c.validateThreatDetectionSandboxRequirement(workflowData, markdownPath); err != nil {
 		return err
 	}
 	if err := c.validateGitHubToolsAndPermissions(workflowData, markdownPath, workflowPermissions); err != nil {
@@ -376,7 +374,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
 		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData) }},
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
-		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, c.applyCompileTimeSamplesPolicy(workflowData)) }},
+		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(engines, workflowData) }},
 		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
 		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},
 		{logMessage: "Validating default AI credits pricing values", validateFn: func() error { return validateDefaultAiCreditsPricing(workflowData) }},
@@ -393,7 +391,7 @@ func (c *compilation) validateCoreToolConfiguration(engines engineBinding, workf
 		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", err.Error()))
 	}
 	workflowLog.Printf("Validating BYOK provider host firewall coverage")
-	if err := c.validateBYOKProviderHostAllowlist(engines, c.applyCompileTimeSamplesPolicy(workflowData), markdownPath); err != nil {
+	if err := c.validateBYOKProviderHostAllowlist(engines, workflowData, markdownPath); err != nil {
 		return err
 	}
 	for _, warning := range c.compileState.checkoutPathWarnings {
@@ -519,7 +517,7 @@ func (c *compilation) emitGeneralToolWarnings(engines engineBinding, workflowDat
 				"See: https://gh.io/gh-aw/reference/concurrency for details."))
 	}
 	c.emitSandboxRuntimeWarnings(workflowData, markdownPath)
-	c.warnClaudeCopilotDetectionSettingsOverride(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
+	c.warnClaudeCopilotDetectionSettingsOverride(workflowData, markdownPath)
 	c.emitContextWindowSupportWarning(engines, workflowData)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {

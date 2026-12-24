@@ -167,7 +167,7 @@ func (c engineBinding) collectEngineVersionsForMetadata(data *WorkflowData) map[
 	}
 	activeEngineIDs := map[string]struct{}{mainEngineID: {}}
 
-	applyMetadataEngineVersionOverrides(versions, data.Engine, mainEngineID)
+	applyMetadataEngineVersionOverrides(versions, c.installedConfig(data.Engine), mainEngineID)
 	if IsDetectionJobEnabled(data.SafeOutputs) && data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
 		detectionConfig := data.SafeOutputs.ThreatDetection.EngineConfig
 		detectionEngineID := mainEngineID

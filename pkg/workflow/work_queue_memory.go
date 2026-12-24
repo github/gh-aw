@@ -38,16 +38,16 @@ type workQueueMemoryPreparation struct {
 	Schema   map[string]any `json:"schema"`
 }
 
-func configureWorkQueueMemory(data *WorkflowData) error {
+func workQueueMemoryOutputs(data *WorkflowData) (*SafeOutputsConfig, error) {
 	if !data.EffectiveTools().WorkQueue.Enabled() || !data.EffectiveTools().WorkQueue.Config.HasMemory {
-		return nil
+		return data.SafeOutputs, nil
 	}
 	if !isWorkQueueWorker(data) {
-		return errors.New("tools.work-queue.memory requires a declared work-queue worker")
+		return nil, errors.New("tools.work-queue.memory requires a declared work-queue worker")
 	}
 	config, err := parseWorkQueueMemory(data.EffectiveTools().WorkQueue.Config.RawMemory)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	outputs := data.SafeOutputs
 	if outputs == nil {
@@ -59,17 +59,17 @@ func configureWorkQueueMemory(data *WorkflowData) error {
 		outputs.ClaimAdapters = maps.Clone(outputs.ClaimAdapters)
 	}
 	if workqueueslice.IsReservedToolName(config.Name) || slices.Contains([]string{"noop", "request_continuation", "constructor", "prototype"}, config.Name) {
-		return fmt.Errorf("tools.work-queue.memory.name: %q is reserved", config.Name)
+		return nil, fmt.Errorf("tools.work-queue.memory.name: %q is reserved", config.Name)
 	}
 	if safeoutputs.IsHandlerTool(config.Name) || config.Name == safeoutputs.ReportIncompleteIssueHandlerName {
-		return fmt.Errorf("tools.work-queue.memory.name: %q conflicts with a built-in output", config.Name)
+		return nil, fmt.Errorf("tools.work-queue.memory.name: %q conflicts with a built-in output", config.Name)
 	}
 	script, adapter, err := buildWorkQueueMemoryPreparation(config)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := validateWorkQueueMemoryConflicts(outputs, config.Name, script, adapter); err != nil {
-		return err
+		return nil, err
 	}
 	if outputs.Scripts == nil {
 		outputs.Scripts = map[string]*SafeScriptConfig{}
@@ -79,8 +79,7 @@ func configureWorkQueueMemory(data *WorkflowData) error {
 	}
 	outputs.Scripts[config.Name] = script
 	outputs.ClaimAdapters[config.Name] = adapter
-	data.SafeOutputs = outputs
-	return nil
+	return outputs, nil
 }
 
 func buildWorkQueueMemoryPreparation(config *WorkQueueMemoryConfig) (*SafeScriptConfig, *WorkQueueClaimAdapter, error) {

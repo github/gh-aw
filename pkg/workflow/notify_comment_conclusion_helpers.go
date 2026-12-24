@@ -167,9 +167,7 @@ test ! -e %[1]s && test ! -L %[1]s
 }
 
 func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
-	appData := *data
-	appData.Triggers.ActivationFeedback.Reaction.RemoveOnComplete = false
-	return computeConclusionJobPermissions(&appData)
+	return conclusionPermissions(data, false)
 }
 
 func (c *compilation) buildConclusionWorkQueueSummaryStep(data *WorkflowData) ([]actions.Step, []string) {
@@ -219,7 +217,7 @@ func (c *compilation) buildAgentFailureCoreVars(in outputJobInputs, data *Workfl
 	envVars = append(envVars, buildModelRoutingOutputEnvVars(data.Engine, mainJobName)...)
 
 	expiresHours := DefaultActionFailureIssueExpiresHours
-	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailureAsIssue != nil && data.SafeOutputs.ReportFailureAsIssue.String() == "false" {
+	if !conclusionReportFailureAsIssueEnabled(data) {
 		expiresHours = 0
 	} else {
 		repoConfig, err := c.settings.loadRepoConfig()
@@ -414,7 +412,7 @@ func (c *compilation) buildAgentFailureStep(in outputJobInputs, data *WorkflowDa
 		envVars.add("GH_AW_SAFE_OUTPUT_MESSAGES", inputs.messagesJSON)
 	}
 	envVars = append(envVars, inputs.memory.repoFailureEnv...)
-	envVars = append(envVars, buildAgentFailureReportingPolicyVars(data.SafeOutputs)...)
+	envVars = append(envVars, buildAgentFailureReportingPolicyVars(conclusionOutputs(data))...)
 	envVars = append(envVars, buildAgentFailureTargetVars(data)...)
 	envVars = append(envVars, inputs.memory.cacheFailureEnv...)
 	return c.buildGitHubScriptStepWithoutDownload(data, GitHubScriptStepConfig{
@@ -450,7 +448,7 @@ func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobNa
 	}
 	// report_incomplete can fail the handler even when the agent job succeeded.
 	envVars.add("GH_AW_AGENT_CONCLUSION", fmt.Sprintf("${{ (needs.%[1]s.result == 'success' && steps.handle_agent_failure.outcome == 'failure') && 'failure' || needs.%[1]s.result }}", mainJobName))
-	envVars = append(envVars, buildEngineMetadataEnvVars(data.Engine, data.Model, mainJobName)...)
+	envVars = append(envVars, buildEngineMetadataEnvVars(c.engines.installedConfig(data.Engine), data.Model, mainJobName)...)
 	envVars.output("GH_AW_AIC", mainJobName, "aic")
 	envVars.output("GH_AW_AMBIENT_CONTEXT", mainJobName, "ambient_context")
 	envVars.add("GH_AW_WORKFLOW_ID", data.WorkflowID)
@@ -484,7 +482,8 @@ func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobNa
 }
 
 func (c *compilation) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) scriptEnv {
-	staged := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged)
+ so := conclusionOutputs(data)
+	staged := resolveSafeOutputsStagedValue(c.settings.trialMode, so.Staged)
 	if staged == nil {
 		staged = new("false")
 	}
@@ -492,22 +491,22 @@ func (c *compilation) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData)
 	addStagedDiagnostic := func(name string, staged *TemplatableBool) {
 		envVars.optional("GH_AW_COMPLETION_STAGED_"+name, templatableBoolEnvVarValue(staged))
 	}
-	if cfg := data.SafeOutputs.NoOp; cfg != nil {
+	if cfg := so.NoOp; cfg != nil {
 		addStagedDiagnostic("NOOP", cfg.Staged)
 	}
-	if cfg := data.SafeOutputs.ReportIncomplete; cfg != nil {
+	if cfg := so.ReportIncomplete; cfg != nil {
 		addStagedDiagnostic("REPORT_INCOMPLETE", cfg.Staged)
 	}
-	if cfg := data.SafeOutputs.MissingData; cfg != nil {
+	if cfg := so.MissingData; cfg != nil {
 		addStagedDiagnostic("REPORT_MISSING_DATA", cfg.Staged)
 	}
-	if cfg := data.SafeOutputs.MissingTool; cfg != nil {
+	if cfg := so.MissingTool; cfg != nil {
 		addStagedDiagnostic("REPORT_MISSING_TOOL", cfg.Staged)
 	}
 	// Conclusion does not execute invocations or receive their trusted authorization decisions.
 	var protectedReports []string
 	for _, name := range []string{"noop", "report_incomplete", "report_missing_data", "report_missing_tool", "request_continuation"} {
-		if data.SafeOutputs.AuthorizationRequirements[name] != nil {
+		if so.AuthorizationRequirements[name] != nil {
 			protectedReports = append(protectedReports, name)
 		}
 	}
@@ -695,7 +694,7 @@ func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
 // Returns nil when report-failed-jobs is explicitly set to false.
 func (c *compilation) buildConclusionReportFailedJobsStep(markdownPath string, data *WorkflowData, mainJobName string, hasAddCommentJob bool) (actions.Step, error) {
 	// Skip when explicitly disabled via frontmatter
-	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailedJobs != nil && strings.EqualFold(strings.TrimSpace(data.SafeOutputs.ReportFailedJobs.String()), "false") {
+	if !conclusionReportFailedJobsEnabled(data) {
 		notifyCommentLog.Print("Skipping report-failed-jobs step: disabled in frontmatter")
 		return nil, nil
 	}
