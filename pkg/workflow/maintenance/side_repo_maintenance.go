@@ -365,12 +365,15 @@ func buildSideRepoMaintenanceWorkflowYAML(renderCtx sideRepoMaintenanceRenderCon
 	var yaml strings.Builder
 	yaml.WriteString(buildSideRepoMaintenanceHeader(renderCtx.build, renderCtx.repoSlug, !renderCtx.noLogo))
 	yaml.WriteString(buildSideRepoMaintenanceOnSection(renderCtx))
-	for i, job := range sideRepoJobs(renderCtx) {
-		if i > 0 {
+	for _, job := range sideRepoJobs(renderCtx) {
+		if job.ID != "close-expired-entities" {
 			yaml.WriteByte('\n')
 		}
 		if err := job.Write(&yaml); err != nil {
 			return "", err
+		}
+		if job.ID == "close-expired-entities" {
+			yaml.WriteByte('\n')
 		}
 	}
 	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
@@ -407,23 +410,12 @@ on:
         required: false
         type: string
         default: ''
-  workflow_call:
-    inputs:
-      operation:
-        description: 'Optional maintenance operation to run (safe_outputs, create_labels, activity_report, validate)'
-        required: false
-        type: string
-        default: ''
-      run_url:
-        description: 'Run URL or run ID to replay safe outputs from (e.g. https://github.com/owner/repo/actions/runs/12345 or 12345). Required when operation is safe_outputs.'
-        required: false
-        type: string
-        default: ''
-    outputs:
-      applied_run_url:
-        description: 'The run URL that safe outputs were applied from'
-        value: ${{ jobs.apply_safe_outputs.outputs.run_url }}
 `
+	onSection += buildMaintenanceWorkflowCallYAML(maintenanceCall{
+		operations:  "safe_outputs, create_labels, activity_report, validate",
+		description: "The run URL that safe outputs were applied from",
+		value:       "${{ jobs.apply_safe_outputs.outputs.run_url }}",
+	})
 	if renderCtx.hasExpires {
 		onSection += `  schedule:
     - cron: ` + strconv.Quote(renderCtx.cronSchedule) + `  # ` + renderCtx.scheduleDesc + ` (based on minimum expires: ` + strconv.Itoa(renderCtx.minExpiresDays) + ` days)
@@ -448,10 +440,20 @@ func sideRepoJobs(c sideRepoMaintenanceRenderContext) []workflowyaml.CompanionJo
 		if c.workloadFederation {
 			j.permissions = append([]jobEntry{{"id-token", "write"}}, permissions...)
 		}
-		for _, step := range c.mintSteps {
-			j.add(step)
-		}
 		return j
+	}
+	// Keep the last mint step adjacent to the first checkout or setup step.
+	withMint := func(j maintenanceJob) workflowyaml.CompanionJob {
+		job := j.companion()
+		if n := len(c.mintSteps); n > 0 {
+			var groups [][]actions.Step
+			for _, step := range c.mintSteps[:n-1] {
+				groups = append(groups, []actions.Step{step})
+			}
+			first := append([]actions.Step{c.mintSteps[n-1]}, job.Groups[0]...)
+			job.Groups = append(append(groups, first), job.Groups[1:]...)
+		}
+		return job
 	}
 	var jobs []workflowyaml.CompanionJob
 	if c.hasExpires {
@@ -463,7 +465,7 @@ func sideRepoJobs(c sideRepoMaintenanceRenderContext) []workflowyaml.CompanionJo
 			step.SetEnv("GH_AW_TARGET_REPO_SLUG", actions.Literal(c.repoSlug))
 			j.add(step)
 		}
-		job := j.companion()
+		job := withMint(j)
 		job.Schedule = c.cronSchedule + " (" + c.scheduleDesc + ")"
 		jobs = append(jobs, job)
 	}
@@ -496,7 +498,7 @@ func sideRepoJobs(c sideRepoMaintenanceRenderContext) []workflowyaml.CompanionJo
 	check := s.script("Validate workflows and file issue on findings", "run_validate_workflows", maintenanceToken)
 	check.SetEnv("GH_AW_CMD_PREFIX", actions.Literal(getCLICmdPrefix(s.mode)))
 	validate.add(check)
-	return append(jobs, apply.companion(), labels.companion(), report.companion(), validate.companion())
+	return append(jobs, withMint(apply), withMint(labels), withMint(report), validate.companion())
 }
 
 func (s maintenanceSteps) sideReport(j *maintenanceJob, repo, token string) {

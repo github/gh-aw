@@ -248,7 +248,8 @@ The weekly schedule is deterministically scattered based on the repository slug.
 	j.Add(workflowyaml.SetupScriptsStep(setupActionRef))
 	j.Add(notify)
 	var b strings.Builder
-	b.WriteString(header + `name: Agentic Auto-Upgrade
+	b.WriteString(header)
+	b.WriteString(`name: Agentic Auto-Upgrade
 
 on:
   schedule:
