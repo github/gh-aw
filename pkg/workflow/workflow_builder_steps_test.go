@@ -220,8 +220,9 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 				IsCopilotSetupSteps: true,
 				SetupSteps: []any{
 					map[string]any{
-						"run":     "echo setup",
-						"network": map[string]any{"allowed": []any{}},
+						"run":        "echo setup",
+						"background": false,
+						"network":    map[string]any{"allowed": []any{}},
 					},
 				},
 			},
@@ -241,6 +242,7 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 	bound, err := bindSandboxedSteps(data.Steps, workflowEngineSettings(data), nil)
 	require.NoError(t, err)
 	assert.Equal(t, sandboxedRunStepShell(), bound[0]["shell"])
+	assert.Equal(t, false, bound[0]["background"])
 	assert.NotContains(t, data.Steps[0], "shell")
 	assert.NotContains(t, data.Steps[0], "network")
 	assert.Equal(t, "steps", data.SandboxedInstallSection)

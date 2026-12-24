@@ -50,7 +50,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		if err != nil {
 			return nil, fmt.Errorf("resolving detection engine %q: %w", detectionEngineID, err)
 		}
-		detector = engines.prepareDetector(data, engine, c.pinServicesFor(engines))
+		detector = engines.newDetectionEngineRun(data, engine, c.pinServicesFor(engines))
 	}
 	needs := []string{string(constants.AgentJobName)}
 	if prompt.hasActivation {

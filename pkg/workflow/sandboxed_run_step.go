@@ -145,14 +145,13 @@ func isSandboxedRunStep(step map[string]any) bool {
 // expandSandboxedRunSteps rewrites sandboxed run steps in a raw step list into
 // plain run steps with an AWF custom shell. Other steps are returned unchanged.
 func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, error) {
-	result, err := s.prepareSandboxedSteps(steps, sectionName, workflowData, actionCache)
+	result, pending, err := s.prepareSandboxedSteps(steps, sectionName, workflowData, actionCache)
 	if err != nil {
 		return nil, err
 	}
 	for i, raw := range result {
-		step, _ := raw.(map[string]any)
-		if pending, ok := step["sandbox"].(pendingSandbox); ok {
-			result[i], err = pending.lower(step, engineSettings(workflowData), actionCache)
+		if sandbox, ok := pending[i]; ok {
+			result[i], err = sandbox.lower(raw.(map[string]any), engineSettings(workflowData), actionCache)
 			if err != nil {
 				return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 			}
@@ -161,35 +160,41 @@ func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionNam
 	return result, nil
 }
 
-func (s *sandboxedStepExpansion) prepareSandboxedSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, error) {
-	result := make([]any, 0, len(steps))
+func (s *sandboxedStepExpansion) prepareSandboxedSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, map[int]pendingSandbox, error) {
+	var pending map[int]pendingSandbox
+	result := slices.Clone(steps)
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
 		if ok && containsSandboxedRunStep(step["parallel"]) {
-			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, NewValidationError("parallel", "", "sandboxed run steps cannot run inside a 'parallel' group",
+			return nil, nil, fmt.Errorf("%s[%d]: %w", sectionName, i, NewValidationError("parallel", "", "sandboxed run steps cannot run inside a 'parallel' group",
 				"AWF runs one sandbox at a time, so sandboxed run steps must run sequentially. Move the step with 'network'/'sandbox' out of the 'parallel' group."))
 		}
 		if !ok || !isSandboxedRunStep(step) {
-			result = append(result, raw)
 			continue
 		}
 		s.count++
-		cfg, err := checkSandboxedRunStep(step, workflowData)
+		cfg, err := expandSandboxedRunStep(step, workflowData)
 		if err != nil {
-			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
+			return nil, nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
+		}
+		// Even explicit background: false triggers raw Actions field validation.
+		// Keep compiler-only fields separate until the Actions step is pinned.
+		if pending == nil {
+			pending = make(map[int]pendingSandbox)
 		}
 		sidecar := hasAWFRouterSidecarWithCache(workflowData, actionCache)
 		expanded := maps.Clone(step)
 		delete(expanded, "network")
-		expanded["sandbox"] = pendingSandbox{config: cfg, index: s.count, sidecar: sidecar}
+		delete(expanded, "sandbox")
+		pending[i] = pendingSandbox{config: cfg, index: s.count, sidecar: sidecar}
 		if s.sections == nil {
 			s.sections = make(map[string]bool)
 		}
 		s.sections[sectionName] = true
-		sandboxedRunStepLog.Printf("Expanded sandboxed run step %d in %s", i, sectionName)
-		result = append(result, expanded)
+		sandboxedRunStepLog.Printf("Prepared sandboxed run step %d in %s", i, sectionName)
+		result[i] = expanded
 	}
-	return result, nil
+	return result, pending, nil
 }
 
 // containsSandboxedRunStep reports whether a raw `parallel:` group contains a
@@ -208,7 +213,7 @@ func containsSandboxedRunStep(group any) bool {
 	return false
 }
 
-func checkSandboxedRunStep(step map[string]any, workflowData engineInput) (*sandboxedRunStepConfig, error) {
+func expandSandboxedRunStep(step map[string]any, workflowData engineInput) (*sandboxedRunStepConfig, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")

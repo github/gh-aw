@@ -54,11 +54,11 @@ func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, s
 
 func TestSandboxedRunStepBuildSettings(t *testing.T) {
 	source := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
-	steps, err := new(sandboxedStepExpansion).prepareSandboxedSteps([]any{
+	c := NewCompiler()
+	section, err := c.prepareAgentSteps(stepBuildContext(nil, source, nil), "steps", []any{
 		map[string]any{"run": "echo hi", "network": map[string]any{}},
-	}, "steps", source, nil)
+	})
 	require.NoError(t, err)
-	section := stepList{steps[0].(map[string]any)}
 	source.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 	source.Network.Firewall = &FirewallConfig{Enabled: true, Version: "v0.29.25"}
 	settings := actionPinServices{validateAWF: true}.settings(source)

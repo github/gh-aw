@@ -149,7 +149,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		steps = nil
 		engine, err := engines.getAgenticEngine(id)
 		require.NoError(t, err)
-		run := engines.newDetectionEngineRun(data, engine, c.pinServicesFor(engines))
+		run := engines.newDetectionEngineRun(data, engine, c.pinServicesFor(engines)).execution
 		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(detectionTestSteps(c.executeDetectorEngine(engines, data, id, run)...), "")), &steps))
 		found = false
 		for _, step := range steps {

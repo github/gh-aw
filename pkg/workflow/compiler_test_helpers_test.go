@@ -680,10 +680,6 @@ func (c engineBinding) externalDetectorSetupData(data *WorkflowData, engineID st
 	return agentrun.NewDetection(data, opts)
 }
 
-func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) *EngineRun {
-	return c.prepareDetector(data, engine, pins).execution
-}
-
 func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || data.SafeOutputs.ThreatDetection.EngineDisabled {
 		return preparedDetector{}
@@ -692,5 +688,5 @@ func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
 	if err != nil {
 		panic(err)
 	}
-	return c.engines.prepareDetector(data, engine, c.pinServicesFor(c.engines))
+	return c.engines.newDetectionEngineRun(data, engine, c.pinServicesFor(c.engines))
 }

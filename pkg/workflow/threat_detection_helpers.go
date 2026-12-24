@@ -189,7 +189,7 @@ func bundledDetectorConfig(data *WorkflowData, id, installedVersion string) *Eng
 	return config
 }
 
-func (c *compilation) detectorAuthSettings(data *WorkflowData, id string) *EngineRun {
+func (c *compilation) detectorAuthRun(data *WorkflowData, id string) *EngineRun {
 	opts := bundledDetectorOptions(data, id, c.detectorSetupPins())
 	if data.SafeOutputs.ThreatDetection.Model == "" {
 		opts.Model = inheritedDetectionModel(data, id)

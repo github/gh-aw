@@ -114,7 +114,7 @@ type preparedDetector struct {
 	setup, execution *EngineRun
 }
 
-func (c engineBinding) prepareDetector(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) preparedDetector {
+func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) preparedDetector {
 	id := engine.GetID()
 	opts := newDetectorSetup(data, id, pins)
 	hasDetectorEnv := opts.EngineConfig.Env != nil

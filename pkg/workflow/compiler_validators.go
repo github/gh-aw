@@ -794,7 +794,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	if workflowData != nil && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil &&
 		!workflowData.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := engines.getThreatDetectionEngineID(workflowData)
-		detectionData = c.detectorAuthSettings(workflowData, engineID)
+		detectionData = c.detectorAuthRun(workflowData, engineID)
 		if err := validateDatabricksOIDC(detectionData); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}

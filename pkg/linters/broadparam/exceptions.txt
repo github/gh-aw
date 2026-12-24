@@ -670,7 +670,7 @@ engine_resolution.go resolver.resolveWorkflowEngine
 engine_run.go NewMainEngineRun
 engine_run.go actionPinServices.mainOptions
 engine_run.go detectionBaseOptions
-engine_run.go engineBinding.prepareDetector
+engine_run.go engineBinding.newDetectionEngineRun
 engine_run.go newDetectorSetup
 engine_run.go newMainEngineRun
 engine_run.go workflowEngineSettings
@@ -1126,7 +1126,7 @@ threat_detection_helpers.go buildDetectionBudgets
 threat_detection_helpers.go bundledDetectorConfig
 threat_detection_helpers.go bundledDetectorOptions
 threat_detection_helpers.go cloneThreatDetectionEngineConfig
-threat_detection_helpers.go compilation.detectorAuthSettings
+threat_detection_helpers.go compilation.detectorAuthRun
 threat_detection_helpers.go compilation.detectorSetupPins
 threat_detection_helpers.go configureBundledDetector
 threat_detection_helpers.go inheritedDetectionModel
