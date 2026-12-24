@@ -26,8 +26,9 @@ func executionHeader(data *EngineRun, name, toolComment string) actions.StepOpti
 		header.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
 	}
 	timeout := resolveExecutionStepTimeoutValue(data)
-	if minutes, err := strconv.Atoi(timeout); err == nil && minutes > 0 {
+	if minutes, err := strconv.Atoi(timeout); err == nil {
 		header.TimeoutMinutes = minutes
+		header.TimeoutMinutesSet = true
 	} else {
 		header.TimeoutMinutesExpression = actions.Literal(timeout)
 	}
