@@ -586,7 +586,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	})
 	t.Run("default gateway reviewed digest", func(t *testing.T) {
 		image := string(constants.DefaultMCPGatewayContainer) + ":" + string(constants.DefaultMCPGatewayVersion)
-		assert.Equal(t, image+"@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630",
+		assert.Equal(t, image+"@sha256:148086295489201e68acc86fcf79a0fa5d4f8eb67a5c6c5115878bb8fe70ca40",
 			resolveContainerImageWithPins(image, nil, actionPinServices{}))
 	})
 	t.Run("mapped digest", func(t *testing.T) {
