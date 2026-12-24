@@ -4,9 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestRewriteTmpGhAwPathsForArcDind(t *testing.T) {

@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
-	"github.com/goccy/go-yaml"
 )
 
 func TestCollectSecretReferences(t *testing.T) {
@@ -87,13 +88,6 @@ func TestCollectSecretReferences(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestEscapeSingleQuoteBackslash(t *testing.T) {
-	got := escapeSingleQuoteBackslash(`owner's\workflow`)
-	if got != `owner\'s\\workflow` {
-		t.Fatalf("escapeSingleQuoteBackslash() = %q", got)
 	}
 }
 

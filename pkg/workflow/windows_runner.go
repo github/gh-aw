@@ -5,8 +5,6 @@ import (
 	"compress/flate"
 	"encoding/base64"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"io"
 	"path"
 	"slices"
@@ -14,8 +12,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var windowsRunnerLog = logger.New("workflow:windows_runner")

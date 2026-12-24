@@ -3,9 +3,10 @@ package jobsteps
 
 import (
 	"fmt"
-	"go.yaml.in/yaml/v3"
 	"io"
 	"slices"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )

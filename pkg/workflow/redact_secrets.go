@@ -2,32 +2,24 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var secretMaskingLog = logger.New("workflow:secret_masking")
 
 // actionReferencePattern is replaced by a fast string scan in CollectActionReferences.
 // Pattern (informational): `(?m)^\s+(?:-\s+)?uses:\s+(\S+)(?:\s+#\s*(.+?))?$`
-
-// escapeSingleQuoteBackslash escapes single quotes and backslashes in a string to prevent
-// injection when embedding data in single-quoted YAML strings using backslash escaping.
-func escapeSingleQuoteBackslash(s string) string {
-	// First escape backslashes, then escape single quotes
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `'`, `\'`)
-	return s
-}
 
 // CollectSecretReferences extracts all secret references from the workflow YAML
 // This scans for patterns like ${{ secrets.SECRET_NAME }} or secrets.SECRET_NAME
@@ -278,5 +270,16 @@ func (c *compilation) generateCustomSecretMaskingStep(order *StepOrderTracker, s
 	}
 	order.RecordSecretRedaction(stepName)
 
-	return jobsteps.Authored(c.sanitizeStep(step))
+	// Before rendering, extract any ${{ ... }} expressions from the run: field into
+	// env: variables to prevent shell injection attacks.  A compiler warning is emitted
+	// for every expression that is moved so that authors know their script was changed.
+	if sanitized, warnings, changed := sanitizeRunStepExpressions(step); changed {
+		stepConversionLog.Printf("Sanitized run-step expressions: %d warning(s) emitted", len(warnings))
+		for _, w := range warnings {
+			c.settings.report.Warning(console.FormatWarningMessageStderr(w))
+		}
+		step = sanitized
+	}
+
+	return jobsteps.Authored(step)
 }

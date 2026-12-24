@@ -4,10 +4,12 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
@@ -17,8 +19,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func testFallback(t *testing.T, steps []string, fragment int, value string) jobsteps.TokenField {
@@ -55,7 +55,7 @@ func TestCreateTokenLateHook(t *testing.T) {
 	const authored = "      - id: start-mcp-gateway\n        run: echo authored\n        env:\n          GH_TOKEN: " + fallback + "\n"
 	jobs := NewJobManager()
 	steps := []string{consumer, authored, consumer}
-	fields := tokenFields{testFallback(t, steps, 0, fallback), testFallback(t, steps, 2, fallback)}
+	fields := []jobsteps.TokenField{testFallback(t, steps, 0, fallback), testFallback(t, steps, 2, fallback)}
 	job := &Job{Name: "agent", steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}}})}
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText([]string{hook}, nil)))
@@ -94,7 +94,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						"      - run: echo authored\n        env:\n          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n",
 						"      - run: |\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
 					}
-					var bindings tokenFields
+					var bindings []jobsteps.TokenField
 					for _, i := range []int{4, 5, 6, 7, 10} {
 						_, value, found := strings.Cut(steps[i], ": ${{")
 						require.True(t, found)
@@ -386,7 +386,7 @@ func TestAppendedTokenBindingCannotRetargetEarlierStep(t *testing.T) {
 	job := &Job{Name: "custom", steps: jobsteps.LegacyText(steps, nil)}
 	appended := []string{consumer}
 	field := testFallback(t, appended, 0, fallback)
-	job.steps.Append(jobsteps.LegacyText(appended, &jobsteps.Legacy{Tokens: tokenFields{field}}))
+	job.steps.Append(jobsteps.LegacyText(appended, &jobsteps.Legacy{Tokens: []jobsteps.TokenField{field}}))
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, jobs.wireCreateTokenJobs(nil))

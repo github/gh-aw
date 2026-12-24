@@ -6,13 +6,14 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
-	"go.yaml.in/yaml/v3"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"

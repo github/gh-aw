@@ -3,17 +3,14 @@ package workflow
 import (
 	"fmt"
 	"maps"
-	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/goccy/go-yaml"
 
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 var stepConversionLog = logger.New("workflow:compiler_yaml_step_conversion")
@@ -223,100 +220,4 @@ func unquoteUsesWithComments(yamlStr string) string {
 		lines[i] = prefix + "uses: " + quotedContent + suffix
 	}
 	return strings.Join(lines, "\n")
-}
-
-// renderStepFromMap renders a GitHub Actions step from a map to YAML
-func (c *compilation) sanitizeStep(step map[string]any) map[string]any {
-	// Before rendering, extract any ${{ ... }} expressions from the run: field into
-	// env: variables to prevent shell injection attacks.  A compiler warning is emitted
-	// for every expression that is moved so that authors know their script was changed.
-	if sanitized, warnings, changed := sanitizeRunStepExpressions(step); changed {
-		stepConversionLog.Printf("Sanitized run-step expressions: %d warning(s) emitted", len(warnings))
-		for _, w := range warnings {
-			c.settings.report.Warning(console.FormatWarningMessageStderr(w))
-		}
-		step = sanitized
-	}
-
-	return step
-}
-
-func (c *compilation) renderStepFromMap(out *strings.Builder, step map[string]any, data *WorkflowData, indent string) {
-	step = c.sanitizeStep(step)
-	stepName, _ := step["name"].(string)
-	stepConversionLog.Printf("Rendering step from map: name=%q, fields=%d", stepName, len(step))
-	// Start the step with a dash
-	out.WriteString(indent + "- ")
-
-	// Track if we've written the first line
-	firstField := true
-
-	// Order of fields to write (matches GitHub Actions convention)
-	fieldOrder := []string{"name", "id", "if", "uses", "with", "run", "env", "working-directory", "continue-on-error", "timeout-minutes", "shell"}
-
-	for _, field := range fieldOrder {
-		if value, exists := step[field]; exists {
-			// Add proper indentation for non-first fields
-			if !firstField {
-				out.WriteString(indent + "  ")
-			}
-			firstField = false
-
-			// Only the 'run' field is rendered as a block scalar for known fields.
-			writeStepFieldYAML(out, indent, field, value, field == "run")
-		}
-	}
-
-	// Add any remaining fields not in the predefined order
-	for field, value := range step {
-		// Skip fields we've already processed
-		skip := slices.Contains(fieldOrder, field)
-		if skip {
-			continue
-		}
-
-		if !firstField {
-			out.WriteString(indent + "  ")
-		}
-		firstField = false
-
-		// Unknown fields render any multi-line string as a block scalar.
-		writeStepFieldYAML(out, indent, field, value, true)
-	}
-}
-
-// writeStepFieldYAML renders a single step field as "field: value" YAML.
-// Strings containing newlines are rendered as block scalars when multilineBlock is true.
-// Map values are rendered with sorted keys for stable output; "env" values are YAML-quoted as needed.
-func writeStepFieldYAML(out *strings.Builder, indent, field string, value any, multilineBlock bool) {
-	switch v := value.(type) {
-	case string:
-		if multilineBlock && strings.Contains(v, "\n") {
-			fmt.Fprintf(out, "%s: |\n", field)
-			for line := range strings.SplitSeq(v, "\n") {
-				fmt.Fprintf(out, "%s    %s\n", indent, line)
-			}
-		} else {
-			fmt.Fprintf(out, "%s: %s\n", field, v)
-		}
-	case map[string]any:
-		fmt.Fprintf(out, "%s:\n", field)
-		for _, key := range sliceutil.SortedKeys(v) {
-			if field == "env" {
-				fmt.Fprintf(out, "%s    %s: %s\n", indent, key, formatStepEnvValueForYAML(v[key]))
-			} else {
-				fmt.Fprintf(out, "%s    %s: %v\n", indent, key, v[key])
-			}
-		}
-	default:
-		fmt.Fprintf(out, "%s: %v\n", field, v)
-	}
-}
-
-func formatStepEnvValueForYAML(value any) string {
-	strValue, ok := value.(string)
-	if !ok {
-		return fmt.Sprint(value)
-	}
-	return yamlStringValue(strValue)
 }
