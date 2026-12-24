@@ -20,7 +20,8 @@ func actionModeOverride(features map[string]any) ActionMode {
 	return ActionMode(value)
 }
 
-// Keep repository-bound queue and dispatch settings off the caller's workflow.
+// Bind into the supplied workflow. Compilation passes a private copy; init
+// keeps the prepared workflow for maintenance generation.
 func bindWorkflow(data *WorkflowData, queue workqueueslice.Resolved) {
 	tools := *data.EffectiveTools()
 	tools.WorkQueue = queue
