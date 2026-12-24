@@ -89,6 +89,9 @@ func PRTriggerExposesPullRequestRead(data *WorkflowData) bool {
 }
 
 func dynamicEnclaveGitHubGuardRepos(workflowData *WorkflowData) []string {
+	if workflowData == nil {
+		return nil
+	}
 	enclave := workflowData.Enclaves.DynamicPolicyEntry()
 	if enclave == nil || enclave.Dynamic == nil {
 		return nil
@@ -134,10 +137,14 @@ func dynamicEnclaveGitHubGuardPolicies(workflowData *WorkflowData) map[string]an
 // policy exactly, so the server-level guard never broadens access beyond the identity policy
 // already enforced by the gateway.
 func staticEnclaveGitHubGuardPolicies(workflowData *WorkflowData) map[string]any {
-	if workflowData.Enclaves.StaticGitHubAgent() == nil {
+	if workflowData == nil {
 		return nil
 	}
-	allowOnly := enclaveGitHubMCPAgentPolicy(workflowData.Enclaves.StaticGitHubAgent()).AllowOnly
+	enclave := workflowData.Enclaves.StaticGitHubAgent()
+	if enclave == nil {
+		return nil
+	}
+	allowOnly := enclaveGitHubMCPAgentPolicy(enclave).AllowOnly
 	repos, _ := allowOnly["repos"].([]string) //nolint:typeassertionokdiscarded // A missing repos list is handled below.
 	if len(repos) == 0 {
 		return nil
@@ -150,7 +157,7 @@ func staticEnclaveGitHubGuardPolicies(workflowData *WorkflowData) map[string]any
 // githubBackendIsStaticEnclaveDelegationOnly reports whether the GitHub MCP server is rendered
 // solely to serve a static enclave agent identity (primary-agent GitHub access disabled).
 func githubBackendIsStaticEnclaveDelegationOnly(workflowData *WorkflowData) bool {
-	return workflowData.Enclaves.GitHubIssuesEnabled() && !primaryGitHubMCPEnabled(workflowData)
+	return workflowData != nil && workflowData.Enclaves.GitHubIssuesEnabled() && !primaryGitHubMCPEnabled(workflowData)
 }
 
 // githubBackendIsEnclaveOnly reports whether the GitHub MCP server is rendered solely to
@@ -202,6 +209,9 @@ func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolici
 // by a dynamic enclave. The destination visibility is resolved at runtime from the
 // workflow repository; the dynamic sensitivity limits the accepted source secrecy labels.
 func dynamicEnclaveWriteSinkGuardPolicy(workflowData *WorkflowData) map[string]any {
+	if workflowData == nil {
+		return nil
+	}
 	enclave := workflowData.Enclaves.DynamicPolicyEntry()
 	if enclave == nil || enclave.Dynamic == nil {
 		return nil

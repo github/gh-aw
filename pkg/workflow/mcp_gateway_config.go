@@ -86,7 +86,7 @@ func primaryGitHubMCPEnabled(workflowData *WorkflowData) bool {
 }
 
 func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
-	return workflowData.Enclaves.DynamicPolicyEnabled() && !primaryGitHubMCPEnabled(workflowData)
+	return workflowData != nil && workflowData.Enclaves.DynamicPolicyEnabled() && !primaryGitHubMCPEnabled(workflowData)
 }
 
 // resolvedMCPGatewaySandbox returns workflowData's sandbox configuration with
