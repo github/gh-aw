@@ -451,3 +451,15 @@ func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) [
 	}
 	return []string{renderedSharedStep(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))}
 }
+
+func (c *compilation) testMCPSetup(t *testing.T, in jobInputs, out *strings.Builder, engine CodingAgentEngine, data *WorkflowData, needs []string) (map[string]string, error) {
+	t.Helper()
+	result := &agentResult{}
+	inputs, err := c.generateMCPSetup(result, in, out, engine, data, needs)
+	if err == nil && len(result.insertions) != 0 {
+		text := assembledAgentSteps(t, out.String(), result)
+		out.Reset()
+		out.WriteString(text)
+	}
+	return inputs, err
+}

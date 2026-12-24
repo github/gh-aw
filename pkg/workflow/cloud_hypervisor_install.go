@@ -4,9 +4,9 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var cloudHypervisorInstallLog = logger.New("workflow:cloud_hypervisor_install")

@@ -67,7 +67,7 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 
 	for i := 0; i < iterations; i++ {
 		var yaml strings.Builder
-		_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+		_, setupErr := compiler.testMCPSetup(t, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 		require.NoError(t, setupErr)
 		outputs[i] = yaml.String()
 	}
@@ -247,7 +247,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 			var yaml strings.Builder
 			mockEngine := NewClaudeEngine()
 
-			_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+			_, setupErr := compiler.testMCPSetup(t, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 			require.NoError(t, setupErr)
 			setupOutput := yaml.String()
 

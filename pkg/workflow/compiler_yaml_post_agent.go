@@ -42,7 +42,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
 		constants.TmpGhAwDirSlash+"aw-prompts/user.txt", constants.TmpGhAwDirSlash+"aw-prompts/system.txt")
-	if (data != nil && data.SandboxedAgentStepCount > 0) {
+	if data != nil && data.SandboxedAgentStepCount > 0 {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
 	if data.Plugins.Enabled() {
@@ -406,7 +406,7 @@ func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowD
 }
 
 func (c *compilation) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
-	if !(data != nil && data.SandboxedAgentStepCount > 0) {
+	if data == nil || data.SandboxedAgentStepCount == 0 {
 		return
 	}
 	yaml.WriteString("      - name: Collect sandboxed run-step activity\n")

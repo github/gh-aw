@@ -2,8 +2,8 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"maps"
 	"slices"
 	"strconv"

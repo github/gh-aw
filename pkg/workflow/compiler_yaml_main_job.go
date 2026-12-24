@@ -14,7 +14,7 @@ type agentStepSlots struct {
 	afterEngineInstall agentSteps
 	afterPlugins       agentSteps
 	beforeMCPSetup     actions.RunStep
-	afterAgent []actions.RunStep
+	afterAgent         []actions.RunStep
 	afterGatewayStop   agentSteps
 }
 
@@ -43,7 +43,7 @@ type preparedAgent struct {
 	durablePlan      *DurableExecutionPlan
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
-	afterAgent []actions.RunStep
+	afterAgent       []actions.RunStep
 	afterGatewayStop agentSteps
 }
 

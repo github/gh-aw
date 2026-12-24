@@ -75,8 +75,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
 	c.generateRepoMemoryStepsForAgent(appTokens, yaml, data)
 
-	layout.result = result
-	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
+	if err := c.emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
 		return nil, false, driveAccess, err
 	}
 
@@ -211,7 +210,7 @@ func (c *compilation) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupS
 	}
 }
 
-func (c *compilation) emitCustomSteps(yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
+func (c *compilation) emitCustomSteps(result *agentResult, yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
 	if len(customSteps) == 0 {
 		return nil
 	}
@@ -234,7 +233,7 @@ func (c *compilation) emitCustomSteps(yaml *strings.Builder, customSteps stepLis
 			return errors.New("step env must be a mapping to receive integrity proxy routing variables")
 		}
 	}
-	return c.writeCustomSteps(yaml, customSteps, layout)
+	return c.writeCustomSteps(result, yaml, customSteps, layout)
 }
 
 // generateActivationArtifactAndCommentMemorySteps emits the activation artifact download and,
@@ -383,7 +382,6 @@ func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
 }
 
 type customStepLayout struct {
-	result *agentResult
 	data            *WorkflowData
 	runtimeSteps    installation
 	postLast        []GitHubActionStep
@@ -393,14 +391,14 @@ type customStepLayout struct {
 
 // Split at checkout boundaries before encoding, so a multiline script cannot
 // be mistaken for a step. Only the final chunk carries the trailing blank line.
-func (c *compilation) writeCustomSteps(out *strings.Builder, steps stepList, layout customStepLayout) error {
+func (c *compilation) writeCustomSteps(result *agentResult, out *strings.Builder, steps stepList, layout customStepLayout) error {
 	steps, warnings := sanitizeCustomSteps(steps)
 	for _, warning := range warnings {
 		c.settings.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	if layout.data != nil {
 		rewritten := layout.filteredRuntime || layout.proxy || len(warnings) > 0
-		steps = layout.result.withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
+		steps = result.withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
 	}
 	if layout.proxy {
 		steps = injectProxyEnvIntoCustomSteps(steps)

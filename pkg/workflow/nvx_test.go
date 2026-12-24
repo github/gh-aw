@@ -136,7 +136,7 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 
 	slots := buildNVXAgentSteps(nil, getAWFVersionForSetup(data), false)
 	steps := slots.beforeMCPSetup
-	
+
 	step := renderedSharedStep(steps)
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/guest-layer`)
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json`)
@@ -230,7 +230,6 @@ func TestNVXAWFConfigAndCommand(t *testing.T) {
 func TestNVXSetupStepUsesConfiguredExpressionPaths(t *testing.T) {
 	data := validNVXWorkflowData()
 	steps := buildNVXAgentSteps(data.Sandbox.Agent.NVX, getAWFVersionForSetup(data), false).beforeMCPSetup
-	
 
 	step := renderedSharedStep(steps)
 	assert.Contains(t, step, "Verify and stage trusted NVX artifacts")

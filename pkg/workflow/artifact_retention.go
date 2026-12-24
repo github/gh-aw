@@ -1,8 +1,8 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"maps"
 	"strings"
 

@@ -1,8 +1,8 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"path"
 	"strconv"
 	"strings"
@@ -261,15 +261,15 @@ func generateNVXSetupStep(nvx *AgentNVXConfig, awfVersion string) actions.RunSte
 	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/nvx_host_preflight.sh"`}
 	step.Name = "Verify and stage trusted NVX artifacts"
 	step.Env = map[string]actions.Expression{
-		"GH_AW_AWF_VERSION": actions.Literal(awfVersion),
-		"GH_AW_NVX_LAYER_SOURCE": actions.Literal(effective.LayerPath),
-		"GH_AW_NVX_OPENVMM_SOURCE": actions.Literal(effective.OpenVMMPath),
-		"GH_AW_NVX_KERNEL_SOURCE": actions.Literal(effective.KernelPath),
-		"GH_AW_NVX_INITRAMFS_SOURCE": actions.Literal(effective.InitramfsPath),
-		"GH_AW_NVX_ARTIFACT_MANIFEST_SOURCE": actions.Literal(effective.ArtifactManifestPath),
+		"GH_AW_AWF_VERSION":                         actions.Literal(awfVersion),
+		"GH_AW_NVX_LAYER_SOURCE":                    actions.Literal(effective.LayerPath),
+		"GH_AW_NVX_OPENVMM_SOURCE":                  actions.Literal(effective.OpenVMMPath),
+		"GH_AW_NVX_KERNEL_SOURCE":                   actions.Literal(effective.KernelPath),
+		"GH_AW_NVX_INITRAMFS_SOURCE":                actions.Literal(effective.InitramfsPath),
+		"GH_AW_NVX_ARTIFACT_MANIFEST_SOURCE":        actions.Literal(effective.ArtifactManifestPath),
 		"GH_AW_NVX_ARTIFACT_MANIFEST_BUNDLE_SOURCE": actions.Literal(effective.ArtifactManifestBundlePath),
-		"GH_AW_NVX_SIGNER_WORKFLOW": actions.Literal(effective.SignerWorkflow),
-		"GH_AW_NVX_MOUNT_POLICY": actions.Literal(effective.MountPolicy),
+		"GH_AW_NVX_SIGNER_WORKFLOW":                 actions.Literal(effective.SignerWorkflow),
+		"GH_AW_NVX_MOUNT_POLICY":                    actions.Literal(effective.MountPolicy),
 	}
 	return step
 }

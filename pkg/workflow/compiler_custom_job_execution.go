@@ -179,13 +179,19 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 			if !hasSetupAction {
 				addScaffold(c.workflowSetup(c.engines, data, jobSetup{jobName: jobName}), nil)
 			}
-			result.stepSlots = append(result.stepSlots, generatedAt(len(result.steps)+len(scaffold), sandboxedRunAWFInstallStep(data)))
 		}
 
 		if defaults {
 			scaffold = isolateCustomJobRunSteps(scaffold, result.stepSlots, container)
 		}
 		result.steps = append(result.steps, scaffold...)
+		if hasSandboxedRunSteps {
+			install := sandboxedRunAWFInstallStep(data)
+			if defaults {
+				install.WorkingDirectory = "${{ github.workspace }}"
+			}
+			result.stepSlots = append(result.stepSlots, generatedAt(len(result.steps), install))
+		}
 		result.steps = append(result.steps, preSteps...)
 		result.steps = append(result.steps, regularSteps...)
 	}

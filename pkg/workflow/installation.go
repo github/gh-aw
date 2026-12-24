@@ -19,7 +19,7 @@ const (
 // Engine contributors should tag Node and AWF where they are added, not by
 // their display names. Keep the effective Node condition for ARC's path step.
 type installStep struct {
-	typed actions.Step
+	typed     actions.Step
 	lines     GitHubActionStep
 	kind      installKind
 	condition string

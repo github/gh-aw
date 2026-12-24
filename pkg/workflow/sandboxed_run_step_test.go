@@ -266,7 +266,7 @@ func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, data.Steps, steps)
 	var out, expected strings.Builder
-	require.NoError(t, c.standaloneSteps().emitCustomSteps(&out, steps, checkout, layout))
+	require.NoError(t, c.standaloneSteps().emitCustomSteps(new(agentResult), &out, steps, checkout, layout))
 	installed := append(stepList{agentStepFields(sandboxedRunInstaller(data))}, data.Steps...)
 	writeStepsSection(&expected, testSection(t, "steps", installed))
 	require.Equal(t, expected.String(), out.String())
@@ -275,7 +275,7 @@ func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
 func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
 	data := &WorkflowData{Steps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "steps"}
 	var out strings.Builder
-	require.NoError(t, NewCompiler().standaloneSteps().writeCustomSteps(&out, data.Steps, customStepLayout{data: data, proxy: true}))
+	require.NoError(t, NewCompiler().standaloneSteps().writeCustomSteps(new(agentResult), &out, data.Steps, customStepLayout{data: data, proxy: true}))
 	var written stepList
 	require.NoError(t, yaml.Unmarshal([]byte(out.String()), &written))
 	require.Len(t, written, 2)
