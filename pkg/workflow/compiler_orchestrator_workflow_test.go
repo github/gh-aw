@@ -295,21 +295,31 @@ func TestResolveJobSettingsPreservesRunnerForms(t *testing.T) {
 	}
 }
 
-func TestValidateWorkflowEngineSettings_PreservesLegacyErrorOrder(t *testing.T) {
+func TestAuthoredWarningsSurviveLaterValidationError(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.strictMode = true
-
-	workflowData := &WorkflowData{
-		Runtimes: runtimes.Resolved{RunInstallScripts: true},
-		Engine: &EngineConfig{
-			HarnessScript: "invalid/path.js",
-		},
+	compiler.configuredModelValidator = func(data *WorkflowData) []string {
+		assert.Equal(t, "${{ experiments.model }}", data.Model)
+		assert.Nil(t, data.EffectiveTools().GitHub)
+		return []string{"authored model warning"}
 	}
-
-	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData, compiler.newEngineResolution().engines)
-	require.Error(t, err)
-	require.ErrorContains(t, err, "workflow.md: strict mode: run-install-scripts: true is set")
-	assert.NotContains(t, err.Error(), "engine.harness")
+	output := testutil.CaptureStderr(t, func() {
+		_, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+engine:
+  id: copilot
+  model: ${{ experiments.model }}
+  version: latest
+observability:
+  otlp:
+    endpoint: https://collector.example.com
+    metrics-endpoint: http://collector.example.com/v1/metrics
+---
+Review this change.
+`, "workflow.md")
+		require.ErrorContains(t, err, "observability.otlp.metrics-endpoint")
+	})
+	require.Contains(t, output, "authored model warning")
+	require.Greater(t, strings.Index(output, "engine.version: latest"), strings.Index(output, "authored model warning"))
 }
 
 func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
@@ -327,7 +337,7 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 		}}},
 	}
 
-	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData, compiler.newEngineResolution().engines)
+	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData, &engineSetupResult{agenticEngine: NewCodexEngine()})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "workflow.md: lsp is currently only supported for engine: copilot")
 }

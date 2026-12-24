@@ -190,6 +190,25 @@ Say hello.
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestCompileEngineFallbackRegisteredProvider(t *testing.T) {
+	dir := t.TempDir()
+	compiler := NewCompiler()
+	engine := NewClaudeEngine()
+	engine.id = "registered-provider"
+	require.NoError(t, compiler.engineRegistry.Register(engine))
+	path := filepath.Join(dir, "fallback.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+engine:
+  id: registered-provider
+  model: anthropic/claude-sonnet-4
+  fallback-models: [anthropic/claude-haiku-4]
+---
+Say hello.
+`), 0o600))
+	require.NoError(t, compiler.CompileWorkflow(path))
+}
+
 func TestCompileEngineFallbackNative(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "codex", "gemini", "pi"} {
 		t.Run(id, func(t *testing.T) {
