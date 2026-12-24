@@ -117,7 +117,7 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	doc := yamlFinalization{
 		header:    run.headerInputs(data),
 		data:      data,
-		inventory: run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{}),
+		inventory: run.compileState.headerInventory(data.Document.UnresolvedActions, lockmanifest.MarkdownMetadata{}),
 		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",
 	}
 

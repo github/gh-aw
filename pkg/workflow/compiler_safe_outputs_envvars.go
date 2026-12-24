@@ -18,7 +18,7 @@ var consolidatedSafeOutputsEnvvarsLog = logger.New("workflow:compiler_safe_outpu
 // buildJobLevelSafeOutputEnvVars builds environment variables that should be set at the job level
 // for the consolidated safe_outputs job. These are variables that are common to all safe output steps.
 func (c *compilation) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
-	config, configErr := c.settings.loadRepoConfig()
+	config, configErr := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 	envVars := addIssueLabelEnv(make(map[string]string), config, configErr)
 	addObjectPackLimitEnv(envVars)
 	addJobLevelWorkQueueEnvVars(envVars, data)
@@ -112,7 +112,7 @@ func (c *compilation) addJobLevelWorkflowMetadata(envVars map[string]string, dat
 
 	// Bake the repository project UTC offset (from aw.json) into safe-outputs job env
 	// so runtime JavaScript helpers do not need to read aw.json on the runner.
-	if utcOffset := getCompiledProjectUTCOffset(c.settings.loadRepoConfig()); utcOffset != "" {
+	if utcOffset := getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)); utcOffset != "" {
 		envVars["GH_AW_PROJECT_UTC"] = fmt.Sprintf("%q", utcOffset)
 	}
 }

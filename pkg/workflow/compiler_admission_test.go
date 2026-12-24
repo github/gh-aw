@@ -57,7 +57,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				output, err := run.compileToYAML(data)
 				require.NoError(t, err)
 				var header strings.Builder
-				inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
+				inventory := run.compileState.headerInventory(data.Document.UnresolvedActions, lockmanifest.MarkdownMetadata{})
 				require.NoError(t, compiler.standaloneSteps().generateManifestHeader(&header, data, inventory))
 				manifest, err := lockmanifest.Extract(header.String())
 				require.NoError(t, err)

@@ -180,7 +180,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	}, data, ActionModeRelease, run.pinServices())
 	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, run.compilerGeneratedActionRefs(data, nil))
 	var header strings.Builder
-	inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
+	inventory := run.compileState.headerInventory(data.Document.UnresolvedActions, lockmanifest.MarkdownMetadata{})
 	inventory.actions = []string{cached}
 
 	require.NoError(t, c.standaloneSteps().generateManifestHeader(&header, data, inventory))

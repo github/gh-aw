@@ -53,7 +53,7 @@ func (c *operation) bindRunGating(cfg rungating.Resolved, markdownPath string) (
 		c.workflowReads.recordPath(lockFile)
 		inputs.ExistingLockStopTime = ExtractStopTimeFromLockFile(lockFile)
 	}
-	if repo, err := c.loadRepoConfig(); err == nil && repo != nil {
+	if repo, err := c.loadRepoConfig(c.gitRoot, &c.report); err == nil && repo != nil {
 		inputs.RepoAdmissionOverride = repo.Admission
 	}
 	return rungating.Bind(cfg, inputs)

@@ -110,7 +110,6 @@ compiler.go Compiler.workflowOutput
 compiler.go compilation.buildCompileResult
 compiler.go compilation.compileFile
 compiler.go compilation.generateAndValidateYAML
-compiler.go compilation.readBaseline
 compiler.go compilation.renderWorkflow
 compiler.go compilation.validateFinalYAML
 compiler.go compilation.validateWorkflowData
@@ -356,7 +355,6 @@ compiler_pre_activation_job.go compilation.applyPreActivationIfConditionGuards
 compiler_pre_activation_job.go compilation.buildPreActivationBaseIfCondition
 compiler_pre_activation_job.go compilation.buildPreActivationJob
 compiler_pre_activation_job.go compilation.buildPreActivationPermissions
-compiler_repo_config.go operation.loadRepoConfig
 compiler_safe_output_jobs.go compilation.addSafeOutputConclusionJobs
 compiler_safe_output_jobs.go compilation.addSafeOutputDetectionJob
 compiler_safe_output_jobs.go compilation.assembleOutputJobs
@@ -450,7 +448,6 @@ compiler_worker.go Compiler.PrepareWorkerBatch
 compiler_worker.go Compiler.WorkerOutcome
 compiler_worker.go Compiler.collectWorkflowReads
 compiler_worker.go deferredWorkflowOutput.emitPinWarning.func1
-compiler_worker.go deferredWorkflowOutput.enqueue.func1
 compiler_worker.go deferredWorkflowOutput.writeInvalid.func1
 compiler_workflow_call.go artifactPrefixExprForActivationJob
 compiler_workflow_call.go artifactPrefixExprForAgentDownstreamJob
@@ -460,7 +457,6 @@ compiler_yaml.go compilation.computeWorkflowHashes
 compiler_yaml.go compilation.finalPinContext
 compiler_yaml.go compilation.generateWorkflowJobsBody
 compiler_yaml.go compilation.prepareWorkflowYAML
-compiler_yaml.go compileState.headerInventory
 compiler_yaml.go generateWorkflowPreamble
 compiler_yaml.go yamlFinalization.data
 compiler_yaml_ai_execution.go compilation.generateAWFReflectSummary
@@ -616,7 +612,6 @@ engine_helpers.go BuildEngineSecretValidationStep
 engine_release_cooldown.go operation.engineReleaseMetadata
 engine_release_cooldown.go operation.validateEngineReleaseCooldowns
 engine_release_cooldown.go operation.validateReleaseCooldown
-engine_release_cooldown_testing.go SetEngineReleaseTimeLookupForTesting.engineReleaseTimeLookup.func1
 engine_resolution.go Compiler.ResolveEffectiveEngineConfig
 engine_resolution.go Compiler.ResolveEffectiveEngineID
 engine_resolution.go Compiler.resolveEffectiveEngineConfig

@@ -30,7 +30,7 @@ func actionModeOverride(features map[string]any) ActionMode {
 // Routing must be bound before computing the generation hash, not just before
 // job assembly. Explicit choices already passed declaration validation.
 func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveSetting {
-	repo, err := c.loadRepoConfig()
+	repo, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	adaptive := modelpolicy.Bind(data.ModelPolicy, err == nil && repo != nil && repo.AdaptiveRouting)
 	if adaptive.Enabled && !adaptive.Explicit {
 		if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
@@ -144,7 +144,7 @@ func (c *operation) hostStrictForced() bool {
 	if c.effectiveStrictMode() {
 		return true
 	}
-	repoConfig, err := c.loadRepoConfig()
+	repoConfig, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	return err == nil && repoConfig != nil && repoConfig.Strict
 }
 
@@ -190,7 +190,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		data = new(*authored)
 	}
 	if scope != policyBinding {
-		settings, bound, err := c.workQueueDefaults(data, scope != queueDeclaration)
+		settings, bound, err := c.settings.workQueueDefaults(data.EffectiveTools().WorkQueue, c.settings.gitRoot, &c.settings.report, scope != queueDeclaration)
 		if err != nil {
 			return nil, err
 		}
@@ -305,7 +305,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if features.queue.Issues != nil {
 			data.Tools.WorkQueue.Config.Issues = features.queue.Issues
 		}
-		repo, err := c.settings.loadRepoConfig()
+		repo, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 		if err != nil {
 			return nil, err
 		}

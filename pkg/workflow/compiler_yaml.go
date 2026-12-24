@@ -387,7 +387,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		return nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 
-	repoConfig, err := c.settings.loadRepoConfig()
+	repoConfig, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +430,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
 		checkouts:      checkouts,
 		appTokens:      jobs.appTokenOrigins(),
-		inventory:      c.compileState.headerInventory(renderData, *fullMetadata),
+		inventory:      c.compileState.headerInventory(renderData.Document.UnresolvedActions, *fullMetadata),
 		header:         c.headerInputs(renderData),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
 		stripTelemetry: effects.StripTelemetry,
@@ -440,13 +440,13 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}, nil
 }
 
-func (s *compileState) headerInventory(data *WorkflowData, markdown lockmanifest.MarkdownMetadata) headerInventory {
+func (s *compileState) headerInventory(unresolved []actionpins.ResolutionFailure, markdown lockmanifest.MarkdownMetadata) headerInventory {
 	pins := s.pinInventory()
 	return headerInventory{
 		markdown:                markdown,
 		dockerImages:            pins.dockerImages,
 		dockerImagePins:         pins.dockerImagePins,
-		resolutionFailures:      pins.allActionResolutionFailures(data.Document.UnresolvedActions),
+		resolutionFailures:      pins.allActionResolutionFailures(unresolved),
 		admission:               s.features.admission,
 		dynamicSecretReferences: s.dynamicSecretReferences,
 	}

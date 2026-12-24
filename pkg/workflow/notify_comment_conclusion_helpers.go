@@ -214,7 +214,7 @@ func (c *compilation) buildAgentFailureCoreVars(in outputJobInputs, data *Workfl
 	if !conclusionReportFailureAsIssueEnabled(data.SafeOutputs) {
 		expiresHours = 0
 	} else {
-		repoConfig, err := c.settings.loadRepoConfig()
+		repoConfig, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 		if err != nil {
 			notifyCommentLog.Printf("Warning: failed to load repo config for action failure issue expiration (using default %d hours): %v. Check that %s exists and matches schema requirements", DefaultActionFailureIssueExpiresHours, err, RepoConfigFileName)
 		} else {

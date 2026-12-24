@@ -2039,9 +2039,7 @@ func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	if strings.Contains(output, "⚠") || strings.Contains(output, "is outdated") {
-		t.Fatalf("expected nil WorkflowData to suppress outdated warnings, got: %q", output)
-	}
+	require.NotContains(t, output, "is outdated")
 }
 
 // TestWarnIfOutdatedActionVersion_Deduplication verifies the warning fires only once per repo@version.

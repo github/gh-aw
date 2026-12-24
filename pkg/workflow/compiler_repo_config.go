@@ -5,26 +5,27 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 // loadRepoConfig loads and caches repository-level configuration from aw.json.
-func (c *operation) loadRepoConfig() (*RepoConfig, error) {
+func (c *compilerServices) loadRepoConfig(gitRoot string, report *diagnostics.Reporter) (*RepoConfig, error) {
 	if c.repoConfigLoaded {
 		repoConfigLog.Print("loadRepoConfig: returning cached repo config")
 		return c.repoConfig, c.repoConfigErr
 	}
 
-	repoConfigLog.Printf("loadRepoConfig: loading repo config from git root: %s", c.gitRoot)
-	c.repoConfig, c.repoConfigErr = LoadRepoConfig(c.gitRoot)
+	repoConfigLog.Printf("loadRepoConfig: loading repo config from git root: %s", gitRoot)
+	c.repoConfig, c.repoConfigErr = LoadRepoConfig(gitRoot)
 	c.repoConfigLoaded = true
 	if c.repoConfigErr != nil {
 		repoConfigLog.Printf("loadRepoConfig: failed to load repo config: %v", c.repoConfigErr)
 		if errors.Is(c.repoConfigErr, repoconfig.ErrWorkQueueConfig) {
-			c.report.Notice(formatCompilerMessage(RepoConfigFileName, "error", fmt.Sprintf("invalid global work_queue configuration: %v", c.repoConfigErr)))
+			report.Notice(formatCompilerMessage(RepoConfigFileName, "error", fmt.Sprintf("invalid global work_queue configuration: %v", c.repoConfigErr)))
 			return c.repoConfig, c.repoConfigErr
 		}
-		c.report.Warning(
+		report.Warning(
 			formatCompilerMessage(
 				RepoConfigFileName,
 				"warning",

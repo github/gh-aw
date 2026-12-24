@@ -203,7 +203,7 @@ func (c *operation) configureGHESCompatibility() {
 		return
 	}
 	c.ghesCompatConfigured = true
-	repoConfig, err := c.loadRepoConfig()
+	repoConfig, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	c.ghesArtifactCompat = c.ghesCompatFromCLI || (err == nil && repoConfig != nil && repoConfig.GHES)
 }
 
@@ -321,7 +321,7 @@ func (c *compilation) generateAndValidateYAML(workflowData *WorkflowData, in job
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	requireSelfHostedRunners := c.settings.requireSelfHosted
-	if repoConfig, err := c.settings.loadRepoConfig(); err != nil {
+	if repoConfig, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report); err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to load aw.json: %v", err), err)
 	} else if repoConfig != nil {
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
@@ -744,7 +744,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	baseline := safeUpdateBaseline{lockFile: lockFile, enabled: build.effectiveSafeUpdate(workflowData)}
 	if baseline.enabled {
 		cached, known := c.priorManifests[lockFile]
-		baseline.manifest, baseline.hasPR, baseline.hasPRTarget = build.readBaseline(lockFile, cached, known)
+		baseline.manifest, baseline.hasPR, baseline.hasPRTarget = build.settings.workflowReads.readBaseline(build.settings.gitRoot, lockFile, cached, known)
 		// Worker replay must retain this observation even if a later diagnostic fails.
 		c.rememberPriorManifest(lockFile, baseline.manifest)
 	}
@@ -758,7 +758,7 @@ type safeUpdateBaseline struct {
 	hasPR, hasPRTarget bool
 }
 
-func (c *compilation) readBaseline(lockFile string, cached *lockmanifest.Manifest, known bool) (*lockmanifest.Manifest, bool, bool) {
+func (reads *workflowReadRecorder) readBaseline(gitRoot, lockFile string, cached *lockmanifest.Manifest, known bool) (*lockmanifest.Manifest, bool, bool) {
 	var oldManifest *lockmanifest.Manifest
 	var oldHasPR bool
 	var oldHasPRTarget bool
@@ -773,7 +773,7 @@ func (c *compilation) readBaseline(lockFile string, cached *lockmanifest.Manifes
 	//  3. Filesystem read – fallback for first-time compilations or non-git environments.
 	if known {
 		oldManifest = cached
-		if committedContent, readErr := readLockFileFromHEAD(c.settings.gitRoot, lockFile); readErr == nil {
+		if committedContent, readErr := readLockFileFromHEAD(gitRoot, lockFile); readErr == nil {
 			oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(committedContent)
 		}
 		secretCount := 0
@@ -781,7 +781,7 @@ func (c *compilation) readBaseline(lockFile string, cached *lockmanifest.Manifes
 			secretCount = len(cached.Secrets)
 		}
 		workflowLog.Printf("Using pre-cached gh-aw-manifest for %s: %d secret(s)", lockFile, secretCount)
-	} else if committedContent, readErr := readLockFileFromHEAD(c.settings.gitRoot, lockFile); readErr == nil {
+	} else if committedContent, readErr := readLockFileFromHEAD(gitRoot, lockFile); readErr == nil {
 		oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(committedContent)
 		if m, parseErr := lockmanifest.Extract(committedContent); parseErr == nil {
 			oldManifest = m
@@ -793,7 +793,7 @@ func (c *compilation) readBaseline(lockFile string, cached *lockmanifest.Manifes
 		}
 	} else {
 		workflowLog.Printf("Lock file %s not found in HEAD commit (%v); falling back to filesystem read.", lockFile, readErr)
-		c.settings.workflowReads.recordPath(lockFile)
+		reads.recordPath(lockFile)
 		if existingContent, fsErr := os.ReadFile(lockFile); fsErr == nil {
 			oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(string(existingContent))
 			if m, parseErr := lockmanifest.Extract(string(existingContent)); parseErr == nil {
