@@ -20,7 +20,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"slices"
 	"strings"
 
@@ -29,6 +28,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 var expressionSecretsSerializationLog = logger.New("workflow:expression_secrets_serialization_validation")

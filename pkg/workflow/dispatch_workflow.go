@@ -1,9 +1,9 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )

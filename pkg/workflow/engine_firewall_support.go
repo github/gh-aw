@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"slices"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 

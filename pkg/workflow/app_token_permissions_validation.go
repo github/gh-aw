@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"maps"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 type appTokenStepKey struct {

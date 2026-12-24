@@ -14,7 +14,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"regexp"
 	"strings"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 var stepShellValidatorLog = logger.New("workflow:step_shell_validator")

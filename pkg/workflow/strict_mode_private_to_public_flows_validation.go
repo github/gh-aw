@@ -3,9 +3,9 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 // validatePrivateToPublicFlowsPolicy enforces the security policy for
