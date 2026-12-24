@@ -51,9 +51,8 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if data.SafeOutputs != nil {
 		slots = append([]jobsteps.Slot{{Before: agentStart, Steps: []actions.Step{runtimePathsStep()}}}, slots...)
 	}
-	if stepsContent := stepBuilder.String(); stepsContent != "" {
-		steps = append(steps, stepsContent)
-	}
+	// Keep the agent fragment boundary even when all its steps occupy typed slots.
+	steps = append(steps, stepBuilder.String())
 
 	outputs := c.buildMainJobOutputs(in.engineBinding, data)
 	env := buildMainJobEnv(c.engines, getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)), data)
