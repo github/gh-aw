@@ -33,6 +33,25 @@ func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
 	}
 }
 
+func TestRenderStepAuthorScriptBlock(t *testing.T) {
+	step := WithAuthorText(RunStep{Run: "echo '${{ github.ref }}'\n    \necho 📦\n"})
+	fields, err := LowerStep(step, "", &Workflow{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := RenderStep(step, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded []struct{ Run string }
+	if err := yaml.Unmarshal([]byte(got), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "run: |\n") || decoded[0].Run != step.Run {
+		t.Fatalf("expected a literal script preserving whitespace, got %q", got)
+	}
+}
+
 func TestRenderStepBlockEnvironment(t *testing.T) {
 	step := RunStep{Run: "echo ok"}
 	step.Name = "Prompt"

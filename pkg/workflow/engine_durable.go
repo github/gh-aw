@@ -31,12 +31,20 @@ type preparedDurablePlan struct {
 	capture      []actions.Step
 }
 
+func (plan *preparedDurablePlan) setExecution(launch engineExecution, main *mainLaunch) {
+	if main == nil {
+		plan.ExecutionSteps = launch.steps(nil)
+		return
+	}
+	plan.setup = launch.prepared(main)
+}
+
 func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionPlan, error) {
 	if err != nil {
 		return nil, err
 	}
 	result := &DurableExecutionPlan{Files: plan.Files, InstallationSteps: plan.installation.actions()}
-	result.ExecutionSteps = append(plan.setup.actions(), plan.ExecutionSteps...)
+	result.ExecutionSteps = plan.ExecutionSteps
 	for _, step := range plan.capture {
 		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
 	}
@@ -95,7 +103,7 @@ func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins act
 	if err != nil {
 		return nil, err
 	}
-	if plan == nil || plan.DurableExecutionPlan == nil || len(plan.ExecutionSteps) == 0 {
+	if plan == nil || plan.DurableExecutionPlan == nil || (len(plan.setup) == 0 && len(plan.ExecutionSteps) == 0) {
 		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
 	if err := validateDurableFiles(plan.Files); err != nil {

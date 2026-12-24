@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 
 	"github.com/stretchr/testify/assert"
@@ -42,13 +43,91 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 		command: `${{ vars.ENGINE_COMMAND }} "$@"`,
 		env:     map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
 	}
-	typed, text := launch.prepared(&mainLaunch{})
-	require.Equal(t, launch.setup, typed)
-	require.Len(t, text, 1)
-	rendered := strings.Join(text[0], "\n")
+	launch.header = actions.WithAuthorText(launch.header)
+	typed := launch.prepared(&mainLaunch{})
+	require.Len(t, typed, 2)
+	require.Equal(t, launch.setup[0], typed[0])
+	rendered := strings.Join(typed.actions()[1], "\n")
 	require.Contains(t, rendered, launch.command)
 	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+}
+
+func TestMainLaunchPublicBindingOrder(t *testing.T) {
+	values := &launchValues{}
+	values.bind("${{ github.ref }}")
+	values.bind("${{ github.sha }}")
+	launch := engineExecution{
+		header: executionHeader(nil, "", ""), command: "test", values: values,
+		env: map[string]string{"Z_CUSTOM": "value"},
+	}
+	steps := launch.steps(nil)
+	require.Len(t, steps, 1)
+	require.Contains(t, strings.Join(steps[0], "\n"), "id: agentic_execution")
+	require.Equal(t, []string{
+		"          Z_CUSTOM: value",
+		`          GH_AW_LAUNCH_VALUE_0: "${{ github.ref }}"`,
+		`          GH_AW_LAUNCH_VALUE_1: "${{ github.sha }}"`,
+	}, []string(steps[0][len(steps[0])-3:]))
+}
+
+func TestMainLaunchAuthoredArguments(t *testing.T) {
+	for _, arg := range []string{"--label=prefix-${{ github.ref }}", "${{ env.LABEL || 'default' }}"} {
+		run := NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "claude", Args: []string{arg}}})
+		launch := NewClaudeEngine().prepareExecution(run, "agent.log", actionPinServices{})
+		require.Contains(t, stepsToString(launch.steps(nil)), arg)
+		require.Contains(t, stepsToString(launch.prepared(&mainLaunch{}).actions()), arg)
+	}
+}
+
+func TestMainLaunchAuthoredOptions(t *testing.T) {
+	const expr = "${{ env.TURNS || 5 }}"
+	for name, configure := range map[string]func(*WorkflowData){
+		"max-turns":     func(d *WorkflowData) { d.Budgets = budgets.Config{MaxTurns: expr} },
+		"agent args":    func(d *WorkflowData) { d.Sandbox.Agent.Args = []string{expr} },
+		"mounts":        func(d *WorkflowData) { d.Sandbox.Agent.Mounts = []string{"/tmp/" + expr + ":/data"} },
+		"firewall args": func(d *WorkflowData) { d.Network.Firewall.Args = []string{expr} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := &WorkflowData{
+				Engine:  &EngineConfig{ID: "claude"},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+				Network: NetworkPermissions{Allowed: []string{"defaults"}, Firewall: &FirewallConfig{Enabled: true}},
+			}
+			configure(data)
+			engine := NewClaudeEngine()
+			launch := engine.prepareExecution(NewMainEngineRun(data), "agent.log", actionPinServices{})
+			require.Contains(t, stepsToString(launch.prepared(&mainLaunch{}).actions()), expr)
+			data.Engine.Durable = &DurableConfig{RetentionDays: 7}
+			plan, err := engine.getDurableExecutionPlan(NewMainEngineRun(data), "agent.log", actionPinServices{}, &mainLaunch{})
+			require.NoError(t, err)
+			require.Contains(t, stepsToString(plan.setup.actions()), expr)
+		})
+	}
+}
+
+func TestMainLaunchSandboxCommand(t *testing.T) {
+	const command = "${{ vars.AWF_COMMAND }}"
+	run := NewMainEngineRun(&WorkflowData{
+		Engine:  &EngineConfig{ID: "claude"},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: command}},
+	})
+	launch := NewClaudeEngine().prepareExecution(run, "agent.log", actionPinServices{})
+	require.Contains(t, stepsToString(launch.steps(nil)), command)
+	require.Contains(t, stepsToString(launch.prepared(&mainLaunch{}).actions()), command)
+}
+
+func TestMainLaunchAuthorCommandOnly(t *testing.T) {
+	const command = `check "${{ github.ref }}"`
+	_, err := actions.LowerStep(actions.RunStep{Run: command}, "", &actions.Workflow{})
+	require.Error(t, err)
+	for _, site := range []string{"", "python-packages"} {
+		step := verificationStep("Check", command, site)
+		fields, err := actions.LowerStep(step.typed, "", &actions.Workflow{})
+		require.NoError(t, err)
+		require.Equal(t, command+"\n", fields["run"])
+		require.Contains(t, renderedSharedStep(step.typed), "run: |\n          "+command+"\n")
+	}
 }
 
 func TestMainLaunchPreservesSetupExpressions(t *testing.T) {

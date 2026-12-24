@@ -22,47 +22,36 @@ func generateMCPScriptsSetup(result *agentResult, yaml *strings.Builder, mcpScri
 
 	// Tool metadata and bodies can contain authored Actions expressions.
 	mcpSetupScriptsLog.Printf("Generating MCP scripts setup: tools=%d", len(mcpScripts.Tools))
-	yaml.WriteString("      - name: Write MCP Scripts Config\n")
-	yaml.WriteString("        # runner-guard:ignore RGS-018 -- writes first-party mcp-scripts tools.json manifest and mcp-server.cjs shim generated verbatim from the gh-aw compiler template, not an attacker-controlled dropper.\n")
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-scripts/logs\"\n")
+	var script strings.Builder
+	config := actions.RunStep{BlankLineAfter: true}
+	config.Name = "Write MCP Scripts Config"
+	config.Before = map[string]string{"run": "# runner-guard:ignore RGS-018 -- writes first-party mcp-scripts tools.json manifest and mcp-server.cjs shim generated verbatim from the gh-aw compiler template, not an attacker-controlled dropper."}
+	script.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-scripts/logs\"\n")
 
 	toolsJSON := GenerateMCPScriptsToolsConfig(mcpScripts)
-	toolsDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_TOOLS", toolsJSON)
-	if err := ValidateHeredocContent(toolsJSON, toolsDelimiter); err != nil {
+	if err := appendMCPScriptFile(&script, "tools.json", "MCP_SCRIPTS_TOOLS", toolsJSON); err != nil {
 		return fmt.Errorf("mcp-scripts tools.json: %w", err)
 	}
-	yaml.WriteString("          cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/tools.json\" << '" + toolsDelimiter + "'\n") //nolint:generatedyamlheredoc // Legacy MCP script config rendering remains to be migrated.
-	for line := range strings.SplitSeq(toolsJSON, "\n") {
-		yaml.WriteString("          " + line + "\n")
-	}
-	yaml.WriteString("          " + toolsDelimiter + "\n")
 
 	mcpScriptsMCPServer := GenerateMCPScriptsMCPServerScript(mcpScripts)
-	serverDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_SERVER", mcpScriptsMCPServer)
-	if err := ValidateHeredocContent(mcpScriptsMCPServer, serverDelimiter); err != nil {
+	if err := appendMCPScriptFile(&script, "mcp-server.cjs", "MCP_SCRIPTS_SERVER", mcpScriptsMCPServer); err != nil {
 		return fmt.Errorf("mcp-scripts mcp-server.cjs: %w", err)
 	}
-	yaml.WriteString("          cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs\" << '" + serverDelimiter + "'\n") //nolint:generatedyamlheredoc // Legacy MCP server rendering remains to be migrated.
-	for _, line := range FormatJavaScriptForYAML(mcpScriptsMCPServer) {
-		yaml.WriteString(line)
-	}
-	yaml.WriteString("          " + serverDelimiter + "\n")
-	yaml.WriteString("          chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs\"\n")
-	yaml.WriteString("          \n")
-
-	yaml.WriteString("      - name: Write MCP Scripts Tool Files\n")
-	yaml.WriteString("        run: |\n")
+	script.WriteString("chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/mcp-server.cjs\"\n")
+	config.Run = script.String()
+	script.Reset()
 	mcpScriptToolNames := sliceutil.MapKeys(mcpScripts.Tools)
 	slices.Sort(mcpScriptToolNames)
 	mcpSetupScriptsLog.Printf("Writing %d MCP script tool file(s)", len(mcpScriptToolNames))
 	for _, toolName := range mcpScriptToolNames {
 		toolConfig := mcpScripts.Tools[toolName]
-		if err := appendMCPScriptToolFile(yaml, toolName, toolConfig); err != nil {
+		if err := appendMCPScriptToolFile(&script, toolName, toolConfig); err != nil {
 			return err
 		}
 	}
-	yaml.WriteString("          \n")
+	files := actions.RunStep{Run: script.String(), BlankLineAfter: true}
+	files.Name = "Write MCP Scripts Tool Files"
+	result.addGenerated(yaml, []actions.Step{actions.WithAuthorText(config), actions.WithAuthorText(files)})
 	result.addGenerated(yaml, mcpScriptsServerSteps(mcpScripts))
 	return nil
 }
@@ -106,63 +95,43 @@ bash "${RUNNER_TEMP}/gh-aw/actions/start_mcp_scripts_server.sh"
 	return []actions.Step{setup, start}
 }
 
-func appendMCPScriptToolFile(yaml *strings.Builder, toolName string, toolConfig *MCPScriptToolConfig) error {
-	if toolConfig.Script != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=js)", toolName)
-		toolScript := GenerateMCPScriptJavaScriptToolScript(toolConfig)
-		jsDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_JS_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, jsDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (js): %w", toolName, err)
-		}
-		fmt.Fprintf(yaml, "          cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.cjs\" << '%s'\n", toolName, jsDelimiter) //nolint:generatedyamlheredoc // Legacy MCP tool rendering remains to be migrated.
-		for _, line := range FormatJavaScriptForYAML(toolScript) {
-			yaml.WriteString(line)
-		}
-		fmt.Fprintf(yaml, "          %s\n", jsDelimiter)
+func appendMCPScriptToolFile(script *strings.Builder, toolName string, toolConfig *MCPScriptToolConfig) error {
+	var kind, ext, source string
+	switch {
+	case toolConfig.Script != "":
+		kind, ext, source = "js", ".cjs", GenerateMCPScriptJavaScriptToolScript(toolConfig)
+	case toolConfig.Run != "":
+		kind, ext, source = "sh", ".sh", GenerateMCPScriptShellToolScript(toolConfig)
+	case toolConfig.Py != "":
+		kind, ext, source = "py", ".py", GenerateMCPScriptPythonToolScript(toolConfig)
+	case toolConfig.Go != "":
+		kind, ext, source = "go", ".go", GenerateMCPScriptGoToolScript(toolConfig)
+	default:
 		return nil
 	}
-	if toolConfig.Run != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=sh)", toolName)
-		toolScript := GenerateMCPScriptShellToolScript(toolConfig)
-		shDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_SH_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, shDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (sh): %w", toolName, err)
-		}
-		fmt.Fprintf(yaml, "          cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.sh\" << '%s'\n", toolName, shDelimiter) //nolint:generatedyamlheredoc // Legacy MCP tool rendering remains to be migrated.
-		for line := range strings.SplitSeq(toolScript, "\n") {
-			yaml.WriteString("          " + line + "\n")
-		}
-		fmt.Fprintf(yaml, "          %s\n", shDelimiter)
-		fmt.Fprintf(yaml, "          chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.sh\"\n", toolName)
-		return nil
+	prefix := "MCP_SCRIPTS_" + strings.ToUpper(kind+"_"+toolName)
+	if err := appendMCPScriptFile(script, toolName+ext, prefix, source); err != nil {
+		return fmt.Errorf("mcp-scripts tool %q (%s): %w", toolName, kind, err)
 	}
-	if toolConfig.Py != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=py)", toolName)
-		toolScript := GenerateMCPScriptPythonToolScript(toolConfig)
-		pyDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_PY_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, pyDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (py): %w", toolName, err)
-		}
-		fmt.Fprintf(yaml, "          cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.py\" << '%s'\n", toolName, pyDelimiter) //nolint:generatedyamlheredoc // Legacy MCP tool rendering remains to be migrated.
-		for line := range strings.SplitSeq(toolScript, "\n") {
-			yaml.WriteString("          " + line + "\n")
-		}
-		fmt.Fprintf(yaml, "          %s\n", pyDelimiter)
-		fmt.Fprintf(yaml, "          chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.py\"\n", toolName)
-		return nil
+	if kind == "sh" || kind == "py" {
+		fmt.Fprintf(script, "chmod +x \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s\"\n", toolName+ext)
 	}
-	if toolConfig.Go != "" {
-		mcpSetupScriptsLog.Printf("Appending MCP script tool %q (type=go)", toolName)
-		toolScript := GenerateMCPScriptGoToolScript(toolConfig)
-		goDelimiter := GenerateHeredocDelimiterFromContent("MCP_SCRIPTS_GO_"+strings.ToUpper(toolName), toolScript)
-		if err := ValidateHeredocContent(toolScript, goDelimiter); err != nil {
-			return fmt.Errorf("mcp-scripts tool %q (go): %w", toolName, err)
-		}
-		fmt.Fprintf(yaml, "          cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s.go\" << '%s'\n", toolName, goDelimiter) //nolint:generatedyamlheredoc // Legacy MCP tool rendering remains to be migrated.
-		for line := range strings.SplitSeq(toolScript, "\n") {
-			yaml.WriteString("          " + line + "\n")
-		}
-		fmt.Fprintf(yaml, "          %s\n", goDelimiter)
+	return nil
+}
+
+func appendMCPScriptFile(script *strings.Builder, filename, prefix, content string) error {
+	delimiter := GenerateHeredocDelimiterFromContent(prefix, content)
+	if err := ValidateHeredocContent(content, delimiter); err != nil {
+		return err
 	}
+	fmt.Fprintf(script, "cat > \"${RUNNER_TEMP}/gh-aw/mcp-scripts/%s\" << '%s'\n", filename, delimiter) //nolint:generatedyamlheredoc // Preserve the existing quoted file transport and delimiter.
+	if strings.HasSuffix(filename, ".cjs") {
+		for _, line := range FormatJavaScriptForYAML(content) {
+			script.WriteString(strings.TrimPrefix(line, "          "))
+		}
+	} else {
+		script.WriteString(content + "\n")
+	}
+	script.WriteString(delimiter + "\n")
 	return nil
 }
