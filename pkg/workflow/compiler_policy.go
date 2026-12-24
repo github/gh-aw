@@ -254,7 +254,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if data.EngineDefinitions.ByID == nil && c.engines.engineCatalog != nil {
 			data.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
 		}
-		if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
+		if err := validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
 			return nil, formatCompilerError(path, "error", err.Error(), err)
 		}
 		if err := c.prepareWorkflow(data, path); err != nil {
@@ -266,7 +266,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		// Samples suppress detection, but dry-run must still reject authored detector steps.
-		if err := c.validateDryRunEffects(data); err != nil {
+		if err := validateDryRunEffects(c.settings.dryRun, data); err != nil {
 			return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 		}
 	}

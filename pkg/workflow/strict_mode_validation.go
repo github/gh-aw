@@ -42,7 +42,7 @@ var strictModeValidationLog = logger.New("workflow:strict_mode_validation")
 // Note: Strict mode also affects zizmor security scanner behavior (see pkg/cli/zizmor.go)
 // When zizmor is enabled with --zizmor flag, strict mode will treat any security
 // findings as compilation errors rather than warnings.
-func (c *resolver) validateStrictMode(strict bool, frontmatter map[string]any, networkPermissions *NetworkPermissions, features map[string]any) error {
+func validateStrictMode(failFast, strict bool, frontmatter map[string]any, networkPermissions *NetworkPermissions, features map[string]any) error {
 	if !strict {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping validation")
 		return nil
@@ -51,45 +51,48 @@ func (c *resolver) validateStrictMode(strict bool, frontmatter map[string]any, n
 	strictModeValidationLog.Printf("Starting strict mode validation")
 
 	// Collect all strict mode validation errors
-	collector := NewErrorCollector(c.failFast)
+	collector := NewErrorCollector(failFast)
 
 	// 1. Refuse write permissions
-	if err := c.validateStrictPermissions(frontmatter); err != nil {
+	permissionsValue, hasPermissions := frontmatter["permissions"]
+	if err := validateStrictPermissions(permissionsValue, hasPermissions); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}
 	}
 
 	// 2. Require network configuration and refuse "*" wildcard
-	if err := c.validateStrictNetwork(networkPermissions); err != nil {
+	if err := validateStrictNetwork(networkPermissions); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}
 	}
 
 	// 3. Require network configuration on custom MCP servers
-	if err := c.validateStrictMCPNetwork(frontmatter, networkPermissions); err != nil {
+	mcpServersValue, hasMCPNetwork := frontmatter["mcp-servers"]
+	if err := validateStrictMCPNetwork(mcpServersValue, hasMCPNetwork, networkPermissions); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}
 	}
 
 	// 4. Validate tools configuration
-	if err := c.validateStrictTools(frontmatter); err != nil {
+	toolsValue, hasTools := frontmatter["tools"]
+	if err := validateStrictTools(toolsValue, hasTools); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}
 	}
 
 	// 5. Refuse deprecated fields
-	if err := c.validateStrictDeprecatedFields(frontmatter); err != nil {
+	if err := validateStrictDeprecatedFields(frontmatter); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}
 	}
 
 	// 6. Refuse disable-xpia-prompt feature flag
-	if err := c.validateStrictDisableXPIA(features); err != nil {
+	if err := validateStrictDisableXPIA(features); err != nil {
 		if returnErr := collector.Add(err); returnErr != nil {
 			return returnErr // Fail-fast mode
 		}

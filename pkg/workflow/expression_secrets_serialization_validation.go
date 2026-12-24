@@ -28,6 +28,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 var expressionSecretsSerializationLog = logger.New("workflow:expression_secrets_serialization_validation")
@@ -178,11 +179,10 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning to
 // stderr and increments the compiler warning count.
-func (c *compilation) validateSecretsSerializationExpressions(workflowData *WorkflowData) error {
-	effectiveStrict := c.settings.workflowStrict(workflowData)
+func validateSecretsSerializationExpressions(report *diagnostics.Reporter, strict, effectiveStrict bool, workflowData *WorkflowData) error {
 	expressionSecretsSerializationLog.Printf(
 		"Validating secrets serialization expressions (strictMode=%t, effectiveStrictMode=%t)",
-		c.settings.effectiveStrictMode(),
+		strict,
 		effectiveStrict,
 	)
 
@@ -216,6 +216,6 @@ func (c *compilation) validateSecretsSerializationExpressions(workflowData *Work
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 
-	c.settings.report.Warning(console.FormatWarningMessage(msg))
+	report.Warning(console.FormatWarningMessage(msg))
 	return nil
 }
