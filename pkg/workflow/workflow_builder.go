@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"maps"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
