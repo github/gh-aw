@@ -526,7 +526,7 @@ func prepareWorkQueueConfiguration(data *WorkflowData) error {
 }
 
 func configureWorkQueueMemory(data *WorkflowData) error {
-	outputs, err := workQueueMemoryOutputs(data)
+	outputs, err := workQueueMemoryOutputs(data.EffectiveTools().WorkQueue, data.SafeOutputs)
 	if err == nil {
 		data.SafeOutputs = outputs
 	}

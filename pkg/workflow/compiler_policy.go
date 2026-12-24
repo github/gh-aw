@@ -199,7 +199,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if err := data.EffectiveTools().WorkQueue.DecodeError(); err != nil {
 			return nil, err
 		}
-		outputs, err := workQueueMemoryOutputs(data)
+		outputs, err := workQueueMemoryOutputs(data.EffectiveTools().WorkQueue, data.SafeOutputs)
 		if err != nil {
 			return nil, err
 		}

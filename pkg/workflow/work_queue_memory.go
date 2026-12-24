@@ -38,18 +38,17 @@ type workQueueMemoryPreparation struct {
 	Schema   map[string]any `json:"schema"`
 }
 
-func workQueueMemoryOutputs(data *WorkflowData) (*SafeOutputsConfig, error) {
-	if !data.EffectiveTools().WorkQueue.Enabled() || !data.EffectiveTools().WorkQueue.Config.HasMemory {
-		return data.SafeOutputs, nil
+func workQueueMemoryOutputs(queue workqueueslice.Resolved, outputs *SafeOutputsConfig) (*SafeOutputsConfig, error) {
+	if !queue.Enabled() || !queue.Config.HasMemory {
+		return outputs, nil
 	}
-	if !isWorkQueueWorker(data) {
+	if !queue.IsWorker() {
 		return nil, errors.New("tools.work-queue.memory requires a declared work-queue worker")
 	}
-	config, err := parseWorkQueueMemory(data.EffectiveTools().WorkQueue.Config.RawMemory)
+	config, err := parseWorkQueueMemory(queue.Config.RawMemory)
 	if err != nil {
 		return nil, err
 	}
-	outputs := data.SafeOutputs
 	if outputs == nil {
 		outputs = &SafeOutputsConfig{WorkQueueEnabled: true}
 	} else {
