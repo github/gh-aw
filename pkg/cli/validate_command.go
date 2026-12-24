@@ -41,7 +41,7 @@ If no workflows are specified, all Markdown files in .github/workflows will be v
 	addEngineFlag(cmd)
 	cmd.Flags().String("authorization-policy", "", "Verify the complete immutable snapshot against an externally protected authorization baseline (read-only)")
 	cmd.Flags().String("authorization-repository-id", "", "Verified platform repository ID supplied by the trusted checker")
-	cmd.Flags().String("authorization-repository", "", "Verified owner/repository used to reproduce repository-scattered schedules")
+	cmd.Flags().String("authorization-repository", "", "Verified owner/repo used to reproduce repository-scattered schedules")
 	cmd.Flags().String("authorization-commit", "", "Full immutable candidate commit ID (default: HEAD)")
 	cmd.Flags().String("authorization-policy-sha256", "", "Expected baseline SHA-256 digest pinned by the trusted checker")
 	cmd.Flags().StringArray("authorization-actions-workflow", nil, "Externally approved handwritten Actions workflow path; reported outside gh-aw authorization scope (repeatable)")

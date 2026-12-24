@@ -93,7 +93,7 @@ func addEpisodeRetrievalFlags(cmd *cobra.Command, opts *EpisodeRetrievalOptions,
 	flags.StringVar(&opts.EndDate, "end-date", "", "Latest candidate creation date (defaults to now)")
 	flags.IntVar(&opts.MaxRuns, "max-runs", opts.MaxRuns, "Maximum distinct candidate runs examined, including the seed and nonmembers")
 	flags.IntVar(&opts.MaxAPIRequests, "max-api-requests", opts.MaxAPIRequests, "Maximum GitHub REST requests for the entire retrieval")
-	flags.DurationVar(&opts.Timeout, "timeout", opts.Timeout, "Accepts `minutes|duration`. Wall-clock retrieval deadline (e.g., 5, 30s or 5m; must be greater than zero)")
+	flags.DurationVar(&opts.Timeout, "timeout", opts.Timeout, "Wall-clock retrieval deadline as `minutes|duration` (integer minutes or Go duration, e.g., 5, 30s or 5m; must be greater than zero)")
 	allowMinuteDurationTimeout(cmd)
 	flags.StringVarP(&opts.OutputDir, "output", "o", opts.OutputDir, "Directory for compact artifacts")
 	flags.BoolVarP(jsonOutput, "json", "j", false, "Output the standard logs report with retrieval bounds and gaps as JSON")
