@@ -72,7 +72,18 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 
 	// Mount experimental drive-memory stores before custom steps.
 	compilerYamlLog.Printf("Generating drive-memory steps for workflow")
-	driveAccess := generateDriveMemorySteps(yaml, data, c.getActionPin)
+	var driveAccess PermissionLevel
+	if drives := driveEntries(data.EffectiveTools().Memory.Drive); len(drives) > 0 {
+		driveAccess = PermissionRead
+		var github *GitHubToolConfig
+		if data.Tools != nil {
+			github = data.Tools.GitHub
+		}
+		result.addGenerated(yaml, driveMemorySteps(drives, driveSetup{
+			pin: c.getActionPin, integrity: cacheIntegrityLevel(github), detection: IsDetectionJobEnabled(data.SafeOutputs),
+			prefix: artifactPrefixExprForDownstreamJob(data),
+		}))
+	}
 
 	// Add repo-memory clone steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/repo-memory/<name>/ without an LLM turn.

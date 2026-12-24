@@ -136,9 +136,17 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 		return nil, err
 	}
 	result.addGenerated(yaml, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID))
-	if err := c.generateLedgerProjectionStep(yaml, data); err != nil {
+	ledger := data.EffectiveTools().Memory.Ledger
+	var credentials scriptEnv
+	if ledger.HasCommentStorage() {
+		c.generateCommentMemoryEarlyConfigStep(yaml, data)
+		credentials = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryAgentAppTokenStepID))
+	}
+	projection, err := ledgerProjectionSteps(ledger, c.getActionPin, credentials)
+	if err != nil {
 		return nil, err
 	}
+	result.addGenerated(yaml, projection)
 	compilerYamlLog.Printf("Initial and checkout steps generated (needsCheckout=%v)", needsCheckout)
 
 	for _, line := range generateComponentExecutionEvidenceStep("agent", "not_started", agentExecutionEvidencePath, "") {
