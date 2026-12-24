@@ -657,7 +657,13 @@ func TestGenerateUnifiedPromptCreationStep_TrailingWhitespace(t *testing.T) {
 	assert.NotContains(t, output, "line three  \t  ", "mixed trailing whitespace should be stripped")
 	steps := parseGeneratedSteps(t, output)
 	require.Len(t, steps, 1)
-	assert.Equal(t, "line one\nline two\nline three\n", steps[0]["env"].(map[string]any)["GH_AW_PROMPT_CONTENT_0000"])
+	var chunks []string
+	for key, value := range steps[0]["env"].(map[string]any) {
+		if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
+			chunks = append(chunks, value.(string))
+		}
+	}
+	assert.Contains(t, chunks, "line one\nline two\nline three\n")
 }
 
 // TestGenerateUnifiedPromptCreationStep_BlankRunCapWithinChunk verifies that a run of

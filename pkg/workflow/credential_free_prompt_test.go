@@ -158,8 +158,8 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 	}
 
 	t.Run("first parse differs from source", func(t *testing.T) {
-		generated := "- name: Create prompt\n  run: echo test\n  env:\n    GH_AW_PROMPT_CONTENT_0000: continuation\n"
-		err := writeCredentialFreePromptSteps(&strings.Builder{}, generated, nil, intendedContent)
+		generated := "- name: Create prompt\n  env:\n    GH_AW_PROMPT_CONTENT_0000: continuation\n"
+		err := validatePromptContentRoundTrip([]byte(generated), 1, intendedContent)
 		require.ErrorContains(t, err, "preserved exactly")
 	})
 }
