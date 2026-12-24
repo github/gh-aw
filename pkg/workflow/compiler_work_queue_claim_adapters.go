@@ -186,10 +186,8 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, da
 		job.steps.Append(jobsteps.Generated(parts.gate, nil))
 	}
 	job.steps.Append(parts.authored)
-	var redaction strings.Builder
 	sources := job.stepsForInspection()
-	c.writeTrackedSecretRedactionStep(order, &redaction, sources.Secrets(), data, nil)
-	job.steps.Append(legacy([]string{redaction.String()}))
+	job.steps.Append(c.writeTrackedSecretRedactionStep(order, sources.Secrets(), data, nil))
 	job.steps.Append(jobsteps.Generated(c.workQueueAdapterUploadStep(name, secretRedactionSuccessCondition(data)), nil))
 	if parts.gate != nil {
 		job.steps.Append(jobsteps.Generated(c.buildAuthorizationEvidenceUploadStep(data, job.Name), nil))

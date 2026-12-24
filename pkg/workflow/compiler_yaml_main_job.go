@@ -17,8 +17,8 @@ type agentStepSlots struct {
 }
 
 type executionStepPair struct {
-	before string
-	after  string
+	before actions.Step
+	after  actions.Step
 }
 
 type agentSteps []GitHubActionStep
@@ -180,7 +180,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 		if err != nil {
 			return nil, err
 		}
-		yaml.WriteString(captureCheckoutStateStep(c.getActionPin, result.checkouts))
+		result.insert(yaml, "checkout-state", captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(data, in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {

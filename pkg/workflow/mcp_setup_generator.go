@@ -148,7 +148,7 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *
 		}))
 	}
 
-	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)
+	inputs, err := generateSafeOutputsSetup(result, c, in.markdownPath, yaml, safeOutputConfig, workflowData)
 	if err != nil {
 		return nil, err
 	}

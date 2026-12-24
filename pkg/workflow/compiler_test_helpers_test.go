@@ -435,8 +435,10 @@ func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Bu
 
 func testMemoryUploads(b *strings.Builder, data *WorkflowData, pin func(string) string) memoryUploads {
 	return memoryUploads{prefix: artifactPrefixExprForDownstreamJob(data.Triggers.YAML), redaction: secretRedactionSuccessCondition(data), pin: pin,
-		add:      func(step actions.Step) { b.WriteString(renderedSharedStep(step)) },
-		recovery: func(id, target, dir string) { generateRecoveryEnvelopeValidationStep(b, id, target, data, pin, dir) }}
+		add: func(step actions.Step) { b.WriteString(renderedSharedStep(step)) },
+		recovery: func(id, target, dir string) {
+			b.WriteString(renderedSharedStep(generateRecoveryEnvelopeValidationStep(id, target, data, pin, dir)))
+		}}
 }
 
 func generateRepoMemoryArtifactUpload(b *strings.Builder, data *WorkflowData, pin func(string) string) {
@@ -688,4 +690,65 @@ func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
 		panic(err)
 	}
 	return c.engines.newDetectionEngineRun(data, engine, c.pinServicesFor(c.engines))
+}
+
+func (c *compilation) testLogParsing(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, result *agentResult) {
+	if step := c.generateLogParsing(yaml, data, engine, result); step != nil {
+		yaml.WriteString(renderedSharedStep(step))
+	}
+}
+
+func (c *compilation) testTokenUsageSummary(yaml *strings.Builder, data *WorkflowData) {
+	if step := c.generateTokenUsageSummary(data); step != nil {
+		yaml.WriteString(renderedSharedStep(step))
+	}
+}
+
+func (c *compilation) generateAWFReflectSummary(yaml *strings.Builder) {
+	if step := c.awfReflectSummaryStep(); step != nil {
+		yaml.WriteString(renderedSharedStep(step))
+	}
+}
+
+func (c *compilation) testDetectAgentErrorsStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) {
+	if step := c.generateDetectAgentErrorsStep(data, engine); step != nil {
+		yaml.WriteString(renderedSharedStep(step))
+	}
+}
+
+func (c *compilation) testOutputCollectionStep(out *strings.Builder, data *WorkflowData, protected bool) error {
+	step, err := c.generateOutputCollectionStep(data, protected)
+	if err == nil {
+		out.WriteString(renderedSharedStep(step))
+	}
+	return err
+}
+
+func (c *compilation) testLockdown(out *strings.Builder, data *WorkflowData) error {
+	var result agentResult
+	if err := c.generateGitHubMCPLockdownDetectionStep(&result, out, data); err != nil {
+		return err
+	}
+	for _, in := range result.insertions {
+		out.WriteString(strings.Join(testRenderedList(in.steps), ""))
+	}
+	return nil
+}
+func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.writeTrackedSecretRedactionStep(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+}
+func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.writeSecretRedactionStep(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+}
+func testPRCheckout(out *strings.Builder, data *WorkflowData, useRequire bool, pins actionPinServices) {
+	if step := generatePRReadyForReviewCheckout(data, useRequire, pins); step != nil {
+		out.WriteString(renderedSharedStep(step))
+	}
+}
+func testPRCheckoutAction(out *strings.Builder, data *WorkflowData, useRequire bool, pins ...actionPinServices) {
+	var active actionPinServices
+	if len(pins) > 0 {
+		active = pins[0]
+	}
+	out.WriteString(renderedSharedStep(writePRReadyForReviewCheckoutAction(data, useRequire, active)))
 }

@@ -1439,11 +1439,12 @@ func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 			t.Parallel()
 			data := &WorkflowData{Tools: NewTools(tt.tools)}
 			steps := newJobBuilderCompiler().buildAgentRateLimitSteps(data)
-			for phase, output := range map[string]string{"start": steps.before, "end": steps.after} {
+			for phase, step := range map[string]actions.Step{"start": steps.before, "end": steps.after} {
 				if !tt.githubEnabled {
-					assert.Empty(t, output)
+					assert.Nil(t, step)
 					continue
 				}
+				output := renderedSharedStep(step)
 				assert.Contains(t, output, "github-token: "+tt.token+"\n")
 				assert.Contains(t, output, "uses: actions/github-script@")
 				assert.Contains(t, output, "continue-on-error: true")

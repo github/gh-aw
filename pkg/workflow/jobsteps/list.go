@@ -221,7 +221,14 @@ func (job *List) WithFields(i int, fields map[string]any, render Renderer) List 
 	if s.legacy != nil {
 		s.legacy = nil
 		s.typed = actions.AuthoredStep(fields)
+		if _, run := fields["run"].(string); run {
+			s.typed = actions.RunStep{}
+		}
 		s.render = render
+	}
+	if run, ok := s.typed.(actions.RunStep); ok && fields["shell"] == "pwsh" && run.Shell != "pwsh" {
+		run.RunComment = ""
+		s.typed = run
 	}
 	s.fields = fields
 	return List{steps: []step{s}}

@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -32,27 +33,29 @@ type fileRenderConfig struct {
 	Files []fileRenderItem `json:"files"`
 }
 
-func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
+func generateSafeOutputsSetup(result *agentResult, c *compilation, markdownPath string, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return nil, nil
 	}
 	safeOutputsSetupLog.Printf("Generating safe outputs setup: configLen=%d", len(safeOutputConfig))
 	sanitizedConfig, envKeys, envValues := buildSafeOutputsConfigRuntimeData(safeOutputConfig)
-	yaml.WriteString("      - name: Prepare Safe Outputs Directories\n")
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs\"\n")
-	yaml.WriteString("          mkdir -p /tmp/gh-aw/safeoutputs\n")
-	yaml.WriteString("          mkdir -p /tmp/gh-aw/mcp-logs/safeoutputs\n")
+	var dirs strings.Builder
+	dirs.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs\"\n")
+	dirs.WriteString("mkdir -p /tmp/gh-aw/safeoutputs\n")
+	dirs.WriteString("mkdir -p /tmp/gh-aw/mcp-logs/safeoutputs\n")
 	if usesSafeOutputsArtifactStaging(workflowData.SafeOutputs) {
-		yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/upload-artifacts\"\n")
+		dirs.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/upload-artifacts\"\n")
 	}
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadCodeCoverage != nil {
-		yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/upload-code-coverage\"\n")
+		dirs.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/upload-code-coverage\"\n")
 	}
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
-		yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/assets\"\n")
+		dirs.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/assets\"\n")
 	}
 
+	prepare := actions.RunStep{Run: dirs.String()}
+	prepare.Name = "Prepare Safe Outputs Directories"
+	result.insert(yaml, "safe-output-directories", prepare)
 	if safeOutputConfig != "" {
 		safeOutputsSetupLog.Printf("Safe outputs config: envVars=%d", len(envKeys))
 		fileConfigJSON, err := json.Marshal(fileRenderConfig{
@@ -67,16 +70,15 @@ func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings
 			// unreachable in practice.
 			panic(fmt.Sprintf("BUG: failed to marshal generated file render config: %v", err))
 		}
-		yaml.WriteString("      - name: Generate Safe Outputs Config\n")
-		fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
-		yaml.WriteString("        env:\n")
-		writeYAMLEnv(yaml, "          ", "GH_AW_FILE_ROOT", constants.GhAwRootDir)
-		writeYAMLEnv(yaml, "          ", "GH_AW_FILE_CONFIG", string(fileConfigJSON))
-		writeYAMLEnv(yaml, "          ", "GH_AW_SAFE_OUTPUTS_CONFIG", sanitizedConfig)
-		writeStepEnvVars(yaml, envKeys, envValues)
-		yaml.WriteString("        with:\n")
-		yaml.WriteString("          script: |\n")
-		yaml.WriteString(generateGitHubScriptWithRequire("create_files.cjs"))
+		step := actions.GitHubScript(c.getCachedActionPin("actions/github-script"), scriptMain("create_files.cjs"))
+		step.Name = "Generate Safe Outputs Config"
+		step.SetEnv("GH_AW_FILE_ROOT", actions.Literal(constants.GhAwRootDir))
+		step.SetEnv("GH_AW_FILE_CONFIG", actions.Literal(string(fileConfigJSON)))
+		step.SetEnv("GH_AW_SAFE_OUTPUTS_CONFIG", actions.Literal(sanitizedConfig))
+		for _, key := range envKeys {
+			step.SetEnv(key, actions.Literal(envValues[key]))
+		}
+		result.insert(yaml, "safe-output-config", step)
 	}
 
 	toolsMetaJSON, err := generateToolsMetaJSON(&c.settings.workflowReads, workflowData, markdownPath, c.settings.getSharedImportCache())
@@ -112,21 +114,14 @@ func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings
 		validationConfigJSON = "{}"
 	}
 
-	yaml.WriteString("      - name: Generate Safe Outputs Tools\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_TOOLS_META_JSON: |\n")
-	for line := range strings.SplitSeq(sanitizedToolsMetaJSON, "\n") {
-		yaml.WriteString("            " + line + "\n")
+	tools := actions.GitHubScript(c.getCachedActionPin("actions/github-script"), scriptMain("generate_safe_outputs_tools.cjs"))
+	tools.Name = "Generate Safe Outputs Tools"
+	tools.SetBlockEnv("GH_AW_TOOLS_META_JSON", strings.TrimRight(sanitizedToolsMetaJSON, "\n")+"\n")
+	tools.SetBlockEnv("GH_AW_VALIDATION_JSON", strings.TrimRight(validationConfigJSON, "\n")+"\n")
+	for _, key := range toolsMetaEnvKeys {
+		tools.SetEnv(key, actions.Literal(toolsMetaEnvValues[key]))
 	}
-	yaml.WriteString("          GH_AW_VALIDATION_JSON: |\n")
-	for line := range strings.SplitSeq(validationConfigJSON, "\n") {
-		yaml.WriteString("            " + line + "\n")
-	}
-	writeStepEnvVars(yaml, toolsMetaEnvKeys, toolsMetaEnvValues)
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString(generateGitHubScriptWithRequire("generate_safe_outputs_tools.cjs"))
+	result.insert(yaml, "safe-output-tools", tools)
 	// Forward only workflow inputs, not the other bindings used to write config.json.
 	inputs := make(map[string]string)
 	for _, key := range envKeys {
@@ -226,10 +221,4 @@ func decodeJSONStringFragment(fragment string) string {
 		return fragment
 	}
 	return decoded
-}
-
-func writeStepEnvVars(yaml *strings.Builder, envKeys []string, envValues map[string]string) {
-	for _, varName := range envKeys {
-		yaml.WriteString("          " + varName + ": " + envValues[varName] + "\n")
-	}
 }

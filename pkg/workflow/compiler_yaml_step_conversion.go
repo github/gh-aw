@@ -226,7 +226,7 @@ func unquoteUsesWithComments(yamlStr string) string {
 }
 
 // renderStepFromMap renders a GitHub Actions step from a map to YAML
-func (c *compilation) renderStepFromMap(out *strings.Builder, step map[string]any, data *WorkflowData, indent string) {
+func (c *compilation) sanitizeStep(step map[string]any) map[string]any {
 	// Before rendering, extract any ${{ ... }} expressions from the run: field into
 	// env: variables to prevent shell injection attacks.  A compiler warning is emitted
 	// for every expression that is moved so that authors know their script was changed.
@@ -238,6 +238,11 @@ func (c *compilation) renderStepFromMap(out *strings.Builder, step map[string]an
 		step = sanitized
 	}
 
+	return step
+}
+
+func (c *compilation) renderStepFromMap(out *strings.Builder, step map[string]any, data *WorkflowData, indent string) {
+	step = c.sanitizeStep(step)
 	stepName, _ := step["name"].(string)
 	stepConversionLog.Printf("Rendering step from map: name=%q, fields=%d", stepName, len(step))
 	// Start the step with a dash

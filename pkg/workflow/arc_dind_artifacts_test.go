@@ -57,7 +57,7 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 	compiler := withTestJobs(&Compiler{})
 
 	var output strings.Builder
-	compiler.generateTokenUsageSummary(&output, data)
+	compiler.testTokenUsageSummary(&output, data)
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()

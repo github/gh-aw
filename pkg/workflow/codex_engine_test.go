@@ -515,7 +515,7 @@ func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
 
-	compiler.generateDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
+	compiler.testDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
 
 	step := yaml.String()
 	for _, expected := range []string{
