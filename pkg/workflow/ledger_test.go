@@ -310,9 +310,19 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 	}
 }
 
+func compiledLedgerProjectionEnv(t *testing.T, credentials string) map[string]any {
+	t.Helper()
+	jobs := compileContinueOnErrorTestWorkflow(t, `tools:
+  comment-memory:
+    target: 42
+    `+credentials+`
+  ledger:
+    storage: comment-memory
+`)
+	return stepEnv(t, jobs["agent"], "ledger_projections")
+}
+
 func TestCommentMemoryLedgerTokenSource(t *testing.T) {
-	config, err := testDecodeLedger(map[string]any{"storage": "comment-memory"})
-	require.NoError(t, err)
 	for _, tc := range []struct {
 		token  string
 		source string
@@ -324,16 +334,8 @@ func TestCommentMemoryLedgerTokenSource(t *testing.T) {
 		{token: "${{ secrets.MEMORY_TOKEN }}", source: "unknown"},
 	} {
 		t.Run(tc.token, func(t *testing.T) {
-			data := &WorkflowData{
-				Tools: &ToolsConfig{
-					Memory: memory.Config{Ledger: config, Comment: &CommentMemoryConfig{
-						GitHubToken: tc.token,
-					}},
-				},
-			}
-			var step strings.Builder
-			require.NoError(t, newJobBuilderCompiler().testLedgerProjection(&step, data))
-			require.Contains(t, step.String(), "GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "+strconv.Quote(tc.source))
+			env := compiledLedgerProjectionEnv(t, "github-token: "+tc.token)
+			require.Equal(t, tc.source, env["GH_AW_COMMENT_MEMORY_TOKEN_SOURCE"])
 		})
 	}
 }
@@ -368,10 +370,11 @@ func TestCommentMemoryFederatedAppTokensAreJobLocal(t *testing.T) {
 	require.Contains(t, persistenceSteps, "GH_AW_COMMENT_MEMORY_TOKEN: ${{ steps."+commentMemoryLedgerAppTokenStepID+".outputs.token }}")
 	require.Contains(t, persistenceSteps, `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
 
-	var projection strings.Builder
-	require.NoError(t, compiler.testLedgerProjection(&projection, data))
-	require.Contains(t, projection.String(), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ steps."+commentMemoryAgentAppTokenStepID+".outputs.token }}")
-	require.Contains(t, projection.String(), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
+	env := compiledLedgerProjectionEnv(t, `github-app:
+      client-id: ${{ vars.MEMORY_CLIENT_ID }}
+      workload-federation: true`)
+	require.Equal(t, "${{ steps."+commentMemoryAgentAppTokenStepID+".outputs.token }}", env["GH_AW_COMMENT_MEMORY_TOKEN"])
+	require.Equal(t, "unknown", env["GH_AW_COMMENT_MEMORY_TOKEN_SOURCE"])
 }
 
 func TestCommentMemoryConfigWrittenOncePerJob(t *testing.T) {
