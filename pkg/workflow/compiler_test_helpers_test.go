@@ -448,6 +448,23 @@ func testPrepared(p preparedJobSteps) []string {
 	return testRenderedList(jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots}))
 }
 
+func renderedStepEnvByID(t *testing.T, text, id string) map[string]string {
+	t.Helper()
+	var steps []struct {
+		ID  string            `yaml:"id"`
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(text), &steps))
+	var matches []map[string]string
+	for _, step := range steps {
+		if step.ID == id {
+			matches = append(matches, step.Env)
+		}
+	}
+	require.Len(t, matches, 1, "expected exactly one step with id %q", id)
+	return matches[0]
+}
+
 func renderedSharedSteps(steps []actions.Step) string {
 	var out strings.Builder
 	for _, step := range steps {

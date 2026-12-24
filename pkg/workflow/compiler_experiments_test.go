@@ -157,7 +157,7 @@ func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 		Document:    WorkflowDocument{FrontmatterHash: "frontmatter-hash", BodyHash: "body-hash"},
 		Experiments: cfg,
 	}
-	env := experimentPickEnv(t, c.generateExperimentSteps(data))
+	env := renderedStepEnvByID(t, renderedSharedSteps(c.generateExperimentSteps(data)), "pick-experiment")
 	assert.JSONEq(t, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, env["GH_AW_EXPERIMENT_SPEC"], "emit both forms as full configs")
 	assert.Equal(t, "frontmatter-hash:body-hash", env["GH_AW_HARNESS_VERSION"])
 }
@@ -174,24 +174,8 @@ func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
 	data := &WorkflowData{
 		Experiments: testExperiment("variant", "Bob's choice", "Alice's choice"),
 	}
-	env := experimentPickEnv(t, c.generateExperimentSteps(data))
+	env := renderedStepEnvByID(t, renderedSharedSteps(c.generateExperimentSteps(data)), "pick-experiment")
 	assert.JSONEq(t, `{"variant":{"variants":["Bob's choice","Alice's choice"]}}`, env["GH_AW_EXPERIMENT_SPEC"])
-}
-
-func experimentPickEnv(t *testing.T, steps []actions.Step) map[string]string {
-	t.Helper()
-	var decoded []struct {
-		ID  string            `yaml:"id"`
-		Env map[string]string `yaml:"env"`
-	}
-	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(steps)), &decoded))
-	for _, step := range decoded {
-		if step.ID == "pick-experiment" {
-			return step.Env
-		}
-	}
-	t.Fatal("missing pick-experiment step")
-	return nil
 }
 
 func TestExperimentExpressionMappings(t *testing.T) {
@@ -574,7 +558,7 @@ func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 			},
 		}},
 	}
-	spec := experimentPickEnv(t, c.generateExperimentSteps(data))["GH_AW_EXPERIMENT_SPEC"]
+	spec := renderedStepEnvByID(t, renderedSharedSteps(c.generateExperimentSteps(data)), "pick-experiment")["GH_AW_EXPERIMENT_SPEC"]
 	assert.Contains(t, spec, `"variants"`)
 	assert.Contains(t, spec, `"weight"`)
 	assert.Contains(t, spec, `"start_date"`)

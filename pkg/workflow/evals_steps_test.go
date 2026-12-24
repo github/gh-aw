@@ -102,14 +102,10 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 	data := evalsTestData()
 	data.Evals.Questions = []evals.Question{{ID: `id'"\\;$(touch /tmp/pwned)`, Question: "line one\nline two; `echo unsafe`"}}
-	var steps []struct {
-		Env map[string]string `yaml:"env"`
-	}
 	compiler := newJobBuilderCompiler()
-	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(evalsDecisionSteps(compiler, data), "")), &steps))
-	require.GreaterOrEqual(t, len(steps), 2)
+	env := renderedStepEnvByID(t, strings.Join(evalsDecisionSteps(compiler, data), ""), "evals_decisions_execution")
 	var decoded []struct{ ID, Question string }
-	require.NoError(t, json.Unmarshal([]byte(steps[1].Env["GH_AW_EVALS_QUESTIONS"]), &decoded))
+	require.NoError(t, json.Unmarshal([]byte(env["GH_AW_EVALS_QUESTIONS"]), &decoded))
 	require.Len(t, decoded, 1)
 	assert.Equal(t, data.Evals.Questions[0].ID, decoded[0].ID)
 	assert.Equal(t, data.Evals.Questions[0].Question, decoded[0].Question)
