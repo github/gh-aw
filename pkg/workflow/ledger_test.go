@@ -312,14 +312,24 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 
 func compiledLedgerProjectionEnv(t *testing.T, credentials string) map[string]any {
 	t.Helper()
-	jobs := compileContinueOnErrorTestWorkflow(t, `tools:
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ledger.md")
+	source := `---
+on: workflow_dispatch
+tools:
   comment-memory:
     target: 42
-    `+credentials+`
+    ` + credentials + `
   ledger:
     storage: comment-memory
-`)
-	return stepEnv(t, jobs["agent"], "ledger_projections")
+---
+Read the ledger.
+`
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	require.NoError(t, NewCompiler().CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "ledger.lock.yml"))
+	require.NoError(t, err)
+	return stepEnv(t, lockJobs(t, string(lock))["agent"], "ledger_projections")
 }
 
 func TestCommentMemoryLedgerTokenSource(t *testing.T) {
