@@ -288,11 +288,7 @@ func installCommandStep(name, command string, env map[string]string) installStep
 	step := actions.RunStep{Run: strings.TrimRight(command, "\n") + "\n"}
 	step.Name = name
 	for _, key := range sliceutil.SortedKeys(env) {
-		value := strings.TrimSuffix(env[key], "\n")
-		if strings.Contains(value, "\n") {
-			value += "\n"
-		}
-		step.SetEnv(key, actions.Literal(value))
+		setEngineStepEnv(&step, key, env[key])
 	}
 	return installStep{typed: step}
 }

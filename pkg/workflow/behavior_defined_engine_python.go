@@ -195,11 +195,11 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 	step.SetEnv("GH_AW_PYTHON_PACKAGES", actions.Literal(site))
 	step.SetEnv("GH_AW_PYTHON_PACKAGE", actions.Literal(install.PackageName))
 	step.SetEnv("GH_AW_PYTHON_PACKAGE_VERSION", actions.Literal(version))
-	step.SetEnv("GH_AW_PYTHON_REQUIREMENTS", actions.Literal(strings.Join(pipRequirementsLines(install.Requirements), "\n")+"\n"))
+	step.SetBlockEnv("GH_AW_PYTHON_REQUIREMENTS", strings.Join(pipRequirementsLines(install.Requirements), "\n")+"\n")
 	if len(install.ExcludeDependencies) > 0 {
-		step.SetEnv("GH_AW_PYTHON_EXCLUDES", actions.Literal(strings.Join(install.ExcludeDependencies, "\n")+"\n"))
+		step.SetBlockEnv("GH_AW_PYTHON_EXCLUDES", strings.Join(install.ExcludeDependencies, "\n")+"\n")
 	}
-	step.SetEnv("GH_AW_PYTHON_VERSION_CHECK", actions.Literal(pipInstalledVersionCheck+"\n"))
+	step.SetBlockEnv("GH_AW_PYTHON_VERSION_CHECK", pipInstalledVersionCheck+"\n")
 	script := []string{
 		"set -euo pipefail",
 		"rm -rf " + rootArg,

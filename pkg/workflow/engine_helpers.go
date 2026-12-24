@@ -286,13 +286,18 @@ func secretValidationStep(config EngineSecretValidationConfig, envOverrides map[
 		if !ok {
 			expr = fmt.Sprintf("${{ secrets.%s }}", secretName)
 		}
-		expr = strings.TrimSuffix(expr, "\n")
-		if strings.Contains(expr, "\n") {
-			expr += "\n"
-		}
-		step.SetEnv(secretName, actions.Literal(expr))
+		setEngineStepEnv(&step, secretName, expr)
 	}
 	return step
+}
+
+func setEngineStepEnv(step *actions.RunStep, key, value string) {
+	value = strings.TrimSuffix(value, "\n")
+	if strings.Contains(value, "\n") {
+		step.SetBlockEnv(key, value+"\n")
+		return
+	}
+	step.SetEnv(key, actions.Literal(value))
 }
 
 // EngineSecretValidationConfig describes how an engine validates its required

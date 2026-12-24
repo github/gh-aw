@@ -13,8 +13,7 @@ import (
 
 func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 	opts := buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest"}
-	labelJob, err := buildMaintenanceLabelApplySafeOutputsJob(opts, "./actions/setup")
-	require.NoError(t, err)
+	labelJob := renderMaintenanceJob(t, opts, "label_apply_safe_outputs")
 	for _, tc := range []struct {
 		name       string
 		jobKey     string
@@ -27,7 +26,7 @@ func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
 			jobKey:     "apply_safe_outputs",
 			stepName:   "Apply Safe Outputs",
 			workflowID: "agentics-maintenance",
-			content:    buildMaintenanceApplySafeOutputsJob(opts, "./actions/setup"),
+			content:    renderMaintenanceJob(t, opts, "apply_safe_outputs"),
 		},
 		{
 			name:       "maintenance label",

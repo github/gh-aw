@@ -41,7 +41,6 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 	}{
 		{"env", "24", `"24"`},
 		{"env", "first\nsecond", `"first\nsecond"`},
-		{"env", "first\nsecond\n", "|\n            first\n            second"},
 		{"env", "${{ inputs.version }}", "${{ inputs.version }}"},
 		{"with", "24", `"24"`},
 		{"with", "3.10", `"3.10"`},
