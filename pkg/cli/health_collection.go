@@ -17,40 +17,41 @@ import (
 
 // HealthCollection describes a bounded sample, including any quota-related truncation.
 type HealthCollection struct {
-	ProducerVersion           string                              `json:"producer_version,omitempty"`
-	ReportSchemaVersion       int                                 `json:"report_schema_version,omitempty"`
-	ObservedAt                time.Time                           `json:"observed_at,omitzero"`
-	Capabilities              []string                            `json:"capabilities,omitempty"`
-	WorkQueue                 *HealthWorkQueue                    `json:"work_queue,omitempty"`
-	CacheEvidence             map[int64]HealthCacheEvidence       `json:"cache_evidence,omitempty"`
-	JobEvidence               map[int64]HealthJobEvidence         `json:"job_evidence,omitempty"`
-	JobRequests               int                                 `json:"job_requests"`
-	Partial                   bool                                `json:"partial"`
-	Reason                    string                              `json:"reason,omitempty"`
-	Warning                   string                              `json:"warning,omitempty"`
-	Host                      string                              `json:"host"`
-	DefaultBranch             string                              `json:"default_branch,omitempty"`
-	DefaultBranchPassComplete bool                                `json:"default_branch_pass_complete"`
-	DefaultFailureListingDone bool                                `json:"default_branch_failure_listing_complete"`
-	DefaultFailurePassDone    bool                                `json:"default_branch_failure_pass_complete"`
-	APIRateLimit              *GitHubAPIRateLimitState            `json:"api_rate_limit,omitempty"`
-	RevisionLookups           int                                 `json:"revision_lookups"`
-	APIRequests               int                                 `json:"api_requests"`
-	MinimumRuns               int                                 `json:"minimum_runs"`
-	MaximumDays               int                                 `json:"maximum_days"`
-	StartDate                 string                              `json:"start_date,omitempty"`
-	EndDate                   string                              `json:"end_date,omitempty"`
-	FailurePassComplete       bool                                `json:"failure_pass_complete"`
-	FailureListingComplete    bool                                `json:"failure_listing_complete"`
-	FailureCandidates         int                                 `json:"failure_candidates"`
-	FailureCandidateWorkflows int                                 `json:"failure_candidate_workflows"`
-	PotentialIssues           []HealthPotentialIssue              `json:"potential_issues,omitempty"`
-	PRLifecycleEvidence       map[int64]HealthPRLifecycleEvidence `json:"pr_lifecycle_evidence,omitempty"`
-	LifecycleRequests         int                                 `json:"lifecycle_requests"`
-	ApprovalExpiryEvidence    map[int64]HealthApprovalEvidence    `json:"approval_expiry_evidence,omitempty"`
-	ApprovalRequests          int                                 `json:"approval_requests"`
-	TimeoutSeconds            float64                             `json:"timeout_seconds,omitempty"`
-	ElapsedSeconds            float64                             `json:"elapsed_seconds"`
+	ProducerVersion           string                                 `json:"producer_version,omitempty"`
+	ReportSchemaVersion       int                                    `json:"report_schema_version,omitempty"`
+	ObservedAt                time.Time                              `json:"observed_at,omitzero"`
+	Capabilities              []string                               `json:"capabilities,omitempty"`
+	WorkQueue                 *HealthWorkQueue                       `json:"work_queue,omitempty"`
+	CacheEvidence             map[int64]HealthCacheEvidence          `json:"cache_evidence,omitempty"`
+	JobEvidence               map[int64]HealthJobEvidence            `json:"job_evidence,omitempty"`
+	DependencyEvidence        map[int64][]AuditDependencyObservation `json:"dependency_evidence,omitempty"`
+	JobRequests               int                                    `json:"job_requests"`
+	Partial                   bool                                   `json:"partial"`
+	Reason                    string                                 `json:"reason,omitempty"`
+	Warning                   string                                 `json:"warning,omitempty"`
+	Host                      string                                 `json:"host"`
+	DefaultBranch             string                                 `json:"default_branch,omitempty"`
+	DefaultBranchPassComplete bool                                   `json:"default_branch_pass_complete"`
+	DefaultFailureListingDone bool                                   `json:"default_branch_failure_listing_complete"`
+	DefaultFailurePassDone    bool                                   `json:"default_branch_failure_pass_complete"`
+	APIRateLimit              *GitHubAPIRateLimitState               `json:"api_rate_limit,omitempty"`
+	RevisionLookups           int                                    `json:"revision_lookups"`
+	APIRequests               int                                    `json:"api_requests"`
+	MinimumRuns               int                                    `json:"minimum_runs"`
+	MaximumDays               int                                    `json:"maximum_days"`
+	StartDate                 string                                 `json:"start_date,omitempty"`
+	EndDate                   string                                 `json:"end_date,omitempty"`
+	FailurePassComplete       bool                                   `json:"failure_pass_complete"`
+	FailureListingComplete    bool                                   `json:"failure_listing_complete"`
+	FailureCandidates         int                                    `json:"failure_candidates"`
+	FailureCandidateWorkflows int                                    `json:"failure_candidate_workflows"`
+	PotentialIssues           []HealthPotentialIssue                 `json:"potential_issues,omitempty"`
+	PRLifecycleEvidence       map[int64]HealthPRLifecycleEvidence    `json:"pr_lifecycle_evidence,omitempty"`
+	LifecycleRequests         int                                    `json:"lifecycle_requests"`
+	ApprovalExpiryEvidence    map[int64]HealthApprovalEvidence       `json:"approval_expiry_evidence,omitempty"`
+	ApprovalRequests          int                                    `json:"approval_requests"`
+	TimeoutSeconds            float64                                `json:"timeout_seconds,omitempty"`
+	ElapsedSeconds            float64                                `json:"elapsed_seconds"`
 	ctx                       context.Context
 	startedAt                 time.Time
 	failureInventory          []WorkflowRun
@@ -84,6 +85,9 @@ const healthMaximumAPIRequests = 1000
 
 var errHealthAPIBudget = errors.New("health API request budget reached")
 var healthRunGH = ghcli.RunGHCombinedContext
+var healthRunGHWithLimit = func(ctx context.Context, limit int, args ...string) ([]byte, error) {
+	return valueCommandOutput(ghcli.ExecGHContext(ctx, args...), limit)
+}
 
 func (collection *HealthCollection) context() context.Context {
 	if collection.ctx != nil {
@@ -166,6 +170,10 @@ func stopHealthCollection(collection *HealthCollection, err error) {
 }
 
 func healthAPI(collection *HealthCollection, endpoint string, extra ...string) ([]byte, error) {
+	return healthAPIWithLimit(collection, endpoint, 0, extra...)
+}
+
+func healthAPIWithLimit(collection *HealthCollection, endpoint string, outputLimit int, extra ...string) ([]byte, error) {
 	if err := checkHealthTimeBudget(collection); err != nil {
 		return nil, err
 	}
@@ -173,6 +181,9 @@ func healthAPI(collection *HealthCollection, endpoint string, extra ...string) (
 	if collection.fleetResponses != nil {
 		cacheKey = strings.Join(append([]string{endpoint}, extra...), "\x00")
 		if cached, ok := collection.fleetResponses[cacheKey]; ok {
+			if outputLimit > 0 && len(cached) > outputLimit {
+				return nil, fmt.Errorf("health API cached response exceeds the output limit (%d bytes)", outputLimit)
+			}
 			return cached, nil
 		}
 	}
@@ -189,7 +200,18 @@ func healthAPI(collection *HealthCollection, endpoint string, extra ...string) (
 	// Only log the endpoint path, never response bodies or request headers.
 	endpointPath, _, _ := strings.Cut(endpoint, "?")
 	healthLog.Printf("Health API request %d started: %s", collection.APIRequests, endpointPath)
-	out, err := healthRunGH(ctx, "Fetching health evidence...", args...)
+	var out []byte
+	var err error
+	if outputLimit > 0 {
+		out, err = healthRunGHWithLimit(ctx, outputLimit, args...)
+		err = ghcli.EnrichGHError(err)
+	} else {
+		out, err = healthRunGH(ctx, "Fetching health evidence...", args...)
+	}
+	if err == nil && outputLimit > 0 && len(out) > outputLimit {
+		out = nil
+		err = fmt.Errorf("health API response exceeds the output limit (%d bytes)", outputLimit)
+	}
 	healthLog.Printf("Health API request %d finished: elapsed=%s failed=%t", collection.APIRequests, time.Since(started).Round(time.Millisecond), err != nil)
 	if err == nil && cacheKey != "" {
 		collection.fleetResponses[cacheKey] = out

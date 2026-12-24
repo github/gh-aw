@@ -5,6 +5,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,10 @@ import (
 // It is called both when serving from a cached run summary and after a fresh processing pass,
 // ensuring that the two paths produce identical output.
 func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics LogMetrics, mcpToolUsage *MCPToolUsageData, opts AuditOptions) error {
+	return renderAuditReportWithCollector(ctx, processedRun, metrics, mcpToolUsage, opts, nil)
+}
+
+func renderAuditReportWithCollector(ctx context.Context, processedRun ProcessedRun, metrics LogMetrics, mcpToolUsage *MCPToolUsageData, opts AuditOptions, collect func(context.Context, AuditDependencyEvidenceConfig) ([]AuditDependencyObservation, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -57,7 +62,25 @@ func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics L
 			auditData.Outcomes, auditData.OutcomeSummary = report.Items, &report.Summary
 		}
 	}
-	return renderPreparedAuditReport(ctx, auditData, opts)
+	auditData.DependencyEvidence = nil
+	var evidenceErr error
+	if collect != nil {
+		observations, err := collect(ctx, AuditDependencyEvidenceConfig{
+			Hostname: opts.Hostname, Owner: opts.Owner, Repo: opts.Repo,
+			RunID: runID, Attempt: processedRun.Run.Attempt,
+		})
+		observations = normalizeAuditDependencyEvidence(observations)
+		auditData.DependencyEvidence = &observations
+		evidenceErr = err
+	}
+	return renderAuditReportWithEvidenceError(ctx, auditData, opts, evidenceErr)
+}
+
+func renderAuditReportWithEvidenceError(ctx context.Context, auditData AuditData, opts AuditOptions, evidenceErr error) error {
+	if errors.Is(evidenceErr, context.DeadlineExceeded) {
+		return evidenceErr
+	}
+	return errors.Join(renderPreparedAuditReport(ctx, auditData, opts), evidenceErr)
 }
 
 // loadOrBuildAuditData returns the cached full audit data for the run, or builds

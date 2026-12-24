@@ -28,7 +28,7 @@ func TestAuxiliaryWorkflowPermissionComments(t *testing.T) {
 		version: "dev", runsOnValue: "ubuntu-latest", hasExpires: true, minExpiresDays: 7,
 	}))
 	require.NoError(t, err)
-	update, err := buildAutoUpdateWorkflowYAML("37 0 * * *", "./actions/setup", actionrefs.BundledPin("actions/github-script"), actionrefs.BundledPin("actions/checkout"), "", "gh aw", true, nil, false, workflowyaml.Build{})
+	update, err := buildAutoUpdateWorkflowYAML("37 0 * * *", "./actions/setup", actionrefs.BundledPin("actions/github-script"), workflowyaml.RepositoryCheckoutStep(nil), nil, "gh aw", true, nil, false, workflowyaml.Build{})
 	require.NoError(t, err)
 	for name, content := range map[string]string{"maintenance": maintenance, "side-repo": sideRepo, "update": update} {
 		t.Run(name, func(t *testing.T) {

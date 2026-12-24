@@ -599,21 +599,14 @@ func TestAuditCachingBehavior(t *testing.T) {
 	}
 }
 
-// TestAuditUsesRunSummaryCache verifies that when a valid run_summary.json exists on disk,
-// AuditWorkflowRun returns successfully using only cached data — without calling
-// fetchWorkflowRunMetadata (which would require a live GitHub API) and without
-// re-processing local log files.
-//
-// The test is structured so that, if the early-return cache path is removed, the function
-// would call fetchWorkflowRunMetadata → gh api → fail in the test environment (no credentials),
-// causing the test to fail.  Only the cache path can satisfy the call without network access.
+// TestAuditUsesRunSummaryCache verifies that verified attempt-scoped summaries are reused.
 func TestAuditUsesRunSummaryCache(t *testing.T) {
-	t.Parallel()
 	tempDir := testutil.TempDir(t, "test-audit-cache-*")
 	// AuditWorkflowRun derives runOutputDir as <outputDir>/run-<runID>, so use tempDir as
 	// the outputDir and let the function build the subdirectory path.
 	const runID int64 = 99999
-	runOutputDir := filepath.Join(tempDir, fmt.Sprintf("run-%d", runID))
+	runOutputDir := filepath.Join(tempDir, fmt.Sprintf("run-%d", runID), "attempt-1")
+	installAuditEvidenceFakeGH(t, runID, "owner", "repo")
 	if err := os.MkdirAll(runOutputDir, 0755); err != nil {
 		t.Fatalf("Failed to create run directory: %v", err)
 	}
@@ -636,6 +629,7 @@ func TestAuditUsesRunSummaryCache(t *testing.T) {
 	// Ground-truth metrics that were captured on the first (correct) audit pass
 	cachedRun := WorkflowRun{
 		DatabaseID:   runID,
+		Attempt:      1,
 		WorkflowName: "GPL Dependency Cleaner",
 		Status:       "completed",
 		Conclusion:   "success",
@@ -672,13 +666,10 @@ func TestAuditUsesRunSummaryCache(t *testing.T) {
 	}
 	initialModTime := initialInfo.ModTime()
 
-	// Call AuditWorkflowRun — the only way this can succeed in a test environment (no GitHub
-	// credentials) is if the early-return cache path is taken, skipping fetchWorkflowRunMetadata.
-	// WorkflowPath is empty in the cached summary, so renderAuditReport will not attempt any
-	// GitHub API calls for baseline comparison either.
+	// Evidence verification uses fresh metadata while the report reuses the summary.
 	ctx := t.Context()
 	if _, err := AuditWorkflowRun(ctx, runID, AuditOptions{
-		OutputDir: tempDir,
+		OutputDir: tempDir, Owner: "owner", Repo: "repo", Hostname: "github.com",
 	}); err != nil {
 		t.Fatalf("AuditWorkflowRun failed — cache path not taken (fetchWorkflowRunMetadata was probably called): %v", err)
 	}

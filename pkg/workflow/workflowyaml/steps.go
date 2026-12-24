@@ -23,18 +23,6 @@ func EngineStep(step actions.Step) []string {
 	return strings.Split(strings.TrimSuffix(SharedSteps(step), "\n"), "\n")
 }
 
-func WriteConditionalActionsCheckoutStep(b *strings.Builder, actionMode actionrefs.ActionMode, resolver actionpins.SHAResolver) {
-	if actionMode != actionrefs.ActionModeDev && actionMode != actionrefs.ActionModeScript {
-		return
-	}
-	WriteActionsFolderCheckoutStep(b, resolver)
-}
-
-func WriteActionsFolderCheckoutStep(b *strings.Builder, resolver actionpins.SHAResolver) {
-	writeSharedStep(b, ActionsFolderCheckoutStep(resolver))
-	b.WriteByte('\n')
-}
-
 func ActionsFolderCheckoutStep(resolver actionpins.SHAResolver) actions.ActionStep {
 	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/checkout", resolver)}
 	step.Name = "Checkout actions folder"
@@ -44,21 +32,15 @@ func ActionsFolderCheckoutStep(resolver actionpins.SHAResolver) actions.ActionSt
 	return step
 }
 
-func WriteRepositoryCheckoutStep(b *strings.Builder, resolver actionpins.SHAResolver) {
-	writeSharedStep(b, RepositoryCheckoutStep(resolver))
-	b.WriteByte('\n')
+func RepositoryCheckoutStep(resolver actionpins.SHAResolver) actions.ActionStep {
+	return CheckoutWithRef(actionrefs.CachedPin("actions/checkout", resolver))
 }
 
-func RepositoryCheckoutStep(resolver actionpins.SHAResolver) actions.ActionStep {
-	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/checkout", resolver)}
+func CheckoutWithRef(ref string) actions.ActionStep {
+	step := actions.ActionStep{Uses: ref}
 	step.Name = "Checkout repository"
 	step.SetWith("persist-credentials", actions.Boolean(false))
 	return step
-}
-
-func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
-	writeSharedStep(b, SetupScriptsStep(setupActionRef))
-	b.WriteByte('\n')
 }
 
 func SetupScriptsStep(setupActionRef string) actions.ActionStep {

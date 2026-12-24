@@ -225,9 +225,9 @@ func TestMaintenanceGeneratedActionVersions(t *testing.T) {
 		}
 	}
 	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
-	require.Contains(t, maintenance.SideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), appTokenAction+"@"+sha+" # v999.0.0")
+	require.Contains(t, renderedSharedSteps(maintenance.SideRepoAppTokenMintSteps(app, "org/repo", opts.Resolver)), appTokenAction+"@"+sha+" # v999.0.0")
 	app.WorkloadFederation = false
-	require.Contains(t, maintenance.SideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), privateKeyAppTokenPin)
+	require.Contains(t, renderedSharedSteps(maintenance.SideRepoAppTokenMintSteps(app, "org/repo", opts.Resolver)), privateKeyAppTokenPin)
 }
 
 func TestCompilerSharedCacheAcrossWorkflows(t *testing.T) {
