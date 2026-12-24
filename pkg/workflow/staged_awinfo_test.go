@@ -7,6 +7,15 @@ import (
 	"testing"
 )
 
+func (c *jobBuilder) renderAwInfo(data *WorkflowData, engine CodingAgentEngine) string {
+	ctx := activationJobBuildContext{data: data, engine: engine, inputs: jobInputs{engineBinding: c.engines}}
+	return renderedSharedStep(ctx.awInfoStep(awInfoSettings{
+		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
+		workflowContext: c.settings.executingWorkflowContext(data.Triggers.YAML),
+		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(data), dryRun: c.settings.dryRun,
+	}))
+}
+
 func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	// Create a compiler instance
 	c := newJobBuilderCompiler()
@@ -23,10 +32,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	// Create a test engine
 	engine := NewClaudeEngine()
 
-	var yaml strings.Builder
-	c.generateCreateAwInfo(c.engines.engineRegistry, &yaml, workflowData, engine)
-
-	result := yaml.String()
+	result := c.renderAwInfo(workflowData, engine)
 
 	// Check that GH_AW_INFO_STAGED: "true" is included in the step env when staged is true
 	if !strings.Contains(result, `GH_AW_INFO_STAGED: "true"`) {
@@ -36,10 +42,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	// Test with staged: false
 	workflowData.SafeOutputs.Staged = templatableBoolPtr("false")
 
-	yaml.Reset()
-	c.generateCreateAwInfo(c.engines.engineRegistry, &yaml, workflowData, engine)
-
-	result = yaml.String()
+	result = c.renderAwInfo(workflowData, engine)
 
 	// Check that GH_AW_INFO_STAGED: "false" is included in the step env when staged is false
 	if !strings.Contains(result, `GH_AW_INFO_STAGED: "false"`) {
@@ -49,10 +52,7 @@ func TestGenerateCreateAwInfoWithStaged(t *testing.T) {
 	// Test with no SafeOutputs config
 	workflowData.SafeOutputs = nil
 
-	yaml.Reset()
-	c.generateCreateAwInfo(c.engines.engineRegistry, &yaml, workflowData, engine)
-
-	result = yaml.String()
+	result = c.renderAwInfo(workflowData, engine)
 
 	// Check that GH_AW_INFO_STAGED: "false" is included in the step env when SafeOutputs is nil
 	if !strings.Contains(result, `GH_AW_INFO_STAGED: "false"`) {

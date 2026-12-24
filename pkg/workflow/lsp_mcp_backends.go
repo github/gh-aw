@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 // Language backends for the LSP MCP server. Each backend's pinned tools are provisioned under
@@ -45,12 +46,9 @@ func markdownLSPMCPMounts(*WorkflowData) []string {
 	return []string{lspMCPToolMount("markdown")}
 }
 
-func markdownLSPMCPInstallSteps(data *WorkflowData) []GitHubActionStep {
-	var pin *lspMarksmanPin
-	if data != nil {
-		pin = data.EffectiveTools().LSP.Pins.Markdown
-	}
-	return []GitHubActionStep{generateMarksmanInstallStep("Install Markdown LSP for LSP MCP", lspMCPToolsDir+"/markdown", pin)}
+func markdownLSPMCPInstallSteps(opts lspInstallOptions) []actions.RunStep {
+	pin := opts.pins.Markdown
+	return []actions.RunStep{generateMarksmanInstallStep("Install Markdown LSP for LSP MCP", lspMCPToolsDir+"/markdown", pin)}
 }
 
 // YAML: yaml-language-server 1.15.0 supports document symbols only; workspace symbols and references are unsupported.
@@ -60,17 +58,12 @@ func yamlLSPMCPMounts(*WorkflowData) []string {
 	return []string{lspMCPToolMount("yaml")}
 }
 
-func yamlLSPMCPInstallSteps(data *WorkflowData) []GitHubActionStep {
-	cooldownEnabled := true
-	if data != nil {
-		cooldownEnabled = resolveRuntimeCooldown(data, "node")
-	}
-	step := GitHubActionStep{
-		"      - name: Install YAML LSP for LSP MCP",
-		"        shell: bash",
-		"        run: |",
-		fmt.Sprintf(`          bash "%s/install_yaml_lsp.sh" %s %s`, SetupActionDestinationShell, yamlLSPManifestSHA256, yamlLSPLockSHA256),
-	}
+func yamlLSPMCPInstallSteps(opts lspInstallOptions) []actions.RunStep {
+	cooldownEnabled := !opts.disableCooldown
+	var step actions.RunStep
+	step.Name = "Install YAML LSP for LSP MCP"
+	step.Shell = "bash"
+	step.Run = fmt.Sprintf(`bash "%s/install_yaml_lsp.sh" %s %s`, SetupActionDestinationShell, yamlLSPManifestSHA256, yamlLSPLockSHA256) + "\n"
 	// The locked server needs no install scripts, whatever the workflow allows elsewhere.
-	return []GitHubActionStep{appendNpmLSPInstallPolicy(step, false, cooldownEnabled)}
+	return []actions.RunStep{appendNpmLSPInstallPolicy(step, false, cooldownEnabled)}
 }

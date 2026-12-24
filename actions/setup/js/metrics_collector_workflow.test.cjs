@@ -116,7 +116,8 @@ describe("Metrics Collector serialized storage contract", () => {
     expect(lock.indexOf("Validate repo-memory domain content (default)")).toBeLessThan(lock.indexOf("Upload repo-memory artifact (default)"));
     const upload = lock.match(/- name: Upload repo-memory artifact \(default\)\n([\s\S]*?)\n      - name:/)[1];
     expect(upload).toContain("steps.validate_repo_memory_64656661756c74.outcome == 'success'");
-    expect(lock).toContain("ALLOWED_EXTENSIONS: '[\".json\"]'");
+    const extensions = [...lock.matchAll(/^\s+ALLOWED_EXTENSIONS: (".+")$/gm)].map(([, value]) => JSON.parse(JSON.parse(value)));
+    expect(extensions).toContainEqual([".json"]);
     expect(lock).toContain('FILE_GLOB_FILTER: "metrics/**"');
   });
 

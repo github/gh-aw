@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -339,12 +340,12 @@ func TestFederatedAppTokenRecognizedWithCachedVersion(t *testing.T) {
 	compiler.settings.actionResolver = actioncache.NewActionResolver(compiler.settings.actionCache)
 	compiler.settings.actionCache.Set(appTokenAction, "v998.0.0", strings.Repeat("a", 40))
 	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
-	first := strings.Join(compiler.buildActivationAppTokenMintStep(app, nil), "")
+	first := workflowyaml.SharedSteps(compiler.jobRefs().buildActivationAppTokenMintStep(app, nil))
 	require.Contains(t, first, strings.Repeat("a", 40))
 
 	// A version cached between jobs must not split the mints from their check.
 	compiler.settings.actionCache.Set(appTokenAction, "v999.0.0", strings.Repeat("b", 40))
-	second := strings.Join(compiler.buildDailyAICAppTokenMintStep(app), "")
+	second := workflowyaml.SharedSteps(compiler.jobRefs().buildDailyAICAppTokenMintStep(app))
 	store := RepoMemoryEntry{ID: "default", GitHubApp: app}
 	repoJob, err := compiler.buildPushRepoMemoryJob(&WorkflowData{
 		DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
@@ -396,10 +397,8 @@ func TestCreateTokenManifestKeepsExplicitCredential(t *testing.T) {
 	fallback := resolveSafeOutputGitHubToken("")
 	cm := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/other", Path: "./other", GitHubToken: fallback}})
 	job := &Job{Name: "safe_outputs", steps: jobsteps.LegacyText([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n"}, nil)}
-	var fields tokenFields
-	manifest := cm.checkoutManifestStep(getActionPin, &fields, jobsteps.TokenPosition{})
-	require.Len(t, manifest, 1)
-	job.steps.Append(jobsteps.LegacyText([]string{manifest[0]}, &jobsteps.Legacy{Tokens: fields}))
+	job.steps.Append(cm.checkoutManifest(getActionPin))
+	job.steps = job.loweredTestSteps()
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, jobs.wireCreateTokenJobs(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: fallback}}))

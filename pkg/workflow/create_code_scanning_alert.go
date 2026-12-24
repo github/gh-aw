@@ -8,8 +8,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -55,7 +55,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	var restoreToken string
-	var tokenMintSteps []string
+	var tokenMintSteps []actions.Step
 
 	// Check if the default checkout uses GitHub App auth. If so, mint a fresh token
 	// in this job — activation/safe_outputs app tokens have expired by this point.
@@ -89,10 +89,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		}
 	}
 
-	uploadSteps := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
-	steps := make([]string, 0, typeutil.SafeAllocationCapacity(len(tokenMintSteps), len(uploadSteps)))
-	steps = append(steps, tokenMintSteps...)
-	steps = append(steps, uploadSteps...)
+	steps, download := buildCodeScanningUploadSteps(refs.References, data, restoreToken, uploadToken)
 
 	// The job only runs when the safe_outputs job exported a non-empty SARIF file path.
 	jobCondition := fmt.Sprintf("needs.%s.outputs.sarif_file != ''", constants.SafeOutputsJobName)
@@ -120,7 +117,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: preStepsAt(0)}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(preStepsAt(0), generatedAt(0, tokenMintSteps...), download)}),
 		// App mint or checkout is always first.
 		Needs: needs,
 	}
@@ -131,7 +128,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 
 // buildCodeScanningUploadSteps restores the triggering commit because upload-sarif requires HEAD
 // to match the scanned commit, then downloads the SARIF artifact because this job has a fresh workspace.
-func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData, restoreToken, uploadToken string) []string {
+func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData, restoreToken, uploadToken string) ([]string, jobsteps.Slot) {
 	steps := []string{
 		"      - name: Restore checkout to triggering commit\n",
 		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/checkout")),
@@ -141,7 +138,7 @@ func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData
 		"          persist-credentials: false\n",
 		"          fetch-depth: 1\n",
 	}
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	download := generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.SarifArtifactName.String(),
 		DownloadPath: constants.SarifArtifactDownloadPath.String(),
 		StepName:     "Download SARIF artifact",
@@ -162,5 +159,5 @@ func buildCodeScanningUploadSteps(refs actionrefs.References, data *WorkflowData
 	steps = append(steps, "          sha: ${{ github.sha }}\n")
 	steps = append(steps, "          wait-for-processing: true\n")
 
-	return steps
+	return steps, download
 }

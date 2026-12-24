@@ -36,7 +36,7 @@ func TestWorkQueueClaimAdapterParsingRejectsMalformedDeclarations(t *testing.T) 
 			config := NewCompiler().extractSafeOutputsConfig(map[string]any{
 				"safe-outputs": map[string]any{"claim-adapters": raw},
 			})
-			require.ErrorContains(t, validateWorkQueueConfiguration(&WorkflowData{SafeOutputs: config}), "safe-outputs.claim-adapters")
+			require.ErrorContains(t, prepareWorkQueueConfiguration(&WorkflowData{SafeOutputs: config}), "safe-outputs.claim-adapters")
 		})
 	}
 }
@@ -46,7 +46,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
-	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engines, data, "custom", []byte("{}")).steps
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engines, data, "custom", []byte("{}")).stepFragments()
 	var compiled struct {
 		Steps []struct {
 			ID  string
@@ -134,7 +134,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 			}}}},
 		},
 	}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"version":5}`
@@ -164,7 +164,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.Contains(t, steps, `GH_AW_CLAIM_ADAPTER_INDEX: "0"`)
 	require.Contains(t, steps, "/claims/")
 	require.NotContains(t, steps, "claim_authorized")
-	download := strings.Join(compiler.buildSafeOutputsDownloadSteps(data, ""), "")
+	download := renderedSharedSteps(compiler.buildSafeOutputsDownloadSteps(data, ""))
 	require.Contains(t, download, "Download isolated Claim adapter preparation custom")
 	require.Equal(t, 1, strings.Count(download, "Download isolated Claim adapter preparation"))
 	require.Equal(t, 1, strings.Count(download, "artifact-ids: ${{ needs.work_queue_prepare_custom_0.outputs.artifact_id }}"))
@@ -224,10 +224,10 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.NotContains(t, largePolicyEnv, "GH_AW_WORK_QUEUE_POLICY")
 
 	data.SafeOutputs.Jobs["custom"].Permissions = map[string]string{"contents": "write"}
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "cannot obtain")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "cannot obtain")
 	data.SafeOutputs.Jobs["custom"].Permissions = nil
 	data.SafeOutputs.Jobs["custom"].Env = map[string]string{"TOKEN": "${{ secrets.WRITE_TOKEN }}"}
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "cannot expose write credentials")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "cannot expose write credentials")
 }
 
 func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
@@ -294,7 +294,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 			Jobs:          map[string]*SafeJobConfig{"custom": {Steps: []any{map[string]any{"run": "node prepare.cjs"}}}},
 		},
 	}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	compiler := newJobBuilderCompiler()
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
@@ -304,13 +304,13 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 	require.Contains(t, first, "receipt_id")
 	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
 	delete(adapter.Verifier.Fields, "head_sha")
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "every REST effect field")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "every REST effect field")
 	adapter.Verifier.Fields["head_sha"] = "head_sha"
 	adapter.FieldMap["headers"] = "credentials"
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "reserved REST effect field")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "reserved REST effect field")
 	delete(adapter.FieldMap, "headers")
 	adapter.Verifier.Route = "https://foreign.example/check-runs/{receipt_id}"
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "repository-relative")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "repository-relative")
 }
 
 func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
@@ -328,7 +328,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 		}},
 	}})
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	require.Equal(t, strings.Repeat("a", 40), config.ClaimAdapters["code"].GitTree.BaseRevision)
 	adapterOnly := &SafeOutputsConfig{ClaimAdapters: config.ClaimAdapters}
 	permissions := safeoutputs.PermissionsForTarget(adapterOnly, false)
@@ -345,13 +345,13 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].stepFragments(), ""), "git_tree")
 	adapter := config.ClaimAdapters["code"]
 	adapter.GitTree.BaseRevision = "main"
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "immutable base revision")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "immutable base revision")
 	adapter.GitTree.BaseRevision = strings.Repeat("a", 40)
 	adapter.GitTree.BaseBranch = ""
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "fixed base branch")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "fixed base branch")
 	adapter.GitTree.PullRequest = false
 	delete(adapter.FieldMap, "title")
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	permissions = safeoutputs.PermissionsForTarget(adapterOnly, false)
 	level, _ = permissions.Get(PermissionContents)
 	require.Equal(t, PermissionWrite, level)
@@ -359,9 +359,9 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.NotEqual(t, PermissionWrite, level)
 	data.Tools.WorkQueue = workQueueObserverSlice()
 	data.Tools.WorkQueue.Config.Enabled = false
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "require a declared work-queue worker")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "require a declared work-queue worker")
 	data.Tools.WorkQueue = workQueueObserverSlice()
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "unassigned dispatchers")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "unassigned dispatchers")
 }
 
 func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testing.T) {
@@ -382,7 +382,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 		}},
 	}})
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	adapter := config.ClaimAdapters["discussion"]
 	require.Equal(t, "createDiscussion", adapter.GraphQL.Mutation)
 	require.Equal(t, "DiscussionCreated.v1", adapter.VerifierID)
@@ -402,18 +402,18 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].stepFragments(), ""), "github_graphql")
 	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
 	delete(adapter.GraphQL.Fields, "body")
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "every GraphQL effect field")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "every GraphQL effect field")
 	adapter.GraphQL.Fields["body"] = "body"
 	for _, field := range []string{"repositoryId", "query", "headers", "__proto__", "constructor"} {
 		adapter.FieldMap[field] = "value"
-		require.ErrorContains(t, validateWorkQueueConfiguration(data), "GraphQL")
+		require.ErrorContains(t, prepareWorkQueueConfiguration(data), "GraphQL")
 		delete(adapter.FieldMap, field)
 	}
 	adapter.GraphQL.Mutation = "createDiscussion) { deleteRepository"
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "fixed native operation")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "fixed native operation")
 	adapter.GraphQL.Mutation = "createDiscussion"
 	adapter.GraphQL.Fields["categoryId"] = "repository"
-	require.ErrorContains(t, validateWorkQueueConfiguration(data), "conflicting scalar")
+	require.ErrorContains(t, prepareWorkQueueConfiguration(data), "conflicting scalar")
 }
 
 func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
@@ -427,7 +427,7 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 		}},
 	}})
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	var runtime []string
 	compiler.addHandlerManagerConfigEnvVar(&runtime, data)
 	require.Contains(t, strings.Join(runtime, ""), "claim_adapters")
@@ -437,7 +437,7 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].stepFragments(), ""), "claim_script_runner.cjs")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: config.Scripts}}
-	require.NoError(t, validateWorkQueueConfiguration(ordinary))
+	require.NoError(t, prepareWorkQueueConfiguration(ordinary))
 	require.Empty(t, workQueuePreparedAdapterNames(ordinary))
 }
 
@@ -457,7 +457,7 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 		}},
 	}})
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(compiler.outputInputs(""), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
@@ -466,6 +466,6 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "GH_AW_CLAIM_OUTPUT")
 	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
-	require.NoError(t, compiler.appendCustomActionSteps(data, "", &state))
+	require.NoError(t, compiler.appendCustomActionSteps(data, &state))
 	require.Empty(t, state.steps)
 }

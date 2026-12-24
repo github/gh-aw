@@ -1,11 +1,11 @@
 package workflow
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var engineOutputLog = logger.New("workflow:engine_output")
@@ -25,36 +25,21 @@ const AgentStepSummaryPath = "/tmp/gh-aw/agent-step-summary.md"
 // workspace audit and CLI proxy startup.
 const AgentCLIStartMsPath = "/tmp/gh-aw/agent_cli_start_ms.txt"
 
-// generateCleanupStep generates the cleanup step YAML for workspace files, excluding /tmp/gh-aw/ files
-// Returns the YAML string and whether a cleanup step was generated
-func generateCleanupStep(outputFiles []string) (string, bool) {
-	if engineOutputLog.Enabled() {
-		engineOutputLog.Printf("Generating cleanup step for %d output files", len(outputFiles))
-	}
-	// Filter to get only workspace files (exclude /tmp/gh-aw/ files)
-	var workspaceFiles []string
+// Files under /tmp/gh-aw/ stay available for the unified artifact upload.
+func generateCleanupStep(outputFiles []string) (actions.RunStep, bool) {
+	var script strings.Builder
 	for _, file := range outputFiles {
 		if !strings.HasPrefix(file, constants.TmpGhAwDirSlash) {
-			workspaceFiles = append(workspaceFiles, file)
+			script.WriteString("rm -fr " + file + "\n")
 		}
 	}
-
-	// Only generate cleanup step if there are workspace files to delete
-	if len(workspaceFiles) == 0 {
+	if script.Len() == 0 {
 		engineOutputLog.Print("No workspace files to clean up")
-		return "", false
+		return actions.RunStep{}, false
 	}
-
-	engineOutputLog.Printf("Generated cleanup step for %d workspace files", len(workspaceFiles))
-
-	var yaml strings.Builder
-	yaml.WriteString("      - name: Clean up engine output files\n")
-	yaml.WriteString("        run: |\n")
-	for _, file := range workspaceFiles {
-		fmt.Fprintf(&yaml, "          rm -fr %s\n", file)
-	}
-
-	return yaml.String(), true
+	step := actions.RunStep{Run: script.String()}
+	step.Name = "Clean up engine output files"
+	return step, true
 }
 
 // getEngineArtifactPaths returns the file paths declared by the engine that should be
@@ -69,23 +54,4 @@ func getEngineArtifactPaths(engine CodingAgentEngine) []string {
 	// This file is created during content sanitization when URLs were redacted.
 	outputFiles = append(outputFiles, RedactedURLsLogPath)
 	return outputFiles
-}
-
-// generateEngineOutputCleanup generates the workspace cleanup step for engine-declared output
-// files. It does NOT upload an artifact — paths are added to the unified agent artifact instead.
-func (c *compilation) generateEngineOutputCleanup(yaml *strings.Builder, engine CodingAgentEngine) {
-	outputFiles := engine.GetDeclaredOutputFiles()
-	if len(outputFiles) == 0 {
-		engineOutputLog.Print("No engine output files to clean up")
-		return
-	}
-
-	engineOutputLog.Printf("Generating engine output cleanup for %d files", len(outputFiles))
-
-	// Add cleanup step to remove workspace output files after they have been collected.
-	// Only files outside /tmp/gh-aw/ need explicit removal.
-	cleanupYaml, hasCleanup := generateCleanupStep(outputFiles)
-	if hasCleanup {
-		yaml.WriteString(cleanupYaml)
-	}
 }

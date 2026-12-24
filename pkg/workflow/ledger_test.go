@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -125,7 +126,7 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	require.Contains(t, string(lock), "ledger_map_put")
 	require.Contains(t, string(lock), "github-token: ${{ secrets.MEMORY_TOKEN }}")
 	require.Contains(t, extractJobSection(string(lock), pushLedgerChangesJobName), "queue: max")
-	job, err := compiler.standaloneSteps().buildPushLedgerChangesJob(data, false)
+	job, err := compiler.standaloneSteps().testPushLedgerJob(data, false)
 	require.NoError(t, err)
 	require.Equal(t, "always() && needs.safe_outputs.result == 'success'", job.If)
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
@@ -138,7 +139,7 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	require.Contains(t, strings.Join(job.stepFragments(), ""), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
 	require.NotContains(t, strings.Join(job.stepFragments(), ""), "github-token: ${{ secrets.MEMORY_TOKEN }}")
 	var projectionStep strings.Builder
-	require.NoError(t, compiler.standaloneSteps().generateLedgerProjectionStep(&projectionStep, data))
+	require.NoError(t, compiler.standaloneSteps().testLedgerProjection(&projectionStep, data))
 	require.Contains(t, projectionStep.String(), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
 	require.Contains(t, projectionStep.String(), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
 	require.NotContains(t, projectionStep.String(), "github-token: ${{ secrets.MEMORY_TOKEN }}")
@@ -257,7 +258,7 @@ func TestLedgerPersistenceConcurrencyQueue(t *testing.T) {
 			t.Run(storage.name+"/"+queue.name, func(t *testing.T) {
 				config, err := testDecodeLedger(storage.declaration)
 				require.NoError(t, err)
-				job, err := newJobBuilderCompiler().buildPushLedgerChangesJob(&WorkflowData{
+				job, err := newJobBuilderCompiler().testPushLedgerJob(&WorkflowData{
 					WorkflowPolicy: workflowpolicy.Resolved{Features: queue.features},
 					Tools:          &ToolsConfig{Memory: memory.Config{Ledger: config, Comment: &CommentMemoryConfig{}}},
 				}, false)
@@ -295,12 +296,12 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 		},
 	}
 	compiler := newJobBuilderCompiler()
-	job, err := compiler.buildPushLedgerChangesJob(data, false)
+	job, err := compiler.testPushLedgerJob(data, false)
 	require.NoError(t, err)
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: write")
 	require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	var projection strings.Builder
-	require.NoError(t, compiler.generateLedgerProjectionStep(&projection, data))
+	require.NoError(t, compiler.testLedgerProjection(&projection, data))
 	for _, step := range []string{projection.String(), strings.Join(job.stepFragments(), "")} {
 		require.Contains(t, step, "GH_TOKEN: ${{ github.token }}")
 		require.Contains(t, step, "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
@@ -309,30 +310,45 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 	}
 }
 
-func TestCommentMemoryLedgerTokenSource(t *testing.T) {
-	config, err := testDecodeLedger(map[string]any{"storage": "comment-memory"})
+func compiledLedgerProjectionEnv(t *testing.T, credentials string) map[string]any {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ledger.md")
+	source := `---
+on: workflow_dispatch
+tools:
+  comment-memory:
+    target: 42
+    ` + credentials + `
+  ledger:
+    storage: comment-memory
+---
+Read the ledger.
+`
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	require.NoError(t, NewCompiler().CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "ledger.lock.yml"))
 	require.NoError(t, err)
+	return stepEnv(t, lockJobs(t, string(lock))["agent"], "ledger_projections")
+}
+
+func TestCommentMemoryLedgerTokenSource(t *testing.T) {
+	// The resolver also handles token spellings not accepted in authored frontmatter.
+	for _, token := range []string{"${{github.token}}", "${{  github.token  }}", "${{ SECRETS.GITHUB_TOKEN }}"} {
+		require.Equal(t, `"github_actions"`, safeOutputGitHubTokenSourceForToken(token))
+	}
+	require.Equal(t, `"unknown"`, safeOutputGitHubTokenSourceForToken("${{ github.token || secrets.CUSTOM_TOKEN }}"))
 	for _, tc := range []struct {
 		token  string
 		source string
 	}{
-		{token: "${{github.token}}", source: "github_actions"},
-		{token: "${{  github.token  }}", source: "github_actions"},
-		{token: "${{ SECRETS.GITHUB_TOKEN }}", source: "github_actions"},
-		{token: "${{ github.token || secrets.CUSTOM_TOKEN }}", source: "unknown"},
+		{token: "${{ secrets.GITHUB_TOKEN }}", source: "github_actions"},
+		{token: "${{ secrets.GITHUB_TOKEN || secrets.CUSTOM_TOKEN }}", source: "unknown"},
 		{token: "${{ secrets.MEMORY_TOKEN }}", source: "unknown"},
 	} {
 		t.Run(tc.token, func(t *testing.T) {
-			data := &WorkflowData{
-				Tools: &ToolsConfig{
-					Memory: memory.Config{Ledger: config, Comment: &CommentMemoryConfig{
-						GitHubToken: tc.token,
-					}},
-				},
-			}
-			var step strings.Builder
-			require.NoError(t, newJobBuilderCompiler().generateLedgerProjectionStep(&step, data))
-			require.Contains(t, step.String(), "GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "+strconv.Quote(tc.source))
+			env := compiledLedgerProjectionEnv(t, "github-token: "+tc.token)
+			require.Equal(t, tc.source, env["GH_AW_COMMENT_MEMORY_TOKEN_SOURCE"])
 		})
 	}
 }
@@ -352,13 +368,13 @@ func TestCommentMemoryFederatedAppTokensAreJobLocal(t *testing.T) {
 	}}}
 	compiler := newJobBuilderCompiler()
 
-	agentMint := strings.Join(compiler.buildCommentMemoryAppTokenMintStep(new(appTokenOrigins), data, "agent", commentMemoryAgentAppTokenStepID), "")
+	agentMint := workflowyaml.SharedSteps(compiler.buildCommentMemoryAppTokenMintStep(new(appTokenOrigins), data, "agent", commentMemoryAgentAppTokenStepID)...)
 	require.Contains(t, agentMint, "id: "+commentMemoryAgentAppTokenStepID)
 	require.Contains(t, agentMint, "owner: octo")
 	require.Contains(t, agentMint, "repositories: private")
 	require.Contains(t, commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), "steps."+commentMemoryAgentAppTokenStepID+".outputs.token")
 
-	job, err := compiler.buildPushLedgerChangesJob(data, false)
+	job, err := compiler.testPushLedgerJob(data, false)
 	require.NoError(t, err)
 	persistenceSteps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, persistenceSteps, "id: "+commentMemoryLedgerAppTokenStepID)
@@ -367,10 +383,11 @@ func TestCommentMemoryFederatedAppTokensAreJobLocal(t *testing.T) {
 	require.Contains(t, persistenceSteps, "GH_AW_COMMENT_MEMORY_TOKEN: ${{ steps."+commentMemoryLedgerAppTokenStepID+".outputs.token }}")
 	require.Contains(t, persistenceSteps, `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
 
-	var projection strings.Builder
-	require.NoError(t, compiler.generateLedgerProjectionStep(&projection, data))
-	require.Contains(t, projection.String(), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ steps."+commentMemoryAgentAppTokenStepID+".outputs.token }}")
-	require.Contains(t, projection.String(), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
+	env := compiledLedgerProjectionEnv(t, `github-app:
+      client-id: ${{ vars.MEMORY_CLIENT_ID }}
+      workload-federation: true`)
+	require.Equal(t, "${{ steps."+commentMemoryAgentAppTokenStepID+".outputs.token }}", env["GH_AW_COMMENT_MEMORY_TOKEN"])
+	require.Equal(t, "unknown", env["GH_AW_COMMENT_MEMORY_TOKEN_SOURCE"])
 }
 
 func TestCommentMemoryConfigWrittenOncePerJob(t *testing.T) {
@@ -813,7 +830,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	require.NoError(t, json.Unmarshal([]byte(handlerJSON), &handlerConfig))
 	require.Equal(t, ledgerDefinitions, handlerConfig["ledger_append"].(map[string]any)["ledgers"])
 
-	job, err := newJobBuilderCompiler().buildPushLedgerChangesJob(data, false)
+	job, err := newJobBuilderCompiler().testPushLedgerJob(data, false)
 	require.NoError(t, err)
 	require.Contains(t, job.Needs, "safe_outputs")
 	jobSteps := strings.Join(job.stepFragments(), "")
@@ -827,8 +844,16 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	uploadSteps := strings.Join(uploadState.steps, "")
 	require.Contains(t, uploadSteps, "name: "+ledgerTransactionsArtifactName)
 	require.Contains(t, uploadSteps, "path: "+ledgerTransactionsArtifactPath+"\n")
-	require.Contains(t, jobSteps, "GH_AW_LEDGER_TRANSACTIONS: "+ledgerTransactionsArtifactPath+"\n")
-	require.Contains(t, jobSteps, "GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME: "+ledgerTransactionsArtifactName+"\n")
+	var persistence []struct {
+		ID  string            `yaml:"id"`
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(jobSteps), &persistence))
+	require.NotEmpty(t, persistence)
+	push := persistence[len(persistence)-1]
+	require.Equal(t, "push_ledger_changes", push.ID)
+	require.Equal(t, ledgerTransactionsArtifactPath, push.Env["GH_AW_LEDGER_TRANSACTIONS"])
+	require.Equal(t, ledgerTransactionsArtifactName, push.Env["GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME"])
 	downloadStart := strings.Index(jobSteps, "      - name: Download validated ledger transactions\n")
 	require.NotEqual(t, -1, downloadStart)
 	downloadStep := jobSteps[downloadStart:]
@@ -843,7 +868,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	require.NotContains(t, safeOutputsEnv, "GH_AW_LEDGER_TRANSACTIONS")
 
 	var projectionStep strings.Builder
-	require.NoError(t, newJobBuilderCompiler().generateLedgerProjectionStep(&projectionStep, data))
+	require.NoError(t, newJobBuilderCompiler().testLedgerProjection(&projectionStep, data))
 	require.Contains(t, projectionStep.String(), "Create read-only ledger projections")
 	require.Contains(t, projectionStep.String(), "create_ledger_projection.cjs")
 }
@@ -914,9 +939,9 @@ func TestLedgerConfigEncodingErrors(t *testing.T) {
 
 	data := &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Ledger: config}}}
 	var projectionStep strings.Builder
-	require.ErrorContains(t, newJobBuilderCompiler().generateLedgerProjectionStep(&projectionStep, data), "failed to encode ledger projection configuration")
+	require.ErrorContains(t, newJobBuilderCompiler().testLedgerProjection(&projectionStep, data), "failed to encode ledger projection configuration")
 
-	_, err = newJobBuilderCompiler().buildPushLedgerChangesJob(data, false)
+	_, err = newJobBuilderCompiler().testPushLedgerJob(data, false)
 	require.ErrorContains(t, err, "failed to encode ledger persistence configuration")
 }
 
@@ -940,4 +965,25 @@ func TestLegacyRepoMemoryLedgerDetection(t *testing.T) {
 	require.True(t, memory.ContainsLegacyRepoMemoryLedger(map[string]any{"ledger": map[string]any{}}))
 	require.False(t, memory.ContainsLegacyRepoMemoryLedger(map[string]any{"schema": "record.json"}))
 	require.False(t, memory.ContainsLegacyRepoMemoryLedger(map[string]any{"default": map[string]any{"schema": "record.json"}}))
+}
+
+func (c *compilation) testPushLedgerJob(data *WorkflowData, detection bool) (*Job, error) {
+	jobs := NewJobManager()
+	name, err := c.buildPushLedgerChangesJobWrapper(jobs, data, detection)
+	job, _ := jobs.GetJob(name)
+	return job, err
+}
+
+func (c *compilation) testLedgerProjection(out *strings.Builder, data *WorkflowData) error {
+	ledger := data.EffectiveTools().Memory.Ledger
+	var env scriptEnv
+	if ledger.HasCommentStorage() {
+		env = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryAgentAppTokenStepID))
+	}
+	steps, err := ledgerProjectionSteps(ledger, c.getActionPin, env)
+	if err != nil {
+		return err
+	}
+	out.WriteString(renderedSharedSteps(steps))
+	return nil
 }

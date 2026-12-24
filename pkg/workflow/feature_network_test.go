@@ -114,7 +114,7 @@ func TestAppendObservabilityAllowedDomainsUpdatesSliceWithoutMutatingOriginal(t 
 		},
 	}
 
-	appendObservabilityAllowedDomains(data, resolved)
+	data.Network = observabilityNetwork(data.Network, resolved)
 
 	assert.Equal(t, []string{"defaults", "traces.example.com"}, data.Network.Allowed)
 	assert.Equal(t, []string{"defaults", "unchanged.example.com"}, backing)

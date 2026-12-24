@@ -66,7 +66,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
 		setup, permissions := c.buildPreActivationPermissions(c.engines, &WorkflowData{DisplayName: "wf"})
-		steps := setup.steps
+		steps := setup.fragments()
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -135,7 +135,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 		}
 
 		setup, permissions := c.buildPreActivationPermissions(c.engines, data)
-		steps := setup.steps
+		steps := setup.fragments()
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)

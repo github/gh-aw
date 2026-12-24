@@ -42,6 +42,10 @@ The package is organized around three major subsystems:
 
 The package is intentionally large (~520 source files) because it encodes all GitHub Actions generation logic, including per-action job builders for every supported safe-output type (add comment, add labels, assign to user, close issue, update PR, etc.).
 
+### Build preparation
+
+File and text builds both use `bindWorkflow` in `compiler_policy.go`. Apply build choices there, before creating jobs. Keep the authored workflow for source checks and clone only the nested settings that preparation will change. Job builders read the same effective workflow. Pass later discoveries, such as the installed engine version, as values. Only `externalEngineWorkflow` adapts that version to the older workflow-based callback API for externally registered engines.
+
 ### Job builder inputs
 
 Keep the compiler in the caller. Resolve action references, read and check reusable workflows, and prepare steps before assembly. Pass builders only the declaration, settings and prepared results they need. The caller decides whether to register the job.

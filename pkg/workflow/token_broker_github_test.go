@@ -449,9 +449,7 @@ func TestTokenBrokerGitHubStandaloneAssets(t *testing.T) {
 	assert.NotEqual(t, "write", jobs["upload_assets"].Permissions["contents"])
 	assertToken := func(t *testing.T, data *WorkflowData, config GitHubScriptStepConfig, want string) {
 		t.Helper()
-		var steps []string
-		addCustomActionGitHubToken(&steps, data, config)
-		assert.Contains(t, strings.Join(steps, ""), "token: "+want)
+		assert.Equal(t, want, customActionGitHubToken(data.SafeOutputs, config))
 	}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{TokenBroker: true}}
 	assertToken(t, data, GitHubScriptStepConfig{}, "${{ steps.safe-outputs-app-token.outputs.token }}")

@@ -2,38 +2,21 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
-func (c *compilation) generateLedgerProjectionStep(yaml *strings.Builder, data *WorkflowData) error {
-	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
-		return nil
+func ledgerProjectionSteps(ledger *LedgerToolConfig, pin func(string) string, env scriptEnv) ([]actions.Step, error) {
+	if ledger == nil || !ledger.Enabled() {
+		return nil, nil
 	}
-	ledgerConfig, err := encodeLedgerConfigBase64(data.EffectiveTools().Memory.Ledger)
+	config, err := encodeLedgerConfigBase64(ledger)
 	if err != nil {
-		return fmt.Errorf("failed to encode ledger projection configuration: %w", err)
+		return nil, fmt.Errorf("failed to encode ledger projection configuration: %w", err)
 	}
-	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
-		c.generateCommentMemoryEarlyConfigStep(yaml, data)
-	}
-	yaml.WriteString("      - name: Create read-only ledger projections\n")
-	yaml.WriteString("        id: ledger_projections\n")
-	if _, err := fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("actions/github-script")); err != nil {
-		return err
-	}
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_TOKEN: ${{ github.token }}\n")
-	if _, err := fmt.Fprintf(yaml, "          GH_AW_LEDGER_CONFIG_BASE64: %s\n", ledgerConfig); err != nil {
-		return err
-	}
-	for _, line := range ledgerCommentMemoryCredentialEnv(data, commentMemoryAgentAppTokenStepID) {
-		yaml.WriteString(line)
-	}
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
-	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	yaml.WriteString("            const { main } = require('" + SetupActionDestination + "/create_ledger_projection.cjs');\n")
-	yaml.WriteString("            await main({ githubClient: github, owner: context.repo.owner, repo: context.repo.repo });\n")
-	return nil
+	vars := scriptEnv{{"GH_AW_LEDGER_CONFIG_BASE64", config}}
+	step := ledgerScript(pin("actions/github-script"), "const { main } = require('"+SetupActionDestination+"/create_ledger_projection.cjs');\nawait main({ githubClient: github, owner: context.repo.owner, repo: context.repo.repo });", append(vars, env...))
+	step.Name = "Create read-only ledger projections"
+	step.ID = "ledger_projections"
+	return []actions.Step{step}, nil
 }

@@ -12,12 +12,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 )
 
 type activationMetadataDocument struct {
@@ -44,7 +45,7 @@ func compileActivationMetadataWorkflow(t *testing.T, content string) (string, []
 	require.NoError(t, err)
 
 	run := compiler.testBuild(t, data, compiler.inputsFor(source))
-	generated, err := run.compileToYAML(workflowForCompile(data))
+	generated, err := run.compileToYAML(data)
 	require.NoError(t, err)
 	var document activationMetadataDocument
 	require.NoError(t, yaml.Unmarshal([]byte(generated), &document))
@@ -248,6 +249,19 @@ func TestCompilerActivationMarkdownMetadataQuoting(t *testing.T) {
 	})
 }
 
+func TestActivationPreStepsPrecedeOTLPMasks(t *testing.T) {
+	data := &WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}
+	data.Env.YAML = "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n"
+	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+	require.NoError(t, err)
+	pre := jobsteps.LegacyText([]string{"      - run: echo authored\n"}, nil)
+	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, pre))
+	steps := strings.Join(job.stepFragments(), "")
+	preAt := strings.Index(steps, "echo authored")
+	require.GreaterOrEqual(t, preAt, 0)
+	require.Greater(t, strings.Index(steps, "Mask OTLP telemetry headers"), preAt)
+}
+
 func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
@@ -275,7 +289,13 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: value}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
-	runInfo := job.stepFragments()[job.steps.Position(activationRunInfoSlot)]
+	var runInfo string
+	for _, fragment := range job.stepFragments() {
+		if strings.Contains(fragment, "id: generate_aw_info\n") {
+			runInfo = fragment
+			break
+		}
+	}
 	require.Contains(t, runInfo, "GH_AW_INFO_MARKDOWN_METADATA_FILE")
 	require.Contains(t, runInfo, "GH_AW_INFO_ENGINE_ID", "augmentation must see run info as a single step")
 	payload := executeActivationMetadataChunks(t, "jobs:\n  activation:\n    steps:\n"+strings.Join(job.stepFragments(), ""), t.TempDir())
@@ -530,7 +550,7 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 		},
 	}
 	var output strings.Builder
-	_, err := c.generatePrompt(c.builderInputs(), &output, data, false, nil)
+	_, err := c.testPrompt(c.builderInputs(), &output, data, false, nil)
 	require.NoError(t, err)
 	require.Len(t, c.compileState.compiledPromptMarkdown, 1)
 	require.Greater(t, len(c.compileState.compiledPromptMarkdown[0]), 21000)

@@ -57,9 +57,11 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				require.NotContains(t, text, "Install Pi durable")
 				require.NotContains(t, text, "pi_durable_")
 				if engine == "copilot" {
-					assertStepOrderInSection(t, agent, marker, "Collect Copilot durable session files")
+					assertStepOrderInSection(t, agent, marker, "Collect Copilot durable session files",
+						"Copy Copilot session state files to logs", "Scope Copilot session logs to current run",
+						"id: stage_durable_files", "id: redact_secrets")
 					require.Contains(t, text, "steps.capture_durable_sessions.outcome == 'success'")
-					require.Contains(t, text, "Scope Copilot session logs to current run")
+					require.Contains(t, text, "steps.redact_secrets.outputs.durable_checkpoint_safe != 'false'")
 				} else {
 					require.NotContains(t, text, "steps.capture_durable_sessions")
 				}
@@ -88,7 +90,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 	require.NoError(t, c.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID(), Durable: &DurableConfig{RetentionDays: 7}}}
 	prepare := func() (*preparedAgent, error) {
-		return c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
+		return c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 	}
 	_, err := prepare()
 	require.ErrorContains(t, err, "incomplete durable execution plan")
@@ -100,17 +102,29 @@ func TestDurableAgentPreparation(t *testing.T) {
 	engine.calls = 0
 	agent, err := prepare()
 	require.NoError(t, err)
-	require.Same(t, engine.plan, agent.durablePlan)
+	require.Same(t, engine.plan, agent.durablePlan.DurableExecutionPlan)
 
 	// Preparing a different job must not clear the first agent's execution steps.
 	ordinary := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID()}}
-	other, err := c.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, ordinary, nil, nil, false, nil)
+	other, err := c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, ordinary, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Nil(t, other.durablePlan)
 	var execution strings.Builder
 	c.generateEngineExecutionSteps(c.engines, &execution, agent, constants.AgentStdioLogPath)
 	require.Equal(t, "      - name: Continue session\n", execution.String())
 	require.Equal(t, 1, engine.calls)
+
+	copilot, err := NewEngineRegistry().GetEngine("copilot")
+	require.NoError(t, err)
+	engine.plan, err = copilot.GetDurableExecutionPlan(&WorkflowData{
+		WorkflowID: "test", Engine: &EngineConfig{ID: "copilot", Durable: data.Engine.Durable},
+	}, constants.AgentStdioLogPath)
+	require.NoError(t, err)
+	agent, err = prepare()
+	require.NoError(t, err)
+	execution.Reset()
+	c.generateEngineExecutionSteps(c.engines, &execution, agent, constants.AgentStdioLogPath)
+	require.Equal(t, 1, strings.Count(execution.String(), "id: capture_durable_sessions"))
 }
 
 func TestDurableBuiltinSessionDeclarations(t *testing.T) {

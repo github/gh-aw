@@ -72,7 +72,7 @@ Review changes.
 	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentFailureOnly
 	build := c.testBuild(t, data, c.inputsFor(path))
 	jobs := NewJobManager()
-	_, err = build.buildJobs(jobs, data, jobInputs{engineBinding: build.engines, markdownPath: path})
+	err = build.buildJobs(jobs, data, jobInputs{engineBinding: build.engines, markdownPath: path})
 	require.NoError(t, err)
 	for _, name := range []string{"activation", "agent", "conclusion", "safe_outputs", "upload_assets", "unlock", "restore", "isolated", "push_repo_memory", "update_cache_memory", commandFailureStatusJob} {
 		job, ok := jobs.GetJob(name)
@@ -126,11 +126,11 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	}
 	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	app := c.buildSafeOutputsSetupSteps(c.engines, data)
-	require.Contains(t, strings.Join(app.steps, ""), "create-github-app-token")
+	require.Contains(t, strings.Join(testSetupSteps(app), ""), "create-github-app-token")
 	require.False(t, app.requirements.telemetryOIDC)
 	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.OTLP_CLIENT_ID }}", WorkloadFederation: true}
 	federated := c.buildSafeOutputsSetupSteps(c.engines, data)
-	require.Contains(t, strings.Join(federated.steps, ""), "create-github-app-token")
+	require.Contains(t, strings.Join(testSetupSteps(federated), ""), "create-github-app-token")
 	require.False(t, federated.requirements.telemetryOIDC, "App federation grants its own token independently of direct telemetry")
 }
 

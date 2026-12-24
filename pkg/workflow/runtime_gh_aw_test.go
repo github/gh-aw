@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -92,7 +93,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesSetupCLI(t *testing.T) {
 
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "uses: github/gh-aw-actions/setup-cli@")
-	assert.Contains(t, content, "version: 'v0.72.1'")
+	assert.Contains(t, content, "version: v0.72.1")
 }
 
 func TestGenerateRuntimeSetupSteps_GhAw_ReleaseMergesAndSortsExtraFields(t *testing.T) {
@@ -122,11 +123,11 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseMergesAndSortsExtraFields(t *test
 	require.NotEmpty(t, steps)
 
 	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "alpha: 'user'")
+	assert.Contains(t, content, "alpha: user")
 	assert.NotContains(t, content, "alpha: 'runtime'")
 	assert.Contains(t, content, "beta: true")
 	assert.Contains(t, content, "zeta: false")
-	assert.Less(t, strings.Index(content, "alpha: 'user'"), strings.Index(content, "beta: true"))
+	assert.Less(t, strings.Index(content, "alpha: user"), strings.Index(content, "beta: true"))
 	assert.Less(t, strings.Index(content, "beta: true"), strings.Index(content, "zeta: false"))
 }
 
@@ -162,7 +163,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "uses: github/gh-aw-actions/setup-cli@"+sha)
-	assert.Contains(t, content, "version: 'v0.72.1'")
+	assert.Contains(t, content, "version: v0.72.1")
 }
 
 func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T) {
@@ -171,9 +172,14 @@ func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T
 	compiler.actionMode = ActionModeRelease
 	require.True(t, compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup-cli", "v1.2.3", sha))
 
-	var yaml strings.Builder
-	generateAgenticWorkflowsInstallStep(compiler.standaloneSteps(), &yaml, true, &WorkflowData{})
-
-	assert.Contains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@"+sha+" # v1.2.3")
-	assert.NotContains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@v1.2.3")
+	pins := compiler.standaloneSteps().pinServices()
+	steps := agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
+		actionMode: ActionModeRelease, cliVersion: "v1.2.3", actionRepo: GitHubActionsOrgRepo + "/setup-cli",
+		pinContext: pins.pinContext(&WorkflowData{}), actionPins: pins.actionReferences,
+	})
+	require.Len(t, steps, 2)
+	rendered := workflowyaml.SharedSteps(steps...)
+	assert.Contains(t, rendered, "Copy gh-aw binary for MCP Server\n        run: |\n")
+	assert.Contains(t, rendered, "uses: github/gh-aw-actions/setup-cli@"+sha+" # v1.2.3")
+	assert.NotContains(t, rendered, "uses: github/gh-aw-actions/setup-cli@v1.2.3")
 }

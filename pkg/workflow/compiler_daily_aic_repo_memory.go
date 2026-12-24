@@ -5,12 +5,14 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 type dailyAICLedger struct {
-	steps  []string
-	writer string
-	tokens appTokenOrigins
+	downloads jobsteps.Slot
+	steps     []string
+	writer    string
+	tokens    appTokenOrigins
 }
 
 type usageArtifacts struct {
@@ -22,21 +24,22 @@ func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID
 	var steps []string
 	var tokens appTokenOrigins
 	prefix := artifacts.prefix
-	steps = append(steps, buildAgentOutputDownloadSteps(prefix, refs.StrictPin)...)
+	inputs := buildAgentOutputDownloadSteps(prefix, refs.StrictPin)
 	if artifacts.detection {
-		steps = append(steps, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
+		inputs = append(inputs, buildDetectionArtifactDownloadSteps(prefix, refs.StrictPin)...)
 	}
-	steps = append(steps, buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
+	inputs = append(inputs, buildUsageArtifactInputDownloadSteps(prefix, artifacts.evals, "", refs.StrictPin)...)
+	downloads := generatedAt(0, inputs...)
 	ledgerDir := dailyAICRepoMemoryDir(entry)
 	hydrationDir := dailyAICLedgerHydrationDir(entry)
 	if entry.GitHubAppForRead() != nil {
 		mint, origins := repoMemoryMint(entry, PermissionRead, pushRepoMemoryJobName, refs.federatedPin, "always()")
 		tokens = origins
-		steps = append(steps, mint...)
+		downloads.Steps = append(downloads.Steps, mint...)
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
 	steps = append(steps, buildDailyAICRepoMemoryAppendStep(refs.References, workflowID, limit, ledgerDir))
-	return dailyAICLedger{steps: steps, writer: entry.ID, tokens: tokens}
+	return dailyAICLedger{downloads: downloads, steps: steps, writer: entry.ID, tokens: tokens}
 }
 
 func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hydrationDir string) []string {

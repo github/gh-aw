@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -34,19 +35,20 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 
 	setup, permissions := c.buildPreActivationPermissions(engines, data)
 	steps := setup.steps
+	slots := setup.preStepSlots()
 	steps = c.appendIssueStatusFilterStep(data, steps)
-	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck)
+	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck, &slots)
 
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
 	// and any skip-if check is present. Both checks share the same minted token.
 	if hasSkipConditionsSearchGate(data.Triggers.SkipConditions) && data.Triggers.ActivationCredentials.GitHubApp != nil {
-		steps = append(steps, c.buildPreActivationAppTokenMintStep(&appTokens, data.Triggers.ActivationCredentials.GitHubApp)...)
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.buildPreActivationAppTokenMintStep(&appTokens, data.Triggers.ActivationCredentials.GitHubApp)})
 	}
 
 	// Resolve the token expression to use for skip-if checks (app token > custom token > default).
 	skipIfToken := c.resolvePreActivationSkipIfToken(data)
 	steps = c.appendSkipConditionsPreActivationSteps(data, steps, skipIfToken)
-	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(&appTokens, data, steps)
+	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(&slots, &appTokens, data, steps)
 	steps, onStepIDs, err := c.injectPreActivationOnSteps(data, steps, customSteps)
 	if err != nil {
 		return nil, err
@@ -60,14 +62,14 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 
 	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
 
 	placement := c.outputPlacement(data)
 	if activationHooksRequireUbuntuLatestRunner(data) {
 		placement.runsOn = "runs-on: ubuntu-latest"
 	}
-	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
+	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}
 	access := preActivationAccess{permissions: permissions, drive: driveAccess}
 	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
 	job := newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs)
@@ -140,7 +142,7 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 	return setup, perms
 }
 
-func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool) []string {
+func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool, slots *[]jobsteps.Slot) []string {
 	// For command workflows, run command position check before the membership check.
 	// check_membership uses an if: condition that requires command_position_ok == 'true',
 	// so the command check must execute first. This prevents a confusing "access denied"
@@ -158,7 +160,8 @@ func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []s
 		steps = c.generateCooldownCheck(data, steps)
 	}
 	if usesPreActivationWorkQueueBackoff(data) {
-		steps = c.generateWorkQueueBackoffCheck(data, steps)
+		step := generateWorkQueueBackoffCheck(c.getCachedActionPin("actions/github-script"), data.EffectiveTools().WorkQueue.Backoff.Env)
+		*slots = append(*slots, generatedAt(len(steps), step))
 	}
 	if !data.Triggers.RunGating.HasStopTime() {
 		return steps
@@ -559,12 +562,12 @@ func extractPreActivationJobOutputs(jobName string, configMap map[string]any) (m
 // buildPreActivationAppTokenMintStep generates a single GitHub App token mint step for use
 // by all skip-if checks in the pre-activation job. The step ID is "pre-activation-app-token".
 // Auth configuration comes from the top-level on.github-app field.
-func (c *compilation) buildPreActivationAppTokenMintStep(appTokens *appTokenOrigins, app *GitHubAppConfig) []string {
+func (c *compilation) buildPreActivationAppTokenMintStep(appTokens *appTokenOrigins, app *GitHubAppConfig) []actions.Step {
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionIssues:       PermissionRead,
 		PermissionPullRequests: PermissionRead,
 	})
-	return c.buildGitHubAppTokenMintStepForJob(appTokens,
+	return c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 		"pre_activation",
 		app,
 		permissions,

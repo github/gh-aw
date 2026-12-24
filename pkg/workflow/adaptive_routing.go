@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -27,7 +29,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/goccy/go-yaml"
 )
 
 var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
@@ -448,7 +449,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	setup := c.prepareStateSetup(data, pushRoutingHistoryJobName)
 	var cleanup string
 	if c.settings.GetActionMode().IsScript() {
-		cleanup = c.generateScriptModeCleanupStepWithJobResult(data)
+		setup.cleanup = scriptModeCleanupStepWithJobResult(c.generateScriptModeCleanupStep(data))
 	} else if setup.hasRef {
 		cleanup = generateRecordJobResultStep()
 	}
@@ -466,6 +467,7 @@ type routingHistoryInput struct {
 }
 
 func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput, runsOn, condition string) *Job {
+	steps, slots := buildPushRoutingHistorySteps(refs, setup, cleanup, history)
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	return &Job{
 		Name:           pushRoutingHistoryJobName,
@@ -474,7 +476,7 @@ func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup,
 		If:             condition,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(buildPushRoutingHistorySteps(refs, setup, cleanup, history), nil),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:          setup.requirements,
 	}
 }
@@ -503,7 +505,7 @@ func buildVerifyPullRequestRoutingTrustStep(refs actionrefs.References, guarded 
 	return step.String()
 }
 
-func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput) []string {
+func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetup, cleanup string, history routingHistoryInput) ([]string, []jobsteps.Slot) {
 	steps := setup.steps
 	verifyPR := history.verifyPR
 	verifiedCond := ""
@@ -520,19 +522,21 @@ func buildPushRoutingHistorySteps(refs actionrefs.References, setup stateJobSetu
 	case verifyPR:
 		downloadCondition = verifiedCond
 	}
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	setup.slots = append(setup.stepSlots, generatedAt(len(steps), buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    history.artifact,
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download usage artifact",
 		IfCondition:     downloadCondition,
 		ContinueOnError: new(false),
-	}, refs.StrictPin)...)
+	}, refs.StrictPin)...))
 	steps = append(steps, buildPushRoutingHistoryScriptStep(refs, history.env, verifiedCond))
-	steps = setup.finish(refs, steps)
-	if cleanup != "" {
+	slots := setup.finish(refs, steps)
+	if setup.cleanup != nil {
+		slots = append(slots, generatedAt(len(steps), setup.cleanup))
+	} else if cleanup != "" {
 		steps = append(steps, cleanup)
 	}
-	return steps
+	return steps, slots
 }
 
 func (c *compilation) routingHistoryEnv(data *WorkflowData) string {
@@ -552,7 +556,9 @@ func (c *compilation) routingHistoryEnv(data *WorkflowData) string {
 		step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
-	writeSubagentModelDeclarations(&step, data, engineID, false, c.settings.actionCache)
+	if models := subagentModelDeclarations(engineSettings(data), data.SubAgentModels, engineID, false, c.settings.actionCache); models != "" {
+		step.WriteString(formatYAMLEnv("          ", "GH_AW_INFO_SUB_AGENT_MODELS", models))
+	}
 	return step.String()
 }
 

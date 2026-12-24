@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -165,34 +166,32 @@ func (cm *CheckoutManager) unsignedPushCheckoutPaths() []string {
 	return paths
 }
 
-func (cm *CheckoutManager) unsignedPushCleanupSteps() []string {
+func (cm *CheckoutManager) unsignedPushCleanupSteps() []actions.Step {
 	paths := cm.unsignedPushCheckoutPaths()
 	if len(paths) == 0 {
 		return nil
 	}
-	return []string{
-		"      - name: Clean unsigned push checkout credentials\n",
-		"        if: always()\n",
-		"        env:\n",
-		formatYAMLEnv("          ", "GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS", strings.Join(paths, "\n")),
-		"        run: |\n",
-		"          while IFS= read -r checkout_path; do\n",
-		"            config=\"${GITHUB_WORKSPACE}/${checkout_path}/.git/config\"\n",
-		"            if [ -f \"$config\" ]; then\n",
-		"              bash \"${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials.sh\" \"$config\"\n",
-		"            fi\n",
-		"          done <<< \"$GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS\"\n",
-	}
+	step := actions.RunStep{Run: `while IFS= read -r checkout_path; do
+  config="${GITHUB_WORKSPACE}/${checkout_path}/.git/config"
+  if [ -f "$config" ]; then
+    bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials.sh" "$config"
+  fi
+done <<< "$GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS"
+`}
+	step.Name = "Clean unsigned push checkout credentials"
+	step.If = actions.Context("always()")
+	step.SetEnv("GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS", actions.Literal(strings.Join(paths, "\n")))
+	return []actions.Step{step}
 }
 
-func (c *compilation) warnUnsignedCheckoutPushScope(limitedDynamicScope, nestedCheckoutAuth bool) {
+func (c *operation) warnUnsignedCheckoutPushScope(limitedDynamicScope, nestedCheckoutAuth bool) {
 	if limitedDynamicScope {
-		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(
+		c.emitCountedWarning(console.FormatWarningMessageStderr(
 			"Retaining an App write credential for unsigned PR pushes requires a known, unambiguous checkout path and an App scope that includes the destination. No contents: write grant was added for unresolved or overwritten checkouts.",
 		))
 	}
 	if nestedCheckoutAuth {
-		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(
+		c.emitCountedWarning(console.FormatWarningMessageStderr(
 			"Unsigned PR pushes cannot use checkout.safe-outputs-github-app on a checkout that shares its credential with submodules or LFS. No contents: write grant was added; use a separate checkout with submodules and LFS disabled.",
 		))
 	}

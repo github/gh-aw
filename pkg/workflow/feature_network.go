@@ -55,16 +55,6 @@ func decodeImportedNetwork(section any) (network.Config, error) {
 	return cfg, nil
 }
 
-// appendNetworkAllowedDomains records cross-feature domain additions (such as
-// OTLP endpoint hostnames) on the resolved network slice without mutating
-// shared slice backing arrays.
-func appendNetworkAllowedDomains(workflowData *WorkflowData, domains ...string) {
-	if workflowData == nil || len(domains) == 0 {
-		return
-	}
-	workflowData.Network = workflowData.Network.WithAddedAllowedDomains(domains...)
-}
-
 func networkDecodeErrorField(err error) string {
 	msg := err.Error()
 	for _, prefix := range []string{

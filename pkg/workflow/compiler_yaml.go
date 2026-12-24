@@ -122,25 +122,14 @@ func nonEmptyMarkdownMetadata(metadata *lockmanifest.MarkdownMetadata) *lockmani
 	return result
 }
 
-// Installation can select a default version that earlier steps must not see.
-func withInstalledEngineVersion(data *WorkflowData, version string) *WorkflowData {
-	if version == "" || data.Engine == nil || data.Engine.Version == version {
-		return data
-	}
-	copied, cfg := *data, *data.Engine
-	cfg.Version = version
-	copied.Engine = &cfg
-	return &copied
-}
-
 // buildJobsAndValidate builds all workflow jobs and validates their dependencies.
-func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData, in jobInputs) (*WorkflowData, error) {
+func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData, in jobInputs) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.DisplayName)
 
-	data, err := c.buildJobs(jobs, data, in)
+	err := c.buildJobs(jobs, data, in)
 	if err != nil {
 		compilerYamlLog.Printf("Failed to build jobs: %v", err)
-		return nil, fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
+		return fmt.Errorf("job generation could not complete; check that each configured job has valid step fields such as run, uses, and with: %w", err)
 	}
 
 	compilerYamlLog.Printf("Built %d jobs successfully", len(jobs.GetAllJobs()))
@@ -149,49 +138,49 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	c.disableDryRunCustomJobs(jobs, data)
 
 	if err := jobs.applyEnvironmentOverride(c.settings.environmentOverride); err != nil {
-		return nil, err
+		return err
 	}
 
 	// Validate job dependencies
 	if err := jobs.ValidateDependencies(); err != nil {
-		return nil, fmt.Errorf("job dependency validation expected each needs entry to reference an existing job id (for example, needs: build): %w", err)
+		return fmt.Errorf("job dependency validation expected each needs entry to reference an existing job id (for example, needs: build): %w", err)
 	}
 
 	if err := jobs.resolveActions(); err != nil {
-		return nil, fmt.Errorf("resolving GitHub Actions workflow: %w", err)
+		return fmt.Errorf("resolving GitHub Actions workflow: %w", err)
 	}
 	if err := jobs.wireCreateTokenJobs(data, c.federatedAppTokenPin()); err != nil {
-		return nil, err
+		return err
 	}
 	if err := jobs.guardCustomJobDetection(data); err != nil {
-		return nil, err
+		return err
 	}
 
 	if err := jobs.guardGatewayProvenanceJobs(data); err != nil {
-		return nil, err
+		return err
 	}
 	if err := jobs.guardWorkQueueScheduleJobs(data); err != nil {
-		return nil, err
+		return err
 	}
 
 	if err := jobs.resolveJobRunnerTimeouts(data); err != nil {
-		return nil, err
+		return err
 	}
 
 	if err := c.finalizeAdaptiveRoutingMaxRunTime(jobs, data); err != nil {
-		return nil, err
+		return err
 	}
 
 	if err := jobs.validateWindowsStepEnvironments(); err != nil {
-		return nil, err
+		return err
 	}
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := jobs.ValidateDuplicateSteps(); err != nil {
-		return nil, fmt.Errorf("duplicate step validation found repeated step names within a job; ensure each step name is unique per job: %w", err)
+		return fmt.Errorf("duplicate step validation found repeated step names within a job; ensure each step name is unique per job: %w", err)
 	}
 
-	return data, nil
+	return nil
 }
 
 func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML string, readOnlyCache bool) {
@@ -352,42 +341,19 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 	return hashes, nil
 }
 
-// populateWorkflowHashes computes and attaches source fingerprints before YAML rendering
-// so emission itself never writes back to WorkflowData.
-func (c *compilation) populateWorkflowHashes(data *WorkflowData, markdownPath string) error {
-	hashes, err := c.computeWorkflowHashes(data, markdownPath)
-	if err != nil {
-		return err
-	}
-	data.Document.FrontmatterHash = hashes.frontmatter
-	data.Document.RoutingFrontmatterHash = hashes.routingFrontmatter
-	data.Document.BodyHash = hashes.body
-	c.compileState.hashes = &hashes
-	return nil
-}
-
 // cloneRenderSafeOutputs isolates render-time action, dispatch-workflow, and call-workflow
 // resolution fields on a shallow copy so emission never mutates the caller's WorkflowData.
-func cloneRenderSafeOutputs(data *WorkflowData, approvalReads bool) *WorkflowData {
-	outputs := data.SafeOutputs
+func cloneRenderSafeOutputs(outputs *SafeOutputsConfig, actions map[string]*SafeOutputActionConfig, approvalReads bool) *SafeOutputsConfig {
 	if outputs == nil {
-		return data
+		return outputs
 	}
-	if len(outputs.Actions) == 0 && outputs.DispatchWorkflow == nil && outputs.CallWorkflow == nil {
-		return data
+	if actions == nil && outputs.DispatchWorkflow == nil && outputs.CallWorkflow == nil {
+		return outputs
 	}
-	renderData := *data
+
 	working := *outputs
-	if len(outputs.Actions) > 0 {
-		working.Actions = make(map[string]*SafeOutputActionConfig, len(outputs.Actions))
-		for name, action := range outputs.Actions {
-			if action == nil {
-				working.Actions[name] = nil
-				continue
-			}
-			copied := *action
-			working.Actions[name] = &copied
-		}
+	if actions != nil {
+		working.Actions = actions
 	}
 	if outputs.DispatchWorkflow != nil {
 		working.WorkQueueApprovalReads = approvalReads
@@ -402,8 +368,7 @@ func cloneRenderSafeOutputs(data *WorkflowData, approvalReads bool) *WorkflowDat
 		call.WorkflowFiles = maps.Clone(call.WorkflowFiles)
 		working.CallWorkflow = &call
 	}
-	renderData.SafeOutputs = &working
-	return &renderData
+	return &working
 }
 
 func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*yamlFinalization, error) {
@@ -427,48 +392,12 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		return nil, err
 	}
 
-	renderData, err := c.bindRenderFeatures(data, markdownPath)
+	renderData, err := bindWorkflow(c, data, markdownPath, buildBinding)
 	if err != nil {
 		return nil, err
-	}
-	if c.compileState.hashes == nil {
-		hashes, err := c.computeWorkflowHashes(data, markdownPath)
-		if err != nil {
-			return nil, err
-		}
-		copied := *renderData
-		copied.Document.FrontmatterHash = hashes.frontmatter
-		copied.Document.RoutingFrontmatterHash = hashes.routingFrontmatter
-		copied.Document.BodyHash = hashes.body
-		renderData = &copied
-	}
-	if c.needsRoutingHash() && routingGenerationHash(renderData) == "" {
-		return nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
-	}
-	renderData = workflowDataWithArtifactRetention(renderData, repoConfig)
-	if err := c.validateDryRunEffects(renderData); err != nil {
-		return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
-	}
-	renderData = c.applyCompileTimeSamplesPolicy(renderData)
-	renderData, err = c.prepareDryRunWorkflowData(renderData)
-	if err != nil {
-		return nil, err
-	}
-	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
-
-	// Build all jobs and validate dependencies
-	if c.settings.split {
-		if c.settings.ghesArtifactCompat {
-			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); remove split: true from the workflow frontmatter")
-		}
-		renderData, err = prepareSplitWorkflow(renderData)
-		if err != nil {
-			return nil, err
-		}
-		c.settings.warnSplitPortability(renderData, markdownPath)
 	}
 	jobs := NewJobManager()
-	renderData, err = c.buildJobsAndValidate(jobs, renderData, in)
+	err = c.buildJobsAndValidate(jobs, renderData, in)
 	if err != nil {
 		return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}

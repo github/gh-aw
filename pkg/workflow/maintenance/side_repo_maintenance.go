@@ -138,7 +138,7 @@ func effectiveSideRepoToken(checkout SideRepoTarget) string {
 // maintenance job. The step ID is sideRepoAppTokenStepID so the minted token is
 // referenced via sideRepoAppTokenRef by subsequent steps in the same job.
 func SideRepoAppTokenMintStepYAML(app *githubapp.Config, targetRepo string, resolver actionpins.SHAResolver) string {
-	lines := apptoken.Render(
+	steps := apptoken.Build(
 		app,
 		permissions.NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
 			permission.PermissionActions:      permission.PermissionRead,
@@ -153,7 +153,7 @@ func SideRepoAppTokenMintStepYAML(app *githubapp.Config, targetRepo string, reso
 		},
 		func() string { return actionrefs.CachedPin(apptoken.Action, resolver) },
 	)
-	return strings.Join(lines, "")
+	return workflowyaml.SharedSteps(steps...)
 }
 
 // generateAllSideRepoMaintenanceWorkflowsOptions configures side-repo maintenance workflow generation.
@@ -599,6 +599,7 @@ func buildApplySafeOutputsStep(renderCtx sideRepoMaintenanceRenderContext) strin
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance-` + stringutil.SanitizeForFilename(renderCtx.repoSlug) + `"
           GH_TOKEN: ` + renderCtx.token + `
+          GH_AW_REPLAY_SOURCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_AW_RUN_URL: ${{ inputs.run_url }}
           GH_AW_TARGET_REPO_SLUG: "` + renderCtx.repoSlug + `"
         with:
@@ -672,13 +673,13 @@ func buildActivityReportIssueStep(renderCtx sideRepoMaintenanceRenderContext) st
         with:
           github-token: ` + renderCtx.token + `
           script: |
-` + activityReportReadScript + `            const repoSlug = process.env.GH_AW_TARGET_REPO_SLUG || '';
+` + indentReportScript(activityReportReadScript) + `            const repoSlug = process.env.GH_AW_TARGET_REPO_SLUG || '';
             const [owner, repo] = repoSlug.split('/');
             if (!owner || !repo) {
               core.setFailed('Invalid GH_AW_TARGET_REPO_SLUG: ' + repoSlug);
               return;
             }
-` + activityReportBodyScript + `            const createdIssue = await github.rest.issues.create({
+` + indentReportScript(activityReportBodyScript) + `            const createdIssue = await github.rest.issues.create({
               owner,
               repo,
               title: '[aw] agentic status report',

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 )
 
 // TestCompileExperimentsBareArrayForm verifies that the bare-array experiment form compiles
@@ -39,15 +40,16 @@ func TestCompileExperimentsBareArrayForm(t *testing.T) {
 	// The experiment spec JSON must be present in the compiled lock file.
 	assert.Contains(t, lockStr, "GH_AW_EXPERIMENT_SPEC", "lock file should contain GH_AW_EXPERIMENT_SPEC")
 
+	spec := extractExperimentSpecFromLock(t, lockStr)
 	// Both declared experiment names must appear in the spec.
-	assert.Contains(t, lockStr, `"prompt_style"`, "lock file should contain prompt_style experiment")
-	assert.Contains(t, lockStr, `"model_temp"`, "lock file should contain model_temp experiment")
+	assert.Contains(t, spec, `"prompt_style"`, "lock file should contain prompt_style experiment")
+	assert.Contains(t, spec, `"model_temp"`, "lock file should contain model_temp experiment")
 
 	// The variants for each experiment must be present.
-	assert.Contains(t, lockStr, `"concise"`, "lock file should contain concise variant")
-	assert.Contains(t, lockStr, `"verbose"`, "lock file should contain verbose variant")
-	assert.Contains(t, lockStr, `"low"`, "lock file should contain low variant")
-	assert.Contains(t, lockStr, `"high"`, "lock file should contain high variant")
+	assert.Contains(t, spec, `"concise"`, "lock file should contain concise variant")
+	assert.Contains(t, spec, `"verbose"`, "lock file should contain verbose variant")
+	assert.Contains(t, spec, `"low"`, "lock file should contain low variant")
+	assert.Contains(t, spec, `"high"`, "lock file should contain high variant")
 
 	// The pick_experiment step must be wired up.
 	assert.Contains(t, lockStr, "pick_experiment.cjs", "lock file should reference pick_experiment.cjs")
@@ -150,31 +152,15 @@ func TestCompileExperimentsRichSchema(t *testing.T) {
 }
 
 // extractExperimentSpecFromLock extracts the raw JSON value of GH_AW_EXPERIMENT_SPEC
-// from a compiled lock file, unescaping YAML single-quote doubling.
+// from a compiled lock file.
 func extractExperimentSpecFromLock(t *testing.T, lockStr string) string {
 	t.Helper()
-	const marker = "GH_AW_EXPERIMENT_SPEC: '"
-	idx := strings.Index(lockStr, marker)
-	if idx < 0 {
-		return ""
-	}
-	rest := lockStr[idx+len(marker):]
-	// The value is a YAML single-quoted scalar; the closing quote is the first unescaped '
-	// (doubled '' represent a literal single-quote in YAML §7.3.3).
-	var sb strings.Builder
-	for i := 0; i < len(rest); i++ {
-		if rest[i] == '\'' {
-			if i+1 < len(rest) && rest[i+1] == '\'' {
-				sb.WriteByte('\'')
-				i++ // skip second quote of escaped pair
-			} else {
-				break // end of scalar
-			}
-		} else {
-			sb.WriteByte(rest[i])
-		}
-	}
-	return sb.String()
+	_, rest, found := strings.Cut(lockStr, "GH_AW_EXPERIMENT_SPEC: ")
+	require.True(t, found)
+	line, _, _ := strings.Cut(rest, "\n")
+	var spec string
+	require.NoError(t, yaml.Unmarshal([]byte(line), &spec))
+	return spec
 }
 
 // assertJSONStringField decodes a JSON string field and asserts its value.

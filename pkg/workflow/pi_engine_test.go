@@ -551,7 +551,7 @@ func TestPiEngine_GetInstallationSteps_NoCustomCommand(t *testing.T) {
 		rendered.WriteString("\n")
 	}
 	assert.Contains(t, rendered.String(), "npm install -g @earendil-works/pi-coding-agent@"+string(constants.DefaultPiVersion))
-	assert.Contains(t, rendered.String(), "NPM_CONFIG_MIN_RELEASE_AGE: '3'", "Pi installation should set the default release-age cooldown")
+	assert.Contains(t, rendered.String(), "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"", "Pi installation should set the default release-age cooldown")
 }
 
 func TestPiEngine_GetInstallationSteps_WithCustomCommand(t *testing.T) {
@@ -578,6 +578,19 @@ func TestPiEngine_GetInstallationSteps_CustomCommandWithExtensions(t *testing.T)
 
 	assert.Contains(t, stepContent, "/custom/pi install @pi/web-search")
 	assert.NotContains(t, stepContent, "@earendil-works/pi-coding-agent")
+}
+
+func TestPiExtensionInstallPreservesCommandExpression(t *testing.T) {
+	data := &WorkflowData{Engine: &EngineConfig{
+		ID:         "pi",
+		Command:    "${{ inputs.pi_command }}",
+		Extensions: []string{"@pi/web-search"},
+	}}
+	steps := NewPiEngine().GetInstallationSteps(NewMainEngineRun(data))
+	text := stepsToString(steps)
+	assert.Contains(t, text, "${{ inputs.pi_command }} install @pi/web-search")
+	assert.Contains(t, text, "PI_CODING_AGENT_DIR:")
+	assert.Contains(t, text, "PI_OFFLINE:")
 }
 
 func TestPiEngine_GetInstallationSteps_WithExtensions(t *testing.T) {

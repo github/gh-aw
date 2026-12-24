@@ -205,7 +205,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 	install := durableStepsText(plan.InstallationSteps)
 	execution := durableStepsText(plan.ExecutionSteps)
 	require.Contains(t, install, "example-durable@1.2.3")
-	require.Contains(t, install, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+	require.Contains(t, install, "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
 	require.Contains(t, install, "example-durable --version")
 	require.Contains(t, execution, "Durable invocation")
 	require.Contains(t, execution, "GH_AW_DURABLE_CHECKPOINT")
@@ -398,6 +398,7 @@ func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	outcomes["steps.redact_secrets.outcome"] = "failure"
 	require.False(t, evaluateTestCondition(t, guard, outcomes))
 	upload := extractWorkflowStepByName(t, text, "Upload durable checkpoint artifact")
+	require.Contains(t, upload, "retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '7' }}")
 	require.Contains(t, upload, "if: always() && steps.validate_durable_checkpoint.outputs.present == 'true' && steps.validate_durable_checkpoint.outcome == 'success'")
 	require.Less(t, strings.Index(text, "Stage durable session files"), strings.Index(text, "Redact secrets in logs"))
 	require.Less(t, strings.Index(text, "Redact secrets in logs"), strings.Index(text, "Validate durable checkpoint artifact"))
@@ -443,6 +444,9 @@ func TestCompilePiDurableArtifactLifecycle(t *testing.T) {
 			dir := t.TempDir()
 			source := filepath.Join(dir, "continuable.md")
 			markdown := fmt.Sprintf("---\non: workflow_dispatch\nengine:\n  pi:\n    durable:\n      retention-days: %d\n---\nContinue the pending task.\n", days)
+			// Check the numeric input before the compiler applies the repository override.
+			step := durableUploadStep("actions/upload-artifact@v7", days)
+			require.Contains(t, renderedSharedStep(step), fmt.Sprintf("retention-days: %d\n", days))
 			require.NoError(t, os.WriteFile(source, []byte(markdown), 0o600))
 			require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(source))
 			lock, err := os.ReadFile(filepath.Join(dir, "continuable.lock.yml"))

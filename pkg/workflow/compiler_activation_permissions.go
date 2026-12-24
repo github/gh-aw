@@ -19,7 +19,7 @@ func (c *compilation) maybeAddActivationAppTokenMintStep(ctx *activationJobBuild
 	}
 	compilerActivationJobLog.Print("Adding activation app-token mint step")
 	appPerms := buildActivationAppTokenPermissions(ctx)
-	ctx.steps = append(ctx.steps, c.buildActivationAppTokenMintStep(ctx.data.Triggers.ActivationCredentials.GitHubApp, appPerms)...)
+	ctx.addGenerated(c.jobRefs().buildActivationAppTokenMintStep(ctx.data.Triggers.ActivationCredentials.GitHubApp, appPerms))
 	ctx.outputs["activation_app_token_minting_failed"] = "${{ steps.activation-app-token.outcome == 'failure' }}"
 }
 
@@ -181,17 +181,14 @@ func (c *compilation) activationBlockedVersionIssueEnabled(ctx *activationJobBui
 // is set in frontmatter, this always returns a literal "false", overriding any
 // report-failure-as-issue value, since that flag is a dedicated off-switch for
 // this notification.
-func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) *string {
+func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) string {
 	if !ctx.data.Triggers.ActivationChecks.ReportBlockedVersionEnabled() {
-		v := "false"
-		return &v
+		return "false"
 	}
 	if ctx.data.SafeOutputs == nil || ctx.data.SafeOutputs.ReportFailureAsIssue == nil {
-		v := "true"
-		return &v
+		return "true"
 	}
-	v := ctx.data.SafeOutputs.ReportFailureAsIssue.String()
-	return &v
+	return ctx.data.SafeOutputs.ReportFailureAsIssue.String()
 }
 
 func (c *compilation) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {

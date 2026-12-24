@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -97,11 +99,9 @@ func withoutModelRouting(data *WorkflowData) *WorkflowData {
 	if !isModelRoutingEnabled(data) {
 		return data
 	}
-	copied := *data
-	engineConfig := *data.Engine
-	engineConfig.ModelRouting = nil
-	copied.Engine = &engineConfig
-	return &copied
+	choice := authoredChoice(data)
+	choice.routing = nil
+	return assembleWorkflow(*data, choice, nil)
 }
 
 // guardModelExpressionForImplicitRouting wraps a ${{ }} model expression so it is
@@ -142,26 +142,26 @@ func modelRoutingRuntimeFlag(data *EngineRun) string {
 // AWF starts, whether the implicit routing default applies. A nonempty phase-specific
 // agent model variable wins over the engine default model variable; either one
 // selects the legacy non-routed execution path.
-func generateModelRoutingDecisionStep(data *WorkflowData) string {
-	if !isModelRoutingRuntimeGuarded(data) {
-		return ""
+func generateModelRoutingDecisionStep(engine *EngineConfig, variants map[string][]string) actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"`}
+	step.Name = "Resolve model routing"
+	step.ID = modelRoutingDecisionStepID
+	routing := engine.ModelRouting
+	if routing.Selector != "" {
+		selector := RewriteActivationOutputsToLocalStepOutputs(routing.Selector, variants)
+		step.SetEnv("GH_AW_MODEL_SELECTOR", actions.Literal(strings.TrimSpace(selector)))
+		step.SetEnv("GH_AW_MODEL_ROUTING_GOAL", actions.Literal(routing.Goal))
+		return step
 	}
-	if isModelRoutingDynamic(data) {
-		return generateDynamicModelRoutingDecisionStep(data)
-	}
-	agentVar, defaultVar, _ := modelRoutingRuntimeVariables(data.Engine.ID)
-	return fmt.Sprintf(`      - name: Resolve model routing
-        id: %s
-        env:
-          GH_AW_MODEL_ROUTING: ${{ vars.%s == '' && vars.%s == '' }}
-          GH_AW_MODEL_AGENT_OVERRIDE: ${{ vars.%s != '' }}
-          GH_AW_DEFAULT_MODEL_OVERRIDE: ${{ vars.%s != '' }}
-          GH_AW_MODEL_AGENT_VARIABLE: %s
-          GH_AW_DEFAULT_MODEL_VARIABLE: %s
-          GH_AW_MODEL_ROUTING_GOAL: %s
-          GH_AW_MODEL_ROUTING_MODE: %s
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/resolve_model_routing.sh"
-`, modelRoutingDecisionStepID, agentVar, defaultVar, agentVar, defaultVar, agentVar, defaultVar, data.Engine.ModelRouting.Goal, data.Engine.ModelRouting.Mode)
+	agentVar, defaultVar, _ := modelRoutingRuntimeVariables(engine.ID)
+	step.SetEnv("GH_AW_MODEL_ROUTING", actions.Literal(fmt.Sprintf("${{ vars.%s == '' && vars.%s == '' }}", agentVar, defaultVar)))
+	step.SetEnv("GH_AW_MODEL_AGENT_OVERRIDE", actions.Literal(fmt.Sprintf("${{ vars.%s != '' }}", agentVar)))
+	step.SetEnv("GH_AW_DEFAULT_MODEL_OVERRIDE", actions.Literal(fmt.Sprintf("${{ vars.%s != '' }}", defaultVar)))
+	step.SetEnv("GH_AW_MODEL_AGENT_VARIABLE", actions.Literal(agentVar))
+	step.SetEnv("GH_AW_DEFAULT_MODEL_VARIABLE", actions.Literal(defaultVar))
+	step.SetEnv("GH_AW_MODEL_ROUTING_GOAL", actions.Literal(routing.Goal))
+	step.SetEnv("GH_AW_MODEL_ROUTING_MODE", actions.Literal(routing.Mode))
+	return step
 }
 
 // declaresModelOrRoutingChoice reports whether the main workflow or its resolved
@@ -184,25 +184,54 @@ func declaresModelOrRoutingChoice(mainDeclaresChoice bool, model string, engineS
 	return false
 }
 
-// applyDefaultModelRouting applies the implicit cost/auto routing default to
-// an eligible workflow. Ineligible or uncertain workflows are left unchanged.
-func (c *resolver) applyDefaultModelRouting(ctx *workflowBuildContext) {
-	if ctx == nil || ctx.workflowData == nil || ctx.engineSetup == nil || ctx.engineSetup.modelChoiceDeclared {
-		return
+type modelChoice struct {
+	model    string
+	provider LLMProvider
+	routing  *CopilotModelRoutingConfig
+	auto     *AutoModelRoutingOutcome
+}
+
+func authoredChoice(data *WorkflowData) modelChoice {
+	choice := modelChoice{model: data.Model, auto: data.ModelPolicy.AutoRouting}
+	if data.Engine != nil {
+		choice.provider, choice.routing = data.Engine.LLMProvider, data.Engine.ModelRouting
 	}
+	return choice
+}
+
+func (c *resolver) chooseModel(ctx *workflowBuildContext) modelChoice {
 	data := ctx.workflowData
-	if reason := defaultModelRoutingIneligibility(data); reason != "" {
-		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
-		return
+	choice := authoredChoice(data)
+	if !ctx.engineSetup.modelChoiceDeclared {
+		if reason := defaultModelRoutingIneligibility(data); reason == "" {
+			trial := choice
+			trial.routing = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, Implicit: true}
+			if reason := modelRoutingValidationFailure(c, assembleWorkflow(*data, trial, nil), nil); reason == "" {
+				return trial
+			} else {
+				modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
+			}
+		}
 	}
-	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
-		candidate.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, Implicit: true}
-		return modelRoutingValidationFailure(c, candidate, nil)
-	}); reason != "" {
-		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
-		return
+	if authored, ok := isAuthoredAutoModelValue(data.Model); ok && !data.ModelPolicy.HasCustomAlias("auto") {
+		main := ctx.engineSetup.mainEngine
+		return c.resolveAutoModelRouting(data, authored, !main.AuthoredAutoModelLocally, main.CanPinGitHubProviderLocally, filepath.Base(ctx.cleanPath))
 	}
-	modelRoutingDefaultLog.Printf("Applied implicit model routing (goal=%s, mode=%s) to %s for engine %s", defaultModelRoutingGoal, defaultModelRoutingMode, filepath.Base(ctx.cleanPath), data.Engine.ID)
+	run := engineSettings(data)
+	if mode := routableSizeAlias(run, data.Model); mode != "" && !isModelRoutingEnabled(run) {
+		if _, err := subagentRoutingWorkflowEligibility(run, data.Engine.ID, nil); err == nil {
+			trial := choice
+			trial.model = ""
+			trial.routing = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, Requested: "router/" + mode, SizeAlias: data.Model}
+			if reason := modelRoutingValidationFailure(c, assembleWorkflow(*data, trial, nil), conciseValidationReason); reason == "" {
+				return trial
+			} else {
+				modelRouterValueLog.Printf("Preserving size alias %q: %s", data.Model, reason)
+			}
+		}
+		return choice
+	}
+	return c.dynamicModelChoice(ctx, choice)
 }
 
 // reportDefaultModelRouting emits the informational notice for a workflow that
@@ -393,24 +422,6 @@ func argsMayChooseModel(args []string) bool {
 		}
 	}
 	return false
-}
-
-// tryModelRouting publishes only the routing fields of an accepted candidate,
-// preserving the shared engine config pointer. The resolver may assign only
-// candidate.Model, candidate.EngineConfig.LLMProvider, and
-// candidate.EngineConfig.ModelRouting. All other fields, including values
-// reachable through shared pointers, maps, or slices, must remain read-only.
-func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) string {
-	candidate := *data
-	config := *data.Engine
-	candidate.Engine = &config
-	if reason := resolve(&candidate); reason != "" {
-		return reason
-	}
-	data.Model = candidate.Model
-	data.Engine.LLMProvider = config.LLMProvider
-	data.Engine.ModelRouting = config.ModelRouting
-	return ""
 }
 
 // modelRoutingValidationFailure runs the explicit-routing validators on a

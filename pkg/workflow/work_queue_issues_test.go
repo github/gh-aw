@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -18,14 +19,14 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 	}}}
 	steps := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data, "conclusion")
 	var document map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(steps, "")), &document))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+workflowyaml.SharedSteps(steps...)), &document))
 	minted := document["steps"].([]any)[0].(map[string]any)
 	require.Equal(t, "write", minted["with"].(map[string]any)["permission-issues"])
 	require.Equal(t, "always()", minted["if"])
 	require.Equal(t, true, minted["continue-on-error"])
 	require.Equal(t, "${{ github.repository_owner }}", minted["with"].(map[string]any)["owner"])
 	require.Equal(t, "${{ github.event.repository.name }}", minted["with"].(map[string]any)["repositories"])
-	result := strings.Join(steps, "")
+	result := workflowyaml.SharedSteps(steps...)
 	require.Contains(t, result, "id: work-queue-projector-token")
 	require.Contains(t, result, "permission-contents: write")
 	require.Contains(t, result, "permission-issues: write")
@@ -43,7 +44,7 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 			} `yaml:"steps"`
 		}
 		lines := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data, job)
-		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(lines, "")), &guarded))
+		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+workflowyaml.SharedSteps(lines...)), &guarded))
 		require.Len(t, guarded.Steps, 2)
 		require.True(t, guarded.Steps[0].Optional)
 		require.Contains(t, guarded.Steps[0].If, "env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY")
@@ -60,7 +61,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 		Tools:       &ToolsConfig{WorkQueue: wq},
 		SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 	}
-	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, prepareWorkQueueConfiguration(data))
 	ctx := &activationJobBuildContext{data: data, outputs: map[string]string{}}
 	compiler.addWorkQueueSnapshotStep(ctx)
 	var activation []struct {
@@ -69,7 +70,8 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 		Env  map[string]string `yaml:"env"`
 		With map[string]string `yaml:"with"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(ctx.steps, "")), &activation))
+	assembled := testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots})
+	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(assembled, "")), &activation))
 	require.Len(t, activation, 3)
 	require.Equal(t, "work-queue-activation-broker-token", activation[0].ID)
 	require.Contains(t, activation[0].With["script"], "getBrokerToken('github-app'")
@@ -78,7 +80,8 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	require.Equal(t, "always()", activation[2].If)
 	require.Contains(t, activation[2].With["script"], "invalidateBrokerTokens")
 
-	conclusion := strings.Join(compiler.buildWorkQueueTerminationStep(new(appTokenOrigins), data), "")
+	projector, termination := compiler.buildWorkQueueTerminationStep(new(appTokenOrigins), data)
+	conclusion := renderedSharedSteps(projector) + renderedSharedStep(termination)
 	require.Contains(t, conclusion, "GH_AW_WORK_QUEUE_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}")
 	require.NotContains(t, conclusion, "secrets.GITHUB_TOKEN")
 	require.NotContains(t, conclusion, "work-queue-projector-token")

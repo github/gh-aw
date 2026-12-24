@@ -226,7 +226,7 @@ func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 				t.Errorf("Node.js version pin changed opted-in detector firewall rules: got %v, want %v", got, optIn)
 			}
 			steps := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
-			if !strings.Contains(steps, "- name: Setup Node.js") || !strings.Contains(steps, "node-version: '24.21.0'") {
+			if !strings.Contains(steps, "- name: Setup Node.js") || !strings.Contains(steps, "node-version: 24.21.0") {
 				t.Errorf("expected detector setup to use pinned Node.js version:\n%s", steps)
 			}
 		})

@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/ghaccess"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -23,10 +24,8 @@ type activationJobBuildContext struct {
 	workflowRunRepoSafety  string
 	lockFilename           string
 	steps                  []string
+	stepSlots              []jobsteps.Slot
 	setup                  setupRequirements
-	runInfoSlot            jobsteps.Slot
-	preStepsSlot           jobsteps.Slot
-	contentSlot            jobsteps.Slot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool
@@ -54,6 +53,14 @@ type activationJobBuildContext struct {
 // resolveActivationEngineID resolves the workflow engine for activation-time paths,
 // defaulting to the repository-wide default engine when frontmatter leaves it unset.
 // This keeps skill installation and activation artifact uploads on the same engine-specific directory.
+func (ctx *activationJobBuildContext) addGenerated(steps ...actions.Step) {
+	ctx.stepSlots = append(ctx.stepSlots, jobsteps.Slot{Before: len(ctx.steps), Steps: steps})
+}
+
+func (ctx *activationJobBuildContext) reserve(name string) {
+	ctx.stepSlots = append(ctx.stepSlots, jobsteps.Slot{Name: name, Before: len(ctx.steps)})
+}
+
 func resolveActivationEngineID(workflowData *WorkflowData) string {
 	engineID := strings.TrimSpace(ResolveEngineID(workflowData))
 	if engineID == "" {
@@ -148,6 +155,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 		request.artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
 	setup := c.workflowSetup(ctx.inputs.engineBinding, ctx.data, request)
+	ctx.stepSlots = append(ctx.stepSlots, setup.slotsAt(len(ctx.steps))...)
 	ctx.steps = append(ctx.steps, setup.steps...)
 	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
@@ -156,21 +164,21 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 	if err := c.addActivationAdmissionStep(ctx); err != nil {
 		return err
 	}
-	ctx.preStepsSlot = jobsteps.Slot{Name: builtinPreStepsSlot, Before: len(ctx.steps)}
+	ctx.reserve(builtinPreStepsSlot)
 	c.addActivationWorkflowCallResolutionSteps(ctx)
 	return nil
 }
 
 func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJobBuildContext) {
 	if isOTLPHeadersPresent(ctx.data) {
-		ctx.steps = append(ctx.steps, generateOTLPHeadersMaskStep())
+		ctx.addGenerated(generateOTLPHeadersMaskStep())
 	}
 	if isOTLPAttributesPresent(ctx.data) {
-		ctx.steps = append(ctx.steps, generateOTLPAttributesMaskStep())
+		ctx.addGenerated(generateOTLPAttributesMaskStep())
 	}
 	if needsActivationHostRepoCheckout(ctx.data) {
 		compilerActivationJobLog.Print("Adding resolve-host-repo step for workflow_call trigger")
-		ctx.steps = append(ctx.steps, c.generateResolveHostRepoStep(ctx.data))
+		ctx.addGenerated(generateResolveHostRepoStep(c.getCachedActionPin("actions/github-script")))
 	}
 	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		compilerActivationJobLog.Print("Adding artifact prefix computation step for workflow_call trigger")
@@ -212,18 +220,19 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext, engine CodingAgentEngine) {
 	ctx.engine = engine
 	compilerActivationJobLog.Print("Generating aw_info step in activation job")
-	if decisionStep := generateModelRoutingDecisionStep(ctx.data); decisionStep != "" {
-		ctx.steps = append(ctx.steps, decisionStep)
+	if isModelRoutingRuntimeGuarded(ctx.data) {
+		ctx.addGenerated(generateModelRoutingDecisionStep(ctx.data.Engine, ctx.data.Experiments.Variants()))
 		ctx.outputs[modelRoutingDecisionOutput] = "${{ steps." + modelRoutingDecisionStepID + ".outputs." + modelRoutingDecisionOutput + " }}"
 		if isModelRoutingDynamic(ctx.data) {
 			ctx.outputs[modelRoutingModeOutput] = "${{ " + modelRoutingModeInActivation + " }}"
 			ctx.outputs[modelSelectorOutput] = "${{ " + modelSelectorInActivation + " }}"
 		}
 	}
-	var awInfoYAML strings.Builder
-	c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.runInfoSlot = jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps)}
-	ctx.steps = append(ctx.steps, awInfoYAML.String())
+	ctx.addGenerated(ctx.awInfoStep(awInfoSettings{
+		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
+		workflowContext: c.settings.executingWorkflowContext(ctx.data.Triggers.YAML),
+		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(ctx.data), dryRun: c.settings.dryRun,
+	}))
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"

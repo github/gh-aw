@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -20,6 +21,17 @@ func (c *Compiler) applyDefaultTools(input map[string]any, outputs *SafeOutputsC
 	tools := NewTools(input)
 	applyToolsDefaults(tools, outputs, isSandboxEnabled(sandbox, network))
 	return tools.ToMap()
+}
+
+func resolveTestDefaults(t *testing.T, data *WorkflowData) {
+	t.Helper()
+	d, err := applyDefaults(&workflowBuildContext{
+		workflowData: data,
+		frontmatter:  &parser.FrontmatterResult{},
+		engineSetup:  &engineSetupResult{importsResult: &parser.ImportsResult{}},
+	}, &triggerResult{summary: data.Triggers}, data.SafeOutputs)
+	require.NoError(t, err)
+	*data = *assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: &resolvedAgentSteps{}, triggers: &triggerResult{summary: data.Triggers, condition: data.If}, defaults: d, env: data.Env, network: data.Network})
 }
 
 func TestEffectiveGitHubTools(t *testing.T) {
@@ -43,8 +55,9 @@ func TestEffectiveGitHubTools(t *testing.T) {
 		Tools:    tools,
 		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 	}
-	require.NoError(t, compiler.applyDefaults(data, false))
-	require.Same(t, tools, data.Tools)
+	resolveTestDefaults(t, data)
+	require.False(t, tools.DefaultsApplied)
+	require.True(t, data.Tools.DefaultsApplied)
 	require.Equal(t, map[string]any{"mode": "remote", "read-only": false}, data.Tools.ToMap()["github"])
 	compiler.dryRun = true
 	dry := compiler.standaloneSteps().dryRunWorkflowData(data)
@@ -271,14 +284,33 @@ func TestEffectiveGitHubAppFallbackDoesNotInheritPermissions(t *testing.T) {
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}", Permissions: permissions}
 	data := &WorkflowData{Tools: NewTools(map[string]any{"github": true})}
 	data.GitHubApp = app
+	tools := data.Tools
+	outputs := &SafeOutputsConfig{}
+	checkouts := []*CheckoutConfig{{}}
+	data.SafeOutputs = outputs
+	data.Checkout.Entries = checkouts
 
-	applyTopLevelGitHubAppFallbacks(data)
+	resolveTestDefaults(t, data)
 
+	require.Nil(t, tools.GitHub.GitHubApp)
+	require.Nil(t, outputs.GitHubApp)
+	require.Nil(t, checkouts[0].GitHubApp)
+	require.Same(t, app, data.SafeOutputs.GitHubApp)
+	require.Same(t, app, data.Checkout.Entries[0].GitHubApp)
 	require.Equal(t, app.AppID, data.Tools.GitHub.GitHubApp.AppID)
 	require.Empty(t, data.Tools.GitHub.GitHubApp.Permissions)
 	require.Equal(t, "write", app.Permissions["issues"])
 	github := data.Tools.ToMap()["github"].(map[string]any)
 	require.NotContains(t, github["github-app"], "permissions")
+}
+
+func TestSharedAppDoesNotReachImplicitGitHubTool(t *testing.T) {
+	data := &WorkflowData{GitHubApp: &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"}}
+	resolveTestDefaults(t, data)
+	require.Same(t, data.GitHubApp, data.Triggers.ActivationCredentials.GitHubApp)
+	require.NotNil(t, data.Tools.GitHub)
+	require.True(t, data.Tools.GitHub.ReadOnly)
+	require.Nil(t, data.Tools.GitHub.GitHubApp)
 }
 
 func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {
@@ -292,7 +324,6 @@ func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {
   workflow_dispatch:`},
 	}
 
-	compiler := NewCompiler()
-	require.NoError(t, compiler.applyDefaults(data, false))
+	resolveTestDefaults(t, data)
 	assert.Equal(t, "timeout-minutes: ${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}", data.TimeoutMinutes)
 }

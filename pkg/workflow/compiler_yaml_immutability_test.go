@@ -415,6 +415,55 @@ func TestCompileWorkQueueMemoryLeavesInputUnchanged(t *testing.T) {
 	}
 }
 
+func TestWorkerWithoutSafeOutputsSkipsOutputJobs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "worker.md"
+	compiler := newHostContractCompiler(t, "string", path)
+	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nProcess work.\n", path)
+	require.NoError(t, err)
+	data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice(), GitHub: &GitHubToolConfig{Mode: "remote"}}
+	data.SafeOutputs = nil
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	jobs := lockJobs(t, lock)
+	require.NotContains(t, jobs, "safe_outputs")
+	require.NotContains(t, jobs, "conclusion")
+	require.Nil(t, data.SafeOutputs)
+}
+
+func TestWorkflowChecksAreReadOnly(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "worker.md"
+	compiler := newHostContractCompiler(t, "string", path)
+	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nProcess work.\n", path)
+	require.NoError(t, err)
+	data.Tools = &ToolsConfig{WorkQueue: workQueueWorkerSlice()}
+	data.Checkout.Entries = []*CheckoutConfig{{Repository: "owner/side-repo"}}
+	const plugin = "octo-org/agent-plugin@" + testPluginSHA
+	data.Plugins = testPlugins(plugin, plugin)
+	before := snapshotWorkflowData(data)
+	build := compiler.testBuild(t, data, compiler.inputsFor(path))
+	working, err := bindWorkflow(build, data, path, buildBinding)
+	require.NoError(t, err)
+	require.Equal(t, workQueueWorkerRunName, working.RunName)
+	require.Equal(t, "side-repo", working.Checkout.Entries[0].Path)
+	require.Equal(t, []string{plugin}, working.Plugins.Strings())
+	prepared := snapshotWorkflowData(working)
+	for range 2 {
+		require.NoError(t, build.validateWorkflowData(build.engines, working, path))
+		require.Equal(t, prepared, snapshotWorkflowData(working))
+	}
+	compile := func(skip bool) string {
+		t.Helper()
+		c := newHostContractCompiler(t, "string", path, WithSkipValidation(skip))
+		lock, err := c.CompileToYAML(data, path)
+		require.NoError(t, err)
+		require.Equal(t, before, snapshotWorkflowData(data))
+		return lock
+	}
+	require.Equal(t, compile(false), compile(true))
+}
+
 func TestCompileToYAMLLeavesInputUnchanged(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const path = "workflow.md"
@@ -476,7 +525,6 @@ Inspect the repository and report findings.
 	run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 	require.NoError(t, run.validateWorkflowData(run.engines, data, path))
-	require.NoError(t, run.populateWorkflowHashes(data, path))
 
 	before := snapshotWorkflowData(data)
 	var out memoryWorkflowOutput
@@ -525,8 +573,6 @@ Check dynamic secret handling.
 		require.NoError(t, err)
 		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
-		require.NoError(t, run.populateWorkflowHashes(data, path))
-
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
 		_, _, _, err = run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
@@ -563,8 +609,6 @@ Check dynamic secret handling.
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
 		run := compiler.testBuild(t, data, compiler.inputsFor(path))
-
-		require.NoError(t, run.populateWorkflowHashes(data, path))
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -652,7 +696,6 @@ Run checks and open a pull request.
 				run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 				require.NoError(t, run.validateWorkflowData(run.engines, data, path))
-				require.NoError(t, run.populateWorkflowHashes(data, path))
 
 				before := snapshotWorkflowData(data)
 				var out memoryWorkflowOutput
@@ -673,8 +716,6 @@ Run checks and open a pull request.
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			run := compiler.testBuild(t, data, compiler.inputsFor(path))
-
-			require.NoError(t, run.populateWorkflowHashes(data, path))
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput
@@ -709,7 +750,6 @@ Diagnose issue.
 		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
-		require.NoError(t, run.populateWorkflowHashes(data, path))
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -754,7 +794,6 @@ Update repository and create a pull request.
 		run := compiler.testBuild(t, data, compiler.inputsFor(path))
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
-		require.NoError(t, run.populateWorkflowHashes(data, path))
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -800,7 +839,6 @@ Test failure immutability.
 		t.Run("missing dependency", func(t *testing.T) {
 
 			run := compiler.testBuild(t, data, compiler.inputsFor(path))
-			require.NoError(t, run.populateWorkflowHashes(data, path))
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput

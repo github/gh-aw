@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -217,7 +218,9 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 					if test.name == "global-expression" {
 						assert.Contains(t, data.SafeOutputs.Env[prefix+firstSecret], "inputs.global_stage")
 					}
-					steps := strings.Join(c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output", c.standaloneSteps().bindConnectorRoutes(data)), "")
+					builder := c.standaloneSteps()
+					routes := builder.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
+					steps := workflowyaml.SharedSteps(builder.connectorSteps(data.Connectors.Resolved, data.Engine, "safe-output", routes, "")...)
 					if route == "secret" {
 						assert.Empty(t, steps)
 						return
@@ -225,7 +228,7 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 					assert.Equal(t, firstEnabled, strings.Contains(steps, "id: "+connectorAppStepID(firstSecret)+"\n"))
 					assert.Equal(t, secondEnabled, strings.Contains(steps, "id: "+connectorAppStepID(secondSecret)+"\n"))
 					if strings.Contains(test.name, "expression") {
-						assert.Contains(t, steps, "if: ${{ env.GH_AW_CONNECTOR_STAGED != 'true' }}")
+						assert.Contains(t, steps, "env.GH_AW_CONNECTOR_STAGED != 'true'")
 						assert.Contains(t, steps, "inputs.")
 					}
 				})
@@ -272,7 +275,7 @@ Review.
 	require.NoError(t, err)
 	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	assert.Empty(t, data.SafeOutputs.Env)
-	assert.Empty(t, c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output", c.standaloneSteps().bindConnectorRoutes(data)))
+	assert.Empty(t, c.standaloneSteps().settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)["safe-output"].apps)
 	assert.Equal(t, 3, data.SafeOutputs.Scripts["tracker-add-comment"].Max)
 	assert.Equal(t, 1, data.SafeOutputs.Scripts["tracker-update-issue"].Max)
 }
@@ -356,7 +359,7 @@ Review.
 			live, enabled, err := connectorCredentialLiveCondition(config, secrets["add-comment"][0], data.SafeOutputs.Staged, false)
 			require.NoError(t, err)
 			require.True(t, enabled)
-			_, staged, enabled := c.connectorCredentialMintCondition(data, config, secrets["add-comment"][0], "safe-output")
+			staged, enabled := c.connectorCredentialMintCondition(data.SafeOutputs.Staged, config, secrets["add-comment"][0])
 			require.True(t, enabled)
 			driverConfig, err := json.Marshal(map[string]any{
 				"live": live, "staged": conditions.StripExpressionWrapper(staged), "shared": shared,

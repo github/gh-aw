@@ -45,7 +45,7 @@ Inspect the repository.
 	require.Contains(t, detection.EngineFields, "version")
 	require.NotContains(t, detection.EngineFields, "pi")
 
-	config := resolveExternalDetectorEngineConfig(data, "pi")
+	config := resolveExternalDetectorEngineConfig(data, "pi", "")
 	require.Equal(t, "1.2.3", config.Version)
 	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, config.Config)
 }
@@ -85,9 +85,10 @@ Inspect the repository.
 	require.Contains(t, detection, "--candidate")
 	require.Contains(t, detection, "GH_AW_PI_GATEWAY_FALLBACK_PORT:")
 	require.Contains(t, detection, `GH_AW_PI_CONTEXT_WINDOW: "64000"`)
-	require.Contains(t, detection, `"api":"openai-completions"`)
-	require.Contains(t, detection, `"maxTokens":8192`)
-	require.NotContains(t, detection, `"resume":"stale"`)
+	config := findCompiledEnvValue(t, lockJobs(t, lock)["detection"]["steps"], "GH_AW_PI_CONFIG")
+	require.Contains(t, config, `"api":"openai-completions"`)
+	require.Contains(t, config, `"maxTokens":8192`)
+	require.NotContains(t, config, `"resume":"stale"`)
 	require.Contains(t, detection, `--mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro"`)
 }
 

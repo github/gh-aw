@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -40,16 +41,24 @@ type SafeOutputJobConfig struct {
 }
 
 type singleOutputSteps struct {
-	pre, token, git, script, post []string
-	origins                       appTokenOrigins
+	restore        actions.Step
+	pre, script    []actions.Step
+	git            actions.RunStep
+	token, cleanup []actions.Step
+	evidence       []string
+	origins        appTokenOrigins
 }
 
 func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config SafeOutputJobConfig, parts singleOutputSteps, env map[string]string) *Job {
-	steps := append(setup.steps, parts.pre...)
-	steps = append(steps, parts.token...)
-	steps = append(steps, parts.git...)
-	steps = append(steps, parts.script...)
-	steps = append(steps, parts.post...)
+	slots := append(setup.preStepSlots(), generatedAt(len(setup.steps), parts.pre...))
+	steps := setup.steps
+	slots = append(slots, generatedAt(len(steps), parts.token...))
+	slots = append(slots, generatedAt(len(steps), parts.git), generatedAt(len(steps), parts.script...))
+	if parts.restore != nil {
+		slots = append(slots, generatedAt(len(steps), parts.restore))
+	}
+	slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: parts.cleanup})
+	steps = append(steps, parts.evidence...)
 	return &Job{
 		appTokens:      parts.origins,
 		Name:           config.JobName,
@@ -58,7 +67,7 @@ func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config S
 		Environment:    placement.environment,
 		Permissions:    config.Permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:          setup.requirements,
 		Outputs:        config.Outputs,
 		Needs:          config.Needs,

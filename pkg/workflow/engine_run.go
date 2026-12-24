@@ -102,7 +102,11 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInpu
 		opts.SafeOutputEnv = map[string]string{}
 		applySafeOutputEnvToMap(opts.SafeOutputEnv, data, safeOutputInputs, pins.trial)
 	}
-	return agentrun.NewMain(data, opts)
+	run := agentrun.NewMain(data, opts)
+	if pins.installedVersion != "" && run.EngineConfig().Version != pins.installedVersion {
+		return run.WithVersion(pins.installedVersion)
+	}
+	return run
 }
 
 // newDetectionEngineRun selects execution policy independently of the main
@@ -192,7 +196,7 @@ func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices)
 
 func newDetectorSetup(data *WorkflowData, id string, pins actionPinServices) detectorSettings {
 	opts := detectionBaseOptions(data, id, pins)
-	config := bundledDetectorConfig(data, id)
+	config := bundledDetectorConfig(data, id, pins.installedVersion)
 	opts.EngineConfig = config
 	config.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
 	if config.HarnessMaxRetries == "" {

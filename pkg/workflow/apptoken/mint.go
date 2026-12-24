@@ -1,13 +1,13 @@
 package apptoken
 
 import (
-	"fmt"
 	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/model/permission"
@@ -122,15 +122,10 @@ func CombineExpressions(expressions ...string) string {
 	return conditions.WrapExpression(strings.Join(parts, " && "))
 }
 
-func AppendEnv(steps []string, assignments []EnvAssignment) []string {
-	if len(assignments) == 0 {
-		return steps
-	}
-	steps = append(steps, "        env:\n")
+func SetEnv(step *actions.ActionStep, assignments []EnvAssignment) {
 	for _, assignment := range assignments {
-		steps = append(steps, fmt.Sprintf("          %s: %s\n", assignment.Name, assignment.Value))
+		step.SetEnv(assignment.Name, actions.Literal(assignment.Value))
 	}
-	return steps
 }
 
 // MissingCondition returns a GitHub Actions if-expression that requires
@@ -212,81 +207,47 @@ func PermissionFields(app *githubapp.Config, permissions *permission.Permissions
 	return permissionFields
 }
 
-func appendGitHubAppTokenRepositoryInput(steps []string, app *githubapp.Config, fallbackRepoExpr string) []string {
-	if len(app.Repositories) == 1 {
-		for _, repository := range app.Repositories {
-			if repository == "*" {
-				safeOutputsAppLog.Print("Using org-wide GitHub App token (repositories: *)")
-			} else {
-				steps = append(steps, fmt.Sprintf("          repositories: %s\n", repository))
-			}
-		}
-	} else if len(app.Repositories) > 1 {
-		steps = append(steps, "          repositories: |-\n")
-		for _, repository := range app.Repositories {
-			steps = append(steps, fmt.Sprintf("            %s\n", repository))
-		}
-	} else {
-		repoExpr := fallbackRepoExpr
-		if repoExpr == "" {
-			repoExpr = "${{ github.event.repository.name }}"
-		}
-		steps = append(steps, fmt.Sprintf("          repositories: %s\n", repoExpr))
-	}
-	return steps
+func Build(app *githubapp.Config, permissions *permission.Permissions, opts Options, federatedPin func() string) []actions.Step {
+	steps, mint := BuildMint(app, permissions, opts, federatedPin)
+	return append(steps, mint)
 }
 
-func Render(app *githubapp.Config, permissions *permission.Permissions, opts Options, federatedPin func() string) []string {
-	safeOutputsAppLog.Printf("Building GitHub App token mint step: owner=%s, repos=%d", app.Owner, len(app.Repositories))
+// BuildMint keeps the mint separate when a caller needs to bind additional environment values.
+func BuildMint(app *githubapp.Config, permissions *permission.Permissions, opts Options, federatedPin func() string) ([]actions.Step, actions.ActionStep) {
 	owner, steps := resolveGitHubAppOwner(app, opts)
-	steps = append(steps, fmt.Sprintf("      - name: %s\n", opts.Name))
+	step := Inputs(app, owner, opts.FallbackRepoExpr, federatedPin)
+	step.Name = opts.Name
+	step.ID = actions.StepID(opts.ID)
 	condition := strings.Join(opts.Conditions, " && ")
 	if len(opts.Conditions) > 1 {
 		condition = CombineExpressions(opts.Conditions...)
 	}
-	// Preserve the existing field order for optional review and projector steps.
-	if opts.OptionalMint && opts.Replay == nil && condition != "" {
-		if app.ShouldIgnoreMissingKey() {
-			condition = "(" + conditions.StripExpressionWrapper(condition) + ")"
-		} else {
-			steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
-			condition = ""
-		}
-	}
-	if opts.OptionalMint && opts.OptionalOwner {
-		steps = append(steps, "        continue-on-error: true\n")
-	}
-	if (opts.PRGate != "" || opts.Replay != nil) && !app.ShouldIgnoreMissingKey() {
-		steps = append(steps, "        if: "+opts.checkoutCondition(condition)+"\n")
-		condition = ""
-	}
-	steps = append(steps, fmt.Sprintf("        id: %s\n", opts.ID))
-	if opts.OptionalMint && !opts.OptionalOwner {
-		steps = append(steps, "        continue-on-error: true\n")
+	if opts.OptionalMint {
+		step.ContinueOnError = actions.Boolean(true)
 	}
 	if app.ShouldIgnoreMissingKey() {
+		if opts.OptionalMint && opts.Replay == nil && condition != "" {
+			condition = "(" + conditions.StripExpressionWrapper(condition) + ")"
+		}
 		guard := MissingCondition(app)
-		steps = AppendEnv(steps, guard.EnvAssignments)
+		SetEnv(&step, guard.EnvAssignments)
 		if condition == "" {
 			condition = guard.Condition
 		} else if guard.Condition != "" {
 			condition = CombineExpressions(condition, "("+conditions.StripExpressionWrapper(guard.Condition)+")")
 		}
-		condition = opts.checkoutCondition(condition)
 	}
-	if condition != "" {
-		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
+	if condition = opts.checkoutCondition(condition); condition != "" {
+		step.If = actions.Context(conditions.StripExpressionWrapper(condition))
 	}
-	steps = AppendInputs(steps, app, owner, opts.FallbackRepoExpr, federatedPin)
+	SetPermissions(&step, PermissionFields(app, permissions))
+	return steps, step
+}
 
-	permissionFields := PermissionFields(app, permissions)
-	keys := sliceutil.SortedKeys(permissionFields)
-
-	for _, key := range keys {
-		steps = append(steps, fmt.Sprintf("          %s: %s\n", key, permissionFields[key]))
+func SetPermissions(step *actions.ActionStep, fields map[string]string) {
+	for _, key := range sliceutil.SortedKeys(fields) {
+		step.SetWith(key, actions.Literal(fields[key]))
 	}
-
-	return steps
 }
 
 // TokenFields converts job permission.Permissions to permission-* action inputs
@@ -474,31 +435,39 @@ func TokenFields(permissions *permission.Permissions) map[string]string {
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.
 var PrivateKeyPin, PrivateKeyPinErr = actionpins.ResolveActionPin(Action, PrivateKeyVersion, &actionpins.PinContext{StrictMode: true, EnforcePinned: true})
 
-func AppendInputs(steps []string, app *githubapp.Config, owner, fallbackRepoExpr string, federatedPin func() string) []string {
-	pin := PrivateKeyPin
+func Inputs(app *githubapp.Config, owner, fallbackRepoExpr string, federatedPin func() string) actions.ActionStep {
+	step := actions.ActionStep{Uses: PrivateKeyPin}
+	step.SetWith("client-id", actions.Literal(app.AppID))
 	if app.WorkloadFederation {
-		pin = federatedPin()
+		step.Uses = federatedPin()
+	} else {
+		step.SetWith("private-key", actions.Literal(app.PrivateKey))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", pin))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          client-id: %s\n", app.AppID))
-	if !app.WorkloadFederation {
-		steps = append(steps, fmt.Sprintf("          private-key: %s\n", app.PrivateKey))
-	}
-	steps = append(steps, "          skip-token-revoke: false\n")
+	step.SetWith("skip-token-revoke", actions.Boolean(false))
 	if owner == "" {
 		owner = "${{ github.repository_owner }}"
 	}
-	steps = append(steps, fmt.Sprintf("          owner: %s\n", owner))
-	steps = appendGitHubAppTokenRepositoryInput(steps, app, fallbackRepoExpr)
-	return append(steps, "          github-api-url: ${{ github.api_url }}\n")
+	step.SetWith("owner", actions.Literal(owner))
+	switch {
+	case len(app.Repositories) == 0:
+		if fallbackRepoExpr == "" {
+			fallbackRepoExpr = "${{ github.event.repository.name }}"
+		}
+		step.SetWith("repositories", actions.Literal(fallbackRepoExpr))
+	case len(app.Repositories) == 1 && app.Repositories[0] == "*":
+		safeOutputsAppLog.Print("Using org-wide GitHub App token (repositories: *)")
+	default:
+		step.SetWith("repositories", actions.Literal(strings.Join(app.Repositories, "\n")))
+	}
+	step.SetWith("github-api-url", actions.Literal("${{ github.api_url }}"))
+	return step
 }
 
 var githubAppOwnerDerivationLog = logger.New("workflow:github_app_owner_derivation")
 
 // includeRepository also exposes the short repository name for callers that
 // scope a token to a captured repository rather than the triggering repository.
-func ScopeResolutionSteps(opts Options, includeRepository, stripWikiSuffix bool) (string, []string) {
+func ScopeResolutionSteps(opts Options, includeRepository, stripWikiSuffix bool) (string, []actions.Step) {
 	repositoryExpr, stepName, stepID := opts.OwnerSourceRepository, opts.Name, opts.ID
 	if owner, ok := LiteralOwner(repositoryExpr); ok && !includeRepository {
 		githubAppOwnerDerivationLog.Printf("Resolved GitHub App owner %q from literal repository %q", owner, repositoryExpr)
@@ -515,42 +484,41 @@ func ScopeResolutionSteps(opts Options, includeRepository, stripWikiSuffix bool)
 		ownerStepName = "Derive GitHub App owner"
 	}
 
-	var steps []string
-	steps = append(steps, fmt.Sprintf("      - name: %s\n", ownerStepName))
+	var step actions.RunStep
+	step.Name = ownerStepName
+	step.ID = actions.StepID(ownerStepID)
 	if opts.OptionalOwner {
-		steps = append(steps, "        continue-on-error: true\n")
+		step.ContinueOnError = actions.Boolean(true)
 	}
 	if gate := opts.checkoutCondition(""); gate != "" {
-		steps = append(steps, "        if: "+gate+"\n")
+		step.If = actions.Context(conditions.StripExpressionWrapper(gate))
 	}
-	steps = append(steps, fmt.Sprintf("        id: %s\n", ownerStepID))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_TARGET_REPOSITORY: %s\n", WhitespaceReplacer.Replace(repositoryExpr)))
-	steps = append(steps, "        shell: bash\n")
-	steps = append(steps, "        run: |\n")
-	steps = append(steps, "          set -euo pipefail\n")
-	steps = append(steps, "          echo \"[gh-aw] Deriving GitHub App owner from GH_AW_TARGET_REPOSITORY\"\n")
+	step.SetEnv("GH_AW_TARGET_REPOSITORY", actions.Literal(WhitespaceReplacer.Replace(repositoryExpr)))
+	step.Shell = "bash"
+	step.Run = `set -euo pipefail
+echo "[gh-aw] Deriving GitHub App owner from GH_AW_TARGET_REPOSITORY"
+`
 	if stripWikiSuffix {
-		steps = append(steps, "          repo=\"${GH_AW_TARGET_REPOSITORY%.wiki}\"\n")
+		step.Run += "repo=\"${GH_AW_TARGET_REPOSITORY%.wiki}\"\n"
 	} else {
-		steps = append(steps, "          repo=\"$GH_AW_TARGET_REPOSITORY\"\n")
+		step.Run += "repo=\"$GH_AW_TARGET_REPOSITORY\"\n"
 	}
-	steps = append(steps, "          echo \"[gh-aw] Normalized repository candidate: $repo\"\n")
-	steps = append(steps, "          owner=\"${repo%%/*}\"\n")
-	steps = append(steps, "          if [[ -z \"$repo\" || -z \"$owner\" || \"$owner\" == \"$repo\" ]]; then\n")
-	steps = append(steps, "            echo \"[gh-aw] Unable to derive GitHub App owner from repository: $GH_AW_TARGET_REPOSITORY\" >&2\n")
-	steps = append(steps, "            exit 1\n")
-	steps = append(steps, "          fi\n")
-	steps = append(steps, "          echo \"[gh-aw] Derived GitHub App owner: $owner\"\n")
-	steps = append(steps, "          echo \"owner=$owner\" >> \"$GITHUB_OUTPUT\"\n")
+	step.Run += `echo "[gh-aw] Normalized repository candidate: $repo"
+owner="${repo%%/*}"
+if [[ -z "$repo" || -z "$owner" || "$owner" == "$repo" ]]; then
+  echo "[gh-aw] Unable to derive GitHub App owner from repository: $GH_AW_TARGET_REPOSITORY" >&2
+  exit 1
+fi
+echo "[gh-aw] Derived GitHub App owner: $owner"
+echo "owner=$owner" >> "$GITHUB_OUTPUT"
+`
 	if includeRepository {
-		steps = append(steps, "          echo \"repository=${repo#*/}\" >> \"$GITHUB_OUTPUT\"\n")
+		step.Run += "echo \"repository=${repo#*/}\" >> \"$GITHUB_OUTPUT\"\n"
 	}
-
-	return "${{ steps." + ownerStepID + ".outputs.owner }}", steps
+	return "${{ steps." + ownerStepID + ".outputs.owner }}", []actions.Step{step}
 }
 
-func resolveGitHubAppOwner(app *githubapp.Config, opts Options) (string, []string) {
+func resolveGitHubAppOwner(app *githubapp.Config, opts Options) (string, []actions.Step) {
 	if app != nil && strings.TrimSpace(app.Owner) != "" {
 		return app.Owner, nil
 	}

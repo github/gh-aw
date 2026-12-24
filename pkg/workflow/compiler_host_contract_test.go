@@ -131,11 +131,9 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Contains(t, files, "CLAUDE.md")
 		require.Equal(t, ".claude", tc.c.engineConfigBaseDir("host-engine"))
 		require.Contains(t, tc.c.getEngineBaseEnvVarKeys("host-engine"), "ANTHROPIC_API_KEY")
-		var restore strings.Builder
-		generateRestoreInlineSubAgentsStep(tc.c.engineBinding, &restore, alias, inlineRouting{})
-		tc.c.generateRestoreInlineSkillsStep(&restore, alias)
-		require.Contains(t, restore.String(), ".claude/agents")
-		require.Contains(t, restore.String(), ".claude/skills")
+		id := ResolveEngineID(alias)
+		require.Contains(t, renderedSharedStep(generateRestoreInlineSubAgentsStep(tc.c.engineBinding, id, inlineRouting{})), ".claude/agents")
+		require.Contains(t, renderedSharedStep(tc.c.generateRestoreInlineSkillsStep(id)), ".claude/skills")
 		manifestFiles, _ := tc.c.getEngineAgentFileInfo(alias)
 		require.Contains(t, manifestFiles, "CLAUDE.md")
 		short, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n", "short.md")
@@ -229,7 +227,7 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 			before := snapshotWorkflowData(data)
 			for _, host := range []string{"string", "verification"} {
 				c := newHostContractCompiler(t, host, path, WithVersion("v4.5.6"))
-				working := workflowForCompile(data)
+				working := new(*data)
 				build := c.testBuild(t, working, c.inputsFor(path))
 				engines := build.engines
 				require.Equal(t, host == "verification", engines.engineCatalog.offline)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -33,36 +34,28 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
 	steps := setup.steps
-	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
-	// These cannot be set in job-level env: because the runner context is not
-	// available there (only in step-level env: and run: blocks).
-	if data.SafeOutputs != nil {
-		compilerMainJobLog.Print("Adding runtime-paths step for safe-outputs")
-		steps = append(steps, c.generateSetRuntimePathsStep()...)
-	}
 	jobCondition := c.buildMainJobCondition(data, activation.hasActivation)
 	depends, engineEnvContent := c.buildMainJobDependencies(data, activation.hasActivation)
 	c.warnBuiltinJobEnvReferences(depends, engineEnvContent)
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
-	var checkoutStarts []jobsteps.CheckoutStart
+
 	c.compileState.agentTokenFields = nil
-	result, err := c.generateMainJobSteps(&appTokens, in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
+	result, err := c.generateMainJobSteps(&appTokens, in, order, &stepBuilder, data, depends, activation.bindings)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
-	data = result.data
 	agentStart := len(steps)
 	slots := result.stepSlots(agentStart)
+	if data.SafeOutputs != nil {
+		slots = append([]jobsteps.Slot{{Before: agentStart, Steps: []actions.Step{runtimePathsStep()}}}, slots...)
+	}
 	fields := c.compileState.agentTokenFields
 	for i := range fields {
 		fields[i].TokenPosition = result.position(agentStart, fields[i].Offset)
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
-		for i := range checkoutStarts {
-			checkoutStarts[i].Fragment = len(steps)
-		}
 		if result.routingEnd > result.routingStart {
 			steps = append(steps, stepsContent[:result.routingStart])
 			slots = append(slots, jobsteps.Slot{Name: prepareRoutingHistoryStepID, Before: len(steps)})
@@ -82,12 +75,12 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if usesTokenBrokerGitHubTool(data) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 		layout = wideAgentPermissions
-		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
+		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildBrokerInvalidationStep(data)})
 	}
 
 	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
 
 	cacheMode := ""
@@ -99,15 +92,19 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...), Checkouts: checkoutStarts})
+	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...)})
 	if err := result.fillSteps(&list); err != nil {
 		return nil, nil, err
+	}
+	runsOn := data.RunsOn
+	if runsOn == "" {
+		runsOn = renderRunsOnSnippet("ubuntu-latest")
 	}
 	return &Job{
 		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
-		RunsOn:                c.indentYAMLLines(data.RunsOn, "    "),
+		RunsOn:                c.indentYAMLLines(runsOn, "    "),
 		Environment:           c.indentYAMLLines(data.Environment, "    "),
 		Container:             c.indentYAMLLines(data.Container, "    "),
 		Services:              c.indentYAMLLines(data.Services, "    "),

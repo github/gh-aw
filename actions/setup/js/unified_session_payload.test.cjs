@@ -1703,11 +1703,13 @@ describe("essential unified session payloads", () => {
 describe("AWF model routing candidate and request metadata", () => {
   const GOLDEN_DIR = fileURLToPath(new URL("../../../pkg/cli/testdata/model_routing_golden/", import.meta.url));
   const ROUTING_LOG = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
-  const NEW_FIELDS = ["rankedChoices", "eligibleChoices", "catalogueOverlap", "selectedEndpoint", "requestedEndpoint", "upstreamEndpoint", "unavailable", "status", "phase"];
+  const NEW_FIELDS = ["rankedChoices", "eligibleChoices", "catalogueOverlap", "modelListAttempts", "modelListResult", "selectedEndpoint", "requestedEndpoint", "upstreamEndpoint", "unavailable", "status", "phase"];
   const SOURCE_FIELDS = {
     rankedChoices: ["ranked_choices", "rankedChoices"],
     eligibleChoices: ["eligible_choices", "eligibleChoices"],
     catalogueOverlap: ["catalogue_overlap", "catalogueOverlap"],
+    modelListAttempts: ["model_list_attempts", "modelListAttempts"],
+    modelListResult: ["model_list_result", "modelListResult"],
     selectedEndpoint: ["selected_endpoint", "selectedEndpoint"],
     requestedEndpoint: ["requested_endpoint", "requestedEndpoint"],
     upstreamEndpoint: ["upstream_endpoint", "upstreamEndpoint"],
@@ -1910,6 +1912,28 @@ describe("AWF model routing candidate and request metadata", () => {
       expect(merged.timestamp).toBe(record.timestamp);
       const { phase: _phase, ...withoutPhase } = record;
       expect(project(routingEvent(spell(withoutPhase))).data).not.toHaveProperty("phase");
+    }
+  });
+
+  it.each(SPELLINGS)("records how the model list loaded, including when the run stopped (%s)", (_, spell) => {
+    const validate = createSessionValidator("unified").event;
+    const publish = record => {
+      const [event] = mergeSessionSources([{ component: "firewall", phase: "agent", path: ROUTING_LOG, events: [routingEvent(spell(record))] }]);
+      expect(validate(event), JSON.stringify(validate.errors)).toBe(true);
+      return event.data;
+    };
+    // AWF failure shape when the list never loads (routing-observation-records.js recordFailure), not a recorded run.
+    const stopped = { _schema: "model-routing/v0.30.3", timestamp: "2026-12-23T22:17:47.000Z", stage: "failure", code: "provider_unavailable", catalogue_overlap: null };
+    expect(publish({ ...SMOKE_SELECTION, model_list_attempts: 2, model_list_result: "loaded" })).toMatchObject({ modelListAttempts: 2, modelListResult: "loaded" });
+    expect(publish({ ...stopped, model_list_attempts: 2, model_list_result: "error" })).toMatchObject({ stage: "failure", modelListAttempts: 2, modelListResult: "error" });
+    for (const [attempts, result] of [
+      [0, "not an identifier"],
+      ["2", { status: "error" }],
+      [null, null],
+    ]) {
+      const data = publish({ ...stopped, model_list_attempts: attempts, model_list_result: result });
+      expect(data).not.toHaveProperty("modelListAttempts");
+      expect(data).not.toHaveProperty("modelListResult");
     }
   });
 

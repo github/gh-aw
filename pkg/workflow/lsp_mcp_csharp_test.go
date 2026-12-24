@@ -8,7 +8,7 @@ import (
 )
 
 func TestCSharpLSPMCPBackendProvisioning(t *testing.T) {
-	step := strings.Join(csharpLSPMCPBackend.InstallSteps(nil)[0], "\n")
+	step := renderedSharedStep(csharpLSPMCPBackend.InstallSteps(lspInstallOptions{})[0])
 	for _, value := range []string{
 		roslynMCPVersion, dotnetMCPSDKVersion, "sha512sum -c", "sha256sum -c", "--proto '=https'",
 		debianSnapshotFiles, `dpkg-deb --extract "$ssl"`,

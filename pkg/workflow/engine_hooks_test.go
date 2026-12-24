@@ -3,11 +3,24 @@
 package workflow_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/require"
 )
+
+func TestExternalLSPInstallSteps(t *testing.T) {
+	manager := workflow.NewLSPManager(map[string]workflow.LSPServerConfig{"yaml": {}})
+	steps := manager.GenerateInstallSteps(nil)
+	require.Len(t, steps, 1)
+	install := strings.Join(steps[0], "\n")
+	require.Contains(t, install, `NPM_CONFIG_IGNORE_SCRIPTS: "true"`)
+	require.Contains(t, install, "NPM_CONFIG_MIN_RELEASE_AGE:")
+	data := &workflow.WorkflowData{}
+	data.Runtimes.RunInstallScripts = true
+	require.NotContains(t, strings.Join(manager.GenerateInstallSteps(data)[0], "\n"), "NPM_CONFIG_IGNORE_SCRIPTS")
+}
 
 type customEngine struct{ *workflow.CopilotEngine }
 

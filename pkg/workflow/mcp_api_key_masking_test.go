@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 // TestSafeOutputsNoLongerGeneratesHTTPAPIKey verifies that safe-outputs no longer
@@ -28,7 +29,7 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 
@@ -63,9 +64,10 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	result := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(result, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
-	output := yaml.String()
+	output := renderAgentSteps(t, result, yaml.String())
 
 	// Find the MCP Scripts config generation section
 	configStart := strings.Index(output, "Generate MCP Scripts Server Config")
@@ -120,7 +122,7 @@ func TestMCPGatewayAPIKeyImmediateMasking(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 
@@ -178,7 +180,7 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr)
 	output := yaml.String()
 

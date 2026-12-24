@@ -482,11 +482,11 @@ func TestCheckFirewallDisable(t *testing.T) {
 }
 
 func TestGenerateFirewallLogParsingStepFixesFirewallPermissions(t *testing.T) {
-	step := generateFirewallLogParsingStep("test-workflow", nil)
-	stepContent := strings.Join(step, "\n")
+	step := generateFirewallLogParsingStep(nil, false, false)
+	stepContent := step.Run
 	expectedLogsDir := constants.AWFProxyLogsDir.String()
 
-	if !strings.Contains(stepContent, "AWF_LOGS_DIR: "+expectedLogsDir) {
+	if !strings.Contains(renderedSharedStep(step), `AWF_LOGS_DIR: "`+expectedLogsDir+`"`) {
 		t.Error("Expected firewall log parsing step to keep AWF_LOGS_DIR set to logs directory")
 	}
 
@@ -510,8 +510,8 @@ func TestGenerateFirewallLogParsingStepNetworkIsolationOmitsSudo(t *testing.T) {
 			},
 		},
 	}
-	step := generateFirewallLogParsingStep("test-workflow", workflowData)
-	stepContent := strings.Join(step, "\n")
+	step := generateFirewallLogParsingStep(workflowData.Sandbox.Agent, false, false)
+	stepContent := step.Run
 
 	// Step should invoke the extracted script with --rootless for network-isolation mode
 	if !strings.Contains(stepContent, `bash "${RUNNER_TEMP}/gh-aw/actions/print_firewall_logs.sh" --rootless`) {
@@ -529,8 +529,8 @@ func TestGenerateFirewallLogParsingStepWithPrivilegedRuntime(t *testing.T) {
 			},
 		},
 	}
-	step := generateFirewallLogParsingStep("test-workflow", workflowData)
-	stepContent := strings.Join(step, "\n")
+	step := generateFirewallLogParsingStep(workflowData.Sandbox.Agent, false, false)
+	stepContent := step.Run
 
 	// Runtime profiles that run AWF with sudo must invoke the script without --rootless
 	if !strings.Contains(stepContent, `bash "${RUNNER_TEMP}/gh-aw/actions/print_firewall_logs.sh"`) {
@@ -554,8 +554,8 @@ func TestGenerateFirewallLogParsingStepLegacySecurityOmitsRootless(t *testing.T)
 			},
 		},
 	}
-	step := generateFirewallLogParsingStep("test-workflow", workflowData)
-	stepContent := strings.Join(step, "\n")
+	step := generateFirewallLogParsingStep(workflowData.Sandbox.Agent, false, false)
+	stepContent := step.Run
 
 	// Legacy-security mode must NOT pass --rootless to the log parsing script.
 	if strings.Contains(stepContent, "--rootless") {

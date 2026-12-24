@@ -187,7 +187,7 @@ func TestApplyPullRequestStackFilter_ExistingPreStepsAppended(t *testing.T) {
 	assert.NotContains(t, testSection(t, "steps", workflowData.PreSteps), "Stack position gate")
 	assert.Contains(t, generatedPreSteps(workflowData), "Stack position gate (max-stack: 2)")
 	var generated strings.Builder
-	require.NoError(t, writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
+	require.NoError(t, new(agentResult).writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
 	// Both steps should be present
 	idx1 := strings.Index(generated.String(), "existing-step")
 	idx2 := strings.Index(generated.String(), "Stack position gate")

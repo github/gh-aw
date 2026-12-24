@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -36,7 +37,7 @@ var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs
 func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
-	c.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
+	c.settings.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
 	if len(checkoutMgr.unsignedPushRepositories) > 0 {
 		// The checkouts already retain their own credentials. Do not copy the
 		// destination's write token into the rest of the workspace.
@@ -44,16 +45,16 @@ func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) 
 	}
 	condition := buildPRCheckoutCondition(data.SafeOutputs)
 	checkoutMgr.prGate = RenderCondition(condition)
-	c.appendSharedPRCheckoutLayout(job, data, checkoutMgr)
+	c.appendSharedPRCheckouts(job, data, checkoutMgr)
 	workspace := checkoutMgr.merged.Workspace()
 	rootRepo := workspace.RootRepository
 	if c.settings.trialMode && !workspace.HasExternalRoot {
 		rootRepo = "${{ github.repository }}"
 		if c.settings.trialLogicalRepoSlug != "" {
-			rootRepo = fmt.Sprintf("%q", c.settings.trialLogicalRepoSlug)
+			rootRepo = c.settings.trialLogicalRepoSlug
 		}
 	}
-	job.steps.Append(jobsteps.LegacyText(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo), nil))
+	job.steps.Append(jobsteps.Generated(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo), nil))
 	consolidatedSafeOutputsStepsLog.Printf("Built shared PR checkout steps with condition: %s", condition.Render())
 }
 
@@ -106,7 +107,7 @@ func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 	return checkoutMgr, prCheckoutToken
 }
 
-func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager) {
+func (c *compilation) appendSharedPRCheckouts(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager) {
 	// Mint checkout app tokens (identical to the agent job) when any checkout uses app auth.
 	// These must live in the safe_outputs job because the minted token is referenced by the
 	// checkout steps via ${{ steps.checkout-app-token-N.outputs.token }} within the same job.
@@ -116,10 +117,10 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// the default workflow-repository checkout. The suppressed default checkout entry
 	// itself mints no token (SetSkipDefaultCheckout above).
 	if checkoutMgr.HasAppAuth() {
-		job.steps.Append(jobsteps.LegacyText(checkoutMgr.generateCheckoutAppTokenStepsForJob(&job.appTokens, c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs"), nil))
+		job.steps.Append(generatedSteps(checkoutMgr.generateCheckoutAppTokenStepsForJob(&job.appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions), "safe_outputs")))
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		job.steps.Append(jobsteps.LegacyText(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(&job.appTokens, c, c.resolveCheckoutAppTokenPermissions(data)), nil))
+		job.steps.Append(generatedSteps(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(&job.appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions))))
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -127,27 +128,31 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
 	if !data.Checkout.SkipDefault {
-		job.steps.Append(jobsteps.LegacyText(checkoutMgr.GenerateDefaultCheckoutStep(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin), &jobsteps.Legacy{CheckoutFragments: true}))
+		job.steps.Append(checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).appendSharedPRCheckoutLayout())
 	}
+	job.steps.Append(checkoutMgr.additionalCheckoutSteps(c.getActionPin).appendSharedPRCheckoutLayout())
+	job.steps.Append(checkoutMgr.checkoutManifest(c.getActionPin))
+}
 
-	// Additional (cross-repo / subdirectory) checkouts (identical to the agent job).
-	job.steps.Append(jobsteps.LegacyText(checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin), &jobsteps.Legacy{CheckoutFragments: true}))
-	var fields tokenFields
-	manifest := checkoutMgr.checkoutManifestStep(c.getActionPin, &fields, jobsteps.TokenPosition{})
-	for _, step := range manifest {
-		job.steps.Append(jobsteps.LegacyText([]string{step}, &jobsteps.Legacy{Tokens: fields}))
+func (steps checkoutSteps) appendSharedPRCheckoutLayout() jobsteps.List {
+	var list jobsteps.List
+	for _, s := range steps {
+		if s.step != nil {
+			list.Append(jobsteps.Generated(s.step, &jobsteps.GeneratedOptions{Checkout: true}))
+		} else {
+			list.Append(jobsteps.LegacyText([]string{s.script}, &jobsteps.Legacy{CheckoutFragments: true}))
+		}
 	}
+	return list
 }
 
 // buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager
 // to dispatch messages to appropriate handlers. This replaces multiple individual steps
 // with a single dispatcher step that processes all safe output types.
-func (c *compilation) buildBoundHandlerManagerStep(appTokens *appTokenOrigins, engines engineBinding, data *WorkflowData) ([]string, error) {
+func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *WorkflowData) ([]string, error) {
 	consolidatedSafeOutputsStepsLog.Print("Building handler manager step")
 
 	var steps []string
-
-	steps = append(steps, c.addAppTokenMintingSteps(appTokens, data)...)
 
 	// Step name and metadata
 	steps = append(steps, "      - name: Process Safe Outputs\n")
@@ -212,16 +217,16 @@ func (c *compilation) buildBoundHandlerManagerStep(appTokens *appTokenOrigins, e
 // steps that must precede the handler manager step. For each registered handler that has a
 // per-handler github-app configured, a dedicated token step is minted whose permissions are
 // scoped to only that handler's needs (principle of least privilege).
-func (c *compilation) addAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []string {
+func (c *compilation) addAppTokenMintingSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
 	if data.SafeOutputs == nil {
 		return nil
 	}
 
-	var steps []string
+	var steps []actions.Step
 
 	for grant := range safeoutputs.HandlerGrants(data.SafeOutputs, safeoutputs.HandlerApp) {
 		consolidatedSafeOutputsStepsLog.Printf("Adding per-handler GitHub App token minting step for %s", grant.Key)
-		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(appTokens,
+		steps = append(steps, c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 			"safe_outputs", grant.App, grant.Permissions, "", "",
 			fmt.Sprintf("Generate GitHub App token (%s)", grant.Key), grant.Key+"-app-token",
 		)...)
@@ -229,7 +234,7 @@ func (c *compilation) addAppTokenMintingSteps(appTokens *appTokenOrigins, data *
 	if commentMemory := data.EffectiveTools().Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
 		!safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
 		fallbackRepoExpr, ownerSourceRepository := commentMemoryAppTokenRepository(data)
-		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(appTokens,
+		steps = append(steps, c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 			"safe_outputs",
 			commentMemory.GitHubApp,
 			permissions.NewIssuesWrite(),
@@ -243,8 +248,8 @@ func (c *compilation) addAppTokenMintingSteps(appTokens *appTokenOrigins, data *
 	return steps
 }
 
-func (c *compilation) buildDispatchRepositoryAppTokenSteps(appTokens *appTokenOrigins, data *WorkflowData) []string {
-	var steps []string
+func (c *compilation) buildDispatchRepositoryAppTokenSteps(appTokens *appTokenOrigins, data *WorkflowData) []actions.Step {
+	var steps []actions.Step
 	// Dispatch-repository tool tokens: each non-staged tool with a github-app gets a token step.
 	if data.SafeOutputs.DispatchRepository != nil && len(data.SafeOutputs.DispatchRepository.Tools) > 0 {
 		toolKeys := make([]string, 0, len(data.SafeOutputs.DispatchRepository.Tools))
@@ -260,7 +265,7 @@ func (c *compilation) buildDispatchRepositoryAppTokenSteps(appTokens *appTokenOr
 			}
 			stepID := safeoutputs.DispatchRepositoryToolAppTokenStepID(toolKey)
 			consolidatedSafeOutputsStepsLog.Printf("Adding dispatch-repository GitHub App token minting step for %s", toolKey)
-			steps = append(steps, c.buildGitHubAppTokenMintStepForJob(appTokens,
+			steps = append(steps, c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 				"safe_outputs",
 				tool.GitHubApp,
 				grant,
@@ -277,7 +282,7 @@ func (c *compilation) buildDispatchRepositoryAppTokenSteps(appTokens *appTokenOr
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			fallbackRepo = activationTargetRepoNameExpr
 		}
-		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(appTokens,
+		steps = append(steps, c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 			"safe_outputs",
 			mentions.GitHubApp,
 			buildMentionResolutionPermissions(data.SafeOutputs),
@@ -483,17 +488,23 @@ func (c *compilation) addSafeOutputCoreEnvVars(engines engineBinding, steps *[]s
 	*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
 	*steps = append(*steps, "          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}\n")
 	*steps = append(*steps, "          GH_AW_MENTIONS_GITHUB_TOKEN: "+safeOutputMentionsGitHubToken(data)+"\n")
-	if err := c.addSafeOutputDomainEnvVars(steps, data); err != nil {
+	domains, err := c.addSafeOutputDomainEnvVars(data)
+	if err != nil {
 		return err
+	}
+	for _, entry := range domains {
+		*steps = append(*steps, buildTemplatableEnvVar(entry.key, &entry.value)...)
 	}
 	c.addSafeOutputRegistrationEnvVars(steps, data)
 	c.addCustomSafeOutputEnvVars(steps, data)
-	c.addBoundHandlerManagerConfigEnvVar(engines, steps, data)
+	if config := c.addBoundHandlerManagerConfigEnvVar(engines, data); config != "" {
+		*steps = append(*steps, formatYAMLEnv("          ", "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", config))
+	}
 	c.addAllSafeOutputConfigEnvVars(steps, data)
 	return nil
 }
 
-func (c *compilation) addSafeOutputDomainEnvVars(steps *[]string, data *WorkflowData) error {
+func (c *compilation) addSafeOutputDomainEnvVars(data *WorkflowData) (scriptEnv, error) {
 	// Add allowed domains configuration for URL sanitization in safe output handlers.
 	// Without this, sanitizeContent() in safe_output_handler_manager.cjs only allows
 	// default GitHub domains, causing user-configured allowed domains to be redacted.
@@ -502,26 +513,27 @@ func (c *compilation) addSafeOutputDomainEnvVars(steps *[]string, data *Workflow
 		// allowed-domains: additional domains unioned with engine/network base set; supports ecosystem identifiers
 		expanded, err := c.computeExpandedAllowedDomainsForSanitization(data)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		domainsStr = expanded
 	} else {
 		computed, err := c.computeAllowedDomainsForSanitization(data)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		domainsStr = computed
 	}
+	var env scriptEnv
 	if domainsStr != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_ALLOWED_DOMAINS: %q\n", domainsStr))
+		env.add("GH_AW_ALLOWED_DOMAINS", domainsStr)
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.URLs != "" {
-		*steps = append(*steps, fmt.Sprintf("          GH_AW_SAFE_OUTPUTS_URLS: %q\n", data.SafeOutputs.URLs))
+		env.add("GH_AW_SAFE_OUTPUTS_URLS", string(data.SafeOutputs.URLs))
 	}
 	// Pass GitHub server/API URLs so buildAllowedDomains() can add GHES domains dynamically
-	*steps = append(*steps, "          GITHUB_SERVER_URL: ${{ github.server_url }}\n")
-	*steps = append(*steps, "          GITHUB_API_URL: ${{ github.api_url }}\n")
-	return nil
+	env.add("GITHUB_SERVER_URL", "${{ github.server_url }}")
+	env.add("GITHUB_API_URL", "${{ github.api_url }}")
+	return env, nil
 }
 
 func (c *compilation) addSafeOutputRegistrationEnvVars(steps *[]string, data *WorkflowData) {

@@ -14,7 +14,7 @@ import (
 
 func TestCopilotSDKJavaInstallUsesMavenNotNpm(t *testing.T) {
 	spec := getInlineCopilotSDKInstallSpec("java")
-	step := strings.Join(specToInstallStep(spec), "\n")
+	step := specToInstallStep(spec).Run
 	if !strings.Contains(step, "mvn -q dependency:build-classpath") {
 		t.Fatalf("Expected Java SDK installation to use Maven, got:\n%s", step)
 	}

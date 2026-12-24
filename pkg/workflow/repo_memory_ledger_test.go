@@ -38,7 +38,7 @@ func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	}}}}
 	var yaml strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.standaloneSteps().builderInputs(), &yaml, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(new(agentResult), builder.standaloneSteps().builderInputs(), &yaml, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
@@ -117,20 +117,20 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.NotContains(t, env, "GH_AW_LEDGER_SCHEMA_ROOT")
 
 	pushStep := newJobBuilderCompiler().buildSinglePushRepoMemoryStep(data, data.EffectiveTools().Memory.Repo.Memories[0], true, false)
-	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_SEGMENT_KB: 1024")
-	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_RECORD_KB: 16")
-	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_PATCH_KB: 512")
+	assert.Contains(t, pushStep, `GH_AW_LEDGER_MAX_SEGMENT_KB: "1024"`)
+	assert.Contains(t, pushStep, `GH_AW_LEDGER_MAX_RECORD_KB: "16"`)
+	assert.Contains(t, pushStep, `GH_AW_LEDGER_MAX_PATCH_KB: "512"`)
 	assert.NotContains(t, pushStep, "LEDGER_COMPACTION_OPTIONS_B64")
 	assert.NotContains(t, pushStep, "LEDGER_COMPACTOR_SCRIPT_B64")
 
 	var setup strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.standaloneSteps().builderInputs(), &setup, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(new(agentResult), builder.standaloneSteps().builderInputs(), &setup, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.NotContains(t, setup.String(), "npm ci")
 
 	var restore strings.Builder
-	newJobBuilderCompiler().generateRepoMemorySteps(new(appTokenOrigins), &restore, data, "agent")
+	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Checkout trusted ledger schema")
 
 	var rendered strings.Builder

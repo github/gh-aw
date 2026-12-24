@@ -5,6 +5,8 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
@@ -12,12 +14,12 @@ import (
 
 var artifactRetentionLog = logger.New("workflow:artifact_retention")
 
-func workflowDataWithArtifactRetention(data *WorkflowData, config *RepoConfig) *WorkflowData {
-	if data.SafeOutputs == nil || data.SafeOutputs.UploadArtifact == nil {
-		return data
+func withArtifactRetention(outputs *SafeOutputsConfig, config *RepoConfig) *SafeOutputsConfig {
+	if outputs == nil || outputs.UploadArtifact == nil {
+		return outputs
 	}
-	renderData := *data
-	safeOutputs := *data.SafeOutputs
+
+	safeOutputs := *outputs
 	upload := *safeOutputs.UploadArtifact
 	fallback := "30"
 	if upload.RetentionDays != nil {
@@ -25,8 +27,7 @@ func workflowDataWithArtifactRetention(data *WorkflowData, config *RepoConfig) *
 	}
 	upload.RetentionDays = new(artifactRetentionDays(config, fallback))
 	safeOutputs.UploadArtifact = &upload
-	renderData.SafeOutputs = &safeOutputs
-	return &renderData
+	return &safeOutputs
 }
 
 func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowData, pins actionPinServices) (*RepoConfig, error) {
@@ -54,7 +55,16 @@ func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowD
 }
 
 func applyArtifactRetention(content string, config *RepoConfig, fixedRetentionSteps ...string) (string, error) {
-	return workflowyaml.ApplyArtifactRetention(content, config, append([]string{enclaveDiagnosticsUploadStep()}, fixedRetentionSteps...)...)
+	step := enclaveDiagnosticsUploadStep()
+	fields, err := actions.LowerStep(step, "", &actions.Workflow{})
+	if err != nil {
+		return "", err
+	}
+	upload, err := actions.RenderStep(step, fields)
+	if err != nil {
+		return "", err
+	}
+	return workflowyaml.ApplyArtifactRetention(content, config, append([]string{upload}, fixedRetentionSteps...)...)
 }
 
 func artifactRetentionDays(config *RepoConfig, fallback string) string {

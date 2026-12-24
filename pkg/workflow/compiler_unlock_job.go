@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -28,7 +29,7 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 	}
 
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "unlock", traceFrom: constants.ActivationJobName})
-	var cleanup string
+	var cleanup actions.Step
 	if c.settings.GetActionMode().IsScript() {
 		cleanup = c.generateScriptModeCleanupStep(data)
 	}
@@ -38,9 +39,10 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 }
 
 type unlockJobInputs struct {
-	setup           setupResult
-	runsOn, cleanup string
-	detection       bool
+	setup     setupResult
+	runsOn    string
+	cleanup   actions.Step
+	detection bool
 }
 
 func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
@@ -101,8 +103,9 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 	compilerUnlockJobLog.Printf("Job built successfully: dependencies=%v", needs)
 
 	// In script mode, explicitly add a cleanup step (mirrors post.js in dev/release/action mode).
-	if in.cleanup != "" {
-		steps = append(steps, in.cleanup)
+	slots := setup.preStepSlots()
+	if in.cleanup != nil {
+		slots = append(slots, generatedAt(len(steps), in.cleanup))
 	}
 
 	return &Job{
@@ -111,7 +114,7 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 		If:             RenderCondition(jobCondition),
 		RunsOn:         in.runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
 		setup:          setup.requirements,
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}

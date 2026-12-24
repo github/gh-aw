@@ -283,9 +283,8 @@ type workQueueDispatcherWorkflowBuild struct {
 // dispatcher workflow's spans to the enterprise-default OTLP endpoint. The expressions
 // resolve at run time, so export is a no-op while GH_AW_DEFAULT_OTLP_ENDPOINT is unset.
 func buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID string) string {
-	data := &WorkflowData{DisplayName: workflowName, WorkflowID: workflowID}
 	resolved, _ := observability.Resolve(observability.Config{}, nil, nil)
-	return withWorkflowEnvDefaults(data.Env, otlpEnvDefaults(data, resolved)).YAML + "\n\n"
+	return withWorkflowEnvDefaults(WorkflowEnv{}, otlpEnvDefaults(workflowID, workflowName, "", resolved)).YAML + "\n\n"
 }
 
 // writeWorkQueueDispatcherSetupSteps emits the setup step with the job name and workflow
@@ -306,7 +305,7 @@ func writeWorkQueueDispatcherSetupSteps(b *strings.Builder, setupActionRef, work
 	if version != "" && IsReleasedVersion(version) {
 		fmt.Fprintf(b, "          GH_AW_INFO_CLI_VERSION: %q\n", version)
 	}
-	b.WriteString("\n" + generateOTLPHeadersMaskStep() + "\n" + generateOTLPDefaultCredentialsCheckStep() + "\n")
+	b.WriteString("\n" + workflowyaml.SharedSteps(generateOTLPHeadersMaskStep(), generateOTLPDefaultCredentialsCheckStep()) + "\n")
 }
 
 // workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by the dispatch step (work_queue_step.cjs).
@@ -366,19 +365,19 @@ concurrency:
 `)
 	workflowyaml.WriteConditionalActionsCheckoutStep(&b, build.actionMode, build.resolver)
 	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
-	env := []string{
-		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
-		"          GH_AW_WORKFLOW_ID: \"" + workflowID + "\"\n",
+	env := []workQueueEnv{
+		{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
+		{Key: "GH_AW_WORKFLOW_ID", Value: workflowID},
 	}
-	env = append(env, workQueuePolicyJSONEnvironment(build.policy)...)
-	env = append(env, "          GH_AW_WORK_QUEUE_DISPATCHER: "+fmt.Sprintf("%q", config)+"\n")
-	b.WriteString(strings.Join(workQueueStep{
+	env = append(env, workflowyaml.WorkQueuePolicyJSONEnvironment(build.policy)...)
+	env = append(env, workQueueEnv{Key: "GH_AW_WORK_QUEUE_DISPATCHER", Value: string(config)})
+	workQueueStep{
 		Name:  "Dispatch work queue pool " + dispatcher.pool,
 		Uses:  build.githubScript,
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "dispatch",
-	}.lines(), ""))
+	}.WriteToWorkflow(&b)
 	finalized, err := finalizeRunnerTempSafety(b.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)

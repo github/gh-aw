@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
@@ -52,9 +53,12 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 		ctx.hasReaction = true
 		ctx.reactionIssues = true
 
-		compiler.addActivationReactionStep(ctx)
+		engine, err := compiler.engines.getAgenticEngine("copilot")
+		require.NoError(t, err)
+		ctx.engine = engine
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Add eyes reaction for immediate feedback")
 		assert.Contains(t, steps, "id: react")
 		assert.Contains(t, steps, "uses: actions/github-script")
@@ -70,9 +74,12 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 			},
 		})
 
-		compiler.addActivationReactionStep(ctx)
+		engine, err := compiler.engines.getAgenticEngine("copilot")
+		require.NoError(t, err)
+		ctx.engine = engine
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "id: react")
 	})
 }
 
@@ -84,12 +91,27 @@ func TestActivationStepsAddSecretValidationStep(t *testing.T) {
 	ctx := newActivationStepsTestContext(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}})
 	ctx.engine = engine
 
-	compiler.addActivationSecretValidationStep(ctx)
+	addActivationSecretValidationStep(ctx)
 
-	steps := strings.Join(ctx.steps, "")
+	steps := activationTestSteps(ctx)
 	assert.Contains(t, steps, "id: validate-secret")
 	assert.Contains(t, steps, "validate_multi_secret.sh")
 	assert.Equal(t, "${{ steps.validate-secret.outputs.verification_result }}", ctx.outputs["secret_verification_result"])
+}
+
+type externalSecretValidator struct{ *CopilotEngine }
+
+func (externalSecretValidator) GetSecretValidationStep(*WorkflowData) GitHubActionStep {
+	return GitHubActionStep{"      - name: Validate external credential", "        id: validate-secret", "        run: true"}
+}
+
+func TestActivationUsesExternalSecretValidationOverride(t *testing.T) {
+	ctx := newActivationStepsTestContext(&WorkflowData{Environment: "production"})
+	ctx.engine = externalSecretValidator{NewCopilotEngine()}
+	require.True(t, EngineHasValidateSecretStep(ctx.engine, ctx.data))
+	addActivationSecretValidationStep(ctx)
+	assert.Contains(t, strings.Join(ctx.steps, ""), "Validate external credential")
+	assert.Empty(t, ctx.stepSlots)
 }
 
 func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
@@ -105,9 +127,9 @@ func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 	})
 	ctx.engine = engine
 
-	compiler.addActivationSecretValidationStep(ctx)
+	addActivationSecretValidationStep(ctx)
 
-	steps := strings.Join(ctx.steps, "")
+	steps := activationTestSteps(ctx)
 	assert.NotContains(t, steps, "JIRA_USER_EMAIL")
 	assert.NotContains(t, steps, "JIRA_API_TOKEN")
 	assert.NotContains(t, steps, "LINEAR_API_KEY")
@@ -120,14 +142,13 @@ func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 }
 
 func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
-	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("uses default copilot token secret", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		compiler.addActivationOAuthTokenCheckStep(ctx)
+		ctx.addGenerated(activationOAuthTokenCheckStep(ctx.data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(ctx.data)))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check for OAuth tokens")
 		assert.Contains(t, steps, "id: check-oauth-tokens")
 		assert.Contains(t, steps, "check_oauth_tokens.sh")
@@ -145,9 +166,9 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 			},
 		})
 
-		compiler.addActivationOAuthTokenCheckStep(ctx)
+		ctx.addGenerated(activationOAuthTokenCheckStep(ctx.data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(ctx.data)))
 
-		assert.Contains(t, strings.Join(ctx.steps, ""), constants.CopilotGitHubToken+": ${{ secrets.CUSTOM_COPILOT_TOKEN }}")
+		assert.Contains(t, activationTestSteps(ctx), constants.CopilotGitHubToken+": ${{ secrets.CUSTOM_COPILOT_TOKEN }}")
 	})
 
 	t.Run("omits COPILOT_GITHUB_TOKEN when copilot-requests write permission is set", func(t *testing.T) {
@@ -155,9 +176,9 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		})
 
-		compiler.addActivationOAuthTokenCheckStep(ctx)
+		ctx.addGenerated(activationOAuthTokenCheckStep(ctx.data.Permissions.HasCopilotRequestsWrite(), getEngineEnvOverrides(ctx.data)))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check for OAuth tokens")
 		assert.NotContains(t, steps, constants.CopilotGitHubToken)
 		assert.Contains(t, steps, constants.EnvVarGitHubToken+": ${{ secrets."+constants.EnvVarGitHubToken+" }}")
@@ -173,9 +194,12 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 			Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"},
 		})
 
-		compiler.addActivationCrossRepoGuidanceStep(ctx)
+		engine, err := compiler.engines.getAgenticEngine("copilot")
+		require.NoError(t, err)
+		ctx.engine = engine
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Print cross-repo setup guidance")
 		assert.Contains(t, steps, "resolve-host-repo.outputs.target_repo != github.repository")
 		assert.Contains(t, steps, "cross-repo workflow_call")
@@ -187,9 +211,12 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 			Prompt:   PromptConfig{InlinedImports: true},
 		})
 
-		compiler.addActivationCrossRepoGuidanceStep(ctx)
+		engine, err := compiler.engines.getAgenticEngine("copilot")
+		require.NoError(t, err)
+		ctx.engine = engine
+		require.NoError(t, compiler.addActivationFeedbackAndValidationSteps(ctx))
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "Print cross-repo setup guidance")
 	})
 }
 
@@ -206,7 +233,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
 		require.NoError(t, err)
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Checkout base repository snapshot")
 		assert.Contains(t, steps, "Check workflow lock file")
 		assert.Contains(t, steps, "Check compile-agentic version")
@@ -239,7 +266,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Checkout base repository snapshot")
 		assert.Contains(t, steps, "Save agent config folders for base branch restoration")
 		assert.Contains(t, steps, "save_base_github_folders.sh")
@@ -257,7 +284,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "repository: ${{ steps.resolve-host-repo.outputs.target_repo }}")
 		assert.Contains(t, steps, "steps.resolve-host-repo.outputs.target_repo == github.repository && "+pullRequestBaseSHAExpression)
 		assert.Contains(t, steps, `GH_AW_STAGE_COPILOT_SDK_AGENTS: "true"`)
@@ -277,7 +304,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "ref: ${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
 		assert.NotContains(t, steps, pullRequestBaseSHAExpression)
 	})
@@ -291,7 +318,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "Checkout base repository snapshot")
 	})
 }
 
@@ -308,9 +335,9 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 			},
 		})
 
-		compiler.addActivationLockFileStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check workflow lock file")
 		assert.Contains(t, steps, "id: check-lock-file")
 		assert.Contains(t, steps, "GH_AW_WORKFLOW_FILE: \"test.lock.yml\"")
@@ -328,9 +355,9 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 			},
 		})
 
-		compiler.addActivationLockFileStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "id: check-lock-file")
 	})
 }
 
@@ -343,9 +370,9 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("v1.2.3")
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		compiler.addActivationVersionCheckStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Check compile-agentic version")
 		assert.Contains(t, steps, "GH_AW_COMPILED_VERSION: \"v1.2.3\"")
 		assert.Contains(t, steps, "GH_AW_HAS_SAFE_OUTPUTS: \"false\"")
@@ -364,9 +391,9 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{ReportFailureAsIssue: templatableBoolPtr("false")},
 		})
 
-		compiler.addActivationVersionCheckStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: \"false\"")
 		assert.Contains(t, steps, "GH_AW_HAS_SAFE_OUTPUTS: \"true\"")
 	})
@@ -385,9 +412,9 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 			},
 		})
 
-		compiler.addActivationVersionCheckStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: \"false\"")
 	})
 
@@ -406,9 +433,9 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{ReportFailureAsIssue: templatableBoolPtr("${{ inputs.report-failure-as-issue }}")},
 		})
 
-		compiler.addActivationVersionCheckStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "GH_AW_BLOCKED_VERSION_REPORT_AS_ISSUE: \"false\"")
 	})
 
@@ -416,9 +443,9 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("dev")
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		compiler.addActivationVersionCheckStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "Check compile-agentic version")
 	})
 }
 
@@ -475,9 +502,11 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 			Skills: testSkills("githubnext/skills@deadbeef"),
 		})
 
-		require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
+		generated, err := compiler.jobRefs().activationSkillInstallSteps(ctx)
+		require.NoError(t, err)
+		ctx.addGenerated(generated...)
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Upgrade gh CLI for frontmatter skills")
 		assert.Contains(t, steps, "Install frontmatter skill: githubnext/skills")
 		assert.Contains(t, steps, "GH_AW_INFO_ENGINE_ID: \"claude\"")
@@ -491,9 +520,11 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 	t.Run("skips when no skills are configured", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
+		generated, err := compiler.jobRefs().activationSkillInstallSteps(ctx)
+		require.NoError(t, err)
+		ctx.addGenerated(generated...)
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "Install frontmatter skill")
 		assert.Empty(t, ctx.outputs)
 	})
 
@@ -508,8 +539,10 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 		} {
 			t.Run(tt.name, func(t *testing.T) {
 				ctx := newActivationStepsTestContext(&WorkflowData{Skills: skills.Config{References: tt.refs}})
-				require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
-				assert.Contains(t, strings.Join(ctx.steps, ""), "- name: Upgrade gh CLI for frontmatter skills\n"+tt.want)
+				generated, err := compiler.jobRefs().activationSkillInstallSteps(ctx)
+				require.NoError(t, err)
+				ctx.addGenerated(generated...)
+				assert.Contains(t, activationTestSteps(ctx), "- name: Upgrade gh CLI for frontmatter skills\n"+tt.want)
 			})
 		}
 	})
@@ -531,7 +564,7 @@ func TestActivationStepsAddTextOutputStep(t *testing.T) {
 		err := compiler.addActivationTextOutputStep(ctx)
 
 		require.NoError(t, err)
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Compute current body text")
 		assert.Contains(t, steps, "id: sanitized")
 		assert.Contains(t, steps, "GH_AW_ALLOWED_BOTS: \"dependabot[bot]\"")
@@ -551,7 +584,7 @@ func TestActivationStepsAddTextOutputStep(t *testing.T) {
 		err := compiler.addActivationTextOutputStep(ctx)
 
 		require.NoError(t, err)
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "id: sanitized")
 	})
 
 	t.Run("returns sanitization errors", func(t *testing.T) {
@@ -630,10 +663,10 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 		})
 		ctx.hasStatusComment = true
 
-		err := compiler.addActivationStatusCommentStep(ctx)
+		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
 		require.NoError(t, err)
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Add comment with workflow run link")
 		assert.Contains(t, steps, "id: add-comment")
 		assert.Contains(t, steps, "GH_AW_WORKFLOW_NAME: \"test-workflow\"")
@@ -658,14 +691,24 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 			},
 		})
 
-		err := compiler.addActivationStatusCommentStep(ctx)
+		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
 		require.NoError(t, err)
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "id: add-comment")
 	})
 }
 
 func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
+	t.Run("keeps author text in one environment value", func(t *testing.T) {
+		const name = "Report: \"ready\" #2\n  run: not a step"
+		ctx := newActivationStepsTestContext(&WorkflowData{DisplayName: name})
+		step, err := ctx.statusCommentStep("actions/github-script@v9")
+		require.NoError(t, err)
+		steps := testSteps(t, renderedSharedStep(step))
+		require.Len(t, steps, 1)
+		assert.Equal(t, map[string]any{"GH_AW_WORKFLOW_NAME": name}, steps[0]["env"])
+	})
+
 	t.Run("adds serialized messages env with message value", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{
@@ -675,9 +718,11 @@ func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
 			},
 		})
 
-		addActivationSafeOutputMessagesEnv(ctx)
+		action := actions.ActionStep{Uses: "owner/action@v1"}
+		require.NoError(t, setActivationMessages(&action, ctx.data.SafeOutputs))
+		ctx.addGenerated(action)
 
-		combined := strings.Join(ctx.steps, "")
+		combined := activationTestSteps(ctx)
 		assert.Contains(t, combined, "GH_AW_SAFE_OUTPUT_MESSAGES:")
 		assert.Contains(t, combined, "failed")
 	})
@@ -685,9 +730,11 @@ func TestActivationStepsAddSafeOutputMessagesEnv(t *testing.T) {
 	t.Run("skips when messages are absent", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		addActivationSafeOutputMessagesEnv(ctx)
+		action := actions.ActionStep{Uses: "owner/action@v1"}
+		require.NoError(t, setActivationMessages(&action, ctx.data.SafeOutputs))
+		ctx.addGenerated(action)
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "GH_AW_SAFE_OUTPUT_MESSAGES")
 	})
 }
 
@@ -704,9 +751,9 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 			},
 		})
 
-		compiler.addActivationIssueLockStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		steps := strings.Join(ctx.steps, "")
+		steps := activationTestSteps(ctx)
 		assert.Contains(t, steps, "Lock issue for agentic workflow")
 		assert.Contains(t, steps, "id: lock-issue")
 		assert.Contains(t, steps, "lock-issue.cjs")
@@ -716,9 +763,9 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 	t.Run("skips when lock-for-agent is disabled", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		compiler.addActivationIssueLockStep(ctx)
+		require.NoError(t, compiler.addActivationRepositoryAndOutputSteps(ctx))
 
-		assert.Empty(t, ctx.steps)
+		assert.NotContains(t, activationTestSteps(ctx), "id: lock-issue")
 	})
 }
 
@@ -742,4 +789,8 @@ func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 		assert.Equal(t, "existing-id", ctx.outputs["comment_id"])
 		assert.Equal(t, "existing-repo", ctx.outputs["comment_repo"])
 	})
+}
+
+func activationTestSteps(ctx *activationJobBuildContext) string {
+	return strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
 }

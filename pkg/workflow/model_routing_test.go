@@ -631,19 +631,15 @@ func TestGenerateModelRoutingConversationStep(t *testing.T) {
 		{"arc-dind", runner.TopologyArcDind, constants.AwPromptsUserFile, constants.AwPromptsFile},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var output strings.Builder
-			generateModelRoutingConversationStep(&output, &WorkflowData{
-				Engine: &EngineConfig{ModelRouting: &CopilotModelRoutingConfig{}},
-				Runner: runner.Config{Topology: tc.topology},
-			})
+			output := renderedSharedStep(generateModelRoutingConversationStep(false))
 
-			require.Contains(t, output.String(), "Prepare model-routing conversation")
-			require.Contains(t, output.String(), "GH_AW_ROUTING_PROMPT: "+tc.prompt+"\n")
-			require.Contains(t, output.String(), "GH_AW_ROUTING_PROMPT_FALLBACK: "+tc.fallback+"\n")
-			require.Contains(t, output.String(), modelRoutingConversationFile)
-			require.Contains(t, output.String(), "role:'user',parts:[{text:prompt}]")
-			require.NotContains(t, output.String(), "${{ runner.temp }}")
-			require.NotContains(t, output.String(), "${RUNNER_TEMP}")
+			require.Contains(t, output, "Prepare model-routing conversation")
+			require.Contains(t, output, "GH_AW_ROUTING_PROMPT: \""+tc.prompt+"\"\n")
+			require.Contains(t, output, "GH_AW_ROUTING_PROMPT_FALLBACK: \""+tc.fallback+"\"\n")
+			require.Contains(t, output, modelRoutingConversationFile)
+			require.Contains(t, output, "role:'user',parts:[{text:prompt}]")
+			require.NotContains(t, output, "${{ runner.temp }}")
+			require.NotContains(t, output, "${RUNNER_TEMP}")
 
 			source := `---
 on: workflow_dispatch
@@ -683,17 +679,7 @@ network:
 }
 
 func TestModelRoutingConversationPromptFallback(t *testing.T) {
-	var yaml strings.Builder
-	generateModelRoutingConversationStep(&yaml, &WorkflowData{
-		Engine: &EngineConfig{ModelRouting: &CopilotModelRoutingConfig{}},
-	})
-
-	var steps []struct {
-		Run string
-	}
-
-	require.NoError(t, yamlv3.Unmarshal([]byte(yaml.String()), &steps))
-	require.Len(t, steps, 1)
+	step := generateModelRoutingConversationStep(false)
 
 	task := "  Task with \"quotes\", $variables, and a newline\n"
 	fullPrompt := "System instructions\nFull workflow prompt"
@@ -723,7 +709,7 @@ func TestModelRoutingConversationPromptFallback(t *testing.T) {
 					require.NoError(t, os.WriteFile(file, []byte(*text), 0o600))
 				}
 			}
-			cmd := exec.Command("bash", "-c", steps[0].Run)
+			cmd := exec.Command("bash", "-c", step.Run)
 			cmd.Env = append(os.Environ(),
 				"GH_AW_ROUTING_PROMPT="+taskPath,
 				"GH_AW_ROUTING_PROMPT_FALLBACK="+fallbackPath,
@@ -765,15 +751,15 @@ func TestModelRoutingModelAttributionOutputs(t *testing.T) {
 			require.Equal(t, "${{ steps.parse-token-usage.outputs.model_routing_status }}", outputs["model_routing_status"])
 
 			jobEnv := make(map[string]string)
-			addJobLevelEngineMetadata(jobEnv, data)
+			addJobLevelEngineMetadata(jobEnv, data, "")
 			require.Equal(t, "${{ needs.agent.outputs.model }}", jobEnv["GH_AW_ENGINE_MODEL"])
 			require.Equal(t, "${{ needs.agent.outputs.model_effort }}", jobEnv["GH_AW_ENGINE_MODEL_EFFORT"])
 			require.Equal(t, "${{ needs.agent.outputs.model_routing_status }}", jobEnv["GH_AW_MODEL_ROUTING_STATUS"])
-			env := buildEngineMetadataEnvVars(data.Engine, data.Model, "agent")
-			require.NotContains(t, strings.Join(env, ""), "must-not-be-baked-in")
-			require.Contains(t, strings.Join(env, ""), "GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}")
-			require.Contains(t, strings.Join(env, ""), "GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}")
-			require.Contains(t, strings.Join(env, ""), "GH_AW_MODEL_ROUTING_STATUS: ${{ needs.agent.outputs.model_routing_status }}")
+			env := buildEngineMetadataEnvVars(data.Engine, data.Model, "agent").rendered()
+			require.NotContains(t, env, "must-not-be-baked-in")
+			require.Contains(t, env, "GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}")
+			require.Contains(t, env, "GH_AW_ENGINE_MODEL_EFFORT: ${{ needs.agent.outputs.model_effort }}")
+			require.Contains(t, env, "GH_AW_MODEL_ROUTING_STATUS: ${{ needs.agent.outputs.model_routing_status }}")
 			require.Len(t, buildModelRoutingOutputEnvVars(data.Engine, "agent"), 3)
 		})
 	}
@@ -963,6 +949,13 @@ func (c defaultRoutingCompilation) awfConfigs(t *testing.T) []map[string]any {
 
 const defaultRoutingNoticeMarker = "Set model-routing: false to opt out"
 
+func requireNoAWFRouting(t *testing.T, c defaultRoutingCompilation) {
+	t.Helper()
+	for _, config := range c.awfConfigs(t) {
+		require.NotContains(t, config["apiProxy"], "routing")
+	}
+}
+
 // requireNoDefaultRouting asserts the compiled lock keeps today's non-routed
 // behavior: no routing config, router image, decision step, conversation step,
 // or default notice.
@@ -972,7 +965,7 @@ func requireNoDefaultRouting(t *testing.T, c defaultRoutingCompilation) {
 	require.NotContains(t, c.lock, "id: "+modelRoutingDecisionStepID)
 	require.NotContains(t, c.lock, "Prepare model-routing conversation")
 	require.NotContains(t, c.lock, "gh-aw-firewall/router")
-	require.NotContains(t, c.lock, `\"routing\":{`)
+	requireNoAWFRouting(t, c)
 	require.NotContains(t, c.lock, "GH_AW_MODEL_ROUTING: ")
 	require.NotContains(t, c.stderr, defaultRoutingNoticeMarker)
 	for line := range strings.SplitSeq(strings.ToLower(c.stderr), "\n") {

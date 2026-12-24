@@ -279,18 +279,10 @@ func connectorSafeOutputScript(planEnvName, operation, prefix string, secrets []
 	return script.String()
 }
 
-func (c *compilation) generateAgentConnectorSteps(yaml *strings.Builder, data *WorkflowData, routes connectorRoutes) error {
-	if err := validateConnectorContextInputs(data); err != nil {
-		return err
-	}
-	yaml.WriteString(strings.Join(c.connectorGitHubAppSteps(data, "agent", routes), ""))
-	return nil
-}
-
 // Preserve validation of legacy context selections without fetching their data.
-func validateConnectorContextInputs(data *WorkflowData) error {
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
+func validateConnectorContextInputs(configs map[string]*WorkflowConnector) error {
+	for _, alias := range sliceutil.SortedKeys(configs) {
+		config := configs[alias]
 		if config.Context == nil {
 			continue
 		}

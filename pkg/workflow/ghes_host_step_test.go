@@ -6,12 +6,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateGHESHostConfigurationStep(t *testing.T) {
-	step := generateGHESHostConfigurationStep(false)
+	host := generateGHESHostConfigurationStep(false)
+	fields, err := actions.LowerStep(host, "", &actions.Workflow{})
+	require.NoError(t, err)
+	step, err := actions.RenderStep(host, fields)
+	require.NoError(t, err)
 
 	assert.Contains(t, step, "Configure GH_HOST for enterprise compatibility", "step should have the expected name")
 	assert.Contains(t, step, "id: ghes-host-config", "step should have the step ID ghes-host-config")
@@ -33,8 +38,7 @@ func TestGenerateGHESHostConfigurationStep(t *testing.T) {
 	}
 
 	containerStep := generateGHESHostConfigurationStep(true)
-	assert.Contains(t, containerStep, "shell: sh", "container jobs should use the POSIX shell available in minimal images")
-	assert.NotContains(t, containerStep, "shell: bash")
+	assert.Equal(t, "sh", containerStep.Shell, "container jobs should use the POSIX shell available in minimal images")
 }
 
 func TestGHESHostStepInCustomJobs(t *testing.T) {

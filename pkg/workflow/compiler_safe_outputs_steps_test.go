@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,12 +97,9 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 				},
 			},
 			checkContains: []string{
-				"id: checkout-safe-output-app-token-0",
+				"id: checkout-safe-output-app-token-0\n        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'create_pull_request')",
 				"token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
 				"GIT_TOKEN: ${{ steps.checkout-safe-output-app-token-0.outputs.token }}",
-			},
-			checkNotContains: []string{
-				"id: checkout-safe-output-app-token-0\n        if:",
 			},
 		},
 		{
@@ -179,7 +177,7 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 				{Ref: "develop"},
 			},
 			checkContains: []string{
-				"ref: \"develop\"",
+				"ref: develop",
 			},
 		},
 		{
@@ -233,7 +231,7 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 			},
 			checkContains: []string{
 				"name: Checkout org/a into a",
-				"filter: 'blob:limit=1073741824'",
+				"filter: blob:limit=1073741824",
 				"name: Clear partial clone markers after sparse checkout",
 			},
 			checkNotContains: []string{
@@ -740,7 +738,7 @@ func TestAddAppTokenMintingSteps(t *testing.T) {
 			}
 
 			require.NotEmpty(t, steps)
-			stepsContent := strings.Join(steps, "")
+			stepsContent := workflowyaml.SharedSteps(steps...)
 
 			for _, expected := range tt.checkContains {
 				assert.Contains(t, stepsContent, expected, "Expected to find: "+expected)

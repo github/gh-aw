@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -19,15 +22,11 @@ func buildMCPScriptsPostAgentOutputs(config MCPScriptsConfig, getActionPin func(
 		return postAgentOutputs{}
 	}
 	mcpScriptsGeneratorLog.Print("Generating mcp-scripts log parsing step")
-	return postAgentOutputs{
-		artifactPaths: []string{constants.TmpMcpScriptsLogsDir},
-		summaryStep: "      - name: Parse MCP Scripts logs for step summary\n" +
-			"        if: always()\n" +
-			"        uses: " + getActionPin("actions/github-script") + "\n" +
-			"        with:\n" +
-			"          script: |\n" +
-			generateGitHubScriptWithRequire("parse_mcp_scripts_logs.cjs"),
-	}
+	step := runnerTempScriptStep(getActionPin("actions/github-script"), workflowyaml.GitHubScriptSetupBody(false)+
+		"const { main } = require('"+SetupActionDestination+"/parse_mcp_scripts_logs.cjs');\nawait main();\n")
+	step.Name = "Parse MCP Scripts logs for step summary"
+	step.If = actions.Context("always()")
+	return postAgentOutputs{artifactPaths: []string{constants.TmpMcpScriptsLogsDir}, summaryStep: step}
 }
 
 // MCPScriptsToolJSON represents a tool configuration for the tools.json file

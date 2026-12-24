@@ -54,7 +54,7 @@ steps:
 			expectSetup: []string{
 				"Setup Node.js",
 				"uses: actions/setup-node@", // SHA varies
-				"node-version: '24'",
+				`node-version: "24"`,
 			},
 		},
 		{
@@ -71,7 +71,7 @@ steps:
 			expectSetup: []string{
 				"Setup Python",
 				"uses: actions/setup-python@", // SHA varies
-				"python-version: '3.12'",
+				`python-version: "3.12"`,
 			},
 		},
 		{
@@ -556,7 +556,8 @@ runtimes:
 				assert.True(t, hasNodeSetup, "Expected Node.js setup step in agent job for custom runner.\nAgent job:\n%s", agentJobSection)
 				// If a specific node version is expected, verify it appears in the setup step.
 				if tt.expectNodeVersion != "" {
-					assert.Contains(t, agentJobSection, "node-version: '"+tt.expectNodeVersion+"'",
+					setup := lockStep(t, lockJobs(t, lockContent)["agent"], "name", "Setup Node.js")
+					assert.Equal(t, tt.expectNodeVersion, setup["with"].(map[string]any)["node-version"],
 						"Expected node-version '%s' in Setup Node.js step.\nAgent job:\n%s", tt.expectNodeVersion, agentJobSection)
 				}
 			} else {

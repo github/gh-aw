@@ -17,7 +17,7 @@ func TestSandboxedRunInstallerClearsShellStartupEnvironment(t *testing.T) {
 		Env map[string]string `yaml:"env"`
 		Run string            `yaml:"run"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(step, "\n")), &parsed))
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedStep(step)), &parsed))
 	require.Len(t, parsed, 1)
 	require.Equal(t, "always()", parsed[0].If)
 	firstCommand, _, _ := strings.Cut(parsed[0].Run, "\n")

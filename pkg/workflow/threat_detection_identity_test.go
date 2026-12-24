@@ -23,7 +23,7 @@ func TestBundledDetectionAliasRetainsRuntimeConfiguration(t *testing.T) {
 		c := NewCompiler()
 		data, err := c.ParseWorkflowString(source+"---\nInspect.\n", "alias.md")
 		require.NoError(t, err)
-		config := resolveExternalDetectorEngineConfig(data, c.getThreatDetectionEngineID(data))
+		config := resolveExternalDetectorEngineConfig(data, c.getThreatDetectionEngineID(data), "")
 		require.Equal(t, "codex", config.ID)
 		require.Equal(t, version, config.Version)
 		require.Equal(t, []string{argument}, config.Args)
@@ -77,7 +77,8 @@ func TestBundledDetectionKeepsBuiltinPolicyForSameIDImport(t *testing.T) {
 				return
 			}
 			detector.LLMProvider = LLMProviderGitHub
-			require.Contains(t, strings.Join(c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, c.engines.getThreatDetectionEngineID(data)), ""), "models.json")
+			run := bundledDetectorSetupWithPins(data, c.engines.getThreatDetectionEngineID(data), c.detectorSetupPins())
+			require.Contains(t, NewCodexEngine().detectorConfigurationStep(run, useCodexDetectorAWFSandbox(data, id)).Run, "models.json")
 			require.Contains(t, strings.Join(c.buildExternalDetectorExecutionStep(data), ""), "--direct-tools")
 		})
 	}

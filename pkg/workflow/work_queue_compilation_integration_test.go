@@ -291,7 +291,7 @@ func TestWorkQueueRepositoryObserverCompilation(t *testing.T) {
 			require.False(t, workQueueRequiresAssignment(data))
 			require.NotNil(t, data.SafeOutputs.CreateIssues)
 			build := compiler.standaloneSteps()
-			require.NotContains(t, strings.Join(build.workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_POLICY:")
+			require.NotContains(t, build.testWorkQueuePolicyEnv(data), "GH_AW_WORK_QUEUE_POLICY")
 			require.Empty(t, build.buildWorkQueueFinishStep(build.engines, data))
 			controls, err := build.buildWorkQueueControlProcessingStep(data)
 			require.NoError(t, err)

@@ -215,20 +215,18 @@ func TestUploadArtifactStagingDownloadCondition(t *testing.T) {
 	})
 }
 
-func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
+func TestSafeOutputsActionResolutionError(t *testing.T) {
 	data := &WorkflowData{
-
 		SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{
 			"source": {Uses: "actions/source@v1"},
 		}},
 	}
 	compiler := newJobBuilderCompiler()
 	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
-	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("workflow.md"), data, "")
+	actions, err := compiler.resolveAllActions(data, "workflow.md")
 	require.ErrorContains(t, err, "invalid action pin mapping")
-	require.Nil(t, steps)
-	require.Nil(t, outputs)
-	require.Nil(t, names)
+	require.Nil(t, actions)
+	require.Empty(t, data.SafeOutputs.Actions["source"].ResolvedRef)
 }
 
 func TestSafeOutputsRequireAgentSuccess(t *testing.T) {
@@ -1895,9 +1893,12 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 			assert.Contains(t, stepsContent, "persist-credentials: true")
 
 			var agentSteps strings.Builder
-			compiler.generateAppTokenAndDefaultCheckoutSteps(new(appTokenOrigins), &agentSteps, data, NewCheckoutManager(nil), true, nil)
-			assert.Contains(t, agentSteps.String(), "persist-credentials: false")
-			assert.NotContains(t, agentSteps.String(), "steps.safe-outputs-app-token.outputs.token")
+			result := new(agentResult)
+			_, _, err = compiler.generateInitialAndCheckoutSteps(result, new(appTokenOrigins), &agentSteps, data, nil)
+			require.NoError(t, err)
+			assembled := renderAgentSteps(t, result, agentSteps.String())
+			assert.Contains(t, assembled, "persist-credentials: false")
+			assert.NotContains(t, assembled, "steps.safe-outputs-app-token.outputs.token")
 		})
 	}
 }
@@ -2772,7 +2773,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 				data.Tools.WorkQueue = wq
 			}
 			if test.dryRun {
-				applyDryRunWorkQueue(data)
+				data.Tools.WorkQueue = data.Tools.WorkQueue.DryRun()
 			}
 			before := []string{
 				"      - name: Process Safe Outputs\n",

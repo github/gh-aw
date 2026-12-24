@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,12 +31,8 @@ printf '%s\n' "$SELECTED_GO_ROOT"
 			}
 			envFile := filepath.Join(dir, "github-env")
 			step := generateGoRootCaptureStep("")
-			require.Contains(t, strings.Join(step, "\n"), "shell: bash")
-			var script strings.Builder
-			for _, line := range step[3:] {
-				script.WriteString(strings.TrimPrefix(line, "          ") + "\n")
-			}
-			cmd := exec.Command("bash", "-c", script.String())
+			require.Equal(t, "bash", step.Shell)
+			cmd := exec.Command("bash", "-c", step.Run)
 			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"),
 				"GOROOT="+filepath.Join(dir, "stale-go"), "GOTOOLCHAIN=auto",
 				"SELECTED_GO_ROOT="+root, "SCENARIO="+scenario, "GITHUB_ENV="+envFile)

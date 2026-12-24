@@ -575,6 +575,31 @@ describe("resolveModelRoutingSummary", () => {
   });
 });
 
+describe("resolveModelListTelemetry", () => {
+  const { resolveModelListTelemetry } = require("./model_attribution.cjs");
+  const PROTECTED_LOG = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
+  const loaded = { stage: "selection", model_list_attempts: 2, model_list_result: "loaded" };
+
+  it.each([
+    ["a list that loaded on the second try", PROTECTED_LOG, [loaded], { attempts: 2, result: "loaded" }],
+    ["a run that stopped without a list", PROTECTED_LOG, [{ stage: "failure", code: "provider_unavailable", model_list_attempts: 2, model_list_result: "error" }], { attempts: 2, result: "error" }],
+    ["a routed run that failed later", PROTECTED_LOG, [loaded, { stage: "failure", phase: "primary", code: "provider_unavailable" }], { attempts: 2, result: "loaded" }],
+    ["an AWF version that does not record it", PROTECTED_LOG, [{ stage: "selection" }], {}],
+    ["invalid values", PROTECTED_LOG, [{ stage: "selection", model_list_attempts: 0, model_list_result: "not an identifier" }], {}],
+    ["a log the agent could have written", "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl", [loaded], {}],
+  ])("handles %s", (_name, logPath, records, expected) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "model-list-"));
+    try {
+      const file = path.join(root, logPath);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, records.map(record => JSON.stringify({ _schema: "model-routing/v0.30.3", ...record })).join("\n"));
+      expect(resolveModelListTelemetry({ ghAwDir: root, env: {} })).toEqual(expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("recordModelRouting fallback provenance allowlist", () => {
   const { recordModelRouting, getModelRouting } = require("./model_attribution.cjs");
 

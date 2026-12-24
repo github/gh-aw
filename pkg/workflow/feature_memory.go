@@ -35,7 +35,7 @@ func buildMemoryPromptSections(config memory.Config) []PromptSection {
 
 type conclusionMemory struct {
 	jobEnv                          map[string]string
-	repoFailureEnv, cacheFailureEnv []string
+	repoFailureEnv, cacheFailureEnv scriptEnv
 }
 
 func memoryConclusion(config memory.Config, mainJobName string) conclusionMemory {
@@ -44,26 +44,26 @@ func memoryConclusion(config memory.Config, mainJobName string) conclusionMemory
 	if config.Cache == nil || len(config.Cache.Caches) == 0 {
 		return result
 	}
-	result.cacheFailureEnv = append(result.cacheFailureEnv, "          GH_AW_CACHE_MEMORY_ENABLED: \"true\"\n")
+	result.cacheFailureEnv.add("GH_AW_CACHE_MEMORY_ENABLED", "true")
 	for i := range config.Cache.Caches {
-		result.cacheFailureEnv = append(result.cacheFailureEnv, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_MATCHED_KEY: ${{ needs.%s.outputs.cache_memory_restore_%d_matched_key || '' }}\n", i, mainJobName, i))
-		result.cacheFailureEnv = append(result.cacheFailureEnv, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_CACHE_HIT: ${{ needs.%s.outputs.cache_memory_restore_%d_cache_hit || 'false' }}\n", i, mainJobName, i))
+		result.cacheFailureEnv.output(fmt.Sprintf("GH_AW_CACHE_MEMORY_RESTORE_%d_MATCHED_KEY", i), mainJobName, fmt.Sprintf("cache_memory_restore_%d_matched_key || ''", i))
+		result.cacheFailureEnv.output(fmt.Sprintf("GH_AW_CACHE_MEMORY_RESTORE_%d_CACHE_HIT", i), mainJobName, fmt.Sprintf("cache_memory_restore_%d_cache_hit || 'false'", i))
 	}
 	return result
 }
 
 // Only trusted persistence metadata belongs in the job environment. Validation errors stay on the failure step.
-func repoMemoryConclusion(config *RepoMemoryConfig) (map[string]string, []string) {
+func repoMemoryConclusion(config *RepoMemoryConfig) (map[string]string, scriptEnv) {
 	if config == nil || len(config.Memories) == 0 {
 		return nil, nil
 	}
-	envVars := []string{"          GH_AW_PUSH_REPO_MEMORY_RESULT: ${{ needs.push_repo_memory.result }}\n"}
+	envVars := scriptEnv{{"GH_AW_PUSH_REPO_MEMORY_RESULT", "${{ needs.push_repo_memory.result }}"}}
 	results := make(map[string]map[string]string, len(config.Memories))
 	var jsonExpressions []string
 	for _, memory := range config.Memories {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_FAILED_%s: ${{ needs.push_repo_memory.outputs.validation_failed_%s }}\n", memory.ID, memory.ID))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_ERROR_%s: ${{ needs.push_repo_memory.outputs.validation_error_%s }}\n", memory.ID, memory.ID))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_PATCH_SIZE_EXCEEDED_%s: ${{ needs.push_repo_memory.outputs.patch_size_exceeded_%s }}\n", memory.ID, memory.ID))
+		envVars.output("GH_AW_REPO_MEMORY_VALIDATION_FAILED_"+memory.ID, "push_repo_memory", "validation_failed_"+memory.ID)
+		envVars.output("GH_AW_REPO_MEMORY_VALIDATION_ERROR_"+memory.ID, "push_repo_memory", "validation_error_"+memory.ID)
+		envVars.output("GH_AW_REPO_MEMORY_PATCH_SIZE_EXCEEDED_"+memory.ID, "push_repo_memory", "patch_size_exceeded_"+memory.ID)
 		results[memory.ID] = map[string]string{
 			"jobResult": "${{ needs.push_repo_memory.result }}",
 			"outcome":   fmt.Sprintf("${{ needs.push_repo_memory.outputs.save_outcome_%s }}", memory.ID),

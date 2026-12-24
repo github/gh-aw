@@ -72,13 +72,13 @@ func TestClaudeAzureOIDCFallback(t *testing.T) {
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.NotContains(t, env, "ANTHROPIC_API_KEY")
 	assert.Contains(t, env, "OPENAI_API_KEY")
-	steps := buildFallbackProviderValidationSteps(data)
+	steps := buildFallbackProviderValidationSteps(workflowEngineSettings(data), data.Environment)
 	require.Len(t, steps, 1)
-	assert.Equal(t, "validate-fallback-openai", steps[0].id)
+	assert.Equal(t, "validate-fallback-openai", string(steps[0].ID))
 
 	data.Model = "copilot/claude-sonnet-4-6"
 	data.Engine.FallbackModels = []string{"anthropic/claude-opus-4-6"}
-	assert.Empty(t, buildFallbackProviderValidationSteps(data))
+	assert.Empty(t, buildFallbackProviderValidationSteps(workflowEngineSettings(data), data.Environment))
 }
 
 func TestClaudeAzureOIDCWorkflow(t *testing.T) {

@@ -155,13 +155,17 @@ func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(i
 }
 
 func (e *UniversalLLMConsumerEngine) GetUniversalSecretValidationStep(workflowData *WorkflowData, engineName, docsURL string) GitHubActionStep {
-	backend := e.resolveBackend(workflowData)
-	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(workflowData))
-	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
+	return BuildEngineSecretValidationStep(workflowData, e.universalSecretValidationConfig(workflowEngineSettings(workflowData), engineName, docsURL))
+}
+
+func (e *UniversalLLMConsumerEngine) universalSecretValidationConfig(run *EngineRun, engineName, docsURL string) EngineSecretValidationConfig {
+	backend := e.resolveBackend(run)
+	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(run))
+	return EngineSecretValidationConfig{
 		SecretNames: profile.coreSecretNames,
 		EngineName:  engineName,
 		DocsURL:     docsURL,
-	})
+	}
 }
 
 func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]string, workflowData engineInput, firewallEnabled bool) {

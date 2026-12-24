@@ -254,6 +254,30 @@ imports:
 	})
 	assert.Contains(t, stderr, "models.allowed must be an array")
 	assert.Positive(t, compiler.BatchReport().WarningCount)
+
+	t.Run("warning survives a later memory error", func(t *testing.T) {
+		path := filepath.Join(dir, "ledger.md")
+		require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+strict: false
+engine: copilot
+imports:
+  - policy.md
+checkout: false
+tools:
+  ledger:
+    type: log
+---
+# Ledger
+`), 0o600))
+		c := NewCompiler()
+		warnings := captureStderrOutput(t, func() {
+			_, err := c.ParseWorkflowFile(path)
+			require.ErrorContains(t, err, "tools.ledger requires the workflow repository checkout")
+		})
+		assert.Contains(t, warnings, "models.allowed must be an array")
+		assert.Positive(t, c.BatchReport().WarningCount)
+	})
 }
 
 func TestParseFrontmatterConfig_IgnoresRetiredModelSections(t *testing.T) {
@@ -353,6 +377,6 @@ imports:
 	lockBytes, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
 	require.NoError(t, err)
 	lock := string(lockBytes)
-	assert.Contains(t, lock, `GH_AW_INFO_MODEL_COSTS: '{"providers":{"openai":{"models":{"custom-model":{"cost":{"input":2.5,"output":10}}}}}}'`)
+	assert.JSONEq(t, `{"providers":{"openai":{"models":{"custom-model":{"cost":{"input":2.5,"output":10}}}}}}`, stepEnv(t, lockJobs(t, lock)["activation"], "generate_aw_info")["GH_AW_INFO_MODEL_COSTS"].(string))
 	assert.Contains(t, lock, `\"custom-model\":{\"cost\":{\"input\":2.5,\"output\":10}}`)
 }

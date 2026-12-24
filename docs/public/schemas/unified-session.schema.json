@@ -1557,6 +1557,8 @@
         "rankedChoices": { "type": "array", "items": { "$ref": "#/definitions/ModelRoutingRankedChoice" }, "description": "AWF route choices in rank order; ranks are one-based array positions." },
         "eligibleChoices": { "$ref": "#/definitions/JsonValue" },
         "catalogueOverlap": { "$ref": "#/definitions/JsonValue" },
+        "modelListAttempts": { "type": "integer", "description": "How many times AWF asked the routing provider for its model list; absent on older AWF releases.", "minimum": 1, "maximum": 9007199254740991 },
+        "modelListResult": { "type": "string", "description": "What the run ended up with, such as `loaded`, `empty`, `error`, or `auth_rejected`; absent on older AWF releases.", "pattern": "^[A-Za-z0-9_.:-]{1,64}$" },
         "selectedEndpoint": { "$ref": "#/definitions/JsonValue" },
         "requestedEndpoint": { "$ref": "#/definitions/JsonValue" },
         "upstreamEndpoint": { "$ref": "#/definitions/JsonValue" },

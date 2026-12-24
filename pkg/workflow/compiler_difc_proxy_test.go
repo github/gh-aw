@@ -7,13 +7,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func assertProxyCuratedUpstreamEnv(t *testing.T, result string) {
@@ -413,7 +416,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
-		c.generateStartDIFCProxyStep(&yaml, data, data.Steps)
+		yaml.WriteString(renderedSharedSteps(startDIFCProxySteps(c.pinServices(), data, data.Steps)))
 		assert.Empty(t, yaml.String(), "should not generate proxy step without guard policy")
 	})
 
@@ -425,7 +428,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			}),
 			Sandbox: SandboxConfig{},
 		}
-		c.generateStartDIFCProxyStep(&yaml, data, data.Steps)
+		yaml.WriteString(renderedSharedSteps(startDIFCProxySteps(c.pinServices(), data, data.Steps)))
 		assert.Empty(t, yaml.String(), "should not generate proxy step without pre-agent GH_TOKEN steps")
 	})
 
@@ -441,8 +444,10 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Sandbox: SandboxConfig{},
 		}
 		ensureDefaultMCPGatewayConfig(data)
-		c.generateStartDIFCProxyStep(&yaml, data, data.Steps)
-
+		steps := startDIFCProxySteps(c.pinServices(), data, data.Steps)
+		require.Len(t, steps, 1)
+		step := steps[0].(actions.RunStep)
+		yaml.WriteString(renderedSharedStep(step))
 		result := yaml.String()
 		require.NotEmpty(t, result, "should generate proxy start step")
 		assert.Contains(t, result, "Start DIFC Proxy", "step name should be present")
@@ -451,8 +456,8 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 		assert.Contains(t, result, "DIFC_PROXY_POLICY:", "step should include policy as env var")
 		assert.Contains(t, result, "DIFC_PROXY_IMAGE:", "step should include image as env var")
 		assert.Contains(t, result, "start_difc_proxy.sh", "step should call the proxy script")
-		assert.Contains(t, result, `"allow-only"`, "step should include guard policy JSON in env var")
-		assert.Contains(t, result, `"min-integrity":"approved"`, "step should include min-integrity in policy env var")
+		assert.Contains(t, step.Env["DIFC_PROXY_POLICY"], `"allow-only"`, "step should include guard policy JSON in env var")
+		assert.Contains(t, step.Env["DIFC_PROXY_POLICY"], `"min-integrity":"approved"`, "step should include min-integrity in policy env var")
 		assert.Contains(t, result, "ghcr.io/github/gh-aw-mcpg", "step should include container image in env var")
 		assert.NotContains(t, result, "blocked-users", "proxy policy should not include dynamic blocked-users")
 		assert.NotContains(t, result, "approval-labels", "proxy policy should not include dynamic approval-labels")
@@ -461,7 +466,6 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 
 // TestGenerateStopDIFCProxyStep verifies the YAML generated for the proxy stop step.
 func TestGenerateStopDIFCProxyStep(t *testing.T) {
-	c := &Compiler{}
 
 	t.Run("no stop step when proxy not needed", func(t *testing.T) {
 		var yaml strings.Builder
@@ -471,7 +475,9 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			}),
 			Sandbox: SandboxConfig{},
 		}
-		c.standaloneSteps().generateStopDIFCProxyStep(&yaml, data, data.Steps)
+		if hasDIFCProxyNeeded(data, data.Steps) {
+			yaml.WriteString(renderedSharedStep(stopProxyStep("DIFC")))
+		}
 		assert.Empty(t, yaml.String(), "should not generate stop step when proxy not needed")
 	})
 
@@ -484,7 +490,9 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
-		c.standaloneSteps().generateStopDIFCProxyStep(&yaml, data, data.Steps)
+		if hasDIFCProxyNeeded(data, data.Steps) {
+			yaml.WriteString(renderedSharedStep(stopProxyStep("DIFC")))
+		}
 
 		result := yaml.String()
 		require.NotEmpty(t, result, "should generate proxy stop step")
@@ -558,7 +566,7 @@ Test that DIFC proxy is injected by default when min-integrity is set with custo
 	result, err := compiler.CompileToYAML(data, "test-workflow.md")
 	require.NoError(t, err, "compilation should succeed")
 
-	assert.Contains(t, result, "DIFC_PROXY_IMAGE: '"+pinnedImage+"'")
+	assert.Contains(t, result, `DIFC_PROXY_IMAGE: "`+pinnedImage+`"`)
 	gatewayCommand := ""
 	for line := range strings.SplitSeq(result, "\n") {
 		if strings.Contains(line, "export MCP_GATEWAY_DOCKER_COMMAND=") {
@@ -804,7 +812,7 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
 		"run":  `echo "${{ github.event.issue.title }}"`,
 	}}
 	var out strings.Builder
-	require.NoError(t, NewCompiler().standaloneSteps().writeCustomSteps(&out, steps, customStepLayout{proxy: true}))
+	require.NoError(t, writeCustomSteps(new(agentResult), &out, steps, customStepLayout{proxy: true}, NewCompiler().emitCountedWarning))
 	assert.Equal(t, `      - env:
           GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
           GH_HOST: ${{ env.GH_HOST || 'github.com' }}
@@ -1014,7 +1022,8 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			},
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		assert.Contains(t, result, "GH_TOKEN: ${{ steps.github-mcp-app-token.outputs.token }}")
 		assert.NotContains(t, result, "secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN")
 		assert.NotContains(t, result, "secrets.GITHUB_TOKEN")
@@ -1030,7 +1039,8 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			},
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		assert.Contains(t, result, "GH_TOKEN: ${{ secrets.CUSTOM_GITHUB_TOKEN }}")
 		assert.NotContains(t, result, "steps.github-mcp-app-token.outputs.token")
 	})
@@ -1042,7 +1052,8 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			},
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		assert.Contains(t, result, "GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}")
 		assert.NotContains(t, result, "steps.github-mcp-app-token.outputs.token")
 	})
@@ -1054,15 +1065,16 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			}),
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		require.NotEmpty(t, result, "should emit CLI proxy step even without guard policy")
 		assert.Contains(t, result, "CLI_PROXY_POLICY", "should always emit CLI_PROXY_POLICY")
-		assert.Contains(t, result, `"allow-only"`, "default policy should contain allow-only")
+		assert.Contains(t, step.Env["CLI_PROXY_POLICY"], `"allow-only"`, "default policy should contain allow-only")
 		// Default policy references step output for repos (visibility-aware at runtime)
 		assert.Contains(t, result, `steps.determine-automatic-lockdown.outputs.repos`, "default policy should reference step output for repos")
 		assert.Contains(t, result, `steps.determine-automatic-lockdown.outputs.min_integrity`, "default policy should reference step output for min-integrity")
 		// Should NOT contain hardcoded static repos value
-		assert.NotContains(t, result, `"repos":"all"`, "default policy should not have hardcoded repos")
+		assert.NotContains(t, step.Env["CLI_PROXY_POLICY"], `"repos":"all"`, "default policy should not have hardcoded repos")
 	})
 
 	t.Run("emits visibility-aware default policy when github tool is nil", func(t *testing.T) {
@@ -1070,7 +1082,8 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			Tools: NewTools(map[string]any{}),
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		require.NotEmpty(t, result, "should emit CLI proxy step even without github tool")
 		assert.Contains(t, result, "CLI_PROXY_POLICY", "should always emit CLI_PROXY_POLICY")
 		assert.Contains(t, result, `steps.determine-automatic-lockdown.outputs.repos`, "default policy should reference step output for repos")
@@ -1087,11 +1100,12 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			}),
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		require.NotEmpty(t, result, "should emit CLI proxy step")
 		assert.Contains(t, result, "CLI_PROXY_POLICY", "should emit CLI_PROXY_POLICY")
-		assert.Contains(t, result, `"min-integrity":"approved"`, "should use configured min-integrity")
-		assert.Contains(t, result, `"repos":["owner/*"]`, "should use configured repos")
+		assert.Contains(t, step.Env["CLI_PROXY_POLICY"], `"min-integrity":"approved"`, "should use configured min-integrity")
+		assert.Contains(t, step.Env["CLI_PROXY_POLICY"], `"repos":["owner/*"]`, "should use configured repos")
 	})
 
 	t.Run("uses runtime repos default when repos is omitted but min-integrity is configured", func(t *testing.T) {
@@ -1103,11 +1117,12 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			}),
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		require.NotEmpty(t, result, "should emit CLI proxy step")
-		assert.Contains(t, result, `"min-integrity":"approved"`, "should preserve configured min-integrity")
+		assert.Contains(t, step.Env["CLI_PROXY_POLICY"], `"min-integrity":"approved"`, "should preserve configured min-integrity")
 		assert.Contains(t, result, `steps.determine-automatic-lockdown.outputs.repos`, "should use runtime repos output when repos is omitted")
-		assert.NotContains(t, result, `"repos":"all"`, "should not hardcode repos=all when repos is omitted")
+		assert.NotContains(t, step.Env["CLI_PROXY_POLICY"], `"repos":"all"`, "should not hardcode repos=all when repos is omitted")
 	})
 
 	t.Run("emits correct step structure", func(t *testing.T) {
@@ -1117,7 +1132,8 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 			}),
 		}
 
-		result := c.buildStartCliProxyStepYAML(data)
+		step := startProxyStep(c.pinServices(), data, "CLI", isGitHubAppTokenForCLIProxy(data))
+		result := renderedSharedStep(step)
 		assert.Contains(t, result, "name: Start CLI Proxy", "should have correct step name")
 		assert.Contains(t, result, "GH_TOKEN:", "should include GH_TOKEN")
 		assertProxyCuratedUpstreamEnv(t, result)
@@ -1146,7 +1162,7 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 
 	steps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)
 	require.NotEmpty(t, steps)
-	stepYAML := strings.Join(steps, "")
+	stepYAML := renderedSharedSteps(steps)
 	assert.NotContains(t, stepYAML, "if: ${{")
 	assert.Contains(t, stepYAML, "id: github-mcp-app-token")
 	assert.True(t, app.IgnoreIfMissing, "proxy-specific failure behavior must not mutate parsed configuration")
@@ -1157,7 +1173,7 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 
 	data.Network.Firewall.Enabled = false
 	disabledSteps := newJobBuilderCompiler().generateGitHubMCPAppTokenMintingSteps(new(appTokenOrigins), data)
-	assert.Contains(t, strings.Join(disabledSteps, ""), "if: ${{", "skip fail-closed override when no CLI proxy starts")
+	assert.Contains(t, renderedSharedSteps(disabledSteps), "if: vars.APP_ID != ''", "skip fail-closed override when no CLI proxy starts")
 }
 
 // TestResolveProxyContainerImage verifies that the helper builds the correct container
@@ -1264,11 +1280,11 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.mapped {
 				c.settings.repositoryPins.containers = map[string]string{image: mappedImage}
 			}
-			assert.Contains(t, c.buildStartDIFCProxyStepYAML(data), "DIFC_PROXY_IMAGE: '"+tt.expected+"'")
-			assert.Contains(t, c.buildStartCliProxyStepYAML(data), "CLI_PROXY_IMAGE: '"+tt.expected+"'")
+			assert.Equal(t, actions.Literal(tt.expected), startProxyStep(c.pinServices(), data, "DIFC", false).Env["DIFC_PROXY_IMAGE"])
+			assert.Equal(t, actions.Literal(tt.expected), startProxyStep(c.pinServices(), data, "CLI", false).Env["CLI_PROXY_IMAGE"])
 			gatewayCommand := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 				engine:        NewCopilotEngine(),
-				workflowData:  data,
+				run:           c.pinServices().settings(data),
 				gatewayConfig: data.Sandbox.MCP,
 				actionPins:    c.pinServices(),
 			})

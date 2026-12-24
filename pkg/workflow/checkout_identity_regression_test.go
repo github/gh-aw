@@ -25,10 +25,15 @@ func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
 	evalsJob, err := c.buildPushEvalsStateJob(data)
 	require.NoError(t, err)
 	require.NotNil(t, evalsJob)
+	stateSteps := func(name string) []string {
+		setup := c.prepareStateCheckout(data, name)
+		setup.stepSlots = setup.slots
+		return setup.fragments()
+	}
 	for name, steps := range map[string][]string{
-		"repo memory": c.prepareStateCheckout(data, pushRepoMemoryJobName).steps,
+		"repo memory": stateSteps(pushRepoMemoryJobName),
 		"evals":       evalsJob.stepFragments(),
-		"experiments": c.prepareStateCheckout(data, pushExperimentsStateJobName).steps,
+		"experiments": stateSteps(pushExperimentsStateJobName),
 	} {
 		t.Run(name, func(t *testing.T) {
 			content := strings.Join(steps, "")
@@ -78,8 +83,7 @@ func TestEffectiveRootGitCredentialIdentity(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					content := strings.Join(steps, "")
 					repository := tc.expected
-					if (name == "agent" && repository != "${{ github.repository }}") ||
-						(name == "safe outputs" && tc.trial && repository == "org/trial") {
+					if !strings.Contains(repository, "${{") {
 						repository = `"` + repository + `"`
 					}
 					require.Contains(t, content, "GH_AW_GIT_REPOSITORY: "+repository+"\n")
@@ -104,7 +108,10 @@ func TestCurrentWikiGitCredentialIdentity(t *testing.T) {
 				}
 				require.Equal(t, expected, cm.GetCurrentRepository())
 				content := strings.Join(NewCompiler().standaloneSteps().generateGitConfigurationStepsForData(&WorkflowData{Checkout: checkoutslice.Resolved{Entries: configs}}), "")
-				require.Contains(t, content, `GH_AW_GIT_REPOSITORY: "`+expected+`"`)
+				if !strings.Contains(expected, "${{") {
+					expected = `"` + expected + `"`
+				}
+				require.Contains(t, content, "GH_AW_GIT_REPOSITORY: "+expected+"\n")
 				if path != "." {
 					require.Contains(t, content, `working-directory: "wiki"`)
 				}

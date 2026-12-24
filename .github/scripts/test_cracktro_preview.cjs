@@ -95,7 +95,7 @@ test("Pi allows the workflow preview lifecycle without shell background syntax",
   const launcher = "node .github/scripts/cracktro_preview.cjs background";
   assert.ok(workflow.includes(`\`${launcher}\``));
   assert.ok(workflow.includes('- "127.0.0.1"'));
-  const policy = JSON.parse(lock.match(/GH_AW_PI_TOOL_POLICY: '(.+)'/)[1]);
+  const policy = JSON.parse(JSON.parse(lock.match(/^\s+GH_AW_PI_TOOL_POLICY: (".+")$/m)[1]));
   for (const command of [launcher, "curl http://127.0.0.1:4329/cracktro/ --fail", "playwright-cli open --browser=chromium http://127.0.0.1:4329/cracktro/", "kill 12345"]) {
     assert.equal(isPiBashAllowed(command, policy.bash), true, command);
   }
