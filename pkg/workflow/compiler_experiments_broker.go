@@ -9,7 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
@@ -52,7 +51,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	if _, exists := jobs.GetJob(string(constants.AgentJobName)); !exists {
 		return errors.New("experiments.storage: broker requires an agent job whose result can be reported; status-only workflows are not supported")
 	}
-	env, err := brokerReportJobEnv(data)
+	jobEnv, err := brokerReportJobEnv(data.Env.YAML)
 	if err != nil {
 		return err
 	}
@@ -75,7 +74,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	setExperimentBrokerEnv(&report.StepOptions, data.Experiments, data.WorkflowID, prefix)
 	steps := buildReportExperimentsSteps(refs, experimentArtifactDownloadName(data), prefix, env, report)
 	setup.stepSlots = append(setup.stepSlots, generatedAt(len(setup.steps), steps...))
-	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, env))
+	return jobs.AddJob(buildReportExperimentsJob(setup, c.formatFrameworkJobRunsOn(data), needs, jobEnv))
 }
 
 func buildReportExperimentsJob(setup setupResult, runsOn string, needs []string, env map[string]string) *Job {
@@ -118,11 +117,11 @@ func buildReportExperimentsSteps(refs actionrefs.References, artifact, prefix st
 	return append(steps, report)
 }
 
-func brokerReportJobEnv(data *WorkflowData) (map[string]string, error) {
+func brokerReportJobEnv(source string) (map[string]string, error) {
 	var workflow struct {
 		Env map[string]any `yaml:"env"`
 	}
-	if err := yaml.Unmarshal([]byte(data.Env.YAML), &workflow); err != nil {
+	if err := yaml.Unmarshal([]byte(source), &workflow); err != nil {
 		return nil, fmt.Errorf("cannot isolate experiment reporting environment: %w", err)
 	}
 	if len(workflow.Env) == 0 {
