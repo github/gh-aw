@@ -449,7 +449,7 @@ func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	content := strings.Join(job.stepFragments(), "")
-	assert.Contains(t, content, "GH_AW_SECRET_NAMES: GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_1,GH_AW_GITHUB_TOKEN_MINTED_2")
+	assert.Contains(t, content, `GH_AW_SECRET_NAMES: "GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_1,GH_AW_GITHUB_TOKEN_MINTED_2"`)
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.GH_AW_GITHUB_TOKEN_MINTED_1 }}")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_2: ${{ steps.create-token.outputs.token }}")
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))

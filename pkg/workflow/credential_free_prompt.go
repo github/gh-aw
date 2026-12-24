@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
@@ -159,7 +160,7 @@ func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite fu
 	options := actions.StepOptions{Name: source.Name, ID: actions.StepID(source.ID)}
 	for _, key := range sliceutil.SortedKeys(source.Env) {
 		value := rewrite(source.Env[key])
-		if strings.Contains(value, "\n") {
+		if strings.Contains(value, "\n") && !model.NeedsScalarWhitespaceProtection(value) {
 			options.SetBlockEnv(key, value)
 		} else {
 			options.SetEnv(key, actions.Literal(value))

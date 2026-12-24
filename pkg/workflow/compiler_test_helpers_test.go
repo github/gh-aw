@@ -579,7 +579,12 @@ func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData
 
 func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
 	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
-	writePromptTestStep(yaml, step)
+	action := actions.GitHubScript(step.Uses, step.With["script"].(string))
+	action.Name, action.ID = step.Name, actions.StepID(step.ID)
+	for key, value := range step.Env {
+		action.SetEnv(key, actions.Literal(value))
+	}
+	yaml.WriteString(renderedSharedStep(action))
 	content := map[string]string{}
 	for key, value := range step.Env {
 		if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {

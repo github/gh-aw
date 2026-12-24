@@ -159,7 +159,7 @@ func TestValidatePromptContentRoundTrip(t *testing.T) {
 	}
 
 	t.Run("first parse differs from source", func(t *testing.T) {
-		generated := "- name: Create prompt\n  env:\n    GH_AW_PROMPT_CONTENT_0000: continuation\n"
+		generated := "- name: Create prompt\n  run: echo test\n  env:\n    GH_AW_PROMPT_CONTENT_0000: continuation\n"
 		err := writeCredentialFreePromptSteps(&strings.Builder{}, generated, nil, intendedContent)
 		require.ErrorContains(t, err, "preserved exactly")
 	})
@@ -335,10 +335,14 @@ func TestCompilerRejectsSecretBackedLocalAuthorBinding(t *testing.T) {
 	require.ErrorContains(t, compiler.CompileWorkflow(filename), "prompt creation has no secrets")
 }
 
-func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string, multiline ...WorkflowStep) error {
+func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string) error {
 	var steps []WorkflowStep
-	if err := yaml.Unmarshal([]byte(content), &steps); err != nil {
+	comments := yaml.CommentMap{}
+	if err := yaml.UnmarshalWithOptions([]byte(content), &steps, yaml.CommentToMap(comments)); err != nil {
 		return err
+	}
+	if pins := comments["$[0].uses"]; len(pins) > 0 {
+		steps[0].Uses += " # " + strings.TrimSpace(pins[0].Texts[0])
 	}
 	for _, source := range steps {
 		step, err := credentialFreePromptStep(source, envNames, func(s string) string { return s })

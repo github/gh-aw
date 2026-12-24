@@ -190,7 +190,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		require.Len(t, steps, 3)
 		execStepContent := strings.Join(steps[len(steps)-1], "\n")
 
-		assert.Contains(t, execStepContent, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
+		assert.Contains(t, execStepContent, "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
 		assert.Contains(t, execStepContent, "RUNNER_TEMP: ${{ runner.temp }}")
 		assert.NotContains(t, execStepContent, "/tmp/overridden")
 		assert.NotContains(t, execStepContent, "/tmp/engine-overridden")
@@ -217,7 +217,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		require.NotEqual(t, -1, redactionStepStart)
 		parserYAML := parserStepYAML[:redactionStepStart]
 		redactionYAML := parserStepYAML[redactionStepStart:]
-		assert.Contains(t, parserYAML, "GH_AW_SECRET_NAMES: CAPTURE_TEST_SECRET")
+		assert.Contains(t, parserYAML, `GH_AW_SECRET_NAMES: "CAPTURE_TEST_SECRET"`)
 		assert.Contains(t, parserYAML, "SECRET_CAPTURE_TEST_SECRET: ${{ secrets.CAPTURE_TEST_SECRET }}")
 		assert.Contains(t, redactionYAML, "SECRET_CAPTURE_TEST_SECRET: ${{ secrets.CAPTURE_TEST_SECRET }}")
 	})
@@ -368,7 +368,7 @@ func TestBehaviorDefinedEngineNoHarnessScript(t *testing.T) {
 	protectedSteps := protectedEngine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 	require.Len(t, protectedSteps, 2)
 	protectedStepContent := strings.Join(protectedSteps[len(protectedSteps)-1], "\n")
-	assert.Contains(t, protectedStepContent, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
+	assert.Contains(t, protectedStepContent, "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
 	assert.Contains(t, protectedStepContent, "awf --config")
 	assert.Contains(t, protectedStepContent, "gh-aw-protected-capture")
 	assert.Contains(t, protectedStepContent, "exec noharness-cli run")
