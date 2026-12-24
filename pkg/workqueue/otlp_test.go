@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -83,11 +84,15 @@ func TestOtlpAttrValues(t *testing.T) {
 		{"false", boolValue(false), `{"key":"test","value":{"boolValue":false}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := json.Marshal(otlpAttr("test", tc.value))
+			attribute, err := otlpAttr("test", tc.value)
+			require.NoError(t, err)
+			data, err := json.Marshal(attribute)
 			require.NoError(t, err)
 			assert.JSONEq(t, tc.want, string(data))
 		})
 	}
+	_, err := otlpAttr("test", telemetryValue{kind: 255})
+	require.Error(t, err)
 }
 
 func TestQueueOperationIncrement(t *testing.T) {
@@ -99,7 +104,28 @@ func TestQueueOperationIncrement(t *testing.T) {
 	assert.Equal(t, []string{telemetryPrefix + "count"}, operation.names)
 
 	operation.set("wrong", stringValue("1"))
-	assert.Panics(t, func() { operation.increment("wrong") })
+	operation.increment("wrong")
+	assert.Error(t, operation.err)
+	assert.Equal(t, stringValue("1"), operation.attributes[telemetryPrefix+"wrong"])
+}
+
+func TestQueueOperationInvalidCounterSkipsExport(t *testing.T) {
+	previous := spanExporter
+	exported := false
+	spanExporter = func(func(string) string, string, []telemetryAttribute, time.Time, time.Time, bool) {
+		exported = true
+	}
+	t.Cleanup(func() { spanExporter = previous })
+	err := observeQueueOperation(context.Background(), otlpTestEnv(map[string]string{
+		"GITHUB_AW_OTEL_TRACE_ID": otlpTestTraceID,
+	}), "o/r", "main", "submit", func(ctx context.Context) (telemetryResult, error) {
+		operation := activeQueueOperation(ctx)
+		operation.set("wrong", stringValue("1"))
+		operation.increment("wrong")
+		return telemetryResult{}, nil
+	})
+	require.NoError(t, err)
+	assert.False(t, exported)
 }
 
 // Not parallel: observeQueueOperation reads the package-level spanExporter, which other tests swap.

@@ -51,21 +51,21 @@ type otlpAttribute struct {
 	Value otlpValue `json:"value"`
 }
 
-func otlpAttr(key string, value telemetryValue) otlpAttribute {
+func otlpAttr(key string, value telemetryValue) (otlpAttribute, error) {
 	switch value.kind {
 	case telemetryBoolKind:
-		return otlpAttribute{key, otlpValue{"boolValue": value.flag}}
+		return otlpAttribute{key, otlpValue{"boolValue": value.flag}}, nil
 	case telemetryIntKind:
-		return otlpAttribute{key, otlpValue{"intValue": value.num}}
+		return otlpAttribute{key, otlpValue{"intValue": value.num}}, nil
 	case telemetryStringKind:
-		return otlpAttribute{key, otlpValue{"stringValue": value.text}}
+		return otlpAttribute{key, otlpValue{"stringValue": value.text}}, nil
 	default:
-		panic("invalid workqueue telemetry value kind")
+		return otlpAttribute{}, fmt.Errorf("invalid workqueue telemetry value kind: %d", value.kind)
 	}
 }
 
 func otlpStringAttr(key, value string) otlpAttribute {
-	return otlpAttr(key, stringValue(value))
+	return otlpAttribute{key, otlpValue{"stringValue": value}}
 }
 
 // sanitizeOTLPAttributes redacts sensitive keys and truncates long string values.
@@ -258,7 +258,13 @@ func defaultSpanExporter(getenv func(string) string, name string, attributes []t
 	serviceName := cmp.Or(getenv("OTEL_SERVICE_NAME"), "gh-aw")
 	spanAttributes := make([]otlpAttribute, len(attributes))
 	for index, attribute := range attributes {
-		spanAttributes[index] = otlpAttr(attribute.Key, attribute.Value)
+		converted, err := otlpAttr(attribute.Key, attribute.Value)
+		if err != nil {
+			otlpLog.Printf("invalid telemetry attribute: %v", err)
+			fmt.Fprintln(os.Stderr, "[work-queue] Telemetry emission failed; queue state and publication are unchanged.")
+			return
+		}
+		spanAttributes[index] = converted
 	}
 	spanID := make([]byte, 8)
 	_, _ = rand.Read(spanID)

@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"slices"
@@ -82,6 +84,7 @@ type queueOperation struct {
 	names      []string
 	attributes map[string]telemetryValue
 	snapshot   *protocol.Projection
+	err        error
 }
 
 type queueOperationKey struct{}
@@ -97,7 +100,8 @@ func (operation *queueOperation) set(key string, value telemetryValue) {
 func (operation *queueOperation) increment(key string) {
 	current, ok := operation.attributes[telemetryPrefix+key]
 	if ok && current.kind != telemetryIntKind {
-		panic("workqueue telemetry counter is not an integer")
+		operation.err = errors.New("workqueue telemetry counter is not an integer")
+		return
 	}
 	operation.set(key, intValue(current.num+1))
 }
@@ -228,6 +232,10 @@ func observeQueueOperation(ctx context.Context, getenv func(string) string, repo
 		for _, attribute := range snapshotAttributes(current.snapshot) {
 			current.set(attribute.Key, attribute.Value)
 		}
+	}
+	if current.err != nil {
+		fmt.Fprintln(os.Stderr, "[work-queue] Telemetry emission failed; queue state and publication are unchanged.")
+		return err
 	}
 	attributes := make([]telemetryAttribute, 0, len(current.names))
 	for _, name := range current.names {
