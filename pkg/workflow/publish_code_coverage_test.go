@@ -240,9 +240,7 @@ func TestGenerateSafeOutputsCodeCoverageStagingUpload(t *testing.T) {
 		},
 	}
 
-	var builder strings.Builder
-	generateSafeOutputsCodeCoverageStagingUpload(&builder, data, c.getActionPin)
-	out := builder.String()
+	out := renderedSharedStep(generateSafeOutputsCodeCoverageStagingUpload(data, c.getActionPin))
 
 	if !strings.Contains(out, SafeOutputsUploadCodeCoverageStagingArtifactName) {
 		t.Errorf("Expected staging artifact name %q in output, got: %s", SafeOutputsUploadCodeCoverageStagingArtifactName, out)
@@ -258,9 +256,7 @@ func TestGenerateSafeOutputsCodeCoverageStagingUploadNoConfig(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	var builder strings.Builder
-	generateSafeOutputsCodeCoverageStagingUpload(&builder, data, func(string) string { return "" })
-	if builder.Len() != 0 {
-		t.Errorf("Expected no output when upload-code-coverage is not configured, got: %s", builder.String())
+	if step := generateSafeOutputsCodeCoverageStagingUpload(data, func(string) string { return "" }); step != nil {
+		t.Errorf("unexpected staging step: %v", step)
 	}
 }

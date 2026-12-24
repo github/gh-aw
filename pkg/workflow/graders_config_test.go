@@ -263,10 +263,10 @@ func TestCustomGraderManifestPartition(t *testing.T) {
 	assert.NotContains(t, builtin, "return")
 	assert.NotContains(t, builtin, "script")
 	assert.Contains(t, builtin, `"customGraders":["custom-a","custom-z"]`)
-	custom, err := customGraderEnvironment(cfg)
+	custom, err := graderManifestEnv(cfg, true)
 	require.NoError(t, err)
-	assert.NotContains(t, custom, "${{")
-	assert.Contains(t, custom, "GH_AW_CUSTOM_GRADER_MANIFEST")
+	assert.NotContains(t, custom.rendered(), "${{")
+	assert.Contains(t, custom.rendered(), "GH_AW_CUSTOM_GRADER_MANIFEST")
 	assert.Len(t, buildGraderManifest(cfg, true).Graders, 2)
 }
 

@@ -47,7 +47,10 @@ type unlockJobInputs struct {
 
 func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 	setup := in.setup
-	steps := setup.steps
+	steps := generatedSteps(setup.generatedSteps())
+	if steps.Len() != 0 {
+		steps.Reserve(preStepsAt(steps.Len())...)
+	}
 
 	// Add unlock step
 	// Build condition: only unlock if issue was locked by activation job
@@ -63,13 +66,11 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 
 	unlockCondition := BuildAnd(eventTypeCheck, lockedOutputCheck)
 
-	steps = append(steps, "      - name: Unlock issue after agentic workflow\n")
-	steps = append(steps, "        id: unlock-issue\n")
-	steps = append(steps, fmt.Sprintf("        if: %s\n", RenderCondition(unlockCondition)))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          script: |\n")
-	steps = append(steps, generateGitHubScriptWithRequire("unlock-issue.cjs"))
+	unlock := actions.GitHubScript(refs.Pin("actions/github-script"), scriptMain("unlock-issue.cjs"))
+	unlock.Name = "Unlock issue after agentic workflow"
+	unlock.ID = "unlock-issue"
+	unlock.If = actions.Context(RenderCondition(unlockCondition))
+	steps.Append(jobsteps.Generated(unlock, nil))
 
 	compilerUnlockJobLog.Print("Added unlock issue step to dedicated unlock job")
 
@@ -103,9 +104,8 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 	compilerUnlockJobLog.Printf("Job built successfully: dependencies=%v", needs)
 
 	// In script mode, explicitly add a cleanup step (mirrors post.js in dev/release/action mode).
-	slots := setup.preStepSlots()
 	if in.cleanup != nil {
-		slots = append(slots, generatedAt(len(steps), in.cleanup))
+		steps.Append(jobsteps.Generated(in.cleanup, nil))
 	}
 
 	return &Job{
@@ -114,7 +114,7 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 		If:             RenderCondition(jobCondition),
 		RunsOn:         in.runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
+		steps:          steps,
 		setup:          setup.requirements,
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}

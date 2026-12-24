@@ -35,8 +35,7 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	if err != nil {
 		return nil, err
 	}
-	steps = append(steps, gate...)
-	steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name)...)
+	slots = append(slots, generatedAt(len(steps), gate, c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name)))
 	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}
 	return newCallWorkflowAuthorization(callJob, c.formatFrameworkJobRunsOn(data), permissions, c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath), prepared), nil
 }

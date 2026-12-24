@@ -85,11 +85,19 @@ func escapeGraderJSON(payload []byte) string {
 	return strings.ReplaceAll(string(payload), "$", `\u0024`)
 }
 
-func graderManifestEnv(cfg *GradersConfig, custom bool) (scriptEnv, error) {
+func graderManifestJSON(cfg *GradersConfig, custom bool) (string, error) {
 	if err := graders.LoadErr(); err != nil {
-		return nil, err
+		return "", err
 	}
 	payload, err := json.Marshal(buildGraderManifest(cfg, custom))
+	if err != nil {
+		return "", err
+	}
+	return escapeGraderJSON(payload), nil
+}
+
+func graderManifestEnv(cfg *GradersConfig, custom bool) (scriptEnv, error) {
+	payload, err := graderManifestJSON(cfg, custom)
 	if err != nil {
 		return nil, err
 	}
@@ -97,26 +105,17 @@ func graderManifestEnv(cfg *GradersConfig, custom bool) (scriptEnv, error) {
 	if custom {
 		prefix = "GH_AW_CUSTOM_GRADER_MANIFEST"
 	}
+	return graderManifestChunks(payload, prefix), nil
+}
+
+func graderManifestChunks(payload, prefix string) scriptEnv {
 	var env scriptEnv
-	runes := []rune(escapeGraderJSON(payload))
+	runes := []rune(payload)
 	for len(runes) > 0 {
 		size := min(len(runes), graderPayloadChunkSize)
 		env.add(prefix+"_"+strconv.Itoa(len(env)), string(runes[:size]))
 		runes = runes[size:]
 	}
 	env.add(prefix+"_CHUNKS", strconv.Itoa(len(env)))
-	return env, nil
-}
-
-// The isolated custom graders job still consumes text.
-func customGraderEnvironment(cfg *GradersConfig) (string, error) {
-	env, err := graderManifestEnv(cfg, true)
-	if err != nil {
-		return "", err
-	}
-	var yaml strings.Builder
-	for _, entry := range env {
-		yaml.WriteString("          " + entry.key + ": '" + strings.ReplaceAll(entry.value, "'", "''") + "'\n")
-	}
-	return yaml.String(), nil
+	return env
 }

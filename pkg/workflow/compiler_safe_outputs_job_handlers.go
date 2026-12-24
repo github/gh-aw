@@ -164,11 +164,11 @@ func (c *compilation) appendCustomActionSteps(data *WorkflowData, state *safeOut
 		return nil
 	}
 	if len(data.SafeOutputs.Actions) > 0 {
-		actionStepYAML, err := c.buildActionSteps(data)
+		err := c.appendActionSteps(data, state)
 		if err != nil {
 			return err
 		}
-		state.steps = append(state.steps, actionStepYAML...)
+
 		for actionName := range data.SafeOutputs.Actions {
 			normalizedName := stringutil.NormalizeSafeOutputIdentifier(actionName)
 			state.safeOutputStepNames = append(state.safeOutputStepNames, "action_"+normalizedName)

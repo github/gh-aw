@@ -74,7 +74,7 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 		if err != nil {
 			return err
 		}
-		if len(setupSteps) == 0 && len(preSteps) == 0 && len(regularSteps) == 0 {
+		if setupSteps.Len() == 0 && preSteps.Len() == 0 && regularSteps.Len() == 0 {
 			continue
 		}
 
@@ -82,20 +82,20 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 			ensureBuiltinSetupContentsRead(job)
 		}
 
-		if len(preSteps) > 0 {
-			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText(preSteps, nil)); err != nil {
+		if preSteps.Len() > 0 {
+			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, preSteps); err != nil {
 				return err
 			}
 		}
-		if len(regularSteps) > 0 {
-			if err := job.steps.Fill(job.Name, activationContentSlot, jobsteps.LegacyText(regularSteps, nil)); err != nil {
+		if regularSteps.Len() > 0 {
+			if err := job.steps.Fill(job.Name, activationContentSlot, regularSteps); err != nil {
 				return err
 			}
 		}
-		if err := job.steps.Insert(job.Name, 0, jobsteps.LegacyText(setupSteps, nil)); err != nil {
+		if err := job.steps.Insert(job.Name, 0, setupSteps); err != nil {
 			return err
 		}
-		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
+		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", setupSteps.Len(), preSteps.Len(), regularSteps.Len(), targetJobName)
 	}
 
 	return nil
@@ -135,29 +135,29 @@ func setupStepsRequireContentsRead(steps []any) bool {
 	return false
 }
 
-func (c *compilation) extractBuiltinJobPreSteps(jobName, targetJobName string, configMap map[string]any, data *WorkflowData, hasSetupSteps, hasPreSteps, hasSteps bool) ([]string, []string, []string, error) {
+func (c *compilation) extractBuiltinJobPreSteps(jobName, targetJobName string, configMap map[string]any, data *WorkflowData, hasSetupSteps, hasPreSteps, hasSteps bool) (jobsteps.List, jobsteps.List, jobsteps.List, error) {
 	setupSteps, err := c.extractOptionalBuiltinJobSteps("setup-steps", jobName, configMap, data, hasSetupSteps)
 	if err != nil {
-		return nil, nil, nil, err
+		return jobsteps.List{}, jobsteps.List{}, jobsteps.List{}, err
 	}
 	preSteps, err := c.extractOptionalBuiltinJobSteps("pre-steps", jobName, configMap, data, hasPreSteps)
 	if err != nil {
-		return nil, nil, nil, err
+		return jobsteps.List{}, jobsteps.List{}, jobsteps.List{}, err
 	}
 	regularSteps, err := c.extractOptionalBuiltinJobSteps("steps", jobName, configMap, data, hasSteps && targetJobName == string(constants.ActivationJobName))
 	if err != nil {
-		return nil, nil, nil, err
+		return jobsteps.List{}, jobsteps.List{}, jobsteps.List{}, err
 	}
 	return setupSteps, preSteps, regularSteps, nil
 }
 
-func (c *compilation) extractOptionalBuiltinJobSteps(field, jobName string, configMap map[string]any, data *WorkflowData, enabled bool) ([]string, error) {
+func (c *compilation) extractOptionalBuiltinJobSteps(field, jobName string, configMap map[string]any, data *WorkflowData, enabled bool) (jobsteps.List, error) {
 	if !enabled {
-		return nil, nil
+		return jobsteps.List{}, nil
 	}
 	steps, err := c.extractPinnedJobSteps(field, jobName, configMap, data)
 	if err != nil {
-		return nil, fmt.Errorf("%s for built-in job '%s' could not be processed: %w. Check that %s is an array of valid step objects", field, jobName, err, field)
+		return jobsteps.List{}, fmt.Errorf("%s for built-in job '%s' could not be processed: %w. Check that %s is an array of valid step objects", field, jobName, err, field)
 	}
 	return steps, nil
 }
@@ -358,7 +358,7 @@ func (c *compilation) applyBuiltinJobNeedsAndIf(jobName, targetJobName string, t
 	compilerOwnedNeeds := selectCompilerOwnedNeeds(targetJob.Needs, customJobs)
 	targetJob.Needs = mergeJobNeeds(targetJob.Needs, normalizedNeeds)
 	if augmentation.ifCondition != "" {
-		targetJob.If = c.combineJobIfConditions(targetJob.If, c.guardIfAgainstStatusFuncBypass(augmentation.ifCondition, compilerOwnedNeeds))
+		targetJob.If = c.combineJobIfConditions(targetJob.If, guardIfAgainstStatusFuncBypass(augmentation.ifCondition, compilerOwnedNeeds))
 		compilerJobsLog.Printf("Applied jobs.%s.if augmentation to %q", jobName, targetJobName)
 	}
 	if len(normalizedNeeds) > 0 {
@@ -424,7 +424,7 @@ func selectCompilerOwnedNeeds(needs []string, customJobs map[string]any) []strin
 // target job runs. This function makes those guards explicit so user-supplied status functions
 // cannot inadvertently (or intentionally) bypass them. User-supplied needs are intentionally
 // excluded: authors choose their own result semantics for setup jobs they own.
-func (c *compilation) guardIfAgainstStatusFuncBypass(userCondition string, compilerNeeds []string) string {
+func guardIfAgainstStatusFuncBypass(userCondition string, compilerNeeds []string) string {
 	if len(compilerNeeds) == 0 {
 		return userCondition
 	}

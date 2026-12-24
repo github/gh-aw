@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
@@ -20,7 +22,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/goccy/go-yaml"
 )
 
 var safeOutputActionsLog = logger.New("workflow:safe_outputs_actions")
@@ -508,20 +509,19 @@ func actionOutputKey(normalizedName string) string {
 	return "action_" + normalizedName + "_payload"
 }
 
-// buildActionSteps generates the YAML steps for all configured safe output actions.
+// appendActionSteps generates the YAML steps for all configured safe output actions.
 // Each step:
 //   - Is guarded by an `if:` condition checking the payload output from process_safe_outputs
 //   - Uses the resolved action reference
 //   - Has a `with:` block populated from parsed payload output via fromJSON
-func (c *compilation) buildActionSteps(data *WorkflowData) ([]string, error) {
+func (c *compilation) appendActionSteps(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Actions) == 0 {
-		return nil, nil
+		return nil
 	}
 
 	// Sort action names for deterministic output
 	actionNames := sliceutil.SortedKeys(data.SafeOutputs.Actions)
 
-	var steps []string
 	for _, actionName := range actionNames {
 		config := data.SafeOutputs.Actions[actionName]
 		normalized := stringutil.NormalizeSafeOutputIdentifier(actionName)
@@ -534,15 +534,15 @@ func (c *compilation) buildActionSteps(data *WorkflowData) ([]string, error) {
 					Condition:  condition,
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
-			steps = append(steps, gate...)
+			state.slots = append(state.slots, generatedAt(len(state.steps), gate))
 			condition += fmt.Sprintf(" && steps.authorize_%s.outputs.authorized == 'true'", normalized)
 		}
-		steps = append(steps, buildActionStep(actionName, config, condition)...)
+		state.steps = append(state.steps, buildActionStep(actionName, config, condition)...)
 	}
 
-	return steps, nil
+	return nil
 }
 
 func buildActionStep(actionName string, config *SafeOutputActionConfig, condition string) []string {

@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // ========================================
@@ -247,7 +248,7 @@ func TestPrepareCustomJobSteps_WithStepsOnly(t *testing.T) {
 	data := &WorkflowData{DisplayName: "Test"}
 	configMap := map[string]any{
 		"steps": []any{
-			map[string]any{"name": "Step 1", "run": "echo hello"},
+			map[string]any{"name": "Step 1", "run": "echo hello\necho again\n"},
 		},
 	}
 
@@ -259,6 +260,7 @@ func TestPrepareCustomJobSteps_WithStepsOnly(t *testing.T) {
 	finishCustomJob(&job, "", prepared)
 	require.NoError(t, job.steps.Err())
 	assert.True(t, job.steps.HasTypedSteps())
+	assert.Contains(t, strings.Join(job.stepFragments(), ""), "run: |\n          echo hello\n          echo again")
 }
 
 func TestPrepareCustomJobSteps_WithSetupStepsOnly(t *testing.T) {
@@ -304,7 +306,7 @@ func TestPrepareCustomJobSteps_AllThreeStepTypes(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, prepared.steps)
-	all := strings.Join(prepared.steps, "\n")
+	all := strings.Join(testRenderedList(prepared.steps), "\n")
 	// setup step name, pre step name, and regular step name should all appear
 	assert.Contains(t, all, "echo setup")
 	assert.Contains(t, all, "echo pre")

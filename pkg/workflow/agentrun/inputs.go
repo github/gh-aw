@@ -36,15 +36,15 @@ func (d DecisionsInput) APIKey() string              { return d.apiKey }
 
 // GraderJobInput excludes workflow authentication, environment and telemetry.
 type GraderJobInput struct {
-	workflowName, actionTag, setupRef, artifactPrefix, manifestEnv string
+	workflowName, actionTag, setupRef, artifactPrefix, manifestJSON string
 }
 
-func NewGraderJob(workflowName, actionTag, setupRef, artifactPrefix, manifestEnv string) *GraderJobInput {
-	return &GraderJobInput{workflowName, actionTag, setupRef, artifactPrefix, manifestEnv}
+func NewGraderJob(workflowName, actionTag, setupRef, artifactPrefix, manifestJSON string) *GraderJobInput {
+	return &GraderJobInput{workflowName, actionTag, setupRef, artifactPrefix, manifestJSON}
 }
 
 func (g *GraderJobInput) WorkflowName() string   { return g.workflowName }
 func (g *GraderJobInput) ActionTag() string      { return g.actionTag }
 func (g *GraderJobInput) SetupRef() string       { return g.setupRef }
 func (g *GraderJobInput) ArtifactPrefix() string { return g.artifactPrefix }
-func (g *GraderJobInput) ManifestEnv() string    { return g.manifestEnv }
+func (g *GraderJobInput) ManifestJSON() string   { return g.manifestJSON }

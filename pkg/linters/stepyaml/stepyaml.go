@@ -219,7 +219,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					report(x.Pos(), "AuthoredStep", x.Name)
 				}
 			case workflow + ".authoredStep":
-				if owner != "compiler_pre_activation_job.go:extractPreActivationJobSteps" && owner != "compiler_pre_activation_job.go:buildPreActivationJob" {
+				if owner != "compiler_pre_activation_job.go:extractPreActivationJobSteps" && owner != "compiler_pre_activation_job.go:buildPreActivationJob" && owner != "compiler_job_step_helpers.go:extractPinnedJobSteps" {
 					report(x.Pos(), "AuthoredStep", x.Name)
 				}
 			case workflow + "/jobsteps.LegacyText":
