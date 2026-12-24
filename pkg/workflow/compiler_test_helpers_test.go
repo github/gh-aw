@@ -399,10 +399,14 @@ func testRenderedList(list jobsteps.List) []string {
 func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, data *WorkflowData, hasWorkflows bool, inputs map[string]string) error {
 	var mixed agentResult
 	var text strings.Builder
-	if err := (*tokenFields)(nil).generateMCPGatewaySetupWithPins(&mixed, &text, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
+	if err := generateMCPGatewaySetupWithPins(&mixed, &text, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
 		return err
 	}
-	out.WriteString(strings.Join(testPrepared(preparedJobSteps{steps: []string{text.String()}, stepSlots: mixed.generatedSlots(0)}), ""))
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
+	if err := mixed.fillSteps(&list); err != nil {
+		return err
+	}
+	out.WriteString(strings.Join(testRenderedList(list), ""))
 	return nil
 }
 
@@ -751,4 +755,15 @@ func testPRCheckoutAction(out *strings.Builder, data *WorkflowData, useRequire b
 		active = pins[0]
 	}
 	out.WriteString(renderedSharedStep(writePRReadyForReviewCheckoutAction(data, useRequire, active)))
+}
+
+func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
+	t.Helper()
+	fragments := []string{text}
+	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
+	require.NoError(t, built.fillSteps(&mixed))
+	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
+	var out strings.Builder
+	require.NoError(t, mixed.WriteYAML(&out))
+	return out.String()
 }

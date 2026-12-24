@@ -205,7 +205,7 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	pins.launch = newLaunchValues(workflowData)
 	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
-	comment := generateCopilotToolArgumentsComment(toolArgs, "        ")
+	comment := generateCopilotToolArgumentsComment(toolArgs, "")
 	launch := engineExecution{
 		values:  pins.launch,
 		header:  executionHeader(workflowData, copilotExecutionStepName, comment),
@@ -214,18 +214,7 @@ func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string
 	}
 	config := workflowData.EngineConfig()
 	if key, generated := copilotCommandBinding(config); generated {
-		step := &actions.RunStep{StepOptions: actions.StepOptions{Name: copilotExecutionStepName, ID: "agentic_execution"}}
-		step.SetBlockEnv(key, config.Command)
-		timeout := resolveExecutionStepTimeoutValue(workflowData)
-		if minutes, err := strconv.Atoi(timeout); err == nil && minutes > 0 {
-			step.TimeoutMinutes = minutes
-		} else {
-			step.TimeoutMinutesExpression = actions.Literal(timeout)
-		}
-		if comment != "" {
-			step.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(generateCopilotToolArgumentsComment(toolArgs, ""), "\n")}
-		}
-		launch.wrapper = step
+		launch.header.SetBlockEnv(key, config.Command)
 	}
 	return launch
 }

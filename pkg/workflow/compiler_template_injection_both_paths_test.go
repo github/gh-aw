@@ -10,6 +10,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestValidateTemplateInjectionAuthoredLaunch(t *testing.T) {
+	const source = `---
+on: issues
+strict: false
+engine: claude
+sandbox:
+  agent:
+    command: ${{ github.event.issue.title }}
+---
+Read the issue.
+`
+	compiler := NewCompiler(WithNoEmit(true))
+	data, err := compiler.ParseWorkflowString(source, "launch.md")
+	require.NoError(t, err)
+	err = compiler.CompileWorkflowData(data, "launch.md")
+	require.ErrorContains(t, err, "github.event.issue.title")
+	require.ErrorContains(t, err, "template injection")
+}
+
 // TestValidateTemplateInjection_BothPaths tests that validateTemplateInjection detects
 // unsafe expressions in run: blocks consistently regardless of whether schema validation
 // is enabled (parsedWorkflow != nil) or disabled (parsedWorkflow == nil).

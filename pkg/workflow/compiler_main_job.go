@@ -42,7 +42,6 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 
-	c.compileState.agentTokenFields = nil
 	result, err := c.generateMainJobSteps(&appTokens, in, order, &stepBuilder, data, depends, activation.bindings)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
@@ -51,10 +50,6 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	slots := result.stepSlots(agentStart)
 	if data.SafeOutputs != nil {
 		slots = append([]jobsteps.Slot{{Before: agentStart, Steps: []actions.Step{runtimePathsStep()}}}, slots...)
-	}
-	fields := c.compileState.agentTokenFields
-	for i := range fields {
-		fields[i].TokenPosition = jobsteps.TokenPosition{Fragment: agentStart, Offset: fields[i].Offset}
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		steps = append(steps, stepsContent)
@@ -88,7 +83,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...)})
+	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(setup.preStepSlots(), slots...)})
 	if err := result.fillSteps(&list); err != nil {
 		return nil, nil, err
 	}

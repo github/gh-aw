@@ -141,7 +141,7 @@ func TestGenerateEngineOutputCleanupExpression(t *testing.T) {
 	const path = "reports/${{ github.run_id }}.json"
 	cleanup, ok := generateCleanupStep([]string{path})
 	require.True(t, ok)
-	output := stepsToString(installation{engineScriptStep(cleanup)}.actions())
+	output := renderedSharedStep(cleanup)
 	require.Contains(t, output, "GH_AW_LAUNCH_VALUE_0: ${{ github.run_id }}")
 	require.Contains(t, output, `rm -fr "reports/${GH_AW_LAUNCH_VALUE_0}.json"`)
 }

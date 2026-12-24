@@ -265,7 +265,7 @@ func TestBuildCustomScriptFilesStep(t *testing.T) {
 	scripts := map[string]*SafeScriptConfig{
 		"my-handler": {
 			// Users write only the handler body — no function wrapper or boilerplate needed
-			Script: "return { success: true };",
+			Script: "console.log('${{ github.job }}');\nreturn { success: true };",
 			Inputs: map[string]*InputDefinition{
 				"channel": {Type: "string"},
 			},
@@ -277,7 +277,8 @@ func TestBuildCustomScriptFilesStep(t *testing.T) {
 	require.NoError(t, err, "Should not return error for valid scripts")
 	require.NotEmpty(t, steps, "Should produce steps")
 
-	fullYAML := strings.Join(steps, "")
+	fullYAML := renderedSharedStep(steps)
+	assert.Contains(t, fullYAML, "console.log('${{ github.job }}');")
 
 	assert.Contains(t, fullYAML, "Configure Safe Output Scripts", "Should have configure step name")
 	assert.Contains(t, fullYAML, "safe_output_script_my_handler.cjs", "Should reference the output filename")

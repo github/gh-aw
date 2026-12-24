@@ -1321,7 +1321,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	other, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), builder.standaloneSteps().builderInputs(), &fresh, data, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Equal(t, fresh.String(), setup.String())
-	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
+	require.Equal(t, other.durablePlan.setup, agent.durablePlan.setup)
 	require.Equal(t, string(constants.DefaultGeminiVersion), agent.installedVersion)
 	require.Same(t, cfg, data.Engine)
 	require.Empty(t, cfg.Version)
@@ -1663,15 +1663,4 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 		"cache-memory restore steps must appear before custom steps")
 	assert.Less(t, repoMemoryPos, customStepPos,
 		"repo-memory restore steps must appear before custom steps")
-}
-
-func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
-	t.Helper()
-	fragments := []string{text}
-	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
-	require.NoError(t, built.fillSteps(&mixed))
-	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
-	var out strings.Builder
-	require.NoError(t, mixed.WriteYAML(&out))
-	return out.String()
 }

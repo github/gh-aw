@@ -156,7 +156,7 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 	}
 	switch value := step.(type) {
 	case RunStep:
-		if strings.Contains(value.Run, "${{") {
+		if !value.authorText && strings.Contains(value.Run, "${{") {
 			return nil, errors.New("typed run steps must pass Actions expressions through env instead of interpolating them into scripts")
 		}
 	case ActionStep:
@@ -202,7 +202,7 @@ func (ctx expressionContext) stepFields(step Step) (map[string]any, error) {
 	if opts.TimeoutMinutes < 0 {
 		return nil, errors.New("step timeout-minutes cannot be negative")
 	}
-	if opts.TimeoutMinutes != 0 && opts.TimeoutMinutesExpression != nil {
+	if (opts.TimeoutMinutesSet || opts.TimeoutMinutes != 0) && opts.TimeoutMinutesExpression != nil {
 		return nil, errors.New("step cannot combine a literal and expression timeout-minutes")
 	}
 	fields := make(map[string]any)
@@ -282,7 +282,7 @@ func (ctx expressionContext) lowerStepOptions(fields map[string]any, opts StepOp
 		fields["continue-on-error"] = value
 	}
 
-	if opts.TimeoutMinutes > 0 {
+	if opts.TimeoutMinutesSet || opts.TimeoutMinutes > 0 {
 		fields["timeout-minutes"] = opts.TimeoutMinutes
 	}
 	return nil
