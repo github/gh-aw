@@ -627,15 +627,6 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 	}
 	mint, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: pushLedgerChangesJobName})
-	job := &Job{Name: pushLedgerChangesJobName, appTokens: tokens, RunsOn: c.formatFrameworkJobRunsOn(data),
-		If:    "always() && needs.safe_outputs.result == 'success'",
-		Needs: []string{string(constants.AgentJobName), string(constants.ActivationJobName), "safe_outputs"},
-		steps: generatedSteps(mint),
-	}
-	if IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled {
-		job.Needs = append(job.Needs, string(constants.DetectionJobName))
-	}
-	job.Permissions, job.Concurrency = ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data))
 	var env scriptEnv
 	if mem.Ledger.HasCommentStorage() {
 		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
@@ -647,8 +638,13 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 		}
 		env.optional("GH_AW_SAFE_OUTPUTS_STAGED", resolveSafeOutputsStagedValue(c.settings.trialMode, staged))
 	}
-	job.addSetup(setup)
-	job.steps.Append(generatedSteps(ledgerPersistenceSteps(c.references().generated, config, env)))
+	permissions, concurrency := ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data))
+	job := buildPushLedgerChangesJob(ledgerJobInputs{
+		mint: mint, tokens: tokens, setup: setup,
+		permissions: permissions, concurrency: concurrency, runsOn: c.formatFrameworkJobRunsOn(data),
+		detection: IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled,
+		steps:     ledgerPersistenceSteps(c.references().generated, config, env),
+	})
 	if err := jobs.AddJob(job); err != nil {
 		return "", fmt.Errorf("push_ledger_changes job could not be added: %w", err)
 	}

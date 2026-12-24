@@ -4,12 +4,40 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
+
+type ledgerJobInputs struct {
+	mint, steps         []actions.Step
+	tokens              appTokenOrigins
+	setup               setupResult
+	permissions         *Permissions
+	concurrency, runsOn string
+	detection           bool
+}
+
+func buildPushLedgerChangesJob(in ledgerJobInputs) *Job {
+	job := &Job{
+		Name:        pushLedgerChangesJobName,
+		appTokens:   in.tokens,
+		RunsOn:      in.runsOn,
+		Permissions: in.permissions,
+		Concurrency: in.concurrency,
+		If:          "always() && needs.safe_outputs.result == 'success'",
+		Needs:       []string{string(constants.AgentJobName), string(constants.ActivationJobName), "safe_outputs"},
+		steps:       generatedSteps(in.mint),
+	}
+	if in.detection {
+		job.Needs = append(job.Needs, string(constants.DetectionJobName))
+	}
+	job.addSetup(in.setup)
+	job.steps.Append(generatedSteps(in.steps))
+	return job
+}
 
 func ledgerCredentials(token, source string) scriptEnv {
 	return scriptEnv{{"GH_AW_COMMENT_MEMORY_TOKEN", token}, {"GH_AW_COMMENT_MEMORY_TOKEN_SOURCE", strings.Trim(source, `"`)}}
