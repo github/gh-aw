@@ -123,11 +123,15 @@ func TestRepoMemoryEmptyUploadSkipsPersistence(t *testing.T) {
 
 	for _, store := range stores {
 		id := store.ID
-		assert.Contains(t, agentSteps.String(), "- name: Upload repo-memory artifact ("+id+")\n        id: upload_repo_memory_"+id+"\n")
+		upload := memoryStepNamed(t, agentSteps.String(), "Upload repo-memory artifact ("+id+")")
+		assert.Equal(t, "upload_repo_memory_"+id, upload["id"])
 		assert.Equal(t, "${{ steps.upload_repo_memory_"+id+".outcome == 'success' && steps.upload_repo_memory_"+id+".outputs.artifact-id == '' }}", outputs["repo_memory_empty_upload_"+id])
 		gate := "needs.agent.outputs.repo_memory_empty_upload_" + id + " != 'true'"
-		assert.Contains(t, pushSteps, "- name: Download repo-memory artifact ("+id+")\n        if: "+gate+"\n")
-		assert.Contains(t, pushSteps, "id: push_repo_memory_"+id+"\n        if: always() && "+gate+"\n")
+		download := memoryStepNamed(t, pushSteps, "Download repo-memory artifact ("+id+")")
+		assert.Equal(t, gate, download["if"])
+		push := memoryStepNamed(t, pushSteps, "Push repo-memory changes ("+id+")")
+		assert.Equal(t, "push_repo_memory_"+id, push["id"])
+		assert.Equal(t, "always() && "+gate, push["if"])
 	}
 }
 
@@ -263,7 +267,8 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 		require.NotNil(t, pushJob)
 
 		pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
-		assert.Contains(t, pushJobOutput, `FORMAT_JSON: "true"`,
+		push := memoryStepNamed(t, pushJobOutput, "Push repo-memory changes (default)")
+		assert.Subset(t, push["env"], map[string]any{"FORMAT_JSON": "true"},
 			"Push step should include FORMAT_JSON env var when format-json is true")
 	})
 
@@ -289,7 +294,8 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 		require.NotNil(t, pushJob)
 
 		pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
-		assert.NotContains(t, pushJobOutput, "FORMAT_JSON",
+		push := memoryStepNamed(t, pushJobOutput, "Push repo-memory changes (default)")
+		assert.NotContains(t, push["env"], "FORMAT_JSON",
 			"Push step should NOT include FORMAT_JSON env var when format-json is false")
 	})
 }

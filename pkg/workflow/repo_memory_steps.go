@@ -53,19 +53,19 @@ func (out memoryUploads) repo(config *RepoMemoryConfig) {
 		dir := constants.TmpRepoMemoryDir + memory.ID
 		label := repoMemoryLabel(memory)
 		id := SanitizeWorkflowIDForCacheKey(memory.ID)
-		condition := "always()"
+		var guards string
 		if memory.Validation != nil {
 			check := repoMemoryBaseline(out.pin("actions/github-script"), memory, true)
 			check.Comment = comment
 			comment = ""
 			out.add(check)
-			condition += " && steps." + string(check.ID) + ".outputs.skip != 'true'"
+			guards += " && steps." + string(check.ID) + ".outputs.skip != 'true'"
 		}
 		sanitize := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/sanitize_repo_memory_filenames.sh"`}
 		sanitize.Comment = comment
 		comment = ""
 		sanitize.Name = fmt.Sprintf("Sanitize %s filenames (%s)", label, memory.ID)
-		sanitize.If = actions.Context(condition)
+		sanitize.If = actions.Context("always()" + guards)
 		sanitize.ContinueOnError = actions.Boolean(true)
 		sanitize.SetEnv("MEMORY_DIR", actions.Literal(dir))
 		out.add(sanitize)
@@ -74,17 +74,17 @@ func (out memoryUploads) repo(config *RepoMemoryConfig) {
 				"const { main } = require('"+SetupActionDestination+"/memory_file_eligibility.cjs');\nawait main();\n"))
 			filter.Name = fmt.Sprintf("Filter %s files (%s)", label, memory.ID)
 			filter.ID = actions.StepID(repoMemoryFilterStepID(memory.ID))
-			filter.If = actions.Context(condition)
+			filter.If = actions.Context("always()" + guards)
 			filter.SetEnv("MEMORY_DIR", actions.Literal(dir))
 			setRepoMemoryFilters(&filter, memory)
 			out.add(filter)
-			condition += " && steps." + string(filter.ID) + ".outcome == 'success'"
+			guards += " && steps." + string(filter.ID) + ".outcome == 'success'"
 		}
 		if memory.Validation != nil {
 			validate := memoryValidationStep(out.pin("actions/github-script"), "kind: 'repo', formatJSON: process.env.FORMAT_JSON === 'true', requireValidationScript: process.env.VALIDATION_SCRIPT_REQUIRED === 'true'")
 			validate.Name = fmt.Sprintf("Validate %s domain content (%s)", label, memory.ID)
 			validate.ID = actions.StepID(repoMemoryValidationStepID(memory.ID))
-			validate.If = actions.Context(condition)
+			validate.If = actions.Context("always()" + guards)
 			validate.SetEnv("MEMORY_DIR", actions.Literal(dir))
 			validate.SetEnv("MEMORY_ID", actions.Literal(memory.ID))
 			setMemoryValidationEnv(&validate, memory.Validation)
@@ -92,14 +92,14 @@ func (out memoryUploads) repo(config *RepoMemoryConfig) {
 				validate.SetEnv("FORMAT_JSON", actions.Literal("true"))
 			}
 			out.add(validate)
-			condition += " && steps." + string(validate.ID) + ".outcome == 'success'"
+			guards += " && steps." + string(validate.ID) + ".outcome == 'success'"
 		}
 		recovery := "validate_recovery_repo_" + id
 		out.recovery(recovery, "repo memory ("+id+")", dir)
 		upload := actions.ActionStep{Uses: out.pin("actions/upload-artifact")}
 		upload.Name = fmt.Sprintf("Upload %s artifact (%s)", label, memory.ID)
 		upload.ID = actions.StepID(repoMemoryUploadStepID(memory.ID))
-		upload.If = actions.Context("always() && " + out.redaction + " && steps." + recovery + ".outcome == 'success'" + strings.TrimPrefix(condition, "always()"))
+		upload.If = actions.Context("always() && " + out.redaction + " && steps." + recovery + ".outcome == 'success'" + guards)
 		upload.SetWith("name", actions.Literal(out.prefix+"repo-memory-"+id))
 		upload.SetWith("path", actions.Literal(dir))
 		upload.SetWith("retention-days", actions.Number(1))

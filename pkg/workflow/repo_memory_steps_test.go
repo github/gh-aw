@@ -14,6 +14,17 @@ import (
 )
 
 // TestRepoMemoryStepsGeneration tests that repo-memory steps are generated correctly
+func memoryStepNamed(t *testing.T, output, name string) map[string]any {
+	t.Helper()
+	for _, step := range parseGeneratedSteps(t, output) {
+		if step["name"] == name {
+			return step
+		}
+	}
+	t.Fatalf("missing memory step %q", name)
+	return nil
+}
+
 func TestRepoMemoryStepsGeneration(t *testing.T) {
 	config := &RepoMemoryConfig{
 		Memories: []RepoMemoryEntry{
@@ -34,35 +45,13 @@ func TestRepoMemoryStepsGeneration(t *testing.T) {
 	var builder strings.Builder
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
-	output := builder.String()
-
-	// Check for clone step
-	if !strings.Contains(output, "Clone repo-memory branch (default)") {
-		t.Error("Expected clone step for repo-memory")
-	}
-
-	// Check for script call
-	if !strings.Contains(output, "bash \"${RUNNER_TEMP}/gh-aw/actions/clone_repo_memory_branch.sh\"") {
-		t.Error("Expected clone_repo_memory_branch.sh script call")
-	}
-
-	// Check for environment variables
-	if !strings.Contains(output, `BRANCH_NAME: "memory/default"`) {
-		t.Error("Expected BRANCH_NAME environment variable")
-	}
-
-	if !strings.Contains(output, `CREATE_ORPHAN: "true"`) {
-		t.Error("Expected CREATE_ORPHAN environment variable")
-	}
-
-	if !strings.Contains(output, `MEMORY_DIR: "/tmp/gh-aw/repo-memory/default"`) {
-		t.Error("Expected MEMORY_DIR environment variable")
-	}
-
-	// Check for memory directory creation
-	if !strings.Contains(output, "/tmp/gh-aw/repo-memory/default") {
-		t.Error("Expected memory directory path")
-	}
+	clone := memoryStepNamed(t, builder.String(), "Clone repo-memory branch (default)")
+	assert.Equal(t, `bash "${RUNNER_TEMP}/gh-aw/actions/clone_repo_memory_branch.sh"`, clone["run"])
+	assert.Subset(t, clone["env"], map[string]any{
+		"BRANCH_NAME":   "memory/default",
+		"CREATE_ORPHAN": "true",
+		"MEMORY_DIR":    "/tmp/gh-aw/repo-memory/default",
+	})
 }
 
 // TestGenerateRepoMemoryArtifactUpload tests that the artifact upload steps are generated correctly,
@@ -208,8 +197,11 @@ func TestRepoMemoryFilterStepGatesUpload(t *testing.T) {
 func TestRepoMemoryFilterStepEmptyBothFieldsSkipsFilter(t *testing.T) {
 	var builder strings.Builder
 	testMemoryUploads(&builder, &WorkflowData{}, getActionPin).repo(&RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "default", AllowedExtensions: []string{}, FileGlob: []string{}}}})
-	assert.NotContains(t, builder.String(), repoMemoryFilterStepID("default"))
-	assert.NotContains(t, builder.String(), "memory_file_eligibility.cjs")
+	steps := parseGeneratedSteps(t, builder.String())
+	require.Len(t, steps, 3)
+	assert.Equal(t, "Sanitize repo-memory filenames (default)", steps[0]["name"])
+	assert.Equal(t, "validate_recovery_repo_default", steps[1]["id"])
+	assert.Equal(t, "upload_repo_memory_default", steps[2]["id"])
 }
 
 // TestRepoMemoryNoFilterStepWhenNoFilterConfigured verifies that when no
@@ -283,11 +275,8 @@ func TestRepoMemoryWikiStepsGeneration(t *testing.T) {
 	var builder strings.Builder
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
-	output := builder.String()
-	assert.Contains(t, output, `TARGET_REPO: ${{ github.repository }}.wiki`,
-		"Wiki mode should append .wiki to TARGET_REPO")
-	assert.Contains(t, output, "- name: Clone wiki-memory branch (default)",
-		"Wiki mode should use wiki-memory step name")
+	clone := memoryStepNamed(t, builder.String(), "Clone wiki-memory branch (default)")
+	assert.Subset(t, clone["env"], map[string]any{"TARGET_REPO": "${{ github.repository }}.wiki"})
 }
 
 // TestRepoMemoryWikiStepsWithTargetRepo tests wiki mode with explicit target-repo
@@ -310,11 +299,8 @@ func TestRepoMemoryWikiStepsWithTargetRepo(t *testing.T) {
 	var builder strings.Builder
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
-	output := builder.String()
-	assert.Contains(t, output, `TARGET_REPO: "myorg/myrepo.wiki"`,
-		"Wiki mode should append .wiki to explicit target-repo")
-	assert.Contains(t, output, "- name: Clone wiki-memory branch (default)",
-		"Wiki mode should use wiki-memory step name")
+	clone := memoryStepNamed(t, builder.String(), "Clone wiki-memory branch (default)")
+	assert.Subset(t, clone["env"], map[string]any{"TARGET_REPO": "myorg/myrepo.wiki"})
 }
 
 // TestRepoMemoryWikiPromptSection tests that wiki mode injects wiki note into prompt
