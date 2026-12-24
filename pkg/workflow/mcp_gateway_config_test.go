@@ -651,12 +651,3 @@ func TestIsAgentSandboxDisabled(t *testing.T) {
 		})
 	}
 }
-
-// ensureDefaultMCPGatewayConfig ensures MCP gateway has default configuration if not provided
-// The MCP gateway is mandatory and defaults to github/gh-aw-mcpg
-func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
-	if workflowData == nil {
-		return
-	}
-	workflowData.Sandbox = resolvedMCPGatewaySandbox(workflowData)
-}

@@ -12,6 +12,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func ensureDefaultMCPGatewayConfig(data *WorkflowData) {
+	if data != nil {
+		data.Sandbox = resolvedMCPGatewaySandbox(data)
+	}
+}
+
+func (c *Compiler) injectOTLPConfig(data *WorkflowData) {
+	data.Env, data.Network = resolveOTLPConfig(data)
+}
+
 func (c *compilation) testActivationPrompt(in jobInputs, steps *[]string, data *WorkflowData, pre bool, jobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
 	var slots []jobsteps.Slot
 	bindings, err := c.generatePromptInActivationJob(in, steps, &slots, data, pre, jobs, outputs)

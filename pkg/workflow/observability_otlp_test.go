@@ -1295,7 +1295,3 @@ func TestValidateOTLPWorkloadIdentity(t *testing.T) {
 		assert.Contains(t, err.Error(), "cannot be combined")
 	})
 }
-
-func (c *Compiler) injectOTLPConfig(data *WorkflowData) {
-	data.Env, data.Network = resolveOTLPConfig(data)
-}
