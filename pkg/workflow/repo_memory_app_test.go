@@ -231,7 +231,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 				c := newJobBuilderCompiler()
 				activation := func() string {
 					ctx := new(activationJobBuildContext)
-					body := c.jobRefs().dailyAICGuardrailSteps(data, &ctx.appTokens)
+					body := c.jobRefs().dailyAICGuardrailSteps(dailyAICGuardrail{daily: data.DailyAICredits, memory: &memory}, &ctx.appTokens)
 					return strings.Join(testRenderedList(generatedSteps(body)), "")
 				}()
 				job, err := c.buildPushRepoMemoryJob(data, false)

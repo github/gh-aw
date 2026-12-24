@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -66,14 +67,23 @@ func resolveDailyAICToken(app *GitHubAppConfig, fallback string) string {
 	return fallback
 }
 
-func (refs jobActionRefs) dailyAICGuardrailSteps(data *WorkflowData, origins *appTokenOrigins) []actions.Step {
-	daily := data.DailyAICredits
+type dailyAICGuardrail struct {
+	daily              dailyaicredits.Resolved
+	name, id, fallback string
+	slash, label       bool
+	limit              *string
+	maxCredits         int64
+	memory             *RepoMemoryEntry
+}
+
+func (refs jobActionRefs) dailyAICGuardrailSteps(input dailyAICGuardrail, origins *appTokenOrigins) []actions.Step {
+	daily := input.daily
 	pin := refs.Pin("actions/github-script")
-	token := resolveDailyAICToken(daily.GitHubApp, resolveActivationToken(data))
+	token := resolveDailyAICToken(daily.GitHubApp, input.fallback)
 	condition := actions.Context(conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr))
 	var steps []actions.Step
-	entry, hasEntry := dailyAICRepoMemoryEntry(data)
-	if hasEntry {
+	if input.memory != nil {
+		entry := *input.memory
 		if entry.GitHubAppForRead() != nil {
 			mint, tokens := repoMemoryMint(entry, PermissionRead, string(constants.ActivationJobName), refs.federatedPin, admissionDailyAICFallbackIfExpr)
 			origins.merge(tokens)
@@ -82,13 +92,13 @@ func (refs jobActionRefs) dailyAICGuardrailSteps(data *WorkflowData, origins *ap
 		steps = append(steps, dailyAICRepoMemoryCloneStep(entry, dailyAICRepoMemoryDir(entry), admissionDailyAICFallbackIfExpr, entry.CreateOrphan))
 	}
 	// Only restore verified workflow-run artifacts, never cache prefix matches.
-	scan := data.WorkflowID != "" && !daily.UsesRepoMemory()
-	commands := data.Triggers.Commands
+	scan := input.id != "" && !daily.UsesRepoMemory()
+	slash, label := actions.Literal(strconv.FormatBool(input.slash)), actions.Literal(strconv.FormatBool(input.label))
 	if scan {
 		restore := activationScript(pin, "Restore daily AIC scan observations", "restore-daily-aic-cache-fallback", "restore_aic_scan_cache.cjs", token)
 		restore.If = condition
-		restore.SetEnv("GH_AW_HAS_SLASH_COMMAND", actions.Literal(strconv.FormatBool(commands.Slash.Enabled())))
-		restore.SetEnv("GH_AW_HAS_LABEL_COMMAND", actions.Literal(strconv.FormatBool(commands.Label.Enabled())))
+		restore.SetEnv("GH_AW_HAS_SLASH_COMMAND", slash)
+		restore.SetEnv("GH_AW_HAS_LABEL_COMMAND", label)
 		steps = append(steps, restore)
 	}
 	step := activationScript(pin, "Check daily workflow token guardrail", "daily-ai-credits-workflow-guardrail", "check_daily_aic_workflow_guardrail.cjs", token)
@@ -96,14 +106,14 @@ func (refs jobActionRefs) dailyAICGuardrailSteps(data *WorkflowData, origins *ap
 	if daily.ContinueOnError {
 		step.ContinueOnError = actions.Boolean(true)
 	}
-	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(data.DisplayName))
-	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal(data.WorkflowID))
+	step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(input.name))
+	step.SetEnv("GH_AW_WORKFLOW_ID", actions.Literal(input.id))
 	step.SetEnv("GH_AW_RUN_URL", actions.Literal(dailyAICRunURL))
 	step.SetEnv("GH_AW_WORKFLOW_DISPATCH_AW_CONTEXT", actions.Context("github.event.inputs.aw_context || ''"))
-	step.SetEnv("GH_AW_HAS_SLASH_COMMAND", actions.Literal(strconv.FormatBool(commands.Slash.Enabled())))
-	step.SetEnv("GH_AW_HAS_LABEL_COMMAND", actions.Literal(strconv.FormatBool(commands.Label.Enabled())))
+	step.SetEnv("GH_AW_HAS_SLASH_COMMAND", slash)
+	step.SetEnv("GH_AW_HAS_LABEL_COMMAND", label)
 	step.SetEnv("GH_AW_GITHUB_TOKEN", actions.Literal(token))
-	if limit := dailyAICLimitPtr(data); limit != nil {
+	if limit := input.limit; limit != nil {
 		step.SetEnv(maxDailyAICreditsEnvVar, actions.Literal(*limit))
 	}
 	if daily.Backend != "" {
@@ -114,10 +124,10 @@ func (refs jobActionRefs) dailyAICGuardrailSteps(data *WorkflowData, origins *ap
 		step.SetEnv("GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC", actions.Context("vars.GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC || 'false'"))
 		step.SetEnv("GH_AW_DAILY_AIC_REPO_MEMORY_BRANCH_MISSING", actions.Context("steps.daily-aic-repo-memory-clone.outcome == 'success' && steps.daily-aic-repo-memory-clone.outputs.cloned == 'false'"))
 	}
-	if hasEntry {
-		step.SetEnv("GH_AW_DAILY_AIC_REPO_MEMORY_DIR", actions.Literal(dailyAICRepoMemoryDir(entry)))
+	if input.memory != nil {
+		step.SetEnv("GH_AW_DAILY_AIC_REPO_MEMORY_DIR", actions.Literal(dailyAICRepoMemoryDir(*input.memory)))
 	}
-	step.SetEnv("GH_AW_MAX_AI_CREDITS", actions.Literal(dailyAICMaxCreditsEnvValue(data.Budgets.MaxAICredits.Numeric)))
+	step.SetEnv("GH_AW_MAX_AI_CREDITS", actions.Literal(dailyAICMaxCreditsEnvValue(input.maxCredits)))
 	steps = append(steps, step)
 	if scan {
 		upload := actions.ActionStep{Uses: refs.Pin("actions/upload-artifact")}

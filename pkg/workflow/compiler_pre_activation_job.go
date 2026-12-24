@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -37,7 +38,14 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	triggers := data.Triggers
 	var steps jobsteps.List
 	steps.Reserve(setup.preStepSlots()...)
-	steps.Append(generatedSteps(preActivationCheckSteps(pin, data, needsPermissionCheck)))
+	checks := preActivationChecks{
+		triggers: triggers, name: data.DisplayName,
+		membership: needsPermissionCheck && len(data.Connectors.WebhookSubscriptions) == 0,
+	}
+	if usesPreActivationWorkQueueBackoff(data) {
+		checks.backoff = generateWorkQueueBackoffCheck(pin, data.EffectiveTools().WorkQueue.Backoff.Env)
+	}
+	steps.Append(generatedSteps(preActivationCheckSteps(pin, checks)))
 	if app := triggers.ActivationCredentials.GitHubApp; app != nil && hasSkipConditionsSearchGate(triggers.SkipConditions) {
 		steps.Append(generatedSteps(c.jobRefs().buildPreActivationAppTokenMintStep(&appTokens, app)))
 	}
@@ -141,8 +149,15 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 	return setup, perms
 }
 
-func preActivationCheckSteps(pin string, data *WorkflowData, needsPermissionCheck bool) []actions.Step {
-	triggers := data.Triggers
+type preActivationChecks struct {
+	triggers   model.TriggerSummary
+	name       string
+	membership bool
+	backoff    actions.Step
+}
+
+func preActivationCheckSteps(pin string, checks preActivationChecks) []actions.Step {
+	triggers := checks.triggers
 	var steps []actions.Step
 	if filter := triggers.IssueStatusFilter; filter != nil {
 		steps = append(steps, issueStatusFilterStep(pin, filter))
@@ -157,7 +172,7 @@ func preActivationCheckSteps(pin string, data *WorkflowData, needsPermissionChec
 		}
 		steps = append(steps, step)
 	}
-	if needsPermissionCheck && len(data.Connectors.WebhookSubscriptions) == 0 {
+	if checks.membership {
 		steps = append(steps, membershipCheck(pin, triggers.TriggerAccess, slash.Enabled()))
 	}
 	if limit := triggers.TriggerAccess.RateLimit; limit != nil {
@@ -166,13 +181,13 @@ func preActivationCheckSteps(pin string, data *WorkflowData, needsPermissionChec
 	if triggers.RunGating.HasCooldown() {
 		steps = append(steps, cooldownCheck(pin, triggers.RunGating.CooldownSeconds()))
 	}
-	if usesPreActivationWorkQueueBackoff(data) {
-		steps = append(steps, generateWorkQueueBackoffCheck(pin, data.EffectiveTools().WorkQueue.Backoff.Env))
+	if checks.backoff != nil {
+		steps = append(steps, checks.backoff)
 	}
 	if triggers.RunGating.HasStopTime() {
 		step := activationScript(pin, "Check stop-time limit", actions.StepID(constants.CheckStopTimeStepID), "check_stop_time.cjs", "")
 		step.SetEnv("GH_AW_STOP_TIME", actions.Literal(stringutil.StripANSI(triggers.RunGating.StopAfter)))
-		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(data.DisplayName))
+		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(checks.name))
 		steps = append(steps, step)
 	}
 	return steps

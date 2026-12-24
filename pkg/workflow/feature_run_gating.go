@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
@@ -114,7 +113,10 @@ func admissionStep(pin, workflowContext, hash, script string) actions.ActionStep
 }
 
 func conclusionAdmissionStep(pin, workflowContext, hash string) actions.ActionStep {
-	script := workflowyaml.RunnerTempScript(workflowyaml.GitHubScriptSetupBody(false) + "await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'conclusion_admission.cjs')).main(core);\n")
+	const script = `const { setupGlobals } = require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'setup_globals.cjs'));
+setupGlobals(core, github, context, exec, io, getOctokit);
+await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'conclusion_admission.cjs')).main(core);
+`
 	step := admissionStep(pin, workflowContext, hash, script)
 	step.Name = "Report admission conclusion"
 	step.If = actions.Context("always() && vars.GH_AW_DEFAULT_ADMISSION_URL != ''")
