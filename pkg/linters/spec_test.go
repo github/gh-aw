@@ -4,12 +4,15 @@ package linters_test
 
 import (
 	"flag"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/analysistest"
 
 	"github.com/github/gh-aw/pkg/linters"
 	"github.com/github/gh-aw/pkg/linters/appendbytestring"
@@ -523,6 +526,43 @@ func TestSpec_Constants_PerformanceHotThreshold(t *testing.T) {
 			require.NotNil(t, threshold, "%s must expose the documented hot-threshold flag", tt.name)
 			assert.Equal(t, "1", threshold.DefValue,
 				"%s must default to findings on any recorded execution", tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_HasPrefixDotDotPathEscape derives from the README
+// "Overview": path-like values are reported, while ordinary text is ignored.
+func TestSpec_PublicAPI_HasPrefixDotDotPathEscape(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		source string
+	}{
+		{
+			name: "path-like value",
+			source: `package specsample
+import "strings"
+func check(path string) bool {
+	return strings.HasPrefix(path, "..") // want ".+"
+}
+`,
+		},
+		{
+			name: "ordinary text",
+			source: `package specsample
+import "strings"
+func check(text string) bool {
+	return strings.HasPrefix(text, "..")
+}
+`,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			directory := filepath.Join(root, "src", "specsample")
+			require.NoError(t, os.MkdirAll(directory, 0o755), "create the analyzer fixture directory")
+			require.NoError(t, os.WriteFile(filepath.Join(directory, "sample.go"), []byte(tt.source), 0o600),
+				"write the documented analyzer example")
+			analysistest.Run(t, root, hasprefixdotdotpathescape.Analyzer, "specsample")
 		})
 	}
 }
