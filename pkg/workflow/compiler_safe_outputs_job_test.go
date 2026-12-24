@@ -659,7 +659,7 @@ func TestBuildConsolidatedSafeOutputsJob(t *testing.T) {
 			assert.NotEmpty(t, job.stepFragments())
 			assert.NotEmpty(t, job.Env)
 
-			// Check job dependencies â€” safe_outputs depends on agent; when detection enabled, also depends on detection
+			// Check job dependencies — safe_outputs depends on agent; when detection enabled, also depends on detection
 			assert.Contains(t, job.Needs, string(constants.AgentJobName))
 			if tt.threatDetection {
 				assert.Contains(t, job.Needs, string(constants.DetectionJobName), "safe_outputs should depend on detection job when threat detection is enabled")
@@ -910,7 +910,7 @@ func TestBuildConsolidatedSafeOutputsJobNeedsPreActivationFromMessages(t *testin
 		{
 			name: "adds pre_activation when RunSuccess references its outputs",
 			messages: &SafeOutputMessagesConfig{
-				RunSuccess: "Done â€” skill: ${{ needs.pre_activation.outputs.skill_name }}",
+				RunSuccess: "Done — skill: ${{ needs.pre_activation.outputs.skill_name }}",
 			},
 			registerPreAct:    true,
 			expectPreActNeeds: true,
@@ -1585,7 +1585,7 @@ func TestAssignToAgentWithGitHubAppUsesAgentToken(t *testing.T) {
 
 	// assign_to_agent is now handled in the process_safe_outputs step
 	assert.NotContains(t, stepsContent, "id: assign_to_agent",
-		"assign_to_agent should not have a dedicated step â€” it is handled in the handler manager")
+		"assign_to_agent should not have a dedicated step — it is handled in the handler manager")
 
 	// Find the process_safe_outputs step section
 	processSafeOutputsStart := strings.Index(stepsContent, "id: process_safe_outputs")
@@ -1647,7 +1647,7 @@ func TestAssignToAgentWithGitHubAppAndExplicitToken(t *testing.T) {
 
 	// assign_to_agent is now handled in the process_safe_outputs step
 	assert.NotContains(t, stepsContent, "id: assign_to_agent",
-		"assign_to_agent should not have a dedicated step â€” it is handled in the handler manager")
+		"assign_to_agent should not have a dedicated step — it is handled in the handler manager")
 
 	// Find the process_safe_outputs step section
 	processSafeOutputsStart := strings.Index(stepsContent, "id: process_safe_outputs")
@@ -2055,7 +2055,7 @@ func TestGitHubAppTokenStepWithOTLPAttributes(t *testing.T) {
 
 // TestGitHubAppTokenStepWithOTLPHeadersAndAttributes ensures the app token step insertion
 // point stays aligned when both OTLP header masking and attribute masking steps are present
-// (insertIndex is incremented twice â€” highest-risk composition).
+// (insertIndex is incremented twice — highest-risk composition).
 func TestGitHubAppTokenStepWithOTLPHeadersAndAttributes(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
@@ -2302,7 +2302,7 @@ func TestCallWorkflowOnly_UsesHandlerManagerStep(t *testing.T) {
 //
 // Token handling: the upload job computes tokens directly (static PAT or minted GitHub App token)
 // rather than reading from safe_outputs job outputs, because GitHub Actions masks secret references
-// in job outputs â€” "Skip output 'x' since it may contain secret".
+// in job outputs — "Skip output 'x' since it may contain secret".
 func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 	tests := []struct {
 		name                   string
@@ -2408,7 +2408,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 				assert.Contains(t, safeOutputsJob.Outputs["sarif_file"], "steps.process_safe_outputs.outputs.sarif_file",
 					"sarif_file output must reference process_safe_outputs step")
 
-				// safe_outputs must NOT export checkout_token â€” GitHub Actions masks secret
+				// safe_outputs must NOT export checkout_token — GitHub Actions masks secret
 				// references in job outputs, making them arrive empty in downstream jobs.
 				assert.NotContains(t, safeOutputsJob.Outputs, "checkout_token",
 					"safe_outputs job must NOT export checkout_token (secret refs are masked in job outputs)")
@@ -2445,7 +2445,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 
 				uploadSteps := strings.Join(uploadJob.stepFragments(), "")
 
-				// The upload job must NOT use needs.safe_outputs.outputs.checkout_token â€” it
+				// The upload job must NOT use needs.safe_outputs.outputs.checkout_token — it
 				// would arrive empty because GitHub Actions masks secret refs in job outputs.
 				assert.NotContains(t, uploadSteps, "needs.safe_outputs.outputs.checkout_token",
 					"Upload job must NOT read checkout_token from safe_outputs outputs (would be masked)")
@@ -2504,7 +2504,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 				assert.NotContains(t, uploadSteps, "github-token:",
 					"Upload step must not use 'github-token' - upload-sarif only accepts 'token'")
 
-				// Step ordering: restore â†’ download â†’ upload
+				// Step ordering: restore → download → upload
 				restorePos := strings.Index(uploadSteps, "Restore checkout to triggering commit")
 				downloadPos := strings.Index(uploadSteps, "Download SARIF artifact")
 				uploadPos := strings.Index(uploadSteps, "Upload SARIF to GitHub Code Scanning")

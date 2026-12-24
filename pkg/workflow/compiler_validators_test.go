@@ -1073,22 +1073,22 @@ func TestValidatePromptTmpPaths(t *testing.T) {
 		expectWarn bool
 	}{
 		{
-			name:       "no tmp reference â€” no warning",
+			name:       "no tmp reference — no warning",
 			markdown:   "# Hello\n\nDo some work.",
 			expectWarn: false,
 		},
 		{
-			name:       "correct /tmp/gh-aw/agent/ â€” no warning",
+			name:       "correct /tmp/gh-aw/agent/ — no warning",
 			markdown:   "Store results in /tmp/gh-aw/agent/output.txt",
 			expectWarn: false,
 		},
 		{
-			name:       "bare /tmp/ reference â€” warning",
+			name:       "bare /tmp/ reference — warning",
 			markdown:   "Save artifacts to /tmp/data.json",
 			expectWarn: true,
 		},
 		{
-			name:       "/tmp/gh-aw/ subpath â€” no warning",
+			name:       "/tmp/gh-aw/ subpath — no warning",
 			markdown:   "Write summary to /tmp/gh-aw/summary.txt",
 			expectWarn: false,
 		},
