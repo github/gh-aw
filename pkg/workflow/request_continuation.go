@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var requestContinuationLog = logger.New("workflow:request_continuation")
@@ -292,30 +294,22 @@ func continuationEvidenceExpression() string {
 // generateContinuationEvidenceStep hashes the final agent_output.json bytes right before
 // the agent output uploads, under the same redaction, envelope and protected-session
 // guards, so a later publisher can only route the attempt that produced the request.
-func (c *compilation) generateContinuationEvidenceStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) {
-	if data.SafeOutputs == nil || !safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
-		return
-	}
+func generateContinuationEvidenceStep(pin, redaction string, arc, protectedSessionCapture bool) actions.ActionStep {
 	outputPath := constants.TmpGhAwDirSlash + constants.AgentOutputFilename.String()
-	if isArcDindTopology(data) {
+	if arc {
 		if rewritten := rewriteTmpGhAwPathsForArcDind([]string{outputPath}); len(rewritten) > 0 {
 			outputPath = rewritten[0]
 		}
 	}
-	condition := "always() && " + secretRedactionSuccessCondition(data) + " && steps.validate_final_recovery_envelopes.outcome == 'success'"
+	condition := "always() && " + redaction + " && steps.validate_final_recovery_envelopes.outcome == 'success'"
 	if protectedSessionCapture {
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
-	yaml.WriteString("      - name: Bind continuation evidence\n")
-	yaml.WriteString("        id: " + continuationEvidenceStepID + "\n")
-	yaml.WriteString("        if: " + condition + "\n")
-	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_CONTINUATION_AGENT_OUTPUT: " + outputPath + "\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/bind_continuation_evidence.cjs');\n")
-	yaml.WriteString("            await main({ core });\n")
+	step := actions.GitHubScript(pin, workflowyaml.RunnerTempScript("const { main } = require('"+SetupActionDestination+"/bind_continuation_evidence.cjs');\nawait main({ core });\n"))
+	step.Name, step.ID = "Bind continuation evidence", continuationEvidenceStepID
+	step.If = actions.Context(condition)
+	step.SetEnv("GH_AW_CONTINUATION_AGENT_OUTPUT", actions.Literal(outputPath))
+	return step
 }
 
 // workQueueContinuationFinishEnv passes the manager's accepted-request receipts, the

@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -41,55 +41,38 @@ func hasAmbientFolders(data *WorkflowData) bool {
 	return len(ambientFolders(data)) > 0
 }
 
-func generateStageAmbientFoldersStep(data *WorkflowData) []string {
-	foldersList := ambientFolders(data)
-	if len(foldersList) == 0 {
-		return nil
-	}
-	folders := strings.Join(foldersList, " ")
-	return []string{
-		"      - name: " + constants.ActivationStageAmbientFoldersStepName + "\n",
-		"        env:\n",
-		fmt.Sprintf("          GH_AW_AMBIENT_FOLDERS: \"%s\"\n", folders),
-		"        run: |\n",
-		"          mkdir -p /tmp/gh-aw/ambient-folders\n",
-		"          for folder in $GH_AW_AMBIENT_FOLDERS; do\n",
-		"            src=\"$GITHUB_WORKSPACE/$folder\"\n",
-		"            dst=\"/tmp/gh-aw/ambient-folders/$folder\"\n",
-		"            if [ -e \"$src\" ]; then\n",
-		"              mkdir -p \"$(dirname \"$dst\")\"\n",
-		"              rm -rf \"$dst\"\n",
-		"              cp -a \"$src\" \"$dst\"\n",
-		"            fi\n",
-		"          done\n",
-	}
+func stageAmbientFoldersStep(folders []string) actions.RunStep {
+	step := actions.RunStep{Run: `mkdir -p /tmp/gh-aw/ambient-folders
+for folder in $GH_AW_AMBIENT_FOLDERS; do
+  src="$GITHUB_WORKSPACE/$folder"
+  dst="/tmp/gh-aw/ambient-folders/$folder"
+  if [ -e "$src" ]; then
+    mkdir -p "$(dirname "$dst")"
+    rm -rf "$dst"
+    cp -a "$src" "$dst"
+  fi
+done
+`}
+	step.Name = constants.ActivationStageAmbientFoldersStepName
+	step.SetEnv("GH_AW_AMBIENT_FOLDERS", actions.Literal(strings.Join(folders, " ")))
+	return step
 }
 
-func generateRestoreAmbientFoldersStep(yaml *strings.Builder, data *WorkflowData) {
-	for _, line := range restoreAmbientFoldersSteps(data) {
-		yaml.WriteString(line)
-		yaml.WriteByte('\n')
-	}
-}
-
-func restoreAmbientFoldersSteps(data *WorkflowData) GitHubActionStep {
-	foldersList := ambientFolders(data)
-	if len(foldersList) == 0 {
+func restoreAmbientFoldersStep(folders []string) []actions.Step {
+	if len(folders) == 0 {
 		return nil
 	}
-	return GitHubActionStep{
-		"      - name: Restore ambient folders from activation artifact",
-		"        env:",
-		fmt.Sprintf("          GH_AW_AMBIENT_FOLDERS: \"%s\"", strings.Join(foldersList, " ")),
-		"        run: |",
-		"          for folder in $GH_AW_AMBIENT_FOLDERS; do",
-		"            src=\"/tmp/gh-aw/ambient-folders/$folder\"",
-		"            dst=\"$GITHUB_WORKSPACE/$folder\"",
-		"            if [ -e \"$src\" ]; then",
-		"              mkdir -p \"$(dirname \"$dst\")\"",
-		"              rm -rf \"$dst\"",
-		"              cp -a \"$src\" \"$dst\"",
-		"            fi",
-		"          done",
-	}
+	step := actions.RunStep{Run: `for folder in $GH_AW_AMBIENT_FOLDERS; do
+  src="/tmp/gh-aw/ambient-folders/$folder"
+  dst="$GITHUB_WORKSPACE/$folder"
+  if [ -e "$src" ]; then
+    mkdir -p "$(dirname "$dst")"
+    rm -rf "$dst"
+    cp -a "$src" "$dst"
+  fi
+done
+`}
+	step.Name = "Restore ambient folders from activation artifact"
+	step.SetEnv("GH_AW_AMBIENT_FOLDERS", actions.Literal(strings.Join(folders, " ")))
+	return []actions.Step{step}
 }

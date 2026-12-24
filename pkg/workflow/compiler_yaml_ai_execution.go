@@ -503,7 +503,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 			files,
 			hasPRCheckout,
 		)
-		generateRestoreAmbientFoldersStep(yaml, data)
+		result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
 	}
 
 	// Restore inline sub-agents written during the activation job.
