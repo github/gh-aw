@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"encoding/csv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,9 +184,7 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	if err != nil || cmd.Path != docker || cmd.Dir != root || !strings.Contains(strings.Join(args, " "), PoutineImage) {
 		t.Fatalf("docker poutine command: %v, %v, %v", cmd, args, err)
 	}
-	resolvedRoot, err := filepath.EvalSymlinks(root)
-	require.NoError(t, err)
-	if want := []string{docker, "run", "--rm", "-v", resolvedRoot + ":/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}; !slices.Equal(cmd.Args, want) {
+	if want := []string{docker, "run", "--rm", "--mount", "type=bind,src=" + root + ",dst=/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}; !slices.Equal(cmd.Args, want) {
 		t.Fatalf("docker poutine argv = %q, want %q", cmd.Args, want)
 	}
 	installTestScanner(t, dir, "poutine", "poutine 1.1.5")
@@ -238,7 +237,7 @@ func TestPoutineDockerRejectsUnsafeMountTargets(t *testing.T) {
 	}
 }
 
-func TestPoutineDockerMountsResolvedDirectory(t *testing.T) {
+func TestPoutineDockerMountsCheckoutPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test executable uses a POSIX shell and symlinks")
 	}
@@ -248,14 +247,15 @@ func TestPoutineDockerMountsResolvedDirectory(t *testing.T) {
 	t.Setenv("PATH", dir)
 	target := filepath.Join(dir, "repo")
 	require.NoError(t, os.Mkdir(target, 0o700))
-	link := filepath.Join(dir, "repo link")
+	link := filepath.Join(dir, `repo, link"quoted`)
 	require.NoError(t, os.Symlink(target, link))
 
 	cmd, _, err := buildPoutineCommand(link)
 	require.NoError(t, err)
-	resolvedTarget, err := filepath.EvalSymlinks(target)
+	fields, err := csv.NewReader(strings.NewReader(cmd.Args[4])).Read()
 	require.NoError(t, err)
-	require.Equal(t, []string{docker, "run", "--rm", "-v", resolvedTarget + ":/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}, cmd.Args)
+	require.Equal(t, []string{"type=bind", "src=" + link, "dst=/workdir"}, fields)
+	require.Equal(t, []string{docker, "run", "--rm", "--mount"}, cmd.Args[:4])
 	require.Equal(t, link, cmd.Dir)
 	require.NoError(t, cmd.Run())
 }

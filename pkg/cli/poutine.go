@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -199,15 +200,15 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 		return cmd, cmd.Args, nil
 	}
 
-	if _, err := buildDockerVolumeMount(gitRoot, "/workdir"); err != nil {
+	if _, err := validateHostMountPath(gitRoot); err != nil {
 		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
 	}
 	resolvedRoot, err := filepath.EvalSymlinks(gitRoot)
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
 	}
-	if filepath.Dir(resolvedRoot) == resolvedRoot {
-		return nil, nil, fmt.Errorf("invalid docker mount path: host path cannot resolve to a filesystem root: %s", gitRoot)
+	if _, err := validateHostMountPath(resolvedRoot); err != nil {
+		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
 	}
 	info, err := os.Stat(resolvedRoot)
 	if err != nil {
@@ -216,8 +217,13 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 	if !info.IsDir() {
 		return nil, nil, fmt.Errorf("invalid docker mount path: host path is not a directory: %s", gitRoot)
 	}
-	volumeMount, err := buildDockerVolumeMount(resolvedRoot, "/workdir")
-	if err != nil {
+	var mount strings.Builder
+	writer := csv.NewWriter(&mount)
+	if err := writer.Write([]string{"type=bind", "src=" + gitRoot, "dst=/workdir"}); err != nil {
+		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
 		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
 	}
 	poutineImageRef, err := validateDockerImageRef(PoutineImage)
@@ -230,7 +236,7 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 	}
 	// #nosec G204 -- gitRoot comes from repository discovery, the mount and image
 	// are validated above, docker is resolved by its fixed name, and the grammar is fixed.
-	cmd := exec.Command(dockerPath, "run", "--rm", "-v", volumeMount, "-w", "/workdir",
+	cmd := exec.Command(dockerPath, "run", "--rm", "--mount", strings.TrimSuffix(mount.String(), "\n"), "-w", "/workdir",
 		poutineImageRef, "analyze_local", ".", "--format", "json", "--quiet")
 	cmd.Dir = gitRoot
 	return cmd, cmd.Args, nil
