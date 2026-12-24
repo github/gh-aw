@@ -185,7 +185,6 @@ func TestExtractDeploymentStatusStateCondition(t *testing.T) {
 }
 
 func TestExtractIfCondition_InvalidDeploymentStatusStateReturnsError(t *testing.T) {
-	c := &Compiler{}
 	frontmatter := map[string]any{
 		"on": map[string]any{
 			"deployment_status": map[string]any{

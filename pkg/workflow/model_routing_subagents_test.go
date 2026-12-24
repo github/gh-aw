@@ -223,7 +223,6 @@ func TestModelRoutingCandidateExpressionsAndImportedCandidates(t *testing.T) {
 		},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
 	}
-	compiler := &Compiler{}
 	data.Engine = mergeImportedModelRoutingConfigs(data.Engine, []string{
 		`{"id":"copilot","model-routing":{"goal":"cost","mode":"economy","allowed-models":["claude-haiku-4.5","${{ inputs.extra-model }}"]}}`,
 	}, false)

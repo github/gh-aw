@@ -184,7 +184,6 @@ func TestCodexEngineWithToolsTimeout(t *testing.T) {
 }
 
 func TestExtractToolsTimeout(t *testing.T) {
-	compiler := &Compiler{}
 
 	tests := []struct {
 		name            string

@@ -69,7 +69,7 @@ func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath str
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
-	workers, err := discoverWorkQueueWorkers(&c.settings.workflowReads, markdownPath, isWorkQueueWorker(data), c.settings.getSharedImportCache())
+	workers, err := discoverWorkQueueWorkers(&c.settings.workflowReads, markdownPath, isWorkQueueWorker(data), c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report))
 	if err != nil {
 		return bound, err
 	}

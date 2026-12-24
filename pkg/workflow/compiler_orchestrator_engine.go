@@ -41,16 +41,22 @@ type engineSetupResult struct {
 }
 
 type engineResolution struct {
-	*resolver
+	buildSettings
 	engines engineBinding
+	report  *diagnostics.Reporter
+	pinsFor func(engineBinding) actionPinServices
 }
 
 func (c *resolver) newEngineResolution() engineResolution {
-	return engineResolution{resolver: c, engines: c.engineCatalog.newEngineBinding(c.buildSettings)}
+	return c.engineResolutionFor(c.engineCatalog.newEngineBinding(c.buildSettings))
+}
+
+func (c *resolver) engineResolutionFor(engines engineBinding) engineResolution {
+	return engineResolution{buildSettings: c.buildSettings, engines: engines, report: &c.report, pinsFor: c.pinServicesFor}
 }
 
 func (c engineResolution) enginePins() actionPinServices {
-	return c.pinServicesFor(c.engines)
+	return c.pinsFor(c.engines)
 }
 
 // setupEngineAndImports configures the AI engine, processes imports, and validates network/sandbox settings.
@@ -61,18 +67,19 @@ func (c engineResolution) enginePins() actionPinServices {
 // - Sandbox configuration
 // - Strict mode validations
 func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, cleanPath string, content []byte, markdownDir string) (*engineSetupResult, error) {
-	return c.newEngineResolution().setupEngineAndImportsWithConnectors(result, cleanPath, content, markdownDir, nil)
+	return c.setupEngineAndImportsWithConnectors(result, cleanPath, content, markdownDir, nil)
 }
 
-func (c engineResolution) setupEngineAndImportsWithConnectors(
+func (r *resolver) setupEngineAndImportsWithConnectors(
 	result *parser.FrontmatterResult,
 	cleanPath string,
 	content []byte,
 	markdownDir string,
 	connectorConfigs map[string]*WorkflowConnector,
 ) (*engineSetupResult, error) {
+	c := r.newEngineResolution()
 	orchestratorEngineLog.Printf("Setting up engine and processing imports")
-	mainStrict, mainFeatures := c.resolveEngineStagePolicy(result.Frontmatter)
+	mainStrict, mainFeatures := r.resolveEngineStagePolicy(result.Frontmatter)
 	mainModelPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
 	mainBudgets, err := decodeMainBudgets(result.Frontmatter)
 	if err != nil {
@@ -91,12 +98,13 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork, mainEngine, mainStrict, mainFeatures); err != nil {
 		return nil, err
 	}
-	engineSetting, engineConfig = applyEngineOverride(&c.report, c.engineOverride, engineSetting, engineConfig)
+	engineSetting, engineConfig = applyEngineOverride(c.report, c.engineOverride, engineSetting, engineConfig)
 	engineSetting, engineConfig, selectsEngine := c.injectBuiltinEngineImportIfNeeded(result.Frontmatter, mainEngine.IsStringForm, mainEngine.SelectsEngine, engineSetting, engineConfig)
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
 		return nil, formatUnknownEngineError(result, cleanPath, content, err)
 	}
-	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, mainNetwork, mainStrict)
+	cache := r.sharedImports(r.gitRoot, r.readOnly, &r.report)
+	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, cache, mainNetwork, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +114,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	}
 	importedSummary := extractImportedEngineSummary(importsResult.Frontmatters)
 	engineSetting, engineConfig, model, importedEngineDefinitions, err := c.resolveEngineFromIncludesAndImports(
+		cache,
 		result,
 		markdownDir,
 		importedSummary.engines,
@@ -155,11 +164,11 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	networkSlice, sandboxSlice, err := runPostEngineValidations(&c.report, result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
+	networkSlice, sandboxSlice, err := runPostEngineValidations(c.report, result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
 	if err != nil {
 		return nil, err
 	}
-	emitGeminiDeprecationNotice(&c.report, c.batchMode, c.quiet, agenticEngine)
+	emitGeminiDeprecationNotice(c.report, c.batchMode, c.quiet, agenticEngine)
 	return &engineSetupResult{
 		engines:             c.engines,
 		engineSetting:       engineSetting,
@@ -305,17 +314,16 @@ func (c engineResolution) injectBuiltinEngineImportIfNeeded(frontmatter map[stri
 	return "", nil, false
 }
 
-func (c *resolver) processEngineImportsAndMerge(
+func (c engineResolution) processEngineImportsAndMerge(
 	result *parser.FrontmatterResult,
 	cleanPath string,
 	content []byte,
 	markdownDir string,
-	engineSetting string,
+	importCache *parser.ImportCache,
 	mainNetwork network.Config,
 	strict bool,
 ) (*parser.ImportsResult, network.Config, error) {
 	orchestratorEngineLog.Printf("Processing imports from frontmatter")
-	importCache := c.getSharedImportCache()
 	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, markdownDir, importCache, cleanPath, string(content))
 	if err != nil {
 		orchestratorEngineLog.Printf("Import processing failed: %v", err)
@@ -337,7 +345,7 @@ func (c *resolver) processEngineImportsAndMerge(
 		orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
 		return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
 	}
-	if err := validateAgentSteps(&c.report, strict, result.Frontmatter, importsResult); err != nil {
+	if err := validateAgentSteps(c.report, strict, result.Frontmatter, importsResult); err != nil {
 		return nil, network.Config{}, err
 	}
 	return importsResult, resolvedNetwork, nil
@@ -376,6 +384,7 @@ func scanImportedMarkdownFiles(sink diagnosticSink, importedFiles []string, mark
 }
 
 func (c engineResolution) resolveEngineFromIncludesAndImports(
+	cache *parser.ImportCache,
 	result *parser.FrontmatterResult,
 	markdownDir string,
 	importedEngines []string,
@@ -386,7 +395,7 @@ func (c engineResolution) resolveEngineFromIncludesAndImports(
 	model string,
 ) (string, *EngineConfig, string, []string, error) {
 	orchestratorEngineLog.Printf("Expanding includes for engine configurations")
-	includedEngines, err := parser.ExpandIncludesForEngines(result.Markdown, markdownDir, c.getSharedImportCache())
+	includedEngines, err := parser.ExpandIncludesForEngines(result.Markdown, markdownDir, cache)
 	if err != nil {
 		orchestratorEngineLog.Printf("Failed to expand includes for engines: %v", err)
 		return "", nil, "", nil, fmt.Errorf("failed to expand includes for engines: %w", err)

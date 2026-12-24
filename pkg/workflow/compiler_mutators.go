@@ -25,12 +25,9 @@ func (c *Compiler) SetContext(ctx context.Context) {
 }
 
 // requestContext returns the active request context for network operations,
-// defaulting to context.Background() when the compiler or its context is nil.
-func (c *operation) requestContext() context.Context {
-	if c == nil {
-		return context.Background()
-	}
-	return ghcli.WithHost(c.ctx, c.defaultGHHost)
+// using the host captured in the build settings.
+func (c *buildSettings) requestContext(ctx context.Context) context.Context {
+	return ghcli.WithHost(ctx, c.defaultGHHost)
 }
 
 // IsNoEmit reports whether compilation skips generating lock files.
@@ -160,12 +157,12 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 	if c.activeImports != nil {
 		return c.activeImports
 	}
-	return c.resolver.getSharedImportCache()
+	return c.sharedImports(c.gitRoot, c.readOnly, &c.report)
 }
 
-func (c *operation) getSharedImportCache() *parser.ImportCache {
+func (c *fileContext) sharedImports(root string, readOnly bool, report *diagnostics.Reporter) *parser.ImportCache {
 	if c.importCache == nil {
-		baseDir := c.gitRoot
+		baseDir := root
 		if baseDir == "" {
 			cwd, err := os.Getwd()
 			if err != nil {
@@ -177,8 +174,8 @@ func (c *operation) getSharedImportCache() *parser.ImportCache {
 		c.importCache.SetContext(c.ctx)
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
-	c.importCache.SetReadOnly(c.readOnly)
-	c.importCache.SetDiagnosticSink(c.report.Notice)
+	c.importCache.SetReadOnly(readOnly)
+	c.importCache.SetDiagnosticSink(report.Notice)
 	return c.importCache
 }
 
@@ -201,10 +198,14 @@ func (c *Compiler) GetSharedActionResolver() *actioncache.ActionResolver {
 // GetSharedActionPinWarnings returns the shared action pin warning deduplication map
 // used by this compiler instance across all workflows in a batch compile.
 func (c *operation) GetSharedActionPinWarnings() map[string]bool {
-	if c.report.ActionPinWarnings == nil {
-		c.report.ActionPinWarnings = make(map[string]bool)
+	return actionPinWarnings(&c.report)
+}
+
+func actionPinWarnings(report *diagnostics.Reporter) map[string]bool {
+	if report.ActionPinWarnings == nil {
+		report.ActionPinWarnings = make(map[string]bool)
 	}
-	return c.report.ActionPinWarnings
+	return report.ActionPinWarnings
 }
 
 // pinServices returns the compiler's currently attached action-pinning services
@@ -225,8 +226,8 @@ func (c *operation) newActionReferences(evidence *pinEvidence) actionReferences 
 		actions: c.repositoryPins.actions, prefixes: c.repositoryPins.prefixes,
 		actionMode: c.GetActionMode(), strict: c.effectiveStrictMode(),
 		allowRefs: c.allowActionRefs, ghes: c.ghesArtifactCompat,
-		ctx: c.requestContext(), cache: c.actionCache, resolver: c.actionResolver,
-		warnings: c.GetSharedActionPinWarnings(), emitWarning: pinWarningServices(&c.report, c.pinWarning).emitWarning,
+		ctx: c.requestContext(c.ctx), cache: c.actionCache, resolver: c.actionResolver,
+		warnings: actionPinWarnings(&c.report), emitWarning: pinWarningServices(&c.report, c.pinWarning).emitWarning,
 	}
 	if evidence != nil {
 		refs.recordGeneratedRef = evidence.recordGeneratedActionRef

@@ -255,12 +255,7 @@ compiler_markdown_metadata.go scanImportedDocumentMetadata
 compiler_markdown_metadata.go scanRuntimeImportMetadata
 compiler_mutators.go Compiler.getSharedImportCache
 compiler_mutators.go operation.GetSharedActionPinWarnings
-compiler_mutators.go operation.getSharedImportCache
-compiler_mutators.go operation.requestContext
 compiler_options.go Compiler.initLocalState
-compiler_orchestrator_engine.go engineResolution.resolver
-compiler_orchestrator_workflow.go resolver.newResolver
-compiler_orchestrator_workflow.go workflowBuildContext.workflowData
 compiler_policy.go Compiler.bindAdaptiveRouting
 compiler_policy.go Compiler.bindBuildSettings
 compiler_policy.go compilation.needsRoutingHash
@@ -584,7 +579,6 @@ feature_observability.go resolvedObservability
 feature_observability.go validateOTLPMetricsURLs
 feature_observability.go validateOTLPResourceAttributes
 feature_observability.go validateOTLPWorkloadIdentity
-feature_plugins.go compilation.resolveFrontmatterPluginRefs
 feature_run_gating.go compilation.addActivationAdmissionStep
 feature_run_gating.go operation.bindRunGating
 feature_run_gating.go resolver.resolveRunGating
@@ -596,7 +590,6 @@ feature_skip_conditions.go applySkipConditionsIfGuard
 feature_skip_conditions.go applySkipConditionsPreActivationPermissions
 feature_skip_conditions.go hasSkipAuthorAssociations
 feature_skip_conditions.go skipConditionsRequirePreActivationJob
-feature_workflow_policy.go operation.workflowStrict
 features_validation.go validateFeatures
 firewall.go declaresIgnoredFilesystemAllowWrite
 firewall.go workflowFirewallEnabled
@@ -875,7 +868,6 @@ sandbox_validation.go validateSandboxConfig
 sandbox_validation.go validateSandboxConfigWithCache
 sandboxed_run_step.go hasSandboxedRunSteps
 sbom_metadata.go WithSBOMMetadata
-skills_ref_resolution.go compilation.resolveSkillRefSpec
 steps_output_in_prompt_validation.go extractAgentJobStepIDs
 steps_output_in_prompt_validation.go validateStepsOutputsNotInPrompt
 strict_mode_env_validation.go Compiler.validateEnvSecrets

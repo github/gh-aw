@@ -94,7 +94,7 @@ func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontma
 		content = []byte(*text)
 	}
 	contentString := string(content)
-	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
+	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.sharedImports(c.gitRoot, c.readOnly, &c.report)))
 	if err != nil {
 		return nil, createFrontmatterError(cleanPath, contentString, err, 2)
 	}

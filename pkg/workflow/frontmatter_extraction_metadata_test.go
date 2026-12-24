@@ -7,7 +7,6 @@ import (
 )
 
 func TestExtractToolsStartupTimeout(t *testing.T) {
-	compiler := &Compiler{}
 
 	tests := []struct {
 		name        string

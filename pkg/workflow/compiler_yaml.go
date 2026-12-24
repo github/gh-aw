@@ -249,7 +249,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 	adaptiveActive := c.needsRoutingHash()
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
-		cache := c.settings.getSharedImportCache()
+		cache := c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report)
 
 		frontmatter, body := data.Document.FrontmatterYAML, data.Document.RawMarkdown
 		if doc := data.Document.Source; doc != nil {

@@ -186,9 +186,6 @@ func TestAgenticWorkflowsSyntaxVariations(t *testing.T) {
 				"tools": map[string]any{"agentic-workflows": tt.toolValue},
 			}
 
-			// Create compiler using helper
-			c := testCompiler()
-
 			// Extract tools from frontmatter
 			tools := extractToolsMapFromFrontmatter(frontmatter)
 
@@ -374,9 +371,6 @@ func TestAgenticWorkflowsErrorCases(t *testing.T) {
 				"on":    "workflow_dispatch",
 				"tools": map[string]any{"agentic-workflows": tt.toolValue},
 			}
-
-			// Create compiler using helper
-			c := testCompiler()
 
 			// Extract tools from frontmatter
 			tools := extractToolsMapFromFrontmatter(frontmatter)

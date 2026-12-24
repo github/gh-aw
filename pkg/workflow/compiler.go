@@ -136,8 +136,8 @@ func (c *Compiler) newBuild(file fileInputs, settings buildSettings, engines eng
 	return &compilation{
 		settings: operation{
 			buildSettings: settings, compilerServices: c.compilerServices,
-			fileContext: fileContext{ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug},
-			report:      c.report, pinWarning: c.pinWarning, stringInput: c.stringInput, importCache: c.importCache,
+			fileContext: fileContext{importCache: c.importCache, ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug},
+			report:      c.report, pinWarning: c.pinWarning, stringInput: c.stringInput,
 		},
 		engines: engines, worker: c.worker,
 		allowedDomainsCache: make(map[string]allowedDomain),
@@ -492,7 +492,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 
 		// Validate repository features (discussions, issues)
 		workflowLog.Print("Validating repository features")
-		if err := validateRepositoryFeatures(c.settings.requestContext(), diagnosticSink(c.settings.report.Sink), c.settings.buildSettings, workflowData.SafeOutputs); err != nil {
+		if err := validateRepositoryFeatures(c.settings.requestContext(c.settings.ctx), diagnosticSink(c.settings.report.Sink), c.settings.buildSettings, workflowData.SafeOutputs); err != nil {
 			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.settings.verbose {
@@ -573,7 +573,7 @@ func (c *Compiler) workflowOutput() workflowOutput {
 }
 
 func (c *operation) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {
-	if err := c.requestContext().Err(); err != nil {
+	if err := c.requestContext(c.ctx).Err(); err != nil {
 		return err
 	}
 	size, err := output.writeLock(lockFile, yamlContent, markdownPath)

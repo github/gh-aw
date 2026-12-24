@@ -33,7 +33,6 @@ steps:
 	if err := yaml.Unmarshal([]byte(frontmatterYAML), &frontmatter); err != nil {
 		t.Fatal(err)
 	}
-	compiler := NewCompiler()
 	frontmatter["post-steps"] = frontmatter["steps"]
 	for _, key := range []string{"steps", "post-steps"} {
 		t.Run(key, func(t *testing.T) {

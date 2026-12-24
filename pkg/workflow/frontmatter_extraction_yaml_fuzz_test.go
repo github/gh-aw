@@ -14,7 +14,6 @@ func FuzzCommentOutProcessedFieldsInOnSectionTopLevelLabels(f *testing.F) {
 	f.Add("panel-review", "can't-repro", "nested-1", "nested-2")
 	f.Add("", "", "", "")
 
-	compiler := NewCompiler()
 	f.Fuzz(func(t *testing.T, topLevelLabelA, topLevelLabelB, nestedLabelA, nestedLabelB string) {
 		topAQuoted := strconv.Quote(topLevelLabelA)
 		topBQuoted := strconv.Quote(topLevelLabelB)
@@ -72,7 +71,6 @@ func FuzzCommentOutProcessedFieldsInOnSectionNoTopLevelLabels(f *testing.F) {
 	f.Add("triage", "needs-info")
 	f.Add("", "")
 
-	compiler := NewCompiler()
 	f.Fuzz(func(t *testing.T, nestedA, nestedB string) {
 		nestedAQuoted := strconv.Quote(nestedA)
 		nestedBQuoted := strconv.Quote(nestedB)

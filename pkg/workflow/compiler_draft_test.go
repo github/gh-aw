@@ -209,7 +209,6 @@ This is a test workflow for draft filtering.
 
 // TestDraftFieldCommentingInOnSection specifically tests that the draft field is commented out in the on section
 func TestCommentOutProcessedFieldsInOnSection(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name        string

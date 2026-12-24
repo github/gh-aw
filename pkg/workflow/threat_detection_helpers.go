@@ -167,7 +167,7 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 func (c *compilation) detectorSetupPins() actionPinServices {
 	pins := pinWarningServices(&c.settings.report, c.settings.pinWarning)
 	pins.installedVersion = c.engines.installedVersion
-	pins.ctx = c.settings.requestContext()
+	pins.ctx = c.settings.requestContext(c.settings.ctx)
 	pins.containers = c.settings.repositoryPins.containers
 	return pins
 }

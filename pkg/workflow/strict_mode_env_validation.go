@@ -65,7 +65,7 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 
 func (c *resolver) validateEarlyEnvSecrets(frontmatter map[string]any) error {
 	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
+	return c.engineResolutionFor(c.engineBinding).validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
 }
 
 func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmatter map[string]any, mainEngine engineconfig.Declaration) error {
@@ -77,9 +77,9 @@ func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmat
 	if mainEngine.Config != nil && len(mainEngine.Config.FallbackModels) > 0 {
 		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.Config.FallbackModels))
 		// Provider aliases are not available until imports have been merged.
-		return validateEnvSecretsSection(&c.report, strict, env, hasEnv, "env")
+		return validateEnvSecretsSection(c.report, strict, env, hasEnv, "env")
 	}
-	if err := validateEnvSecretsSection(&c.report, strict, env, hasEnv, "env"); err != nil {
+	if err := validateEnvSecretsSection(c.report, strict, env, hasEnv, "env"); err != nil {
 		return err
 	}
 	return c.validateEngineEnvSecrets(strict, mainEngine, BuiltinModelAliases())
@@ -91,7 +91,7 @@ func (c *resolver) validateEnvSecretsWithModels(frontmatter map[string]any, mode
 		return err
 	}
 	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
+	return c.engineResolutionFor(c.engineBinding).validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
 }
 
 func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engineconfig.Declaration, models map[string][]string) error {
@@ -115,7 +115,7 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 			allowedEnvVarKeys[name] = struct{}{}
 		}
 	}
-	return validateEnvSecretsMap(&c.report, strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
+	return validateEnvSecretsMap(c.report, strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
 func (c engineResolution) validateResolvedEngineEnvSecrets(strict, hasImports bool, setup *engineSetupResult) error {

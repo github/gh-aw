@@ -64,7 +64,7 @@ func (c *Compiler) parseSource(file fileInputs, content *string) (*WorkflowData,
 	data, err := c.resolveWorkflow(resolver, content)
 	// File batches propagate cancellation even through formatted import errors.
 	// Editors still return the parsed document with unresolved action pins.
-	if cancelErr := resolver.requestContext().Err(); content == nil && cancelErr != nil {
+	if cancelErr := resolver.requestContext(resolver.ctx).Err(); content == nil && cancelErr != nil {
 		return nil, cancelErr
 	}
 	return data, err
@@ -72,7 +72,7 @@ func (c *Compiler) parseSource(file fileInputs, content *string) (*WorkflowData,
 
 func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 	c.configureGHESCompatibility()
-	r := c.newResolver(file, c.getSharedImportCache())
+	r := newResolver(file, c.getSharedImportCache(), c.buildSettings, c.compilerServices, c.engineBinding, c.report.Sink, c.stringInput)
 	c.activeImports = r.importCache
 	r.report.ActionPinWarnings = c.report.ActionPinWarnings
 	r.report.Defer = c.report.Defer
@@ -84,15 +84,13 @@ func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 	return r
 }
 
-func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *resolver {
-	settings := c.buildSettings
+func newResolver(file fileInputs, cache *parser.ImportCache, settings buildSettings, services compilerServices, engines engineBinding, sink diagnostics.Sink, stringInput bool) *resolver {
 	settings.split = file.split
-	r := &resolver{engineBinding: c.engineBinding, operation: operation{
-		buildSettings: settings, compilerServices: c.compilerServices,
-		stringInput: c.stringInput,
-		fileContext: fileContext{ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug},
-		importCache: cache.WithContext(file.ctx),
-		report:      diagnostics.Reporter{Sink: c.report.Sink, Batch: diagnostics.NewBatch()},
+	r := &resolver{engineBinding: engines, operation: operation{
+		buildSettings: settings, compilerServices: services,
+		stringInput: stringInput,
+		fileContext: fileContext{importCache: cache.WithContext(file.ctx), ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug},
+		report:      diagnostics.Reporter{Sink: sink, Batch: diagnostics.NewBatch()},
 	}}
 	r.importCache.SetDiagnosticSink(r.report.Notice)
 	return r
@@ -271,7 +269,7 @@ func (c *resolver) resolveSourceSettings(ctx *workflowBuildContext) (*resolution
 	if err != nil {
 		return nil, formatWorkflowSettingsError(ctx, err)
 	}
-	resolution := engineResolution{c, engineSetup.engines}
+	resolution := c.engineResolutionFor(engineSetup.engines)
 	if err := resolution.validateResolvedEngineEnvSecrets(c.bindStrictMode(workflowPolicy.Strict()), frontmatterDeclaresImports(frontmatter), engineSetup); err != nil {
 		return nil, formatEngineSetupError(ctx, err)
 	}
@@ -463,8 +461,8 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data 
 	if err := validateSubagentRoutingEnv(data, ctx.envValues); err != nil {
 		return formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	resolution := engineResolution{c, ctx.engineSetup.engines}
-	if err := resolution.validateWorkflowEngineSettings(ctx.cleanPath, data); err != nil {
+	resolution := c.engineResolutionFor(ctx.engineSetup.engines)
+	if err := resolution.validateWorkflowEngineSettings(ctx.cleanPath, data, c.validateEngineVersion); err != nil {
 		return err
 	}
 	return c.validateWorkflowToolConfigurations(ctx, data)
@@ -491,15 +489,15 @@ func (c *resolver) validateWorkflowModelAliasMap(path string, setup *engineSetup
 	return c.validateModelAliasMap(setup.modelPolicy.Aliases, setup.modelPolicy.MainAliases, engineModel, path)
 }
 
-func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
+func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, validateVersion func(*WorkflowData) error) error {
 	// Preserve legacy ParseWorkflowFile error precedence: return the first
 	// engine-setting validation failure in the same order the monolithic
 	// implementation executed these checks.
 	checks := []func() error{
 		func() error {
-			return validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
+			return validateRunInstallScripts(c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
 		},
-		func() error { return c.validateEngineVersion(workflowData) },
+		func() error { return validateVersion(workflowData) },
 		func() error { return c.validateEngineDurable(workflowData) },
 		func() error { return validatePlaywrightMode(workflowData.Tools) },
 		func() error { return validateLSPSupport(workflowData) },
@@ -665,7 +663,7 @@ type safeOutputResult struct {
 }
 
 func (c *resolver) resolveSafeOutputs(data *WorkflowData, markdownDir, markdown string, importsResult *parser.ImportsResult, safeOutputs *SafeOutputsConfig) (*safeOutputResult, error) {
-	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.getSharedImportCache())
+	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.sharedImports(c.gitRoot, c.readOnly, &c.report))
 	if err != nil {
 		return nil, fmt.Errorf("failed to expand includes for safe-outputs: %w", err)
 	}
