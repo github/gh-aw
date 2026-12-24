@@ -85,37 +85,38 @@ func escapeGraderJSON(payload []byte) string {
 	return strings.ReplaceAll(string(payload), "$", `\u0024`)
 }
 
-func writeGraderEnvironment(yaml *strings.Builder, variable string, payload []byte) {
-	runes := []rune(escapeGraderJSON(payload))
-	index := 0
-	for len(runes) > 0 {
-		chunkSize := min(len(runes), graderPayloadChunkSize)
-		chunk := strings.ReplaceAll(string(runes[:chunkSize]), "'", "''")
-		yaml.WriteString("          " + variable + "_" + strconv.Itoa(index) + ": '" + chunk + "'\n")
-		runes = runes[chunkSize:]
-		index++
-	}
-	yaml.WriteString("          " + variable + "_CHUNKS: '" + strconv.Itoa(index) + "'\n")
-}
-
-// Grader options travel as data to conclusion's session collection step.
-func graderEnvironment(cfg *GradersConfig) (string, error) {
-	return graderEnvironmentForJob(cfg, false)
-}
-
-func graderEnvironmentForJob(cfg *GradersConfig, custom bool) (string, error) {
+func graderManifestEnv(cfg *GradersConfig, custom bool) (scriptEnv, error) {
 	if err := graders.LoadErr(); err != nil {
-		return "", err
+		return nil, err
 	}
 	payload, err := json.Marshal(buildGraderManifest(cfg, custom))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var yaml strings.Builder
 	prefix := "GH_AW_GRADER_MANIFEST"
 	if custom {
 		prefix = "GH_AW_CUSTOM_GRADER_MANIFEST"
 	}
-	writeGraderEnvironment(&yaml, prefix, payload)
+	var env scriptEnv
+	runes := []rune(escapeGraderJSON(payload))
+	for len(runes) > 0 {
+		size := min(len(runes), graderPayloadChunkSize)
+		env.add(prefix+"_"+strconv.Itoa(len(env)), string(runes[:size]))
+		runes = runes[size:]
+	}
+	env.add(prefix+"_CHUNKS", strconv.Itoa(len(env)))
+	return env, nil
+}
+
+// The isolated custom graders job still consumes text.
+func customGraderEnvironment(cfg *GradersConfig) (string, error) {
+	env, err := graderManifestEnv(cfg, true)
+	if err != nil {
+		return "", err
+	}
+	var yaml strings.Builder
+	for _, entry := range env {
+		yaml.WriteString("          " + entry.key + ": '" + strings.ReplaceAll(entry.value, "'", "''") + "'\n")
+	}
 	return yaml.String(), nil
 }

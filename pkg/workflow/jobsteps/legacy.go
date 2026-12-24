@@ -96,6 +96,7 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	for i, fragment := range fragments {
 		offsets[i+1] = offsets[i] + len(fragment)
 	}
+	typedLeader := make([]bool, len(fragments)+1)
 	for i := range slots {
 		slot := &slots[i]
 		if slot.Before < 0 || slot.Before > len(fragments) {
@@ -107,7 +108,10 @@ func LegacyText(fragments []string, meta *Legacy) List {
 			continue
 		}
 		at := offsets[slot.Before] + slot.Offset
-		slot.internal = slot.Offset > 0 && at < offsets[slot.Before+1]
+		slot.internal = (slot.Offset > 0 || typedLeader[slot.Before]) && at < offsets[slot.Before+1]
+		if slot.StartsFragment && slot.Offset == 0 && slot.Before < len(fragments) {
+			typedLeader[slot.Before] = true
+		}
 		position, ok := slices.BinarySearch(starts, at)
 		switch {
 		case at == 0:
@@ -144,6 +148,9 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	for i, fragment := range fragments {
 		if len(nodes) == 0 {
 			break
+		}
+		if typedLeader[i] {
+			continue
 		}
 		pos, ok := slices.BinarySearch(starts, offsets[i])
 		if !ok || pos == len(nodes) {

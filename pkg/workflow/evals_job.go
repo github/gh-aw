@@ -4,10 +4,11 @@ package workflow
 import (
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -59,8 +60,11 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 }
 
 func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement stateJobPlacement, decisionsData DecisionsInput, evidence evalsEvidence, detection bool) *Job {
-	steps := append(setup.steps, generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")...)
-	setup.slots = append(setup.slots, generatedAt(len(steps), buildEvalsJobSteps(refs, evidence, decisionsData)...))
+	steps := setup.steps
+	initEvidence := executionEvidenceStep("evals", evalsExecutionEvidencePath)
+	initEvidence.If = actions.Context("always()")
+	body := append([]actions.Step{initEvidence}, buildEvalsJobSteps(refs, evidence, decisionsData)...)
+	setup.slots = append(setup.slots, generatedAt(len(steps), body...))
 	slots := setup.finish(refs, steps)
 	hasEvals := len(decisionsData.Questions()) > 0
 	// Determine job dependencies.
@@ -103,6 +107,7 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
 	}
+	setup.steps, setup.stepSlots = steps, slots
 	setup.steps, setup.stepSlots = steps, slots
 	job.addSetup(setup.setupResult)
 	if !hasEvals {

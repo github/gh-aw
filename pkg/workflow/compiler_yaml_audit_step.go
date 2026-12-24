@@ -1,9 +1,8 @@
 package workflow
 
 import (
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var auditStepLog = logger.New("workflow:compiler_yaml_audit_step")
@@ -21,10 +20,10 @@ var auditStepLog = logger.New("workflow:compiler_yaml_audit_step")
 // The step delegates all logic to audit_pre_agent_workspace.sh and runs with
 // continue-on-error so a missing directory or permission error does not block agent
 // execution.
-func (c *compilation) generatePreAgentAuditStep(yaml *strings.Builder) {
+func generatePreAgentAuditStep() actions.RunStep {
 	auditStepLog.Print("Generating pre-agent workspace audit step")
-	yaml.WriteString("      - name: Audit pre-agent workspace\n")
-	yaml.WriteString("        id: pre_agent_audit\n")
-	yaml.WriteString("        continue-on-error: true\n")
-	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/audit_pre_agent_workspace.sh\"\n")
+	return actions.RunStep{
+		StepOptions: actions.StepOptions{Name: "Audit pre-agent workspace", ID: "pre_agent_audit", ContinueOnError: actions.Boolean(true)},
+		Run:         `bash "${RUNNER_TEMP}/gh-aw/actions/audit_pre_agent_workspace.sh"`,
+	}
 }

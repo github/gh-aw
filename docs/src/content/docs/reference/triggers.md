@@ -707,6 +707,8 @@ on:
   status-comment: false    # disable the status comment
 ```
 
+If a safe-outputs GitHub App token cannot be minted, the completion update falls back to the conclusion job's `GITHUB_TOKEN` on a best-effort basis. If both `report-failed-jobs` and `report-failure-as-issue` are disabled, that token may lack the `issues: write` permission needed to update an issue or pull request comment.
+
 Command workflows can set `status-comment: failure-only` to post a run link only
 when an accepted command run fails. The notification waits for downstream jobs,
 including safe outputs and custom jobs, and uses the activation job's environment

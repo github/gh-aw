@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/uas"
 )
 
 const nativeGraderImplementationID = "gh-aw/graders"
@@ -31,11 +33,7 @@ var nativeDefaultGraderIDs = map[string]struct{}{
 var retryMessagePattern = regexp.MustCompile(`(?i)\bretry(?:ing)?\b`)
 var startupAttemptPattern = regexp.MustCompile(`^(startup:[1-9][0-9]*):harness:`)
 
-type nativeSessionEvent struct {
-	Type       string         `json:"type"`
-	Data       map[string]any `json:"data"`
-	Provenance map[string]any `json:"provenance"`
-}
+type nativeSessionEvent = uas.Event
 
 type nativeToolCall struct {
 	name          string
