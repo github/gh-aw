@@ -1,22 +1,21 @@
 {
   "last_run_window": {
-    "start": "2026-12-22T07:52:39Z",
-    "end": "2026-12-23T07:52:39Z",
-    "coverage": "Partial: cached records begin 2026-12-23T02:30:10Z and run through the Storify cutoff at 07:52:39Z. The count-limited continuation 2026-12-22T07:56:59Z through 2026-12-23T02:30:10Z, before_run_id=51228649811, was not fetched; about 18h37m before the cached slice is unobserved. Summary reports 220 executed runs, 180 successful, 40 failed; total AIC is null/partial."
+    "start": "2026-12-23T07:52:31Z",
+    "end": "2026-12-24T07:52:31Z",
+    "coverage": "Partial: the cached file spans 2026-12-24T02:36:07Z–07:52:31Z (5h16m24s); 18h43m36s of the requested window before that is unobserved. The saved continuation cursor is count=3000, start_date=2026-12-23T07:56:24Z, end_date=2026-12-24T02:35:36Z, before_run_id=51492902680, max_storage=1024, prune_older_runs=true; no additional fleet fetch was made. The cursor starts 3m53s after the requested window start. The current run 51539904981 is in progress at the cutoff and included as metadata; the summary reports 276 executed runs, 212 successes, and 64 failures. AIC is null/partial and continuation-request evidence is unavailable in all 302 records."
   },
   "key_themes": [
-    "A cross-workflow driver-boundary cascade affected Pi, Copilot, Claude, sub-agent cache retrieval, and PR prefetch paths; 29 unique runs also ended in conclusion/Handle agent failure aftermath clusters.",
-    "PR #91641 had four review prefetch failures and a fifth unusable review path; PR Sous Chef assigned repairs and Copilot reported a repair, but CI and full recovery were unverified at cutoff.",
-    "Compiler-boundary PRs #92113 and #92130 merged after repeated automated findings and collaborator explanations of failures reproduced on main; PR #92133 remained under review at cutoff with residual findings.",
-    "Step Name Alignment repeated the publication-boundary failure in safe_outputs and conclusion GitHub App token generation, matching prior daily records.",
-    "The cached summary covers 220 executed runs with 180 successes and 40 failures, but total AIC is null/partial; 13 of 24 failure clusters remain outside the initial audit budget.",
-    "The requested 24-hour window is incomplete: about 18h37m before the cached slice is unobserved because the continuation range was not fetched."
+    "Five scheduled Scooby Doo Producer runs repeated paired agent preparation and safe_outputs work-queue-control failures; the latest run had successful detection and conclusion, and the cause remains unknown.",
+    "The same GitHub Copilot CLI execution boundary failed in three scheduled workflows across three models. In AW Essential Issue Clustering, eight sub-agent invocations hit the 403 cache-miss limit before the main and conclusion jobs failed.",
+    "Step Name Alignment repeated GitHub App token generation failures in safe_outputs and conclusion before PR #92357 merged for issue #92139; the PR improves reporting after mint failure, and post-merge behavior is unobserved.",
+    "The summary shows 56 unique runs in two conclusion/Handle agent failure aftermath clusters and flags PR Sous Chef at 26 failures in 28 runs; these signals do not establish root cause.",
+    "Coverage is partial, total AIC is null/partial, continuation-request evidence is unavailable for all 302 records, and the cached graph has no canonical episodes or lineage edges."
   ],
   "carry_forward_questions": [
-    "Did PR #91641 receive a complete post-repair review and a green CI run after the cutoff?",
-    "Were the remaining review findings and coverage gaps on PRs #92113, #92130, and #92133 explicitly resolved or accepted?",
-    "Do the engine and preparation failure boundaries recover, or does conclusion/Handle agent failure continue as aftermath?",
-    "Does Step Name Alignment stop repeating the safe_outputs/conclusion GitHub App token boundary?",
-    "Can the unfetched continuation from 2026-12-22T07:56:59Z to 2026-12-23T02:30:10Z be collected before claiming full-window coverage?"
+    "Does a post-merge Step Name Alignment run confirm the reporting fallback, and does GitHub App token minting still fail?",
+    "Do Scooby preparation and trusted work-queue-control failures recur, and what boundary appears before each failure?",
+    "Are the three Copilot CLI failures connected by a shared runtime boundary, or are their causes separate? Does the cache-miss pattern recur?",
+    "Does PR Sous Chef remain near the summary-reported 26 failures in 28 runs, and which typed boundary precedes those failures?",
+    "Can a later authorized snapshot cover the unobserved 2026-12-23T07:52:31Z–2026-12-24T02:36:07Z interval and the seven failure clusters outside the selected coverage?"
   ]
 }
