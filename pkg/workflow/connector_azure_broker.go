@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const connectorAzureSocketPrefix = "GH_AW_CONNECTOR_CREDENTIAL_SOCKET_"
@@ -97,45 +98,41 @@ func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase s
 	return steps
 }
 
-func (c *compilation) connectorAzureBrokerCleanupSteps(data *WorkflowData, phase string, brokers []connectorRoute) []string {
+func connectorAzureBrokerCleanupSteps(pin, prefix, phase string, brokers []connectorRoute) []actions.Step {
 	if len(brokers) == 0 {
 		return nil
 	}
-	publish := []string{
-		"      - name: Publish sanitized Azure token broker evidence\n",
-		"        id: publish_azure_broker_audit\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		"        env:\n",
-	}
-	var started, clean, stops []string
+	var publish actions.RunStep
+	publish.Name = "Publish sanitized Azure token broker evidence"
+	publish.ID = "publish_azure_broker_audit"
+	publish.If = actions.Context("always()")
+	publish.ContinueOnError = actions.Boolean(true)
+	publish.Run = `node "$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs" publish`
+	var started, clean []string
+	var stops []actions.Step
 	for i, route := range brokers {
 		id := connectorAppStepID(route.secret)
 		step := "steps." + id
 		started = append(started, step+".outcome == 'success'")
 		clean = append(clean, "("+step+".outcome == 'skipped' || ("+step+".outcome == 'success' && "+step+"_stop.outcome == 'success'))")
 		directory := connectorAzureDirectory(route.secret)
-		publish = append(publish, formatYAMLEnv("          ", fmt.Sprintf("GH_AW_CONNECTOR_AUDIT_DIRECTORY_%d", i), "${{ "+directory+" }}"))
-		stops = append(stops, fmt.Sprintf("      - name: Stop connector Azure OIDC broker %s/%s\n", route.alias, route.name),
-			"        id: "+id+"_stop\n",
-			"        if: ${{ always() && "+directory+" != '' }}\n",
-			"        env:\n", formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_DIRECTORY", "${{ "+directory+" }}"),
-			"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" stop\n")
+		publish.SetEnv(fmt.Sprintf("GH_AW_CONNECTOR_AUDIT_DIRECTORY_%d", i), actions.Context(directory))
+		var stop actions.RunStep
+		stop.Name = fmt.Sprintf("Stop connector Azure OIDC broker %s/%s", route.alias, route.name)
+		stop.ID = actions.StepID(id + "_stop")
+		stop.If = actions.Context("always() && " + directory + " != ''")
+		stop.SetEnv("GH_AW_CONNECTOR_BROKER_DIRECTORY", actions.Context(directory))
+		stop.Run = `node "$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs" stop`
+		stops = append(stops, stop)
 	}
-	publish = append(publish,
-		"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" publish\n",
-	)
-	upload := []string{
-		"      - name: Upload Azure token broker " + phase + " evidence\n",
-		"        if: ${{ always() && steps.publish_azure_broker_audit.outcome == 'success' && steps.publish_azure_broker_audit.outputs.path != '' && (" + strings.Join(started, " || ") + ") && " + strings.Join(clean, " && ") + " }}\n",
-		"        continue-on-error: true\n",
-		"        uses: " + c.getActionPin("actions/upload-artifact") + "\n",
-		"        with:\n",
-		"          name: " + artifactPrefixExprForDownstreamJob(data) + "azure-token-broker-" + phase + "\n",
-		"          path: ${{ steps.publish_azure_broker_audit.outputs.path }}\n",
-		"          if-no-files-found: ignore\n",
-	}
-	return slices.Concat(publish, stops, upload)
+	upload := actions.ActionStep{Uses: pin}
+	upload.Name = "Upload Azure token broker " + phase + " evidence"
+	upload.If = actions.Context("always() && steps.publish_azure_broker_audit.outcome == 'success' && steps.publish_azure_broker_audit.outputs.path != '' && (" + strings.Join(started, " || ") + ") && " + strings.Join(clean, " && "))
+	upload.ContinueOnError = actions.Boolean(true)
+	upload.SetWith("name", actions.Literal(prefix+"azure-token-broker-"+phase))
+	upload.SetWith("path", actions.Context("steps.publish_azure_broker_audit.outputs.path"))
+	upload.SetWith("if-no-files-found", actions.Literal("ignore"))
+	return slices.Concat([]actions.Step{publish}, stops, []actions.Step{upload})
 }
 
 func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {

@@ -154,7 +154,7 @@ func TestConnectorAzureBrokerCleanupUsesSelectedBrokers(t *testing.T) {
 		{alias: "tracker", name: "second", secret: connectorAppSecret("tracker", "second")},
 		{alias: "tracker", name: "first", secret: connectorAppSecret("tracker", "first")},
 	}
-	output := strings.Join(build.connectorAzureBrokerCleanupSteps(&WorkflowData{}, "agent", brokers), "")
+	output := renderedSharedSteps(connectorAzureBrokerCleanupSteps(build.getActionPin("actions/upload-artifact"), "", "agent", brokers))
 	require.Less(t, strings.Index(output, "broker tracker/second"), strings.Index(output, "broker tracker/first"))
 	require.Contains(t, output, "Stop connector Azure OIDC broker tracker/second")
 	a := "steps." + connectorAppStepID(brokers[0].secret)

@@ -82,7 +82,11 @@ func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *
 			continue
 		}
 		routes := selected[phase]
-		job.steps.Append(jobsteps.LegacyText(c.connectorAzureBrokerCleanupSteps(data, phase, routes.brokers), nil))
+		if len(routes.brokers) > 0 {
+			for _, step := range connectorAzureBrokerCleanupSteps(c.getActionPin("actions/upload-artifact"), artifactPrefixExprForDownstreamJob(data), phase, routes.brokers) {
+				job.steps.Append(jobsteps.Generated(step, nil))
+			}
+		}
 		if (phase != "agent" || !usesConnectorInferenceOIDC(data)) &&
 			len(routes.oidc)+len(routes.brokers) == 0 {
 			continue
