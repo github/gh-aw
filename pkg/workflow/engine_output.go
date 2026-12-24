@@ -28,8 +28,12 @@ const AgentCLIStartMsPath = "/tmp/gh-aw/agent_cli_start_ms.txt"
 // Files under /tmp/gh-aw/ stay available for the unified artifact upload.
 func generateCleanupStep(outputFiles []string) (actions.RunStep, bool) {
 	var script strings.Builder
+	var values launchValues
 	for _, file := range outputFiles {
 		if !strings.HasPrefix(file, constants.TmpGhAwDirSlash) {
+			if strings.Contains(file, "${{") {
+				file = values.argument(file)
+			}
 			script.WriteString("rm -fr " + file + "\n")
 		}
 	}
@@ -38,6 +42,9 @@ func generateCleanupStep(outputFiles []string) (actions.RunStep, bool) {
 		return actions.RunStep{}, false
 	}
 	step := actions.RunStep{Run: script.String()}
+	for _, binding := range values.bindings {
+		step.SetEnv(binding.key, actions.Literal(binding.value))
+	}
 	step.Name = "Clean up engine output files"
 	return step, true
 }

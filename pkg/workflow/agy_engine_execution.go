@@ -13,6 +13,7 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) [
 }
 
 func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = newLaunchValues(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
@@ -22,6 +23,7 @@ func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pi
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
 	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
 	return engineExecution{
+		values:  pins.launch,
 		header:  executionHeader(workflowData, "Execute experimental Agy CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
@@ -34,6 +36,7 @@ func (e *AgyEngine) executionBindings(data *EngineRun, _ actionPinServices) map[
 
 func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engineCommand string, firewallEnabled bool, pins actionPinServices) string {
 	if !firewallEnabled {
+		engineCommand = simpleLaunchArgs(engineCommand, pins.launch.bind)
 		return fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\ntouch %s\n%s 2>&1 | tee -a %s",
 			AgentCLIStartMsPath, AgentStepSummaryPath, engineCommand, logFile)
 	}
