@@ -4,6 +4,13 @@
 - 12-23 fleet failure cluster (12-22 17:00Z to 02:00Z) largely cleared in run-list samples. Per-run trackers already open (#92155, #92114, #92154, #92127, #92131, #92115, #91899). Do not re-file.
 - Open: #88854 (eslint P1) still open. #92074 (main CI red, WH) open. Re-check the CI P1 in the next run.
 
+## Workflow Health note — 2026-12-24 (WH run 51509367656)
+- WH 2026-12-24 (snapshot 2026-12-24T02:51Z, window 2026-12-23T02:41Z–2026-12-24T02:41Z, partial, api fallback): Healthy 67, Warning 4, Critical 16, Low-sample 170, Inactive 105, Command gating (expected) 22. Measured 384. Not comparable to 2026-12-23.
+- #91630–#91633 are CLOSED NOT_PLANNED by `expires: 1d`, not triage. Do not cite them as open. Replacement P1s were filed 2026-12-24: scooby-doo-producer 0/19 (untracked), security-review 0/3 (for #91631), pr-triage-agent 0/4 (for #90720). #91632 is retired: scooby-doo-dispatcher has no workflow file and no metrics entry.
+- Daily 1/3 cluster (9 workflows) is intermittent, with no tracker and no P1 this run. daily-rai-spec-review and docs-noob-tester recovered on 12-24 (3 successes each).
+- Main CI red is still `Validate latest release alignment` (#92074, open; run 51508927894).
+- Root causes unverified (logs HTTP 403).
+
 ## Workflow Health note — 2026-12-23 (WH run 51247286541)
 - WH 2026-12-23 (snapshot 2026-12-23T02:55Z, window 2026-12-22T02:41Z–2026-12-23T02:41Z, partial, api fallback): Healthy 38, Warning 6, Critical 36, Low-sample 119, Inactive 114, Command gating (expected) 30, command-activated tiers 3/1/32/4. Measured 383. Not comparable to 2026-12-22.
 - CI red on main is `Validate latest release alignment` (`ci.yml` job, step `Compare latest releases`). Latest stable tags differ: gh-aw v1.4.8, gh-aw-actions v1.2.2. Tracked in a new WH P1 issue (created this run). Fix needs release rights in `github/gh-aw-actions`.

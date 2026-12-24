@@ -1,4 +1,18 @@
-# Workflow Health Manager — 2026-12-23 (metrics snapshot 2026-12-23T02:55:55Z)
+# Workflow Health Manager — 2026-12-24 (metrics snapshot 2026-12-24T02:51:01Z)
+
+- Run 51509367656 (actor pelikhan). Window 2026-12-23T02:41:00Z–2026-12-24T02:41:00Z (24h). `collection_status: partial`, github_api_fallback. Run logs HTTP 403 (DIFC).
+- Inventory 384 executable; 384 lock files present (file existence). `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Totals: 3,173 runs, 1,636 executed (1,337 successful, 299 failed), 1,375 skipped, 162 action-required. Overall success 81.7% on executed.
+- Tiers (sum 384 = measured): Healthy 67, Warning 4, Critical 16, Low-sample 170, Inactive 105, Command gating (expected) 22. Command/mention workflows (68, parsed from YAML `on.slash_command`) use activated runs only: Healthy 7, Warning 1, Critical 2, Low-sample 36.
+- Trends: 7-day and 30-day unavailable. Daily snapshots 2026-12-01 to 2026-12-24 are all partial, cohorts 371–402; 12-03 and 12-04 are missing.
+- Not comparable to 2026-12-23 (different window, cohort 383 vs 384, command-activated tiering).
+- Main CI red: `Validate latest release alignment` fails on run 51508927894. gh-aw latest v1.4.8 vs gh-aw-actions latest v1.2.2. Tracked by #92074 (open).
+- #91630–#91633 were closed NOT_PLANNED 2026-12-23T05:14Z after expires markers (04:52Z). This is expiry, not triage. Their workflows still fail. New P1 trackers were filed 2026-12-24 (see next line).
+- scooby-doo-dispatcher (#91632 basis) has no workflow file and no metrics entry now. Untracked Critical: scooby-doo-producer 0/19, P1 filed 2026-12-24 (number not yet confirmed). Replacement P1s also filed for security-review 0/3 (for #91631) and pr-triage-agent 0/4 (for #90720). The daily 1/3 cluster is intermittent and has no P1 this run.
+- pr-sous-chef 71/128 (command-activated Critical), failing again 12-24; tracked by #90228 (open).
+- Unverified: all root causes (logs 403). ECANCELED attribution stays retired.
+
+## Run 2026-12-23 (superseded)
 
 - Run 51247286541 (actor pelikhan). Window 2026-12-22T02:41:15Z–2026-12-23T02:41:15Z (24h). `collection_status: partial`, github_api_fallback.
 - Inventory 383 executable, 383 lock files. Totals: 5,425 runs, 2,092 executed (1,172 successful, 920 failed), 3,134 skipped, 199 action-required.
@@ -47,5 +61,3 @@
 - Root causes unverified (logs 403). #90294 (claim.context ENOENT, gh-aw binary not mounted) is a candidate hypothesis for the claim-step failures, not confirmed.
 - Dashboard: "Workflow Health Dashboard - 2026-12-20" created this run.
 
-## Prior run (2026-12-19, metrics snapshot 2026-12-19T02:42Z), superseded
-- Run 50443307105. Window 2026-12-18T02:37Z–2026-12-19T02:37Z. Totals 1,780 runs, 1,095 executed (824 successful). Tiers: Healthy 25, Warning 1, Critical 45, Low-sample 128, Inactive 182, Unavailable 1 (tier basis differed; see the 2026-12-20 note).
