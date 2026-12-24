@@ -799,6 +799,10 @@ engine:
   id: codex
   model-provider: github
 network: {}
+mcp-scripts:
+  show-example:
+    description: Print the example repository name
+    run: echo example-org/gh-aw/actions/example
 tools:
   bash:
     - "*"
@@ -824,6 +828,10 @@ Compile this workflow on a Windows runner.
 	lockBytes, err := os.ReadFile(lockFile)
 	if err != nil {
 		t.Fatalf("read lock file: %v", err)
+	}
+	tools := extractWorkflowStepByName(t, string(lockBytes), "Write MCP Scripts Tool Files")
+	if script := decodeWindowsWSLRunScript(t, tools); !strings.Contains(script, "echo example-org/gh-aw-setup/actions/example\n") {
+		t.Fatalf("Windows setup path substitution missing from authored MCP tool: %s", script)
 	}
 	fallbackStep := extractWorkflowStepByName(t, string(lockBytes), "Upload agent output fallback artifact")
 

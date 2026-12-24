@@ -61,7 +61,7 @@ func (jm *JobManager) validateWindowsStepEnvironments() error {
 		if _, framework := runtimeFeaturesBuiltInJobNames[job.Name]; !framework || !isWindowsWSLRunner(job.RunsOn) {
 			continue
 		}
-		for i := 0; i < job.steps.Len(); i++ {
+		for i := range job.steps.Len() {
 			fields, err := job.steps.Fields(i)
 			if err != nil {
 				return fmt.Errorf("validating Windows step environments in job %q: %w", job.Name, err)
@@ -86,7 +86,7 @@ func windowsSteps(job *Job) (jobsteps.List, error) {
 	for i := range steps {
 		fields, err := job.steps.Fields(i)
 		if err != nil {
-			return jobsteps.List{}, fmt.Errorf("Windows job %q step %d: %w", job.Name, i, err)
+			return jobsteps.List{}, fmt.Errorf("adapting Windows job %q step %d: %w", job.Name, i, err)
 		}
 		steps[i] = fields
 	}
