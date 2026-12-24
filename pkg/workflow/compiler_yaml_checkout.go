@@ -66,12 +66,12 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 		result.addGenerated(yaml, checkoutMgr.generateCheckoutAppTokenStepsForJob(appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions), "agent"))
 	}
 	if needsCheckout {
-		result.insertCheckout(yaml, "default-checkout", checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).list())
+		result.insertCheckout(yaml, "default-checkout", checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).appendSharedPRCheckoutLayout())
 		if c.settings.GetActionMode().IsDev() && data.Tools.HasTool("agentic-workflows") {
 			result.addGenerated(yaml, devModeCLIBuildSteps(c.getActionPin))
 		}
 	}
-	result.insertCheckout(yaml, "additional-checkouts", checkoutMgr.additionalCheckoutSteps(c.getActionPin).list())
+	result.insertCheckout(yaml, "additional-checkouts", checkoutMgr.additionalCheckoutSteps(c.getActionPin).appendSharedPRCheckoutLayout())
 	result.insertCheckout(yaml, "checkout-manifest", checkoutMgr.checkoutManifest(c.getActionPin))
 	imports, err := importCheckoutAndMergeSteps(c.getActionPin, c.getCachedActionPin, data)
 	if err != nil {
@@ -83,7 +83,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 
 func (result *agentResult) insertCheckout(yaml *strings.Builder, name string, steps jobsteps.List) {
 	if steps.Len() != 0 || steps.Err() != nil {
-		result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: steps})
+		result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: steps.AsFragment()})
 	}
 }
 

@@ -45,7 +45,7 @@ func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) 
 	}
 	condition := buildPRCheckoutCondition(data.SafeOutputs)
 	checkoutMgr.prGate = RenderCondition(condition)
-	c.appendSharedPRCheckoutLayout(job, data, checkoutMgr)
+	c.appendSharedPRCheckouts(job, data, checkoutMgr)
 	workspace := checkoutMgr.merged.Workspace()
 	rootRepo := workspace.RootRepository
 	if c.settings.trialMode && !workspace.HasExternalRoot {
@@ -107,7 +107,7 @@ func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 	return checkoutMgr, prCheckoutToken
 }
 
-func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager) {
+func (c *compilation) appendSharedPRCheckouts(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager) {
 	// Mint checkout app tokens (identical to the agent job) when any checkout uses app auth.
 	// These must live in the safe_outputs job because the minted token is referenced by the
 	// checkout steps via ${{ steps.checkout-app-token-N.outputs.token }} within the same job.
@@ -128,10 +128,22 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
 	if !data.Checkout.SkipDefault {
-		job.steps.Append(checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).list())
+		job.steps.Append(checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).appendSharedPRCheckoutLayout())
 	}
-	job.steps.Append(checkoutMgr.additionalCheckoutSteps(c.getActionPin).list())
+	job.steps.Append(checkoutMgr.additionalCheckoutSteps(c.getActionPin).appendSharedPRCheckoutLayout())
 	job.steps.Append(checkoutMgr.checkoutManifest(c.getActionPin))
+}
+
+func (steps checkoutSteps) appendSharedPRCheckoutLayout() jobsteps.List {
+	var list jobsteps.List
+	for _, s := range steps {
+		if s.step != nil {
+			list.Append(jobsteps.Generated(s.step, &jobsteps.GeneratedOptions{Checkout: true}))
+		} else {
+			list.Append(jobsteps.LegacyText([]string{s.script}, &jobsteps.Legacy{CheckoutFragments: true}))
+		}
+	}
+	return list
 }
 
 // buildBoundHandlerManagerStep builds a single step that uses the safe output handler manager

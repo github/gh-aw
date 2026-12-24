@@ -235,7 +235,7 @@ func (c engineBinding) addMainJobEngineErrorOutputs(outputs map[string]string, d
 // buildMainJobOutputs builds the complete outputs map for the main agent job.
 func (c *compilation) buildMainJobOutputs(engines engineBinding, data *WorkflowData) map[string]string {
 	outputs := buildMainJobCoreOutputs(data)
-	if needsDetectionCheckoutState(data) {
+	if needsDetectionCheckoutState(data.SafeOutputs) {
 		outputs["checkout_state"] = "${{ steps.capture_checkout_state.outputs.state }}"
 	}
 	if checkoutError := dynamicCheckoutFailureOutput(data.Checkout.Entries); checkoutError != "" {

@@ -177,12 +177,12 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	// Phase 4: Agent execution and immediate post-agent steps
 	result.data = data
 	result.storage.drive = driveAccess
-	if needsDetectionCheckoutState(data) {
+	if needsDetectionCheckoutState(data.SafeOutputs) {
 		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
 		if err != nil {
 			return nil, err
 		}
-		result.insert(yaml, "checkout-state", captureCheckoutStateStep(c.getActionPin, result.checkouts))
+		yaml.WriteString(captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {

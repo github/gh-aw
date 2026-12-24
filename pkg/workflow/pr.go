@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var prLog = logger.New("workflow:pr")
@@ -140,10 +139,20 @@ func restoreBaseGitHubFoldersStep(folders, files []string, afterPRCheckout bool)
 	return step
 }
 
-func prCheckoutStep(data *WorkflowData, useRequire bool, activePins actionPinServices) actions.ActionStep {
-	step := actions.ActionStep{Uses: getCachedActionPinWithPins("actions/github-script", data, activePins)}
-	step.Name = "Checkout PR branch"
-	step.ID = "checkout-pr"
+// Keep this script on the legacy path until Windows setup imports can be
+// converted without changing the generated runner.temp references.
+func generatePRReadyForReviewCheckout(yaml *strings.Builder, data *WorkflowData, useRequire bool, pins actionPinServices) {
+	prLog.Print("Generating PR checkout step")
+	// Check that permissions allow contents read access
+	if !ShouldGeneratePRCheckoutStep(data) {
+		prLog.Print("Skipping PR checkout step: no contents read access")
+		return // No contents read access, cannot checkout
+	}
+
+	// Always add the step with a condition that checks if PR context is available
+	yaml.WriteString("      - name: Checkout PR branch\n")
+	yaml.WriteString("        id: checkout-pr\n")
+
 	// Build condition that checks if github.event.pull_request exists (for pull_request events)
 	// OR github.event.issue.pull_request exists (for issue_comment events on PRs).
 	// Note: issue_comment events on PRs do NOT set github.event.pull_request; instead
@@ -157,7 +166,18 @@ func prCheckoutStep(data *WorkflowData, useRequire bool, activePins actionPinSer
 		),
 		BuildEventTypeEquals("workflow_dispatch"),
 	)
-	replayGate("").apply(&step.StepOptions, RenderCondition(condition))
+	RenderConditionAsIf(yaml, condition, "          ")
+	writePRReadyForReviewCheckoutAction(yaml, data, useRequire, pins)
+}
+
+func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowData, useRequire bool, pins ...actionPinServices) {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
+	// Use actions/github-script instead of shell script
+	yaml.WriteString("        uses: " + getCachedActionPinWithPins("actions/github-script", data, activePins) + "\n")
+
 	// Add env section with GH_TOKEN for gh CLI
 	// Use safe-outputs github-token if available, otherwise default token
 	safeOutputsToken := ""
@@ -166,33 +186,49 @@ func prCheckoutStep(data *WorkflowData, useRequire bool, activePins actionPinSer
 	}
 	resolvedToken := resolveGitHubToken(safeOutputsToken)
 	prLog.Print("PR checkout step configured with GitHub token")
-	step.SetEnv("GH_TOKEN", actions.Literal(resolvedToken))
-	setDirectPRCheckoutBindings(&step, data, activePins.trial)
+	yaml.WriteString("        env:\n")
+	yaml.WriteString("          GH_TOKEN: " + resolvedToken + "\n")
+	writeDirectPRCheckoutBindings(yaml, data, activePins.trial)
 	for _, checkout := range data.Checkout.Entries {
 		if checkout != nil && checkout.PullRequestFloatingHead {
-			step.SetEnv("GH_AW_PULL_REQUEST_FLOATING_HEAD", actions.Literal("true"))
+			yaml.WriteString("          GH_AW_PULL_REQUEST_FLOATING_HEAD: \"true\"\n")
 			break
 		}
 	}
 	if len(data.Triggers.TriggerAccess.Bots) > 0 {
-		step.SetEnv("GH_AW_ALLOWED_BOTS", actions.Literal(strings.Join(data.Triggers.TriggerAccess.Bots, ",")))
+		yaml.WriteString("          GH_AW_ALLOWED_BOTS: " + strconv.Quote(strings.Join(data.Triggers.TriggerAccess.Bots, ",")) + "\n")
 	}
 
-	step.SetWith("github-token", actions.Literal(resolvedToken))
-	separator := " "
+	yaml.WriteString("        with:\n")
+
+	// Add github-token to make it available to the GitHub API client
+	yaml.WriteString("          github-token: " + resolvedToken + "\n")
+
+	yaml.WriteString("          script: |\n")
+
 	if useRequire {
-		separator = "\n"
+		// Use require() to load script from copied files using setup_globals helper
+		yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
+		yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
+		yaml.WriteString("            const { main } = require('" + SetupActionDestination + "/checkout_pr_branch.cjs');\n")
+		yaml.WriteString("            await main();\n")
+	} else {
+		// Inline JavaScript: Attach GitHub Actions builtin objects to global scope before script execution
+		yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
+		yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
+
+		// Add the JavaScript for checking out the PR branch
+		WriteJavaScriptToYAML(yaml, "const { main } = require('${{ runner.temp }}/gh-aw/actions/checkout_pr_branch.cjs'); await main();")
 	}
-	script := `const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');
-setupGlobals(core, github, context, exec, io, getOctokit);
-const { main } = require('${{ runner.temp }}/gh-aw/actions/checkout_pr_branch.cjs');` + separator + "await main();\n"
-	step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(script)))
-	return step
 }
 
-func setDirectPRCheckoutBindings(step *actions.ActionStep, data *WorkflowData, trial trialPolicy) {
+func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData, trials ...trialPolicy) {
 	if data.SafeOutputs == nil || data.SafeOutputs.PushToPullRequestBranch == nil {
 		return
+	}
+	var trial trialPolicy
+	if len(trials) > 0 {
+		trial = trials[0]
 	}
 	push := data.SafeOutputs.PushToPullRequestBranch
 	target := strings.TrimSpace(push.Target)
@@ -207,17 +243,17 @@ func setDirectPRCheckoutBindings(step *actions.ActionStep, data *WorkflowData, t
 	if strings.Contains(targetRepo, "${{") && !directPRRepoExpression.MatchString(targetRepo) {
 		targetRepo = "unresolved"
 	}
-	step.SetEnv("GH_AW_DIRECT_PR_TARGET", actions.Literal(push.Target))
-	step.SetEnv("GH_AW_DIRECT_PR_TARGET_REPO", actions.Literal(targetRepo))
+	yaml.WriteString("          GH_AW_DIRECT_PR_TARGET: " + strconv.Quote(push.Target) + "\n")
+	yaml.WriteString("          GH_AW_DIRECT_PR_TARGET_REPO: " + strconv.Quote(targetRepo) + "\n")
 	if len(push.AllowedRepos) > 0 {
-		step.SetEnv("GH_AW_DIRECT_PR_MULTIPLE_REPOS", actions.Literal("true"))
+		yaml.WriteString("          GH_AW_DIRECT_PR_MULTIPLE_REPOS: \"true\"\n")
 	}
 	if trial.LogicalRepo != "" {
-		step.SetEnv("GH_AW_DIRECT_PR_CHECKOUT_REPO", actions.Literal(trial.LogicalRepo))
+		yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(trial.LogicalRepo) + "\n")
 	} else {
 		for _, checkout := range data.Checkout.Entries {
 			if checkout != nil && checkout.Path == "" && checkout.Repository != "" {
-				step.SetEnv("GH_AW_DIRECT_PR_CHECKOUT_REPO", actions.Literal(checkout.Repository))
+				yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(checkout.Repository) + "\n")
 				break
 			}
 		}

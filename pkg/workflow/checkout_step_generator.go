@@ -138,18 +138,6 @@ func (steps checkoutSteps) standalone() []string {
 	return lines
 }
 
-func (steps checkoutSteps) list() jobsteps.List {
-	var list jobsteps.List
-	for _, s := range steps {
-		if s.step != nil {
-			list.Append(jobsteps.Generated(s.step, &jobsteps.GeneratedOptions{Checkout: true}))
-		} else {
-			list.Append(jobsteps.LegacyText([]string{s.script}, &jobsteps.Legacy{CheckoutFragments: true}))
-		}
-	}
-	return list
-}
-
 func (cm *CheckoutManager) additionalCheckoutSteps(getActionPin func(string) string) checkoutSteps {
 	checkoutManagerLog.Printf("Generating additional checkout steps from %d configured entries", len(cm.merged.Ordered))
 	var lines checkoutSteps

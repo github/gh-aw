@@ -123,13 +123,15 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			list := jobsteps.LegacyText([]string{generated.String()}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
 			require.NoError(t, result.fillSteps(&list))
 			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", steps: list}
+			jobs := NewJobManager()
+			require.NoError(t, jobs.AddJob(job))
+			require.NoError(t, jobs.ValidateDuplicateSteps())
 			source, positions := renderCheckoutLintTestJob(t, job)
-			block := source
 			for _, token := range []string{"CONTROL_TOKEN", "ONE_TOKEN", "TWO_TOKEN"} {
-				require.Contains(t, block, "secrets."+token+" }}")
+				require.Contains(t, source, "secrets."+token+" }}")
 			}
-			require.Equal(t, 3, strings.Count(block, "persist-credentials: true"))
-			require.Equal(t, 3, strings.Count(block, "verify_git_credentials.sh"))
+			require.Equal(t, 3, strings.Count(source, "persist-credentials: true"))
+			require.Equal(t, 3, strings.Count(source, "verify_git_credentials.sh"))
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
 			exempt, err := artipackedCheckoutLintPaths(graph, positions)

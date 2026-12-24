@@ -405,9 +405,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
 	}
 	// Add step to checkout PR branch if the event is pull_request
-	if ShouldGeneratePRCheckoutStep(data) {
-		result.insert(yaml, "pr-checkout", prCheckoutStep(data, c.setupSource(data).ref != "", c.pinServices()))
-	}
+	generatePRReadyForReviewCheckout(yaml, data, c.setupSource(data).ref != "", c.pinServices())
 
 	// Add Node.js setup if the engine requires it and it's not already set up in custom steps
 	engine, err := in.getAgenticEngine(ResolveEngineID(data))

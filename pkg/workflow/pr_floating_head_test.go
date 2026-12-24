@@ -42,7 +42,7 @@ func TestPRCheckoutFloatingHeadEnvironment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, useRequire := range []bool{false, true} {
 				var output strings.Builder
-				output.WriteString(renderedSharedStep(prCheckoutStep(&WorkflowData{Checkout: checkout.Resolved{Entries: tc.configs}}, useRequire, actionPinServices{})))
+				writePRReadyForReviewCheckoutAction(&output, &WorkflowData{Checkout: checkout.Resolved{Entries: tc.configs}}, useRequire)
 				assert.Equal(t, tc.enabled, strings.Contains(output.String(), `GH_AW_PULL_REQUEST_FLOATING_HEAD: "true"`))
 				assert.LessOrEqual(t, strings.Count(output.String(), "GH_AW_PULL_REQUEST_FLOATING_HEAD"), 1)
 			}

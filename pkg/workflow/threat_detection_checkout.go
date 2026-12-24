@@ -40,23 +40,19 @@ func (present replayGate) apply(step *actions.StepOptions, guard string) {
 	}
 }
 
-func needsDetectionCheckoutState(data *WorkflowData) bool {
-	return data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && IsDetectionJobEnabled(data.SafeOutputs)
+func needsDetectionCheckoutState(outputs *SafeOutputsConfig) bool {
+	return outputs != nil && outputs.ThreatDetection != nil && IsDetectionJobEnabled(outputs)
 }
 
 // Capture the prepared checkout before agent execution. Job outputs preserve the
 // captured SHAs independently of the agent's writable workspace and artifacts.
-func captureCheckoutStateStep(pin func(string) string, checkouts []detectionCheckout) actions.ActionStep {
-	step := actions.GitHubScript(pin("actions/github-script"), workflowyaml.RunnerTempScript(`const { capture } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');
-core.setOutput('state', capture());
-`))
-	step.Name = "Record checkouts for threat detection"
-	step.ID = "capture_checkout_state"
+func captureCheckoutStateStep(pin func(string) string, checkouts []detectionCheckout) string {
+	var env strings.Builder
 	count := 0
 	add := func(key, repository, checkoutPath, dynamic string) {
 		prefix := fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_", count)
 		for _, field := range []struct{ name, value string }{{"KEY", key}, {"REPOSITORY", repository}, {"PATH", checkoutPath}, {"DYNAMIC", dynamic}} {
-			step.SetEnv(prefix+field.name, actions.Literal(field.value))
+			writeYAMLEnv(&env, "          ", prefix+field.name, field.value)
 		}
 		count++
 	}
@@ -71,15 +67,15 @@ core.setOutput('state', capture());
 			dynamic = strconv.Itoa(checkout.index)
 		}
 		if checkout.stepID != "" {
-			step.SetEnv(fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_OUTCOME", count), actions.Literal("${{ steps."+checkout.stepID+".outcome }}"))
+			writeYAMLEnv(&env, "          ", fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_OUTCOME", count), "${{ steps."+checkout.stepID+".outcome }}")
 		}
 		if entry.FetchDepth != nil && *entry.FetchDepth == 0 {
-			step.SetEnv(fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_FETCH_DEPTH", count), actions.Literal("0"))
+			writeYAMLEnv(&env, "          ", fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_FETCH_DEPTH", count), "0")
 		}
 		add(checkout.key, repository, entry.Path, dynamic)
 	}
-	step.SetEnv("GH_AW_CHECKOUT_STATE_COUNT", actions.Literal(strconv.Itoa(count)))
-	return step
+	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_STATE_COUNT", strconv.Itoa(count))
+	return fmt.Sprintf("      - name: Record checkouts for threat detection\n        id: capture_checkout_state\n        uses: %s\n        env:\n%s        with:\n          script: |\n            const { capture } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            core.setOutput('state', capture());\n", pin("actions/github-script"), env.String())
 }
 
 // Detection uses the same checkout generators as the agent, with immutable HEADs

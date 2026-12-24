@@ -18,7 +18,7 @@ import (
 func TestCheckoutPathSurvivesJobAssembly(t *testing.T) {
 	for _, path := range []string{"libs/a #2", "${{ inputs.folder }}/a #2"} {
 		manager := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/libs", Path: path, Ref: "feature/a #2"}})
-		job := &Job{Name: "agent", steps: manager.additionalCheckoutSteps(getActionPin).list()}
+		job := &Job{Name: "agent", steps: manager.additionalCheckoutSteps(getActionPin).appendSharedPRCheckoutLayout()}
 		require.True(t, job.steps.HasTypedSteps())
 		require.True(t, job.steps.HasCheckouts())
 		var steps []struct {
