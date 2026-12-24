@@ -165,17 +165,25 @@ func TestOTLPMetricsConclusionRunsBeforeArtifactUploadWithRuntimeGuard(t *testin
 		{name: "not configured", env: ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var yaml strings.Builder
-			if isOTLPLocalTelemetryEnabled(&WorkflowData{Env: WorkflowEnv{YAML: tt.env}}) {
-				yaml.WriteString(renderedSharedStep(otlpConclusion()))
+			compiler := newJobBuilderCompiler()
+			data := &WorkflowData{
+				Env:    WorkflowEnv{YAML: tt.env},
+				Engine: &EngineConfig{ID: "copilot"},
+				Tools:  &ToolsConfig{},
 			}
+			var yaml strings.Builder
+			built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
+			require.NoError(t, err)
+			output := renderAgentSteps(t, built, yaml.String())
 
 			if tt.want {
-				assert.Contains(t, yaml.String(), "action_conclusion_otlp.cjs")
-				assert.Contains(t, yaml.String(), "if: always() && env.GH_AW_OTEL_METRICS == 'true'")
-				assert.Contains(t, yaml.String(), "GH_AW_JOB_RESULT: ${{ job.status }}")
+				emit := strings.Index(output, "action_conclusion_otlp.cjs")
+				require.GreaterOrEqual(t, emit, 0)
+				assert.Less(t, emit, strings.Index(output, "Upload agent artifacts"))
+				assert.Contains(t, output, "if: always() && env.GH_AW_OTEL_METRICS == 'true'")
+				assert.Contains(t, output, "GH_AW_JOB_RESULT: ${{ job.status }}")
 			} else {
-				assert.Empty(t, yaml.String())
+				assert.NotContains(t, output, "action_conclusion_otlp.cjs")
 			}
 		})
 	}

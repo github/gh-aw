@@ -16,13 +16,14 @@ type List struct {
 }
 
 type step struct {
-	legacy   *legacyStep
-	fields   map[string]any
-	typed    actions.Step
-	render   Renderer
-	checkout bool
-	tokens   map[string]TokenField
-	internal bool
+	legacy         *legacyStep
+	fields         map[string]any
+	typed          actions.Step
+	render         Renderer
+	checkout       bool
+	tokens         map[string]TokenField
+	internal       bool
+	blankLineAfter bool
 }
 
 type Slot struct {
@@ -109,6 +110,9 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 			text, err = s.render(s.typed, s.fields)
 			if err != nil {
 				return err
+			}
+			if s.blankLineAfter {
+				text += "\n"
 			}
 		}
 		if origins != nil {

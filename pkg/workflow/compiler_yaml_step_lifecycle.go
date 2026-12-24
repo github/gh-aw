@@ -84,13 +84,8 @@ func (result *agentResult) writeAgentSection(out *strings.Builder, data *Workflo
 		result.insert(out, "sandboxed-run-install", sandboxedRunAWFInstallStep(data))
 	}
 	if name == "pre-agent-steps" || name == "post-steps" {
-		var section jobsteps.List
-		for _, step := range steps {
-			section.Append(jobsteps.Authored(step))
-		}
-		if section.Len() > 0 {
-			result.insertList(out, name, section.AsFragment())
-			out.WriteString("\n")
+		if len(steps) > 0 {
+			result.insertList(out, name, jobsteps.AuthoredSection(steps))
 		}
 		return nil
 	}

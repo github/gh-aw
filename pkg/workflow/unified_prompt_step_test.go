@@ -655,7 +655,9 @@ func TestGenerateUnifiedPromptCreationStep_TrailingWhitespace(t *testing.T) {
 	assert.NotContains(t, output, "line one   ", "trailing spaces should be stripped")
 	assert.NotContains(t, output, "line two\t", "trailing tab should be stripped")
 	assert.NotContains(t, output, "line three  \t  ", "mixed trailing whitespace should be stripped")
-	assert.Contains(t, output, `line one\nline two\nline three\n`, "normalized content should be stored in a data environment variable")
+	steps := parseGeneratedSteps(t, output)
+	require.Len(t, steps, 1)
+	assert.Equal(t, "line one\nline two\nline three\n", steps[0]["env"].(map[string]any)["GH_AW_PROMPT_CONTENT_0000"])
 }
 
 // TestGenerateUnifiedPromptCreationStep_BlankRunCapWithinChunk verifies that a run of

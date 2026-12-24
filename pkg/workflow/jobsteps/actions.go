@@ -58,6 +58,17 @@ func Authored(fields map[string]any) List {
 	return List{steps: []step{{typed: actions.AuthoredStep(fields), fields: fields}}}
 }
 
+func AuthoredSection(mappings []map[string]any) List {
+	var section List
+	for _, fields := range mappings {
+		section.Append(Authored(fields))
+	}
+	if section.Len() > 0 {
+		section.steps[section.Len()-1].blankLineAfter = true
+	}
+	return section.AsFragment()
+}
+
 type GeneratedOptions struct {
 	Checkout bool
 	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
