@@ -42,7 +42,7 @@ func generateCleanupStep(outputFiles []string) (actions.RunStep, bool) {
 		return actions.RunStep{}, false
 	}
 	step := actions.RunStep{Run: script.String()}
-	for _, binding := range values {
+	for _, binding := range values.bindings {
 		step.SetEnv(binding.key, actions.Literal(binding.value))
 	}
 	step.Name = "Clean up engine output files"

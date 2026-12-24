@@ -283,7 +283,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 
 	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
-	var values launchValues
+	values := newLaunchValues(workflowData)
 	if !firewallEnabled {
 		engineCommand = simpleLaunchArgs(engineCommand, values.bind)
 	}
@@ -319,7 +319,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, profile.coreSecretNames)
 		}
 		command = BuildAWFCommand(AWFCommandConfig{
-			actionPins:         actionPinServices{launch: &values},
+			actionPins:         actionPinServices{launch: values},
 			ExcludeEnvVarNames: excludeEnv,
 			EngineName:         cfg.DefaultCommandName,
 			EngineCommand:      engineCommandWithPath,

@@ -314,7 +314,7 @@ func (e *CodexEngine) GetExecutionSteps(workflowData *EngineRun, logFile string)
 }
 
 func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
-	pins.launch = new(launchValues)
+	pins.launch = newLaunchValues(workflowData)
 	modelConfigured := workflowData.Model() != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",

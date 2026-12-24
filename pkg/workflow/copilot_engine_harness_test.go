@@ -363,7 +363,7 @@ func TestCopilotCommandExpressionForwardsArguments(t *testing.T) {
 	steps := NewCopilotEngine().GetExecutionSteps(run, "agent.log")
 	env := renderedStepEnvByID(t, stepsToString(steps), "agentic_execution")
 	require.Equal(t, expression, env["GH_AW_COPILOT_COMMAND"])
-	setup := strings.ReplaceAll(buildEngineCommandScriptSetup(expression), "/tmp/gh-aw", `"${TEST_DIR}"`)
+	setup := strings.ReplaceAll(buildEngineCommandScriptSetup(run.EngineConfig()), "/tmp/gh-aw", `"${TEST_DIR}"`)
 	require.NotContains(t, setup, "${{")
 	cmd := exec.Command("bash", "-ec", setup+`
 test -z "${GH_AW_COPILOT_COMMAND+x}"
@@ -377,19 +377,23 @@ test -z "${GH_AW_COPILOT_COMMAND+x}"
 
 func TestCopilotCommandStepEnvironment(t *testing.T) {
 	const compound = "${{ env.CLI || 'copilot' }}"
-	require.Contains(t, buildEngineCommandScriptSetup(compound), compound+` "$@"`)
-	setup := strings.ReplaceAll(buildEngineCommandScriptSetup("${{ env.CLI }}"), "/tmp/gh-aw", `"${TEST_DIR}"`)
+	require.Contains(t, buildEngineCommandScriptSetup(&EngineConfig{Command: compound}), compound+` "$@"`)
+	config := &EngineConfig{ID: "copilot", Command: "${{ env.GH_AW_COPILOT_COMMAND }}", Env: map[string]string{"GH_AW_COPILOT_COMMAND": "custom"}}
+	steps := NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(&WorkflowData{Engine: config}), "agent.log")
+	require.Equal(t, "custom", renderedStepEnvByID(t, stepsToString(steps), "agentic_execution")["GH_AW_COPILOT_COMMAND"])
+	setup := strings.ReplaceAll(buildEngineCommandScriptSetup(config), "/tmp/gh-aw", `"${TEST_DIR}"`)
+	require.NotContains(t, setup, "unset GH_AW_COPILOT_COMMAND")
 	require.NotContains(t, setup, "${{")
 	cmd := exec.Command("bash", "-ec", setup+`
 "$TEST_DIR/engine-command.sh" "driver argument"`)
-	cmd.Env = append(os.Environ(), "TEST_DIR="+t.TempDir(), `CLI=printf '<%s>\n' "quoted argument"`)
+	cmd.Env = append(os.Environ(), "TEST_DIR="+t.TempDir(), `GH_AW_COPILOT_COMMAND=printf '<%s>\n' "quoted argument"`)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	require.Equal(t, "<quoted argument>\n<driver argument>\n", string(out))
 }
 
 func TestBuildEngineCommandScriptSetup(t *testing.T) {
-	setup := buildEngineCommandScriptSetup("/usr/local/bin/custom-copilot")
+	setup := buildEngineCommandScriptSetup(&EngineConfig{Command: "/usr/local/bin/custom-copilot"})
 
 	if !strings.Contains(setup, "umask 0177") {
 		t.Fatalf("Expected restrictive umask in script setup, got:\n%s", setup)

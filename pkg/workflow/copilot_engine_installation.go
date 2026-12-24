@@ -430,7 +430,7 @@ func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig
 	}
 
 	step := actions.RunStep{StepOptions: actions.StepOptions{Name: "Install AWF binary"}, Run: installCmd}
-	for _, binding := range values {
+	for _, binding := range values.bindings {
 		step.SetEnv(binding.key, actions.Literal(binding.value))
 	}
 	return step

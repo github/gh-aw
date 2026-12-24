@@ -35,8 +35,12 @@ func TestLaunchArgumentTransport(t *testing.T) {
 	const quoted = `${{ 'a"b' }}`
 	var direct launchValues
 	command := simpleLaunchArgs(`printf '<%s>' `+shellEscapeArg(quoted), direct.bind)
-	require.Equal(t, quoted, direct[0].value)
-	require.Equal(t, `<a"b>`, run(command, map[string]string{direct[0].key: `a"b`}))
+	require.Equal(t, quoted, direct.bindings[0].value)
+	require.Equal(t, `<a"b>`, run(command, map[string]string{direct.bindings[0].key: `a"b`}))
+	env := map[string]string{"GH_AW_LAUNCH_VALUE_0": "configured"}
+	reserved := newLaunchValues(NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{Env: env}}))
+	script := `printf '<%s>' "$GH_AW_LAUNCH_VALUE_0" ` + reserved.argument(expression)
+	require.Equal(t, "<configured><"+value+">", run(reserved.finish(script, env), env))
 	for _, token := range []string{expression, `"` + expression + `"`, "'" + expression + "'"} {
 		command := `printf '<%s>' ` + token + ` "${{ env.ROOT }}"`
 		for _, nested := range []bool{false, true} {

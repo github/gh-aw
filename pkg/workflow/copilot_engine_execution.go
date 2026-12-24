@@ -203,7 +203,7 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 }
 
 func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
-	pins.launch = new(launchValues)
+	pins.launch = newLaunchValues(workflowData)
 	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
 	comment := generateCopilotToolArgumentsComment(toolArgs, "        ")
 	launch := engineExecution{
@@ -212,9 +212,10 @@ func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string
 		command: command,
 		env:     env,
 	}
-	if config := workflowData.EngineConfig(); config != nil && copilotCommandBinding(config.Command) == "GH_AW_COPILOT_COMMAND" {
+	config := workflowData.EngineConfig()
+	if key, generated := copilotCommandBinding(config); generated {
 		step := &actions.RunStep{StepOptions: actions.StepOptions{Name: copilotExecutionStepName, ID: "agentic_execution"}}
-		step.SetBlockEnv("GH_AW_COPILOT_COMMAND", config.Command)
+		step.SetBlockEnv(key, config.Command)
 		timeout := resolveExecutionStepTimeoutValue(workflowData)
 		if minutes, err := strconv.Atoi(timeout); err == nil && minutes > 0 {
 			step.TimeoutMinutes = minutes
@@ -392,7 +393,7 @@ func getCopilotTimeoutValue(workflowData *EngineRun) string {
 func (e *CopilotEngine) resolveCopilotCommand(workflowData *EngineRun, sandboxEnabled bool) (string, string) {
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		copilotExecLog.Printf("Using serialized custom command script: %s", customEngineCommandScriptPath)
-		return customEngineCommandScriptPath, buildEngineCommandScriptSetup(workflowData.EngineConfig().Command)
+		return customEngineCommandScriptPath, buildEngineCommandScriptSetup(workflowData.EngineConfig())
 	}
 	if sandboxEnabled {
 		// Docker and Cloud Hypervisor mount RUNNER_TEMP/gh-aw read-only; NVX
@@ -824,29 +825,37 @@ func extractAddDirPaths(args []string) []string {
 	return dirs
 }
 
-func copilotCommandBinding(command string) string {
-	if !conditions.ContainsExpression(command) {
-		return ""
+func copilotCommandBinding(config *EngineConfig) (key string, generated bool) {
+	if config == nil || !conditions.ContainsExpression(config.Command) {
+		return "", false
 	}
+	command := config.Command
 	if name, _ := launchEnvReference(command); name != "" {
-		return name
+		return name, false
 	}
 	for _, match := range conditions.ExpressionPattern.FindAllStringSubmatch(command, -1) {
 		if name, compound := launchEnvReference(match[0]); name != "" || compound {
-			return ""
+			return "", false
 		}
 	}
-	return "GH_AW_COPILOT_COMMAND"
+	key = "GH_AW_COPILOT_COMMAND"
+	for {
+		if _, exists := config.Env[key]; !exists {
+			return key, true
+		}
+		key += "_"
+	}
 }
 
-func buildEngineCommandScriptSetup(command string) string {
+func buildEngineCommandScriptSetup(config *EngineConfig) string {
+	command := config.Command
 	// engine.command intentionally accepts shell-form commands from trusted workflow
 	// configuration authored in-repo; preserve shell semantics and forward driver args.
-	if key := copilotCommandBinding(command); key != "" {
+	if key, generated := copilotCommandBinding(config); key != "" {
 		setup := `mkdir -p /tmp/gh-aw
 (umask 0177; printf '%s\n' '#!/usr/bin/env bash' 'set +o histexpand' 'set -eo pipefail' "$` + key + `"' "$@"' > ` + customEngineCommandScriptPath + ")\n"
-		if key == "GH_AW_COPILOT_COMMAND" {
-			setup += "unset GH_AW_COPILOT_COMMAND\n"
+		if generated {
+			setup += "unset " + key + "\n"
 		}
 		return setup + "chmod 700 " + customEngineCommandScriptPath
 	}

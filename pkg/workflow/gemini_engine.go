@@ -236,7 +236,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 }
 
 func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
-	pins.launch = new(launchValues)
+	pins.launch = newLaunchValues(workflowData)
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	// Write .gemini/settings.json with context.includeDirectories and tools.core.

@@ -106,7 +106,7 @@ func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActio
 				setEngineStepEnv(&step, key, value)
 			}
 		}
-		for _, binding := range *e.values {
+		for _, binding := range e.values.bindings {
 			step.SetEnv(binding.key, actions.Literal(binding.value))
 		}
 		step.Run = e.values.finish(e.command, nil) + "\n"
@@ -114,7 +114,7 @@ func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActio
 	}
 	var last []launchBinding
 	if e.values != nil {
-		last = *e.values
+		last = e.values.bindings
 	}
 	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.values.finish(e.command, nil), e.env, first, last...)}
 }
@@ -137,7 +137,21 @@ func launchEnvReference(full string) (name string, compound bool) {
 	return "", false
 }
 
-type launchValues []launchBinding
+type launchValues struct {
+	bindings []launchBinding
+	reserved map[string]bool
+	next     int
+}
+
+func newLaunchValues(run *EngineRun) *launchValues {
+	v := &launchValues{reserved: make(map[string]bool)}
+	if config := run.EngineConfig(); config != nil {
+		for key := range config.Env {
+			v.reserved[strings.ToUpper(key)] = true
+		}
+	}
+	return v
+}
 
 func (v *launchValues) bind(full string) string {
 	if name, compound := launchEnvReference(full); name != "" {
@@ -145,8 +159,13 @@ func (v *launchValues) bind(full string) string {
 	} else if compound || v == nil {
 		return full
 	}
-	key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(len(*v))
-	*v = append(*v, launchBinding{key, full})
+	key := "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(v.next)
+	for v.reserved[key] {
+		v.next++
+		key = "GH_AW_LAUNCH_VALUE_" + strconv.Itoa(v.next)
+	}
+	v.next++
+	v.bindings = append(v.bindings, launchBinding{key, full})
 	return "${" + key + "}"
 }
 
@@ -211,11 +230,11 @@ func childShellArguments(command string) (string, string) {
 }
 
 func (v *launchValues) finish(command string, env map[string]string) string {
-	if v == nil || len(*v) == 0 {
+	if v == nil || len(v.bindings) == 0 {
 		return command
 	}
 	var names []string
-	for _, binding := range *v {
+	for _, binding := range v.bindings {
 		if env != nil {
 			env[binding.key] = binding.value
 		}

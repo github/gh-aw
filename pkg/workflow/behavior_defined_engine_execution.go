@@ -16,7 +16,7 @@ func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *EngineRun, logFi
 }
 
 func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
-	pins.launch = new(launchValues)
+	pins.launch = newLaunchValues(workflowData)
 	behavior := e.behavior()
 	if behavior == nil || behavior.Execution == nil {
 		return engineExecution{}

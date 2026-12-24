@@ -223,7 +223,7 @@ func (e *ClaudeEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 }
 
 func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
-	pins.launch = new(launchValues)
+	pins.launch = newLaunchValues(workflowData)
 	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	// Model is always passed via the native ANTHROPIC_MODEL environment variable when configured.

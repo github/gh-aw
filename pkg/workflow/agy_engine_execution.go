@@ -13,7 +13,7 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) [
 }
 
 func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
-	pins.launch = new(launchValues)
+	pins.launch = newLaunchValues(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {

@@ -344,7 +344,7 @@ func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []
 }
 
 func (e *PiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
-	pins.launch = new(launchValues)
+	pins.launch = newLaunchValues(workflowData)
 	run, command, env := e.preparePiExecution(workflowData, logFile, pins)
 	return engineExecution{
 		values:  pins.launch,
